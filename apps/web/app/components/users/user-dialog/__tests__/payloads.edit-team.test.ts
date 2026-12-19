@@ -1,6 +1,6 @@
 /**
- * CR5-L-1 (manager-role plan PR 3): a SENIOR edit sends `hrIds` and `teamTelegramChannel` only when
- * they differ from the seeded team (the server snapshot), so an untouched save never trips the API's
+ * CR5-L-1 (manager-role plan PR 3): a SENIOR edit sends `hrIds` only when they differ from the
+ * seeded team (the server snapshot), so an untouched save never trips the API's
  * team-scope check on the senior's edit team (e.g. an archived team out of a MANAGER's reach).
  */
 import { describe, expect, it } from 'vitest'
@@ -27,7 +27,6 @@ const value = (over: Partial<EditUserFormValue> = {}): EditUserFormValue => ({
   seniorSharePercent: 26,
   dropSharePercent: 30,
   managerSharePercent: 0,
-  teamTelegramChannel: 'chan',
   monthlySalary: '',
   salaryCurrency: 'USD',
   paymentMethod: 'USDT_ERC20',
@@ -42,74 +41,40 @@ const value = (over: Partial<EditUserFormValue> = {}): EditUserFormValue => ({
   ...over,
 })
 
-const deps = (
-  hrIds: string[],
-  seededTeam: SeededTeamSnapshot = { hrIds: ['h1', 'h2'], telegramChannel: 'chan' },
-) => ({
+const deps = (hrIds: string[], seededTeam: SeededTeamSnapshot = { hrIds: ['h1', 'h2'] }) => ({
   editingUser: SNAPSHOT,
   hrIds,
   exchangeRates: undefined,
   seededTeam,
 })
 
-describe('buildEditUpdatePayload · senior team fields only when changed (CR5-L-1)', () => {
-  it('untouched HRs and channel: neither key is sent', () => {
+describe('buildEditUpdatePayload · senior HRs only when changed (CR5-L-1)', () => {
+  it('untouched HRs: the key is not sent', () => {
     const p = buildEditUpdatePayload(value(), deps(['h1', 'h2']))
     expect('hrIds' in p).toBe(false)
-    expect('teamTelegramChannel' in p).toBe(false)
   })
 
   it('HRs in another order count as unchanged', () => {
     expect('hrIds' in buildEditUpdatePayload(value(), deps(['h2', 'h1']))).toBe(false)
   })
 
-  it('an added, removed or swapped HR sends hrIds alone', () => {
+  it('an added, removed or swapped HR sends hrIds', () => {
     for (const hrIds of [['h1', 'h2', 'h3'], ['h1'], ['h1', 'h3'], []]) {
       const p = buildEditUpdatePayload(value(), deps(hrIds))
       expect(p.hrIds, hrIds.join()).toEqual(hrIds)
-      expect('teamTelegramChannel' in p).toBe(false)
     }
   })
 
-  it('the same channel typed with @ or spaces counts as unchanged', () => {
-    const p = buildEditUpdatePayload(value({ teamTelegramChannel: ' @chan ' }), deps(['h1', 'h2']))
-    expect('teamTelegramChannel' in p).toBe(false)
-  })
-
-  it('a changed channel sends teamTelegramChannel alone', () => {
-    const p = buildEditUpdatePayload(value({ teamTelegramChannel: '@new' }), deps(['h1', 'h2']))
-    expect(p.teamTelegramChannel).toBe('new')
-    expect('hrIds' in p).toBe(false)
-  })
-
-  it('clearing a stored channel sends null', () => {
-    const p = buildEditUpdatePayload(value({ teamTelegramChannel: '  ' }), deps(['h1', 'h2']))
-    expect(p).toHaveProperty('teamTelegramChannel', null)
-  })
-
-  it('a blank channel on a team without one counts as unchanged', () => {
-    const p = buildEditUpdatePayload(
-      value({ teamTelegramChannel: '' }),
-      deps(['h1', 'h2'], { hrIds: ['h1', 'h2'], telegramChannel: null }),
-    )
-    expect('teamTelegramChannel' in p).toBe(false)
-  })
-
-  it('no seeded team yet (teams still loading): neither key is sent', () => {
-    const p = buildEditUpdatePayload(value({ teamTelegramChannel: 'x' }), {
+  it('no seeded team yet (teams still loading): hrIds is not sent', () => {
+    const p = buildEditUpdatePayload(value(), {
       ...deps(['h9']),
       seededTeam: null,
     })
     expect('hrIds' in p).toBe(false)
-    expect('teamTelegramChannel' in p).toBe(false)
   })
 
-  it('a non-SENIOR never sends either key, even when they differ', () => {
-    const p = buildEditUpdatePayload(
-      value({ role: 'JUNIOR', teamTelegramChannel: 'x' }),
-      deps(['h9']),
-    )
+  it('a non-SENIOR never sends hrIds, even when they differ', () => {
+    const p = buildEditUpdatePayload(value({ role: 'JUNIOR' }), deps(['h9']))
     expect('hrIds' in p).toBe(false)
-    expect('teamTelegramChannel' in p).toBe(false)
   })
 })

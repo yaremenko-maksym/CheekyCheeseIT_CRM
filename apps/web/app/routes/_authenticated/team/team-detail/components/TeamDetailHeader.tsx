@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { m } from 'motion/react'
-import { Archive, ArrowLeft, Calendar, Pencil, RefreshCw, Send, UserPlus } from 'lucide-react'
+import { Archive, ArrowLeft, Calendar, Pencil, RefreshCw, UserPlus } from 'lucide-react'
 import type { Role, TeamDto } from '@crm/shared'
 import { formatDate } from '@crm/shared'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -8,7 +8,6 @@ import { useLocale } from '@/lib/i18n'
 import { ProfileNameLink } from '@/components/users/ProfileNameLink'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { tgUrl } from '@/lib/tg-url'
 import { item } from '../constants'
 import { TeamUnarchiveHeaderButton } from './TeamUnarchiveHeaderButton'
 
@@ -133,24 +132,9 @@ export function TeamDetailHeader({
               )}
             </p>
           )}
-          <div className="flex items-center gap-4 text-sm text-muted-foreground">
-            <div className="flex items-center gap-1.5">
-              <Calendar className="h-3.5 w-3.5" />
-              <Trans>Створено {formatDate(team.createdAt, locale, 'long')}</Trans>
-            </div>
-            {/* TG channel hidden from JUNIOR viewer per task #11 */}
-            {team.telegram && viewerRole !== 'JUNIOR' && (
-              <a
-                href={tgUrl(team.telegram)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg border border-blue-500/50 px-4 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/10 hover:border-blue-400 transition-colors"
-                data-testid="team-telegram-link"
-              >
-                <Send className="h-3 w-3" />
-                <Trans>Telegram-чат</Trans>
-              </a>
-            )}
+          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Calendar className="h-3.5 w-3.5" />
+            <Trans>Створено {formatDate(team.createdAt, locale, 'long')}</Trans>
           </div>
         </div>
       </div>

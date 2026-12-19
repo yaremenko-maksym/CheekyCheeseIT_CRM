@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TeamDto, UserProfileDto } from '@crm/shared'
 
-/** The slice of the TanStack form this hook writes to. */
-type TeamChannelForm = {
-  setFieldValue: (field: 'teamTelegramChannel', value: string) => void
-}
-
 /** The edited senior's team as the server has it — the base for edit change-detection. */
-export type SeededTeamSnapshot = { hrIds: string[]; telegramChannel: string | null }
+export type SeededTeamSnapshot = { hrIds: string[] }
 
 // Team ids are distinct lowercase UUIDs: localeCompare orders them as the API's "lowest id" does.
 // Stryker disable next-line EqualityOperator: `<= 0` is equivalent, two distinct teams never share an id.
@@ -16,7 +11,7 @@ const isLowerId = (a: TeamDto, b: TeamDto) => a.id.localeCompare(b.id) < 0
 /**
  * Mirrors `seniorEditTeamId` (apps/api/src/users/team-lookup.util.ts), the team a SENIOR edit
  * writes to: a regular team before a drop team, a live team before an archived one, then the
- * lowest id. Seeding from any other team would show (and re-send) another team's HRs and channel.
+ * lowest id. Seeding from any other team would show (and re-send) another team's HRs.
  * `teams` holds live and archived teams (`/teams?archived=all` in useUserDialogData).
  */
 function seniorEditTeam(teams: TeamDto[], seniorId: string): TeamDto | undefined {
@@ -28,21 +23,6 @@ function seniorEditTeam(teams: TeamDto[], seniorId: string): TeamDto | undefined
         !best || rank(t) < rank(best) || (rank(t) === rank(best) && isLowerId(t, best)) ? t : best,
       undefined,
     )
-}
-
-/**
- * The team channel a SENIOR edit seeds from `/teams` ('' until the teams load). UserDialog puts it
- * into BOTH `useForm`'s defaultValues and its `form.reset`: `useForm` re-applies its defaults on any
- * render of an untouched form whose defaults differ from the reset values (QA-M-1, #1571), so the two
- * must agree or a re-render blanks the seeded channel and an untouched save sends `null`.
- */
-export function seededTeamChannel(
-  isEdit: boolean,
-  editingUser: UserProfileDto | null,
-  allTeams: TeamDto[] | undefined,
-): string {
-  if (!isEdit || editingUser?.role !== 'SENIOR' || !allTeams) return ''
-  return seniorEditTeam(allTeams, editingUser.id)?.telegramChannel ?? ''
 }
 
 type UseTeamSelectionArgs = {
@@ -60,10 +40,14 @@ type UseTeamSelectionArgs = {
  * parent's onSubmit, and the effect that seeds all of it (create defaults /
  * edit-from-active-team).
  */
-export function useTeamSelection(
-  form: TeamChannelForm,
-  { editingUser, allTeams, hrUsers, isCreate, isEdit, open }: UseTeamSelectionArgs,
-) {
+export function useTeamSelection({
+  editingUser,
+  allTeams,
+  hrUsers,
+  isCreate,
+  isEdit,
+  open,
+}: UseTeamSelectionArgs) {
   // SENIOR-only team controls (HR multiselect)
   const [selectedHrIds, setSelectedHrIds] = useState<string[]>([])
   // Drop role - phase 1 fix (AC6): inline validation error shown under the
@@ -90,7 +74,6 @@ export function useTeamSelection(
   /**
    * Senior's team is the team a SENIOR edit writes to (`seniorEditTeam`, active SENIOR member).
    * Existing HR in that team (with leftAt=NULL) seed selections.
-   * Also seeds `teamTelegramChannel` from the team row (ut-17).
    */
   useEffect(() => {
     if (isEdit && editingUser && editingUser.role === 'SENIOR' && allTeams) {
@@ -98,10 +81,8 @@ export function useTeamSelection(
       const activeHrIds = seniorsTeam
         ? seniorsTeam.members.filter((m) => m.role === 'HR' && !m.leftAt).map((m) => m.userId)
         : []
-      const telegramChannel = seniorsTeam?.telegramChannel || null
-      seededTeamRef.current = { hrIds: activeHrIds, telegramChannel }
+      seededTeamRef.current = { hrIds: activeHrIds }
       setSelectedHrIds(activeHrIds)
-      form.setFieldValue('teamTelegramChannel', telegramChannel ?? '')
     } else if (isCreate && open) {
       seededTeamRef.current = null
       // For CREATE: defaults — pre-select if only one option exists
@@ -109,11 +90,9 @@ export function useTeamSelection(
       setSelectedHrIds(initial)
     } else {
       // Not seeded for this user (teams still loading / not a SENIOR): a stale snapshot would
-      // leak another user's channel into UserDialog's form.reset.
+      // judge this user's HR change against another senior's team.
       seededTeamRef.current = null
     }
-    // form is stable but we intentionally exclude it from deps — re-running on
-    // every form-state change would clobber edits in progress.
   }, [allTeams, editingUser?.id, hrUsers.length, isEdit, isCreate, open])
 
   return {

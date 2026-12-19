@@ -4,7 +4,7 @@ import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { m } from 'motion/react'
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle'
-import { Archive, Plus, Search, Send, Users } from 'lucide-react'
+import { Archive, Plus, Search, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState, useTransition } from 'react'
 import { z } from 'zod'
 import type { TeamDto } from '@crm/shared'
@@ -422,18 +422,6 @@ function TeamPage() {
                         >
                           <Trans>В архіві</Trans>
                         </Badge>
-                      )}
-                      {team.telegram && (
-                        <a
-                          href={team.telegram}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 px-2.5 py-1 text-xs font-medium text-blue-500 hover:bg-blue-500/10 transition-colors"
-                        >
-                          <Send className="h-3 w-3" />
-                          Telegram
-                        </a>
                       )}
                       <Badge variant="outline" className="text-[11px] tabular-nums">
                         <Plural

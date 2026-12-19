@@ -49,7 +49,7 @@ export function EditTeamDialog({
             <Trans>Редагувати команду</Trans>
           </DialogTitle>
           <DialogDescription className="sr-only">
-            <Trans>Редагування назви, Telegram-посилання та заміток команди.</Trans>
+            <Trans>Редагування назви та заміток команди.</Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <form
@@ -74,39 +74,6 @@ export function EditTeamDialog({
                   {field.state.meta.errors[0] && (
                     <p className="text-xs text-destructive">{field.state.meta.errors[0]}</p>
                   )}
-                </div>
-              )}
-            </form.Field>
-            <form.Field
-              name="telegram"
-              validators={{
-                onChange: ({ value }) => {
-                  if (value && !value.startsWith('https://t.me/')) {
-                    return t`Посилання має починатися з https://t.me/`
-                  }
-                  return undefined
-                },
-              }}
-            >
-              {(field) => (
-                <div className="grid gap-1.5">
-                  <Label htmlFor="edit-telegram">Telegram</Label>
-                  <Input
-                    id="edit-telegram"
-                    type="url"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    placeholder="https://t.me/team_chat"
-                  />
-                  {field.state.meta.errors[0] && (
-                    <p className="text-xs text-destructive">{String(field.state.meta.errors[0])}</p>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    <Trans>Посилання на Telegram-чат команди</Trans>
-                  </p>
                 </div>
               )}
             </form.Field>

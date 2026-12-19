@@ -149,7 +149,6 @@ function TeamDetailPage() {
   const editForm = useForm({
     defaultValues: {
       name: team?.name ?? '',
-      telegram: team?.telegram ?? '',
       notes: team?.notes ?? '',
       seniorSharePercentOverride:
         team?.seniorSharePercentOverride !== null && team?.seniorSharePercentOverride !== undefined
@@ -161,7 +160,6 @@ function TeamDetailPage() {
       const parsedOverride = raw === '' ? null : Number(raw)
       await updateMutation.mutateAsync({
         name: value.name,
-        telegram: value.telegram,
         notes: value.notes,
         seniorSharePercentOverride: parsedOverride,
       })
@@ -171,7 +169,6 @@ function TeamDetailPage() {
   const updateMutation = useMutation({
     mutationFn: (data: {
       name: string
-      telegram: string
       notes: string
       seniorSharePercentOverride: number | null
     }) => api.patch(`/teams/${teamId}`, data),
@@ -319,7 +316,6 @@ function TeamDetailPage() {
           onAddMember={() => setShowAddMember(true)}
           onEdit={() => {
             editForm.setFieldValue('name', team.name)
-            editForm.setFieldValue('telegram', team.telegram ?? '')
             editForm.setFieldValue('notes', team.notes ?? '')
             editForm.setFieldValue(
               'seniorSharePercentOverride',

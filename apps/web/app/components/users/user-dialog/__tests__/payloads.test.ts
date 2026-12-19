@@ -618,7 +618,6 @@ function makeDropValue(overrides: Partial<CreateDropFormValue> = {}): CreateDrop
     bankUahIban: '',
     bankUahRnokpp: '',
     bankUahBankName: '',
-    teamTelegramChannelDrop: '',
     legalFullName: '',
     registrationAddress: '',
     ...overrides,
@@ -638,7 +637,6 @@ describe('buildCreateDropPayload', () => {
       paymentMethod: 'USDT_ERC20',
       walletUsdtErc20: '0xwallet',
       hrIds: ['hr-1', 'hr-2'],
-      telegramChannel: null,
     })
   })
 
@@ -666,7 +664,6 @@ describe('buildCreateDropPayload', () => {
       walletUsdtErc20: '0xabc',
       walletUsdtLabel: 'main',
       hrIds: ['hr-1', 'hr-2'],
-      telegramChannel: null,
     })
   })
 
@@ -699,7 +696,6 @@ describe('buildCreateDropPayload', () => {
       paymentMethod: 'USDT_ERC20',
       walletUsdtErc20: '0xwallet',
       hrIds: ['hr-1', 'hr-2'],
-      telegramChannel: null,
     })
   })
 
@@ -729,7 +725,6 @@ describe('buildCreateDropPayload', () => {
       bankUahRnokpp: '1234567890',
       bankUahBankName: 'Mono',
       hrIds: ['hr-1', 'hr-2'],
-      telegramChannel: null,
     })
   })
 
@@ -762,19 +757,6 @@ describe('buildCreateDropPayload', () => {
     expect(payload.hrIds).toBe(hrIds)
   })
 
-  it('telegramChannel: empty / whitespace -> null, @-prefixed -> stripped, bare -> trimmed', () => {
-    const ch = (v: string) =>
-      buildCreateDropPayload(makeDropValue({ teamTelegramChannelDrop: v }), DROP_DEPS)
-        .telegramChannel
-    expect(ch('')).toBeNull()
-    expect(ch('   ')).toBeNull()
-    expect(ch('@team_chan')).toBe('team_chan')
-    expect(ch('  @team_chan  ')).toBe('team_chan')
-    expect(ch('team_chan')).toBe('team_chan')
-    expect(ch(' team_chan ')).toBe('team_chan')
-    expect(ch('@')).toBe('')
-  })
-
   it('legalFullName / registrationAddress: trimmed when present, omitted when blank', () => {
     expect(
       buildCreateDropPayload(
@@ -790,7 +772,6 @@ describe('buildCreateDropPayload', () => {
       paymentMethod: 'USDT_ERC20',
       walletUsdtErc20: '0xwallet',
       hrIds: ['hr-1', 'hr-2'],
-      telegramChannel: null,
       legalFullName: 'Full Legal',
       registrationAddress: 'Addr',
     })
@@ -1058,7 +1039,6 @@ function makeEditValue(overrides: Partial<EditUserFormValue> = {}): EditUserForm
     seniorSharePercent: 26,
     dropSharePercent: 30,
     managerSharePercent: 0,
-    teamTelegramChannel: '',
     monthlySalary: '',
     salaryCurrency: 'USD',
     paymentMethod: 'USDT_ERC20',
@@ -1079,7 +1059,7 @@ const EDIT_DEPS = {
   hrIds: ['hr1'],
   exchangeRates: RATES,
   // the seeded senior team, as untouched (CR5-L-1: team fields are sent only when changed)
-  seededTeam: { hrIds: ['hr1'], telegramChannel: null },
+  seededTeam: { hrIds: ['hr1'] },
 }
 
 describe('buildEditUpdatePayload', () => {
@@ -1138,28 +1118,11 @@ describe('buildEditUpdatePayload', () => {
     expect('seniorSharePercent' in p).toBe(false)
     expect('hrIds' in p).toBe(false)
     expect('accountantId' in p).toBe(false)
-    expect('teamTelegramChannel' in p).toBe(false)
   })
 
   it('SENIOR never sends accountantId', () => {
     const p = buildEditUpdatePayload(makeEditValue(), EDIT_DEPS)
     expect('accountantId' in p).toBe(false)
-  })
-
-  it('normalizedTeamChannel: blank -> null, @-prefixed stripped, bare kept, trimmed', () => {
-    const deps = { ...EDIT_DEPS, seededTeam: { hrIds: ['hr1'], telegramChannel: 'old' } }
-    expect(
-      buildEditUpdatePayload(makeEditValue({ teamTelegramChannel: '   ' }), deps)
-        .teamTelegramChannel,
-    ).toBeNull()
-    expect(
-      buildEditUpdatePayload(makeEditValue({ teamTelegramChannel: ' @team ' }), deps)
-        .teamTelegramChannel,
-    ).toBe('team')
-    expect(
-      buildEditUpdatePayload(makeEditValue({ teamTelegramChannel: 'team' }), deps)
-        .teamTelegramChannel,
-    ).toBe('team')
   })
 
   it('paymentChanged: method change (USDT -> BANK) sends the BANK slice only', () => {

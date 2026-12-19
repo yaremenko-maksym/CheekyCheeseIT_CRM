@@ -8,14 +8,12 @@ import { EditTeamDialog } from '../components/EditTeamDialog'
 
 interface Values {
   name: string
-  telegram: string
   notes: string
   seniorSharePercentOverride: string
 }
 
 const DEFAULTS: Values = {
   name: 'Alpha',
-  telegram: '',
   notes: '',
   seniorSharePercentOverride: '',
 }
@@ -94,25 +92,14 @@ describe('EditTeamDialog rendering', () => {
     expect(screen.queryByLabelText(/Назва/)).toBeNull()
   })
 
-  it('renders title, description and the name, telegram and notes fields', () => {
-    renderDialog({ defaults: { name: 'Alpha', telegram: 'https://t.me/a', notes: 'hi' } })
+  it('renders title, description and the name and notes fields', () => {
+    renderDialog({ defaults: { name: 'Alpha', notes: 'hi' } })
     expect(screen.getByText('Редагувати команду')).toBeTruthy()
-    expect(
-      screen.getByText('Редагування назви, Telegram-посилання та заміток команди.'),
-    ).toBeTruthy()
+    expect(screen.getByText('Редагування назви та заміток команди.')).toBeTruthy()
     const name = screen.getByLabelText(/Назва/) as HTMLInputElement
     expect(name.id).toBe('edit-name')
     expect(name.value).toBe('Alpha')
     expect(name.placeholder).toBe('Назва команди')
-    const tg = screen.getByLabelText('Telegram') as HTMLInputElement
-    expect(tg.id).toBe('edit-telegram')
-    expect(tg.type).toBe('url')
-    expect(tg.value).toBe('https://t.me/a')
-    expect(tg.placeholder).toBe('https://t.me/team_chat')
-    expect(tg.getAttribute('autocapitalize')).toBe('off')
-    expect(tg.getAttribute('autocorrect')).toBe('off')
-    expect(tg.getAttribute('spellcheck')).toBe('false')
-    expect(screen.getByText('Посилання на Telegram-чат команди')).toBeTruthy()
     const notes = screen.getByLabelText('Замітки') as HTMLTextAreaElement
     expect(notes.id).toBe('edit-notes')
     expect(notes.value).toBe('hi')
@@ -127,30 +114,15 @@ describe('EditTeamDialog rendering', () => {
 })
 
 describe('EditTeamDialog field edits', () => {
-  it('propagates name, telegram and notes edits into the shared form', () => {
+  it('propagates name and notes edits into the shared form', () => {
     renderDialog()
     fireEvent.change(screen.getByLabelText(/Назва/), { target: { value: 'Beta' } })
-    fireEvent.change(screen.getByLabelText('Telegram'), {
-      target: { value: 'https://t.me/beta' },
-    })
     fireEvent.change(screen.getByLabelText('Замітки'), { target: { value: 'note' } })
     expect(values()).toEqual({
       name: 'Beta',
-      telegram: 'https://t.me/beta',
       notes: 'note',
       seniorSharePercentOverride: '',
     })
-  })
-
-  it('shows the telegram validation error for a non t.me link and clears it for a valid one', () => {
-    renderDialog()
-    const tg = screen.getByLabelText('Telegram')
-    expect(screen.queryByText('Посилання має починатися з https://t.me/')).toBeNull()
-    fireEvent.change(tg, { target: { value: 'http://example.com' } })
-    const err = screen.getByText('Посилання має починатися з https://t.me/')
-    expect(err.className).toContain('text-destructive')
-    fireEvent.change(tg, { target: { value: 'https://t.me/ok' } })
-    expect(screen.queryByText('Посилання має починатися з https://t.me/')).toBeNull()
   })
 
   it('renders a form-level name error under the field and nothing when valid', () => {
@@ -164,12 +136,6 @@ describe('EditTeamDialog field edits', () => {
     fireEvent.change(name, { target: { value: 'good' } })
     expect(screen.queryByText('Name is not allowed')).toBeNull()
     expect(document.querySelectorAll('p.text-destructive')).toHaveLength(0)
-  })
-
-  it('accepts an empty telegram link without an error', () => {
-    renderDialog({ defaults: { telegram: 'https://t.me/x' } })
-    fireEvent.change(screen.getByLabelText('Telegram'), { target: { value: '' } })
-    expect(screen.queryByText('Посилання має починатися з https://t.me/')).toBeNull()
   })
 })
 
@@ -274,7 +240,6 @@ describe('EditTeamDialog footer and submit', () => {
     await vi.waitFor(() => expect(spies.onSubmit).toHaveBeenCalledTimes(1))
     expect(spies.onSubmit).toHaveBeenCalledWith({
       name: 'Gamma',
-      telegram: '',
       notes: '',
       seniorSharePercentOverride: '33',
     })
