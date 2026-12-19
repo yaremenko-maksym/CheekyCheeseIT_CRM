@@ -346,7 +346,7 @@ export function zodIssueRu(
 // handlers) so there is exactly ONE place that assembles the API payload.
 // ---------------------------------------------------------------------------
 
-export interface VacancyDtoFormValues {
+export interface VacancyFormValues {
   title: string
   slug: string
   descriptionMd: string
@@ -365,7 +365,7 @@ export interface VacancyDtoFormValues {
   salaryPeriod: VacancySalaryFormValues['salaryPeriod']
 }
 
-export function buildVacancyDto(value: VacancyDtoFormValues) {
+export function buildVacancyDto(value: VacancyFormValues) {
   return {
     title: value.title.trim(),
     slug: value.slug.trim(),
@@ -375,6 +375,39 @@ export function buildVacancyDto(value: VacancyDtoFormValues) {
     translations: buildTranslationsDto(value.translations),
     ...buildSeoFieldsDto(value),
     ...buildSalaryFieldsDto(value),
+  }
+}
+
+/**
+ * task-crm-vacancies-ui §4.2/§4.3 — single source of truth for the base
+ * vacancy form values, shared by `VacancySheet.tsx` (list-page Sheet) and
+ * `$vacancyId.tsx` (detail-page inline edit). Replaced the copy-pasted
+ * `VacancyFormValues`/`emptyFormValues`/`emptyValues`/`valuesFromVacancy`
+ * that lived in both route files.
+ */
+export function emptyVacancyFormValues(): VacancyFormValues {
+  return {
+    title: '',
+    slug: '',
+    descriptionMd: '',
+    domain: 'AI',
+    employmentType: 'FULL_TIME',
+    translations: emptyTranslationsFormValues(),
+    ...emptySeoFormValues(),
+    ...emptySalaryFormValues(),
+  }
+}
+
+export function valuesFromVacancy(vacancy: Vacancy): VacancyFormValues {
+  return {
+    title: vacancy.title,
+    slug: vacancy.slug,
+    descriptionMd: vacancy.descriptionMd,
+    domain: vacancy.domain,
+    employmentType: vacancy.employmentType,
+    translations: translationsFormValuesFromVacancy(vacancy),
+    ...seoFormValuesFromVacancy(vacancy),
+    ...salaryFormValuesFromVacancy(vacancy),
   }
 }
 
@@ -467,7 +500,7 @@ export interface VacancyTranslationFocusRequest {
  * again (`onFieldEdited` prop) so a stale error doesn't linger forever.
  */
 export function computeVacancySubmitErrors(
-  value: VacancyDtoFormValues,
+  value: VacancyFormValues,
   schema: z.ZodType,
 ): VacancyValidationErrors | null {
   const dto = buildVacancyDto(value)
@@ -651,12 +684,6 @@ export const APPLICATION_STATUS_LABEL_MESSAGES = {
   VIEWED: msg`Переглянутий`, // en: Viewed
   REJECTED: msg`Відхилений`, // en: Rejected
 } satisfies Record<VacancyApplicationStatus, MessageDescriptor>
-
-export const APPLICATION_STATUS_ORDER: readonly VacancyApplicationStatus[] = [
-  'NEW',
-  'VIEWED',
-  'REJECTED',
-]
 
 // ---------------------------------------------------------------------------
 // §4.2 — slug auto-generation. Only for LATIN titles — transliterating

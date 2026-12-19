@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { m } from 'motion/react'
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle'
 import { Archive, Plus, Search, Send, Users } from 'lucide-react'
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, useTransition } from 'react'
 import { z } from 'zod'
 import type { TeamDto } from '@crm/shared'
 import { compareNames } from '@crm/shared'
@@ -32,8 +32,14 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fetchProjects } from './team-detail/api'
-import { HrCreateSeniorDialog } from './team-list/components/HrCreateSeniorDialog'
-import { UserDialog } from '@/components/users/UserDialog'
+const HrCreateSeniorDialog = lazy(() =>
+  import('./team-list/components/HrCreateSeniorDialog').then((mod) => ({
+    default: mod.HrCreateSeniorDialog,
+  })),
+)
+const UserDialog = lazy(() =>
+  import('@/components/users/UserDialog').then((mod) => ({ default: mod.UserDialog })),
+)
 
 const teamSearchSchema = z.object({
   archived: z.boolean().optional(),
@@ -458,18 +464,22 @@ function TeamPage() {
             })}
           </m.div>
 
-          {/* HR: Create senior dialog */}
-          {isHr && user && (
-            <HrCreateSeniorDialog
-              open={showCreateSenior}
-              onClose={() => setShowCreateSenior(false)}
-              hrUserId={user.id}
-            />
+          {/* HR: Create senior dialog — mounted only while open */}
+          {isHr && user && showCreateSenior && (
+            <Suspense fallback={null}>
+              <HrCreateSeniorDialog
+                open={showCreateSenior}
+                onClose={() => setShowCreateSenior(false)}
+                hrUserId={user.id}
+              />
+            </Suspense>
           )}
 
           {/* MANAGER: create user (mounted only while open, so each open starts clean) */}
           {isManager && showCreateUser && (
-            <UserDialog mode="create" open onClose={() => setShowCreateUser(false)} />
+            <Suspense fallback={null}>
+              <UserDialog mode="create" open onClose={() => setShowCreateUser(false)} />
+            </Suspense>
           )}
 
           {/* ut-39a: Edit + Add member + Unarchive flows live on the team detail

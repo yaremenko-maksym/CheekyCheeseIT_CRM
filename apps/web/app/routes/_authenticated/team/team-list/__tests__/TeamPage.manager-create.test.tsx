@@ -68,7 +68,9 @@ describe('/team — MANAGER create-user entry point', () => {
     const button = screen.getByTestId('team-create-user-button')
     expect(button.textContent).toBe('Додати користувача')
     await userEvent.setup().click(button)
-    expect(screen.getByTestId('user-dialog-stub').dataset.mode).toBe('create')
+    // UserDialog is now lazy-loaded behind Suspense — wait for the chunk to resolve.
+    const dialog = await screen.findByTestId('user-dialog-stub')
+    expect(dialog.dataset.mode).toBe('create')
   })
 
   it('closing the dialog unmounts it, and the button opens a fresh one', async () => {
@@ -78,7 +80,7 @@ describe('/team — MANAGER create-user entry point', () => {
     await user.click(screen.getByTestId('user-dialog-stub-close'))
     expect(screen.queryByTestId('user-dialog-stub')).toBeNull()
     await user.click(screen.getByTestId('team-create-user-button'))
-    expect(screen.getByTestId('user-dialog-stub')).toBeTruthy()
+    await screen.findByTestId('user-dialog-stub')
   })
 
   it('no session user yet: no button, no crash', () => {

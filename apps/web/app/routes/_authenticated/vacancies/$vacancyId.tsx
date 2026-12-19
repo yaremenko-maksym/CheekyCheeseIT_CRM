@@ -25,12 +25,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { ArrowLeft, ArrowUp, Globe, RotateCcw, Users, X } from 'lucide-react'
-import type {
-  Vacancy,
-  VacancyApplicationStatus,
-  VacancyDomain,
-  VacancyEmploymentType,
-} from '@crm/shared'
+import type { VacancyApplicationStatus } from '@crm/shared'
 import { updateVacancySchema } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
@@ -58,20 +53,13 @@ import {
   domainDotColor,
   DOMAIN_LABELS,
   EMPLOYMENT_TYPE_LABEL_MESSAGES,
-  emptySalaryFormValues,
-  emptySeoFormValues,
-  emptyTranslationsFormValues,
+  emptyVacancyFormValues,
   getVacancyDeleteGate,
-  salaryFormValuesFromVacancy,
-  seoFormValuesFromVacancy,
   SENIORITY_LABELS,
-  translationsFormValuesFromVacancy,
   VACANCY_STATUS_BADGE,
   VACANCY_STATUS_LABEL_MESSAGES,
-  type VacancySalaryFormValues,
-  type VacancySeoFormValues,
   type VacancyTranslationFocusRequest,
-  type VacancyTranslationsFormValues,
+  valuesFromVacancy,
 } from './constants'
 
 // §4.3: the landing /careers page lives on a separate Vite app/domain
@@ -103,51 +91,6 @@ type ApplicationsFilter = 'ALL' | VacancyApplicationStatus
  * task-vacancy-i18n-jobposting: `translations`/SEO-enrichment fields (C1/C3)
  * ADDED — same shape/helpers as `VacancySheet.tsx` (`../constants`).
  */
-interface VacancyFormValues {
-  title: string
-  slug: string
-  descriptionMd: string
-  domain: VacancyDomain
-  employmentType: VacancyEmploymentType
-  translations: VacancyTranslationsFormValues
-  skills: VacancySeoFormValues['skills']
-  experienceMonths: VacancySeoFormValues['experienceMonths']
-  qualifications: VacancySeoFormValues['qualifications']
-  responsibilities: VacancySeoFormValues['responsibilities']
-  jobBenefits: VacancySeoFormValues['jobBenefits']
-  workHours: VacancySeoFormValues['workHours']
-  salaryMin: VacancySalaryFormValues['salaryMin']
-  salaryMax: VacancySalaryFormValues['salaryMax']
-  salaryCurrency: VacancySalaryFormValues['salaryCurrency']
-  salaryPeriod: VacancySalaryFormValues['salaryPeriod']
-}
-
-function emptyFormValues(): VacancyFormValues {
-  return {
-    title: '',
-    slug: '',
-    descriptionMd: '',
-    domain: 'AI',
-    employmentType: 'FULL_TIME',
-    translations: emptyTranslationsFormValues(),
-    ...emptySeoFormValues(),
-    ...emptySalaryFormValues(),
-  }
-}
-
-function valuesFromVacancy(vacancy: Vacancy): VacancyFormValues {
-  return {
-    title: vacancy.title,
-    slug: vacancy.slug,
-    descriptionMd: vacancy.descriptionMd,
-    domain: vacancy.domain,
-    employmentType: vacancy.employmentType,
-    translations: translationsFormValuesFromVacancy(vacancy),
-    ...seoFormValuesFromVacancy(vacancy),
-    ...salaryFormValuesFromVacancy(vacancy),
-  }
-}
-
 function VacancyDetailPage() {
   const { t, i18n } = useLingui()
   const locale = useLocale()
@@ -181,7 +124,7 @@ function VacancyDetailPage() {
   const [submitFieldErrors, setSubmitFieldErrors] = useState<Record<string, string> | null>(null)
 
   const form = useForm({
-    defaultValues: vacancy ? valuesFromVacancy(vacancy) : emptyFormValues(),
+    defaultValues: vacancy ? valuesFromVacancy(vacancy) : emptyVacancyFormValues(),
     // design-review round 1 (PR #422, HIGH-2) — same mechanism as
     // VacancySheet.tsx: blocks `onSubmit` below from running when the dto
     // fails schema validation, replacing the old silent

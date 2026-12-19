@@ -1,5 +1,5 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { ShieldOff, UsersRound } from 'lucide-react'
@@ -27,7 +27,9 @@ import { useMe, useUser } from '@/hooks/use-user-profile'
 import { useActiveTeam } from '@/hooks/use-active-team'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
 import { AdminActionsMenu } from './admin-actions/AdminActionsMenu'
-import { AvatarUploadDialog } from './AvatarUploadDialog'
+const AvatarUploadDialog = lazy(() =>
+  import('./AvatarUploadDialog').then((mod) => ({ default: mod.AvatarUploadDialog })),
+)
 import { UserProfileHeader } from './UserProfileHeader'
 import { DocumentsTab } from './tabs/DocumentsTab'
 import { FinanceTab } from './tabs/FinanceTab'
@@ -327,15 +329,18 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
 
       {/* ── Off-sticky content ─────────────────────────────────────────────── */}
 
-      {/* Avatar upload dialog — rendered via portal, position doesn't matter */}
-      {mode === 'self' && profileUser && (
-        <AvatarUploadDialog
-          open={avatarOpen}
-          onClose={() => setAvatarOpen(false)}
-          userId={profileUser.id}
-          avatarDocumentId={profileUser.avatarDocumentId ?? null}
-          avatarUrl={profileUser.avatarUrl}
-        />
+      {/* Avatar upload dialog — rendered via portal, position doesn't matter.
+          Mounted only while open (lazy-loaded behind Suspense). */}
+      {mode === 'self' && profileUser && avatarOpen && (
+        <Suspense fallback={null}>
+          <AvatarUploadDialog
+            open={avatarOpen}
+            onClose={() => setAvatarOpen(false)}
+            userId={profileUser.id}
+            avatarDocumentId={profileUser.avatarDocumentId ?? null}
+            avatarUrl={profileUser.avatarUrl}
+          />
+        </Suspense>
       )}
 
       {/* Drop role - phase 1 (AC7): teamless SENIOR banner.

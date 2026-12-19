@@ -62,6 +62,7 @@ import {
 } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
+import { stripProtocol } from '@/lib/strip-protocol'
 
 interface ProjectCredentialsSectionProps {
   /** UUID проекта */
@@ -729,7 +730,3 @@ const IconButton = forwardRef<
 })
 
 // ── helpers ─────────────────────────────────────────────────────────────────
-
-function stripProtocol(url: string): string {
-  return url.replace(/^https?:\/\//, '')
-}
