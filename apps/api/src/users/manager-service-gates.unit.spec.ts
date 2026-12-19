@@ -7,6 +7,7 @@
 import type { SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { AdminUserUpdateService, type AdminUserUpdateHelpers } from './admin-user-update.service'
 import {
@@ -221,6 +222,35 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
     expect(actorGate).toHaveBeenCalledWith(db, MANAGER, 'u-1')
     expect(h.findById).not.toHaveBeenCalled()
   })
+
+  // PR #1710 (CR-L-3): the gate of a MANAGER locks the target FOR UPDATE, so the list lock before it does too.
+  it.each([
+    [MANAGER, 'update'],
+    [ADMIN, 'no key update'],
+  ] as const)(
+    'an HR list edit by $role: the target is locked %s first',
+    async (actor, strength) => {
+      const h = lockedTx()
+      lockGate.mockRejectedValueOnce(STOP)
+      await expect(
+        new AdminUserUpdateService(
+          h.db as never,
+          {
+            findById: vi.fn(async () => ({ id: 'u-1', role: 'SENIOR' })),
+          } as unknown as AdminUserUpdateHelpers,
+        ).adminUpdateUser('u-1', { hrIds: ['h-1'] }, actor.id, actor),
+      ).rejects.toBe(STOP)
+      expect(vi.mocked(lockUserRowsFirst).mock.calls).toEqual([
+        [
+          h.tx,
+          [
+            ['h-1', 'share'],
+            ['u-1', strength],
+          ],
+        ],
+      ])
+    },
+  )
 
   // Round 4 (SO-R3-2): the locked role wins over the stored read (JUNIOR here, DROP under the lock).
   it('the drop role-change gate gets the locked and the requested role, under the lock (SR-L-5)', async () => {

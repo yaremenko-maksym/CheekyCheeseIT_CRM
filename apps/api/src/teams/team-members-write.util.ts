@@ -4,7 +4,7 @@ import type { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
 import { eq } from 'drizzle-orm'
 import { lockUserRowsFirst } from '../common/lock-order'
-import { teamMembers, teams } from '../database/schema'
+import { teamMembers, teams, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -63,21 +63,37 @@ export function assertCanJoinTeam(user: { archivedAt: Date | null }): void {
 
 /**
  * Runs before the team writes of a membership transaction (PR #1690, SR-L-1): locks the users who
- * join, re-reads their archived state under the lock and refuses an archived one. User archive holds
- * the user row `FOR UPDATE` from its first read to its commit, so either this waits and then reads the
- * committed `archivedAt`, or the archive waits and its cascade reads the committed membership.
+ * join, given by the role each joins in, and repeats on the locked rows what the caller checked on
+ * unlocked ones. Archived since: 400. Not in that role any more: 409, the caller retries. User
+ * archive holds the user row `FOR UPDATE` from its first read to its commit, so either this waits and
+ * then reads the committed `archivedAt`, or the archive waits and its cascade reads the committed
+ * membership.
  *
- * `FOR KEY SHARE` is the lock the `team_members.user_id` FK takes at an insert anyway, only earlier.
- * On a reactivation it is a new lock: an UPDATE of `left_at` alone takes none on the user row.
+ * A SENIOR joins under `no key update` (SR-H-2): it conflicts with itself, so two joins of one senior
+ * to two teams serialise, and the check "on no other team" that the caller repeats after this call is
+ * binding. Anyone else joins under `share`: two teams may take one HR at once, but a change of the
+ * user's role waits (`assertMayBecomeSenior` then counts this membership) or has committed (409 here).
  * `FOR UPDATE` would make two adds that notify each other's user deadlock.
- * The rows are locked in ascending id order. As with `lockUserRowFirst`: call it before any team row
- * lock (users, then teams), never for a user the same transaction later locks `FOR UPDATE`.
+ *
+ * Order: everyone who joins in ONE call (`lockUserRowsFirst` sorts them), before any team row lock.
+ * Never for a user the same transaction later locks `FOR UPDATE`.
  */
 export async function lockJoiningUsers(
   handle: DatabaseService['db'] | DrizzleTx,
-  userIds: readonly string[],
+  joining: Partial<Record<User['role'], readonly string[]>>,
 ): Promise<void> {
-  for (const user of await lockUserRowsFirst(handle, userIds)) assertCanJoinTeam(user)
+  const roles = new Map(
+    Object.entries(joining).flatMap(([role, ids]) => ids.map((id) => [id.toLowerCase(), role])),
+  )
+  const locks = [...roles].map(
+    ([id, role]) => [id, role === 'SENIOR' ? 'no key update' : 'share'] as const,
+  )
+  for (const user of await lockUserRowsFirst(handle, locks)) {
+    assertCanJoinTeam(user)
+    if (user.role !== roles.get(user.id)) {
+      throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+    }
+  }
 }
 
 /**
@@ -99,7 +115,7 @@ export async function lockJoiningUsers(
  *
  * A SENIOR joins under `no key update`, the lock of `rotateSenior`: it conflicts with itself, so two
  * seniors who join one team at once serialise and the second sees the first
- * (`assertTeamHasNoActiveSenior`). `archiveDropTeam` detaches one senior, a second one would stay.
+ * (`assertTeamHasNoActiveSenior`).
  */
 export async function lockJoinedTeam(
   handle: DatabaseService['db'] | DrizzleTx,

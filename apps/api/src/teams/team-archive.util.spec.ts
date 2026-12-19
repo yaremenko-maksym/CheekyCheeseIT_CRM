@@ -68,7 +68,7 @@ function makeDeps(team: unknown, selectRows: unknown[][] = [], impacts: unknown[
     unarchive: vi.fn().mockResolvedValue(undefined),
     getArchiveImpact: vi.fn(async () => impacts.shift()),
   }
-  const archiveDropTeam = vi.fn().mockResolvedValue({ archivedProjects: 0, detachedSeniorId: null })
+  const archiveDropTeam = vi.fn().mockResolvedValue({ archivedProjects: 0 })
   const findOne = vi.fn().mockResolvedValue({ id: 'found' })
   const deps = {
     db: m.db,

@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import type { Env } from '../../config/env'
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- drizzle() takes the whole schema; a raw `transactions` read stays banned by the syntax selectors
 import * as schema from '../../database/schema'
 import { detailTailPortFactory } from '../availability/detail-gone-closure'
 import type { MeterDb } from '../metering/account-meter.store'

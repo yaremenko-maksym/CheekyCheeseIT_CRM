@@ -3,7 +3,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { teamMembers, users } from '../database/schema'
-import { markSeniorDirty, markSeniorsDirty } from '../job-sourcing/dirty-producers'
+import { markSeniorsDirty } from '../job-sourcing/dirty-producers'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { TeamsService } from './teams.service'
 
@@ -58,14 +58,12 @@ function handle(selects: unknown[][]) {
 const tableName = (t: unknown) =>
   String((t as Record<symbol, unknown>)[Symbol.for('drizzle:Name')] ?? '?')
 
-function service(h: unknown) {
-  const audit = { record: vi.fn().mockResolvedValue(undefined) }
+function service(h: unknown, audit = { record: vi.fn().mockResolvedValue(undefined) }) {
   return new TeamsService({ db: h } as never, {} as never, audit as never, makeNotificationsStub())
 }
 
 describe('TeamsService DROP-team roster hooks (S5)', () => {
   beforeEach(() => {
-    vi.mocked(markSeniorDirty).mockClear()
     vi.mocked(markSeniorsDirty).mockClear()
   })
 
@@ -73,10 +71,58 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     const { h, writes } = handle([[], [TEAM], [], [{ id: 'tm-1', userId: 'sn-1' }]])
     await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toEqual({
       archivedProjects: 0,
-      detachedSeniorId: 'sn-1',
     })
-    expect(vi.mocked(markSeniorDirty).mock.calls).toEqual([[h, 'sn-1', 'senior.team']])
+    expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([[h, ['sn-1'], 'senior.team']])
     expect(writes).toEqual(['update:team_members', 'update:teams'])
+  })
+
+  // SR-M-3 (security review of PR #1690): a drop team can hold several active seniors (an HR made a
+  // SENIOR while on it). Each one leaves, with an audit row and a dirty mark of his own.
+  const TWO_SENIORS = [
+    { id: 'tm-1', userId: 'sn-1' },
+    { id: 'tm-2', userId: 'sn-2' },
+  ]
+  const removed = (userId: string) => ({
+    actorId: null,
+    targetId: 'team-1',
+    action: 'team_member_removed',
+    changes: {
+      userId: { before: userId, after: null },
+      role: { before: 'SENIOR', after: null },
+    },
+  })
+
+  it('archiveDropTeam detaches EVERY active senior: one write, one audit row and one mark each', async () => {
+    const { h, writes } = handle([[], [TEAM], [], TWO_SENIORS])
+    const audit = { record: vi.fn().mockResolvedValue(undefined) }
+    await expect(service(h, audit).archiveDropTeam('team-1', h as never)).resolves.toEqual({
+      archivedProjects: 0,
+    })
+    expect(writes).toEqual(['update:team_members', 'update:team_members', 'update:teams'])
+    expect(audit.record.mock.calls).toEqual([
+      [removed('sn-1'), h],
+      [removed('sn-2'), h],
+    ])
+    expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([[h, ['sn-1', 'sn-2'], 'senior.team']])
+  })
+
+  it('rotateSenior detaches EVERY active senior of the team before the new one joins', async () => {
+    const { h, writes } = handle([...ROTATE_READS, [], TWO_SENIORS])
+    const audit = { record: vi.fn().mockResolvedValue(undefined) }
+    await service(h, audit).rotateSenior('team-1', 'new-1', admin)
+    expect(writes).toEqual([
+      'update:team_members',
+      'update:team_members',
+      'insert:team_members',
+      'update:teams',
+    ])
+    expect(audit.record.mock.calls.slice(0, 2)).toEqual([
+      [{ ...removed('sn-1'), actorId: 'admin-1' }, h],
+      [{ ...removed('sn-2'), actorId: 'admin-1' }, h],
+    ])
+    expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([
+      [h, ['sn-1', 'sn-2', 'new-1'], 'senior.team'],
+    ])
   })
 
   // R9-M-1: every row write of the drop cascade comes before the senior's advisory lock, so every
@@ -89,9 +135,9 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
       [{ id: 'tm-1', userId: 'sn-1' }],
       [{ id: 'p-1' }],
     ])
-    vi.mocked(markSeniorDirty).mockImplementationOnce(async () => {
+    vi.mocked(markSeniorsDirty).mockImplementationOnce(async () => {
       writes.push('mark')
-      return true
+      return 1
     })
     await service(h).archiveDropTeam('team-1', h as never)
     expect(writes).toEqual([
@@ -109,7 +155,6 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     const { h } = handle([[{ id: 'd-1' }], [TEAM], [{ userId: 'd-1' }], [], []])
     await expect(service(h).archiveDropTeam('team-1', h as never, 'D-1')).resolves.toEqual({
       archivedProjects: 0,
-      detachedSeniorId: null,
     })
   })
 
@@ -195,12 +240,10 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     expect(none.writes).toEqual(['update:teams'])
   })
 
-  it('archiveDropTeam without a senior enqueues nothing', async () => {
+  it('archiveDropTeam without a senior marks nobody', async () => {
     const { h } = handle([[], [TEAM], [], []])
-    await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toMatchObject({
-      detachedSeniorId: null,
-    })
-    expect(markSeniorDirty).not.toHaveBeenCalled()
+    await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toMatchObject({})
+    expect(vi.mocked(markSeniorsDirty).mock.calls).toEqual([[h, [], 'senior.team']])
   })
 
   it('rotateSenior marks BOTH seniors dirty in one call on its transaction', async () => {

@@ -14,13 +14,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
 import { ProjectAccessService } from './project-access.service'
 import { projectFinanceSettings, projects, transactions } from '../database/schema'
 import { resolveSeniorShare } from '../finance/senior-share-resolver'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 import { lockUserRowFirst } from '../common/lock-order'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 vi.mock('../common/lock-order')
@@ -261,14 +260,12 @@ function buildHarness(
     }),
   }
 
-  const service = new ProjectsService(
-    db as never,
-    projectAuditLogService as never,
-    usersService as never,
-    new HrAccessService(db as never),
-    approvals as never,
-    makeNotificationsStub(),
-  )
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: projectAuditLogService as never,
+    usersService: usersService as never,
+    hrAccess: new HrAccessService(db as never),
+    approvals: approvals as never,
+  })
 
   return {
     service,

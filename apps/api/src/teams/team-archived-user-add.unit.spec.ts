@@ -4,7 +4,7 @@
  *
  * `addTeamMember` checks the user row it already reads (fresh insert and reactivation alike), then
  * again on the user row every add locks inside the write (#1690, SR-L-1: FOR UPDATE on a MANAGER add,
- * FOR KEY SHARE otherwise), so an archive committed between the read and the lock is refused. The
+ * FOR NO KEY UPDATE on a SENIOR, FOR SHARE otherwise), so an archive committed between the read and the lock is refused. The
  * locked cases keep the first read live and archive only the locked row: a passing first check must
  * not hide a removed second one. Writes are recorded, so "nothing written" is asserted, not assumed.
  */
@@ -147,7 +147,10 @@ describe('addTeamMember refuses an archived user (backlog 503b)', () => {
         txRows: [[{ archivedAt: ARCHIVED }]],
       })
       expect(await outcome(m, admin)).toBe('400 ARCHIVED_USER_CANNOT_JOIN_TEAM')
-      expect(m.txSelects[0]).toMatchObject({ fields: ['archivedAt'], lock: 'key share' })
+      expect(m.txSelects[0]).toMatchObject({
+        fields: ['role', 'archivedAt'],
+        lock: 'no key update',
+      })
       expect(m.txSelects).toHaveLength(1)
       expectNothingWritten(m)
     })
@@ -169,7 +172,7 @@ describe('addTeamMember refuses an archived user (backlog 503b)', () => {
           txRows: [[{ archivedAt: ARCHIVED }]],
         })
         expect(await outcome(m, actor)).toBe('400 ARCHIVED_USER_CANNOT_JOIN_TEAM')
-        expect(m.txSelects).toMatchObject([{ fields: ['archivedAt'], lock: 'key share' }])
+        expect(m.txSelects).toMatchObject([{ fields: ['role', 'archivedAt'], lock: 'share' }])
         expectNothingWritten(m)
       },
     )

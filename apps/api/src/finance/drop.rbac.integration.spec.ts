@@ -316,7 +316,7 @@ class TestDatabaseModule {}
       useFactory: (db: DatabaseService) =>
         buildProjectsService(db, {
           hrAccess: new HrAccessService(db),
-          approvals: { listSubjectIdsForApprover: async () => new Set() } as never, // a proposal must throw
+          approvals: { listSubjectIdsForApprover: async () => new Set() } as never, // an unexpected proposal must throw
         }),
       inject: [DatabaseService],
     },

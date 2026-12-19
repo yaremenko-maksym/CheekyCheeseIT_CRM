@@ -47,7 +47,15 @@ export const PASSWORD_PATTERN = /password["':=\s]+\S+/gi
  */
 const EMAIL_PATTERN = new RegExp(RESUME_EMAIL_PATTERN.source, 'gu')
 
-const REDACTION_PATTERNS: RegExp[] = [BEARER_PATTERN, COOKIE_HEADER_PATTERN, PASSWORD_PATTERN]
+/** The same address inside a URL, `ivan%40example.com`. Bounded, so a long run stays linear. */
+const ENCODED_EMAIL_PATTERN = /[\w.+%-]{1,64}%40[\w.-]+/gi
+
+const REDACTION_PATTERNS: RegExp[] = [
+  BEARER_PATTERN,
+  COOKIE_HEADER_PATTERN,
+  PASSWORD_PATTERN,
+  ENCODED_EMAIL_PATTERN,
+]
 
 /**
  * C0 controls + DEL + C1 controls (`\x00`-`\x1F`, `\x7F`-`\x9F` — CR/LF/TAB
@@ -62,6 +70,14 @@ const CONTROL_CHARS_PATTERN = /[\x00-\x1F\x7F-\x9F]/g
 
 export function stripControlChars(input: string): string {
   return input.replace(CONTROL_CHARS_PATTERN, '')
+}
+
+/**
+ * Without NUL and lone surrogates: Postgres refuses a record that holds one of them. With the `u`
+ * flag a whole surrogate pair is one character, so `\p{Cs}` finds only the lone halves.
+ */
+export function toStorableText(input: string): string {
+  return input.replace(/[\0\p{Cs}]/gu, '')
 }
 
 /** Redacts every REDACTION_PATTERNS match and e-mail address in `input` with `[redacted]`. */
@@ -88,8 +104,10 @@ export function sanitizeNullable(input: string | null | undefined): string | nul
  * redaction so a secret straddling the truncation boundary is still caught
  * (redacting a pre-truncated string could leave a partial, still-sensitive
  * token fragment behind).
+ *
+ * The result is always storable. It is cleaned before the redaction, so a NUL inside a secret does
+ * not hide it, and again after the cut, which can split a surrogate pair.
  */
 export function sanitizeAndTruncate(input: string, maxLength: number): string {
-  const sanitized = sanitizeText(input)
-  return sanitized.length > maxLength ? sanitized.slice(0, maxLength) : sanitized
+  return toStorableText(sanitizeText(toStorableText(input)).slice(0, maxLength))
 }

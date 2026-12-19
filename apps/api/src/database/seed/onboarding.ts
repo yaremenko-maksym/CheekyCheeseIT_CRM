@@ -271,7 +271,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
   for (const u of onboardedUsers) {
     const tmplId = templateMap[u.role]
     if (!tmplId) continue
-    const requisiteValue = u.payRequisite || 'не указано'
+    const requisiteValue = u.payRequisite || 'не вказано'
     const snapshot = (CONTRACT_BODY[u.role] ?? '')
       .replace(/\{\{employeeName\}\}/g, u.legalName)
       .replace(/\{\{onboardingDate\}\}/g, u.signedAt.toISOString().slice(0, 10))
@@ -348,7 +348,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
     const tmplId = templateMap[u.role]
     const scId = signedContractIdByUser[u.userId]
     if (!tmplId || !scId) continue
-    const requisiteValueEc = u.payRequisite || 'не указано'
+    const requisiteValueEc = u.payRequisite || 'не вказано'
     const snapshot = (CONTRACT_BODY[u.role] ?? '')
       .replace(/\{\{employeeName\}\}/g, u.legalName)
       .replace(/\{\{onboardingDate\}\}/g, u.signedAt.toISOString().slice(0, 10))
@@ -377,7 +377,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
       .replace(/\{\{employeeName\}\}/g, 'Марченко Дмитро Олексійович')
       .replace(/\{\{onboardingDate\}\}/g, d(2025, 7, 1).toISOString().slice(0, 10))
       .replace(/\{\{preferredMethod\}\}/g, 'не вказано')
-      .replace(/\{\{requisites\}\}/g, 'не указано')
+      .replace(/\{\{requisites\}\}/g, 'не вказано')
       // Legacy fallback: templates that still contain old placeholders
       .replace(/\{\{walletUsdt\}\}/g, '')
       .replace(/\{\{bankUahFop\}\}/g, '')

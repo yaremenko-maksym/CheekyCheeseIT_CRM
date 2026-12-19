@@ -173,11 +173,13 @@ export async function addTeamMember(
     } else if (currentUser.role === 'MANAGER') {
       await assertManagerAddUnderLock(tx, teamId, userId, user.role, currentUser, onDropTeam)
     } else {
-      await lockJoiningUsers(tx, [userId])
+      await lockJoiningUsers(tx, { [user.role]: [userId] })
       if (onDropTeam) await lockDropOfTeam(tx, teamId)
       if (user.role === 'SENIOR') {
         await lockJoinedTeam(tx, teamId, 'no key update')
         await assertTeamHasNoActiveSenior(tx, teamId)
+        // SR-H-2: the check made above, binding here under the senior's row lock.
+        if (!onDropTeam) await assertSeniorOnNoActiveTeam(tx, userId, { regularTeamsOnly: true })
       } else {
         await lockJoinedTeam(tx, teamId)
       }
@@ -502,9 +504,51 @@ export async function assertTeamHasNoActiveSenior(tx: DrizzleTx, teamId: string)
 }
 
 /**
+ * SR-M-3 (security review of PR #1690): closes every active SENIOR membership of a team, one audit
+ * row each, and returns the user ids; the user rows stay untouched. A team can hold two: an HR of it
+ * whose role was changed to SENIOR. The caller holds the team row lock and marks the ids dirty after
+ * its last row write.
+ *
+ * MED-1 (security-review round 4, follow-up to #436): `role: 'SENIOR'` in the audit row is the
+ * positive evidence `TeamsService.wasFormerMemberOfTeam` requires (see its docblock).
+ */
+export async function detachActiveSeniors(
+  handle: TeamsDb | DrizzleTx,
+  audit: Pick<TeamAuditLogService, 'record'>,
+  teamId: string,
+  actorId: string | null,
+  leftAt: Date,
+): Promise<string[]> {
+  const seniors = await handle
+    .select({ id: teamMembers.id, userId: teamMembers.userId })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(
+      and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
+    )
+  for (const senior of seniors) {
+    await handle.update(teamMembers).set({ leftAt }).where(eq(teamMembers.id, senior.id))
+    await audit.record(
+      {
+        actorId,
+        targetId: teamId,
+        action: 'team_member_removed',
+        changes: {
+          userId: { before: senior.userId, after: null },
+          role: { before: 'SENIOR', after: null },
+        },
+      },
+      handle as DrizzleTx,
+    )
+  }
+  return seniors.map((s) => s.userId)
+}
+
+/**
  * A SENIOR sits on at most one active team (`leftAt IS NULL`): 400
  * `TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM` otherwise. The one check behind `create`, `rotateSenior`,
- * `addSeniorToDropTeam` and `addTeamMember`; the last counts regular (non-DROP) teams only.
+ * `addSeniorToDropTeam` and `addTeamMember`; the last counts regular (non-DROP) teams only. Binding
+ * only when the caller holds the senior's `users` row (`lockJoiningUsers`, or `FOR UPDATE`).
  */
 export async function assertSeniorOnNoActiveTeam(
   handle: Pick<TeamsDb, 'select'>,
@@ -525,4 +569,24 @@ export async function assertSeniorOnNoActiveTeam(
         .where(active)
         .then((rows) => rows[0])
   if (activeRow) throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
+}
+
+/**
+ * Owner decision 2026-12-19: a user on more than one regular team is not made a SENIOR. An HR may be
+ * on many; DROP teams are not counted. An archived team is, as in `assertSeniorOnNoActiveTeam`: its
+ * memberships stay open, so the unarchive of its senior would make a second live team. Binding only
+ * when the caller holds the `users` row, see `lockJoiningUsers`.
+ */
+export async function assertOnAtMostOneRegularTeam(
+  handle: Pick<TeamsDb, 'select'>,
+  userId: string,
+): Promise<void> {
+  const regular = await handle
+    .select()
+    .from(teamMembers)
+    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+    .where(and(eq(teamMembers.userId, userId), isNull(teamMembers.leftAt), ne(teams.type, 'DROP')))
+  if (regular.length > 1) {
+    throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
+  }
 }

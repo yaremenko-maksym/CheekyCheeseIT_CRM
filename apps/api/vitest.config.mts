@@ -201,7 +201,12 @@ if (workerDatabaseUrl) {
 // this (unaffected, since `isIntegrationRun` is true there) `include`/`exclude`.
 const isIntegrationRun = detectIntegrationRun(process.argv)
 
-if (!isIntegrationRun) {
+// Vitest evaluates this file once per project in one process: warn on the first evaluation only.
+const WARNED = Symbol.for('crm-api.vitest-config.warned')
+const processFlags = globalThis as { [WARNED]?: boolean }
+
+if (!isIntegrationRun && !processFlags[WARNED]) {
+  processFlags[WARNED] = true
   // Loud, single-line warning — this fires on EVERY non-integration run
   // (including the unit-only CI `quality` job and `.husky/pre-push`), by
   // design: it makes the structural skip visible instead of a silent no-op.

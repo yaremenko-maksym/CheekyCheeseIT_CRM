@@ -16,7 +16,6 @@ import { ProjectInterviewSeedService } from '../projects/project-interview-seed.
 // This spec's `afterAll` deletes `users` — the `approvals` rows this
 // module's own `svc.move(..., HIRED, ...)` calls create must be cleaned
 // first, or that delete throws a live FK violation.
-import { ApprovalsService } from '../approvals/approvals.service'
 import { approvals, interviews, projects, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -27,6 +26,7 @@ import { makeNotificationsStub } from '../notifications/__test-helpers__/notific
 import { NotificationsService } from '../notifications/notifications.service'
 import { makeTelemetryErrorsStub } from '../telemetry/__test-helpers__/telemetry-errors-stub'
 import { notifications as notificationsTable } from '../database/schema'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 
 /**
  * BIZ-07 — HIRED idempotency: repeated HIRED transitions must NOT create
@@ -139,7 +139,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // `ApprovalsService` too — `createFromInterview` now calls
       // `proposeInTx`, which throws on `this.approvals === undefined`.
       const projectsSvc = Object.create(ProjectsService.prototype) as ProjectsService
-      const seedApprovals = new ApprovalsService(dbSvc, makeNotificationsStub())
+      const seedApprovals = buildApprovalsService(dbSvc)
       const seedNotifications = makeNotificationsStub()
       Object.assign(projectsSvc, {
         db: dbSvc,
@@ -296,7 +296,7 @@ describe.skipIf(!hasDatabaseUrl())(
       })
 
       const explodingProjects = Object.create(ProjectsService.prototype) as ProjectsService
-      const explodingApprovals = new ApprovalsService(dbSvc, makeNotificationsStub())
+      const explodingApprovals = buildApprovalsService(dbSvc)
       Object.assign(explodingProjects, {
         db: dbSvc,
         approvals: explodingApprovals,

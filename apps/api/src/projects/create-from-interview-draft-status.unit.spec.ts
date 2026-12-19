@@ -33,8 +33,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { ProjectsService } from './projects.service'
 import { projects } from '../database/schema'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 // The team-manager lookup of PR 3 is a real-DB query (manager-scope.integration.spec.ts); the
 // hand-rolled db mocks here do not model it.
@@ -88,14 +88,9 @@ function makeService() {
   const db = { db: { query: { teamMembers: { findMany: teamMembersFindMany } }, insert } }
   const proposeInTx = makeProposeInTxStub()
   const approvals = { proposeInTx }
-  const service = new ProjectsService(
-    db as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    approvals as never,
-    makeNotificationsStub(),
-  )
+  const service = buildProjectsService(db as never, {
+    approvals: approvals as never,
+  })
   return { service, insertedProjectValues, proposeInTx, teamMembersFindMany }
 }
 
