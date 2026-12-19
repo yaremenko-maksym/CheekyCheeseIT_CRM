@@ -35,6 +35,7 @@ import {
 } from './invoice-pdf.service'
 import { buildCounterpartyInfo, getCounterpartyId } from './invoice-counterparty.util'
 import { COMPANY_INFO } from './invoice-company-info.const'
+import { resolveProjectNames } from './invoice-project-names.util'
 
 /** Facade-owned helpers shared with the sign / verify paths (see file header). */
 export interface InvoiceCreationDeps {
@@ -197,8 +198,7 @@ export class InvoiceCreationService {
     // edits to keep it "in sync" with signInvoice's copy by hand — exactly
     // the drift class round 5's finding is about. `linkedIncomes` (fetched
     // above) stays in scope below for project-name resolution, which this
-    // helper does not need — a tolerated N+1, same trade-off already
-    // documented on that fetch.
+    // helper does not need.
     const resolvedAmount = await this.deps.resolvePayoutAggregateAmount(payoutTx.payoutRequestId)
     if (!resolvedAmount) {
       // Defensive-only: `payoutRequestId` was already confirmed truthy and
@@ -221,21 +221,12 @@ export class InvoiceCreationService {
     // silently mean two different things by "first linked income" in the
     // same function: an unordered Postgres row for the date, an ordered one
     // for the money. Sorting a copy here (not `linkedIncomes` itself — the
-    // project-name loop below iterates it order-independently, so mutating
-    // in place would be a needless side effect) restores single meaning.
+    // project-name lookup below keeps the fetched order, so mutating in
+    // place would be a needless side effect) restores single meaning.
     const earliestLinkedIncome = [...linkedIncomes].sort(
       (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
     )[0]
-    const projectNames: string[] = []
-    const seenProjectIds = new Set<string>()
-    for (const incomeRow of linkedIncomes) {
-      if (!incomeRow.projectId || seenProjectIds.has(incomeRow.projectId)) continue
-      seenProjectIds.add(incomeRow.projectId)
-      const project = await this.db.db.query.projects.findFirst({
-        where: eq(projects.id, incomeRow.projectId),
-      })
-      if (project) projectNames.push(project.name)
-    }
+    const projectNames = await resolveProjectNames(this.db.db, linkedIncomes)
 
     // Resolve txDate for the invoice payload. The PAYOUT row itself is what
     // the SENIOR signed on-chain — its txDate (= request paid moment) is

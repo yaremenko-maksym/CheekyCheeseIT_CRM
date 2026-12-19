@@ -128,6 +128,7 @@ const UNGUARDED: Record<string, Why> = {
   'ContactController.submit': 'PUBLIC',
   'CspReportsController.report': 'PUBLIC',
   'HealthController.check': 'PUBLIC',
+  'HealthController.ready': 'PUBLIC',
   'InvoicesVerifyController.verify': 'PUBLIC',
   'MeetingRecorderWebhookController.receiveWebhook': 'PUBLIC',
   'PublicVacanciesController.apply': 'PUBLIC',

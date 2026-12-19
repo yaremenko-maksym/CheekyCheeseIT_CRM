@@ -15,10 +15,15 @@
  * Pattern follows auth.controller.spec.ts: no NestJS testing module
  * overhead, direct class instantiation with a typed ConfigService stub.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
+import type { FastifyReply } from 'fastify'
 import type { Env } from '../config/env'
-import { HealthController } from './health.controller'
+import type { DatabaseService } from '../database/database.service'
+import { HealthController, READINESS_TIMEOUT_MS } from './health.controller'
 
 // `vi.fn()`, not a plain arrow function that ignores its 2nd argument: a
 // stub that never looks at what it was called WITH cannot tell `{ infer:
@@ -32,10 +37,72 @@ function makeConfig(overrides: Partial<Record<'GIT_COMMIT' | 'BUILD_TIME', strin
   return { get } as unknown as ConfigService<Env> & { get: typeof get }
 }
 
+function makeDatabase(
+  execute: (query?: SQL) => Promise<unknown> = async () => [],
+): DatabaseService {
+  return { db: { execute } } as unknown as DatabaseService
+}
+
+describe('HealthController.ready', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  function callReady(execute: (query?: SQL) => Promise<unknown>) {
+    const status = vi.fn()
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const controller = new HealthController(makeConfig({}), makeDatabase(execute))
+    return { status, warn, answer: controller.ready({ status } as unknown as FastifyReply) }
+  }
+
+  it('answers ok, leaves the status alone and clears its timer when the query answers', async () => {
+    vi.useFakeTimers()
+    const execute = vi.fn(async (_query?: SQL) => [{ one: 1 }])
+    const { status, answer } = callReady(execute)
+
+    expect(await answer).toEqual({ status: 'ok' })
+    expect(new PgDialect().sqlToQuery(execute.mock.calls[0]![0]!).sql).toBe('SELECT 1')
+    expect(status).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('answers 503 without the cause when the query rejects; the log names the cause', async () => {
+    const { status, warn, answer } = callReady(async () => {
+      // what drizzle throws when the driver cannot connect
+      throw Object.assign(new Error('Failed query: SELECT 1'), {
+        query: 'SELECT 1',
+        params: [],
+        cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }),
+      })
+    })
+
+    expect(await answer).toEqual({ status: 'unavailable' })
+    expect(status.mock.calls).toEqual([[503]])
+    expect(warn.mock.calls).toEqual([
+      [expect.stringMatching(/^Readiness check failed: .*db_message="ECONNREFUSED"/)],
+    ])
+  })
+
+  it('answers 503 at the timeout, not before, when the query hangs', async () => {
+    vi.useFakeTimers()
+    const { status, warn, answer } = callReady(() => new Promise(() => undefined))
+
+    await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS - 1)
+    expect(status).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(await answer).toEqual({ status: 'unavailable' })
+    expect(status.mock.calls).toEqual([[503]])
+    expect(warn.mock.calls).toEqual([['Readiness check failed: Error: no answer in 2000 ms']])
+  })
+})
+
 describe('HealthController', () => {
   it('R1-a: echoes commit + build time verbatim when the build set them', () => {
     const controller = new HealthController(
       makeConfig({ GIT_COMMIT: 'abc1234', BUILD_TIME: '2026-08-25T00:00:00Z' }),
+      makeDatabase(),
     )
 
     const result = controller.check()
@@ -46,7 +113,7 @@ describe('HealthController', () => {
   })
 
   it('R1-b: reports the literal "unknown" — never "" — when unset (local boot)', () => {
-    const controller = new HealthController(makeConfig({}))
+    const controller = new HealthController(makeConfig({}), makeDatabase())
 
     const result = controller.check()
 
@@ -66,7 +133,10 @@ describe('HealthController', () => {
   // The stub below reproduces exactly what ConfigService.get() returns in
   // that scenario: an empty string, not undefined.
   it('R1-d: an EMPTY string from ConfigService (unset Docker build-arg) also reports "unknown"', () => {
-    const controller = new HealthController(makeConfig({ GIT_COMMIT: '', BUILD_TIME: '' }))
+    const controller = new HealthController(
+      makeConfig({ GIT_COMMIT: '', BUILD_TIME: '' }),
+      makeDatabase(),
+    )
 
     const result = controller.check()
 
@@ -85,7 +155,7 @@ describe('HealthController', () => {
   // string 'main' — which is exactly why `resolveGitCommit` re-validates the
   // SHAPE at read time instead of trusting whichever source produced it.
   it('R1-f: a non-SHA GIT_COMMIT ("main" — the rollback runbook\'s moving tag) reports "unknown", not the raw string', () => {
-    const controller = new HealthController(makeConfig({ GIT_COMMIT: 'main' }))
+    const controller = new HealthController(makeConfig({ GIT_COMMIT: 'main' }), makeDatabase())
 
     const result = controller.check()
 
@@ -94,7 +164,7 @@ describe('HealthController', () => {
   })
 
   it('R1-c: timestamp is a fresh, well-formed ISO string on every call', () => {
-    const controller = new HealthController(makeConfig({}))
+    const controller = new HealthController(makeConfig({}), makeDatabase())
 
     const result = controller.check()
 
@@ -112,7 +182,7 @@ describe('HealthController', () => {
   // itself, on the real `ConfigService<Env>` contract.
   it('R1-e: calls config.get with the exact key + { infer: true } options NestJS expects', () => {
     const config = makeConfig({ GIT_COMMIT: 'abc1234', BUILD_TIME: '2026-08-25T00:00:00Z' })
-    const controller = new HealthController(config)
+    const controller = new HealthController(config, makeDatabase())
 
     controller.check()
 

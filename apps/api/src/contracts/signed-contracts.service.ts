@@ -9,6 +9,7 @@ import { randomBytes } from 'crypto'
 import { and, desc, eq, isNull } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import { signedContracts, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -66,8 +67,9 @@ export class SignedContractsService {
      * closed for the share-change decision (`UsersService
      * .approveSeniorShareChange`/`rejectSeniorShareChange`) and the project
      * approve/reject decision (`ProjectsService`, SR-H-5). Checked FIRST,
-     * before `getReadyForSigning` or any DB write, so an impersonated
-     * signing attempt leaves zero trace in `signed_contracts`.
+     * before `getReadyForSigning` or any contract write, so an impersonated
+     * signing attempt leaves nothing in `signed_contracts`; the refusal itself
+     * is one `user_audit_log` row (backlog 215).
      *
      * SR-M-2 (task-680-fix-round-2): required, not optional — a future
      * caller that forgets to pass it fails to compile instead of silently
@@ -77,7 +79,12 @@ export class SignedContractsService {
     impersonatorId: string | null
   }) {
     if (impersonatorId) {
-      throw apiError('CONTRACT_SIGN_IMPERSONATION', HttpStatus.FORBIDDEN)
+      return denyUnderImpersonation(this.db, {
+        code: 'CONTRACT_SIGN_IMPERSONATION',
+        actorId: impersonatorId,
+        targetId: userId,
+        path: 'POST /contracts/sign',
+      })
     }
     if (userRole === 'ADMIN') {
       throw apiError('ADMIN_DOES_NOT_SIGN_CONTRACTS', HttpStatus.BAD_REQUEST)

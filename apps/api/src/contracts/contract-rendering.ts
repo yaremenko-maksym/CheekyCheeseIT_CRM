@@ -79,7 +79,7 @@ export function buildContractVariableMap(
   user: ContractRenderUserContext,
   signedAt: Date,
 ): Record<InterpolatableVariableKey, string> {
-  const walletUsdt = user.walletUsdtErc20?.trim() || 'не указано'
+  const walletUsdt = user.walletUsdtErc20?.trim() || 'не вказано'
 
   const fopParts = [
     user.bankUahRecipient,
@@ -87,16 +87,16 @@ export function buildContractVariableMap(
     user.bankUahRnokpp,
     user.bankUahBankName,
   ].filter((p): p is string => Boolean(p && p.trim()))
-  const bankUahFop = fopParts.length > 0 ? fopParts.join(', ') : 'не указано'
+  const bankUahFop = fopParts.length > 0 ? fopParts.join(', ') : 'не вказано'
 
   const preferredMethod = user.paymentMethod
     ? (METHOD_LABELS[user.paymentMethod] ?? user.paymentMethod)
-    : 'не указано'
+    : 'не вказано'
 
   /**
    * Salary: "<amount> <currency>" where amount has trailing ".00" stripped.
    * Examples: "800.00" → "800 USD"; "1234.50" → "1234.50 USD".
-   * Falls back to 'не указано' when monthlySalary is null/empty.
+   * Falls back to 'не вказано' when monthlySalary is null/empty.
    */
   let salary: string
   if (user.monthlySalary != null && String(user.monthlySalary).trim() !== '') {
@@ -106,16 +106,16 @@ export function buildContractVariableMap(
     const currency = user.salaryCurrency ?? 'USD'
     salary = `${amount} ${currency}`
   } else {
-    salary = 'не указано'
+    salary = 'не вказано'
   }
 
   /**
    * Smart composite requisites: select the relevant value based on paymentMethod
-   * so templates using {{requisites}} never produce "не указаноне указано".
+   * so templates using {{requisites}} never produce "не вказаноне вказано".
    *
-   *   USDT_ERC20  → wallet address (or 'не указано' if blank)
-   *   BANK_UAH_FOP → ФОП fields joined (or 'не указано' if all blank)
-   *   null/other  → 'не указано' (single occurrence)
+   *   USDT_ERC20  → wallet address (or 'не вказано' if blank)
+   *   BANK_UAH_FOP → ФОП fields joined (or 'не вказано' if all blank)
+   *   null/other  → 'не вказано' (single occurrence)
    */
   let requisites: string
   if (user.paymentMethod === 'USDT_ERC20') {
@@ -123,7 +123,7 @@ export function buildContractVariableMap(
   } else if (user.paymentMethod === 'BANK_UAH_FOP') {
     requisites = bankUahFop
   } else {
-    requisites = 'не указано'
+    requisites = 'не вказано'
   }
 
   /**
@@ -149,12 +149,12 @@ export function buildContractVariableMap(
   }
 
   return {
-    // Fallback chain: legal ФИО → platform displayName → 'не указано' (AC1).
+    // Fallback chain: legal ФИО → platform displayName → 'не вказано' (AC1).
     // legalFullName is set by ADMIN (Cyrillic ФИО for the contract).
     // Fallback through displayName preserves backward compat for users
     // created before this field was introduced.
-    employeeName: user.legalFullName?.trim() || user.displayName || 'не указано',
-    employeeEmail: user.email ?? 'не указано',
+    employeeName: user.legalFullName?.trim() || user.displayName || 'не вказано',
+    employeeEmail: user.email ?? 'не вказано',
     role: ROLE_LABELS[user.role] ?? user.role,
     onboardingDate: signedAt.toISOString().slice(0, 10),
     companyName: 'Cheeky Cheese IT',

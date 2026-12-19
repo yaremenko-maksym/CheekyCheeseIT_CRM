@@ -1,11 +1,23 @@
-import { Controller, Get } from '@nestjs/common'
+import { Controller, Get, HttpStatus, Logger, Res } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { sql } from 'drizzle-orm'
+import type { FastifyReply } from 'fastify'
 import { Public } from '../auth/public.decorator'
 import { GIT_COMMIT_SHAPE, type Env } from '../config/env'
+import { DatabaseService } from '../database/database.service'
+import { describeDbError } from '../database/pg-errors'
+
+/** How long `/health/ready` waits for the database before it answers 503. */
+export const READINESS_TIMEOUT_MS = 2_000
 
 @Controller('health')
 export class HealthController {
-  constructor(private readonly config: ConfigService<Env>) {}
+  private readonly logger = new Logger(HealthController.name)
+
+  constructor(
+    private readonly config: ConfigService<Env>,
+    private readonly database: DatabaseService,
+  ) {}
 
   /**
    * backlog 113 — prod could not say which COMMIT it was running: the old
@@ -72,6 +84,39 @@ export class HealthController {
       timestamp: new Date().toISOString(),
       commit: resolveGitCommit(this.config.get('GIT_COMMIT', { infer: true })),
       buildTime: this.config.get('BUILD_TIME', { infer: true }) || 'unknown',
+    }
+  }
+
+  /**
+   * Readiness (backlog 235): can this process reach its database? Separate from `check()`, which
+   * stays a liveness answer. The route is public, so the body names no cause; the log does. The
+   * status is set on the reply, not thrown: a thrown 5xx would make `TelemetryExceptionFilter`
+   * write to the database that is down.
+   */
+  @Get('ready')
+  @Public()
+  async ready(
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<{ status: 'ok' | 'unavailable' }> {
+    let timer: NodeJS.Timeout | undefined
+    try {
+      await Promise.race([
+        this.database.db.execute(sql`SELECT 1`),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`no answer in ${READINESS_TIMEOUT_MS} ms`)),
+            READINESS_TIMEOUT_MS,
+          )
+        }),
+      ])
+      return { status: 'ok' }
+    } catch (err: unknown) {
+      // drizzle's own message is the statement; the reason (`ECONNREFUSED`, a SQLSTATE) is its cause.
+      this.logger.warn(`Readiness check failed: ${describeDbError(err) ?? String(err)}`)
+      reply.status(HttpStatus.SERVICE_UNAVAILABLE)
+      return { status: 'unavailable' }
+    } finally {
+      clearTimeout(timer)
     }
   }
 }

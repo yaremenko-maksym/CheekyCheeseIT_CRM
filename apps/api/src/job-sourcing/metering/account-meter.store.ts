@@ -8,7 +8,7 @@ import {
 import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { z } from 'zod'
-import * as schema from '../../database/schema'
+import type * as schema from '../../database/schema'
 import { jobAccountMeterReservations, jobAccountMeters } from '../../database/schema'
 import { JOB_HANDLE_MAX } from '../../database/schema/job-patterns'
 import type { DrizzleTx } from '../../database/types'

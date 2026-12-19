@@ -89,18 +89,17 @@ const PROJECT_RELATION_KEYS = deriveProjectRelationKeys()
  * task's ban shipped alongside it, not a hypothetical.
  *
  * Fix: one block below per UNIQUE combination of which bans apply to a file
- * set, instead of two blocks with overlapping `files` and colliding rule
- * keys — `src/documents/**\/*.ts` + `src/admin/**\/*.ts` (both bans),
- * `src/projects/**\/*.ts` (transactions ban only — `projects/**` stays
- * exempt from its own ban), `src/interviews/**\/*.ts` +
- * `src/users/users-access.service.ts` (projects ban only — these were never
- * subject to the transactions ban). The selectors and messages themselves
- * are UNCHANGED from what shipped in the two original blocks; only which
- * `files:[]` block declares them moved, via the shared fragments below.
+ * set. The first block is the default (transactions ban, all of `src/**`
+ * except the owners it names); the second is the modules where both bans
+ * apply, and it repeats the transactions fragments because it replaces the
+ * first block's values. The selectors and messages live in the shared
+ * fragments below.
  */
 const TRANSACTIONS_IMPORT_PATTERN = {
   group: ['**/database/schema'],
   importNames: ['transactions'],
+  // `import type * as schema` (the `NodePgDatabase<typeof schema>` idiom) cannot read a row.
+  allowTypeImports: true,
   message:
     'Raw `transactions` table access is banned outside apps/api/src/finance/** ' +
     '(security-review PR #456 round 2) — a soft-deleted row must never leak through ' +
@@ -231,7 +230,7 @@ const PROJECTS_IMPORT_PATTERN = {
 // named above as legitimate raw readers instead of being swept into this
 // ban.
 //
-// The modules this ban applies to (see the three block definitions below)
+// The modules this ban applies to (see the second ban block below)
 // have no such reader — every one of their previous
 // `isNull(projects.archivedAt)`-style reads WAS migrated to
 // `visible_projects` in the same PR that added this rule, so the ban closes
@@ -371,14 +370,45 @@ export default [
     // Spec files are exempt — real-DB integration specs legitimately insert
     // `transactions` rows directly to seed fixtures.
     //
-    // Three blocks below (this one, plus the `src/projects/**` one and the
-    // `src/interviews/** + users-access.service.ts` one further down)
-    // instead of the original two — see the shared-fragments comment above
-    // `TRANSACTIONS_IMPORT_PATTERN` for why: this block is the modules where
-    // BOTH the transactions ban and the projects ban apply, so it is the
-    // only one whose `no-restricted-imports`/`no-restricted-syntax` combine
-    // fragments from both.
-    files: ['src/documents/**/*.ts', 'src/admin/**/*.ts'],
+    // Backlog 19: the ban used to name the banned modules, so a new module was
+    // not covered. It now covers all of `src/**` and names the owners of the raw
+    // table instead. A new entry in `ignores` needs its reason here:
+    //   - `finance/**`, `invoices/**` — see above.
+    //   - `database/**` — declares the table and seeds it.
+    //   - `test/**` — doubles of `db.query` for specs, same as spec files.
+    //   - `scripts/migrate-former-partner*` — the one-off backfill that writes
+    //     the ledger.
+    //   - `users/user-archive.service.ts` — its read carries
+    //     `managerSnapshotScope()`, a predicate on the base table's columns, and
+    //     filters `deletedAt` itself.
+    files: ['src/**/*.ts'],
+    ignores: [
+      '**/*.spec.ts',
+      'src/finance/**',
+      'src/invoices/**',
+      'src/database/**',
+      'src/test/**',
+      'src/scripts/migrate-former-partner*.ts',
+      'src/users/user-archive.service.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { patterns: [TRANSACTIONS_IMPORT_PATTERN] },
+      ],
+      'no-restricted-syntax': ['error', ...TRANSACTIONS_SYNTAX_SELECTORS],
+    },
+  },
+  {
+    // The modules where the `projects` ban applies too. This block REPLACES the
+    // one above for the same rule keys, so it must carry both bans.
+    // `src/projects/**` is not here: it owns the narrow path to a DRAFT row.
+    files: [
+      'src/documents/**/*.ts',
+      'src/admin/**/*.ts',
+      'src/interviews/**/*.ts',
+      'src/users/users-access.service.ts',
+    ],
     ignores: ['**/*.spec.ts'],
     plugins: {
       '@typescript-eslint': tseslint,
@@ -391,7 +421,7 @@ export default [
       },
     },
     rules: {
-      'no-restricted-imports': [
+      '@typescript-eslint/no-restricted-imports': [
         'error',
         { patterns: [TRANSACTIONS_IMPORT_PATTERN, PROJECTS_IMPORT_PATTERN] },
       ],
@@ -400,52 +430,6 @@ export default [
         ...TRANSACTIONS_SYNTAX_SELECTORS,
         ...PROJECTS_SYNTAX_SELECTORS,
       ],
-    },
-  },
-  {
-    // `src/projects/**` — the transactions ban only. `projects/**` (the home
-    // module — it owns the narrow admin/approver path to a still-DRAFT row)
-    // stays exempt from its OWN ban (see `PROJECTS_SYNTAX_SELECTORS`'s own
-    // comment above for why), so it must not pick up
-    // `PROJECTS_IMPORT_PATTERN`/`PROJECTS_SYNTAX_SELECTORS` — only the
-    // transactions fragments, unchanged from the original single combined
-    // block.
-    files: ['src/projects/**/*.ts'],
-    ignores: ['**/*.spec.ts'],
-    plugins: {
-      '@typescript-eslint': tseslint,
-    },
-    languageOptions: {
-      parser: tsparser,
-      parserOptions: {
-        ecmaVersion: 'latest',
-        sourceType: 'module',
-      },
-    },
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [TRANSACTIONS_IMPORT_PATTERN] }],
-      'no-restricted-syntax': ['error', ...TRANSACTIONS_SYNTAX_SELECTORS],
-    },
-  },
-  {
-    // `src/interviews/**` + `src/users/users-access.service.ts` — the
-    // projects ban only. Neither module was ever in the transactions ban's
-    // file list, so only the projects fragments apply here.
-    files: ['src/interviews/**/*.ts', 'src/users/users-access.service.ts'],
-    ignores: ['**/*.spec.ts'],
-    plugins: {
-      '@typescript-eslint': tseslint,
-    },
-    languageOptions: {
-      parser: tsparser,
-      parserOptions: {
-        ecmaVersion: 'latest',
-        sourceType: 'module',
-      },
-    },
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [PROJECTS_IMPORT_PATTERN] }],
-      'no-restricted-syntax': ['error', ...PROJECTS_SYNTAX_SELECTORS],
     },
   },
   {
