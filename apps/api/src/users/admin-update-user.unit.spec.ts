@@ -134,20 +134,16 @@ function makeHarness(opts: HarnessOpts = {}) {
           return Object.assign(out, {
             // F3: the wallet pre-read ends in `.for(...)`, the PENDING probe in `.limit(...)`.
             for: (mode: string) => {
+              // `lockUserRowsFirst` (#1690, SR-L-4), by its projection: the logged read is the lock.
+              if (keys.join() === 'role,archivedAt') {
+                Object.assign(entry, { op: 'lock', strength: mode })
+                const role = c.params[0] === 'target-1' ? (opts.lockedRole ?? existing?.role) : 'HR'
+                return Promise.resolve([{ role, archivedAt: null }])
+              }
               log.push({ op: 'lock', on, table: getTableName(t), mode })
               return out
             },
             limit: () => out,
-            // `lockUserRowsFirst` (#1690, SR-L-4): `.orderBy().for()` turns the logged read into a lock.
-            orderBy: () => ({
-              for: async (strength: string) => {
-                Object.assign(entry, { op: 'lock', strength })
-                return c.params.map((id) => ({
-                  role: id === 'target-1' ? (opts.lockedRole ?? existing?.role) : 'HR',
-                  archivedAt: null,
-                }))
-              },
-            }),
           })
         },
       }),

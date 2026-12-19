@@ -229,7 +229,7 @@ describe('addTeamMember', () => {
       expect(m.txSelects).toHaveLength(reads)
       const [own, drop, joined] = m.txSelects
       expect(own).toMatchObject({ table: users, fields: ['role', 'archivedAt'], lock: userLock })
-      expect(render(own!.where!)).toMatchObject({ sql: '"users"."id" in ($1)', params: ['u1'] })
+      expect(render(own!.where!)).toMatchObject({ sql: '"users"."id" = $1', params: ['u1'] })
       expect(drop).toMatchObject({
         table: users,
         join: teamMembers,

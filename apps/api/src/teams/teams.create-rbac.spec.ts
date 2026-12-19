@@ -322,11 +322,14 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     ).rejects.toMatchObject({
       response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM', statusCode: 400 },
     })
-    expect(joinLock.locks).toEqual([['no key update', seniorUser.id]])
+    expect(joinLock.locks).toEqual([
+      ['share', hrUser.id],
+      ['no key update', seniorUser.id],
+    ])
     expect(db.db.insert).not.toHaveBeenCalled()
   })
 
-  it('#1690 SR-H-2: a team the senior joined before the row lock refuses the create, before the HR lock', async () => {
+  it('#1690 SR-H-2: a team the senior joined before the row lock refuses the create', async () => {
     const joinLock = makeJoinLock()
     joinLock.activeTeams = [{ teamId: 'team-other', userId: seniorUser.id, leftAt: null }]
     const db = makeDb({
@@ -341,7 +344,10 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     await expect(create()).rejects.toMatchObject({
       response: { code: 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', statusCode: 400 },
     })
-    expect(joinLock.locks).toEqual([['no key update', seniorUser.id]])
+    expect(joinLock.locks).toEqual([
+      ['share', hrUser.id],
+      ['no key update', seniorUser.id],
+    ])
     expect(db.db.insert).not.toHaveBeenCalled()
   })
 
@@ -362,8 +368,8 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
       response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', statusCode: 409 },
     })
     expect(joinLock.locks).toEqual([
-      ['no key update', seniorUser.id],
       ['share', hrUser.id],
+      ['no key update', seniorUser.id],
     ])
     expect(db.db.insert).not.toHaveBeenCalled()
   })

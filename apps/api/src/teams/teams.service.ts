@@ -118,9 +118,8 @@ export class TeamsService {
     // Wrap team + members INSERT in a transaction so a partial failure (team
     // inserted but members not) cannot leave an orphaned team row.
     const team = await this.db.db.transaction(async (tx) => {
-      await lockJoiningUsers(tx, [seniorId], 'SENIOR')
+      await lockJoiningUsers(tx, { SENIOR: [seniorId], HR: hrIds })
       await assertSeniorOnNoActiveTeam(tx, seniorId) // SR-H-2: binding, under the senior's row lock
-      await lockJoiningUsers(tx, hrIds, 'HR')
       const [inserted] = await tx
         .insert(teams)
         .values({ name, managerId })
@@ -434,8 +433,7 @@ export class TeamsService {
       .where(eq(users.id, dropId))
       .then((rows) => rows[0])
     if (!dropUser) throw apiError('DROP_NOT_FOUND', HttpStatus.BAD_REQUEST)
-    await lockJoiningUsers(handle, [dropId], 'DROP')
-    await lockJoiningUsers(handle, hrIds, 'HR')
+    await lockJoiningUsers(handle, { DROP: [dropId], HR: hrIds })
 
     const inserted = await handle
       .insert(teams)
@@ -740,7 +738,7 @@ export class TeamsService {
     if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 
     await this.assertUserRole(seniorId, 'SENIOR', tx, true)
-    await lockJoiningUsers(handle, [seniorId], 'SENIOR')
+    await lockJoiningUsers(handle, { SENIOR: [seniorId] })
     await lockJoinedTeam(handle, teamId, 'no key update')
     await assertTeamHasNoActiveSenior(handle, teamId)
     await assertSeniorOnNoActiveTeam(handle, seniorId)

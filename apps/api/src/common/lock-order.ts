@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
 import { users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -17,21 +17,30 @@ export async function lockUserRowFirst(tx: DrizzleTx, userId: string): Promise<v
 }
 
 /**
- * Several user rows, in ascending id order, under a lock that a role change waits for and that waits
- * for one: the UPDATE of a `users` row takes `FOR NO KEY UPDATE`, which conflicts with both strengths.
- * User archive holds its row `FOR UPDATE` until it commits. So `role` and `archivedAt`, returned as
- * read under the lock, hold until the caller's COMMIT. Neither strength conflicts with the
- * `FOR KEY SHARE` of a foreign key, so an audit or notification insert never waits for it.
+ * Every user row a transaction locks for a team write, in ONE ascending id order whatever the
+ * strength of each: a transaction that locked the senior first and then his HRs would deadlock with
+ * one that locks them by id while a role change waits between the two.
+ *
+ * A role change waits for either strength, and either waits for a role change: the UPDATE of a
+ * `users` row takes `FOR NO KEY UPDATE`, which conflicts with both. User archive holds its row
+ * `FOR UPDATE` until it commits. So `role` and `archivedAt`, returned as read under the lock, hold
+ * until the caller's COMMIT. Neither strength conflicts with the `FOR KEY SHARE` of a foreign key, so
+ * an audit or notification insert never waits for it.
  */
 export async function lockUserRowsFirst(
   tx: DatabaseService['db'] | DrizzleTx,
-  userIds: readonly string[],
-  strength: 'share' | 'no key update',
-): Promise<Array<Pick<User, 'role' | 'archivedAt'>>> {
-  return tx
-    .select({ role: users.role, archivedAt: users.archivedAt })
-    .from(users)
-    .where(inArray(users.id, [...userIds]))
-    .orderBy(asc(users.id))
-    .for(strength)
+  locks: Iterable<readonly [userId: string, strength: 'share' | 'no key update']>,
+): Promise<Array<Pick<User, 'id' | 'role' | 'archivedAt'>>> {
+  // Lower case: a caller's uuid may not be, and the order must be the same for everyone.
+  const strengths = new Map([...locks].map(([id, strength]) => [id.toLowerCase(), strength]))
+  const rows: Array<Pick<User, 'id' | 'role' | 'archivedAt'>> = []
+  for (const id of [...strengths.keys()].sort()) {
+    const [row] = await tx
+      .select({ role: users.role, archivedAt: users.archivedAt })
+      .from(users)
+      .where(eq(users.id, id))
+      .for(strengths.get(id)!)
+    if (row) rows.push({ id, ...row })
+  }
+  return rows
 }

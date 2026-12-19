@@ -173,7 +173,7 @@ export async function addTeamMember(
     } else if (currentUser.role === 'MANAGER') {
       await assertManagerAddUnderLock(tx, teamId, userId, user.role, currentUser, onDropTeam)
     } else {
-      await lockJoiningUsers(tx, [userId], user.role)
+      await lockJoiningUsers(tx, { [user.role]: [userId] })
       if (onDropTeam) await lockDropOfTeam(tx, teamId)
       if (user.role === 'SENIOR') {
         await lockJoinedTeam(tx, teamId, 'no key update')

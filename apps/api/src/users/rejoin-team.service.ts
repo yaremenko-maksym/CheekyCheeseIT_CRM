@@ -89,8 +89,7 @@ export class RejoinTeamService {
     await assertTeamStaffRoles(this.db.db, [...new Set(data.hrIds)])
     const { hrIds } = data
     return this.db.db.transaction(async (tx) => {
-      await lockTeamlessSenior(tx, seniorId)
-      await lockJoiningUsers(tx, hrIds, 'HR')
+      await lockTeamlessSenior(tx, seniorId, hrIds)
       const inserted = await tx
         .insert(teams)
         .values({ name: `Команда ${user.displayName}` })
@@ -120,7 +119,11 @@ async function assertNoActiveTeam(
 }
 
 /** SR-H-2 (security review of PR #1690): the check again, binding under the senior's row lock. */
-async function lockTeamlessSenior(tx: DrizzleTx, seniorId: string): Promise<void> {
-  await lockJoiningUsers(tx, [seniorId], 'SENIOR')
+async function lockTeamlessSenior(
+  tx: DrizzleTx,
+  seniorId: string,
+  hrIds: readonly string[] = [],
+): Promise<void> {
+  await lockJoiningUsers(tx, { SENIOR: [seniorId], HR: hrIds })
   await assertNoActiveTeam(tx, seniorId)
 }

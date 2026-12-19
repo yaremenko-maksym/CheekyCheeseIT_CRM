@@ -218,8 +218,10 @@ export class AdminUserUpdateService {
         // or a role change of one of the HRs has then committed or waits, so the `assertTeamStaffRoles`
         // read of the reconcile is binding. Only locked here: that read refuses the added HRs alone,
         // not an existing member.
-        if (effectiveRole === 'SENIOR' && data.hrIds?.length)
-          await lockSeniorAndHrs(tx, id, data.hrIds)
+        if (effectiveRole === 'SENIOR' && data.hrIds?.length) {
+          const hrs = data.hrIds.map((hrId) => [hrId, 'share'] as const)
+          await lockUserRowsFirst(tx, [...hrs, [id, 'no key update']])
+        }
         // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
         const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
         // Round 6 (SO-R5-6): the role read under the lock is the one every check above used.
@@ -467,10 +469,10 @@ export async function assertAdminWalletUnlocked(
 /**
  * A write of the role SENIOR (owner decision 2026-12-19): refused when the user becomes one while on
  * more than one live regular team. Every team join of a non-SENIOR holds `FOR SHARE` on the user's row
- * (`lockJoiningUsers`, `lockSeniorAndHrs`), so this lock waits for it and the count below sees its
- * row, or the join waits and then reads the new role. It is the lock the UPDATE takes next anyway. The
- * role read under it must be the one `existing` had, for every actor: a user who stopped being a
- * SENIOR meanwhile would otherwise skip the count.
+ * (`lockUserRowsFirst`), so this lock waits for it and the count below sees its row, or the join waits
+ * and then reads the new role. It is the lock the UPDATE takes next anyway. The role read under it must
+ * be the one `existing` had, for every actor: a user who stopped being a SENIOR meanwhile would
+ * otherwise skip the count.
  */
 async function assertMayBecomeSenior(
   tx: DrizzleTx,
@@ -479,23 +481,7 @@ async function assertMayBecomeSenior(
   role: User['role'] | undefined,
 ): Promise<void> {
   if (role !== 'SENIOR') return
-  const [locked] = await lockUserRowsFirst(tx, [id], 'no key update')
+  const [locked] = await lockUserRowsFirst(tx, [[id, 'no key update']])
   assertRoleUnchangedUnderLock(locked?.role, roleBefore)
   if (roleBefore !== 'SENIOR') await assertOnAtMostOneRegularTeam(tx, id)
-}
-
-/**
- * The edited senior and the HRs of the new list, in ONE ascending id order: the order is what keeps
- * two HRs made a SENIOR at once, each in the list of the other, from a deadlock.
- */
-async function lockSeniorAndHrs(
-  tx: DrizzleTx,
-  seniorId: string,
-  hrIds: readonly string[],
-): Promise<void> {
-  const senior = seniorId.toLowerCase()
-  const ids = new Set([senior, ...hrIds.map((id) => id.toLowerCase())])
-  for (const id of [...ids].sort()) {
-    await lockUserRowsFirst(tx, [id], id === senior ? 'no key update' : 'share')
-  }
 }

@@ -109,9 +109,7 @@ function makeDb({
   const rows = existingUser ? [existingUser] : []
   const whereSelectFn = vi.fn(() =>
     Object.assign(Promise.resolve(rows), {
-      orderBy: () => ({
-        for: async () => [{ role: lockedRole ?? existingUser?.role, archivedAt: null }],
-      }),
+      for: async () => [{ role: lockedRole ?? existingUser?.role, archivedAt: null }],
     }),
   )
   const fromFn = vi.fn().mockReturnValue({

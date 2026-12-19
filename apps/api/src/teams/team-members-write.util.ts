@@ -63,10 +63,11 @@ export function assertCanJoinTeam(user: { archivedAt: Date | null }): void {
 
 /**
  * Runs before the team writes of a membership transaction (PR #1690, SR-L-1): locks the users who
- * join as `role` and repeats on the locked rows what the caller checked on unlocked ones. Archived
- * since: 400. Not in `role` any more: 409, the caller retries. User archive holds the user row
- * `FOR UPDATE` from its first read to its commit, so either this waits and then reads the committed
- * `archivedAt`, or the archive waits and its cascade reads the committed membership.
+ * join, given by the role each joins in, and repeats on the locked rows what the caller checked on
+ * unlocked ones. Archived since: 400. Not in that role any more: 409, the caller retries. User
+ * archive holds the user row `FOR UPDATE` from its first read to its commit, so either this waits and
+ * then reads the committed `archivedAt`, or the archive waits and its cascade reads the committed
+ * membership.
  *
  * A SENIOR joins under `no key update` (SR-H-2): it conflicts with itself, so two joins of one senior
  * to two teams serialise, and the check "on no other team" that the caller repeats after this call is
@@ -74,18 +75,22 @@ export function assertCanJoinTeam(user: { archivedAt: Date | null }): void {
  * user's role waits (`assertMayBecomeSenior` then counts this membership) or has committed (409 here).
  * `FOR UPDATE` would make two adds that notify each other's user deadlock.
  *
- * Order: the senior in a call of its own, then the others, in ascending id order; all of them before
- * any team row lock. Never for a user the same transaction later locks `FOR UPDATE`.
+ * Order: everyone who joins in ONE call (`lockUserRowsFirst` sorts them), before any team row lock.
+ * Never for a user the same transaction later locks `FOR UPDATE`.
  */
 export async function lockJoiningUsers(
   handle: DatabaseService['db'] | DrizzleTx,
-  userIds: readonly string[],
-  role: User['role'],
+  joining: Partial<Record<User['role'], readonly string[]>>,
 ): Promise<void> {
-  const strength = role === 'SENIOR' ? 'no key update' : 'share'
-  for (const user of await lockUserRowsFirst(handle, userIds, strength)) {
+  const roles = new Map(
+    Object.entries(joining).flatMap(([role, ids]) => ids.map((id) => [id.toLowerCase(), role])),
+  )
+  const locks = [...roles].map(
+    ([id, role]) => [id, role === 'SENIOR' ? 'no key update' : 'share'] as const,
+  )
+  for (const user of await lockUserRowsFirst(handle, locks)) {
     assertCanJoinTeam(user)
-    if (user.role !== role) {
+    if (user.role !== roles.get(user.id)) {
       throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
     }
   }

@@ -87,7 +87,7 @@ function makeHarness(opts: HarnessOpts = {}) {
                 archivedAt: opts.lockedArchivedAt ?? null,
               }))
             }
-            return { orderBy: () => ({ for: lock }) }
+            return { for: lock }
           }
           if (fields && table === 'users') {
             // SR-M-1 team-staff role probe: answered out-of-band so the positional log is untouched.
@@ -254,8 +254,7 @@ describe('UsersService.rejoinTeam — caller gates', () => {
     async (_m, data) => {
       const h = makeHarness({ membershipUnderLock: { teamId: 'team-new', userId: SENIOR_ID } })
       await expect(rejoin(h, data)).rejects.toMatchObject(code('ALREADY_HAS_ACTIVE_TEAM', 400))
-      expect(h.log.slice(-3)).toEqual([
-        { op: 'tx-begin' },
+      expect(h.log.slice(-2)).toEqual([
         {
           op: 'lock',
           on: 'tx',
@@ -369,11 +368,12 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
       USER_SELECT,
       MEMBERSHIP_SELECT,
       { op: 'tx-begin' },
-      // #1690 (SR-L-1, SR-H-2): the joining users' rows are locked before any write, and the
-      // senior's teams are read again under his lock
+      // #1690 (SR-L-1, SR-H-2): the joining users' rows are locked before any write, in one
+      // ascending id order, and the senior's teams are read again under his lock
+      { op: 'lock', on: 'tx', table: 'users', strength: 'share', params: ['hr-1'] },
+      { op: 'lock', on: 'tx', table: 'users', strength: 'share', params: ['hr-2'] },
       { op: 'lock', on: 'tx', table: 'users', strength: 'no key update', params: [SENIOR_ID] },
       { ...MEMBERSHIP_SELECT, on: 'tx' },
-      { op: 'lock', on: 'tx', table: 'users', strength: 'share', params: ['hr-1', 'hr-2'] },
       { op: 'insert', on: 'tx', table: 'teams', values: { name: 'Команда Ivan Petrenko' } },
       // backlog 408: one multi-row insert, senior first, then hrIds in order
       {
@@ -419,7 +419,7 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
     )
     expect(h.log.filter((e) => e.table === 'team_members' && e.op === 'insert')).toEqual([])
     // tx-end is never logged: the callback rejected inside the transaction
-    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock', 'select', 'lock', 'insert'])
+    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock', 'lock', 'select', 'insert'])
   })
 
   it('a joining user archived before the lock → 400 ARCHIVED_USER_CANNOT_JOIN_TEAM, nothing written', async () => {
@@ -427,7 +427,7 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
     await expect(rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1'] })).rejects.toMatchObject(
       code('ARCHIVED_USER_CANNOT_JOIN_TEAM', 400),
     )
-    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock'])
+    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock', 'lock'])
   })
 
   it('a failing member insert rejects the whole call (tx rollback is the db’s job)', async () => {

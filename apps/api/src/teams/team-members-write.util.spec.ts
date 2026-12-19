@@ -1,22 +1,13 @@
-import type { SQL } from 'drizzle-orm'
-import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
-import { teamMembers, users } from '../database/schema'
+import { teamMembers } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 import { addTeamMembers, lockJoiningUsers, reactivateTeamMember } from './team-members-write.util'
+
+const handleOf = (lock: ReturnType<typeof makeJoinLock>) => lock as unknown as DrizzleTx
 
 // #1690 (SR-L-1): the archived check under a lock, shared by every join path.
 describe('lockJoiningUsers', () => {
-  function fakeLockHandle(rows: Array<{ role: string; archivedAt: Date | null }>) {
-    const lock = vi.fn(async (_strength: string) => rows)
-    const orderBy = vi.fn((_order: SQL) => ({ for: lock }))
-    const where = vi.fn((_cond: SQL) => ({ orderBy }))
-    const from = vi.fn((_table: unknown) => ({ where }))
-    const select = vi.fn((_fields: unknown) => ({ from }))
-    return { handle: { select } as unknown as DrizzleTx, select, from, where, orderBy, lock }
-  }
-  const render = (part: SQL) => new PgDialect().sqlToQuery(part)
-
   // SR-H-2: two joins of one SENIOR exclude each other; those of anyone else only a role change.
   // Neither is FOR UPDATE: two adds that notify each other's user would deadlock on it.
   it.each([
@@ -24,40 +15,41 @@ describe('lockJoiningUsers', () => {
     ['HR', 'share'],
     ['DROP', 'share'],
     ['JUNIOR', 'share'],
-  ] as const)('locks the rows of %s users FOR %s, in ascending id order', async (role, lock) => {
-    const row = { role, archivedAt: null }
-    const f = fakeLockHandle([row, row])
-    await expect(lockJoiningUsers(f.handle, ['u2', 'u1'], role)).resolves.toBeUndefined()
-    expect(f.select).toHaveBeenCalledWith({ role: users.role, archivedAt: users.archivedAt })
-    expect(f.from).toHaveBeenCalledWith(users)
-    expect(render(f.where.mock.calls[0]![0])).toMatchObject({
-      sql: '"users"."id" in ($1, $2)',
-      params: ['u2', 'u1'],
-    })
-    expect(render(f.orderBy.mock.calls[0]![0]).sql).toBe('"users"."id" asc')
-    expect(f.lock).toHaveBeenCalledWith(lock)
+  ] as const)('locks the row of a %s FOR %s', async (role, strength) => {
+    const lock = makeJoinLock()
+    lock.roles['u1'] = role
+    await expect(lockJoiningUsers(handleOf(lock), { [role]: ['u1'] })).resolves.toBeUndefined()
+    expect(lock.locks).toEqual([[strength, 'u1']])
   })
 
-  it('refuses when any locked user is archived, not only the first', async () => {
-    const f = fakeLockHandle([
-      { role: 'HR', archivedAt: null },
-      { role: 'HR', archivedAt: new Date() },
+  // The senior first and then his HRs would deadlock with the edit of that senior, which locks by id.
+  it('locks everyone who joins in one ascending id order, whatever the role and the case', async () => {
+    const lock = makeJoinLock()
+    await lockJoiningUsers(handleOf(lock), { SENIOR: ['U2'], HR: ['u3', 'U1', 'u1'] })
+    expect(lock.locks).toEqual([
+      ['share', 'u1'],
+      ['no key update', 'u2'],
+      ['share', 'u3'],
     ])
-    await expect(lockJoiningUsers(f.handle, ['u1', 'u2'], 'HR')).rejects.toMatchObject({
+  })
+
+  it('refuses when any locked user is archived', async () => {
+    const lock = makeJoinLock()
+    lock.archivedAt = new Date()
+    await expect(lockJoiningUsers(handleOf(lock), { HR: ['u1'] })).rejects.toMatchObject({
       status: 400,
       response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM' },
     })
   })
 
-  it('refuses with 409 when any locked user has another role by now', async () => {
-    const f = fakeLockHandle([
-      { role: 'HR', archivedAt: null },
-      { role: 'SENIOR', archivedAt: null },
-    ])
-    await expect(lockJoiningUsers(f.handle, ['u1', 'u2'], 'HR')).rejects.toMatchObject({
+  it('refuses with 409 when any locked user has another role by now, not only the first', async () => {
+    const lock = makeJoinLock()
+    lock.roles['u2'] = 'SENIOR'
+    await expect(lockJoiningUsers(handleOf(lock), { HR: ['u1', 'u2'] })).rejects.toMatchObject({
       status: 409,
       response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
     })
+    expect(lock.locks).toHaveLength(2)
   })
 })
 

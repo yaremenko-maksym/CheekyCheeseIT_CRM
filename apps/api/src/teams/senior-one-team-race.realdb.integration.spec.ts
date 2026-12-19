@@ -590,6 +590,44 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
     expect(first.deadlocks + second.deadlocks).toBe(0)
   }, 20_000)
 
+  // One lock order for all: a create that held its senior while it waited for a lower HR id would close
+  // a cycle with an edit of that senior (holds the HR, waits for him) behind a role change of the HR.
+  it.each([
+    {
+      name: 'team create',
+      join: (c: Client) => teamsService(c).create('I16901 new', SENIOR2_ID, [HR1_ID], ADMIN),
+    },
+    {
+      name: 'senior rejoin',
+      join: (c: Client) =>
+        rejoinService(c).rejoinTeam(SENIOR2_ID, { teamMode: 'CREATE_NEW', hrIds: [HR1_ID] }),
+    },
+  ])(
+    '$name waits for an HR of a lower id without holding its senior',
+    async ({ join }) => {
+      const gate = makeGate()
+      first.park = gate.pass
+      const roleChange = usersService(first).changeRole(HR1_ID, 'SENIOR', ADMIN_ID, ADMIN)
+      await Promise.race([gate.reached, roleChange.then(() => undefined)])
+      const joining = join(second)
+      const blocked = await blocksOnLock(joining)
+      const senior = await observer
+        .query(`SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE NOWAIT`, [SENIOR2_ID])
+        .then(
+          () => 'free',
+          () => 'held',
+        )
+      gate.release()
+      const [, joined] = await Promise.allSettled([roleChange, joining])
+
+      expect(HR1_ID < SENIOR2_ID).toBe(true)
+      expect(blocked).toBe(true)
+      expect(senior).toBe('free')
+      expect(joined).toMatchObject({ status: 'rejected', reason: ROLE_CHANGED })
+    },
+    20_000,
+  )
+
   // SR-M-3: an HR of a DROP team made a SENIOR is its second active senior.
   describe('a DROP team with two active seniors', () => {
     beforeEach(async () => {
