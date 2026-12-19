@@ -29,12 +29,8 @@ export function ReceiptField({
         label={t`Чек / підтвердження *`}
         explorerOnly={isExplorerOnly}
         error={fieldErrors.receipt}
+        errorTestId="create-transaction-error-receipt"
       />
-      {fieldErrors.receipt && (
-        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-receipt">
-          {fieldErrors.receipt}
-        </p>
-      )}
     </div>
   )
 }

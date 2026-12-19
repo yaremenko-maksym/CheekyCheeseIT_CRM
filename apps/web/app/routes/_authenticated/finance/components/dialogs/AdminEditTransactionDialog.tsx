@@ -6,6 +6,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { PAID_ROW_LOCKED_FIELD_ERROR_CODES, type TransactionDto } from '@crm/shared'
 import { cn, parseStrictAmount } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
+import { txLinkError } from '@/lib/tx-hash'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -64,6 +65,9 @@ export function AdminEditTransactionDialog({
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [notes, setNotes] = useState('')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
+  // A changed link only: the API keeps a stored one that is sent back as it was.
+  const linkRefused =
+    receipt.externalUrl !== tx?.receiptExternalUrl && !!txLinkError(receipt.externalUrl)
   // Stryker disable next-line StringLiteral: unobservable — the mount effect below sets this from `tx` before any render can read it (same shape as the `debouncedAmount` suppression a few lines down), AND the field that displays it is itself gated on `tx?.type === 'EXPENSE'`, so a `tx == null` mount never renders it either way
   const [category, setCategory] = useState('')
   const [salaryMonth, setSalaryMonth] = useState('')
@@ -571,7 +575,7 @@ export function AdminEditTransactionDialog({
                 submittingRef.current = true
                 mutation.mutate()
               }}
-              disabled={mutation.isPending || cascadeSaveBlocked || !!staleMessage}
+              disabled={mutation.isPending || cascadeSaveBlocked || !!staleMessage || linkRefused}
               data-testid="admin-edit-save"
             >
               {

@@ -25,6 +25,7 @@ import {
   transactionBusinessDay,
 } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
@@ -130,18 +131,24 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     onClose()
   }
 
+  const hashField = useCheckedError(txHash, txHashError)
+
+  function handleSubmit() {
+    if (method !== 'CASH' && hashField.check()) return
+    mutation.mutate()
+  }
+
   if (!tx) return null
 
   const senderDisplay =
     tx.senderName ?? displayCounterpartyLabel(tx.senderLabel, t`Рахунок компанії`) ?? '—'
   const amountLabel = fmtAmount(tx.amount, tx.currency)
-  const trimmedHash = txHash.trim()
-  const cryptoTxHashOk = trimmedHash.length >= 10
   // The field takes a bare hash or a pasted explorer link; the link below needs the hash alone.
   const onChainHash = extractOnChainTxHash(txHash)
-  // Submit gating: a recipient is always required; CRYPTO also needs txHash ≥ 10 chars.
+  // Submit gating: a recipient is always required; CRYPTO also needs a txHash.
+  // A malformed one keeps the button alive: the click shows the error under the field.
   const canSubmit =
-    !mutation.isPending && !!recipientAdminId && (method === 'CASH' || cryptoTxHashOk)
+    !mutation.isPending && !!recipientAdminId && (method === 'CASH' || txHash.trim() !== '')
 
   return (
     <Dialog
@@ -293,7 +300,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             )}
           </div>
 
-          {/* txHash input — CRYPTO only (required ≥ 10). CASH skips it entirely. */}
+          {/* txHash input — CRYPTO only (required). CASH skips it entirely. */}
           {method !== 'CASH' && (
             <div className="space-y-1.5">
               <Label className="text-xs" htmlFor="confirm-payout-tx-hash">
@@ -304,6 +311,9 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 data-testid="confirm-payout-tx-hash"
                 value={txHash}
                 onChange={(e) => setTxHash(e.target.value)}
+                onBlur={hashField.check}
+                aria-invalid={!!hashField.error}
+                aria-describedby={hashField.error ? 'confirm-payout-tx-hash-error' : undefined}
                 placeholder="0x..."
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -321,9 +331,9 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                   <Trans>Відкрити в Etherscan</Trans> <ExternalLink className="h-3 w-3" />
                 </a>
               )}
-              {!cryptoTxHashOk && txHash.length > 0 && (
-                <p className="text-[11px] text-amber-500">
-                  <Trans>Хеш транзакції має містити щонайменше 10 символів</Trans>
+              {hashField.error && (
+                <p id="confirm-payout-tx-hash-error" className="text-[11px] text-destructive">
+                  {hashField.error}
                 </p>
               )}
             </div>
@@ -349,7 +359,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             <Trans>Скасувати</Trans>
           </Button>
           <Button
-            onClick={() => mutation.mutate()}
+            onClick={handleSubmit}
             disabled={!canSubmit}
             data-testid="confirm-payout-submit"
             data-track="confirm-payout"

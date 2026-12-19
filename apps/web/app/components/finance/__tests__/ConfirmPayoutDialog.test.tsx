@@ -172,6 +172,8 @@ function makeTx(overrides: Partial<TransactionDto> = {}): TransactionDto {
   } as unknown as TransactionDto
 }
 
+const HASH = `0x${'aB12'.repeat(16)}`
+
 async function pickRecipient(id: string) {
   const select = screen.getByTestId('confirm-payout-admin-select')
   await waitFor(() => expect(select).not.toBeDisabled())
@@ -298,7 +300,7 @@ describe('ConfirmPayoutDialog', () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     await pickRecipient('admin-b')
     fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
-      target: { value: '  0x1234567890abcdef  ' },
+      target: { value: `  ${HASH}  ` },
     })
     expect(screen.getByTestId('confirm-payout-submit')).not.toBeDisabled()
     await runMutation()
@@ -309,14 +311,13 @@ describe('ConfirmPayoutDialog', () => {
       {
         recipientAdminId: 'admin-b',
         method: 'CRYPTO',
-        txHash: '0x1234567890abcdef',
+        txHash: HASH,
         txDate: kyivToday(),
       },
     ])
   })
 
   // Task criterion 15: the link used to glue the raw field onto the explorer address.
-  const HASH = `0x${'aB12'.repeat(16)}`
   it.each([
     ['a bare hash', HASH],
     ['a hash with spaces around it', `  ${HASH} `],
@@ -367,20 +368,16 @@ describe('ConfirmPayoutDialog', () => {
     ])
   })
 
-  it('CRYPTO submit stays disabled without a recipient or with a short hash', async () => {
+  it('CRYPTO submit stays disabled without a recipient or with an empty hash', async () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     const submit = screen.getByTestId('confirm-payout-submit')
-    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
-      target: { value: '0x1234567890abcdef' },
-    })
+    const field = screen.getByTestId('confirm-payout-tx-hash')
+    fireEvent.change(field, { target: { value: HASH } })
     expect(submit).toBeDisabled()
     await pickRecipient('admin-a')
     expect(submit).not.toBeDisabled()
-    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value: '0x12' } })
+    fireEvent.change(field, { target: { value: '   ' } })
     expect(submit).toBeDisabled()
-    expect(
-      screen.getByText('Хеш транзакції має містити щонайменше 10 символів'),
-    ).toBeInTheDocument()
   })
 
   it('CASH with an untouched (empty) tx hash enables submit and sends method CASH', async () => {
@@ -402,27 +399,80 @@ describe('ConfirmPayoutDialog', () => {
     ])
   })
 
-  describe('short-hash hint (CRYPTO)', () => {
-    const HINT = 'Хеш транзакції має містити щонайменше 10 символів'
+  describe('a malformed hash (CRYPTO)', () => {
+    const ERROR = /Некоректний хеш транзакції/
+    const MALFORMED = '0x1234567890abcdef'
 
-    it('is absent while the hash field is empty', () => {
+    it('is not reported while the person types, only after the field is left', () => {
       render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-      expect(screen.getByTestId('confirm-payout-tx-hash')).toHaveValue('')
-      expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+      const field = screen.getByTestId('confirm-payout-tx-hash')
+      expect(field).toHaveAttribute('aria-invalid', 'false')
+      fireEvent.change(field, { target: { value: MALFORMED } })
+      expect(screen.queryByText(ERROR)).not.toBeInTheDocument()
+      expect(field).not.toHaveAttribute('aria-describedby')
+
+      fireEvent.blur(field)
+      expect(screen.getByText(ERROR)).toBeInTheDocument()
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+      expect(field).toHaveAccessibleDescription(ERROR)
+
+      fireEvent.change(field, { target: { value: HASH } })
+      fireEvent.blur(field)
+      expect(screen.queryByText(ERROR)).not.toBeInTheDocument()
+      expect(field).toHaveAttribute('aria-invalid', 'false')
     })
 
-    it('is shown for a 1–9 character hash', () => {
+    it('is refused on submit without a request', async () => {
       render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-      fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value: 'abc' } })
-      expect(screen.getByText(HINT)).toBeInTheDocument()
-    })
-
-    it('is absent for a hash of 10 or more characters', () => {
-      render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+      await pickRecipient('admin-a')
       fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
-        target: { value: '0x12345678' },
+        target: { value: MALFORMED },
       })
-      expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('confirm-payout-submit'))
+      })
+      expect(screen.getByText(ERROR)).toBeInTheDocument()
+      expect(confirmPayoutMock).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a bare hash', HASH],
+      ['an explorer link with a hash', `https://etherscan.io/tx/${HASH}`],
+    ])('%s is sent', async (_label, value) => {
+      render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+      await pickRecipient('admin-a')
+      fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value } })
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('confirm-payout-submit'))
+      })
+      expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
+      expect(screen.queryByText(ERROR)).not.toBeInTheDocument()
+    })
+
+    it('does not stop a cash payout that left it behind', async () => {
+      render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+      await pickRecipient('admin-a')
+      fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
+        target: { value: MALFORMED },
+      })
+      fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('confirm-payout-submit'))
+      })
+      expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('is gone in the dialog of the next payout', () => {
+      const onClose = vi.fn()
+      const { rerender } = render(<ConfirmPayoutDialog tx={makeTx()} onClose={onClose} />)
+      const field = screen.getByTestId('confirm-payout-tx-hash')
+      fireEvent.change(field, { target: { value: MALFORMED } })
+      fireEvent.blur(field)
+      fireEvent.click(screen.getByTestId('confirm-payout-cancel'))
+      rerender(<ConfirmPayoutDialog tx={null} onClose={onClose} />)
+      rerender(<ConfirmPayoutDialog tx={makeTx({ id: 'tx-2' })} onClose={onClose} />)
+      expect(screen.getByTestId('confirm-payout-tx-hash')).toHaveValue('')
+      expect(screen.queryByText(ERROR)).not.toBeInTheDocument()
     })
   })
 

@@ -12,8 +12,10 @@
  * 4. Auto-normalization: when explorerOnly flips to true while state.mode is
  *    'file', the component resets to an empty url-mode state (no orphaned
  *    file-chosen state hidden behind a currency switch).
- * 5. `error` prop renders a destructive ring on the url input (no text —
- *    callers own the error text, existing `fieldErrors.receipt` pattern).
+ * 5. `error` prop renders a destructive ring on the url input and its text
+ *    under the field.
+ * 6. An explorer TRANSACTION link without a whole hash is reported when the
+ *    person leaves the field.
  */
 import { useState } from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -339,5 +341,83 @@ describe('ReceiptInput — MANAGER without a cash row gets a link field only', (
     expect(url).toBe('/documents')
     expect(form.get('category')).toBe('RECEIPT')
     expect(form.get('transactionId')).toBe('tx-1')
+  })
+})
+
+describe('ReceiptInput — the error under the field', () => {
+  const MALFORMED = 'https://etherscan.io/tx/0xabc'
+  const MALFORMED_TEXT = /Некоректний хеш транзакції/
+
+  function renderField(props: Partial<Parameters<typeof ReceiptInput>[0]> = {}) {
+    function Field() {
+      const [state, setState] = useState<ReceiptState>(
+        props.state ?? { ...emptyReceiptState(), mode: 'url' },
+      )
+      return <ReceiptInput {...props} state={state} onChange={setState} />
+    }
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <Field />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+  }
+  const field = () => screen.getByTestId('receipt-input-url-field')
+  const type = (value: string) => fireEvent.change(field(), { target: { value } })
+
+  it('a malformed transaction link is reported when the field is left, not while typing', () => {
+    renderField()
+    expect(field()).toHaveAttribute('aria-invalid', 'false')
+    expect(field()).not.toHaveAttribute('aria-describedby')
+    type(MALFORMED)
+    expect(screen.queryByText(MALFORMED_TEXT)).not.toBeInTheDocument()
+
+    fireEvent.blur(field())
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(MALFORMED_TEXT)
+    expect(field()).toHaveAttribute('aria-invalid', 'true')
+    expect(field()).toHaveAccessibleDescription(MALFORMED_TEXT)
+    expect(field()).toHaveClass('border-destructive')
+
+    type(`${MALFORMED}d`)
+    expect(screen.queryByText(MALFORMED_TEXT)).not.toBeInTheDocument()
+    expect(field()).not.toHaveClass('border-destructive')
+  })
+
+  it.each([
+    ['a link with a whole hash', `https://etherscan.io/tx/0x${'ab'.repeat(32)}`],
+    ['a link to a document', 'https://drive.google.com/file/d/1'],
+    ['an explorer link to an address', `https://etherscan.io/address/0x${'ab'.repeat(20)}`],
+    ['an explorer of another chain', 'https://tronscan.org/#/transaction/abc123'],
+    ['an empty field', ''],
+  ])('%s shows no error', (_label, value) => {
+    renderField()
+    type('x')
+    type(value)
+    fireEvent.blur(field())
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    expect(field()).toHaveAttribute('aria-invalid', 'false')
+  })
+
+  it('a stored malformed link that nobody edited shows no error', () => {
+    renderField({ state: { ...emptyReceiptState(), mode: 'url', externalUrl: MALFORMED } })
+    fireEvent.blur(field())
+    expect(screen.queryByText(MALFORMED_TEXT)).not.toBeInTheDocument()
+  })
+
+  it('the error of the form is shown once, under its own test id, and wins over the own one', () => {
+    renderField({ error: 'Додайте чек', errorTestId: 'form-receipt-error' })
+    type(MALFORMED)
+    fireEvent.blur(field())
+    expect(screen.getByTestId('form-receipt-error')).toHaveTextContent('Додайте чек')
+    expect(screen.queryByText(MALFORMED_TEXT)).not.toBeInTheDocument()
+    expect(field()).toHaveAccessibleDescription('Додайте чек')
+  })
+
+  it('the error of the form is shown in the file mode too', () => {
+    renderField({ state: emptyReceiptState(), error: 'Додайте чек' })
+    expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent('Додайте чек')
   })
 })

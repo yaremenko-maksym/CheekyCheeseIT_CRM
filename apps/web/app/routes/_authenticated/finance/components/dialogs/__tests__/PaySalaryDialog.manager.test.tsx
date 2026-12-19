@@ -158,7 +158,7 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     paySalaryMock.mockRejectedValueOnce(new Error('Server said no'))
     const view = renderDialog()
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-error')).toHaveTextContent('Server said no')
@@ -190,7 +190,7 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
   it('submits ADMIN_PERSONAL with himself as payerAdminId', async () => {
     renderDialog()
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
@@ -204,7 +204,7 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
       paidAmount: 500,
       txDate: kyivToday(),
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
       notes: null,
     })
   })
@@ -213,7 +213,7 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     renderDialog()
     fireEvent.click(await screen.findByTestId('pay-salary-account-admin-kostya-id'))
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
@@ -225,7 +225,7 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
       paidAmount: 500,
       txDate: kyivToday(),
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
       notes: null,
     })
   })
@@ -239,7 +239,7 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     expect(blank).toHaveTextContent('Без id')
     fireEvent.click(blank)
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
@@ -251,7 +251,7 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
       paidAmount: 500,
       txDate: kyivToday(),
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
       notes: null,
     })
   })
@@ -296,7 +296,7 @@ describe('PaySalaryDialog — ADMIN defaults to himself as payer', () => {
 
   async function fillReceipt() {
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
   }
 
@@ -342,7 +342,7 @@ describe('PaySalaryDialog — any other role gets no default payer', () => {
       'border-primary',
     )
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
@@ -368,7 +368,7 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
 
   async function submitWithReceipt() {
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
   }

@@ -398,7 +398,7 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
     await selectReceiver('Admin Two')
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xusdt1' },
+      target: { value: `https://etherscan.io/tx/0x${'51'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(declareUsdtProjectIncomeMock).toHaveBeenCalledTimes(1))
@@ -409,7 +409,7 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
       amount: 500,
       currency: 'USDT',
       receiverId: 'admin-2',
-      receiptExternalUrl: 'https://etherscan.io/tx/0xusdt1',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'51'.padEnd(64, '0')}`,
     })
     // Notes left blank must reach the server as `null`, not `''`/`undefined` —
     // `notes || null` is the exact contract `receiptMandatoryError` /
@@ -424,7 +424,7 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
     await selectReceiver('Admin Two')
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xnotes' },
+      target: { value: `https://etherscan.io/tx/0x${'52'.padEnd(64, '0')}` },
     })
     fireEvent.change(screen.getByPlaceholderText('Додаткова інформація…'), {
       target: { value: 'Quarterly settlement' },
@@ -918,7 +918,7 @@ describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', ()
     // No USDT lock any more: the receipt starts in file mode.
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xexpense1' },
+      target: { value: `https://etherscan.io/tx/0x${'53'.padEnd(64, '0')}` },
     })
   }
 
@@ -1071,7 +1071,7 @@ describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', ()
         category: 'Хостинг',
         notes: null,
         receiptDocumentId: null,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xexpense1',
+        receiptExternalUrl: `https://etherscan.io/tx/0x${'53'.padEnd(64, '0')}`,
         txDate: kyivToday(),
         fundingSource: 'ADMIN_PERSONAL',
         expenseScope: 'GENERAL',

@@ -106,7 +106,9 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useQueryClient: vi
       .fn()
       .mockReturnValue({ invalidateQueries: vi.fn().mockResolvedValue(undefined) }),
-    useMutation: vi.fn().mockReturnValue({ mutate: vi.fn(), isPending: false, error: null }),
+    useMutation: vi
+      .fn()
+      .mockReturnValue({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
   }
 })
 
