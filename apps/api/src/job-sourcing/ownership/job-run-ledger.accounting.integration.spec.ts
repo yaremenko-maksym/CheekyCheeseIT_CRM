@@ -123,7 +123,7 @@ async function slotOf(
   profile: Parameters<typeof nextSlot>[1] = DAILY_PROFILE,
   floorMinutes = 0,
   slowdownLevel = 0,
-): Promise<{ next: string | null; expected: string }> {
+): Promise<{ next: string | null; expected: string; endedAt: Date }> {
   const { rows } = await session.admin.query(
     `SELECT r.ended_at, s.next_attempt_at, s.manifest_id
        FROM job_collection_runs r JOIN job_sources s ON s.id = r.source_id WHERE r.id = $1`,
@@ -281,7 +281,7 @@ describe.skipIf(!hasDatabaseUrl())(
           await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: code })
           const row = await fx.sourceRow(s)
           expect([row.consecutive_failures, row.last_error_code]).toEqual([1, code])
-          // A transient code also slows the source to level 1, which widens its cadence slot.
+          // A transient code slows the source to level 1; the 24 h interval cap keeps a daily slot as is.
           const early = await earlyRetryOf(run.runId, 1)
           expect(early.next).toBe(early.expected)
           expect(row.cooldown_in_s).toBeLessThanOrEqual(RETRY_S)
@@ -429,8 +429,8 @@ describe.skipIf(!hasDatabaseUrl())(
           false,
         ])
         // 30 min, or the daily cadence slot when that is sooner -- never the 72 h probe hold.
-        expect(row.next_in_s).toBeGreaterThan(0)
-        expect(row.next_in_s).toBeLessThanOrEqual(30 * 60)
+        const early = await earlyRetryOf(probe.runId, 0)
+        expect(early.next).toBe(early.expected)
         // Fix round 1: the slot and the cooldown pass, yet the source is NOT probed again at once:
         // `probeDue` measures the 24 h first-probe delay from `last_attempt_at`, which the cut
         // probe's own claim set (accepted; the claim's clock is not rewritten).
