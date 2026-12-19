@@ -86,7 +86,9 @@ describe.each(['approve', 'reject'] as const)('%sInTx and the locked people', (a
   it('a proposer nobody locked: the transaction starts again, nothing is written', async () => {
     const tx = handle([row()])
     const b = build()
-    await expect(answer(tx, b, new Set([APPROVER]))).rejects.toBeInstanceOf(RestartTransaction)
+    await expect(answer(tx, b, new Set([APPROVER]))).rejects.toEqual(
+      new RestartTransaction('the proposer changed while the decision waited'),
+    )
     expect(tx.update).not.toHaveBeenCalled()
     expect(b.notifications.emitInTx).not.toHaveBeenCalled()
   })

@@ -27,7 +27,6 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { TransactionsService } from './transactions.service'
 import { TeamsService } from '../teams/teams.service'
 import { ProjectsService } from '../projects/projects.service'
-import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { HrAccessService } from '../common/hr-access.service'
 import {
   payoutRequests,
@@ -42,6 +41,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import { buildProjectsService } from '../projects/__test-helpers__/build-projects-service'
 
 /**
  * DROP RBAC — real-backend integration spec (real DB, no mocks).
@@ -314,14 +314,10 @@ class TestDatabaseModule {}
     {
       provide: ProjectsService,
       useFactory: (db: DatabaseService) =>
-        new ProjectsService(
-          db,
-          {} as ProjectAuditLogService,
-          {} as never,
-          new HrAccessService(db),
-          {} as never,
-          makeNotificationsStub(),
-        ),
+        buildProjectsService(db, {
+          hrAccess: new HrAccessService(db),
+          approvals: { listSubjectIdsForApprover: async () => new Set() } as never, // a proposal must throw
+        }),
       inject: [DatabaseService],
     },
     { provide: PROJECTS_SERVICE, useExisting: ProjectsService },
