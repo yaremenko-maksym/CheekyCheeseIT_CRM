@@ -290,7 +290,7 @@ describe('TeamsService.archive', () => {
     // Stub the DROP primitive — we only care that the dispatch picked it.
     const archiveDropTeamSpy = vi
       .spyOn(service, 'archiveDropTeam')
-      .mockResolvedValue({ archivedProjects: 0, detachedSeniorId: null })
+      .mockResolvedValue({ archivedProjects: 0 })
     await service.archive('team-1', adminUser)
     // task-archive-pending-modal (AC10): archiveDropTeam is now called WITH a
     // `tx` — the call is wrapped in `db.transaction()` so a mid-cascade

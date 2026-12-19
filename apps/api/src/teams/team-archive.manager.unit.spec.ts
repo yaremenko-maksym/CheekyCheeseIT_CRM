@@ -48,7 +48,7 @@ function harness(team: unknown, selectRows: unknown[][] = []) {
     unarchive: vi.fn().mockResolvedValue(undefined),
     getArchiveImpact: vi.fn().mockResolvedValue({ type: 'user', role: 'SENIOR' }),
   }
-  const archiveDropTeam = vi.fn().mockResolvedValue({ archivedProjects: 0, detachedSeniorId: null })
+  const archiveDropTeam = vi.fn().mockResolvedValue({ archivedProjects: 0 })
   const findOne = vi.fn().mockResolvedValue({ id: 'found' })
   const deps = { db, usersService, archiveDropTeam, findOne } as unknown as TeamArchiveDeps
   return { deps, usersService, archiveDropTeam, tx }

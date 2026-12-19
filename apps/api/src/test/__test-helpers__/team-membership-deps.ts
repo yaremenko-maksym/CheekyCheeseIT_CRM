@@ -93,7 +93,12 @@ export function makeDeps(opts: {
     from: (table: unknown) => {
       const s: (typeof txSelects)[number] = { fields: Object.keys(fields ?? {}), table }
       txSelects.push(s)
-      const rows = Promise.resolve(txQueue.shift() ?? [])
+      // The locked user row has the role of `opts.user` unless the case names another.
+      const isUserLock = s.fields.join() === 'role,archivedAt'
+      const role = (opts.user as { role?: string } | undefined)?.role
+      const rows = Promise.resolve(
+        (txQueue.shift() ?? []).map((row) => (isUserLock ? { role, ...(row as object) } : row)),
+      )
       const tail = (w: SQL) => {
         s.where = w
         const lockRows = (lock: string, cfg?: { of?: unknown }) => {

@@ -213,8 +213,8 @@ function makeDb({
     const keys = Object.keys(lastProjection ?? {}).sort()
     if (staffRoles !== undefined && keys.join() === 'id,role') return Promise.resolve(staffRoles)
     // `lockUserRowsFirst`: the joining HRs' rows, none of them archived.
-    if (keys.join() === 'archivedAt')
-      return { orderBy: () => ({ for: () => Promise.resolve([{ archivedAt: null }]) }) }
+    if (keys.join() === 'archivedAt,role')
+      return { for: async () => [{ role: 'HR', archivedAt: null }] }
     selectCallCount++
     if (selectCallCount === 1) return Promise.resolve(existingUser ? [existingUser] : [])
     return Promise.resolve(createdUser ? [createdUser] : [])
