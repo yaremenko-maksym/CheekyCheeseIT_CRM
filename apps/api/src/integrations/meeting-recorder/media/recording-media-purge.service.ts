@@ -7,6 +7,7 @@ import { DatabaseService } from '../../../database/database.service'
 import type { DrizzleTx } from '../../../database/types'
 import {
   interviewRecordings,
+  interviews,
   meetingRecorderAuditLog,
   meetingRecorderConnections,
   recordingMediaArtifacts,
@@ -159,10 +160,10 @@ export async function purgeRecordingsInTx(
  * interview row goes: the FK is `ON DELETE SET NULL`, so afterwards the link is lost
  * and the transcript would land in the ADMIN unmatched queue instead.
  *
- * The caller already holds the senior's board, so no link to this card can commit any more.
- * Every connection is locked before the linked ids are read: a webhook holds its connection
- * until it commits, so a recording it auto-matched to this card is either visible to the read
- * or not matched yet (CR-H-2, PR #1698).
+ * The card itself is locked `FOR UPDATE` before the linked ids are read. Every writer that links
+ * a recording to it holds the card until it commits (`linkRecording` `FOR NO KEY UPDATE`, the
+ * auto-match `FOR KEY SHARE`), so a link is either visible to the read or never made (CR-H-3,
+ * PR #1698). The caller already holds the senior's board, so this only upgrades its own lock.
  */
 export async function purgeInterviewRecordingsInTx(
   tx: DrizzleTx,
@@ -171,10 +172,10 @@ export async function purgeInterviewRecordingsInTx(
   now: Date = new Date(),
 ): Promise<PurgeRecordingsResult> {
   await tx
-    .select({ id: meetingRecorderConnections.id })
-    .from(meetingRecorderConnections)
-    .orderBy(asc(meetingRecorderConnections.id))
-    .for('no key update')
+    .select({ id: interviews.id })
+    .from(interviews)
+    .where(eq(interviews.id, interviewId))
+    .for('update')
   const linked = await tx
     .select({ id: interviewRecordings.id })
     .from(interviewRecordings)
@@ -277,10 +278,16 @@ export class RecordingMediaPurgeService {
     for (const key of keys) await this.storage.delete(key)
 
     await this.db.db.transaction(async (tx) => {
+      // The recording first, like `purgeRecordingsInTx`: the audit insert below checks its foreign
+      // key on this row, and taking that lock last deadlocks with a delete that holds the recording
+      // and waits for the artifact (CR-M-2, PR #1698). `FOR KEY SHARE` is the very lock that check
+      // takes and the weakest one a purge's `FOR UPDATE` excludes.
       await tx
-        .update(recordingMediaUploads)
-        .set({ status: 'aborted', updatedAt: now })
-        .where(eq(recordingMediaUploads.artifactId, artifact.id))
+        .select({ id: interviewRecordings.id })
+        .from(interviewRecordings)
+        .where(eq(interviewRecordings.id, recordingId))
+        .for('key share')
+      // Then the artifact, then its uploads: the order of every other media transaction.
       const transitioned = await tx
         .update(recordingMediaArtifacts)
         .set({ status: 'purged' })
@@ -292,6 +299,10 @@ export class RecordingMediaPurgeService {
         )
         .returning({ id: recordingMediaArtifacts.id })
       if (transitioned.length === 0) return
+      await tx
+        .update(recordingMediaUploads)
+        .set({ status: 'aborted', updatedAt: now })
+        .where(eq(recordingMediaUploads.artifactId, artifact.id))
       await tx.insert(meetingRecorderAuditLog).values({
         action: 'media-purged',
         actorUserId: null,

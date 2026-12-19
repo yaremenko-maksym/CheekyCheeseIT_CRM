@@ -43,6 +43,8 @@ export interface RecordingRetentionResult {
   purged: number
   batches: number
   failedBatches: number
+  /** Still unpurged after the one-by-one retry of their batch. */
+  failedRecordings: number
 }
 
 @Injectable()
@@ -80,7 +82,7 @@ export class MeetingRecorderRetentionCronService {
     try {
       const result = await this.purgeExpiredRecordings()
       this.logger.log(
-        `Meeting Recorder recording retention: purged ${result.purged} recording(s) in ${result.batches} batch(es), ${result.failedBatches} failed batch(es)`,
+        `Meeting Recorder recording retention: purged ${result.purged} recording(s) in ${result.batches} batch(es), ${result.failedBatches} failed batch(es), ${result.failedRecordings} recording(s) still failed`,
       )
     } catch (error: unknown) {
       this.logger.error(
@@ -99,7 +101,12 @@ export class MeetingRecorderRetentionCronService {
    * afterwards by `RecordingMediaPurgeService.retryPendingPurges`.
    */
   async purgeExpiredRecordings(now: Date = new Date()): Promise<RecordingRetentionResult> {
-    const result: RecordingRetentionResult = { purged: 0, batches: 0, failedBatches: 0 }
+    const result: RecordingRetentionResult = {
+      purged: 0,
+      batches: 0,
+      failedBatches: 0,
+      failedRecordings: 0,
+    }
     const cutoff = meetingRecorderRecordingRetentionCutoff(now)
     if (cutoff === null) {
       this.logger.error('Meeting Recorder recording retention: no valid cutoff; purged nothing')
@@ -136,6 +143,7 @@ export class MeetingRecorderRetentionCronService {
           try {
             result.purged += await this.purgeForRetention([id], now)
           } catch (rowError: unknown) {
+            result.failedRecordings++
             this.logger.error(
               `Meeting Recorder recording retention: recording ${id} failed; will retry next cycle${dbErrorLogSuffix(rowError)}`,
               safeErrorStack(rowError),

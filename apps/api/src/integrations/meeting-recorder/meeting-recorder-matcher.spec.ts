@@ -1,5 +1,5 @@
 import type { MeetingRecorderRecordingInput } from '@crm/shared'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { DrizzleTx } from '../../database/types'
 import {
@@ -88,7 +88,8 @@ describe('meetingRecorderCallStartOnOurClock (backlog 291)', () => {
  */
 
 /**
- * A transaction stub that answers one lookup with `rows`, ignoring the predicate.
+ * A transaction stub that answers one lookup with `rows` and the card lock with `locked`,
+ * ignoring the predicate.
  *
  * It exists only so the mutation gate — which cannot execute an
  * `*.integration.spec.ts` (see `.claude/rules/common/mutation-gate-integration-specs.md`)
@@ -97,10 +98,16 @@ describe('meetingRecorderCallStartOnOurClock (backlog 291)', () => {
  * predicates are verified against real Postgres in
  * `meeting-recorder-matcher.integration.spec.ts`.
  */
-function txAnswering(rows: Array<{ id: string; stage: 'TECH_INTERVIEW' }>): DrizzleTx {
-  return {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => rows }) }) }),
+function txAnswering(
+  rows: Array<{ id: string; stage: string }>,
+  locked: Array<{ id: string; stage: string }> = [],
+) {
+  const limit = vi.fn(async (_max: number) => rows)
+  const lock = vi.fn(async (_strength: string, _options: unknown) => locked)
+  const tx = {
+    select: () => ({ from: () => ({ where: () => ({ limit, for: lock }) }) }),
   } as unknown as DrizzleTx
+  return { tx, limit, lock }
 }
 
 /** A transaction that fails the test if the matcher reaches the database. */
@@ -312,10 +319,14 @@ describe('MeetingRecorderMatcher', () => {
     ).resolves.toBeNull()
   })
 
-  it('returns the single candidate the lookup answered with, carrying its stage', async () => {
+  it('returns the single candidate as the card lock read it, carrying its stage', async () => {
+    const { tx, limit, lock } = txAnswering(
+      [{ id: 'interview-1', stage: 'HR_SCREEN' }],
+      [{ id: 'interview-1', stage: 'TECH_INTERVIEW' }],
+    )
     await expect(
       new MeetingRecorderMatcher().findExactMatch(
-        txAnswering([{ id: 'interview-1', stage: 'TECH_INTERVIEW' }]),
+        tx,
         recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
         RECEIVED_AT,
       ),
@@ -324,18 +335,41 @@ describe('MeetingRecorderMatcher', () => {
       stageAtLink: 'TECH_INTERVIEW',
       matchedBy: 'meeting-id',
     })
+    expect(limit).toHaveBeenCalledExactlyOnceWith(2)
+    expect(lock).toHaveBeenCalledExactlyOnceWith('key share', { skipLocked: true })
   })
 
-  it('refuses an ambiguous answer of two candidates', async () => {
+  // CR-H-3 (PR #1698): the card is being deleted, or stopped matching after the lookup.
+  it('links nothing when the card lock answers no row, and does not try the next key', async () => {
+    const { tx, limit, lock } = txAnswering([{ id: 'interview-1', stage: 'TECH_INTERVIEW' }])
     await expect(
       new MeetingRecorderMatcher().findExactMatch(
-        txAnswering([
-          { id: 'interview-1', stage: 'TECH_INTERVIEW' },
-          { id: 'interview-2', stage: 'TECH_INTERVIEW' },
-        ]),
+        tx,
+        recording({
+          kind: 'meeting',
+          provider: 'google-meet',
+          meetingId: 'abc-defg-hij',
+          meetingUrl: 'https://meet.google.com/zzz-zzzz-zzz',
+        }),
+        RECEIVED_AT,
+      ),
+    ).resolves.toBeNull()
+    expect(limit).toHaveBeenCalledOnce()
+    expect(lock).toHaveBeenCalledOnce()
+  })
+
+  it('refuses an ambiguous answer of two candidates without locking either', async () => {
+    const { tx, lock } = txAnswering([
+      { id: 'interview-1', stage: 'TECH_INTERVIEW' },
+      { id: 'interview-2', stage: 'TECH_INTERVIEW' },
+    ])
+    await expect(
+      new MeetingRecorderMatcher().findExactMatch(
+        tx,
         recording({ kind: 'meeting', provider: 'google-meet', meetingId: 'abc-defg-hij' }),
         RECEIVED_AT,
       ),
     ).resolves.toBeNull()
+    expect(lock).not.toHaveBeenCalled()
   })
 })

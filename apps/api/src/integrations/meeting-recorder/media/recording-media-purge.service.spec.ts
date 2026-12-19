@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../../../database/database.service'
 import {
   interviewRecordings,
+  interviews,
   meetingRecorderAuditLog,
-  meetingRecorderConnections,
   recordingMediaArtifacts,
   recordingMediaUploads,
 } from '../../../database/schema'
@@ -45,6 +45,29 @@ function cleanupFixture(
     }
   })
   const updates: Array<{ table: unknown; values: unknown }> = []
+  const recordingLocks: Array<{
+    table: unknown
+    columns: unknown
+    params: unknown
+    mode: string
+    updatesBefore: number
+  }> = []
+  const txSelect = vi.fn((columns: unknown) => ({
+    from: (table: unknown) => ({
+      where: (filter: unknown) => ({
+        for: async (mode: string) => {
+          recordingLocks.push({
+            table,
+            columns,
+            params: new PgDialect().sqlToQuery(filter as never).params,
+            mode,
+            updatesBefore: updates.length,
+          })
+          return []
+        },
+      }),
+    }),
+  }))
   const updateFilters: Array<{ table: unknown; filter: unknown }> = []
   const returningSelections: Array<{ table: unknown; selection: Record<string, unknown> }> = []
   const update = vi.fn((table: unknown) => ({
@@ -72,7 +95,7 @@ function cleanupFixture(
     expect(table).toBe(meetingRecorderAuditLog)
     return { values: auditValues }
   })
-  const tx = { update, insert }
+  const tx = { select: txSelect, update, insert }
   const transaction = vi.fn(async (callback: (value: typeof tx) => Promise<unknown>) =>
     callback(tx),
   )
@@ -86,6 +109,7 @@ function cleanupFixture(
     storage,
     selections,
     updates,
+    recordingLocks,
     updateFilters,
     returningSelections,
     auditValues,
@@ -127,12 +151,20 @@ describe('recording media purge', () => {
     expect(ctx.storage.abort.mock.invocationCallOrder[0]).toBeLessThan(
       ctx.storage.delete.mock.invocationCallOrder[0]!,
     )
-    expect(ctx.updates).toEqual(
-      expect.arrayContaining([
-        { table: recordingMediaUploads, values: expect.objectContaining({ status: 'aborted' }) },
-        { table: recordingMediaArtifacts, values: { status: 'purged' } },
-      ]),
-    )
+    // Recording, artifact, uploads: the lock order every other path takes (CR-M-2, PR #1698).
+    expect(ctx.recordingLocks).toEqual([
+      {
+        table: interviewRecordings,
+        columns: { id: interviewRecordings.id },
+        params: [recordingId],
+        mode: 'key share',
+        updatesBefore: 0,
+      },
+    ])
+    expect(ctx.updates).toEqual([
+      { table: recordingMediaArtifacts, values: { status: 'purged' } },
+      { table: recordingMediaUploads, values: expect.objectContaining({ status: 'aborted' }) },
+    ])
     expect(ctx.auditValues).toHaveBeenCalledWith({
       action: 'media-purged',
       actorUserId: null,
@@ -324,13 +356,14 @@ describe('recording media purge', () => {
     expect(ctx.storage.delete).not.toHaveBeenCalled()
   })
 
-  it('SR-M-2: does not audit when another worker already completed the durable transition', async () => {
+  it('SR-M-2: touches no upload and does not audit when another worker already completed the durable transition', async () => {
     const ctx = cleanupFixture([], { transitioned: false })
     const service = new RecordingMediaPurgeService(ctx.db, ctx.storage as never)
 
     await expect(
       service.cleanupArtifact(artifact, recordingId, new Date('2026-10-24T12:10:00.000Z')),
     ).resolves.toBe(true)
+    expect(ctx.updates.map((entry) => entry.table)).toEqual([recordingMediaArtifacts])
     expect(ctx.auditValues).not.toHaveBeenCalled()
   })
 })
@@ -522,7 +555,7 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
     ])
   })
 
-  it('purgeInterviewRecordingsInTx locks every connection before it reads the linked ids, and purges only what is still linked once locked', async () => {
+  it('purgeInterviewRecordingsInTx locks only the card before it reads the linked ids, and purges only what is still linked once locked', async () => {
     const ctx = purgeTx({
       selects: [
         [],
@@ -552,15 +585,12 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
     expect(result.recordings).toEqual([
       { id: REC_1, connectionId: CONN_A, externalRecordingId: 'ext-1' },
     ])
-    expect(ctx.selectedTables.slice(0, 2)).toEqual([
-      meetingRecorderConnections,
-      interviewRecordings,
-    ])
+    expect(ctx.selectedTables.slice(0, 2)).toEqual([interviews, interviewRecordings])
     expect(ctx.selectedColumns.slice(0, 2)).toEqual([['id'], ['id']])
-    expect(ctx.lockModes).toEqual(['no key update', 'no key update', 'update'])
-    // The all-connections lock has no filter, so the first one belongs to the linked ids.
+    expect(ctx.lockModes).toEqual(['update', 'no key update', 'update'])
     expect(params(ctx.selectWheres[0])).toEqual(['interview-1'])
-    expect(params(ctx.selectWheres[1])).toEqual([REC_1, REC_2])
+    expect(params(ctx.selectWheres[1])).toEqual(['interview-1'])
+    expect(params(ctx.selectWheres[2])).toEqual([REC_1, REC_2])
     expect(params(ctx.updates[0]?.filter)).toEqual([REC_1])
     expect(ctx.updates[0]?.values).toEqual({ snapshot: {}, purgedAt: now, updatedAt: now })
     expect(params(ctx.updates[1]?.filter)).toEqual([CONN_A, 'ext-1', 'purged'])

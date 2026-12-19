@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { meetingRecorderMediaArtifactSchema } from '@crm/shared'
-import { and, asc, count, desc, eq, gt, inArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, notInArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { DatabaseService } from '../../../database/database.service'
@@ -134,6 +134,9 @@ export class RecordingMediaUploadService {
               eq(recordingMediaArtifacts.clientTransferId, input.clientTransferId),
             ),
           )
+          // The artifact before its uploads: the expiry sweep takes them in that order without the
+          // connection, so a restart that starts with an upload deadlocks with it (PR #1698).
+          .for('no key update')
           .limit(1)
         if (existing && existing.requestFingerprint !== requestFingerprint) {
           throw mediaError('MEDIA_TRANSFER_CONFLICT', HttpStatus.CONFLICT)
@@ -391,7 +394,14 @@ export class RecordingMediaUploadService {
     await this.db.db
       .update(recordingMediaArtifacts)
       .set({ status: 'completing' })
-      .where(eq(recordingMediaArtifacts.id, artifact.id))
+      // Never out of a purge that committed since `findAttempt`: the artifact would end `ready`
+      // and no retry would remove the media (PR #1698).
+      .where(
+        and(
+          eq(recordingMediaArtifacts.id, artifact.id),
+          notInArray(recordingMediaArtifacts.status, ['purging', 'purged']),
+        ),
+      )
 
     try {
       const actual = await this.storage.listParts(upload.storageKey, upload.storageUploadId)
@@ -406,21 +416,21 @@ export class RecordingMediaUploadService {
         // ListParts mismatch happens before CompleteMultipartUpload and is safe to retry.
         await this.db.db.transaction(async (tx) => {
           await tx
-            .update(recordingMediaUploads)
-            .set({ status: 'uploading', updatedAt: new Date() })
-            .where(
-              and(
-                eq(recordingMediaUploads.id, upload.id),
-                eq(recordingMediaUploads.status, 'completing'),
-              ),
-            )
-          await tx
             .update(recordingMediaArtifacts)
             .set({ status: 'uploading' })
             .where(
               and(
                 eq(recordingMediaArtifacts.id, artifact.id),
                 eq(recordingMediaArtifacts.status, 'completing'),
+              ),
+            )
+          await tx
+            .update(recordingMediaUploads)
+            .set({ status: 'uploading', updatedAt: new Date() })
+            .where(
+              and(
+                eq(recordingMediaUploads.id, upload.id),
+                eq(recordingMediaUploads.status, 'completing'),
               ),
             )
         })

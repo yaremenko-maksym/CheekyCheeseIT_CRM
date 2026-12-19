@@ -173,6 +173,7 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
       purged: 0,
       batches: 0,
       failedBatches: 0,
+      failedRecordings: 0,
     })
     expect(ctx.select).not.toHaveBeenCalled()
     expect(purgeMock).not.toHaveBeenCalled()
@@ -192,6 +193,7 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
       purged: 2 * MEETING_RECORDER_RECORDING_PURGE_BATCH + 7,
       batches: 3,
       failedBatches: 0,
+      failedRecordings: 0,
     })
 
     expect(ctx.select).toHaveBeenCalledTimes(3)
@@ -239,6 +241,7 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
       purged: 0,
       batches: 0,
       failedBatches: 0,
+      failedRecordings: 0,
     })
     expect(ctx.select).toHaveBeenCalledOnce()
     expect(ctx.transaction).not.toHaveBeenCalled()
@@ -263,12 +266,12 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     await expect(service.purgeExpiredRecordings(now)).resolves.toMatchObject({ purged: 1 })
   })
 
-  it('retries a failed batch one recording at a time, logs the id that still fails and keeps going', async () => {
+  it('retries a failed batch one recording at a time, logs and counts the ids that still fail and keeps going', async () => {
     const failure = new Error('bad row')
     const full = ids('a', MEETING_RECORDER_RECORDING_PURGE_BATCH)
-    const bad = full[3]!.id
+    const bad = [full[3]!.id, full[9]!.id]
     purgeMock.mockImplementation((_tx, recordingIds) =>
-      recordingIds.includes(bad)
+      recordingIds.some((id) => bad.includes(id))
         ? Promise.reject(failure)
         : Promise.resolve({ recordings: [], purgedIds: [...recordingIds], artifacts: [] }),
     )
@@ -278,9 +281,10 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
 
     await expect(service.purgeExpiredRecordings(now)).resolves.toEqual({
-      purged: MEETING_RECORDER_RECORDING_PURGE_BATCH - 1 + 2,
+      purged: MEETING_RECORDER_RECORDING_PURGE_BATCH - 2 + 2,
       batches: 2,
       failedBatches: 1,
+      failedRecordings: 2,
     })
     expect(renderFilter(ctx.filters[1]!).params).toContain(full.at(-1)!.id)
     // The failed batch, then one transaction per recording, then the next batch.
@@ -295,10 +299,10 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
         `Meeting Recorder recording retention: batch of ${MEETING_RECORDER_RECORDING_PURGE_BATCH} failed; retrying one by one`,
         failure.stack,
       ],
-      [
-        `Meeting Recorder recording retention: recording ${bad} failed; will retry next cycle`,
+      ...bad.map((id) => [
+        `Meeting Recorder recording retention: recording ${id} failed; will retry next cycle`,
         failure.stack,
-      ],
+      ]),
     ])
   })
 
@@ -308,6 +312,7 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
       purged: 4,
       batches: 2,
       failedBatches: 1,
+      failedRecordings: 3,
     })
     const logger = (service as unknown as { logger: Logger }).logger
     const log = vi.spyOn(logger, 'log').mockImplementation(() => undefined)
@@ -315,7 +320,7 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     await service.handleRecordingRetention()
 
     expect(log).toHaveBeenCalledWith(
-      'Meeting Recorder recording retention: purged 4 recording(s) in 2 batch(es), 1 failed batch(es)',
+      'Meeting Recorder recording retention: purged 4 recording(s) in 2 batch(es), 1 failed batch(es), 3 recording(s) still failed',
     )
   })
 
