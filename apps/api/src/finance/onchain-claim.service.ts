@@ -1,7 +1,12 @@
-import { ForbiddenException, HttpStatus, Injectable, Logger } from '@nestjs/common'
-import { and, desc, eq } from 'drizzle-orm'
+import {
+  ForbiddenException,
+  type HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+} from '@nestjs/common'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
-import { extractOnChainTxHash } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
@@ -12,10 +17,42 @@ import {
   normalizeOnChainTxHash,
   releaseConsumedTxHash,
   settlementConsumesTransfer,
+  txHashOrRefuse,
 } from './onchain-tx'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 
 const PAYOUT_TO_COMPANY_ACCOUNT = COMPANY_ACCOUNT_FUNDING_SOURCE
+
+/** What the record behind a claim is now (`describeReferent`). */
+export interface ClaimReferent {
+  exists: boolean
+  /** The referent represents a real settlement (money moved somewhere); false once deleted. */
+  settled: boolean
+  status: string | null
+  fundingSource: string | null
+  currency: string | null
+  creditsCompanyAccount: boolean
+  /** When the record was soft-deleted (ISO); null while it is live. */
+  deletedAt: string | null
+  /** The transaction type; null when no transaction exists (a request-only claim, or none). */
+  type: string | null
+}
+
+/** A claim that follows an ADMIN release: journalled with the claim, logged after the commit. */
+export interface ReclaimRecord {
+  path: string
+  txHash: string
+  referenceId: string | null
+  actorId: string
+}
+
+/** The referent columns every branch of `describeReferent` reads from a ledger row. */
+const REFERENT_COLUMNS = {
+  status: true,
+  fundingSource: true,
+  currency: true,
+  deletedAt: true,
+} as const
 
 /**
  * On-chain transfer claim registry: resolving a receipt's hash transition,
@@ -28,15 +65,9 @@ function describePayoutRow(row: {
   status: string
   fundingSource: string | null
   currency: string
-}): {
-  exists: boolean
-  settled: boolean
-  status: string | null
-  fundingSource: string | null
-  currency: string | null
-  creditsCompanyAccount: boolean
-} {
-  const settled = row.status === 'PAID'
+  deletedAt: Date | null
+}): ClaimReferent {
+  const settled = row.status === 'PAID' && !row.deletedAt
   return {
     exists: true,
     settled,
@@ -47,6 +78,8 @@ function describePayoutRow(row: {
     // CASH / ADMIN_USDT settlements are `settled` but not crediting.
     creditsCompanyAccount:
       settled && row.fundingSource === PAYOUT_TO_COMPANY_ACCOUNT && row.currency === 'USDT',
+    deletedAt: row.deletedAt?.toISOString() ?? null,
+    type: 'PAYOUT',
   }
 }
 
@@ -77,10 +110,14 @@ export class OnChainClaimService {
    * Throws 400 when the new evidence points at a transfer owned by a DIFFERENT
    * row. Ownership, not value: re-attaching this row's own receipt is fine
    * (MED-G — the value-only comparison rejected honest users on their own data).
+   *
+   * Throws 400 FINANCE_TX_HASH_INVALID when a NEW link names a malformed hash: read as "no hash"
+   * it would be stored with no claim. The link the row already stores is no new evidence.
    */
   async resolveReceiptHashTransition(
     tx: typeof transactions.$inferSelect,
     nextExternalUrl: string | null,
+    currentUser: SessionUser,
   ): Promise<{
     txHashPatch: { txHash?: string | null }
     claimHash: string | null
@@ -93,7 +130,10 @@ export class OnChainClaimService {
     }
 
     const currentHash = normalizeOnChainTxHash(tx.txHash)
-    const nextHash = extractOnChainTxHash(nextExternalUrl)
+    const nextHash =
+      nextExternalUrl === tx.receiptExternalUrl
+        ? normalizeOnChainTxHash(nextExternalUrl)
+        : txHashOrRefuse(nextExternalUrl)
 
     if (nextHash === currentHash) {
       // Unchanged evidence (including re-attaching the same link) — no-op.
@@ -112,7 +152,7 @@ export class OnChainClaimService {
 
     const consumed = await findConsumedTxHash(this.db.db, nextHash)
     if (consumed && consumed.referenceId !== tx.id) {
-      throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+      throw await this.consumedRefusal(nextHash, currentUser)
     }
 
     return {
@@ -121,6 +161,28 @@ export class OnChainClaimService {
       claimHash: consumed ? null : nextHash,
       staleClaim: false,
     }
+  }
+
+  /**
+   * The refusal for a transfer another record holds. An ADMIN whose blocker is a soft-deleted
+   * record is told so, because only an ADMIN can release that claim; every other role gets the
+   * generic code and no lookup, so nothing tells it that a deleted record exists.
+   *
+   * Reads on the base connection: after the 23505 of a lost claim the caller's transaction is
+   * aborted, so call this once that transaction has ended.
+   */
+  async consumedRefusal(txHash: string | null, currentUser: SessionUser): Promise<HttpException> {
+    if (txHash && currentUser.role === 'ADMIN') {
+      const conn = this.db.db as unknown as DrizzleTx
+      const claim = await findConsumedTxHash(conn, txHash)
+      if (claim) {
+        const holder = await this.describeReferent(conn, claim.purpose, claim.referenceId)
+        if (holder.deletedAt) {
+          return apiError('FINANCE_TX_HASH_HELD_BY_DELETED', HttpStatus.BAD_REQUEST)
+        }
+      }
+    }
+    return apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
   }
 
   /**
@@ -151,14 +213,7 @@ export class OnChainClaimService {
      * `creditsCompanyAccount: false` — the transfer was really spent, it just
      * never entered the pool. Read both fields.
      */
-    referent: {
-      exists: boolean
-      settled: boolean
-      status: string | null
-      fundingSource: string | null
-      currency: string | null
-      creditsCompanyAccount: boolean
-    }
+    referent: ClaimReferent
   }> {
     if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
 
@@ -282,27 +337,24 @@ export class OnChainClaimService {
    *
    * The crediting predicates mirror `computeCompanyAccountBalanceFromLedger`
    * term-for-term, so "credits" here means exactly what the balance means.
+   *
+   * Issue #1697: the balance skips soft-deleted rows, so a deleted referent is neither settled
+   * nor crediting; `deletedAt` says why.
    */
   async describeReferent(
     dbtx: DrizzleTx,
     purpose: string,
     referenceId: string | null,
-  ): Promise<{
-    exists: boolean
-    /** The referent represents a real settlement (money moved somewhere). */
-    settled: boolean
-    status: string | null
-    fundingSource: string | null
-    currency: string | null
-    creditsCompanyAccount: boolean
-  }> {
-    const missing = {
+  ): Promise<ClaimReferent> {
+    const missing: ClaimReferent = {
       exists: false,
       settled: false,
       status: null,
       fundingSource: null,
       currency: null,
       creditsCompanyAccount: false,
+      deletedAt: null,
+      type: null,
     }
     if (!referenceId) return missing
 
@@ -311,9 +363,9 @@ export class OnChainClaimService {
         where: and(eq(transactions.payoutRequestId, referenceId), eq(transactions.type, 'PAYOUT')),
         // LOW-1 (round 7): deterministic pick. Several PAYOUT rows for one
         // request should not exist, but an unordered read would leave WHICH one
-        // answers a money-path question up to chance.
-        orderBy: [desc(transactions.createdAt)],
-        columns: { status: true, fundingSource: true, currency: true },
+        // answers a money-path question up to chance. A live row answers before a deleted one.
+        orderBy: [sql`${transactions.deletedAt} IS NOT NULL`, desc(transactions.createdAt)],
+        columns: REFERENT_COLUMNS,
       })
 
       if (!row) {
@@ -333,7 +385,7 @@ export class OnChainClaimService {
           // so such a claim is described from that row, not reported as missing.
           const own = await dbtx.query.transactions.findFirst({
             where: and(eq(transactions.id, referenceId), eq(transactions.type, 'PAYOUT')),
-            columns: { status: true, fundingSource: true, currency: true },
+            columns: REFERENT_COLUMNS,
           })
           if (!own) return missing
           return describePayoutRow(own)
@@ -349,6 +401,8 @@ export class OnChainClaimService {
           // The balance formula sums PAYOUT ledger rows, so without one this
           // payout contributes nothing to the pool — but it IS settled.
           creditsCompanyAccount: false,
+          deletedAt: null,
+          type: null,
         }
       }
 
@@ -357,11 +411,11 @@ export class OnChainClaimService {
 
     const row = await dbtx.query.transactions.findFirst({
       where: eq(transactions.id, referenceId),
-      columns: { type: true, status: true, currency: true, fundingSource: true },
+      columns: { ...REFERENT_COLUMNS, type: true },
     })
     if (!row) return missing
 
-    const settled = row.status === 'PAID'
+    const settled = row.status === 'PAID' && !row.deletedAt
     const creditsCompanyAccount =
       settled &&
       row.currency === 'USDT' &&
@@ -380,6 +434,8 @@ export class OnChainClaimService {
       // explaining why.
       currency: row.currency,
       creditsCompanyAccount,
+      deletedAt: row.deletedAt?.toISOString() ?? null,
+      type: row.type,
     }
   }
 
@@ -389,12 +445,10 @@ export class OnChainClaimService {
    * Legitimate by construction (that is what a release is FOR), but the PAIR of
    * events — released by X for reason R, then consumed again by Y — is what an
    * investigation reconstructs, and only the second half is visible from the
-   * ledger. Recorded in the same transaction as the new claim.
+   * ledger. Recorded in the same transaction as the new claim; the caller passes the returned
+   * record to `logReclaimAfterRelease` once that transaction has committed.
    */
-  async recordReclaimAfterRelease(
-    dbtx: DrizzleTx,
-    params: { path: string; txHash: string; referenceId: string | null; actorId: string },
-  ): Promise<void> {
+  async recordReclaimAfterRelease(dbtx: DrizzleTx, params: ReclaimRecord): Promise<ReclaimRecord> {
     await dbtx.insert(transactionAuditLog).values({
       actorId: params.actorId,
       targetId: params.referenceId ?? params.actorId,
@@ -405,9 +459,19 @@ export class OnChainClaimService {
         referenceId: params.referenceId,
       },
     })
+    return params
+  }
+
+  /**
+   * Issue #1697: the WARN line of a reclaim, AFTER the commit and once. Inside the transaction it
+   * was also written for a claim that rolled back, and again for every deadlock retry. `null`
+   * (the claim followed no release) logs nothing.
+   */
+  logReclaimAfterRelease(record: ReclaimRecord | null): void {
+    if (!record) return
     this.logger.warn(
       `[onchain-registry] previously RELEASED hash consumed again — ` +
-        `path=${params.path} referenceId=${params.referenceId ?? 'none'} actorId=${params.actorId}.`,
+        `path=${record.path} referenceId=${record.referenceId ?? 'none'} actorId=${record.actorId}.`,
     )
   }
 

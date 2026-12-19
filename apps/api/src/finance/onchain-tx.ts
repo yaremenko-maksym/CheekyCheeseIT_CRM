@@ -1,6 +1,8 @@
+import { HttpStatus } from '@nestjs/common'
 import { and, desc, eq, isNull, ne } from 'drizzle-orm'
-import { extractOnChainTxHash } from '@crm/shared'
+import { extractOnChainTxHash, isExplorerUrl } from '@crm/shared'
 
+import { apiError } from '../common/api-error'
 import type { DrizzleTx } from '../database/types'
 import { consumedTxHashes } from '../database/schema'
 
@@ -58,6 +60,33 @@ import { consumedTxHashes } from '../database/schema'
  * could be bypassed by flipping a single character's case.
  */
 export function normalizeOnChainTxHash(raw: string | null | undefined): string | null {
+  return extractOnChainTxHash(raw)
+}
+
+/**
+ * Issue #1697: is `raw` an ATTEMPT at a transaction hash, or a link to a transaction, that names
+ * no valid hash? `extractOnChainTxHash` gives null for it, and null also means "a legitimate
+ * receipt without a hash", so a caller that reads null as "nothing to claim" would store the
+ * record with no claim. Deliberately narrow, the second kind must stay accepted: an address or a
+ * token page (`0x` + 40 hex), a TRON page (`/#/transaction/<no 0x>`), a file, a bank's own link.
+ */
+export function looksLikeMalformedTxHash(raw: string | null | undefined): boolean {
+  const value = raw?.trim()
+  if (!value || extractOnChainTxHash(value)) return false
+  return (
+    /^0x/i.test(value) ||
+    // Longer than an address, so it was meant to be a hash.
+    /0x[0-9a-f]{41}/i.test(value) ||
+    /\/tx\/0x/i.test(value) ||
+    (isExplorerUrl(value) && /\/tx(?:[/?#]|$)/i.test(value))
+  )
+}
+
+/** The hash a receipt link or a typed hash names, null when it names none; 400 when malformed. */
+export function txHashOrRefuse(raw: string | null | undefined): string | null {
+  if (looksLikeMalformedTxHash(raw)) {
+    throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+  }
   return extractOnChainTxHash(raw)
 }
 
@@ -137,7 +166,7 @@ export function usdtToMinorUnits(raw: string | number | null | undefined): bigin
  * out kept the "one transfer settles one thing" invariant non-global (the same
  * transfer could be declared as admin income AND settle a payout/deposit).
  */
-export type ConsumedTxPurpose = 'PAYOUT' | 'COMPANY_DEPOSIT' | 'ADMIN_INCOME'
+export type ConsumedTxPurpose = 'PAYOUT' | 'COMPANY_DEPOSIT' | 'ADMIN_INCOME' | 'SALARY'
 
 /**
  * Outcome of a claim attempt.

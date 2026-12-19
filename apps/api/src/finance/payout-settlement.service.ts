@@ -25,7 +25,7 @@ import {
   normalizeEthAddress,
   usdtToMinorUnits,
 } from './onchain-tx'
-import { OnChainClaimService } from './onchain-claim.service'
+import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { PayoutRequestReadService } from './payout-request-read.service'
 import {
   CLAIMED_REQUEST_COLUMNS,
@@ -200,7 +200,7 @@ export class PayoutSettlementService {
       // inside the cascade transaction (`consumeTxHash`).
       const consumed = await findConsumedTxHash(this.db.db, effectiveTxHash)
       if (consumed) {
-        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        throw await this.onChainClaim.consumedRefusal(effectiveTxHash, currentUser)
       }
       // Legacy guard kept as-is: rows settled BEFORE the registry existed are
       // backfilled by the migration, but this costs one indexed read and keeps
@@ -385,7 +385,7 @@ export class PayoutSettlementService {
     // a synthetic 0xMANUAL marker, so the lookup is unconditional.
     const consumed = await findConsumedTxHash(this.db.db, effectiveTxHash)
     if (consumed) {
-      throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+      throw await this.onChainClaim.consumedRefusal(effectiveTxHash, currentUser)
     }
     const auditNote = `Manual payout confirmation by ${currentUser.id} at ${new Date().toISOString()} (method=${method})${
       options.note ? ` — ${options.note}` : ''
@@ -464,6 +464,7 @@ export class PayoutSettlementService {
     // inside the tx and fire the invoice trigger AFTER the commit. The final
     // `findPayoutRequest` is a read and likewise runs post-commit.
     let payoutRowId: string
+    let reclaimed: ReclaimRecord | null = null
     try {
       const settle = async (dbtx: DrizzleTx): Promise<string> => {
         // ── SECURITY (LOW #6, TOCTOU): serialize the PENDING→PAID flip.
@@ -600,14 +601,14 @@ export class PayoutSettlementService {
           referenceId: requestId,
           consumedByUserId: currentUser.id,
         })
-        if (claim.reclaimedAfterRelease) {
-          await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-            path: 'applyPayoutPaidCascade',
-            txHash: effectiveTxHash,
-            referenceId: requestId,
-            actorId: currentUser.impersonatorId ?? currentUser.id,
-          })
-        }
+        reclaimed = claim.reclaimedAfterRelease
+          ? await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+              path: 'applyPayoutPaidCascade',
+              txHash: effectiveTxHash,
+              referenceId: requestId,
+              actorId: currentUser.impersonatorId ?? currentUser.id,
+            })
+          : null
 
         // Receiver is the sole admin — on-chain the money is in A's wallet, and the manual
         // actor is A.
@@ -664,7 +665,7 @@ export class PayoutSettlementService {
           constraint === 'uq_consumed_tx_hashes_tx_hash' ||
           constraint === 'uq_payout_requests_txhash_paid'
         ) {
-          throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+          throw await this.onChainClaim.consumedRefusal(effectiveTxHash, currentUser)
         }
         // S2 (plan §5 S2 item 4): a second credit row for the request means a
         // concurrent settlement won; report it as the claim error, never a 500.
@@ -682,6 +683,8 @@ export class PayoutSettlementService {
       }
       throw err
     }
+
+    this.onChainClaim.logReclaimAfterRelease(reclaimed)
 
     // ── POST-COMMIT (best-effort, no-rollback): aggregated invoice trigger.
     // task-aggregate-invoice-per-payout — ONE invoice anchored on the PAYOUT

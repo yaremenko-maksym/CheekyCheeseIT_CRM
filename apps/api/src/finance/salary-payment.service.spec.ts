@@ -19,10 +19,15 @@ import { SalaryPaymentService } from './salary-payment.service'
 const assertBindableMock = vi.hoisted(() => vi.fn())
 const txDateMock = vi.hoisted(() => vi.fn())
 const attributionMock = vi.hoisted(() => vi.fn())
+const consumeTxHashMock = vi.hoisted(() => vi.fn())
 
 vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
   assertReceiptDocumentBindable: assertBindableMock,
+}))
+vi.mock('./onchain-tx', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./onchain-tx')>()),
+  consumeTxHash: consumeTxHashMock,
 }))
 vi.mock('./junior-salary-attribution.util', () => ({
   resolveJuniorSalaryAttribution: attributionMock,
@@ -97,7 +102,14 @@ interface Harness {
     afterTransactionCreated: ReturnType<typeof vi.fn>
   }
   dbtx: unknown
+  onChainClaim: Record<
+    'consumedRefusal' | 'recordReclaimAfterRelease' | 'logReclaimAfterRelease',
+    ReturnType<typeof vi.fn>
+  >
 }
+
+/** What the shared refusal helper answers; which code it picks is its own spec's subject. */
+const REFUSAL = new Error('consumed refusal')
 
 function make(
   opts: {
@@ -255,9 +267,20 @@ function make(
     safeAutoCreateInvoice: vi.fn(async () => undefined),
     afterTransactionCreated: vi.fn(async () => undefined),
   }
-  const svc = new SalaryPaymentService(db as never, salary as never, lifecycle as never)
+  const onChainClaim = {
+    consumedRefusal: vi.fn(async () => REFUSAL),
+    recordReclaimAfterRelease: vi.fn(async (_tx: unknown, record: unknown) => record),
+    logReclaimAfterRelease: vi.fn(),
+  }
+  const svc = new SalaryPaymentService(
+    db as never,
+    salary as never,
+    lifecycle as never,
+    onChainClaim as never,
+  )
   return {
     svc,
+    onChainClaim,
     setCalls,
     updateWheres,
     auditRows,
@@ -278,6 +301,8 @@ function make(
 let errorSpy: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
+  consumeTxHashMock.mockReset()
+  consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: false })
   assertBindableMock.mockReset()
   txDateMock.mockReset()
   txDateMock.mockReturnValue(TX_DATE)
@@ -514,12 +539,12 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
     const h = make({ payer: { id: ADMIN.id, role: 'ADMIN', displayName: 'Admin Caller' } })
     const res = await h.svc.paySalary(
       SALARY_ID,
-      { ...personal, txHash: 'h', notes: 'pay-notes', txDate: '2026-10-01' },
+      { ...personal, txHash: HASH, notes: 'pay-notes', txDate: '2026-10-01' },
       ADMIN,
     )
 
     expect(res).toEqual({ id: SALARY_ID })
-    expect(h.transaction).not.toHaveBeenCalled()
+    expect(h.transaction).toHaveBeenCalledTimes(1)
     expect(txDateMock).toHaveBeenCalledWith('2026-10-01', expect.any(Date))
     const set = h.setCalls[0]!
     expect(set).toMatchObject({
@@ -531,7 +556,7 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
       exchangeRate: '1.00000000',
       senderId: ADMIN.id,
       senderLabel: 'Admin Caller',
-      txHash: 'h',
+      txHash: HASH,
       receiptDocumentId: null,
       receiptExternalUrl: 'https://x.io/r',
       notes: 'pay-notes',
@@ -765,7 +790,7 @@ describe('SalaryPaymentService.paySalary — no company funding (company-account
       ADMIN,
     )
     expect(res).toEqual({ id: SALARY_ID })
-    expect(h.transaction).not.toHaveBeenCalled()
+    expect(h.transaction).toHaveBeenCalledTimes(1)
     const lookup = h.usersFindFirst.mock.calls[0]![0] as { where: unknown }
     expect(paramsOf(lookup.where)).toEqual([ADMIN.id])
     expect(h.setCalls[0]).toMatchObject({
@@ -794,7 +819,7 @@ describe('SalaryPaymentService.paySalary — no company funding (company-account
       },
       ADMIN,
     )
-    expect(h.transaction).not.toHaveBeenCalled()
+    expect(h.transaction).toHaveBeenCalledTimes(1)
     expect(h.setCalls).toHaveLength(1)
     const set = h.setCalls[0]!
     expect(set).toMatchObject({
@@ -821,6 +846,118 @@ describe('SalaryPaymentService.paySalary — no company funding (company-account
       currency: 'USDT',
       senderId: ADMIN.id,
     })
+  })
+})
+
+describe('SalaryPaymentService.paySalary — on-chain hash claim (#1697)', () => {
+  const pay = (h: Harness, txHash: string | null | undefined, user = ADMIN) =>
+    h.svc.paySalary(SALARY_ID, { ...personal, txHash }, user)
+
+  it('claims the normalised hash on the transaction that flips the row', async () => {
+    const h = make()
+    await pay(h, `https://etherscan.io/tx/0x${'AB'.repeat(32)}`)
+
+    expect(h.setCalls[0]).toMatchObject({ txHash: HASH })
+    expect(h.transaction).toHaveBeenCalledTimes(1)
+    expect(consumeTxHashMock).toHaveBeenCalledExactlyOnceWith(h.dbtx, {
+      txHash: HASH,
+      purpose: 'SALARY',
+      referenceId: SALARY_ID,
+      consumedByUserId: ADMIN.id,
+    })
+    // A first-time claim journals nothing of its own and logs no reclaim.
+    expect(h.onChainClaim.recordReclaimAfterRelease).not.toHaveBeenCalled()
+    expect(h.onChainClaim.logReclaimAfterRelease).toHaveBeenCalledExactlyOnceWith(null)
+  })
+
+  it.each([[undefined], [null], ['']])(
+    'no hash given (%s) → null is stored, no claim',
+    async (v) => {
+      const h = make()
+      await pay(h, v)
+      expect(h.setCalls[0]).toMatchObject({ txHash: null })
+      expect(consumeTxHashMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['a short hash', `0x${'a'.repeat(63)}`],
+    ['a synthetic marker', '0xMANUAL-1'],
+    ['any other text', 'h'],
+  ])('%s → 400 FINANCE_TX_HASH_INVALID before any write', async (_case, txHash) => {
+    const h = make()
+    await expect(pay(h, txHash)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_TX_HASH_INVALID' },
+    })
+    expect(h.transaction).not.toHaveBeenCalled()
+    expect(h.setCalls).toHaveLength(0)
+  })
+
+  it('a retry of an already paid salary keeps its answer, whatever the hash', async () => {
+    const h = make({ tx: pendingSalary({ status: 'PAID' }) })
+    for (const txHash of [HASH, 'h']) {
+      await expect(pay(h, txHash)).rejects.toMatchObject({
+        response: { code: 'FINANCE_TRANSACTION_NOT_PENDING' },
+      })
+    }
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+  })
+
+  it('a pay that lost the row to a concurrent pay never reaches the claim', async () => {
+    const h = make({ flipRows: [], postClaimRow: { status: 'PAID', deletedAt: null } })
+    await expect(pay(h, HASH)).rejects.toMatchObject({
+      response: { code: 'FINANCE_TRANSACTION_NOT_PENDING' },
+    })
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+  })
+
+  it('a hash another record holds → the shared refusal, no invoice, no PAY entry', async () => {
+    consumeTxHashMock.mockRejectedValueOnce(
+      Object.assign(new Error('Failed query'), {
+        cause: { code: '23505', constraint: 'uq_consumed_tx_hashes_active_tx_hash' },
+      }),
+    )
+    const h = make()
+    await expect(pay(h, HASH)).rejects.toBe(REFUSAL)
+    expect(h.onChainClaim.consumedRefusal).toHaveBeenCalledExactlyOnceWith(HASH, ADMIN)
+    expect(h.lifecycle.safeAutoCreateInvoice).not.toHaveBeenCalled()
+    expect(h.auditRows).toHaveLength(0)
+  })
+
+  it('any other claim failure is rethrown unchanged', async () => {
+    const other = Object.assign(new Error('dup'), { code: '23505', constraint: 'uq_something' })
+    consumeTxHashMock.mockRejectedValueOnce(other)
+    const h = make()
+    await expect(pay(h, HASH)).rejects.toBe(other)
+    expect(h.onChainClaim.consumedRefusal).not.toHaveBeenCalled()
+  })
+
+  it('a claim after an ADMIN release is journalled inside and logged once after the commit', async () => {
+    consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: true })
+    const h = make()
+    let committed = false
+    h.transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
+      const out = await cb(h.dbtx)
+      // The first attempt deadlocks after its claim: its reclaim never happened.
+      if (h.transaction.mock.calls.length === 1) {
+        throw Object.assign(new Error('deadlock'), { code: '40P01' })
+      }
+      committed = true
+      return out
+    })
+    h.onChainClaim.logReclaimAfterRelease.mockImplementation(() => expect(committed).toBe(true))
+    await pay(h, HASH, IMPERSONATED)
+
+    const record = {
+      path: 'paySalary',
+      txHash: HASH,
+      referenceId: SALARY_ID,
+      actorId: 'real-admin',
+    }
+    expect(h.transaction).toHaveBeenCalledTimes(2)
+    expect(h.onChainClaim.recordReclaimAfterRelease).toHaveBeenLastCalledWith(h.dbtx, record)
+    expect(h.onChainClaim.logReclaimAfterRelease).toHaveBeenCalledExactlyOnceWith(record)
   })
 })
 

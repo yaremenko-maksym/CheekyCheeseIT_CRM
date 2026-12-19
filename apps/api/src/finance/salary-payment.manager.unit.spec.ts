@@ -571,10 +571,10 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
     })
   })
 
-  it('an ADMIN pay opens no transaction and journals after the flip, with no payingManagerId', async () => {
+  it('an ADMIN pay flips in a transaction and journals after it, with no payingManagerId', async () => {
     const h = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
     await h.svc.paySalary('salary-1', personal, ADMIN)
-    expect(h.transaction).not.toHaveBeenCalled()
+    expect(h.transaction).toHaveBeenCalledTimes(1)
     expect(h.auditInTx).toEqual([false])
     expect(h.audit[0]?.metadata).not.toHaveProperty('payingManagerId')
     expect(h.partyReads).toHaveLength(0)

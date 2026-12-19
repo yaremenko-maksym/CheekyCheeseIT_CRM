@@ -20,11 +20,12 @@
  * `findOne` read-backs stay on the facade: it is stubbed and asserted via the
  * facade (`findOne(id, currentUser)`), never re-implemented here.
  */
-import { BadRequestException, ForbiddenException, HttpException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { apiError } from '../common/api-error'
 import { documents, transactionAuditLog, transactions } from '../database/schema'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 
@@ -199,8 +200,15 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
       events.push('claim:resolve')
       return opts.transition ?? { txHashPatch: {}, claimHash: null, staleClaim: false }
     }),
-    recordReclaimAfterRelease: vi.fn().mockImplementation(async () => {
+    consumedRefusal: vi.fn(async () =>
+      apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST),
+    ),
+    recordReclaimAfterRelease: vi.fn().mockImplementation(async (_tx: unknown, record: unknown) => {
       events.push('claim:record-reclaim')
+      return record
+    }),
+    logReclaimAfterRelease: vi.fn((record: unknown) => {
+      if (record) events.push('claim:log-reclaim')
     }),
     recordReceiptClaimDivergence: vi.fn().mockImplementation(async () => {
       events.push('claim:record-divergence')
@@ -962,7 +970,11 @@ describe('attachOrReplaceReceipt', () => {
       const existing = row()
       const h = makeHarness({ tx: existing, docs: {} })
       await attach(h, { receiptExternalUrl: 'https://a' })
-      expect(h.onChain.resolveReceiptHashTransition).toHaveBeenCalledWith(existing, 'https://a')
+      expect(h.onChain.resolveReceiptHashTransition).toHaveBeenCalledWith(
+        existing,
+        'https://a',
+        AUTHOR,
+      )
       expect(h.events.indexOf('claim:resolve')).toBeLessThan(h.events.indexOf('tx:begin'))
     })
 
@@ -973,7 +985,7 @@ describe('attachOrReplaceReceipt', () => {
         docs: { 'doc-n': receiptDoc('doc-n', AUTHOR.id) },
       })
       await attach(h, { receiptDocumentId: 'doc-n' })
-      expect(h.onChain.resolveReceiptHashTransition).toHaveBeenCalledWith(existing, null)
+      expect(h.onChain.resolveReceiptHashTransition).toHaveBeenCalledWith(existing, null, AUTHOR)
       expect(h.events.indexOf('read:doc:doc-n')).toBeLessThan(h.events.indexOf('claim:resolve'))
     })
 
@@ -1196,6 +1208,15 @@ describe('attachOrReplaceReceipt', () => {
       expect(h.events.indexOf('claim:record-reclaim')).toBeLessThan(
         h.events.indexOf('tx:audit-insert'),
       )
+      // #1697: the WARN goes out once, for this record, and only after the commit.
+      expect(h.onChain.logReclaimAfterRelease).toHaveBeenCalledExactlyOnceWith({
+        path: 'attachOrReplaceReceipt',
+        txHash: HASH,
+        referenceId: 'tx-1',
+        actorId: 'real-admin',
+      })
+      expect(h.events.indexOf('tx:commit')).toBeGreaterThan(-1)
+      expect(h.events.indexOf('tx:commit')).toBeLessThan(h.events.indexOf('claim:log-reclaim'))
     })
 
     it('reclaim actor falls back to the user id without impersonation', async () => {

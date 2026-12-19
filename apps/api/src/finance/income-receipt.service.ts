@@ -16,7 +16,7 @@ import { documents, transactions, transactionAuditLog, users } from '../database
 import type { DrizzleTx } from '../database/types'
 import { DocumentsService } from '../documents/documents.service'
 import { consumeTxHash } from './onchain-tx'
-import { OnChainClaimService } from './onchain-claim.service'
+import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { isRegistryConflict } from './finance-predicates.util'
 import {
   isManagerOwnReceipt,
@@ -400,9 +400,14 @@ export class IncomeReceiptService {
     // The guard refuses only that case: a NEW hash that is already spent by a
     // DIFFERENT row. Honest corrections still work — a link with no hash, an
     // unclaimed hash, or re-attaching this row's own hash all pass.
-    const transition = await this.onChainClaim.resolveReceiptHashTransition(tx, nextExtUrl)
+    const transition = await this.onChainClaim.resolveReceiptHashTransition(
+      tx,
+      nextExtUrl,
+      currentUser,
+    )
 
     const action: 'ATTACH' | 'REPLACE' = hadReceipt ? 'REPLACE' : 'ATTACH'
+    let reclaimed: ReclaimRecord | null = null
     try {
       await this.replaceReceiptAtomic(
         id,
@@ -427,14 +432,14 @@ export class IncomeReceiptService {
               referenceId: id,
               consumedByUserId: currentUser.id,
             })
-            if (claim.reclaimedAfterRelease) {
-              await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-                path: 'attachOrReplaceReceipt',
-                txHash: transition.claimHash,
-                referenceId: id,
-                actorId: currentUser.impersonatorId ?? currentUser.id,
-              })
-            }
+            reclaimed = claim.reclaimedAfterRelease
+              ? await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+                  path: 'attachOrReplaceReceipt',
+                  txHash: transition.claimHash,
+                  referenceId: id,
+                  actorId: currentUser.impersonatorId ?? currentUser.id,
+                })
+              : null
           }
           if (transition.staleClaim) {
             await this.onChainClaim.recordReceiptClaimDivergence(dbtx, {
@@ -468,9 +473,10 @@ export class IncomeReceiptService {
       // unique violation rethrows rather than blaming a hash the user did not
       // touch.
       if (isRegistryConflict(err)) {
-        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        throw await this.onChainClaim.consumedRefusal(transition.claimHash, currentUser)
       }
       throw err
     }
+    this.onChainClaim.logReclaimAfterRelease(reclaimed)
   }
 }

@@ -785,8 +785,8 @@ describe('paySalary — MED-3: archival is re-asserted in the write, not only pr
   }
 
   /**
-   * ADMIN_PERSONAL funding: the flip is one guarded UPDATE on the base
-   * connection, so the statement's own WHERE is observable here. (The
+   * ADMIN_PERSONAL funding: the flip is one guarded UPDATE in its own
+   * transaction, so the statement's own WHERE is observable here. (The
    * COMPANY_ACCOUNT path applies the SAME predicate from the SAME private
    * helper, one line apart, but reaching its UPDATE means stubbing the advisory
    * lock and the balance computation; its real-DB behaviour is covered by
@@ -822,6 +822,7 @@ describe('paySalary — MED-3: archival is re-asserted in the write, not only pr
 
     const db = {
       db: {
+        transaction: (cb: (tx: unknown) => Promise<unknown>) => cb({ update }),
         query: {
           transactions: { findFirst: vi.fn().mockResolvedValue(SALARY_ROW) },
           users: { findFirst: usersFindFirst },
@@ -841,7 +842,6 @@ describe('paySalary — MED-3: archival is re-asserted in the write, not only pr
         // stubbing that returned a dummy object and the sub-select compiled to
         // an opaque `not exists $3` — invisible. It also broke every other spec
         // that reaches paySalary, which is what moved it out of `db`.)
-        update,
       },
     } as never
 

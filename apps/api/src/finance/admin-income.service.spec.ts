@@ -10,13 +10,16 @@ import { randomUUID } from 'node:crypto'
  * (company-account removal S2: every admin income credits a named receiver), the
  * `where` predicates of the lookups, and the returned id.
  */
-import { ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getTableName } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+import type { DatabaseService } from '../database/database.service'
+import { apiError } from '../common/api-error'
 import { AdminIncomeService } from './admin-income.service'
+import { OnChainClaimService } from './onchain-claim.service'
 import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 
 // The manager share snapshot (PR 5a) is pinned by `manager-share-writers.unit.spec.ts` and
@@ -68,6 +71,7 @@ const JUNIOR: SessionUser = { ...ADMIN, id: 'junior-caller', role: 'JUNIOR' }
 const PROJECT_ID = 'project-1'
 const HASH = '0x' + 'ab'.repeat(32)
 const EXPLORER_URL = `https://etherscan.io/tx/${HASH}`
+const MALFORMED_URL = EXPLORER_URL.slice(0, -1)
 const KEY = 'a1a2a3a4-0000-4000-8000-000000000001'
 
 function project(overrides: Record<string, unknown> = {}) {
@@ -162,10 +166,13 @@ function make(
   const projectsFindFirst = vi.fn(async () => projectRowOpt)
   const usersFindFirst = vi.fn(async () => userQueue.shift())
   const replayQueue = [opts.replay, opts.committedAfterRace]
+  const order: string[] = []
   const txFindFirst = vi.fn(async () => replayQueue.shift())
   const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => {
     if (opts.transactionError) throw opts.transactionError
-    return cb(dbtx)
+    const out = await cb(dbtx)
+    order.push('commit')
+    return out
   })
   const db = {
     db: {
@@ -178,7 +185,16 @@ function make(
     },
   }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
-  const svc = new AdminIncomeService(db as never, lifecycle as never)
+  // The real journal runs on the doubled dbtx; who learns what about the holder is the claim
+  // service's own unit, so only the call is pinned here.
+  const claims = new OnChainClaimService(db as unknown as DatabaseService)
+  const consumedRefusal = vi
+    .spyOn(claims, 'consumedRefusal')
+    .mockResolvedValue(apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST))
+  const logReclaim = vi.spyOn(claims, 'logReclaimAfterRelease').mockImplementation((record) => {
+    if (record) order.push('log')
+  })
+  const svc = new AdminIncomeService(db as never, lifecycle as never, claims)
   return {
     svc,
     inserted,
@@ -191,6 +207,9 @@ function make(
     dbtx,
     locks,
     lockFor,
+    order,
+    consumedRefusal,
+    logReclaim,
   }
 }
 
@@ -521,6 +540,11 @@ describe('AdminIncomeService.createAdminIncome', () => {
           metadata: { path: 'createAdminIncome', txHash: HASH, referenceId: 'new-tx-id' },
         }
         expect(reclaims).toEqual(claim.reclaimedAfterRelease ? [journalled] : [])
+        // #1697: logged once, and only after the commit.
+        expect(h.logReclaim).toHaveBeenCalledExactlyOnceWith(
+          claim.reclaimedAfterRelease ? { ...journalled.metadata, actorId: 'real-admin' } : null,
+        )
+        expect(h.order).toEqual(claim.reclaimedAfterRelease ? ['commit', 'log'] : ['commit'])
       },
     )
 
@@ -532,6 +556,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
         response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
       })
       expect(findConsumedMock).toHaveBeenCalledWith(expect.anything(), HASH)
+      expect(h.consumedRefusal).toHaveBeenCalledExactlyOnceWith(HASH, ADMIN)
       expect(h.transaction).not.toHaveBeenCalled()
       expect(consumeTxHashMock).not.toHaveBeenCalled()
     })
@@ -593,6 +618,18 @@ describe('AdminIncomeService.createAdminIncome', () => {
       })
       expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     })
+
+    it.each(['USDT', 'USD'])(
+      'a %s income whose link carries a malformed hash → 400 FINANCE_TX_HASH_INVALID, nothing written',
+      async (currency) => {
+        const h = make()
+        await expect(
+          h.svc.createAdminIncome({ ...data, currency, receiptExternalUrl: MALFORMED_URL }, ADMIN),
+        ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+        expect(h.transaction).not.toHaveBeenCalled()
+        expect(consumeTxHashMock).not.toHaveBeenCalled()
+      },
+    )
 
     it('a non-USDT income is not forced to USDT', async () => {
       const h = make()
@@ -853,6 +890,10 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
         metadata: { path: 'declareUsdtProjectIncome', txHash: HASH, referenceId: 'new-tx-id' },
       }
       expect(reclaims).toEqual(claim.reclaimedAfterRelease ? [journalled] : [])
+      expect(h.logReclaim).toHaveBeenCalledExactlyOnceWith(
+        claim.reclaimedAfterRelease ? { ...journalled.metadata, actorId: 'real-admin' } : null,
+      )
+      expect(h.order).toEqual(claim.reclaimedAfterRelease ? ['commit', 'log'] : ['commit'])
     },
   )
 
@@ -867,6 +908,15 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     expect(consumeTxHashMock).not.toHaveBeenCalled()
   })
 
+  it('a link with a malformed hash → 400 FINANCE_TX_HASH_INVALID, nothing written', async () => {
+    const h = mk({ projectRow: usdtProject })
+    await expect(
+      h.svc.declareUsdtProjectIncome({ ...base, receiptExternalUrl: MALFORMED_URL }, ADMIN),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+    expect(h.transaction).not.toHaveBeenCalled()
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+  })
+
   it('a transfer already spent → 400 FINANCE_TX_HASH_ALREADY_CONSUMED before any write', async () => {
     findConsumedMock.mockResolvedValue({ purpose: 'PAYOUT', referenceId: 'req-1' })
     const h = mk({ projectRow: usdtProject })
@@ -875,6 +925,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
     })
     expect(findConsumedMock).toHaveBeenCalledWith(expect.anything(), HASH)
+    expect(h.consumedRefusal).toHaveBeenCalledExactlyOnceWith(HASH, ADMIN)
     expect(h.transaction).not.toHaveBeenCalled()
   })
 

@@ -8,12 +8,13 @@
  * WHERE predicates (via `PgDialect`, the real Drizzle SQL — never a hand-typed
  * restatement) and the target tables, not just that "something resolved".
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
 import type { DatabaseService } from '../database/database.service'
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { OnChainClaimService } from './onchain-claim.service'
 import { compiled, makeHarness, payoutRow, user } from '../test/payout-confirmation-harness'
 
 // OD-HASH (F2 / SR-M-1): the registry helpers are doubled so the claim, its pre-check and
@@ -712,6 +713,8 @@ describe('confirmPayout — OD-HASH on-chain claim (F2 / SR-M-1)', () => {
 
   it('a reclaim after an ADMIN release is journalled with the REAL operator', async () => {
     const h = confirmHarness()
+    const log = vi.spyOn(OnChainClaimService.prototype, 'logReclaimAfterRelease').mockReturnValue()
+    onTestFinished(() => log.mockRestore())
     consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
     const session = { ...ADMIN, impersonatorId: 'real-admin' } as SessionUser
     await h.svc.confirmPayout('payout-1', 'recipient-admin', session, { txHash: HASH }, readBack)
@@ -727,6 +730,29 @@ describe('confirmPayout — OD-HASH on-chain claim (F2 / SR-M-1)', () => {
       action: 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE',
       metadata: { path: 'confirmPayout', txHash: HASH, referenceId: 'req-1' },
     })
+    expect(log).toHaveBeenCalledExactlyOnceWith({
+      path: 'confirmPayout',
+      txHash: HASH,
+      referenceId: 'req-1',
+      actorId: 'real-admin',
+    })
+  })
+
+  it('logs no reclaim when the attempt that made it deadlocked and the retry was a plain claim', async () => {
+    // The retry waits on a real timer.
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    const h = confirmHarness()
+    const log = vi.spyOn(OnChainClaimService.prototype, 'logReclaimAfterRelease').mockReturnValue()
+    onTestFinished(() => log.mockRestore())
+    consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
+    const attempt = h.transaction.getMockImplementation()!
+    h.transaction.mockImplementationOnce(async (cb) => {
+      await attempt(cb)
+      throw Object.assign(new Error('deadlock'), { code: PG_DEADLOCK_DETECTED })
+    })
+    await h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack)
+    expect(h.transaction).toHaveBeenCalledTimes(2)
+    expect(log).toHaveBeenCalledExactlyOnceWith(null)
   })
 
   it('CASH never reads or claims the registry and leaves the request hash alone', async () => {
