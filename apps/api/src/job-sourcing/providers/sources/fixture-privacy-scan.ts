@@ -5,7 +5,7 @@
  *
  * A module and not part of that spec, because the mutation gate does not mutate spec files: there, a
  * loosened slug class, decode cap or placeholder had no mutant to kill (backlog 334). The gate excludes
- * `src/test/**`, so this file is on its `reinclude` list by name.
+ * `src/test/**` too, so do not move this file there. Only that spec imports it.
  */
 const TOKEN = String.raw`(?:@|%40|%2540|&#0*64;|&#x0*40;|&commat;|\\u0040)`
 const AT = String.raw`(?:\s*(?:\[at\]|\(at\))\s*)`

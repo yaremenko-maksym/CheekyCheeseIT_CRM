@@ -3,12 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import {
-  decodeDelimiters,
-  hitsOf,
-  isPlaceholder,
-  profileLinksIn,
-} from '../../../test/fixture-privacy-scan'
+import { decodeDelimiters, hitsOf, isPlaceholder, profileLinksIn } from './fixture-privacy-scan'
 import { readProvenance } from '../../../test/fixture-provenance'
 import { ARBEITNOW_SOURCE_STATUS } from './arbeitnow.provider'
 import { HN_SOURCE_STATUS } from './hn-hiring.provider'
@@ -213,7 +208,7 @@ describe('fixture provenance', () => {
  * corpus as `&amp;amp;`); `\x40`; `\u{40}`; fullwidth and small commercial-at; `{at}`; uppercase
  * `AT` as a word.
  *
- * The grammar and the decoder live in `src/test/fixture-privacy-scan.ts`, so the mutation gate mutates
+ * The grammar and the decoder live in `fixture-privacy-scan.ts`, so the mutation gate mutates
  * them and the controls below are what kills those mutants (backlog 334).
  */
 const ALLOWED_HITS: Array<{ file: string; reason: string; hits: string[] }> = [
