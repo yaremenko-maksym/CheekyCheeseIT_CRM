@@ -593,7 +593,7 @@ export function RecordingDetailDialog({
           {user?.role === 'ADMIN' && detail?.interviewId && (
             <CrmDialogFooter>
               <Button variant="outline" onClick={() => setUnlinkOpen(true)}>
-                <Trans>Відв’язати</Trans>
+                <Trans context="recording">Відв’язати</Trans>
               </Button>
               <Button variant="outline" onClick={() => setRelinkOpen(true)}>
                 <Trans>Переприв’язати</Trans>
@@ -638,7 +638,9 @@ export function RecordingDetailDialog({
               <Trans>Скасувати</Trans>
             </Button>
             <Button variant="destructive" onClick={unlink} disabled={unlinkMutation.isPending}>
-              {unlinkMutation.isPending ? t`Відв’язування…` : t`Відв’язати`}
+              {unlinkMutation.isPending
+                ? t`Відв’язування…`
+                : t({ message: 'Відв’язати', context: 'recording' })}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

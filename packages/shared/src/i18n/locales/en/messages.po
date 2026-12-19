@@ -11444,6 +11444,12 @@ msgstr "Not earlier than the transaction date: {0}"
 msgid "CV не вдалося вмістити в макет."
 msgstr "The CV could not fit the layout."
 
+#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
+msgctxt "recording"
+msgid "Відв’язати"
+msgstr "Unlink"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Залишається вам"
 msgstr "Left for you"
@@ -12843,11 +12849,9 @@ msgstr "Media token"
 msgid "Підтвердити"
 msgstr "Confirm"
 
-#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 msgid "Відв’язати"
-msgstr "Unlink"
+msgstr "Detach"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Мова"
