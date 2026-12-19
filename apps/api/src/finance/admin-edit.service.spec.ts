@@ -455,6 +455,20 @@ describe('AdminEditService.adminUpdateTransaction — on-chain claim', () => {
     expect(ctx.onChainClaim.recordReclaimAfterRelease).not.toHaveBeenCalled()
   })
 
+  it('claims as a SALARY when the edited row is one (#1697)', async () => {
+    const ctx = makeCtx({ row: { type: 'SALARY', status: 'PAID' } })
+    ctx.onChainClaim.resolveReceiptHashTransition.mockResolvedValue({
+      txHashPatch: {},
+      claimHash: '0xabc',
+      staleClaim: false,
+    })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'u' }, ADMIN)
+    expect(consumeTxHashMock).toHaveBeenCalledWith(
+      ctx.dbtx,
+      expect.objectContaining({ purpose: 'SALARY', referenceId: TX_ID }),
+    )
+  })
+
   it('records a reclaim-after-release against the actor', async () => {
     const ctx = makeCtx()
     ctx.onChainClaim.resolveReceiptHashTransition.mockResolvedValue({

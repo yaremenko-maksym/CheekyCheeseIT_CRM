@@ -76,6 +76,8 @@ export class IncomeReceiptService {
     runInTx?: (dbtx: DrizzleTx) => Promise<void>,
     // SO-3: a MANAGER's scope predicate, re-asserted by the UPDATE itself (no write on 0 rows).
     managerScope?: SQL,
+    // Refuse when the row no longer has the status the caller decided on.
+    expectedStatus?: string,
   ): Promise<void> {
     // Fetch the old document's S3 keys BEFORE the transaction (post-commit
     // cleanup needs them without another DB read).
@@ -104,10 +106,13 @@ export class IncomeReceiptService {
         .update(transactions)
         .set(set)
         .where(and(eq(transactions.id, txId), isNull(transactions.deletedAt), managerScope))
-        .returning({ id: transactions.id })
+        .returning({ id: transactions.id, status: transactions.status })
       if (updated.length === 0) {
         if (managerScope) throw managerOutOfScopeError()
         throw apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
+      }
+      if (expectedStatus && updated[0]?.status !== expectedStatus) {
+        throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
       }
       if (oldDocId && oldDocId !== nextDocId) {
         await dbtx.delete(documents).where(eq(documents.id, oldDocId))
@@ -428,7 +433,7 @@ export class IncomeReceiptService {
           if (transition.claimHash) {
             const claim = await consumeTxHash(dbtx, {
               txHash: transition.claimHash,
-              purpose: 'ADMIN_INCOME',
+              purpose: tx.type === 'SALARY' ? 'SALARY' : 'ADMIN_INCOME',
               referenceId: id,
               consumedByUserId: currentUser.id,
             })
@@ -463,6 +468,8 @@ export class IncomeReceiptService {
           })
         },
         managerReceiptWriteGuard(currentUser, prev),
+        // Issue #1697: a salary paid since the read claimed its link's hash; `transition` did not see it.
+        tx.type === 'SALARY' ? tx.status : undefined,
       )
     } catch (err) {
       // MED-L (round 5): the pre-check is a fast-fail read; under a race the

@@ -744,7 +744,7 @@ export class AdminEditService {
         if (transition.claimHash) {
           const claim = await consumeTxHash(dbtx, {
             txHash: transition.claimHash,
-            purpose: 'ADMIN_INCOME',
+            purpose: tx.type === 'SALARY' ? 'SALARY' : 'ADMIN_INCOME',
             referenceId: id,
             consumedByUserId: currentUser.id,
           })

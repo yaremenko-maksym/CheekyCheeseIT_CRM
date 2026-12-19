@@ -80,6 +80,7 @@ interface Harness {
   onChain: {
     resolveReceiptHashTransition: ReturnType<typeof vi.fn>
     recordReclaimAfterRelease: ReturnType<typeof vi.fn>
+    logReclaimAfterRelease: ReturnType<typeof vi.fn>
     recordReceiptClaimDivergence: ReturnType<typeof vi.fn>
   }
 }
@@ -89,7 +90,7 @@ interface HarnessOpts {
   receiver?: unknown
   /** Map docId -> documents row for `documents.findFirst`. Keyed by the compiled WHERE param. */
   docs?: Record<string, unknown>
-  updatedRows?: Array<{ id: string }>
+  updatedRows?: Array<{ id: string; status?: string }>
   transition?: {
     txHashPatch: { txHash?: string | null }
     claimHash: string | null
@@ -651,7 +652,7 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
       expect(h.updateWheres[0]!.sql).toBe(
         '("transactions"."id" = $1 and "transactions"."deleted_at" is null)',
       )
-      expect(h.returningCols).toEqual([{ id: transactions.id }])
+      expect(h.returningCols).toEqual([{ id: transactions.id, status: transactions.status }])
     })
 
     it('DELETE targets documents row of the OLD doc id only', async () => {
@@ -1170,6 +1171,40 @@ describe('attachOrReplaceReceipt', () => {
         'tx:commit',
         'facade:findOne',
       ])
+    })
+
+    it('a SALARY row claims as SALARY (#1697)', async () => {
+      const h = makeHarness({
+        tx: row({ type: 'SALARY', status: 'PAID' }),
+        updatedRows: [{ id: 'tx-1', status: 'PAID' }],
+        transition: { txHashPatch: { txHash: HASH }, claimHash: HASH, staleClaim: false },
+      })
+      await attach(h, { receiptExternalUrl: 'https://a' }, user('user-admin', 'ADMIN'))
+      expect(consumeTxHashMock).toHaveBeenCalledExactlyOnceWith(
+        h.dbtx,
+        expect.objectContaining({ txHash: HASH, purpose: 'SALARY', referenceId: 'tx-1' }),
+      )
+    })
+
+    // Its pay claimed the link's hash after this request read the row as PENDING.
+    it('a SALARY paid in flight → 400 row-state-changed, nothing after the UPDATE', async () => {
+      const h = makeHarness({
+        tx: row({ type: 'SALARY', status: 'PENDING' }),
+        updatedRows: [{ id: 'tx-1', status: 'PAID' }],
+      })
+      const err = await rejection(attach(h, { receiptExternalUrl: 'https://a' }))
+      expect(apiCode(err).code).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+      expect(h.events).not.toContain('tx:commit')
+      expect(h.insertValues).toEqual([])
+    })
+
+    it('any other row keeps its answer when its status moved in flight', async () => {
+      const h = makeHarness({
+        tx: row({ type: 'SENIOR_INCOME', status: 'PENDING' }),
+        updatedRows: [{ id: 'tx-1', status: 'VALIDATED' }],
+      })
+      await attach(h, { receiptExternalUrl: 'https://a' })
+      expect(h.events).toContain('tx:commit')
     })
 
     it('consumedByUserId is the session user even when impersonated (actor field differs)', async () => {

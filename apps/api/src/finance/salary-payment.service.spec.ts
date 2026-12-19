@@ -894,6 +894,53 @@ describe('SalaryPaymentService.paySalary — on-chain hash claim (#1697)', () =>
     expect(h.setCalls).toHaveLength(0)
   })
 
+  // Issue #1697: the pay dialog sends the receipt link only, so the hash it carries is the claim.
+  const payWithLink = (h: Harness, receiptExternalUrl: string, txHash?: string) =>
+    h.svc.paySalary(
+      SALARY_ID,
+      { fundingSource: 'ADMIN_PERSONAL', currency: 'USDT', receiptExternalUrl, txHash },
+      ADMIN,
+    )
+
+  it('no typed hash: the hash of the receipt link is stored and claimed', async () => {
+    const h = make()
+    await payWithLink(h, EXPLORER_URL)
+    expect(h.setCalls[0]).toMatchObject({ txHash: HASH, receiptExternalUrl: EXPLORER_URL })
+    expect(consumeTxHashMock).toHaveBeenCalledExactlyOnceWith(
+      h.dbtx,
+      expect.objectContaining({ txHash: HASH, purpose: 'SALARY', referenceId: SALARY_ID }),
+    )
+  })
+
+  it('the typed hash and the same hash in the link → one claim', async () => {
+    const h = make()
+    await payWithLink(h, EXPLORER_URL, HASH.toUpperCase().replace('0X', '0x'))
+    expect(consumeTxHashMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a link with a malformed hash', `https://etherscan.io/tx/0x${'a'.repeat(63)}`, undefined],
+    ['a typed hash that is not the one in the link', EXPLORER_URL, '0x' + 'cd'.repeat(32)],
+  ])('%s → 400 FINANCE_TX_HASH_INVALID before any write', async (_case, url, txHash) => {
+    const h = make()
+    await expect(payWithLink(h, url, txHash)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_TX_HASH_INVALID' },
+    })
+    expect(h.transaction).not.toHaveBeenCalled()
+  })
+
+  it('a link hash another record holds → the shared refusal names that hash', async () => {
+    consumeTxHashMock.mockRejectedValueOnce(
+      Object.assign(new Error('Failed query'), {
+        cause: { code: '23505', constraint: 'uq_consumed_tx_hashes_active_tx_hash' },
+      }),
+    )
+    const h = make()
+    await expect(payWithLink(h, EXPLORER_URL)).rejects.toBe(REFUSAL)
+    expect(h.onChainClaim.consumedRefusal).toHaveBeenCalledExactlyOnceWith(HASH, ADMIN)
+  })
+
   it('a retry of an already paid salary keeps its answer, whatever the hash', async () => {
     const h = make({ tx: pendingSalary({ status: 'PAID' }) })
     for (const txHash of [HASH, 'h']) {

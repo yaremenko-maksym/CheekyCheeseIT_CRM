@@ -123,9 +123,7 @@ export class OnChainClaimService {
     claimHash: string | null
     staleClaim: boolean
   }> {
-    const rowConsumesTransfer =
-      tx.type === 'ADMIN_INCOME' && settlementConsumesTransfer({ kind: 'ADMIN_INCOME' })
-    if (!rowConsumesTransfer) {
+    if (tx.type !== 'ADMIN_INCOME' && tx.type !== 'SALARY') {
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
 
@@ -134,6 +132,15 @@ export class OnChainClaimService {
       nextExternalUrl === tx.receiptExternalUrl
         ? normalizeOnChainTxHash(nextExternalUrl)
         : txHashOrRefuse(nextExternalUrl)
+
+    const rowConsumesTransfer = settlementConsumesTransfer(
+      tx.type === 'SALARY'
+        ? { kind: 'SALARY', paid: tx.status === 'PAID' }
+        : { kind: 'ADMIN_INCOME' },
+    )
+    if (!rowConsumesTransfer) {
+      return { txHashPatch: {}, claimHash: null, staleClaim: false }
+    }
 
     if (nextHash === currentHash) {
       // Unchanged evidence (including re-attaching the same link) — no-op.

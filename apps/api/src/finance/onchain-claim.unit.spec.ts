@@ -1054,6 +1054,40 @@ describe('resolveReceiptHashTransition — malformed hash', () => {
     ).toEqual(NOOP)
   })
 
+  it('a PAID salary follows the same transition as an income (#1697)', async () => {
+    const paid = (over = {}) => row({ type: 'SALARY', status: 'PAID', ...over })
+    expect(
+      await makeHarness().priv.resolveReceiptHashTransition(paid({ txHash: H2 }), H1, ADMIN),
+    ).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
+    expect(
+      await makeHarness().priv.resolveReceiptHashTransition(paid({ txHash: H2 }), null, ADMIN),
+    ).toEqual({ txHashPatch: {}, claimHash: null, staleClaim: true })
+    await expect(
+      makeHarness().priv.resolveReceiptHashTransition(paid(), MALFORMED, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_INVALID' } })
+    const held = makeHarness({ consumedFindFirst: { purpose: 'PAYOUT', referenceId: 'other' } })
+    await expect(held.priv.resolveReceiptHashTransition(paid(), H1, ADMIN)).rejects.toMatchObject({
+      response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+    })
+  })
+
+  it('a PENDING salary claims nothing yet (its pay does), but refuses a malformed new link', async () => {
+    const pending = row({ type: 'SALARY', status: 'PENDING' })
+    const h = makeHarness()
+    expect(await h.priv.resolveReceiptHashTransition(pending, H1, ADMIN)).toEqual(NOOP)
+    await expect(
+      h.priv.resolveReceiptHashTransition(pending, MALFORMED, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_INVALID' } })
+    expect(
+      await h.priv.resolveReceiptHashTransition(
+        { ...pending, receiptExternalUrl: MALFORMED },
+        MALFORMED,
+        ADMIN,
+      ),
+    ).toEqual(NOOP)
+    expect(h.consumedFindFirst).not.toHaveBeenCalled()
+  })
+
   it('a row that consumes no transfer is not checked', async () => {
     const h = makeHarness()
     expect(

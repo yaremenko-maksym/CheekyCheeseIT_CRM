@@ -10,6 +10,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { SalaryPaymentService } from './salary-payment.service'
 
+const consumeTxHashMock = vi.hoisted(() =>
+  vi.fn(async (_conn: unknown, _claim: { txHash: string }) => ({ reclaimedAfterRelease: false })),
+)
+vi.mock('./onchain-tx', async (orig) => ({
+  ...(await orig<typeof import('./onchain-tx')>()),
+  consumeTxHash: consumeTxHashMock,
+}))
+
 const NOW = new Date('2026-12-10T10:00:00.000Z')
 const base = { displayName: 'U', email: 'u@x.com', avatarUrl: null, seniorSharePercent: 0 }
 const ADMIN: SessionUser = { ...base, id: 'admin-1', role: 'ADMIN' }
@@ -152,6 +160,7 @@ function make(
 const claimParams = (where: unknown) => new PgDialect().sqlToQuery(where as never)
 
 beforeEach(() => {
+  consumeTxHashMock.mockClear()
   vi.useFakeTimers()
   vi.setSystemTime(NOW)
 })
@@ -514,6 +523,23 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
       expect(h.audit[0]?.metadata).toMatchObject({ newDocId: null, newExtUrl: null })
     },
   )
+
+  // Issue #1697: the kept link is the evidence, so its hash is claimed; a legacy malformed one is
+  // not his to fix and claims nothing.
+  it.each([
+    ['a valid hash', `https://etherscan.io/tx/0x${'a'.repeat(64)}`, `0x${'a'.repeat(64)}`],
+    ['a malformed hash', `https://etherscan.io/tx/0x${'a'.repeat(63)}`, null],
+  ])('a kept link with %s decides the stored hash', async (_l, receiptExternalUrl, txHash) => {
+    const link = { receiptExternalUrl }
+    const h = make(link, M, undefined, {
+      facts: facts({ ...link, receiptAttachActorId: ADMIN.id }),
+    })
+    await h.svc.paySalary('salary-1', none, MANAGER)
+    expect(h.sets[0]).toMatchObject({ status: 'PAID', txHash })
+    expect(consumeTxHashMock.mock.calls.map(([, claim]) => claim.txHash)).toEqual(
+      txHash ? [txHash] : [],
+    )
+  })
 
   it('a kept-receipt pay fails when its PAY entry cannot be written (it commits with the flip)', async () => {
     const h = make(adminLink, M, undefined, {

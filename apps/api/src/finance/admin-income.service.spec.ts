@@ -99,6 +99,10 @@ interface Harness {
   /** #1622: every `select(...).from(...).where(...).for(...)` row lock on the transaction. */
   locks: Array<{ table: string; fields: string[]; where: unknown; strength: unknown }>
   lockFor: ReturnType<typeof vi.fn>
+  /** #1697: the commit and the reclaim WARN, in the order they happened. */
+  order: string[]
+  consumedRefusal: unknown
+  logReclaim: unknown
 }
 
 function make(

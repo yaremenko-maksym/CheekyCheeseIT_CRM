@@ -31,7 +31,7 @@ import {
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
 import { juniorOnHisProject, managerJuniorSalaryScope } from './manager-money-scope.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { consumeTxHash, normalizeOnChainTxHash } from './onchain-tx'
+import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse } from './onchain-tx'
 import { assertReceiptDocumentBindable, rethrowReceiptAlreadyBound } from './receipt.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 import { SalaryService } from './salary.service'
@@ -127,8 +127,8 @@ export class SalaryPaymentService {
 
     // Issue #1697: an optional hash, but one that is given must be real, because it is claimed
     // below. After the status check, so a retry of a paid salary keeps its own answer.
-    const txHash = normalizeOnChainTxHash(data.txHash)
-    if (data.txHash && !txHash) {
+    const typedHash = normalizeOnChainTxHash(data.txHash)
+    if (data.txHash && !typedHash) {
       throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
     }
 
@@ -190,6 +190,15 @@ export class SalaryPaymentService {
           receiptDocumentId: data.receiptDocumentId ?? null,
           receiptExternalUrl: data.receiptExternalUrl ?? null,
         }
+    // Issue #1697: the pay dialog sends no hash field, only the receipt link, so the link's hash is
+    // claimed too. One row holds one claim: a typed hash that names another transfer is refused.
+    const linkHash = keepReceipt
+      ? normalizeOnChainTxHash(tx.receiptExternalUrl)
+      : txHashOrRefuse(data.receiptExternalUrl)
+    if (typedHash && linkHash && typedHash !== linkHash) {
+      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+    }
+    const txHash = typedHash ?? linkHash
 
     // Resolve the sender from the payer (company-account removal S2: ADMIN_PERSONAL is the only
     // funding source, an absent one included). The payer defaults to the calling user; an ADMIN
