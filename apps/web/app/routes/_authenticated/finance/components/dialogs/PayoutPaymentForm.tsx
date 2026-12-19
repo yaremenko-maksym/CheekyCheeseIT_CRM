@@ -108,9 +108,15 @@ export function PayoutPaymentForm({
   } = state
   // The field takes a bare hash or a pasted explorer link; the link below needs the hash alone.
   const onChainHash = extractOnChainTxHash(txHash)
+  const payErrorCode = getApiErrorCode(payMutation.error)
   // Nobody looked at the hash, so the panel must not call it refused or ask to check it.
-  const verifierUnavailable =
-    getApiErrorCode(payMutation.error) === 'FINANCE_TX_VERIFIER_UNAVAILABLE'
+  const verifierUnavailable = payErrorCode === 'FINANCE_TX_VERIFIER_UNAVAILABLE'
+  // The hash names the right transfer: the text of the code already says to wait or to pay again.
+  const hashIsRight =
+    payErrorCode === 'FINANCE_TX_PENDING_ONCHAIN' ||
+    payErrorCode === 'FINANCE_TX_NOT_CONFIRMED_ONCHAIN' ||
+    payErrorCode === 'FINANCE_TX_REVERTED_ONCHAIN'
+  const askToCheckHash = !verifierUnavailable && !hashIsRight
 
   return (
     <div className="space-y-4">
@@ -585,9 +591,9 @@ export function PayoutPaymentForm({
                   <p className="text-[11px] text-muted-foreground pl-6">
                     {payError ?? t`Не вдалося підтвердити оплату.`}
                   </p>
-                  {(canManualConfirm || !verifierUnavailable) && (
+                  {(canManualConfirm || askToCheckHash) && (
                     <p className="text-[11px] text-muted-foreground/60 pl-6">
-                      {verifierUnavailable ? (
+                      {!askToCheckHash ? (
                         <Trans>Або скористайтеся ручним підтвердженням.</Trans>
                       ) : canManualConfirm ? (
                         <Trans>

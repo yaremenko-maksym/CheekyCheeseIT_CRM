@@ -16,6 +16,7 @@ import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { translateZodMessage } from '@/lib/axios-utils'
+import { scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
@@ -246,7 +247,11 @@ export function PaySalaryDialog({
     if (!hasAmountInput) setAmountSubmitError(t`Вкажіть суму виплати`)
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
-    if (!account || receiptErr || !hasAmountInput || liveAmountError) return
+    if (!account || !hasAmountInput || liveAmountError) return
+    if (receiptErr) {
+      scrollToReceiptError()
+      return
+    }
     mutation.mutate()
   }
 

@@ -18,6 +18,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { api } from '@/lib/axios'
 import { translateZodMessage, getApiErrorMessage } from '@/lib/axios-utils'
+import { scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
@@ -383,6 +384,7 @@ export function SettleSeniorPayoutDialog({
       // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
       // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
       setReceiptError(translateZodMessage(err) ?? err)
+      scrollToReceiptError()
       return
     }
     mutation.mutate()

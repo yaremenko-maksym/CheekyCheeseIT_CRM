@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { focusFirstInvalid } from '../focus-first-invalid'
+import { spyOnScroll } from '@/test/scroll-spy'
+import { focusFirstInvalid, scrollToReceiptError } from '../focus-first-invalid'
 
 function mount(html: string): HTMLElement {
   const root = document.createElement('div')
@@ -47,5 +48,27 @@ describe('focusFirstInvalid', () => {
 
   it('is a no-op without a root', () => {
     expect(focusFirstInvalid(null)).toBe(false)
+  })
+})
+
+describe('scrollToReceiptError', () => {
+  it('brings into view an error that is rendered after the call, on every call', async () => {
+    const scrolled = spyOnScroll()
+    scrollToReceiptError()
+    const error = mount('<p role="alert">other</p><p data-receipt-error="">receipt</p>').lastChild
+    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
+
+    scrollToReceiptError()
+    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
+  })
+
+  it('does nothing when no receipt error is on screen', async () => {
+    const scrolled = spyOnScroll()
+    const uncaught = vi.fn()
+    window.addEventListener('error', uncaught)
+    scrollToReceiptError()
+    expect(await scrolled()).toEqual([])
+    window.removeEventListener('error', uncaught)
+    expect(uncaught).not.toHaveBeenCalled()
   })
 })

@@ -6,6 +6,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { PAID_ROW_LOCKED_FIELD_ERROR_CODES, type TransactionDto } from '@crm/shared'
 import { cn, parseStrictAmount } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
+import { scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { Button } from '@/components/ui/button'
 import {
@@ -578,7 +579,12 @@ export function AdminEditTransactionDialog({
             <Button
               size="sm"
               onClick={() => {
-                if (submittingRef.current || link.check()) return
+                if (submittingRef.current) return
+                // A wrong amount comes first: the mutation reports it and sends nothing.
+                if (parseStrictAmount(amount) > 0 && link.check()) {
+                  scrollToReceiptError()
+                  return
+                }
                 submittingRef.current = true
                 mutation.mutate()
               }}

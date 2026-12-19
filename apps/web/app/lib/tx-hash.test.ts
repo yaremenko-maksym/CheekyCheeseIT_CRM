@@ -8,6 +8,7 @@ const HASH = `0x${HEX}`
 const ADDRESS = `0x${'c'.repeat(40)}`
 const TEXT =
   'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
+const LINK_TEXT = 'Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…'
 
 beforeEach(() => loadCatalog('uk'))
 
@@ -41,6 +42,7 @@ describe('txLinkError', () => {
     ['nothing', ''],
     ['only spaces', '   '],
     ['a transaction link', `https://etherscan.io/tx/${HASH}`],
+    ['a transaction link with an upper-case scheme', `HTTPS://etherscan.io/tx/${HASH}`],
     ['an address page', `https://etherscan.io/address/${ADDRESS}`],
     ['a token page', `https://etherscan.io/token/${ADDRESS}`],
     ['a TRON transaction link, which has no 0x', 'https://tronscan.org/#/transaction/abc123'],
@@ -52,6 +54,12 @@ describe('txLinkError', () => {
   })
 
   it.each([
+    // The API stores an https link only, so a whole hash is not enough here.
+    ['a bare hash', HASH],
+    ['a bare upper-case hash', `0X${HEX.toUpperCase()}`],
+    ['a transaction link without a scheme', `etherscan.io/tx/${HASH}`],
+    ['a transaction link over http', `http://etherscan.io/tx/${HASH}`],
+    ['a hash in front of a link', `${HASH} https://etherscan.io`],
     ['a bare short hash', '0xabc'],
     ['a bare short hash with spaces and 0X', '  0Xabc'],
     ['a short hash in a transaction link', 'https://etherscan.io/tx/0xabc'],
@@ -66,7 +74,7 @@ describe('txLinkError', () => {
     ['a short hash in a link of an unknown site', 'https://explorer.example.com/TX/0Xabc'],
     ['a cut hash in a search link', `https://etherscan.io/search?q=0x${'A'.repeat(41)}`],
   ])('refuses %s', (_name, value) => {
-    expect(txLinkError(value)).toBe(TEXT)
+    expect(txLinkError(value)).toBe(LINK_TEXT)
   })
 })
 

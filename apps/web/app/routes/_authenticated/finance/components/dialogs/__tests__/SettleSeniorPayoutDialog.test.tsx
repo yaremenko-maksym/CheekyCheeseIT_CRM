@@ -29,6 +29,7 @@ import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 
 // task-drop-payout-currency: fixed NBU-rate fixture — both the dialog itself
 // (expectedAmount) and the inner AmountCurrencyInput fetch this same
@@ -219,12 +220,29 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     await fillReceipt('https://etherscan.io/tx/0xabc')
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
-      /Некоректний хеш транзакції/,
+      /Вкажіть повне посилання на транзакцію/,
     )
     expect(screen.getByTestId('receipt-input-url-field')).toHaveAccessibleDescription(
-      /Некоректний хеш транзакції/,
+      /Вкажіть повне посилання на транзакцію/,
     )
     expect(settleMock).not.toHaveBeenCalled()
+  })
+
+  it('every press brings the receipt error into view, once a payer is picked', async () => {
+    const scrolled = spyOnScroll()
+    renderDialog()
+    await screen.findByTestId('settle-senior-account-admin-maksym-id')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(await scrolled()).toEqual([])
+
+    await pickPayer()
+    await scrolled()
+    for (const _press of [1, 2]) {
+      fireEvent.click(screen.getByTestId('settle-senior-submit'))
+      expect(await scrolled()).toEqual([
+        [screen.getByTestId('settle-senior-error-receipt'), { block: 'nearest' }],
+      ])
+    }
   })
 
   it('blocks submit and shows an inline error when the receipt is missing', async () => {

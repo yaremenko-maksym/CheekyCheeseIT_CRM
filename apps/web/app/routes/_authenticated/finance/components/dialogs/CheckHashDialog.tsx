@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -107,12 +107,19 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
   // Stryker disable next-line StringLiteral: the field first shows after a lookup, and every lookup clears it, so this value is never seen
   const [reason, setReason] = useState('')
 
+  // Two clicks in one tick never see the disabled button.
+  // Stryker disable next-line BooleanLiteral: the release button first shows after a lookup, and every lookup clears the ref, so this value is never read
+  const releasingRef = useRef(false)
+
   const lookup = useMutation({ mutationFn: (hash: string) => financeApi.inspectOnChainHash(hash) })
   const release = useMutation({
     mutationFn: (data: ReleaseOnChainHashDto) => financeApi.releaseOnChainHash(data),
     // On the mutation itself, so the outcome is reported even if the window was closed.
     onSuccess: () => toast.success(t`Хеш звільнено`),
-    onError: (err) => toast.error(getApiErrorMessage(err, t`Не вдалося звільнити хеш`)),
+    onError: (err) => {
+      releasingRef.current = false
+      toast.error(getApiErrorMessage(err, t`Не вдалося звільнити хеш`))
+    },
   })
 
   const clearResult = () => {
@@ -120,6 +127,7 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
     setReason('')
     lookup.reset()
     release.reset()
+    releasingRef.current = false
   }
   const changeText = (value: string) => {
     setText(value)
@@ -255,7 +263,11 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
             <Button
               variant="destructive"
               size="sm"
-              onClick={() => release.mutate({ txHash: claim.txHash, reason: reason.trim() })}
+              onClick={() => {
+                if (releasingRef.current) return
+                releasingRef.current = true
+                release.mutate({ txHash: claim.txHash, reason: reason.trim() })
+              }}
               disabled={release.isPending || reasonTooShort}
               className="max-lg:min-h-11"
               data-testid="release-hash-confirm-button"

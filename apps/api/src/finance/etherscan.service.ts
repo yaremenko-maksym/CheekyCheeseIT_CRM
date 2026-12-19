@@ -49,7 +49,8 @@ const RPC_UNAVAILABLE = Symbol('etherscan-rpc-unavailable')
 /**
  * Extract `result` from a raw JSON body.
  *   • `null` result (tx not mined / no receipt) → `null` — a real chain answer,
- *     unless the reply also carries a JSON-RPC `error`: then nothing was looked up.
+ *     unless the reply also carries a JSON-RPC `error` or a refusal for the request
+ *     rate: then nothing was looked up.
  *   • object / array result → returned for the caller to narrow.
  *   • anything else (string error, missing key, non-object body) →
  *     `RPC_UNAVAILABLE` — the verifier could not answer.
@@ -57,7 +58,9 @@ const RPC_UNAVAILABLE = Symbol('etherscan-rpc-unavailable')
 function rpcResult(body: unknown): unknown | typeof RPC_UNAVAILABLE {
   if (!isObject(body) || !('result' in body)) return RPC_UNAVAILABLE
   const result = body['result']
-  if (result === null) return (body['error'] ?? null) === null ? null : RPC_UNAVAILABLE
+  if (result === null) {
+    return (body['error'] ?? null) === null && !isRateLimited(body) ? null : RPC_UNAVAILABLE
+  }
   if (typeof result === 'string' || typeof result === 'number' || typeof result === 'boolean') {
     // eth_blockNumber legitimately returns a hex STRING; every other call in
     // this flow returns an object/array, so callers decide per call site.

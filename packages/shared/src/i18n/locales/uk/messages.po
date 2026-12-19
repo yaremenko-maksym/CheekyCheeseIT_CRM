@@ -14653,6 +14653,10 @@ msgstr "Немає доходів за обраними фільтрами"
 msgid "Видалити відгук?"
 msgstr "Видалити відгук?"
 
+#: apps/web/app/lib/tx-hash.ts
+msgid "Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…"
+msgstr "Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…"
+
 #. placeholder {0}: job.label
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "Прибрати: {0}"

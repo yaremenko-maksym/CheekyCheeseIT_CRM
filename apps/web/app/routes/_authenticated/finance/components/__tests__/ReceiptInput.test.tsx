@@ -25,6 +25,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // `UploadProgress`/`useUploadDocument`-adjacent surface which now calls
 // `useLingui()`, which needs an `I18nProvider` in the tree.
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 
 beforeEach(async () => {
   await loadCatalog('uk')
@@ -346,7 +347,7 @@ describe('ReceiptInput — MANAGER without a cash row gets a link field only', (
 
 describe('ReceiptInput — the error under the field', () => {
   const MALFORMED = 'https://etherscan.io/tx/0xabc'
-  const MALFORMED_TEXT = /Некоректний хеш транзакції/
+  const MALFORMED_TEXT = /Вкажіть повне посилання на транзакцію/
 
   function renderField(props: Partial<Parameters<typeof ReceiptInput>[0]> = {}) {
     function Field() {
@@ -415,19 +416,15 @@ describe('ReceiptInput — the error under the field', () => {
     expect(field()).toHaveAccessibleDescription('Додайте чек')
   })
 
-  it('the error scrolls itself into view once, when it appears', () => {
-    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+  // Leaving the field by a press on a button: a scroll between the press and the release moves
+  // the button away and the click is lost.
+  it('an error shown on blur does not scroll the form', async () => {
+    const scrolled = spyOnScroll()
     renderField()
     type(MALFORMED)
-    expect(scrollIntoView).not.toHaveBeenCalled()
-
     fireEvent.blur(field())
-    expect(scrollIntoView.mock.contexts).toEqual([screen.getByTestId('receipt-input-error')])
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
-
-    type(`${MALFORMED}d`)
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
-    scrollIntoView.mockRestore()
+    expect(screen.getByTestId('receipt-input-error')).toBeInTheDocument()
+    expect(await scrolled()).toEqual([])
   })
 
   it('the error of the form is shown in the file mode too', () => {

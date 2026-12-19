@@ -7,6 +7,7 @@ import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -182,7 +183,9 @@ export function EditSeniorIncomeDialog({
           </Button>
           <Button
             onClick={() => {
-              if (!link.check()) mutation.mutate()
+              // A wrong amount comes first: the mutation reports it and sends nothing.
+              if (parseStrictAmount(amount) > 0 && link.check()) scrollToReceiptError()
+              else mutation.mutate()
             }}
             disabled={mutation.isPending}
             data-testid="edit-senior-income-resubmit"

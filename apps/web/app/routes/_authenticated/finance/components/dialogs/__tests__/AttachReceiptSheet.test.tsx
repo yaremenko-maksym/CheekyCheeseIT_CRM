@@ -31,6 +31,7 @@ import { toast } from 'sonner'
 // mounts the shared upload surface that now calls `useLingui()`, which
 // needs an `I18nProvider` in the tree.
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 
 beforeEach(async () => {
   await loadCatalog('uk')
@@ -331,7 +332,7 @@ describe('AttachReceiptSheet — re-seed when the target transaction changes', (
 })
 
 describe('AttachReceiptSheet — a malformed transaction link', () => {
-  const ERROR = /Некоректний хеш транзакції/
+  const ERROR = /Вкажіть повне посилання на транзакцію/
 
   beforeEach(() => {
     attachReceiptMock.mockClear()
@@ -345,6 +346,33 @@ describe('AttachReceiptSheet — a malformed transaction link', () => {
     expect(screen.getByTestId('attach-receipt-sheet-error')).toHaveTextContent(ERROR)
     expect(field).toHaveAccessibleDescription(ERROR)
     expect(attachReceiptMock).not.toHaveBeenCalled()
+  })
+
+  it('every press on the button brings the error into view', async () => {
+    const scrolled = spyOnScroll()
+    renderSheet(USDT_TX)
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc' },
+    })
+    expect(await scrolled()).toEqual([])
+    for (const _press of [1, 2]) {
+      fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+      expect(await scrolled()).toEqual([
+        [screen.getByTestId('attach-receipt-sheet-error'), { block: 'nearest' }],
+      ])
+    }
+  })
+
+  it('refused by the server is scrolled to as well', async () => {
+    attachReceiptMock.mockRejectedValueOnce(new Error('refused'))
+    const scrolled = spyOnScroll()
+    renderSheet(USDT_TX)
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'ab'.repeat(32)}` },
+    })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    const error = await screen.findByTestId('attach-receipt-sheet-error')
+    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
   })
 
   it('is refused before the replace confirmation opens', () => {

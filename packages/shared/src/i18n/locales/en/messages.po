@@ -14653,6 +14653,10 @@ msgstr "No income matches the selected filters"
 msgid "Видалити відгук?"
 msgstr "Delete application?"
 
+#: apps/web/app/lib/tx-hash.ts
+msgid "Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…"
+msgstr "Enter the full transaction link, for example https://etherscan.io/tx/0x…"
+
 #. placeholder {0}: job.label
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "Прибрати: {0}"

@@ -19,6 +19,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin One' } }),
@@ -154,5 +155,27 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
+  })
+
+  it('every press brings the receipt error into view, once no other field is wrong', async () => {
+    const scrolled = spyOnScroll()
+    renderDialog()
+    clickTypeCard('create-transaction-type-expense')
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '120' } })
+    await scrolled()
+    // The category is still empty, and it stands above the receipt.
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
+    expect(await scrolled()).toEqual([])
+
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: 'Хостинг' },
+    })
+    for (const _press of [1, 2]) {
+      fireEvent.click(screen.getByTestId('create-transaction-submit'))
+      expect(await scrolled()).toEqual([
+        [screen.getByTestId('create-transaction-error-receipt'), { block: 'nearest' }],
+      ])
+    }
   })
 })

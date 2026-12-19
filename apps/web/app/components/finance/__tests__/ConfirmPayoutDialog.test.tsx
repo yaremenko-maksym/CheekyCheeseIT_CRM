@@ -62,6 +62,7 @@ const invalidateQueriesMock = vi.fn()
 let capturedMutationFn: (() => Promise<unknown>) | undefined
 let capturedOnSuccess: (() => void) | undefined
 let capturedOnError: ((err: unknown) => void) | undefined
+let capturedOnSettled: (() => void) | undefined
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
@@ -72,14 +73,17 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
       mutationFn,
       onSuccess,
       onError,
+      onSettled,
     }: {
       mutationFn: () => Promise<unknown>
       onSuccess?: () => void
       onError?: (err: unknown) => void
+      onSettled?: () => void
     }) => {
       capturedMutationFn = mutationFn
       capturedOnSuccess = onSuccess
       capturedOnError = onError
+      capturedOnSettled = onSettled
       return {
         // mutate() runs the real mutationFn so the test can assert the api call.
         mutate: () => {
@@ -397,6 +401,38 @@ describe('ConfirmPayoutDialog', () => {
       'tx-1',
       { recipientAdminId: 'admin-a', method: 'CASH', txDate: kyivToday() },
     ])
+  })
+
+  // Two clicks in one tick never see the disabled button.
+  it('two clicks in one tick send one request; after it ends a new click sends again', async () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    await pickRecipient('admin-a')
+    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value: HASH } })
+    const submit = screen.getByTestId('confirm-payout-submit')
+    await act(async () => {
+      submit.click()
+      submit.click()
+    })
+    expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      capturedOnSettled?.()
+      submit.click()
+    })
+    expect(confirmPayoutMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('a click refused for the hash does not block the next one', async () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    await pickRecipient('admin-a')
+    const field = screen.getByTestId('confirm-payout-tx-hash')
+    fireEvent.change(field, { target: { value: '0xabc' } })
+    fireEvent.click(screen.getByTestId('confirm-payout-submit'))
+    fireEvent.change(field, { target: { value: HASH } })
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('confirm-payout-submit'))
+    })
+    expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
   })
 
   describe('a malformed hash (CRYPTO)', () => {

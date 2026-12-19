@@ -8,6 +8,7 @@ import { useReloadGuard } from '@/hooks/use-reload-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -381,7 +382,10 @@ export function CreateTransactionDialog({
   function handleSubmit() {
     const errors = validate()
     setFieldErrors(errors)
-    if (Object.keys(errors).length > 0) return
+    const wrongFields = Object.keys(errors)
+    // The receipt stands below every other field. With no receipt error this does nothing.
+    if (wrongFields.length === 1) scrollToReceiptError()
+    if (wrongFields.length > 0) return
     mutation.mutate()
   }
 

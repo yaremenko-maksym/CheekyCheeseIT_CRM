@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { i18n } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
 import { extractOnChainTxHash, looksLikeMalformedTxHash } from '@crm/shared'
 import { translateApiError } from '@/lib/axios-utils'
 
@@ -12,9 +14,17 @@ export function txHashError(value: string): string | null {
   return value.trim() && !extractOnChainTxHash(value) ? malformedText() : null
 }
 
-/** A receipt link: refused only when it was meant to carry a transaction hash and does not. */
+/**
+ * A receipt link: refused only when it was meant to carry a transaction hash and does not, or
+ * carries one outside an https link (a bare hash), which the API does not store as a link.
+ */
 export function txLinkError(value: string | null): string | null {
-  return looksLikeMalformedTxHash(value) ? malformedText() : null
+  const refused = extractOnChainTxHash(value)
+    ? !/^https:\/\//i.test(String(value))
+    : looksLikeMalformedTxHash(value)
+  return refused
+    ? i18n._(msg`Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…`)
+    : null
 }
 
 /**

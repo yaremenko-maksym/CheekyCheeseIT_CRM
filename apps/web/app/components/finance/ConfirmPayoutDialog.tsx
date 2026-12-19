@@ -11,7 +11,7 @@
  * Errors go through `getApiErrorMessage` (QA-LOW-1, #1689), like the sibling finance dialogs: the
  * API's `code` is translated from the catalog, its English `message` is only a fallback.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Banknote, Gem } from 'lucide-react'
 import { toast } from 'sonner'
@@ -95,6 +95,8 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     setPayoutDate(sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : kyivToday())
   }, [sourceDateKey])
 
+  // Two clicks in one tick never see the disabled button.
+  const submittingRef = useRef(false)
   const mutation = useMutation({
     mutationFn: async (): Promise<void> => {
       // `tx` is guaranteed non-null here: `if (!tx) return null` above the
@@ -125,6 +127,9 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     onError: (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`))
     },
+    onSettled: () => {
+      submittingRef.current = false
+    },
   })
 
   function handleClose() {
@@ -138,7 +143,8 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const hashField = useCheckedError(txHash, txHashError)
 
   function handleSubmit() {
-    if (method !== 'CASH' && hashField.check()) return
+    if (submittingRef.current || (method !== 'CASH' && hashField.check())) return
+    submittingRef.current = true
     mutation.mutate()
   }
 

@@ -23,6 +23,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { adminUpdateTransactionSchema } from '@crm/shared'
@@ -282,8 +283,8 @@ describe('AdminEditTransactionDialog — a malformed transaction link', () => {
     expect(screen.getByTestId('admin-edit-save')).toBeEnabled()
 
     fireEvent.click(screen.getByTestId('admin-edit-save'))
-    expect(screen.getByRole('alert')).toHaveTextContent(/Некоректний хеш транзакції/)
-    expect(field).toHaveAccessibleDescription(/Некоректний хеш транзакції/)
+    expect(screen.getByRole('alert')).toHaveTextContent(/Вкажіть повне посилання на транзакцію/)
+    expect(field).toHaveAccessibleDescription(/Вкажіть повне посилання на транзакцію/)
     expect(field).toBeInvalid()
     // A request would leave on a later tick.
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -299,6 +300,40 @@ describe('AdminEditTransactionDialog — a malformed transaction link', () => {
       receiptExternalUrl: fixed,
     })
   })
+
+  it('every press on the button brings the error into view, leaving the field does not', async () => {
+    const scrolled = spyOnScroll()
+    renderDialog(LEGACY_HTTP_TX)
+    type(MALFORMED)
+    fireEvent.blur(screen.getByTestId('receipt-input-url-field'))
+    expect(await scrolled()).toEqual([])
+
+    for (const _press of [1, 2]) {
+      fireEvent.click(screen.getByTestId('admin-edit-save'))
+      expect(await scrolled()).toEqual([[screen.getByRole('alert'), { block: 'nearest' }]])
+    }
+
+    type(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(await scrolled()).toEqual([])
+  })
+
+  it.each(['0', ''])(
+    'does not scroll past an amount of "%s", which is reported first',
+    async (amount) => {
+      const scrolled = spyOnScroll()
+      renderDialog(LEGACY_HTTP_TX)
+      fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: amount } })
+      type(MALFORMED)
+      fireEvent.click(screen.getByTestId('admin-edit-save'))
+      expect(await screen.findByText('Некоректна сума')).toBeInTheDocument()
+      // The refusal banner of the dialog brings itself into view; the link is not marked yet.
+      const elements = (await scrolled()).map(([element]) => element)
+      expect(elements).toEqual([screen.getByRole('alert')])
+      expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+    },
+  )
 
   it('does not break the dialog when it closes with the error on screen', () => {
     const { rerender } = renderDialog(LEGACY_HTTP_TX)
@@ -318,7 +353,7 @@ describe('AdminEditTransactionDialog — a malformed transaction link', () => {
     renderDialog({ ...LEGACY_HTTP_TX, type: 'EXPENSE' } as TransactionDto)
     type(MALFORMED)
     fireEvent.click(screen.getByTestId('admin-edit-save'))
-    expect(screen.getByRole('alert')).toHaveTextContent(/Некоректний хеш транзакції/)
+    expect(screen.getByRole('alert')).toHaveTextContent(/Вкажіть повне посилання на транзакцію/)
   })
 
   it('that is stored and untouched does not stop an edit of another field', async () => {

@@ -27,6 +27,7 @@ import type { ReactNode } from 'react'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { kyivToday } from '@crm/shared'
 
@@ -323,10 +324,56 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
-      /Некоректний хеш транзакції/,
+      /Вкажіть повне посилання на транзакцію/,
     )
-    expect(field).toHaveAccessibleDescription(/Некоректний хеш транзакції/)
+    expect(field).toHaveAccessibleDescription(/Вкажіть повне посилання на транзакцію/)
     expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  describe('bringing the receipt error into view', () => {
+    const error = () => screen.getByTestId('pay-salary-error-receipt')
+    const press = () => fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    const typeAmount = (value: string) => {
+      const field = screen.getByTestId('pay-salary-amount-field')
+      const input = within(field).queryByRole('spinbutton') ?? within(field).getByRole('textbox')
+      fireEvent.change(input, { target: { value } })
+    }
+
+    it('happens on every press when only the receipt blocks the payment', async () => {
+      const scrolled = spyOnScroll()
+      renderDialog()
+      await pickPayer()
+      await scrolled()
+      for (const _press of [1, 2]) {
+        press()
+        expect(await scrolled()).toEqual([[error(), { block: 'nearest' }]])
+      }
+    })
+
+    it('waits for the payer, which stands above the receipt', async () => {
+      const scrolled = spyOnScroll()
+      renderDialog()
+      await screen.findByTestId('pay-salary-account-admin-kostya-id')
+      await scrolled()
+      press()
+      expect(error()).toBeInTheDocument()
+      expect(await scrolled()).toEqual([])
+    })
+
+    it.each([
+      ['an empty', ''],
+      ['an invalid', '0'],
+    ])('waits for the amount, which stands above the receipt: %s one', async (_label, amount) => {
+      const scrolled = spyOnScroll()
+      renderDialog()
+      await pickPayer()
+      typeAmount(amount)
+      await scrolled()
+      press()
+      expect(error()).toBeInTheDocument()
+      expect(await scrolled()).toEqual([])
+      expect(paySalaryMock).not.toHaveBeenCalled()
+    })
   })
 
   it('blocks submit and shows an inline error when the receipt is missing', async () => {

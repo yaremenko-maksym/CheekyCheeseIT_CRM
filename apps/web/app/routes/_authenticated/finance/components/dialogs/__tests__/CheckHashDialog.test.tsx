@@ -385,6 +385,22 @@ describe('CheckHashDialog — release', () => {
     expect(invalidate).not.toHaveBeenCalled()
   })
 
+  // Two clicks in one tick never see the disabled button.
+  it('two clicks in one tick send one request and show the hash as free', async () => {
+    releaseOnChainHash.mockResolvedValueOnce({ txHash: HASH })
+    releaseOnChainHash.mockRejectedValueOnce(new Error('a second request'))
+    await lookUp(claim())
+    await user.type(reasonInput(), 'because')
+    const button = releaseButton()
+    act(() => {
+      button.click()
+      button.click()
+    })
+    expect(await screen.findByText(FREE)).toBeInTheDocument()
+    expect(releaseOnChainHash).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it('a hash claimed again after a release is offered for release again', async () => {
     releaseOnChainHash.mockResolvedValueOnce({ txHash: HASH })
     await lookUp(claim())
@@ -397,6 +413,12 @@ describe('CheckHashDialog — release', () => {
     expect(await screen.findByText(WARN_LIVE)).toBeInTheDocument()
     expect(screen.queryByText(FREE)).not.toBeInTheDocument()
     expect(reasonInput()).toHaveValue('')
+
+    releaseOnChainHash.mockResolvedValueOnce({ txHash: HASH })
+    await user.type(reasonInput(), 'because')
+    await user.click(releaseButton())
+    expect(await screen.findByText(FREE)).toBeInTheDocument()
+    expect(releaseOnChainHash).toHaveBeenCalledTimes(2)
   })
 
   it('while the release runs its button shows progress and the hash cannot change', async () => {
@@ -440,6 +462,10 @@ describe('CheckHashDialog — release', () => {
     expect(reasonInput()).toHaveValue('because')
     expect(within(result()).getByText(WARN_LIVE)).toBeInTheDocument()
     expect(releaseButton()).toBeEnabled()
+
+    releaseOnChainHash.mockResolvedValueOnce({ txHash: HASH })
+    await user.click(releaseButton())
+    expect(await screen.findByText(FREE)).toBeInTheDocument()
   })
 
   it('Enter in the hash field looks up, it never releases', async () => {
@@ -454,6 +480,25 @@ describe('CheckHashDialog — release', () => {
 })
 
 describe('CheckHashDialog — closing', () => {
+  it('a window closed during a release can release again after it is reopened', async () => {
+    releaseOnChainHash.mockReturnValueOnce(new Promise(() => {}))
+    const { setOpen } = await lookUp(claim())
+    await user.type(reasonInput(), 'because')
+    await user.click(releaseButton())
+    await user.click(screen.getByTestId('check-hash-close-button'))
+    setOpen(false)
+    setOpen(true)
+
+    inspectOnChainHash.mockResolvedValueOnce(claim())
+    await user.type(input(), `${HASH}{Enter}`)
+    await screen.findByText(WARN_LIVE)
+    releaseOnChainHash.mockResolvedValueOnce({ txHash: HASH })
+    await user.type(reasonInput(), 'because')
+    await user.click(releaseButton())
+    expect(await screen.findByText(FREE)).toBeInTheDocument()
+    expect(releaseOnChainHash).toHaveBeenCalledTimes(2)
+  })
+
   it.each([
     {
       by: 'the footer button',

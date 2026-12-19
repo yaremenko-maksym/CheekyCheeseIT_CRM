@@ -116,7 +116,7 @@ describe('receipt', () => {
     }
     const { receipt: message } = validate({ effectiveCurrency: 'USDT', receipt })
     expect(message).toBeTruthy()
-    expect(message).not.toMatch(/Некоректний хеш/)
+    expect(message).not.toMatch(/посилання на транзакцію/)
   })
 
   it('is mandatory when the type carries one, and the message is translated (not a raw zod key)', () => {
@@ -212,7 +212,7 @@ describe('receiver', () => {
         externalUrl: 'https://etherscan.io/tx/0xabc',
       }
       expect(validate({ effectiveCurrency: c, receipt: malformed }).receipt).toMatch(
-        /Некоректний хеш транзакції/,
+        /Вкажіть повне посилання на транзакцію/,
       )
       const stale = { ...malformed, mode: 'file' as const, documentId: 'doc-1' }
       expect(validate({ effectiveCurrency: 'EUR', receipt: stale }).receipt).toBeUndefined()

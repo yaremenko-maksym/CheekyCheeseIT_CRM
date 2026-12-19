@@ -304,7 +304,7 @@ test.describe('Admin edit: a malformed transaction link', () => {
       await expect(reason).toHaveText(
         assertInCatalog(
           uk,
-          'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи',
+          'Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…',
         ),
       )
       await expect(reason).toBeInViewport({ ratio: 0.95 })

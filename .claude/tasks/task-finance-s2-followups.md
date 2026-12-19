@@ -116,6 +116,20 @@ PR #1715, fix round 1
 39. `RECEIPT_DROPPED_ONCHAIN_HASH` is journalled only when the replaced receipt link carried the
     recorded hash. Replacing a file, or a link without a hash, journals nothing.
 
+PR #1715, fix round 2
+
+40. The receipt error scrolls into view only after a press on the submit button, only when the receipt is
+    what blocks the submit, and on every such press. Leaving the link field never scrolls. This holds in
+    every form that uses `ReceiptInput`.
+41. An Etherscan answer that says "rate limit" in `message` with an empty `result` is "verifier
+    unavailable", never "not found" or "pending", also when the one repeat is already spent.
+42. A link field refuses a bare hash locally and asks for the full transaction link, in uk and en. No raw
+    server text is shown. Hash fields still accept a bare hash.
+43. The refusal panel does not ask to check the hash when the hash is right: not in a block yet, too few
+    confirmations, or reverted. An ADMIN still sees the hint about manual confirmation.
+44. Two clicks in one tick on the release button in "Check a hash", or on "Confirm" in the payout
+    confirmation dialog, send one request. A later click works after a refusal.
+
 Gates
 
 25. Unit, integration, finance E2E, typecheck, ESLint, `i18n:extract` with 0 missing, and the mutation
@@ -141,8 +155,8 @@ New API error codes (HTTP 400 unless stated), explicit ids `api-error.<CODE>`:
   - uk: `Цей хеш закріплено за видаленим записом. Його можна звільнити у вікні «Перевірити хеш»`
   - en: `This hash belongs to a deleted record. You can release it in the "Check a hash" window`
 - `FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED`
-  - uk: `Відновити дохід не можна: хеш його транзакції вже записано для іншої виплати чи доходу`
-  - en: `This income can't be restored: its transaction hash is already recorded for another payment or income`
+  - uk: `Відновити запис не можна: хеш його транзакції вже записано для іншої виплати чи доходу`
+  - en: `This record can't be restored: its transaction hash is already recorded for another payment or income`
 
 Other names:
 
@@ -229,8 +243,9 @@ notifications and the invoice run after the commit.
   the same transaction, and `confirmPayout`, which claims the `PAYOUT` row first in the same
   transaction. Only `createPayoutRequest` writes a `PENDING_PAYMENT` `PAYOUT`. A `PAYOUT` row and the
   linked incomes cannot be edited or deleted. So current code cannot leave this pair of statuses. Only
-  a manual data edit or an old release can; production data was not read. The wallet lock counts
-  PENDING requests only, so the refusal blocks nothing else.
+  a manual data edit or an old release can, and production has no such row: the payout requests there
+  were counted read-only on 2026-12-19, and there are 0 of them. The wallet lock counts PENDING requests
+  only, so the refusal blocks nothing else.
 - A1-5 (for Master). PR #1689 was squash-merged while this stage was running (final head `a0ca545ce`,
   squash `40b805eb3`). A direct merge of `main` gave 36 conflicts, because the squash shares no history
   with the stacked commits. The branch was synced without a force push: merge `a0ca545ce`, record
@@ -250,7 +265,15 @@ notifications and the invoice run after the commit.
   1.1 s pause, and the bound is easy to prove: five calls of 10 s at most plus 1.1 s is 51.1 s, under the
   60 s `proxy_read_timeout` of nginx. The 10 s limit now covers reading the body too.
 - A1-12. `role="alert"` is in the shared `ReceiptInput`, so every form that uses it announces the error.
-  The error also scrolls itself into view, as `SubmitErrorBanner` does.
+  The error does not scroll by itself. The submit handler of each form brings it into view (AC 40).
+- A1-13. "Create transaction" checks several fields at once. The receipt is the last of them, so the form
+  scrolls to the receipt error only when no other field is wrong. The other forms check the link alone or
+  stop at an earlier wrong field: the two edit dialogs report a wrong amount before they check the link.
+  "Attach receipt" also scrolls when the server refuses the receipt, because that error uses the same place.
+- A1-14. AC 43 also covers `FINANCE_TX_NOT_CONFIRMED_ONCHAIN` (too few confirmations). The review named
+  only the pending and reverted answers, but this hash is right too.
+- A1-15. A link field refuses a bare hash and a malformed transaction link locally. Any other text that is
+  not a link still goes to the server, as before.
 - Merge check for #1712 and #1716 (no task file change needed there). The Etherscan check runs before the
   settlement transaction opens, so a retry after a deadlock never repeats the call. Each settlement step
   is one whole transaction inside `withDeadlockRetry`: a repeat starts from a rolled-back state, and

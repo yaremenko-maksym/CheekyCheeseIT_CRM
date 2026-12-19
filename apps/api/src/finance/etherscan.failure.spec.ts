@@ -446,6 +446,36 @@ describe('a rate-limited call is repeated once', () => {
     expect(logged).toHaveBeenCalledWith(expect.stringContaining('rate limit'))
   })
 
+  // `result: null` is also how the chain says "no such transaction" and "not in a block yet".
+  describe.each([
+    ['an empty result', { status: '0', message: 'Max rate limit reached', result: null }],
+    ['no result', { status: '0', message: 'Max rate limit reached' }],
+  ])('a limit in `message` with %s', (_label, body) => {
+    it.each(['eth_getTransactionByHash', 'eth_getTransactionReceipt'])(
+      'a second refusal of %s is UNAVAILABLE, not an answer about the chain',
+      async (action) => {
+        vi.useFakeTimers()
+        const calls = mockRefusals({ [action]: [says(body), says(body)] })
+        const pending = verifyPaid()
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
+        expect(calls.filter((call) => call === action)).toHaveLength(2)
+      },
+    )
+
+    it('so is the first refusal of a call when the repeat is already spent', async () => {
+      vi.useFakeTimers()
+      const calls = mockRefusals({
+        eth_getTransactionByHash: [LIMITED],
+        eth_getTransactionReceipt: [says(body)],
+      })
+      const pending = verifyPaid()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
+      expect(calls.filter((call) => call === 'eth_getTransactionReceipt')).toHaveLength(1)
+    })
+  })
+
   // One check is then four calls, one wait and one repeat: 51.1 s at worst, under nginx's 60 s.
   it('one repeat per check: a refusal of a later call is not repeated', async () => {
     vi.useFakeTimers()

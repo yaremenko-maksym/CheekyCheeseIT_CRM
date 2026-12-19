@@ -4,7 +4,7 @@
  * the network only. `DEV` is off, so this is the form that production renders; the simulated
  * payment of the dev build is in `usePayoutPaymentForm.hash.test.tsx`.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import settle from 'axios/unsafe/core/settle.js'
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
@@ -317,6 +317,30 @@ describe('the refusal panel', () => {
       expect(panel.textContent.includes('ручним підтвердженням')).toBe(manualHint)
     },
   )
+
+  // The hash is right: the payer has to wait, or to send the money again. Their text says it.
+  it.each(
+    (
+      [
+        'FINANCE_TX_PENDING_ONCHAIN',
+        'FINANCE_TX_NOT_CONFIRMED_ONCHAIN',
+        'FINANCE_TX_REVERTED_ONCHAIN',
+      ] as const
+    ).flatMap((code) => [
+      [code, 'SENIOR', false] as const,
+      [code, 'DROP', false] as const,
+      [code, 'ADMIN', true] as const,
+    ]),
+  )('%s does not send a %s back to the hash (manual hint: %s)', async (code, viewer, hint) => {
+    role = viewer
+    renderDialog()
+    const panel = await refuse(refusal(code, 400))
+    expect(panel).toHaveTextContent('Транзакцію не прийнято')
+    expect(panel).not.toHaveTextContent('Перевірте хеш')
+    expect(panel.textContent.includes('Або скористайтеся ручним підтвердженням.')).toBe(hint)
+    // The title, the text of the code and, for an ADMIN, the hint: no empty line for the others.
+    expect(within(panel).getAllByRole('paragraph')).toHaveLength(hint ? 3 : 2)
+  })
 
   it('keeps the refusal title for a hash that was checked and refused', async () => {
     renderDialog()
