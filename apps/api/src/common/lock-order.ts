@@ -1,6 +1,6 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
-import { users } from '../database/schema'
+import { users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -17,17 +17,21 @@ export async function lockUserRowFirst(tx: DrizzleTx, userId: string): Promise<v
 }
 
 /**
- * `lockUserRowFirst` for several users, in ascending id order. Returns the rows as read under the
- * lock: user archive holds its row `FOR UPDATE` until it commits, so `archivedAt` is settled here.
+ * Several user rows, in ascending id order, under a lock that a role change waits for and that waits
+ * for one: the UPDATE of a `users` row takes `FOR NO KEY UPDATE`, which conflicts with both strengths.
+ * User archive holds its row `FOR UPDATE` until it commits. So `role` and `archivedAt`, returned as
+ * read under the lock, hold until the caller's COMMIT. Neither strength conflicts with the
+ * `FOR KEY SHARE` of a foreign key, so an audit or notification insert never waits for it.
  */
 export async function lockUserRowsFirst(
   tx: DatabaseService['db'] | DrizzleTx,
   userIds: readonly string[],
-): Promise<Array<{ archivedAt: Date | null }>> {
+  strength: 'share' | 'no key update',
+): Promise<Array<Pick<User, 'role' | 'archivedAt'>>> {
   return tx
-    .select({ archivedAt: users.archivedAt })
+    .select({ role: users.role, archivedAt: users.archivedAt })
     .from(users)
     .where(inArray(users.id, [...userIds]))
     .orderBy(asc(users.id))
-    .for('key share')
+    .for(strength)
 }

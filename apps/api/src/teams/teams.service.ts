@@ -29,6 +29,7 @@ import {
   assertManagerStillMayAdd,
   assertSeniorOnNoActiveTeam,
   assertTeamHasNoActiveSenior,
+  detachActiveSeniors,
   removeTeamMember,
 } from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
@@ -117,7 +118,9 @@ export class TeamsService {
     // Wrap team + members INSERT in a transaction so a partial failure (team
     // inserted but members not) cannot leave an orphaned team row.
     const team = await this.db.db.transaction(async (tx) => {
-      await lockJoiningUsers(tx, [seniorId, ...hrIds])
+      await lockJoiningUsers(tx, [seniorId], 'SENIOR')
+      await assertSeniorOnNoActiveTeam(tx, seniorId) // SR-H-2: binding, under the senior's row lock
+      await lockJoiningUsers(tx, hrIds, 'HR')
       const [inserted] = await tx
         .insert(teams)
         .values({ name, managerId })
@@ -431,7 +434,8 @@ export class TeamsService {
       .where(eq(users.id, dropId))
       .then((rows) => rows[0])
     if (!dropUser) throw apiError('DROP_NOT_FOUND', HttpStatus.BAD_REQUEST)
-    await lockJoiningUsers(handle, [dropId, ...hrIds])
+    await lockJoiningUsers(handle, [dropId], 'DROP')
+    await lockJoiningUsers(handle, hrIds, 'HR')
 
     const inserted = await handle
       .insert(teams)
@@ -542,45 +546,15 @@ export class TeamsService {
       await assertArchiveCascadeInScope({ db: handle }, actor.id, dropId)
     }
 
-    // Detach the active SENIOR (if any) — leftAt=now, user row untouched.
-    const seniorMember = await handle
-      .select({ id: teamMembers.id, userId: teamMembers.userId })
-      .from(teamMembers)
-      .innerJoin(users, eq(users.id, teamMembers.userId))
-      .where(
-        and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
-      )
-      .then((rows) => rows[0])
-    const detachedSeniorId = seniorMember?.userId ?? null
-    if (seniorMember) {
-      await handle
-        .update(teamMembers)
-        .set({ leftAt: now })
-        .where(eq(teamMembers.id, seniorMember.id))
-      // MED-1 (security-review round 4, follow-up to #436): record the
-      // detach with role='SENIOR' — this is now the POSITIVE evidence
-      // `TeamsService.wasFormerMemberOfTeam` requires (see its docblock).
-      // `archiveDropTeam` has no caller-supplied SessionUser in scope
-      // (called from a transactional cascade in UsersService.archiveDrop /
-      // TeamsService.archive as well as this controller path), so
-      // `actorId: null` — acceptable per review: this is an audit-trail
-      // entry proving WHAT happened (a senior was detached from THIS team),
-      // not an accountability record of WHO clicked the button (the parent
-      // `team_archived`/`user_archived` audit rows already carry the real
-      // actor for that).
-      await this.teamAuditLogService.record(
-        {
-          actorId: null,
-          targetId: teamId,
-          action: 'team_member_removed',
-          changes: {
-            userId: { before: seniorMember.userId, after: null },
-            role: { before: 'SENIOR', after: null },
-          },
-        },
-        tx,
-      )
-    }
+    // `actorId: null`: no SessionUser in scope here. The audit row proves WHAT happened (a senior was
+    // detached from THIS team); the parent `team_archived` / `user_archived` rows carry the actor.
+    const detachedSeniorIds = await detachActiveSeniors(
+      handle,
+      this.teamAuditLogService,
+      teamId,
+      null,
+      now,
+    )
 
     // Archive drop-projects (projects.dropId === this team's drop user).
     // AC9: project_members (JUNIOR) are NOT detached — see the docblock above.
@@ -620,9 +594,9 @@ export class TeamsService {
 
     // R9-M-1: the senior's dirty mark (advisory lock) goes after every row write above, so the
     // lock is never held while a row lock is still wanted (lock order: rows, then advisory).
-    if (seniorMember) await markSeniorDirty(handle, seniorMember.userId, 'senior.team')
+    await markSeniorsDirty(handle, detachedSeniorIds, 'senior.team')
 
-    return { archivedProjects, detachedSeniorId }
+    return { archivedProjects, detachedSeniorId: detachedSeniorIds[0] ?? null }
   }
 
   /**
@@ -706,38 +680,13 @@ export class TeamsService {
       await assertSeniorOnNoActiveTeam(tx, newSeniorId)
 
       const now = new Date()
-      // Detach current senior if present.
-      const currentSenior = await tx
-        .select({ id: teamMembers.id, userId: teamMembers.userId })
-        .from(teamMembers)
-        .innerJoin(users, eq(users.id, teamMembers.userId))
-        .where(
-          and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
-        )
-        .then((rows) => rows[0])
-      if (currentSenior) {
-        await tx
-          .update(teamMembers)
-          .set({ leftAt: now })
-          .where(eq(teamMembers.id, currentSenior.id))
-        // MED-1 (security-review round 4, follow-up to #436): record the
-        // detach with role='SENIOR' — the POSITIVE evidence
-        // `TeamsService.wasFormerMemberOfTeam` now requires (see its
-        // docblock). `currentUser` is on hand here (unlike
-        // `archiveDropTeam`), so attribute to the real actor.
-        await this.teamAuditLogService.record(
-          {
-            actorId: currentUser.impersonatorId ?? currentUser.id,
-            targetId: teamId,
-            action: 'team_member_removed',
-            changes: {
-              userId: { before: currentSenior.userId, after: null },
-              role: { before: 'SENIOR', after: null },
-            },
-          },
-          tx,
-        )
-      }
+      const detachedSeniorIds = await detachActiveSeniors(
+        tx,
+        this.teamAuditLogService,
+        teamId,
+        currentUser.impersonatorId ?? currentUser.id,
+        now,
+      )
 
       await addTeamMembers(tx, [{ teamId, userId: newSeniorId }])
       const updated = await tx
@@ -745,9 +694,8 @@ export class TeamsService {
         .set({ updatedAt: now })
         .where(eq(teams.id, teamId))
         .returning(TEAM_RESPONSE_COLUMNS)
-      // Both seniors, locked in sorted id order (SR-L-2), after the team row (SR-R7-L-1).
-      const swapped = currentSenior ? [currentSenior.userId, newSeniorId] : [newSeniorId]
-      await markSeniorsDirty(tx, swapped, 'senior.team')
+      // Old and new, locked in sorted id order (SR-L-2), after the team row (SR-R7-L-1).
+      await markSeniorsDirty(tx, [...detachedSeniorIds, newSeniorId], 'senior.team')
       return updated[0]!
     })
     // Safety net only: the lock order above closes every known cycle (PR #1620 fix round 3), and
@@ -792,7 +740,7 @@ export class TeamsService {
     if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 
     await this.assertUserRole(seniorId, 'SENIOR', tx, true)
-    await lockJoiningUsers(handle, [seniorId])
+    await lockJoiningUsers(handle, [seniorId], 'SENIOR')
     await lockJoinedTeam(handle, teamId, 'no key update')
     await assertTeamHasNoActiveSenior(handle, teamId)
     await assertSeniorOnNoActiveTeam(handle, seniorId)

@@ -4,6 +4,7 @@ import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { teamMembers, teams, type User } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import {
   addTeamMembers,
   assertCanJoinTeam,
@@ -50,15 +51,7 @@ export class RejoinTeamService {
     }
     // Backlog 503(b): an archived senior joins no team, in either mode (a self-call: no oracle).
     assertCanJoinTeam(user)
-    // Caller must currently have NO active team membership.
-    const activeMembership = await this.db.db
-      .select()
-      .from(teamMembers)
-      .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
-      .then((rows) => rows[0])
-    if (activeMembership) {
-      throw apiError('ALREADY_HAS_ACTIVE_TEAM', HttpStatus.BAD_REQUEST)
-    }
+    await assertNoActiveTeam(this.db.db, seniorId)
 
     if (data.teamMode === 'JOIN_DROP_TEAM') {
       if (!data.dropTeamId) {
@@ -79,8 +72,12 @@ export class RejoinTeamService {
       if (!wasFormerMember) {
         throw apiError('REJOIN_TEAM_MUST_BE_FORMER_MEMBER', HttpStatus.FORBIDDEN)
       }
-      await this.teamsService.addSeniorToDropTeam(data.dropTeamId, seniorId)
-      return { teamId: data.dropTeamId }
+      const { dropTeamId } = data
+      return this.db.db.transaction(async (tx) => {
+        await lockTeamlessSenior(tx, seniorId)
+        await this.teamsService.addSeniorToDropTeam(dropTeamId, seniorId, tx)
+        return { teamId: dropTeamId }
+      })
     }
 
     // CREATE_NEW path — mirrors createUser SENIOR branch.
@@ -90,9 +87,10 @@ export class RejoinTeamService {
     // SR-M-1 follow-up (#999): same role invariant as createUser CREATE_NEW — a teamless SENIOR
     // may only enrol real, non-archived HRs. Validated BEFORE any write.
     await assertTeamStaffRoles(this.db.db, [...new Set(data.hrIds)])
-    const memberIds = [seniorId, ...data.hrIds]
+    const { hrIds } = data
     return this.db.db.transaction(async (tx) => {
-      await lockJoiningUsers(tx, memberIds)
+      await lockTeamlessSenior(tx, seniorId)
+      await lockJoiningUsers(tx, hrIds, 'HR')
       const inserted = await tx
         .insert(teams)
         .values({ name: `Команда ${user.displayName}` })
@@ -101,10 +99,28 @@ export class RejoinTeamService {
       if (!team) throw new Error('Failed to create senior team')
       await addTeamMembers(
         tx,
-        memberIds.map((userId) => ({ teamId: team.id, userId })),
+        [seniorId, ...hrIds].map((userId) => ({ teamId: team.id, userId })),
       )
       await markSeniorDirty(tx, seniorId, 'senior.team')
       return { teamId: team.id }
     })
   }
+}
+
+/** The rejoining senior has NO active team membership, on a DROP team or any other. */
+async function assertNoActiveTeam(
+  handle: DatabaseService['db'] | DrizzleTx,
+  seniorId: string,
+): Promise<void> {
+  const [active] = await handle
+    .select()
+    .from(teamMembers)
+    .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
+  if (active) throw apiError('ALREADY_HAS_ACTIVE_TEAM', HttpStatus.BAD_REQUEST)
+}
+
+/** SR-H-2 (security review of PR #1690): the check again, binding under the senior's row lock. */
+async function lockTeamlessSenior(tx: DrizzleTx, seniorId: string): Promise<void> {
+  await lockJoiningUsers(tx, [seniorId], 'SENIOR')
+  await assertNoActiveTeam(tx, seniorId)
 }
