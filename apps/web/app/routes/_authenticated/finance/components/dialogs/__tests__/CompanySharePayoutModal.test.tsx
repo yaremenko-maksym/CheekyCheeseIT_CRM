@@ -39,12 +39,13 @@ vi.mock('@/context/auth', () => ({
 
 const createPayoutRequestMock = vi.fn()
 const getPayoutRequestMock = vi.fn()
+const payPayoutRequestMock = vi.fn().mockResolvedValue({})
 
 vi.mock('../../../api', () => ({
   financeApi: {
     createPayoutRequest: (...args: unknown[]) => createPayoutRequestMock(...args),
     getPayoutRequest: (...args: unknown[]) => getPayoutRequestMock(...args),
-    payPayoutRequest: vi.fn().mockResolvedValue({}),
+    payPayoutRequest: (...args: unknown[]) => payPayoutRequestMock(...args),
     manualConfirmPayout: vi.fn().mockResolvedValue({}),
   },
 }))
@@ -792,5 +793,68 @@ describe('CompanySharePayoutModal — double-submit guard (AC5)', () => {
 
     resolveCreate(makePayout())
     await screen.findByTestId('payout-detail-payable')
+  })
+})
+
+describe('CompanySharePayoutModal — a refused create', () => {
+  const REFUSAL = 'Виплату не створено'
+
+  beforeEach(() => {
+    currentUser = { id: 'senior-1', role: 'SENIOR', seniorSharePercent: 26 }
+    createPayoutRequestMock.mockReset().mockRejectedValue(new Error(REFUSAL))
+    getPayoutRequestMock.mockReset()
+  })
+
+  it('stays while the modal is open and is gone when it opens again', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const modal = (open: boolean) => (
+      <QueryClientProvider client={qc}>
+        <CompanySharePayoutModal open={open} onClose={vi.fn()} validatedTxs={[TX_A1]} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(modal(true), { wrapper: I18nTestProvider })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
+    rerender(modal(true))
+    expect(screen.getByText(REFUSAL)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    rerender(modal(false))
+    rerender(modal(true))
+    expect(screen.getByTestId('company-share-create-payout')).toBeInTheDocument()
+    expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument()
+  })
+})
+
+describe('CompanySharePayoutModal — a malformed hash on step 2', () => {
+  beforeEach(() => {
+    currentUser = { id: 'senior-1', role: 'SENIOR', seniorSharePercent: 26 }
+    createPayoutRequestMock.mockReset().mockResolvedValue(makePayout())
+    getPayoutRequestMock.mockReset().mockResolvedValue(makePayout())
+    payPayoutRequestMock.mockClear()
+  })
+
+  async function openPayment() {
+    renderModal({ preselectedTxIds: [TX_A1.id] })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    await screen.findByTestId('payout-detail-payable')
+    // The dev build of the tests pays only in a simulated mode.
+    fireEvent.click(screen.getByTestId('payout-detail-dev-simulate-success'))
+    return screen.getByTestId('payout-detail-tx-hash-input')
+  }
+
+  it('shows the error under the field and sends nothing', async () => {
+    const field = await openPayment()
+    fireEvent.change(field, { target: { value: '0xabc123' } })
+    fireEvent.click(screen.getByTestId('company-share-submit-payment'))
+    expect(field).toHaveAccessibleDescription(/Некоректний хеш транзакції/)
+    expect(payPayoutRequestMock).not.toHaveBeenCalled()
+  })
+
+  it('sends a well-formed hash', async () => {
+    const field = await openPayment()
+    fireEvent.change(field, { target: { value: `0x${'ab'.repeat(32)}` } })
+    fireEvent.click(screen.getByTestId('company-share-submit-payment'))
+    await waitFor(() => expect(payPayoutRequestMock).toHaveBeenCalledTimes(1))
   })
 })

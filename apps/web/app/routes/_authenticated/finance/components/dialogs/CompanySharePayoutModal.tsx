@@ -234,6 +234,7 @@ export function CompanySharePayoutModal({
 
   function handleClose() {
     paymentState.resetLocal()
+    createMutation.reset()
     onClose()
     setStep('select')
     setSelected(new Set())
@@ -700,7 +701,7 @@ export function CompanySharePayoutModal({
               {!isPaid && paymentState.onChainStatus !== 'confirmed' && (
                 <Button
                   data-testid="company-share-submit-payment"
-                  onClick={() => paymentState.payMutation.mutate()}
+                  onClick={paymentState.submitPayment}
                   disabled={paymentState.submitDisabled}
                   className="max-sm:min-h-11"
                 >

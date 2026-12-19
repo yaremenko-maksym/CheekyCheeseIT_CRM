@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import { kyivToday, transactionBusinessDay, type ManualPayoutMethod } from '@crm/shared'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
 
 /**
@@ -59,6 +60,12 @@ export function usePayoutPaymentForm(
   const [manualNote, setManualNote] = useState('')
   const [manualTxHash, setManualTxHash] = useState('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  const payHash = useCheckedError(txHash, txHashError)
+  const manualHash = useCheckedError(manualTxHash, txHashError)
+
+  // Counts the openings of the form. A response that comes back to a later opening must not
+  // change it: it belongs to the previous payout.
+  const openingRef = useRef(0)
 
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const onAutoCloseRef = useRef(options?.onAutoClose)
@@ -132,19 +139,21 @@ export function usePayoutPaymentForm(
     },
     onMutate: () => {
       setOnChainStatus('validating')
+      return openingRef.current
     },
-    onSuccess: () => {
-      setOnChainStatus('confirmed')
+    onSuccess: (_payout, _variables, opening) => {
       invalidatePayoutQueries()
       toast.success(t`Оплату підтверджено`, {
         description: t`Транзакції переведено в статус ОПЛАЧЕНО, рахунки згенеровано.`,
       })
+      if (opening !== openingRef.current) return
+      setOnChainStatus('confirmed')
       autoCloseRef.current = setTimeout(() => {
         onAutoCloseRef.current?.()
       }, CONFIRMED_AUTOCLOSE_MS)
     },
-    onError: (err) => {
-      setOnChainStatus('rejected')
+    onError: (err, _variables, opening) => {
+      if (opening === openingRef.current) setOnChainStatus('rejected')
       toast.error(t`Не вдалося підтвердити оплату`, {
         description: getApiErrorMessage(err),
       })
@@ -162,12 +171,13 @@ export function usePayoutPaymentForm(
         txDate: payoutDate,
       })
     },
-    onSuccess: () => {
+    onMutate: () => openingRef.current,
+    onSuccess: (_payout, _variables, opening) => {
       invalidatePayoutQueries()
       toast.success(t`Виплату підтверджено вручну`, {
         description: t`Виплату переведено в статус ОПЛАЧЕНО.`,
       })
-      onAutoCloseRef.current?.()
+      if (opening === openingRef.current) onAutoCloseRef.current?.()
     },
     onError: (err) => {
       toast.error(t`Не вдалося підтвердити вручну`, {
@@ -175,6 +185,15 @@ export function usePayoutPaymentForm(
       })
     },
   })
+
+  // The refusal of one payout must not greet the person in the dialog of the next one.
+  const resetPayMutation = payMutation.reset
+  const resetManualMutation = manualMutation.reset
+  useEffect(() => {
+    openingRef.current += 1
+    resetPayMutation()
+    resetManualMutation()
+  }, [active, payoutId, resetPayMutation, resetManualMutation])
 
   const resetLocal = useCallback(() => {
     if (autoCloseRef.current) {
@@ -203,15 +222,26 @@ export function usePayoutPaymentForm(
   // never re-derive/duplicate this condition (design spec §7.6).
   const isSimulate = SHOW_DEV_SIMULATE && (simulateMode === 'success' || simulateMode === 'error')
   const realModeBlocked = SHOW_DEV_SIMULATE && simulateMode === 'real'
-  const hashTooShort = txHash.trim().length < 10
+  // A malformed hash keeps the button enabled: the attempt to submit shows the error.
   const submitDisabled =
-    payMutation.isPending || realModeBlocked || (!isSimulate && hashTooShort)
+    payMutation.isPending || realModeBlocked || (!isSimulate && !txHash.trim())
+
+  function submitPayment() {
+    if (!payHash.check()) payMutation.mutate()
+  }
+
+  function submitManual() {
+    // A cash confirmation sends no hash.
+    if (manualMethod === 'CASH' || !manualHash.check()) manualMutation.mutate()
+  }
 
   return {
     payoutQuery,
     payout,
     txHash,
     setTxHash,
+    txHashError: payHash.error,
+    checkTxHash: payHash.check,
     copied,
     copyAddress,
     onChainStatus,
@@ -223,6 +253,8 @@ export function usePayoutPaymentForm(
     setManualNote,
     manualTxHash,
     setManualTxHash,
+    manualTxHashError: manualHash.error,
+    checkManualTxHash: manualHash.check,
     payoutDate,
     setPayoutDate,
     payoutMinDate,
@@ -231,6 +263,8 @@ export function usePayoutPaymentForm(
     manualMutation,
     isPaid,
     submitDisabled,
+    submitPayment,
+    submitManual,
     resetLocal,
   }
 }

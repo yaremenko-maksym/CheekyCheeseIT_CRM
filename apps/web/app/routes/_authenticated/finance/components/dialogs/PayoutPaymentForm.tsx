@@ -14,7 +14,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
-import { formatDate } from '@crm/shared'
+import { extractOnChainTxHash, formatDate } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -81,6 +81,8 @@ export function PayoutPaymentForm({
     payout,
     txHash,
     setTxHash,
+    txHashError,
+    checkTxHash,
     copied,
     copyAddress,
     onChainStatus,
@@ -92,6 +94,8 @@ export function PayoutPaymentForm({
     setManualNote,
     manualTxHash,
     setManualTxHash,
+    manualTxHashError,
+    checkManualTxHash,
     payoutDate,
     setPayoutDate,
     payoutMinDate,
@@ -99,7 +103,10 @@ export function PayoutPaymentForm({
     payError,
     manualMutation,
     isPaid,
+    submitManual,
   } = state
+  // The field takes a bare hash or a pasted explorer link; the link below needs the hash alone.
+  const onChainHash = extractOnChainTxHash(txHash)
 
   return (
     <div className="space-y-4">
@@ -414,6 +421,9 @@ export function PayoutPaymentForm({
                 data-testid="payout-detail-tx-hash-input"
                 value={txHash}
                 onChange={(e) => setTxHash(e.target.value)}
+                onBlur={checkTxHash}
+                aria-invalid={txHashError ? true : undefined}
+                aria-describedby={txHashError ? 'payout-tx-hash-error' : undefined}
                 placeholder="0x..."
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -422,9 +432,14 @@ export function PayoutPaymentForm({
                 className="h-9 text-sm font-mono"
                 disabled={payMutation.isPending || onChainStatus === 'confirmed'}
               />
-              {txHash.trim().length >= 10 && (
+              {txHashError && (
+                <p id="payout-tx-hash-error" className="text-[11px] text-destructive">
+                  {txHashError}
+                </p>
+              )}
+              {onChainHash && (
                 <a
-                  href={`https://etherscan.io/tx/${txHash.trim()}`}
+                  href={`https://etherscan.io/tx/${onChainHash}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-[11px] text-primary hover:underline inline-flex items-center gap-1"
@@ -563,9 +578,13 @@ export function PayoutPaymentForm({
                     {payError ?? t`Не вдалося підтвердити оплату.`}
                   </p>
                   <p className="text-[11px] text-muted-foreground/60 pl-6">
-                    <Trans>
-                      Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням.
-                    </Trans>
+                    {canManualConfirm ? (
+                      <Trans>
+                        Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням.
+                      </Trans>
+                    ) : (
+                      <Trans>Перевірте хеш і спробуйте знову.</Trans>
+                    )}
                   </p>
                 </div>
               )}
@@ -650,6 +669,9 @@ export function PayoutPaymentForm({
                     data-testid="payout-detail-manual-tx-hash"
                     value={manualTxHash}
                     onChange={(e) => setManualTxHash(e.target.value)}
+                    onBlur={checkManualTxHash}
+                    aria-invalid={manualTxHashError ? true : undefined}
+                    aria-describedby={manualTxHashError ? 'payout-manual-tx-hash-error' : undefined}
                     placeholder="0x..."
                     autoCapitalize="off"
                     autoCorrect="off"
@@ -657,13 +679,18 @@ export function PayoutPaymentForm({
                     autoComplete="off"
                     className="h-8 text-xs font-mono"
                   />
+                  {manualTxHashError && (
+                    <p id="payout-manual-tx-hash-error" className="text-[11px] text-destructive">
+                      {manualTxHashError}
+                    </p>
+                  )}
                 </div>
               )}
 
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => manualMutation.mutate()}
+                onClick={submitManual}
                 disabled={manualMutation.isPending}
                 className="w-full mt-1"
                 data-testid="payout-detail-manual-submit"
