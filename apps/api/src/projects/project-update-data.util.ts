@@ -6,6 +6,7 @@ import { apiError } from '../common/api-error'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import type { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markProjectEditDirty, touchesProjectClient } from '../job-sourcing/dirty-producers'
@@ -124,10 +125,29 @@ export async function lockProjectStaff(
 }
 
 /**
+ * The project row lock of everything that changes who confirms a DRAFT or what they answered: approve,
+ * reject and a change of the drop. Always taken before the approval rows, so the three serialise: the
+ * aggregate is never computed from a set of approvers another transaction is changing.
+ */
+export async function lockProjectDecision(
+  tx: DrizzleTx,
+  projectId: string,
+): Promise<{ status: string; dropId: string | null } | undefined> {
+  const [row] = await tx
+    .select({ status: projects.status, dropId: projects.dropId })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .for('no key update')
+  return row
+}
+
+/**
  * The write of `ProjectsService.update`. An edit of a client-deriving column commits with its roster
  * dirty row (r5 4.6 S5); a new drop is locked and re-checked in the same transaction (round 4).
  * A re-sent unchanged `dropId` is left out of the write (round 5, SO-R4-5): it was read without a
  * lock, so writing it back could restore a drop a concurrent write had just changed.
+ * Any change of the drop (a clear included) runs under the project row lock; when the locked row is
+ * still a DRAFT, `onDraftDropChange` gets the drop it really replaces, after the write.
  */
 export async function writeProjectUpdate(
   db: DatabaseService['db'],
@@ -135,19 +155,26 @@ export async function writeProjectUpdate(
   patch: Partial<typeof projects.$inferInsert>,
   resolvedDropId: string | null | undefined,
   actor: Pick<SessionUser, 'id' | 'role'>,
+  onDraftDropChange: (tx: DrizzleTx, oldDropId: string | null) => Promise<void>,
 ): Promise<void> {
   const { dropId, ...rest } = patch
   const updateData = dropId === project.dropId ? rest : patch
-  const newDropId = resolvedDropId && resolvedDropId !== project.dropId ? resolvedDropId : null
-  if (newDropId === null && !touchesProjectClient(updateData, project)) {
+  const changesDrop = resolvedDropId !== undefined && resolvedDropId !== project.dropId
+  if (!changesDrop && !touchesProjectClient(updateData, project)) {
     await db.update(projects).set(updateData).where(eq(projects.id, project.id))
     return
   }
-  await db.transaction(async (tx) => {
-    await lockActiveDrop(tx, newDropId, actor)
-    await tx.update(projects).set(updateData).where(eq(projects.id, project.id))
-    await markProjectEditDirty(tx, project.id, project, updateData)
-  })
+  await withDeadlockRetry(() =>
+    db.transaction(async (tx) => {
+      if (changesDrop) await lockActiveDrop(tx, resolvedDropId, actor)
+      const locked = changesDrop ? await lockProjectDecision(tx, project.id) : undefined
+      await tx.update(projects).set(updateData).where(eq(projects.id, project.id))
+      if (locked?.status === 'DRAFT' && locked.dropId !== resolvedDropId) {
+        await onDraftDropChange(tx, locked.dropId)
+      }
+      await markProjectEditDirty(tx, project.id, project, updateData)
+    }),
+  )
 }
 
 /**

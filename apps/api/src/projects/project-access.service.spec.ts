@@ -143,11 +143,23 @@ describe('ProjectAccessService.assertAccess — non-ACTIVE (existence-oracle 404
     expect(isApprover).not.toHaveBeenCalled()
   })
 
-  it('an invited approver passes', async () => {
+  it.each([
+    ['senior', 'SENIOR', { seniorId: 'u-1' }],
+    ['drop', 'DROP', { dropId: 'u-1' }],
+  ] as const)('the invited %s of the project passes', async (_l, role, party) => {
     const { svc } = makeService({ invited: true })
     await expect(
-      svc.assertAccess(project({ status: 'REJECTED' }), user('SENIOR')),
+      svc.assertAccess(project({ status: 'REJECTED', ...party }), user(role)),
     ).resolves.toBeUndefined()
+  })
+
+  // QA-M-1 of #1693: the old drop was asked once, and `isApprover` answers "ever asked".
+  it('an approver who is no longer the senior or the drop of the project gets 404', async () => {
+    const { svc, isApprover } = makeService({ invited: true })
+    await expect(
+      svc.assertAccess(project({ status: 'DRAFT', dropId: 'new-drop' }), user('DROP')),
+    ).rejects.toMatchObject({ status: 404, response: { code: 'PROJECT_NOT_FOUND' } })
+    expect(isApprover).not.toHaveBeenCalled()
   })
 })
 

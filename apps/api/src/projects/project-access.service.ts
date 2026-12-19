@@ -180,7 +180,8 @@ export class ProjectAccessService {
     // Д1: a DRAFT or REJECTED project exists, for access purposes, ONLY for
     // ADMIN and the invited approvers (senior + drop, per the `approvals`
     // rows this.approvals.propose created in the SAME transaction as the
-    // insert — see `create()`). Every other role
+    // insert — see `create()`). A drop replaced while the project was a DRAFT was asked once and is
+    // no longer a party (QA-M-1 of #1693), so being asked is not enough. Every other role
     // gets 404, not 403: a 403 would let a caller distinguish "not mine" from
     // "doesn't exist" from "not yet confirmed" by probing a known id
     // (existence-oracle, same reasoning `transaction-visibility.util.ts`'s
@@ -192,11 +193,10 @@ export class ProjectAccessService {
       // Owner Q2: a MANAGER reads his own DRAFT / REJECTED project; a foreign one stays 404.
       // #1615 g3 (owner 2026-12-10): archived included, read-only.
       if (isManagersProject(project, currentUser)) return
-      const invited = await this.approvals.isApprover(
-        PROJECT_APPROVAL_SUBJECT_TYPE,
-        project.id,
-        currentUser.id,
-      )
+      const isParty = project.seniorId === currentUser.id || project.dropId === currentUser.id
+      const invited =
+        isParty &&
+        (await this.approvals.isApprover(PROJECT_APPROVAL_SUBJECT_TYPE, project.id, currentUser.id))
       if (invited) return
       throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
     }

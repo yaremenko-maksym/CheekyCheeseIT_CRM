@@ -1,18 +1,21 @@
 import { Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
+import { NOTIFICATION_TITLES } from '@crm/shared'
 import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { projects } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { NotificationsService } from '../notifications/notifications.service'
 import { PROJECT_APPROVAL_SUBJECT_TYPE } from './project-access.service'
 import { ProjectReadService } from './project-read.service'
+import { lockProjectDecision } from './project-update-data.util'
 
 /**
- * DRAFT-project confirmation: the invited approver's approve / reject and the
- * approval-aggregate write-back to `projects.status`. Extracted verbatim from
- * ProjectsService.
+ * DRAFT-project confirmation: the invited approver's approve / reject, the change of the drop who is
+ * asked, and the approval-aggregate write-back to `projects.status`.
  */
 @Injectable()
 export class ProjectDraftService {
@@ -20,6 +23,7 @@ export class ProjectDraftService {
     private readonly db: DatabaseService,
     private readonly approvals: ApprovalsService,
     private readonly read: ProjectReadService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -66,14 +70,17 @@ export class ProjectDraftService {
         path: 'POST /projects/:id/approve',
       })
     }
-    await this.db.db.transaction(async (tx) => {
-      await this.approvals.approveInTx(tx, {
-        subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
-        subjectId: id,
-        approverUserId: currentUser.id,
-      })
-      await this.applyApprovalAggregate(tx, id)
-    })
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        await lockProjectDecision(tx, id)
+        await this.approvals.approveInTx(tx, {
+          subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
+          subjectId: id,
+          approverUserId: currentUser.id,
+        })
+        await this.applyApprovalAggregate(tx, id)
+      }),
+    )
     return this.read.loadForResponse(id, currentUser)
   }
 
@@ -97,15 +104,18 @@ export class ProjectDraftService {
         path: 'POST /projects/:id/reject',
       })
     }
-    await this.db.db.transaction(async (tx) => {
-      await this.approvals.rejectInTx(tx, {
-        subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
-        subjectId: id,
-        approverUserId: currentUser.id,
-        reason,
-      })
-      await this.applyApprovalAggregate(tx, id)
-    })
+    await withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        await lockProjectDecision(tx, id)
+        await this.approvals.rejectInTx(tx, {
+          subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
+          subjectId: id,
+          approverUserId: currentUser.id,
+          reason,
+        })
+        await this.applyApprovalAggregate(tx, id)
+      }),
+    )
     // task-project-status-filter-ui. `reason` is already in scope — pass it
     // straight through instead of re-querying `approvals` for the row this
     // very call just wrote (also keeps this path clear of the new
@@ -114,13 +124,60 @@ export class ProjectDraftService {
   }
 
   /**
+   * QA-M-1 of #1693: the drop of a DRAFT project changed, so the person asked to confirm changes with
+   * him. The old drop is withdrawn (his open notification then reads "decision no longer required");
+   * the new one gets his own row and the notification a first drop gets. The senior's answer stands.
+   * Runs in the transaction that writes `projects.drop_id`, under `lockProjectDecision`.
+   *
+   * The aggregate runs too: clearing the drop after the senior confirmed leaves nobody to wait for,
+   * and without it the project would stay a DRAFT that nobody can confirm.
+   */
+  async replaceDropApprover(
+    tx: DrizzleTx,
+    project: { id: string; companyName: string },
+    oldDropId: string | null,
+    newDropId: string | null,
+    actorId: string,
+  ): Promise<void> {
+    if (oldDropId) {
+      await this.approvals.withdrawApproverInTx(
+        tx,
+        PROJECT_APPROVAL_SUBJECT_TYPE,
+        project.id,
+        oldDropId,
+      )
+    }
+    if (newDropId) {
+      const rows = await this.approvals.addApproversInTx(tx, {
+        subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
+        subjectId: project.id,
+        approverUserIds: [newDropId],
+        proposedByUserId: actorId,
+      })
+      await this.notifications.emitInTx(tx, async (sp) => {
+        await this.notifications.createManyInTx(
+          sp,
+          rows.map((row) => ({
+            userId: row.approverUserId,
+            type: 'PROJECT_CONFIRM_REQUIRED' as const,
+            title: NOTIFICATION_TITLES.PROJECT_CONFIRM_REQUIRED,
+            subjectType: 'PROJECT' as const,
+            subjectId: project.id,
+            data: { projectName: project.companyName, approvalId: row.id },
+          })),
+        )
+      })
+    }
+    await this.applyApprovalAggregate(tx, project.id)
+  }
+
+  /**
    * Reads the subject's post-write aggregate (SAME tx as the approve/reject
    * that just ran) and writes it back to `projects.status`:
    *   APPROVED (every invited approver confirmed) → ACTIVE
    *   REJECTED (any one declined)                 → REJECTED
    *   PENDING  (partial agreement)                 → no write; stays DRAFT
-   * `NONE` cannot occur here — this only runs right after a row for this
-   * subject was just written.
+   * `NONE` (a legacy project without approval rows) writes nothing.
    */
   private async applyApprovalAggregate(tx: DrizzleTx, projectId: string): Promise<void> {
     const aggregate = await this.approvals.getStatusInTx(

@@ -79,10 +79,18 @@ export class ApprovalsService {
    */
   async proposeInTx(tx: DrizzleTx, rawInput: ProposeApprovalInput): Promise<Approval[]> {
     const input = proposeApprovalInputSchema.parse(rawInput)
+    await this.supersedeLiveRows(tx, input.subjectType, input.subjectId, new Date())
+    return this.addApproversInTx(tx, input)
+  }
+
+  /**
+   * Adds PENDING rows to the subject's CURRENT generation: the rows already live keep their
+   * decisions. For a subject whose set of approvers changes while the proposal is open (a DRAFT
+   * project gets another drop). `proposeInTx` is the same insert after the old generation is closed.
+   */
+  async addApproversInTx(tx: DrizzleTx, rawInput: ProposeApprovalInput): Promise<Approval[]> {
+    const input = proposeApprovalInputSchema.parse(rawInput)
     const now = new Date()
-
-    await this.supersedeLiveRows(tx, input.subjectType, input.subjectId, now)
-
     const rows = await tx
       .insert(approvals)
       .values(
@@ -371,6 +379,30 @@ export class ApprovalsService {
   }
 
   /**
+   * One approver is no longer asked; the rest of the generation stays live. An open ask ends as
+   * CANCELLED. A decision already made keeps its status (and reason), the same rule as `cancelInTx`:
+   * history never says an answer was withdrawn when it was given. No live row: nothing to do.
+   */
+  async withdrawApproverInTx(
+    tx: DrizzleTx,
+    subjectType: string,
+    subjectId: string,
+    approverUserId: string,
+  ): Promise<void> {
+    const now = new Date()
+    const row = await this.loadLiveRowForUpdate(tx, { subjectType, subjectId, approverUserId })
+    if (!row) return
+    await tx
+      .update(approvals)
+      .set(
+        row.status === 'PENDING'
+          ? { status: 'CANCELLED', decidedAt: now, supersededAt: now }
+          : { supersededAt: now },
+      )
+      .where(eq(approvals.id, row.id))
+  }
+
+  /**
    * The current generation's rows for a subject — a quenched (superseded)
    * row never appears here, whatever its `status` says (§4.1: "погашенная
    * строка не участвует в подсчёте"). Ordered by proposal order.
@@ -478,11 +510,11 @@ export class ApprovalsService {
    * task-project-draft-status. Was `userId` EVER asked to approve this
    * subject — across every generation, not just the current live one. Used
    * by a subject module's own visibility gate (e.g. "can this SENIOR see
-   * their still-DRAFT project") where the invited set does not change
-   * between re-proposals (the project's senior/drop are fixed people, so a
-   * re-proposal re-asks the SAME approvers) — see `ProjectsService`'s own
-   * narrow-path comment for why "ever asked" is the correct and sufficient
-   * check there, not just "asked in the CURRENT generation": a rejected
+   * their still-DRAFT project"). "Ever asked" alone does not mean "still a
+   * party": an approver can be withdrawn (`withdrawApproverInTx`), so the gate
+   * also checks that the user is the project's senior or drop today — see
+   * `ProjectAccessService.assertAccess`. And it is "ever", not just "asked in
+   * the CURRENT generation": a rejected
    * generation's rows are quenched for everyone except the rejecter (decision
    * #5, "отказ одного гасит предложение целиком"), so `listLive` alone
    * cannot answer "who was asked" once one of them has already answered no.

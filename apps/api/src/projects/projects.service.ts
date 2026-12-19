@@ -93,7 +93,7 @@ export class ProjectsService {
     this.access = access ?? new ProjectAccessService(db, approvals)
     this.read = read ?? new ProjectReadService(db, this.access, approvals)
     this.members = members ?? new ProjectMembersService(db, this.access, notifications)
-    this.draft = draft ?? new ProjectDraftService(db, approvals, this.read)
+    this.draft = draft ?? new ProjectDraftService(db, approvals, this.read, notifications)
     this.archiveService =
       archiveService ??
       new ProjectArchiveService(db, projectAuditLogService, usersService, this.read)
@@ -574,6 +574,9 @@ export class ProjectsService {
       }
     }
 
+    // A DRAFT project re-asks the new drop (`ProjectDraftService.replaceDropApprover`, QA-M-1 of
+    // #1693). What follows is about an ACTIVE one.
+    //
     // security-review round 3 (SR-M-4, task-project-draft-status) — DECLINED,
     // not fixed. Assigning a NEW drop to an already-ACTIVE project (dropId
     // null -> uuid) does not touch `status` or create an approval row for
@@ -634,7 +637,21 @@ export class ProjectsService {
     if (managerId !== undefined) updateData.managerId = managerId
 
     // r5 4.6 S5: an edit of a client-deriving column commits with its roster dirty row.
-    await writeProjectUpdate(this.db.db, project, updateData, resolvedDropId, currentUser)
+    await writeProjectUpdate(
+      this.db.db,
+      project,
+      updateData,
+      resolvedDropId,
+      currentUser,
+      (tx, oldDropId) =>
+        this.draft.replaceDropApprover(
+          tx,
+          { id, companyName: updateData.companyName ?? project.companyName },
+          oldDropId,
+          resolvedDropId ?? null,
+          currentUser.impersonatorId ?? currentUser.id,
+        ),
+    )
 
     // task-pending-share (position 5): a REQUESTED change to the SENIOR
     // share override opens a proposal instead of applying immediately — no

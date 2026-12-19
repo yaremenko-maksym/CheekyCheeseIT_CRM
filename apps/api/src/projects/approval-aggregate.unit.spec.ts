@@ -154,6 +154,8 @@ function buildService(
       },
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
         const tx = {
+          // `lockProjectDecision`: its order and strength are in `project-draft.service.unit.spec.ts`.
+          select: () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) }),
           update: (_table: unknown) => ({
             set: (values: Record<string, unknown>) => ({
               where: (_expr: unknown) => {

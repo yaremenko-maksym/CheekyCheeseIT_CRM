@@ -341,6 +341,7 @@ describe('ProjectsService.rejectDraft — rejectionReason on the response (task-
         },
         transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
           const tx = {
+            select: () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) }),
             update: (_table: unknown) => ({
               set: (values: Record<string, unknown>) => ({
                 where: (_expr: unknown) => {
@@ -536,10 +537,13 @@ describe('ProjectsService.update — rejectionReason on the response (CR-M-1, PR
 
   it("SR-H-1 defense-in-depth: even if update() authorization is ever loosened so a non-ADMIN caller CAN pass assertAccess on a REJECTED project (isApprover: true), the response still never carries rejectionReason — SR-M-5's ADMIN-only gate is independent of, not redundant with, the assertAccess gate", async () => {
     // An HR whose manage-scope check passes (stubbed) and who is poisoned
-    // as an approver (unreachable in the real domain model today, since only
+    // as the project's senior and approver (unreachable in the real domain model today, since only
     // SENIOR/DROP are ever assigned as approvers) proves SR-M-5's gate does
     // not silently rely on "nobody non-ADMIN ever gets this far".
-    const { service } = buildServiceWithAccessGate(rejectedProject(), { isApprover: true })
+    const { service } = buildServiceWithAccessGate(
+      { ...rejectedProject(), seniorId: 'hr-1' },
+      { isApprover: true },
+    )
     const manage = vi
       .spyOn(ProjectAccessService.prototype, 'assertHrCanManageProject')
       .mockResolvedValue(undefined)
