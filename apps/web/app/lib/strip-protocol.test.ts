@@ -18,5 +18,8 @@ describe('stripProtocol', () => {
     expect(stripProtocol('mailto:a@b.c')).toBe('mailto:a@b.c')
     expect(stripProtocol('example.com')).toBe('example.com')
     expect(stripProtocol('')).toBe('')
+    expect(stripProtocol('example.com/?next=https://other.com')).toBe(
+      'example.com/?next=https://other.com',
+    )
   })
 })

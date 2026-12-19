@@ -9,6 +9,7 @@ import {
   EMPLOYMENT_TYPE_LABEL_MESSAGES,
   emptySeoFormValues,
   emptyTranslationsFormValues,
+  emptyVacancyFormValues,
   getVacancyDeleteGate,
   getVacancyPublishGate,
   SALARY_PERIOD_LABEL_MESSAGES,
@@ -320,6 +321,18 @@ describe('safeExternalHref (security-MED, PR #396 review)', () => {
 // — see apps/web/app/lib/tg-url.test.ts.
 
 // task-vacancy-i18n-jobposting C1 — translations form <-> DTO.
+describe('emptyVacancyFormValues', () => {
+  it('starts a new vacancy with blank texts and the default domain and employment type', () => {
+    expect(emptyVacancyFormValues()).toMatchObject({
+      title: '',
+      slug: '',
+      descriptionMd: '',
+      domain: 'AI',
+      employmentType: 'FULL_TIME',
+    })
+  })
+})
+
 describe('buildTranslationsDto', () => {
   it('returns null when every locale is empty (no-op create/update)', () => {
     expect(buildTranslationsDto(emptyTranslationsFormValues())).toBeNull()

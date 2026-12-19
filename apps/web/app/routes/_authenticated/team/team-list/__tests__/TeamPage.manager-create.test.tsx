@@ -3,7 +3,7 @@
  * `/users` screen, so the team list header carries the "add user" button for him alone and opens
  * the shared `UserDialog` in create mode. Data never arrives (`api.get` stays pending).
  */
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -50,20 +50,25 @@ vi.mock('../components/HrCreateSeniorDialog', () => ({
 
 import { Route } from '../../index'
 
-function renderPage(role: Role | null) {
-  viewer.role = role
+const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+function page() {
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
     .component
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  return (
     <QueryClientProvider client={qc}>
       <Page />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
+    </QueryClientProvider>
   )
 }
 
+function renderPage(role: Role | null) {
+  viewer.role = role
+  return render(page(), { wrapper: I18nTestProvider })
+}
+
 beforeEach(async () => {
+  qc.clear()
   await loadCatalog('uk')
 })
 
@@ -105,11 +110,26 @@ describe('/team — HR create-senior dialog', () => {
   it('mounts on the first open and stays mounted after a close', async () => {
     const user = userEvent.setup()
     renderPage('HR')
+    // Gives a wrongly mounted lazy dialog the time to show up.
+    await act(async () => {
+      await import('../components/HrCreateSeniorDialog')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
     expect(screen.queryByTestId('senior-dialog-stub')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Створити сеньйора' }))
     const dialog = await screen.findByTestId('senior-dialog-stub')
     expect(dialog.dataset.open).toBe('true')
     await user.click(dialog)
     expect(screen.getByTestId('senior-dialog-stub').dataset.open).toBe('false')
+  })
+
+  it('goes away when the session is no longer an HR one', async () => {
+    const user = userEvent.setup()
+    const { rerender } = renderPage('HR')
+    await user.click(screen.getByRole('button', { name: 'Створити сеньйора' }))
+    await screen.findByTestId('senior-dialog-stub')
+    viewer.role = 'SENIOR'
+    rerender(page())
+    expect(screen.queryByTestId('senior-dialog-stub')).toBeNull()
   })
 })
