@@ -58,7 +58,16 @@ const harness = (
   }))
   const run = h.transaction.getMockImplementation()!
   h.transaction.mockImplementation(async (cb: (tx: object) => Promise<unknown>) =>
-    run(async (tx: object) => cb({ ...tx, select: partySelect })),
+    run(async (tx: object) =>
+      cb({
+        ...tx,
+        // The party check is the only read here that selects `allowed`; the rest is the settlement.
+        select: (fields: { allowed: SQL }) =>
+          'allowed' in fields
+            ? partySelect(fields)
+            : (tx as { select: (f: unknown) => unknown }).select(fields),
+      }),
+    ),
   )
   // Fix round 1 (item 5): the base connection serves both the batch read and the party pre-check.
   const preSelect = vi.fn((_fields: { allowed: SQL }) => ({

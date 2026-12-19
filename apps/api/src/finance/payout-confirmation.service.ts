@@ -10,8 +10,12 @@ import type { DrizzleTx } from '../database/types'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { OnChainClaimService } from './onchain-claim.service'
 import { consumeTxHash, findConsumedTxHash } from './onchain-tx'
-import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
-import { backdateAuditRow } from './transaction-date-audit.util'
+import {
+  CLAIMED_REQUEST_COLUMNS,
+  bookPayoutCredit,
+  recordPayoutBackdate,
+  settleRequestLedger,
+} from './payout-settlement-steps.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import {
   assertCashWriterRole,
@@ -402,77 +406,60 @@ export class PayoutConfirmationService {
           }
         }
 
-        // SR-809-L-3 / D-2: an out-of-window backdate carries its justification on
-        // the audit trail, written after the claim succeeded so a losing concurrent
-        // caller records nothing, and inside this transaction so the reason cannot
-        // commit without the date it justifies.
-        if (dateDecision.backdateReason) {
-          await dbtx.insert(transactionAuditLog).values(
-            backdateAuditRow({
-              targetId: payoutTxId,
-              actor: currentUser,
-              txDate: confirmationTxDate,
-              backdateReason: dateDecision.backdateReason,
-            }),
+        // A PAYOUT without a request (legacy): there is no batch to settle, so the confirmation is
+        // the backdate audit row and the credit alone.
+        if (!payoutTx.payoutRequestId) {
+          await recordPayoutBackdate(dbtx, payoutTxId, currentUser, dateDecision)
+          await bookPayoutCredit(
+            dbtx,
+            { ...payoutTx, txHash: recordedTxHash, txDate: confirmationTxDate },
+            {
+              creditMethod: method,
+              recipientId: recipient.id,
+              auditNote: confirmationNote,
+              currentUser,
+            },
           )
+          return
         }
 
-        // BIZ-02 cross-path (HIGH): when this PAYOUT is linked to a payout_request,
-        // flip the request's status PENDING→PAID atomically in the SAME transaction.
-        // This closes the race with `payPayoutRequest` which gates on
-        // `payout_requests.status === 'PENDING'` before calling `applyPayoutPaidCascade`.
-        // Without this flip, `payPayoutRequest` can still pass its gate AFTER
-        // `confirmPayout` has committed, producing a second credit.
-        //
-        // 0 rows returned = payout_request already PAID (race with payPayoutRequest) —
-        // still valid here because the PAYOUT row was already claimed above (the
-        // primary race guard). We just ensure the request is also marked PAID.
-        if (payoutTx.payoutRequestId) {
-          await dbtx
-            .update(payoutRequests)
-            // OD-HASH: a CRYPTO confirmation stamps the transfer on the request too, so the
-            // `uq_payout_requests_txhash_paid` backstop sees it like a settled payout.
-            .set({
-              status: 'PAID',
-              updatedAt: now,
-              ...(recordedTxHash ? { txHash: recordedTxHash } : {}),
-            })
-            .where(
-              and(
-                eq(payoutRequests.id, payoutTx.payoutRequestId),
-                eq(payoutRequests.status, 'PENDING'),
-              ),
-            )
-            .returning({ id: payoutRequests.id })
+        // BIZ-02 cross-path (HIGH): flip the linked payout_request PENDING→PAID in the SAME
+        // transaction, so `payPayoutRequest` / `manualConfirmPayout` cannot settle it again.
+        // This guarded update decides who books the request's ledger effects: 0 rows means the
+        // request is already settled, so the whole confirmation rolls back (A1-4, #1696).
+        const [settledRequest] = await dbtx
+          .update(payoutRequests)
+          // OD-HASH: a CRYPTO confirmation stamps the transfer on the request too, so the
+          // `uq_payout_requests_txhash_paid` backstop sees it like a settled payout.
+          .set({
+            status: 'PAID',
+            updatedAt: now,
+            ...(recordedTxHash ? { txHash: recordedTxHash } : {}),
+          })
+          .where(
+            and(
+              eq(payoutRequests.id, payoutTx.payoutRequestId),
+              eq(payoutRequests.status, 'PENDING'),
+            ),
+          )
+          .returning(CLAIMED_REQUEST_COLUMNS)
+        if (!settledRequest) {
+          throw apiError('FINANCE_PAYOUT_NOT_PENDING_PAYMENT', HttpStatus.BAD_REQUEST)
         }
 
-        // 2) Insert the PAYOUT_CONFIRMED row crediting the chosen admin. The
-        //    inputs (amount/currency/projectId/payoutRequestId) snapshot the
-        //    PAYOUT row so a later edit to PAYOUT (out of scope here — PAYOUT
-        //    is non-editable per `adminUpdateTransaction`) wouldn't desync the
-        //    credit row. S2 (D9): no sender — the requester's debit is the
-        //    PAYOUT row. The payment method is captured via senderLabel marker so existing
-        //    schema columns are reused (no schema change needed). Cash method
-        //    keeps txHash null per AC4; crypto records the on-chain hash.
-        await dbtx.insert(transactions).values({
-          type: 'PAYOUT_CONFIRMED',
-          status: 'PAID',
-          amount: payoutTx.amount,
-          currency: payoutTx.currency,
-          senderId: null,
-          senderLabel: `PAYOUT_METHOD:${method}`,
-          receiverId: recipient.id,
+        // The same ledger steps as the request path (#1696): incomes PAID, the credit, the audit
+        // row, the drop-project obligations. No sender address: nothing here read the chain.
+        await settleRequestLedger(dbtx, this.db.db, {
+          req: settledRequest,
           recipientId: recipient.id,
-          projectId: payoutTx.projectId,
-          payoutRequestId: payoutTx.payoutRequestId,
-          // AC 2: the batch's latest income period, stamped on the PAYOUT at request time.
-          periodMonth: payoutTx.periodMonth,
-          // PR 7a (design §4.4a): and the batch's manager snapshot, stamped on it the same way.
-          ...incomeManagerSnapshot(payoutTx),
-          txHash: recordedTxHash,
-          notes: confirmationNote,
-          txDate: confirmationTxDate,
-          createdBy: currentUser.id,
+          creditMethod: method,
+          effectiveTxHash: recordedTxHash,
+          onChainFromAddress: null,
+          auditNote: confirmationNote,
+          txDate: options.txDate,
+          dateDecision,
+          payoutSourceTxDate: payoutTx.txDate,
+          currentUser,
         })
       }
       // SR-M-2: the settlement cascade locks the payout request before the PAYOUT row, this path
@@ -497,6 +484,12 @@ export class PayoutConfirmationService {
         throw apiError('FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT', HttpStatus.BAD_REQUEST)
       }
       throw err
+    }
+
+    // Post-commit, like the request path: one invoice per settled request, best-effort. A bare
+    // PAYOUT has no batch to invoice.
+    if (payoutTx.payoutRequestId) {
+      await this.lifecycle.safeAutoCreateInvoice('PAYOUT', payoutTxId)
     }
 
     // Return both rows so the UI can update the table in a single round-trip:

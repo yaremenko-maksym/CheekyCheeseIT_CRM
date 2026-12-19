@@ -127,13 +127,18 @@ Finance API paths are in `apps/api/src/finance`, finance web paths in
 
 ## Allowed differences between the two payout paths
 
-| Field                             | `confirmPayout`                     | `manualConfirmPayout` / `payPayoutRequest` |
-| --------------------------------- | ----------------------------------- | ------------------------------------------ |
-| receiver of `PAYOUT_CONFIRMED`    | the recipient the operator chose    | the sole ADMIN                             |
-| method marker (`senderLabel`)     | `PAYOUT_METHOD:<CRYPTO or CASH>`    | the marker of its own method               |
-| hash without an on-chain transfer | `null`                              | a generated `0xMANUAL…` marker             |
-| actor                             | ADMIN, or the MANAGER of the payout | ADMIN, or the payer                        |
+| Field                             | `confirmPayout`                                                                                                  | `manualConfirmPayout` / `payPayoutRequest`                                                      |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| receiver of `PAYOUT_CONFIRMED`    | the recipient the operator chose                                                                                 | the sole ADMIN                                                                                  |
+| method marker (`senderLabel`)     | `PAYOUT_METHOD:<CRYPTO or CASH>`                                                                                 | the marker of its own method                                                                    |
+| hash without an on-chain transfer | `null`                                                                                                           | a generated `0xMANUAL…` marker                                                                  |
+| actor                             | ADMIN, or the MANAGER of the payout                                                                              | ADMIN, or the payer                                                                             |
+| reviewer stamp on the `PAYOUT`    | `validatedBy` and `validatedAt`: one person reviews one row                                                      | not set: the request is settled, no row is reviewed; `PAYOUT_SETTLED` names the actor           |
+| date when the operator gives none | today, with the old and the new date in the `PAYOUT_SETTLED` metadata                                            | the `PAYOUT` row keeps its date, so there is no change to record                                |
+| note                              | always present; names the real operator under impersonation, then the method                                     | `manualConfirmPayout` writes the same sentence with the session user; `payPayoutRequest`: none |
 
+The last three rows existed on the base and follow from the date policy and the contract of each
+path. The fix keeps them.
 Any other difference is a defect or must be added here with a reason.
 
 ## Concurrency design
@@ -143,8 +148,11 @@ row, then its `payout_requests` row. The request path locks the request, then th
 two orders are opposite, as on the base, so a mixed race can deadlock. Postgres aborts one
 transaction, and `withDeadlockRetry` runs it again (3 attempts, then 409
 `FINANCE_ROW_STATE_CHANGED_WHILE_EDITING`). New edges in `confirmPayout`, all after both claims: the
-bundled income rows, then the rows that `applyDropProjectPayout` writes. The request path takes them
-in the same order, also after its claims.
+bundled income rows, then the rows that `applyDropProjectPayout` writes. For a drop project that step
+also takes `FOR SHARE` on the `users` row of the sole ADMIN (`resolveSoleAdmin`), because the ADMIN is
+the debtor of the obligations. The request path takes them in the same order, also after its claims.
+The sole ADMIN lookup runs for a drop project only, so `confirmPayout` can now answer
+`FINANCE_SOLE_ADMIN_REQUIRED` there.
 
 **Guaranteed under lock.**
 
@@ -173,5 +181,11 @@ notifications and the invoice run after the commit.
   code, so it does not learn that a deleted record exists.
 - A1-4 (for Master). A `PENDING_PAYMENT` payout whose request is no longer PENDING is refused by
   `confirmPayout` with `FINANCE_PAYOUT_NOT_PENDING_PAYMENT`, and nothing is written. Before, the
-  payout was confirmed and the request update silently matched no row. Leaf A records the evidence
-  for or against this here.
+  payout was confirmed and the request update silently matched no row. Evidence (leaf A): implemented;
+  no legitimate flow needs the old behaviour. `payout_request_status` has only PENDING and PAID, so a
+  request cannot be cancelled. Two writers set PAID: the request path, which flips the `PAYOUT` row in
+  the same transaction, and `confirmPayout`, which claims the `PAYOUT` row first in the same
+  transaction. Only `createPayoutRequest` writes a `PENDING_PAYMENT` `PAYOUT`. A `PAYOUT` row and the
+  linked incomes cannot be edited or deleted. So current code cannot leave this pair of statuses. Only
+  a manual data edit or an old release can; production data was not read. The wallet lock counts
+  PENDING requests only, so the refusal blocks nothing else.

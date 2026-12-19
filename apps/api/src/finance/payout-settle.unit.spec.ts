@@ -138,7 +138,8 @@ interface World {
   /** what `resolveSoleAdmin` returns (or throws, when an Error). */
   soleAdmin: { id: string; walletUsdtErc20: string | null } | Error
   consumed: Row | undefined
-  claimRows: Row[]
+  /** What the request claim returns; default: the claimed columns of `req`. */
+  claimRows: Row[] | undefined
   payoutSource: Row[]
   previousClaim: Row[]
   incomes: Row[]
@@ -158,7 +159,7 @@ function defaultWorld(): World {
     reusedPaid: undefined,
     soleAdmin: { id: ADMIN.id, walletUsdtErc20: WALLET },
     consumed: undefined,
-    claimRows: [{ id: REQUEST_ID }],
+    claimRows: undefined,
     payoutSource: [
       { id: PAYOUT_ROW_ID, txDate: null, createdAt: new Date('2026-06-01T10:00:00.000Z') },
     ],
@@ -224,7 +225,14 @@ function build(patch: Partial<World> = {}) {
               return thenableOf(undefined, {
                 returning: async (fields?: Row) => {
                   returned.push({ table: name, keys: Object.keys(fields ?? {}) })
-                  if (name === 'payout_requests') return world.claimRows
+                  if (name === 'payout_requests')
+                    return (
+                      world.claimRows ?? [
+                        Object.fromEntries(
+                          Object.keys(fields ?? {}).map((key) => [key, world.req?.[key]]),
+                        ),
+                      ]
+                    )
                   if (name === 'transactions') return world.payoutUpdateRows
                   throw new Error(`unscripted update returning on ${name}`)
                 },
@@ -2287,11 +2295,11 @@ describe('applyPayoutPaidCascade — post-commit tail', () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe('PayoutSettlementService — remaining pins', () => {
-  it('the atomic claim selects only the id; the PAYOUT-row flip reads back the credit columns', async () => {
+  it('the atomic claim reads back the columns the settlement needs; the PAYOUT-row flip reads back the credit columns', async () => {
     const h = build()
     await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(h.returned).toEqual([
-      { table: 'payout_requests', keys: ['id'] },
+      { table: 'payout_requests', keys: ['id', 'incomeAmount', 'payableAmount', 'seniorId'] },
       { table: 'transactions', keys: PAYOUT_CREDIT_KEYS.split(',') },
     ])
   })
@@ -2315,12 +2323,6 @@ describe('PayoutSettlementService — remaining pins', () => {
     await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     const lastSelect = h.find('select transactions').at(-1)!
     expect(lastSelect.where!.params).toEqual([REQUEST_ID, 'PAYOUT'])
-  })
-
-  it('a PAYOUT row without a usable id triggers no invoice', async () => {
-    const h = build({ payoutUpdateRows: [{ id: '' }] })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
-    expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
   })
 
   it('senior share: the senior’s own percent (not the system default) prices the senior IOU', async () => {

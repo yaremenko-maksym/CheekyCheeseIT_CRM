@@ -20,8 +20,13 @@
  */
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
-import { getTableName } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
+import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
+import {
+  confirmPayoutDbtx,
+  type InsertCall,
+  type UpdateCall,
+} from '../test/payout-confirmation-harness'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 
 // OD-HASH: the CRYPTO claim and its pre-check are unit-tested in
@@ -142,9 +147,10 @@ function makePayoutRow(overrides: Record<string, unknown> = {}) {
 interface MockState {
   payoutRow: ReturnType<typeof makePayoutRow> | null
   recipient: { id: string; role: string; archivedAt: Date | null } | null
+  /** Ledger rows and audit rows are kept apart, so a count of one cannot hide the other. */
   inserts: Array<Record<string, unknown>>
   auditInserts: Array<Record<string, unknown>>
-  updates: Array<{ id: string; set: Record<string, unknown> }>
+  updates: UpdateCall[]
 }
 
 function makeService(initial: Partial<MockState> = {}) {
@@ -160,9 +166,8 @@ function makeService(initial: Partial<MockState> = {}) {
   // The drizzle query API surface confirmPayout touches:
   //   - db.query.transactions.findFirst({ where }) — to load the PAYOUT.
   //   - db.query.users.findFirst({ where }) — to load the recipient ADMIN.
-  //   - db.transaction(cb) — wraps the UPDATE/INSERT pair.
-  //   - inside: dbtx.update(transactions).set({...}).where(...) for the PAYOUT.
-  //   - inside: dbtx.insert(transactions).values({...}) for PAYOUT_CONFIRMED.
+  //   - db.transaction(cb) — runs on `confirmPayoutDbtx`, the recording double shared with
+  //     payout-confirmation.service.spec.ts.
   //
   // For findOne (called at the end to return the response) we install a stub
   // that returns the post-state with the PAID flag flipped so callers see a
@@ -173,8 +178,6 @@ function makeService(initial: Partial<MockState> = {}) {
   //   query.findFirst paths in a fixed order, so a stateful counter would add
   //   noise without value. Tests that need to vary "who is loaded" instead
   //   swap the `state.payoutRow` / `state.recipient` directly.
-  // * The chainable update/insert objects mimic drizzle's builder pattern just
-  //   enough for the call sequence inside confirmPayout to resolve.
   let usersFindCount = 0
   // The service accesses `this.db.db.query...` and `this.db.db.transaction(...)`
   // because `DatabaseService` exposes a `db` field (the drizzle client). Mock
@@ -182,35 +185,12 @@ function makeService(initial: Partial<MockState> = {}) {
   // is the drizzle client.
   const drizzleClient = {
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
-      const dbtx = {
-        update: (_table: unknown) => ({
-          set: (patch: Record<string, unknown>) => ({
-            where: (_predicate: unknown) => ({
-              // BIZ-02 fix: confirmPayout now calls .returning() after .where()
-              // to implement the atomic conditional claim. The mock returns a
-              // single-element array to simulate "1 row updated" (success).
-              returning: async (_fields: unknown) => {
-                state.updates.push({ id: 'payout-tx-1', set: patch })
-                return [{ id: 'payout-tx-1' }]
-              },
-            }),
-          }),
-        }),
-        insert: (table: unknown) => ({
-          values: async (row: Record<string, unknown>) => {
-            // SR-809-L-3: audit rows are kept APART from ledger rows. The mock
-            // used to ignore the table, so a transaction_audit_log insert landed
-            // in `state.inserts` beside the PAYOUT_CONFIRMED row it describes —
-            // hiding the audit write and polluting every count assertion.
-            if (getTableName(table as never) === 'transaction_audit_log') {
-              state.auditInserts.push(row)
-              return
-            }
-            state.inserts.push(row)
-          },
-        }),
+      const inserts: InsertCall[] = []
+      const out = await cb(confirmPayoutDbtx(state.payoutRow, state.updates, inserts))
+      for (const { table, values } of inserts) {
+        ;(table === transactionAuditLog ? state.auditInserts : state.inserts).push(values)
       }
-      return cb(dbtx)
+      return out
     },
     query: {
       transactions: {
@@ -415,9 +395,16 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
 
       await svc.confirmPayout('payout-tx-1', MAKSYM_USER.id, settlerAdmin, { method: 'CASH' })
 
-      // BIZ-02 cross-path: default makePayoutRow has payoutRequestId='payout-req-1',
-      // so TWO updates happen: (1) PAYOUT row → PAID, (2) payout_requests → PAID.
-      expect(state.updates).toHaveLength(2)
+      // BIZ-02 cross-path: default makePayoutRow has payoutRequestId='payout-req-1', so the PAYOUT
+      // row and the payout request are claimed first; then the shared settlement steps (#1696)
+      // flip the bundled rows and stamp the PAYOUT row (targeted update, then its fallback).
+      expect(state.updates.map((u) => u.table)).toEqual([
+        transactions,
+        payoutRequests,
+        transactions,
+        transactions,
+        transactions,
+      ])
       // First update = PAYOUT flip (has validatedBy field)
       const payoutPatch = state.updates[0]!.set
       expect(payoutPatch['status']).toBe('PAID')
@@ -493,7 +480,12 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
           txDate: '2026-01-02',
           backdateReason: '  cash handed over in January  ',
         })
-        expect(allowed.state.auditInserts).toEqual([
+        // The settlement row first, then the searchable backdate row (AC 2).
+        expect(allowed.state.auditInserts.map((row) => row['action'])).toEqual([
+          'PAYOUT_SETTLED',
+          'TX_DATE_BACKDATED',
+        ])
+        expect(allowed.state.auditInserts.slice(1)).toEqual([
           {
             actorId: settlerAdmin.id,
             targetId: 'payout-tx-1',
@@ -507,7 +499,7 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
       }
     })
 
-    it('writes no audit row for an in-window confirmation date', async () => {
+    it('writes no backdate row for an in-window confirmation date', async () => {
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-05-05T12:00:00.000Z'))
       try {
@@ -518,7 +510,7 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
           method: 'CASH',
           txDate: '2026-05-04',
         })
-        expect(state.auditInserts).toHaveLength(0)
+        expect(state.auditInserts.map((row) => row['action'])).toEqual(['PAYOUT_SETTLED'])
       } finally {
         vi.useRealTimers()
       }
@@ -675,102 +667,17 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
 
   // ── BIZ-02 cross-path: confirmPayout flips payout_request status ─────────
   describe('BIZ-02 cross-path: payout_request status flip', () => {
-    it('when PAYOUT has payoutRequestId, payout_requests UPDATE is called with PENDING predicate', async () => {
-      // The mock records every update call including the payout_requests flip.
-      // With payoutRequestId='payout-req-1' (default makePayoutRow), the
-      // service should call update(payoutRequests).set({status:'PAID'}).where(...)
-      // in addition to the PAYOUT update. We verify by counting total update calls.
-      const updateCalls: Array<{ table: string; patch: Record<string, unknown> }> = []
-
-      const drizzleClient = {
-        transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
-          const dbtx = {
-            update: (_table: unknown) => ({
-              set: (patch: Record<string, unknown>) => ({
-                where: (_pred: unknown) => ({
-                  returning: async (_fields: unknown) => {
-                    // Record which table was updated by checking patch content
-                    updateCalls.push({
-                      table: 'status' in patch ? (patch['status'] as string) : 'unknown',
-                      patch,
-                    })
-                    return [{ id: 'some-id' }]
-                  },
-                }),
-              }),
-            }),
-            insert: (_table: unknown) => ({
-              values: async (_row: Record<string, unknown>) => {},
-            }),
-          }
-          return cb(dbtx)
-        },
-        query: {
-          transactions: {
-            findFirst: vi.fn(async () => makePayoutRow()), // has payoutRequestId='payout-req-1'
-          },
-          users: {
-            findFirst: vi.fn(async () => MAKSYM_USER),
-          },
-        },
-      }
-      const db = { db: drizzleClient } as unknown
-      const svc = makeTransactionsService({ db: db as never })
-      vi.spyOn(svc, 'findOne').mockImplementation(
-        async (id: string) => ({ id, type: 'PAYOUT', status: 'PAID' }) as never,
-      )
-
+    it('when PAYOUT has payoutRequestId, the payout request is flipped to PAID once', async () => {
+      const { svc, state } = makeService()
       await svc.confirmPayout('payout-tx-1', MAKSYM_USER.id, settlerAdmin, { method: 'CASH' })
-
-      // Two UPDATE calls inside the transaction:
-      //   1) transactions PAYOUT → status='PAID'
-      //   2) payoutRequests → status='PAID' (cross-path BIZ-02 fix)
-      expect(updateCalls.length).toBe(2)
-      const statuses = updateCalls.map((c) => c.table)
-      expect(statuses).toContain('PAID') // both set status='PAID'
+      const requestUpdates = state.updates.filter((u) => u.table === payoutRequests)
+      expect(requestUpdates.map((u) => u.set['status'])).toEqual(['PAID'])
     })
 
     it('when PAYOUT has no payoutRequestId, only ONE update call is made', async () => {
-      const updateCalls: Array<Record<string, unknown>> = []
-
-      const drizzleClient = {
-        transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
-          const dbtx = {
-            update: (_table: unknown) => ({
-              set: (patch: Record<string, unknown>) => ({
-                where: (_pred: unknown) => ({
-                  returning: async (_fields: unknown) => {
-                    updateCalls.push(patch)
-                    return [{ id: 'some-id' }]
-                  },
-                }),
-              }),
-            }),
-            insert: (_table: unknown) => ({
-              values: async (_row: Record<string, unknown>) => {},
-            }),
-          }
-          return cb(dbtx)
-        },
-        query: {
-          transactions: {
-            findFirst: vi.fn(async () => makePayoutRow({ payoutRequestId: null })),
-          },
-          users: {
-            findFirst: vi.fn(async () => MAKSYM_USER),
-          },
-        },
-      }
-      const db = { db: drizzleClient } as unknown
-      const svc = makeTransactionsService({ db: db as never })
-      vi.spyOn(svc, 'findOne').mockImplementation(
-        async (id: string) => ({ id, type: 'PAYOUT', status: 'PAID' }) as never,
-      )
-
+      const { svc, state } = makeService({ payoutRow: makePayoutRow({ payoutRequestId: null }) })
       await svc.confirmPayout('payout-tx-1', MAKSYM_USER.id, settlerAdmin, { method: 'CASH' })
-
-      // Only ONE update: the PAYOUT row itself (no payoutRequests flip needed)
-      expect(updateCalls.length).toBe(1)
+      expect(state.updates.map((u) => u.table)).toEqual([transactions])
     })
   })
 
