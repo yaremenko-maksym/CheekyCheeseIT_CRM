@@ -25,6 +25,7 @@ function ResubmittedMark({ interview }: { interview: InterviewDto }) {
   return (
     <span
       className={cn(
+        // Stryker disable next-line StringLiteral: badge layout only (the specs assert the text); no behaviour reads it.
         'mt-1.5 inline-flex rounded-md border px-1.5 py-0.5 text-xs',
         STAGE_BADGE_COLORS.SUBMITTED,
       )}
