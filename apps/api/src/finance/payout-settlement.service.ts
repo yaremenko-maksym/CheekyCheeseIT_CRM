@@ -17,7 +17,7 @@ import { DatabaseService } from '../database/database.service'
 import { payoutRequests, transactions } from '../database/schema'
 import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-errors'
 import type { DrizzleTx } from '../database/types'
-import { EtherscanService } from './etherscan.service'
+import { EtherscanService, type DepositVerification } from './etherscan.service'
 import {
   consumeTxHash,
   findConsumedTxHash,
@@ -54,6 +54,13 @@ const sameWallet = (a: string | null, b: string): boolean =>
 // derived from chain data — keeping the ledger deterministic and immune to a
 // manipulated on-chain `value`. With exact matching the two are now
 // necessarily identical anyway.
+
+const VERIFIER_FAILURE_CODE = {
+  NOT_FOUND: 'FINANCE_TX_NOT_FOUND_ONCHAIN',
+  PENDING: 'FINANCE_TX_PENDING_ONCHAIN',
+  REVERTED: 'FINANCE_TX_REVERTED_ONCHAIN',
+  UNAVAILABLE: 'FINANCE_TX_VERIFIER_UNAVAILABLE',
+} as const satisfies Record<NonNullable<DepositVerification['failure']>, unknown>
 
 /**
  * Payout settlement: the money cascade that flips a PENDING payout request to
@@ -221,7 +228,17 @@ export class PayoutSettlementService {
           DEFAULT_PAYOUT_CONFIRMATION_THRESHOLD,
         { notBefore: req.createdAt },
       )
-      // Checked first: the verifier reports an old transfer as unconfirmed too,
+      // Before everything else: with a `failure` the other fields describe no transfer,
+      // so a hash the network does not know would read as a wrong recipient.
+      if (verification.failure) {
+        throw apiError(
+          VERIFIER_FAILURE_CODE[verification.failure],
+          verification.failure === 'UNAVAILABLE'
+            ? HttpStatus.SERVICE_UNAVAILABLE
+            : HttpStatus.BAD_REQUEST,
+        )
+      }
+      // Next: the verifier reports an old transfer as unconfirmed too,
       // and "too old" is the reason the user can act on.
       if (verification.predatesNotBefore) {
         throw apiError('FINANCE_PAYOUT_TX_BEFORE_REQUEST', HttpStatus.BAD_REQUEST)

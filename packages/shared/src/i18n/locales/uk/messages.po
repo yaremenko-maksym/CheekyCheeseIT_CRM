@@ -854,10 +854,6 @@ msgstr "З вашого особистого рахунку"
 msgid "Шаблон змінено"
 msgstr "Шаблон змінено"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
-msgid "буде створена частка "
-msgstr "буде створена частка "
-
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Розділи"
 msgstr "Розділи"
@@ -5277,7 +5273,7 @@ msgid "Закрити панель або діалог"
 msgstr "Закрити панель або діалог"
 
 #. placeholder {0}: p.percent
-#. placeholder {1}: p.sourceLabel
+#. placeholder {1}: t(SHARE_SOURCE_LABEL[p.source])
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 msgid "(частка {0}%, джерело: <0>{1}</0>)"
 msgstr "(частка {0}%, джерело: <0>{1}</0>)"
@@ -5512,6 +5508,10 @@ msgstr "Не розпізнано — заповніть вручну"
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Вільно"
 msgstr "Вільно"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
+msgid "Сеньйору {beneficiary} буде нараховано {credited}"
+msgstr "Сеньйору {beneficiary} буде нараховано {credited}"
 
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Вкладку можна закрити — розпізнавання триває на сервері, результат з’явиться тут."
@@ -9356,11 +9356,6 @@ msgstr "Секрет"
 msgid "Перегенерувати"
 msgstr "Перегенерувати"
 
-#. placeholder {0}: fmtUsdt(p.amount)
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
-msgid "буде нараховано <0>{0} USDT</0> "
-msgstr "буде нараховано <0>{0} USDT</0> "
-
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Коротка історія для клієнтської компанії…"
@@ -9924,6 +9919,7 @@ msgstr "Мітка гаманця (необов’язково)"
 msgid "Збої"
 msgstr "Збої"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "проєкт"
@@ -9965,6 +9961,10 @@ msgstr "На цю адресу одразу піде запрошення. Ув�
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2. Заявку на виплату створено. Гроші ще не надіслано."
 msgstr "Крок 2 з 2. Заявку на виплату створено. Гроші ще не надіслано."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
+msgid "Сеньйору {beneficiary} буде створена частка"
+msgstr "Сеньйору {beneficiary} буде створена частка"
 
 #: apps/web/app/components/ui/calendar.tsx
 msgid "Наступний місяць"
@@ -11356,7 +11356,7 @@ msgstr "Не вдалося підтвердити оплату."
 msgid "На цій сторінці вакансію не розпізнано. Виділіть її текст і натисніть закладку ще раз або заповніть поля вручну."
 msgstr "На цій сторінці вакансію не розпізнано. Виділіть її текст і натисніть закладку ще раз або заповніть поля вручну."
 
-#. placeholder {0}: formatDate(sourceDateKey, locale, 'shortYYUtc')
+#. placeholder {0}: formatDate(sourceDateKey, locale)
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 msgid "Не раніше дати транзакції: {0}"
 msgstr "Не раніше дати транзакції: {0}"
@@ -12085,6 +12085,7 @@ msgstr "Вкажіть місяць завершення або позначте
 msgid "Не вдалося видалити відгук. Спробуйте ще раз"
 msgstr "Не вдалося видалити відгук. Спробуйте ще раз"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "за замовчуванням"
@@ -12208,6 +12209,10 @@ msgstr "Змінити"
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті тепер {percent}%"
 msgstr "Частка в проєкті тепер {percent}%"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
+msgid "Дропу {beneficiary} буде нараховано {credited}"
+msgstr "Дропу {beneficiary} буде нараховано {credited}"
 
 #: apps/web/app/components/job-queue/DismissMenu.tsx
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
@@ -13023,6 +13028,7 @@ msgstr "Заповнено"
 msgid "Ви"
 msgstr "Ви"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "команда"
@@ -13843,6 +13849,10 @@ msgstr "HR команди після відновлення залишаютьс
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Не вдалося прийняти Умови використання"
 msgstr "Не вдалося прийняти Умови використання"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
+msgid "Дропу {beneficiary} буде створена частка"
+msgstr "Дропу {beneficiary} буде створена частка"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Розрахунок із сеньйором проведено"

@@ -744,6 +744,28 @@ describe('payPayoutRequest — on-chain verification (production semantics)', ()
     expect(h.labels()).not.toContain('update payout_requests')
   })
 
+  it.each([
+    ['NOT_FOUND', 'FINANCE_TX_NOT_FOUND_ONCHAIN', HttpStatus.BAD_REQUEST],
+    ['PENDING', 'FINANCE_TX_PENDING_ONCHAIN', HttpStatus.BAD_REQUEST],
+    ['REVERTED', 'FINANCE_TX_REVERTED_ONCHAIN', HttpStatus.BAD_REQUEST],
+    ['UNAVAILABLE', 'FINANCE_TX_VERIFIER_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE],
+  ] as const)(
+    'verifier failure %s → %s, reported before age, recipient and confirmations, nothing written',
+    async (failure, code, status) => {
+      const h = build({
+        verification: {
+          ...defaultWorld().verification,
+          failure,
+          predatesNotBefore: true,
+          toMatches: false,
+          confirmed: false,
+        },
+      })
+      await expectApiError(h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR), code, status)
+      expect(h.labels()).not.toContain('update payout_requests')
+    },
+  )
+
   it('recipient mismatch → 400 (checked before confirmation: both failing reports the recipient)', async () => {
     const h = build({
       verification: { ...defaultWorld().verification, toMatches: false, confirmed: false },
