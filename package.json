@@ -48,6 +48,14 @@
     "apps/e2e/**/*.ts": [
       "prettier --write"
     ],
+    "apps/landing/**/*.{ts,tsx}": [
+      "pnpm --filter @crm/landing exec eslint --fix",
+      "prettier --write"
+    ],
+    "packages/inference/**/*.ts": [
+      "pnpm --filter @crm/inference exec eslint --fix",
+      "prettier --write"
+    ],
     "packages/shared/**/*.ts": [
       "prettier --write"
     ],

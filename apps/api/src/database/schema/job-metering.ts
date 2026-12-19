@@ -4,7 +4,7 @@
  *   job_account_meters   one counter per (account, unit, window)
  *
  * In its OWN module on purpose: `job_sources` references a meter, and
- * `job_collection.ts` references `job_sources`. Declaring the meter here keeps
+ * `job-collection.ts` references `job_sources`. Declaring the meter here keeps
  * the import graph acyclic (metering <- job-sourcing <- job-collection); a
  * cycle between two modules that call `pgTable` at module scope resolves to
  * `undefined` tables depending on which side drizzle-kit loads first.

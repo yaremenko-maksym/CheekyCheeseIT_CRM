@@ -16,10 +16,10 @@ import { DUR_SMOOTH_SCROLL, EASE_SOFT } from './motion'
 const HEADER_OFFSET = 66 + 16
 
 /**
- * Module-level handle for the in-flight scroll animation (if any) — same
- * "mutable state outside the React tree" pattern as `scrim-transition.ts`.
- * There is only ever one smooth-scroll happening at a time (it drives the
- * single `window.scrollY`), so a shared singleton is enough.
+ * Module-level handle for the in-flight scroll animation (if any): mutable
+ * state outside the React tree. There is only ever one smooth-scroll
+ * happening at a time (it drives the single `window.scrollY`), so a shared
+ * singleton is enough.
  */
 let activeScroll: AnimationPlaybackControls | null = null
 let activeScrollCleanup: (() => void) | null = null
