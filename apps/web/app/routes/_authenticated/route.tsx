@@ -1,4 +1,10 @@
-import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  useNavigate,
+  useRouterState,
+} from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { AuthProvider, createSessionRevalidator } from '@/context/auth'
 import { queryClient } from '@/lib/query-client'
@@ -26,9 +32,25 @@ import type { OnboardingStatusDto } from '@crm/shared'
 // too and no spelling of a real URL can skip the check (SR-M-1, CR-M-3).
 const revalidateSession = createSessionRevalidator(queryClient)
 
+const requiresOnboarding = (status: OnboardingStatusDto | undefined) =>
+  !!status && (status.requiresContract || status.requiresTos)
+
+// Backlog 194: a user known to need onboarding is turned back before the page he asked for loads.
+// Read from the cache only, after the session check has purged a previous account's answer: asking
+// here would add a request and a wait to every navigation while the status is failing. A status not
+// in yet (first load, account switch) is the layout's to wait for, see `awaitingOnboarding`: the
+// first `auth/me` must not be asked before the root restores the persisted cache (SR-M-1).
+async function enterCrm(pathname: string) {
+  await revalidateSession(pathname)
+  if (pathname.startsWith('/onboarding')) return
+  if (requiresOnboarding(queryClient.getQueryData<OnboardingStatusDto>(['onboarding-status']))) {
+    throw redirect({ to: '/onboarding' })
+  }
+}
+
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: ({ location, context }) =>
-    context.isNavigation(location) ? revalidateSession(location.pathname) : undefined,
+    context.isNavigation(location) ? enterCrm(location.pathname) : undefined,
   component: CrmRoot,
 })
 
@@ -51,12 +73,16 @@ function CrmLayout() {
   // branch swap (onboarding vs full layout) on a pending path remounts the page still shown, whose
   // own redirect then cancels that load, over and over (PR #1330 QA-HIGH-1, React #185).
   const location = useRouterState({ select: (s) => s.resolvedLocation ?? s.location })
+  // The page the router has committed. Also makes this layout render with every commit, so the gate
+  // below decides before that page mounts: after an account switch the purged status only notifies
+  // a task later, and the page would mount on the old account's answer (backlog 194).
+  const committedPage = useRouterState({ select: (s) => s.matches.at(-1)?.id })
 
   // Onboarding gate completeness — gates post-onboarding queries in header.
   const { isComplete: onboardingComplete, isError: onboardingError } = useOnboardingGate()
 
   // Onboarding gate: fetch status after user is authenticated
-  const { data: onboardingStatus } = useQuery<OnboardingStatusDto>({
+  const { data: onboardingStatus, isFetched: onboardingAnswered } = useQuery<OnboardingStatusDto>({
     queryKey: ['onboarding-status'],
     queryFn: fetchOnboardingStatus,
     enabled: !!user,
@@ -65,9 +91,7 @@ function CrmLayout() {
 
   // Redirect to onboarding if contract or ToS not completed
   useEffect(() => {
-    if (!onboardingStatus) return
-    const onOnboardingRoute = location.pathname.startsWith('/onboarding')
-    if ((onboardingStatus.requiresContract || onboardingStatus.requiresTos) && !onOnboardingRoute) {
+    if (requiresOnboarding(onboardingStatus) && !location.pathname.startsWith('/onboarding')) {
       void navigate({ to: '/onboarding' })
     }
   }, [onboardingStatus, location.pathname, navigate])
@@ -88,7 +112,7 @@ function CrmLayout() {
   // leaves a not-onboarded user to the onboarding redirect above, so he never mounts his role home
   // first (its queries would be refused, 403). A failed status still sends him to his role home.
   // Round 6: a failed refetch keeps the last data, so a known "onboarding required" still waits.
-  const onboardingRequired = !!onboardingStatus?.requiresContract || !!onboardingStatus?.requiresTos
+  const onboardingRequired = requiresOnboarding(onboardingStatus)
   useEffect(() => {
     if (isLoading || !user) return
     const path = location.pathname
@@ -124,6 +148,9 @@ function CrmLayout() {
   // Computed here (not inside useEffect) so it is available at render time.
   const onOnboardingRoute = location.pathname.startsWith('/onboarding')
   if (onOnboardingRoute) {
+    // The router commits the next page before it resolves the location: a page entered from the
+    // wizard must not mount in this ungated branch (backlog 194).
+    if (!committedPage?.startsWith('/_authenticated/onboarding')) return <ShellLoading />
     // Edge case: if the admin is impersonating a user who hasn't completed
     // onboarding, the impersonation banner must still be accessible so the
     // admin can return to their own session without being trapped.
@@ -134,6 +161,13 @@ function CrmLayout() {
       </div>
     )
   }
+
+  // Backlog 194: no page and no header widget mounts until the status has answered, and none at all
+  // for a user on his way to /onboarding: the API refuses their queries (403). `isFetched`, not
+  // `isPending`: a retry puts a failed query back to pending, which would unmount a page already let
+  // in, over and over. A failed status lets the page in. The API never gates an ADMIN.
+  const awaitingOnboarding = user.role !== 'ADMIN' && !onboardingAnswered
+  if (awaitingOnboarding || onboardingRequired) return <ShellLoading />
 
   return (
     <AppShell

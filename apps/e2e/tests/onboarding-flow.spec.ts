@@ -447,4 +447,35 @@ test.describe('Onboarding flow', () => {
     await page.getByTestId('confirm-checkbox').uncheck()
     await expect(signBtn).toBeDisabled()
   })
+
+  // -------------------------------------------------------------------------
+  // Backlog 194: the gate decides before a page mounts. The API refuses every other request of a
+  // not-onboarded user (403), so only the session, the status and the wizard's own calls may go out.
+  // -------------------------------------------------------------------------
+
+  for (const start of ['/', '/projects']) {
+    test(`not onboarded: ${start} asks the API for nothing but the gate before /onboarding`, async ({
+      page,
+    }) => {
+      await mockAuthAs(page, USERS.senior)
+      await mockOnboardingApi(page, { initialStatus: statusUnboarded('SENIOR') })
+      // An instant answer wins the race against the page under the gate; a real one does not.
+      await page.route(`${API_GLOB}/onboarding/status`, async (route) => {
+        await new Promise((answer) => setTimeout(answer, 500))
+        await route.fallback()
+      })
+      const asked: string[] = []
+      page.on('request', (r) => {
+        const path = new URL(r.url()).pathname
+        if (path.startsWith('/api/')) asked.push(path)
+      })
+
+      await page.goto(start)
+      await expect(page).toHaveURL(/\/onboarding/, { timeout: 10_000 })
+      await expect(page.getByTestId('onboarding-title')).toBeVisible()
+
+      expect(asked).toContain('/api/onboarding/status') // the recorder did see the API traffic
+      expect(asked.filter((path) => !/^\/api\/(auth\/me$|onboarding\/)/.test(path))).toEqual([])
+    })
+  }
 })

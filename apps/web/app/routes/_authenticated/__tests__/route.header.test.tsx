@@ -53,7 +53,7 @@ const MOCK_USER: SessionUser = {
 const { revalidateSession, routerStore } = vi.hoisted(() => {
   const listeners = new Set<() => void>()
   const store = {
-    state: { status: 'idle', location: { pathname: '/', href: '/' } },
+    state: { status: 'idle', location: { pathname: '/', href: '/' }, matches: [] },
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -198,11 +198,20 @@ describe('_authenticated beforeLoad (Task 7.6c)', () => {
   }) => unknown
   const loading = (isNavigation: boolean) => ({ isNavigation: () => isNavigation })
 
-  it('awaits the session revalidation for the pathname being entered', () => {
-    const check = Promise.resolve()
-    revalidateSession.mockReturnValue(check)
-    expect(beforeLoad({ location: { pathname: '/job-queue' }, context: loading(true) })).toBe(check)
+  it('awaits the session revalidation for the pathname being entered', async () => {
+    const check = Promise.withResolvers<void>()
+    revalidateSession.mockReturnValue(check.promise)
+    const entered = vi.fn()
+    const entering = Promise.resolve(
+      beforeLoad({ location: { pathname: '/job-queue' }, context: loading(true) }),
+    ).then(entered)
     expect(revalidateSession).toHaveBeenCalledWith('/job-queue')
+    await new Promise((tick) => setTimeout(tick))
+    expect(entered).not.toHaveBeenCalled()
+
+    check.resolve()
+    await entering
+    expect(entered).toHaveBeenCalled()
   })
 
   it('skips the revalidation for a hover preload (not a navigation)', () => {

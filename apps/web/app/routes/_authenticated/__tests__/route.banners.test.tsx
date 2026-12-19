@@ -52,7 +52,7 @@ vi.mock('@tanstack/react-router', async () => ({
   ...(await vi.importActual<typeof import('@tanstack/react-router')>('@tanstack/react-router')),
   useNavigate: () => navigate,
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
-    select({ status: 'idle', location: { pathname: '/', href: '/' } }),
+    select({ status: 'idle', location: { pathname: '/', href: '/' }, matches: [] }),
   Outlet: () => <div data-testid="mock-outlet" />,
 }))
 vi.mock('@/components/shell/AppShell', () => ({
