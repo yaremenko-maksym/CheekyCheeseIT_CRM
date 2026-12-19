@@ -77,7 +77,7 @@ describe('/team — MANAGER create-user entry point', () => {
     const user = userEvent.setup()
     renderPage('MANAGER')
     await user.click(screen.getByTestId('team-create-user-button'))
-    await user.click(screen.getByTestId('user-dialog-stub-close'))
+    await user.click(await screen.findByTestId('user-dialog-stub-close'))
     expect(screen.queryByTestId('user-dialog-stub')).toBeNull()
     await user.click(screen.getByTestId('team-create-user-button'))
     await screen.findByTestId('user-dialog-stub')

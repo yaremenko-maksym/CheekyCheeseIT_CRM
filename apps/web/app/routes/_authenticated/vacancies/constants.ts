@@ -192,11 +192,11 @@ export interface VacancySalaryFormValues {
 }
 
 /** `USDT`/`MONTH` — same defaults the DB migration/manual-fill flow nudges the owner toward (owner already pays most SENIORs in USDT). */
-export function emptySalaryFormValues(): VacancySalaryFormValues {
+function emptySalaryFormValues(): VacancySalaryFormValues {
   return { salaryMin: '', salaryMax: '', salaryCurrency: 'USDT', salaryPeriod: 'MONTH' }
 }
 
-export function salaryFormValuesFromVacancy(
+function salaryFormValuesFromVacancy(
   vacancy: Pick<Vacancy, 'salaryMin' | 'salaryMax' | 'salaryCurrency' | 'salaryPeriod'>,
 ): VacancySalaryFormValues {
   return {

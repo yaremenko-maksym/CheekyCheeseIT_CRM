@@ -129,6 +129,7 @@ function TeamPage() {
 
   // HR: create senior dialog
   const [showCreateSenior, setShowCreateSenior] = useState(false)
+  const [createSeniorRequested, setCreateSeniorRequested] = useState(false)
   const [showCreateUser, setShowCreateUser] = useState(false)
 
   // ut-39a: edit + add-member dialogs removed from list page — those flows
@@ -223,7 +224,14 @@ function TeamPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             {isHr && (
-              <Button onClick={() => setShowCreateSenior(true)} size="sm" className="gap-1.5">
+              <Button
+                onClick={() => {
+                  setCreateSeniorRequested(true)
+                  setShowCreateSenior(true)
+                }}
+                size="sm"
+                className="gap-1.5"
+              >
                 <Plus className="h-4 w-4" />
                 <Trans>Створити сеньйора</Trans>
               </Button>
@@ -464,8 +472,8 @@ function TeamPage() {
             })}
           </m.div>
 
-          {/* HR: Create senior dialog — mounted only while open */}
-          {isHr && user && showCreateSenior && (
+          {/* HR: Create senior dialog — loaded on the first open, then kept mounted */}
+          {isHr && user && createSeniorRequested && (
             <Suspense fallback={null}>
               <HrCreateSeniorDialog
                 open={showCreateSenior}

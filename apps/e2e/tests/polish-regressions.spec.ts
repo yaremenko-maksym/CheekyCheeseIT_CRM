@@ -30,10 +30,9 @@ import { test, expect, USERS, PROJECTS, API_GLOB, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { Page, ConsoleMessage } from '@playwright/test'
 
-// Mirror of UserAvatar.getInitials (apps/web/app/components/users/UserAvatar.tsx).
-// Inlined rather than imported because that component pulls in the `@/` alias
-// + JSX, which the Playwright runner can't resolve. Kept byte-identical so the
-// assertion tracks the component's real output.
+// Same result as `getInitials` in apps/web/app/components/users/constants.ts, which
+// UserAvatar renders. Inlined because that module pulls in the `@/` alias, which the
+// Playwright runner can't resolve.
 function getInitials(displayName: string): string {
   const parts = displayName.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
