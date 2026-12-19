@@ -452,7 +452,11 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
       selects: [
         [{ connectionId: CONN_B }, { connectionId: CONN_A }, { connectionId: CONN_B }],
         [],
-        recordings,
+        // Without `linkedToInterviewId` the link does not matter.
+        [
+          { ...recordings[0], interviewId: 'interview-1' },
+          { ...recordings[1], interviewId: null },
+        ],
       ],
       purged: [{ id: REC_2, connectionId: CONN_A }],
       artifacts,
