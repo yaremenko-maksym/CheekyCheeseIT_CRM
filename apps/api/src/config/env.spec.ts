@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseEnv } from 'node:util'
-import { describe, expect, it } from 'vitest'
+import { ConfigModule, ConfigService } from '@nestjs/config'
+import { Test } from '@nestjs/testing'
+import { describe, expect, it, vi } from 'vitest'
 import { validateEnv, MIN_API_CREDENTIAL_CHARS } from './env'
 
 /**
@@ -891,6 +893,35 @@ describe('validateEnv — vacancy-sourcing quota provider keys (r5 Task 3.5a)', 
       CLOUDFLARE_AI_TOKEN: 'cf-token',
     })
     for (const key of KEYS) expect(env[key]).toBeUndefined()
+  })
+})
+
+describe('ETHERSCAN_API_KEY (issue #1709)', () => {
+  const KEY = 'etherscan-test-key-0123456789'
+
+  it.each([undefined, '', '   '])('%j -> unset, boot succeeds even in production', (value) => {
+    const env = validateEnv({ ...BASE_PROD_CREDS, ETHERSCAN_API_KEY: value })
+    expect(env.ETHERSCAN_API_KEY).toBeUndefined()
+  })
+
+  it('a value too short to be a key is refused at boot', () => {
+    expect(() => validateEnv({ ...BASE_DEV, ETHERSCAN_API_KEY: '1234567' })).toThrow(
+      /ETHERSCAN_API_KEY/,
+    )
+  })
+
+  // ConfigService reads the validated config before process.env, and the schema drops unknown keys.
+  it('reaches ConfigService through the validated config', async () => {
+    for (const [name, value] of Object.entries(BASE_PROD_CREDS)) vi.stubEnv(name, String(value))
+    vi.stubEnv('ETHERSCAN_API_KEY', KEY)
+    const moduleRef = await Test.createTestingModule({
+      imports: [ConfigModule.forRoot({ validate: validateEnv, ignoreEnvFile: true })],
+    }).compile()
+    vi.stubEnv('ETHERSCAN_API_KEY', undefined)
+
+    expect(moduleRef.get(ConfigService).get<string>('ETHERSCAN_API_KEY')).toBe(KEY)
+    await moduleRef.close()
+    vi.unstubAllEnvs()
   })
 })
 
