@@ -3,28 +3,7 @@ import react from '@vitejs/plugin-react'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { lingui } from '@lingui/vite-plugin'
 import path from 'path'
-import { existsSync, readFileSync, statSync } from 'fs'
-import { findMonorepoRoot } from './vite.shared-root'
-
-// Detect git worktree (vs. the primary checkout). `.git` is a FILE (not a
-// dir) when inside a worktree; its content is:
-//   "gitdir: <mainRepo>/.git/worktrees/<name>"
-// We only use this to confirm we're really in a worktree (so the sibling
-// primary checkout — needed for `existsSync` sanity below — actually
-// exists); the alias itself resolves to THIS worktree's own source (see
-// note below), not the primary checkout's.
-function isGitWorktree(root: string): boolean {
-  const gitEntry = path.join(root, '.git')
-  if (!existsSync(gitEntry)) return false
-  if (statSync(gitEntry).isDirectory()) return false // primary checkout, no indirection
-
-  const firstLine = readFileSync(gitEntry, 'utf8').split('\n')[0] ?? ''
-  const match = firstLine.match(/^gitdir:\s*(.+)$/)
-  if (!match) return false
-  // gitdirPath = <mainRepo>/.git/worktrees/<name> — 3× dirname → <mainRepo>.
-  const mainRepo = path.dirname(path.dirname(path.dirname(match[1].trim())))
-  return existsSync(path.join(mainRepo, 'node_modules'))
-}
+import { findMonorepoRoot, isGitWorktree } from './vite.shared-root'
 
 // `worktreeRoot` used to be `path.resolve(__dirname, '../..')` — a FIXED
 // two-level walk-up that only holds while this config is loaded from its
@@ -200,12 +179,10 @@ export default defineConfig({
     // `include` is set per project (below); `default` keeps the whole-suite glob.
     // In a worktree the happy-dom environment startup is slower and React
     // component tests compete for CPU with API tests running in parallel.
-    // Raise testTimeout and limit forks so heavy tests don't hit the wall.
+    // Raise testTimeout and limit workers so heavy tests don't hit the wall.
+    // (Vitest 4 removed `poolOptions.forks.maxForks`; `maxWorkers` is the cap.)
     testTimeout: worktree ? 30000 : 15000,
-    ...(worktree && {
-      pool: 'forks',
-      poolOptions: { forks: { maxForks: 2 } },
-    }),
+    ...(worktree && { pool: 'forks', maxWorkers: 2 }),
     projects: [
       {
         extends: true,
