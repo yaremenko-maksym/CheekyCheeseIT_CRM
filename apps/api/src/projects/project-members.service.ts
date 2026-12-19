@@ -4,7 +4,9 @@ import type { SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import { projectMembers, projects, users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { NotificationsService } from '../notifications/notifications.service'
 import type { CreateNotificationInput } from '../notifications/notifications.service'
 import { ProjectAccessService } from './project-access.service'
@@ -109,7 +111,7 @@ export class ProjectMembersService {
     //
     // Членство и уведомление — одна транзакция: откатилось членство, откатилась
     // и запись.
-    await this.db.db.transaction(async (tx) => {
+    const addAndNotify = async (tx: DrizzleTx): Promise<void> => {
       await tx.insert(projectMembers).values({ projectId, userId })
       // SR-H-2 (security-review круг 2): путь производителя целиком — во
       // ВЛОЖЕННОЙ транзакции (SAVEPOINT). Событие уже состоялось; уронить его
@@ -133,7 +135,8 @@ export class ProjectMembersService {
               ]
         await this.notifications.createManyInTx(sp, notify)
       })
-    })
+    }
+    await withDeadlockRetry(() => this.db.db.transaction(addAndNotify))
   }
 
   async removeMember(projectId: string, userId: string, currentUser: SessionUser) {

@@ -12,7 +12,7 @@ import type { ProjectWithMembers, TeamWithMembers } from './team-mapping.util'
 // and reactivate their own row via addMember. The DROP case of
 // assertAccess is covered by the same `leftAt === null` membership check; this is
 // the norm for every membership check in this file.
-export function isHrOfTeam(team: TeamWithMembers, userId: string) {
+export function isHrOfTeam(team: Pick<TeamWithMembers, 'members'>, userId: string) {
   return team.members.some((m) => m.userId === userId && m.user?.role === 'HR' && m.leftAt === null)
 }
 

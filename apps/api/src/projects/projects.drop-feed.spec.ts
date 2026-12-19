@@ -18,7 +18,7 @@
  * findMany ignores the `where`, so these tests target the in-memory
  * enrichment/mapping the WHERE clause cannot cover.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
@@ -53,7 +53,11 @@ type IncomeRow = { projectId: string | null }
  * `.select({ projectId }).from(...).where(...)`, not the relational-query
  * `transactions.findMany` this stub used to provide).
  */
-function makeSvc(projectRows: ProjectRow[], incomeRows: IncomeRow[]) {
+function makeSvc(
+  projectRows: ProjectRow[],
+  incomeRows: IncomeRow[],
+  listSubjectIdsForApprover = vi.fn(async (_type: string, _userId: string) => new Set<string>()),
+) {
   const dbStub = {
     db: {
       query: {
@@ -67,7 +71,7 @@ function makeSvc(projectRows: ProjectRow[], incomeRows: IncomeRow[]) {
     },
   }
   return buildProjectsService(dbStub as never, {
-    approvals: {} as never,
+    approvals: { listSubjectIdsForApprover } as never,
   })
 }
 
@@ -189,14 +193,27 @@ describe('findDropOwnProjects — SR-M-2: an unconfirmed project is not shown as
     senior: { displayName: 'Oleksiy Kovalenko' },
   }
 
+  const asked = (id: string) => vi.fn(async () => new Set([id]))
+
+  // SR-L-1 of #1712: a drop set on a REJECTED project was never asked; the detail answers him 404.
+  it.each([draftProject, rejectedProject])(
+    '$id: not listed for a drop nobody asked to confirm it',
+    async (project) => {
+      const invited = asked('another-project')
+      const svc = makeSvc([project], [], invited)
+      await expect(svc.findDropOwnProjects(user('DROP', DROP_ID))).resolves.toEqual([])
+      expect(invited).toHaveBeenCalledWith('PROJECT', DROP_ID)
+    },
+  )
+
   it('a DRAFT project (never archived) maps to status=closed, not active', async () => {
-    const svc = makeSvc([draftProject], [])
+    const svc = makeSvc([draftProject], [], asked('proj-draft'))
     const [row] = await svc.findDropOwnProjects(user('DROP', DROP_ID))
     expect(row!.status).toBe('closed')
   })
 
   it('a REJECTED project (never archived) maps to status=closed, not active', async () => {
-    const svc = makeSvc([rejectedProject], [])
+    const svc = makeSvc([rejectedProject], [], asked('proj-rejected'))
     const [row] = await svc.findDropOwnProjects(user('DROP', DROP_ID))
     expect(row!.status).toBe('closed')
   })

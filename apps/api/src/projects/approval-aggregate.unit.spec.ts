@@ -40,6 +40,8 @@ const PROJECT_ID = 'proj-1'
 // from SENIOR_ID/DROP_ID so a test that fails to refuse would show up as a
 // wrong-actor write, not an accidental id collision.
 const REAL_ADMIN_ID = 'admin-real-1'
+/** What `lockPeopleFirst` hands on to `approveInTx` / `rejectInTx`. */
+const LOCKED: ReadonlySet<string> = new Set([REAL_ADMIN_ID])
 
 const CURRENT_SENIOR: SessionUser = {
   id: SENIOR_ID,
@@ -143,17 +145,18 @@ function buildService(
   const db = {
     db: {
       query: {
-        // `undefined` (the race-safety test below) simulates the project
-        // row having vanished between the transaction and this re-fetch —
+        // `undefined` simulates a project row that is not there —
         // `loadForResponse` is the ONLY caller of `query.projects.findFirst`
-        // reachable from `approveDraft`/`rejectDraft` (the transaction only
-        // WRITES via `tx.update`), so this mock's single behaviour models
-        // that one call site exactly.
+        // reachable from `approveDraft`/`rejectDraft`, so this mock's single
+        // behaviour models that one call site exactly.
         projects: { findFirst: async () => projectRow },
         teamMembers: { findFirst: async () => null, findMany: teamMembersFindMany },
       },
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
         const tx = {
+          query: db.db.query,
+          // `lockProjectDecision`: its order and strength are in `project-draft.service.unit.spec.ts`.
+          select: () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) }),
           update: (_table: unknown) => ({
             set: (values: Record<string, unknown>) => ({
               where: (_expr: unknown) => {
@@ -171,6 +174,7 @@ function buildService(
   const usersService = {}
   const hrAccess = new HrAccessService(db as never)
   const approvals = {
+    lockPeopleFirst: vi.fn(async () => LOCKED),
     approveInTx: vi.fn(async () => undefined),
     rejectInTx: vi.fn(async () => undefined),
     getStatusInTx: vi.fn(async () => aggregate),
@@ -204,11 +208,11 @@ describe('ProjectsService.approveDraft / rejectDraft — applyApprovalAggregate 
 
     const result = await service.approveDraft(PROJECT_ID, CURRENT_SENIOR)
 
-    expect(approvals.approveInTx).toHaveBeenCalledWith(expect.anything(), {
-      subjectType: 'PROJECT',
-      subjectId: PROJECT_ID,
-      approverUserId: SENIOR_ID,
-    })
+    expect(approvals.approveInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      { subjectType: 'PROJECT', subjectId: PROJECT_ID, approverUserId: SENIOR_ID },
+      LOCKED,
+    )
     expect(projectRow.status).toBe('DRAFT')
     expect(result.status).toBe('DRAFT')
     // SPEC-M-2 (PR #646 fix-round 1): the response of the SENIOR's own
@@ -219,7 +223,11 @@ describe('ProjectsService.approveDraft / rejectDraft — applyApprovalAggregate 
     expect(result.dropApprovalPending).toBe(true)
     // SPEC-M-2: pins the exact call args loadForResponse's own guard makes
     // — mutating `[project.id]` to `[]` in that call must fail this.
-    expect(approvals.getPendingApproverIds).toHaveBeenCalledWith('PROJECT', [PROJECT_ID])
+    expect(approvals.getPendingApproverIds).toHaveBeenCalledWith(
+      'PROJECT',
+      [PROJECT_ID],
+      expect.objectContaining({ select: expect.any(Function) }),
+    )
   })
 
   it('APPROVED aggregate (every invited approver confirmed) flips the project to ACTIVE', async () => {
@@ -236,12 +244,10 @@ describe('ProjectsService.approveDraft / rejectDraft — applyApprovalAggregate 
     expect(teamMembersFindMany).toHaveBeenCalled()
   })
 
-  it('loadForResponse refuses to answer for a project that vanished between the transaction and the re-fetch', async () => {
-    // Race safety, not a hypothetical: the transaction that flips DRAFT ->
-    // ACTIVE and the SELECT that builds the response are two separate round
-    // trips (`loadForResponse` re-reads by id after the transaction
-    // commits) — a concurrent hard-delete landing in that window must not
-    // surface as a crash or a stale/empty response.
+  it('loadForResponse refuses to answer for a project that is not there', async () => {
+    // Defensive: the response is read in the decision's own transaction,
+    // under the project lock, so the row cannot vanish in between. A missing
+    // row must still not surface as a crash or an empty response.
     const { service } = buildService(undefined, 'APPROVED')
 
     await expect(service.approveDraft(PROJECT_ID, CURRENT_SENIOR)).rejects.toBeInstanceOf(
@@ -258,12 +264,16 @@ describe('ProjectsService.approveDraft / rejectDraft — applyApprovalAggregate 
 
     const result = await service.rejectDraft(PROJECT_ID, 'Бюджет не подтверждён', CURRENT_SENIOR)
 
-    expect(approvals.rejectInTx).toHaveBeenCalledWith(expect.anything(), {
-      subjectType: 'PROJECT',
-      subjectId: PROJECT_ID,
-      approverUserId: SENIOR_ID,
-      reason: 'Бюджет не подтверждён',
-    })
+    expect(approvals.rejectInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        subjectType: 'PROJECT',
+        subjectId: PROJECT_ID,
+        approverUserId: SENIOR_ID,
+        reason: 'Бюджет не подтверждён',
+      },
+      LOCKED,
+    )
     expect(projectRow.status).toBe('REJECTED')
     expect(result.status).toBe('REJECTED')
   })
@@ -278,11 +288,11 @@ describe('ProjectsService.approveDraft / rejectDraft — applyApprovalAggregate 
 
     const result = await service.approveDraft(PROJECT_ID, CURRENT_DROP)
 
-    expect(approvals.approveInTx).toHaveBeenCalledWith(expect.anything(), {
-      subjectType: 'PROJECT',
-      subjectId: PROJECT_ID,
-      approverUserId: DROP_ID,
-    })
+    expect(approvals.approveInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      { subjectType: 'PROJECT', subjectId: PROJECT_ID, approverUserId: DROP_ID },
+      LOCKED,
+    )
     expect(projectRow.status).toBe('ACTIVE')
     expect(result.status).toBe('ACTIVE')
     expect(teamMembersFindMany).toHaveBeenCalled()

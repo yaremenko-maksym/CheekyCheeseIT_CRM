@@ -272,6 +272,21 @@ describe('createInTx ставит письмо в очередь', () => {
     expect(h.emails).toHaveLength(emailsBefore)
   })
 
+  it('a deadlock in the queue insert is not swallowed: the caller runs the event again', async () => {
+    const h = makeHarness()
+    const deadlock = Object.assign(new Error('deadlock detected'), { code: '40P01' })
+    const tx = {
+      select: (h.tx as { select: unknown }).select,
+      insert: (table: unknown) => {
+        if (table === notificationEmails) throw deadlock
+        return (h.tx as { insert: (t: unknown) => unknown }).insert(table)
+      },
+    }
+
+    await expect(h.service.createInTx(tx as never, informingInput())).rejects.toBe(deadlock)
+    expect(h.recorded).toEqual([])
+  })
+
   it('отказ очереди не отменяет уведомление', async () => {
     // Письмо — канал, уведомление — факт. Упавшая постановка в очередь не
     // имеет права уносить с собой событие: это ровно то вето, которое

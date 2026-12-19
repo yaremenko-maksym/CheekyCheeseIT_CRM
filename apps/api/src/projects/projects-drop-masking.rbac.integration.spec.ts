@@ -199,14 +199,18 @@ describe.skipIf(!hasDatabaseUrl())('GET /projects and /projects/:id as a DROP â€
     },
   )
 
-  // SR-M-2: access to a DRAFT or REJECTED project comes from the approval row, not from `dropId`.
+  // SR-M-2 of #1693, then QA-M-1: his old approval row alone no longer opens the project, so nothing
+  // of it reaches him, the new DROP's e-mail included.
   it.each(['DRAFT', 'REJECTED'] as const)(
-    "a DROP who was replaced on a %s project does not get the new DROP's e-mail",
+    'a DROP who was replaced on a %s project gets 404, the current DROP reads it',
     async (status) => {
-      const former = await read(FORMER_DROP, 'detail', REPLACED[status])
-      expect(former.dto['status']).toBe(status)
-      expect(emailsIn(former.text)).toEqual([])
-      expect(former.dto['effectiveTeam']).toMatchObject({ drop: { id: DROP.id, email: '' } })
+      const former = await app.inject({
+        method: 'GET',
+        url: `/api/projects/${REPLACED[status]}`,
+        cookies: { jwt: jwt.sign(FORMER_DROP) },
+      })
+      expect(former.statusCode).toBe(404)
+      expect(former.body).not.toContain(DROP.email)
 
       const current = await read(DROP, 'detail', REPLACED[status])
       expect(emailsIn(current.text)).toEqual([DROP.email])

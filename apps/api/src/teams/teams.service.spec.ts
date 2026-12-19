@@ -106,6 +106,7 @@ function makeDb({
   const joinLock = makeJoinLock()
   if (user) joinLock.roles[(user as { id: string }).id] = (user as { role: string }).role
   const tx = {
+    query: { teamMembers: { findMany: async () => team?.members ?? [] } },
     select: joinLock.select,
     update: vi.fn().mockImplementation(makeUpdateChain),
     insert: vi.fn().mockReturnValue({ values: txInsertValues }),

@@ -57,6 +57,8 @@ const stored = (managerId: string | null, seniorId = 'sen-1') => ({
 
 function harness(managerId: string | null, seniorId?: string) {
   const set = vi.fn((_values: Record<string, unknown>) => ({ where: async () => undefined }))
+  // What every locked read in the transaction returns: the drop's user row and the project row.
+  const locked: Record<string, unknown> = { role: 'DROP', archivedAt: null }
   const db = {
     db: {
       query: {
@@ -74,7 +76,7 @@ function harness(managerId: string | null, seniorId?: string) {
         cb({
           select: () => ({
             from: () => ({
-              where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
+              where: () => ({ for: async () => [locked] }),
             }),
           }),
           update: vi.fn(() => ({ set })),
@@ -94,16 +96,18 @@ function harness(managerId: string | null, seniorId?: string) {
   }
   const record = vi.fn(async () => undefined)
   const shareChange = { proposeSeniorShareChange: vi.fn(async () => undefined) }
+  const draft = { replaceDropApprover: vi.fn(async () => undefined) }
   const svc = buildProjectsService(db as never, {
     projectAuditLogService: { record } as never,
     approvals: {} as never,
     access: access as never,
     read: read as never,
     shareChange: shareChange as never,
+    draft: draft as never,
     interviewSeed: {} as never,
   })
   const written = () => set.mock.calls[0]![0]
-  return { svc, record, access, written, set, shareChange, db }
+  return { svc, record, access, written, set, shareChange, draft, locked, db }
 }
 
 describe('ProjectsService.update — ADMIN-only managerId setter (AC 4)', () => {
@@ -204,6 +208,39 @@ describe('ProjectsService.update — MANAGER drop change (design §5 "Set a proj
     expect(h.written()).toMatchObject({ name: 'N' })
     expect(h.written()).not.toHaveProperty('seniorId')
     expect(updateProjectSchema.parse({ seniorId: 'sen-2' })).not.toHaveProperty('seniorId')
+  })
+})
+
+// QA-M-1 of #1693. The real-DB proof is `draft-drop-replaced.rbac.integration.spec.ts`.
+describe('ProjectsService.update — the drop of a DRAFT project is replaced', () => {
+  it('hands over the new name, the drop the locked row holds, the new drop and the real operator', async () => {
+    const h = harness(MGR)
+    Object.assign(h.locked, { status: 'DRAFT', dropId: 'drop-0' })
+    await h.svc.update(
+      'p-1',
+      { dropId: DROP, companyName: 'New Co' },
+      who('admin-1', 'ADMIN', 'owner-1'),
+    )
+    expect(h.draft.replaceDropApprover.mock.calls).toEqual([
+      [expect.anything(), { id: 'p-1', companyName: 'New Co' }, 'drop-0', DROP, 'owner-1'],
+    ])
+  })
+
+  it('a cleared drop: the stored name, no new drop, the user as actor', async () => {
+    const h = harness(MGR)
+    h.db.db.query.projects.findFirst.mockResolvedValue({ ...stored(MGR), dropId: DROP } as never)
+    Object.assign(h.locked, { status: 'DRAFT', dropId: DROP })
+    await h.svc.update('p-1', { dropId: null }, who('admin-1', 'ADMIN'))
+    expect(h.draft.replaceDropApprover.mock.calls).toEqual([
+      [expect.anything(), { id: 'p-1', companyName: 'Acme' }, DROP, null, 'admin-1'],
+    ])
+  })
+
+  it('an ACTIVE project re-asks nobody', async () => {
+    const h = harness(MGR)
+    Object.assign(h.locked, { status: 'ACTIVE', dropId: null })
+    await h.svc.update('p-1', { dropId: DROP }, who('admin-1', 'ADMIN'))
+    expect(h.draft.replaceDropApprover).not.toHaveBeenCalled()
   })
 })
 
