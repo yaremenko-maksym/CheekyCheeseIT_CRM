@@ -475,6 +475,7 @@ function makeAddMemberDb(opts: {
       // построителей, что и вне транзакции.
       transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
         cb({
+          query: { teamMembers: { findMany: async () => team.members } },
           select: joinLock.select,
           insert: insertFn,
           update: vi.fn().mockReturnValue({

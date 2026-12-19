@@ -181,13 +181,9 @@ export class ApprovalsService {
     // из-за того, что уведомление о нём не собралось, — ровно то вето, которое
     // круг 2 запретил. Откат события по-прежнему уносит и запись: savepoint
     // вложен в транзакцию события, а не заменяет её.
-    await this.notifications.emitInTx(
-      tx,
-      async (sp) => {
-        await this.notifyDecision(sp, updated, null)
-      },
-      { rethrowDeadlock: true },
-    )
+    await this.notifications.emitInTx(tx, async (sp) => {
+      await this.notifyDecision(sp, updated, null)
+    })
 
     return toApproval(updated)
   }
@@ -261,13 +257,9 @@ export class ApprovalsService {
       )
 
     // Позиция 6: причина отказа — ровно то, ради чего этот тип и заведён.
-    await this.notifications.emitInTx(
-      tx,
-      async (sp) => {
-        await this.notifyDecision(sp, updated, input.reason)
-      },
-      { rethrowDeadlock: true },
-    )
+    await this.notifications.emitInTx(tx, async (sp) => {
+      await this.notifyDecision(sp, updated, input.reason)
+    })
 
     return toApproval(updated)
   }

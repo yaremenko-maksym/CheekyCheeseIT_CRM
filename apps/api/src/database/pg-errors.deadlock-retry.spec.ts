@@ -39,6 +39,14 @@ describe('withDeadlockRetry', () => {
     expect(sleep).toHaveBeenCalledTimes(1)
   })
 
+  it('re-runs it after a serialization failure too', async () => {
+    const failure = Object.assign(new Error('could not serialize access'), { code: '40001' })
+    const run = vi.fn<() => Promise<string>>()
+    run.mockRejectedValueOnce(failure).mockResolvedValueOnce('second attempt')
+
+    await expect(withDeadlockRetry(run, { sleep: noSleep() })).resolves.toBe('second attempt')
+  })
+
   it('stops after 3 attempts by default and answers 409 FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', async () => {
     const run = vi.fn(async () => {
       throw deadlock()

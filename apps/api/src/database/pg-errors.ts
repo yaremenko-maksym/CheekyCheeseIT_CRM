@@ -62,6 +62,9 @@ export function uniqueViolationConstraint(err: unknown): string | null {
 /** Postgres SQLSTATE for a deadlock detected by the database. */
 export const PG_DEADLOCK_DETECTED = '40P01'
 
+/** Postgres SQLSTATE for a serialization failure (REPEATABLE READ and above). */
+export const PG_SERIALIZATION_FAILURE = '40001'
+
 /**
  * True when `err` (or any error in its `.cause` chain) is a Postgres
  * deadlock (SQLSTATE 40P01).
@@ -82,11 +85,23 @@ export const PG_DEADLOCK_DETECTED = '40P01'
  * causeCode="40P01"`.
  */
 export function isDeadlock(err: unknown): boolean {
+  return hasSqlState(err, PG_DEADLOCK_DETECTED)
+}
+
+/**
+ * True when Postgres killed the transaction because of a concurrent one (40P01 or 40001): running
+ * the WHOLE transaction again is the answer. Code that swallows errors inside a savepoint must let
+ * it through, or the retry around the transaction never sees it.
+ */
+export function isTransactionConflict(err: unknown): boolean {
+  return isDeadlock(err) || hasSqlState(err, PG_SERIALIZATION_FAILURE)
+}
+
+function hasSqlState(err: unknown, code: string): boolean {
   let cur: unknown = err
   // Bounded walk — guards against a (pathological) self-referential cause chain.
   for (let depth = 0; cur != null && depth < 8; depth += 1) {
-    const candidate = cur as { code?: unknown }
-    if (candidate.code === PG_DEADLOCK_DETECTED) return true
+    if ((cur as { code?: unknown }).code === code) return true
     cur = (cur as { cause?: unknown }).cause
   }
   return false
@@ -108,7 +123,7 @@ const sleepMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolv
 
 /**
  * Run `run` — ONE whole `db.transaction(...)`, opened inside it — again while Postgres kills it
- * with a deadlock (40P01) or it throws `RestartTransaction`, up to `attempts` times, with a jittered
+ * with a deadlock (40P01; 40001 too) or it throws `RestartTransaction`, up to `attempts` times, with a jittered
  * 10-49 ms pause between tries.
  * Exhaustion answers 409 `FINANCE_ROW_STATE_CHANGED_WHILE_EDITING`, never a 500; any other error
  * is rethrown at once, untouched. PR #1623 fix round 4 (owner decision 2026-12-12): the archive /
@@ -125,7 +140,7 @@ export async function withDeadlockRetry<T>(
     try {
       return await run()
     } catch (err) {
-      if (!isDeadlock(err) && !(err instanceof RestartTransaction)) throw err
+      if (!isTransactionConflict(err) && !(err instanceof RestartTransaction)) throw err
       if (attempt >= attempts) {
         throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
       }

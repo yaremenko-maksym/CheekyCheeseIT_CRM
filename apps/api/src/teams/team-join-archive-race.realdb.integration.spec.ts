@@ -17,7 +17,7 @@
  * (`pg_stat_activity.wait_event_type = 'Lock'`). Then the first is released.
  *
  * Deadlocks are counted on `db.transaction`, because `withDeadlockRetry` hides one behind a retry.
- * The notification savepoint swallows its own error, so those tests assert the rows it writes.
+ * The notification savepoint swallows any other error, so those tests assert the rows it writes.
  *
  * RUN (never against crm_db, the globalSetup guard blocks that name):
  *   DATABASE_URL=postgresql://crm_user:password@127.0.0.1:5432/crm_scratch_x \
@@ -651,11 +651,11 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
   // create holds FOR UPDATE on the senior and needs the drop's. The side whose `deadlock_timeout`
   // (1 s) runs out with the cycle closed is the victim, so the moment the add goes on picks it.
   it.each([
-    { name: 'the project create', closeAfterMs: 0, createDeadlocks: 1, seniorTold: true },
-    { name: "the add's notification", closeAfterMs: 1_500, createDeadlocks: 0, seniorTold: false },
+    { name: 'the project create', closeAfterMs: 0, addDeadlocks: 0, createDeadlocks: 1 },
+    { name: "the add's notification", closeAfterMs: 1_500, addDeadlocks: 1, createDeadlocks: 0 },
   ])(
-    'a drop add against a project create, the victim is $name: both writes land',
-    async ({ closeAfterMs, createDeadlocks, seniorTold }) => {
+    'a drop add against a project create, the victim is $name: both writes land, the senior is told',
+    async ({ closeAfterMs, addDeadlocks, createDeadlocks }) => {
       const db = joiner.svc.db
       await db
         .update(teams)
@@ -676,14 +676,14 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
 
       expect(createBlocked).toBe(true)
       expect(results).toMatchObject([{ status: 'fulfilled' }, { status: 'fulfilled' }])
-      expect(archiver.deadlocks).toBe(createDeadlocks)
+      expect([joiner.deadlocks, archiver.deadlocks]).toEqual([addDeadlocks, createDeadlocks])
       expect((await activeMemberships(DROP_ID)).sort()).toEqual([TEAM_ID, DROP_TEAM_ID].sort())
       expect(await db.$count(projects, eq(projects.seniorId, SENIOR_ID))).toBe(1)
       const told = await db
         .select({ type: notifications.type })
         .from(notifications)
         .where(and(eq(notifications.userId, SENIOR_ID), eq(notifications.type, 'TEAM_NEW_MEMBER')))
-      expect(told).toHaveLength(seniorTold ? 1 : 0)
+      expect(told).toHaveLength(1)
     },
     20_000,
   )

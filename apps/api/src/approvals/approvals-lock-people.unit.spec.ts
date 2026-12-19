@@ -96,15 +96,13 @@ describe.each(['approve', 'reject'] as const)('%sInTx and the locked people', (a
   it.each([
     ['the proposer is locked', new Set([APPROVER, PROPOSER])],
     ['the caller locks nobody (a share change)', undefined],
-  ])('%s: answered, and a deadlock of the notification reaches the caller', async (_l, locked) => {
+  ])('%s: answered, and the decision is announced', async (_l, locked) => {
     const tx = handle([row()])
     const b = build()
     await expect(answer(tx, b, locked)).resolves.toMatchObject({
       status: action === 'approve' ? 'APPROVED' : 'REJECTED',
     })
-    expect(b.notifications.emitInTx).toHaveBeenCalledWith(tx, expect.any(Function), {
-      rethrowDeadlock: true,
-    })
+    expect(b.notifications.emitInTx).toHaveBeenCalledWith(tx, expect.any(Function))
   })
 })
 
