@@ -388,6 +388,7 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
 
     const badge = await screen.findByTestId(`project-row-${project.id}-status-pending`)
     expect(badge).toHaveTextContent('Очікує рішення')
+    expect(badge.innerHTML).toContain('lucide-clock')
     // .tagName check (not just getByText) — kills the `pendingCaption && <p>`
     // -> `pendingCaption || <p>` mutant, which getByText alone cannot see
     // (both render the same visible text, just not wrapped in a <p>).
@@ -544,6 +545,7 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
 
     const badge = await screen.findByTestId(`project-row-${project.id}-status-rejected`)
     expect(badge).toHaveTextContent('Відхилений')
+    expect(badge.innerHTML).toContain('lucide-circle-x')
     const reason = screen.getByText('«нет бюджета на Q3»')
     expect(reason).toHaveAttribute('title', 'нет бюджета на Q3')
     const dot = screen.getByTestId(`project-row-${project.id}-status-dot`)

@@ -207,6 +207,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                 params={{ projectId: project.id }}
                 aria-label={t`Відкрити проєкт ${project.companyName}`}
                 className={cn(
+                  // Stryker disable next-line StringLiteral: text size and wrapping only; happy-dom computes no layout; the E2E spec measures the row at every width.
                   'text-sm font-semibold wrap-anywhere lg:truncate cursor-pointer hover:underline leading-tight',
                   "before:absolute before:inset-0 before:content-[''] before:z-[1]",
                 )}
@@ -327,9 +328,11 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
           ) : (
             <>
               {/* Empty avatar slot keeps the text-block X-position consistent
-                  with the «with-junior» branch so all columns share a baseline grid. */}
+                  with the «with-junior» branch so all columns share a baseline grid.
+                  Below `sm:` there is no room for it: the word «джуніора» alone is wider
+                  than what the slot leaves. */}
               <div
-                className="h-7 w-7 shrink-0 rounded-full border border-dashed border-destructive/30"
+                className="max-sm:hidden h-7 w-7 shrink-0 rounded-full border border-dashed border-destructive/30"
                 aria-hidden
               />
               <div className="min-w-0">
@@ -433,7 +436,14 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
           className="col-span-2 flex min-w-0 max-w-full flex-row flex-wrap items-center justify-start gap-2 lg:col-span-1 lg:flex-col lg:flex-nowrap lg:items-end lg:justify-center lg:gap-1"
         >
           {isArchived ? (
-            <Badge variant="outline" className={cn(statusBadge.className, 'text-[10px]')}>
+            <Badge
+              variant="outline"
+              className={cn(
+                statusBadge.className,
+                // Stryker disable next-line StringLiteral: text size only; happy-dom computes no layout; the E2E spec measures the row at every width.
+                'text-[10px]',
+              )}
+            >
               {statusBadge.label}
             </Badge>
           ) : isPending ? (
@@ -489,6 +499,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                 variant="outline"
                 className={cn(
                   statusBadge.className,
+                  // Stryker disable next-line StringLiteral: width, text size and wrapping only; happy-dom computes no layout; the E2E spec measures the row at every width.
                   'min-w-0 max-w-full truncate text-[10px] lg:whitespace-normal lg:text-center lg:leading-tight',
                 )}
                 data-testid={`project-row-${project.id}-status-pending`}
@@ -611,7 +622,11 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
             <>
               <Badge
                 variant="outline"
-                className={cn(statusBadge.className, 'text-[10px]')}
+                className={cn(
+                  statusBadge.className,
+                  // Stryker disable next-line StringLiteral: text size only; happy-dom computes no layout; the E2E spec measures the row at every width.
+                  'text-[10px]',
+                )}
                 data-testid={`project-row-${project.id}-status-rejected`}
               >
                 {StatusIcon && <StatusIcon className="h-3 w-3" aria-hidden />}
