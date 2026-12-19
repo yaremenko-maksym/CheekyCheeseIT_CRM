@@ -162,7 +162,7 @@ export function formatMoney(
   locale: Locale,
 ): string {
   // `parseFloat`, not `Number`: an empty string is not an amount, and `Number('')` is 0.
-  const n = typeof amount === 'string' ? parseFloat(amount) : amount
+  const n = parseFloat(String(amount))
   if (!Number.isFinite(n)) return `${amount} ${currency}`
   const body = new Intl.NumberFormat(INTL_TAG[locale], {
     minimumFractionDigits: 2,

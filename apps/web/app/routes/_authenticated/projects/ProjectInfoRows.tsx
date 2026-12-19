@@ -71,12 +71,13 @@ export function InfoRow({
 
 /**
  * Single source of truth for "effective SENIOR share %" display logic —
- * shows the per-project override (with the «Override» badge + tooltip)
- * or falls back to the senior's global default (with the «по умолчанию»
- * marker). Used in both the read-only Project info card and the
- * Финансы по проекту section so the two stay in lockstep.
+ * shows the per-project override (with the «Override» badge + tooltip),
+ * the team's share (with the "team share" marker) or the senior's global
+ * default (with the "default" marker), as the API resolved it. Used in both
+ * the read-only Project info card and the project finance section, so the
+ * two stay in lockstep.
  *
- * Set `variant="inline"` for a compact one-line look (the Финансы header)
+ * Set `variant="inline"` for a compact one-line look (the finance header)
  * — the wider variant is the default and matches the existing InfoRow.
  */
 export function ProjectShareInfo({

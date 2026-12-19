@@ -643,6 +643,47 @@ test.describe('Project status filter — AC5 (responsive)', () => {
     }
   })
 
+  test('below 1024px the row shows the whole company, project and senior names, and the junior label (backlog 162)', async ({
+    page,
+  }) => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const { projectId } = await createSeniorProjectViaAPI(page, {
+      seniorEmail: SEED_EMAILS.seniorA,
+      name: `Cross-border settlement platform ${uniqueSuffix()}`,
+      companyName: 'A Very Long International Client Company Name That Could Overflow LLC',
+      skipApproval: true,
+    })
+
+    try {
+      await page.goto('/projects?status=PENDING')
+      const row = page.getByTestId(`project-row-${projectId}`)
+      const senior = row.getByTestId(`project-row-${projectId}-senior-link`)
+      const texts = [
+        row.getByRole('link', { name: /A Very Long International/ }),
+        row.getByText(/^Cross-border settlement platform/),
+        senior,
+        row.getByText('Немає джуніора'),
+      ]
+      for (const width of [320, 375, 768, 834]) {
+        await page.setViewportSize({ width, height: 900 })
+        for (const text of texts) {
+          await expect(text).toBeVisible()
+          const cut = await text.evaluate(
+            (el) => el.scrollWidth - el.clientWidth + (el.scrollHeight - el.clientHeight),
+          )
+          expect(cut, `${await text.textContent()} is cut at ${width}px`).toBe(0)
+          const right = await text.evaluate((el) => el.getBoundingClientRect().right)
+          expect(right, `${await text.textContent()} leaves the row at ${width}px`).toBeLessThan(
+            width,
+          )
+        }
+        expect(await senior.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44)
+      }
+    } finally {
+      await deleteProjectViaAPI(page, projectId)
+    }
+  })
+
   /**
    * CR-H-2 = COPY-H-4 (PR #646 fix-round 3). copy-reviewer's own attached
    * screenshot: at 320/375 the "Синьор"/"Джун" micro-labels above each
