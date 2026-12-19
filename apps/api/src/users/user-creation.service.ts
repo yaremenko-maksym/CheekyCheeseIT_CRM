@@ -3,7 +3,7 @@ import { isMonthlySalaryMissing, type Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { assertAssignableManager } from '../common/manager-assign'
 import type { DatabaseService } from '../database/database.service'
-import { projectMembers, teams, userEmails, users, type User } from '../database/schema'
+import { teams, userEmails, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { addTeamMembers, lockJoiningUsers } from '../teams/team-members-write.util'
@@ -11,6 +11,7 @@ import type { TeamsService } from '../teams/teams.service'
 import type { AuditLogService } from './audit-log.service'
 import type { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { assertSeniorOnlyRoles, assertSeniorRoleFloor } from './role-guards.util'
+import { joinJuniorProject } from './junior-project.util'
 import { assertManagerMayCreate } from './manager-create.util'
 import { assertTeamStaffRoles } from './team-staff.util'
 import { buildCreateUserInsertValues } from './user-insert.util'
@@ -272,6 +273,11 @@ export class UserCreationService {
       }
       // SR-L-3: the senior and his team commit together, so a refused team leaves no senior behind.
       if (data.role === 'SENIOR') await this.joinSeniorTeam(tx, createdUser.id, data, hrIds)
+      // Likewise the junior and his project: a refused membership leaves no junior behind.
+      if (data.role === 'JUNIOR' && data.projectId) {
+        const actor = { id: data.actorId, role: data.actorRole }
+        await joinJuniorProject(tx, createdUser.id, data.projectId, actor)
+      }
       return insertedRows
     })
 
@@ -304,13 +310,6 @@ export class UserCreationService {
         rawToken: personalInviteToken,
         // The INVITEE's locale — the same const as the inserted `users.locale` column; never the admin's.
         locale,
-      })
-    }
-
-    if (data.role === 'JUNIOR' && data.projectId) {
-      await this.db.db.insert(projectMembers).values({
-        projectId: data.projectId,
-        userId: created.id,
       })
     }
 

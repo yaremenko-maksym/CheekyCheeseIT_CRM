@@ -2,8 +2,8 @@
  * Characterization (unit) net for `UsersService.createUser`, pinned BEFORE it
  * is extracted from users.service.ts.
  *
- * `createUser` is a `users` + `user_emails` WRITER (plus `teams`,
- * `team_members`, `project_members`) with role/RBAC gates. This spec pins the
+ * `createUser` is a `users` + `user_emails` WRITER (plus `teams` and
+ * `team_members`; `project_members` through `joinJuniorProject`) with role/RBAC gates. This spec pins the
  * whole observable surface over a recording double: every statement in order,
  * which handle (tx vs plain db) each write goes through, the exact inserted
  * rows, the audit entry, the invite/mail hand-offs and the error codes.
@@ -27,14 +27,20 @@ import {
   usersInsertValues,
 } from '../test/create-user-harness'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+import { joinJuniorProject } from './junior-project.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// Proven in junior-project.util.unit.spec.ts; here only who calls it, and when.
+vi.mock('./junior-project.util')
+
+const joinProject = vi.mocked(joinJuniorProject)
 
 const FIXED_NOW = new Date('2026-03-04T05:06:07.000Z')
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(FIXED_NOW)
+  joinProject.mockReset()
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -698,41 +704,53 @@ describe('UsersService.createUser — team linkage (in the creation transaction)
     },
   )
 
-  it('JUNIOR with projectId -> project_members row {projectId, userId} on the plain db', async () => {
+  it('JUNIOR with projectId joins it inside the transaction that creates him, after his rows', async () => {
     const h = makeHarness()
-    await h.service.createUser(baseInput({ role: 'JUNIOR', projectId: 'proj-1' }))
-    expect(inserts(h.log, 'project_members')).toEqual([
-      {
-        op: 'insert',
-        on: 'db',
-        table: 'project_members',
-        returning: false,
-        values: { projectId: 'proj-1', userId: 'user-new' },
-      },
+    joinProject.mockImplementationOnce(async () => void h.log.push({ op: 'join-project' }))
+    await h.service.createUser(
+      baseInput({ role: 'JUNIOR', projectId: 'proj-1', actorRole: 'ADMIN', actorId: 'admin-1' }),
+    )
+    const actor = { id: 'admin-1', role: 'ADMIN' }
+    expect(joinProject.mock.calls).toEqual([[h.tx, 'user-new', 'proj-1', actor]])
+    const ops = h.log.map((e) => e.op)
+    expect(ops.slice(ops.indexOf('tx-begin'))).toEqual([
+      'tx-begin',
+      'insert',
+      'insert',
+      'join-project',
+      'tx-end',
+      'audit',
     ])
   })
 
-  it.each([undefined, null, ''])(
-    'JUNIOR with projectId=%j -> no project_members row',
-    async (projectId) => {
-      const h = makeHarness()
-      await h.service.createUser(baseInput({ role: 'JUNIOR', projectId }))
-      expect(inserts(h.log, 'project_members')).toHaveLength(0)
-    },
-  )
+  it('a refused membership fails the creation: no audit row, no invite mail', async () => {
+    const h = makeHarness()
+    joinProject.mockRejectedValueOnce(new Error('refused'))
+    await expect(
+      h.service.createUser(
+        baseInput({ role: 'JUNIOR', projectId: 'proj-1', personalEmail: 'home@cc.com' }),
+      ),
+    ).rejects.toThrow('refused')
+    expect(h.log.map((e) => e.op)).not.toContain('tx-end')
+    expect(h.auditRecord).not.toHaveBeenCalled()
+    expect(h.sendInvite).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, null, ''])('JUNIOR with projectId=%j joins no project', async (projectId) => {
+    const h = makeHarness()
+    await h.service.createUser(baseInput({ role: 'JUNIOR', projectId }))
+    expect(joinProject).not.toHaveBeenCalled()
+  })
 
   it.each(['SENIOR', 'HR'] as const)('projectId is ignored for role %s', async (role) => {
     const h = makeHarness({ created: { ...CREATED, role } })
     await h.service.createUser(baseInput({ role, projectId: 'proj-1' }))
-    expect(inserts(h.log, 'project_members')).toHaveLength(0)
+    expect(joinProject).not.toHaveBeenCalled()
   })
 
-  it('project linkage is skipped when audit fails to run (ordering: audit precedes it)', async () => {
+  it('nothing is written outside the transaction', async () => {
     const h = makeHarness()
-    h.auditRecord.mockRejectedValueOnce(new Error('audit down'))
-    await expect(
-      h.service.createUser(baseInput({ role: 'JUNIOR', projectId: 'proj-1' })),
-    ).rejects.toThrow('audit down')
+    await h.service.createUser(baseInput({ role: 'JUNIOR', projectId: 'proj-1' }))
     expect(h.db.insert).not.toHaveBeenCalled()
   })
 })
