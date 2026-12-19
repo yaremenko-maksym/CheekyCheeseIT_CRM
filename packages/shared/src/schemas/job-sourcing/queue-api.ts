@@ -351,14 +351,12 @@ export const jobQueueMatchEvidenceSchema = z
  */
 // Stryker disable next-line StringLiteral: an empty discriminator key makes `discriminatedUnion` throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
 export const jobQueueSkillOverlapSchema = z.discriminatedUnion('kind', [
-  z
-    // Stryker disable next-line ObjectLiteral: an option without `kind` makes `discriminatedUnion` throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
-    .object({
-      kind: z.literal('OVERLAP'),
-      matched: z.array(z.string().max(MAX_STACK_KEYWORD_CHARS)).max(200),
-      total: z.number().int().positive(),
-    })
-    .strict(),
+  // Stryker disable next-line ObjectLiteral: an option without `kind` makes `discriminatedUnion` throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
+  z.strictObject({
+    kind: z.literal('OVERLAP'),
+    matched: z.array(z.string().max(MAX_STACK_KEYWORD_CHARS)).max(200),
+    total: z.number().int().positive(),
+  }),
   // Stryker disable next-line ObjectLiteral: an option without `kind` makes `discriminatedUnion` throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-queue.spec.ts.
   z.object({ kind: z.literal('NO_RESUME') }).strict(),
 ])
