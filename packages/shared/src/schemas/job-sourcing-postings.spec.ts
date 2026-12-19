@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DESCRIPTION_MD_MAX,
   createJobExclusionSchema,
   jobCollectionFailureSchema,
   jobExclusionKindSchema,
@@ -49,13 +50,18 @@ describe('suggestion and exclusion enums', () => {
   })
 })
 
-describe('jobPostingSchema.location', () => {
-  it('accepts up to 500 characters and nothing longer', () => {
-    expect(jobPostingSchema.parse(posting).location).toBe('Kyiv')
-    expect(jobPostingSchema.safeParse({ ...posting, location: 'x'.repeat(500) }).success).toBe(true)
-    expect(jobPostingSchema.safeParse({ ...posting, location: 'x'.repeat(501) }).success).toBe(
-      false,
-    )
+describe('jobPostingSchema text limits', () => {
+  it.each([
+    ['externalId', 2048],
+    ['title', 500],
+    ['companyName', 255],
+    ['location', 500],
+    ['descriptionMd', DESCRIPTION_MD_MAX],
+  ])('accepts %s up to %i characters and nothing longer', (field, max) => {
+    const parse = (length: number) =>
+      jobPostingSchema.safeParse({ ...posting, [field]: 'x'.repeat(length) }).success
+    expect(parse(max)).toBe(true)
+    expect(parse(max + 1)).toBe(false)
   })
 })
 
