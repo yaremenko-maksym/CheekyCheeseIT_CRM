@@ -23,15 +23,9 @@ test.describe('Team page', () => {
     })
 
     test('SENIOR sees team page but no management buttons', async ({ asSenior: page }) => {
+      // `/team` opens the SENIOR's own team. ADMIN and HR see these controls there.
       await page.goto('/team')
-      await expect(page.getByText('Alpha Team')).toBeVisible()
-      // List cards are navigation only: the one control is the link over the card.
-      const card = page.getByTestId(`team-card-${TEAMS[0]!.id}`)
-      await expect(card.getByRole('link', { name: /Alpha Team/ })).toBeVisible()
-      await expect(card.getByRole('button')).toHaveCount(0)
-
-      // The controls live on the detail page (ADMIN and HR see them, see below).
-      await page.goto(`/team/${TEAMS[0]!.id}`)
+      await expect(page).toHaveURL(new RegExp(`/team/${TEAMS[0]!.id}$`))
       await expect(page.getByTestId('team-detail-page')).toBeVisible()
       await expect(page.getByTestId('team-edit-button')).toHaveCount(0)
       await expect(page.getByTestId('team-add-member-button')).toHaveCount(0)
@@ -251,13 +245,6 @@ test.describe('Team page', () => {
     test('ADMIN sees management buttons on detail page', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
       await expect(page.getByRole('button', { name: assertInCatalog(uk, 'Додати') })).toBeVisible()
-    })
-
-    test('SENIOR does not see management buttons on detail page', async ({ asSenior: page }) => {
-      await page.goto(`/team/${TEAMS[0]!.id}`)
-      await expect(
-        page.getByRole('button', { name: assertInCatalog(uk, 'Додати') }),
-      ).not.toBeVisible()
     })
 
     test('shows error state for non-existent team', async ({ page }) => {
