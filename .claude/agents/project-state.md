@@ -187,7 +187,7 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 
 - ADMIN is excluded from all teams (`TEAM_ADMIN_CANNOT_BE_MEMBER`).
 - ADMIN or MANAGER creates and archives a team; a MANAGER only their own, with people exclusively theirs. An HR gets a team by creating a SENIOR, which builds the senior's team.
-- A JUNIOR on a team roster is **derived** from `project_members`, whatever `team_members` holds (ADMIN or HR can store a JUNIOR there too). `TeamsService.mapTeam()` pulls JUNIORs from `project_members` WHERE `leftAt IS NULL` AND `project.seniorId = team's senior`.
+- A JUNIOR on a team roster is **derived** from `project_members`, whatever `team_members` holds (ADMIN, HR or the team's MANAGER can store a JUNIOR there too). `TeamsService.mapTeam()` pulls JUNIORs from `project_members` WHERE `leftAt IS NULL` AND `project.seniorId = team's senior`.
 - Protection: you cannot remove the SENIOR (`TEAM_CANNOT_REMOVE_SENIOR`; rotate the senior or archive the team), you cannot remove the last HR (`HR_REQUIRED_MINIMUM_ONE`).
 - **HR scope** (owner decision 2026-11-19, reverses task-hr-team-exclude-drop): a project is in an HR's scope when its SENIOR **or** its DROP is an active member of one of the HR's active teams (`getHrScope` / `hrCoversProject` in `common/hr-access.service.ts`). HR lists DROP teams, opens the DROP's profile, and reaches juniors of drop-projects. Creating a project stays senior-scoped. An HR cannot add a SENIOR or a DROP to a team (`TEAM_ADD_SENIOR_ADMIN_ONLY`, `TEAM_ADD_DROP_ADMIN_ONLY`), since that membership grants scope: ADMIN adds them, and a MANAGER when the person is exclusively theirs. HR CONTRACT documents stay senior-only (open owner question).
 
@@ -195,14 +195,14 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 
 - One JUNIOR maximum per active project.
 - `project_members.leftAt` — a soft delete: `NULL` = active, `timestamp` = left.
-- Only a JUNIOR can be added as a `project_member` (`addMember` checks the role).
-- Closing a project: PATCH /api/projects/:id with `{ status: 'CLOSED', endDate: now }` — does not delete, archives.
+- Only a JUNIOR or an HR can be added as a `project_member` (`assertCanAddMember`, `PROJECT_MEMBER_ROLE_RESTRICTED`).
+- Closing a project means archiving it (`archivedAt`); it can be restored. `project_status` holds only `DRAFT | ACTIVE | REJECTED`, there is no `CLOSED`.
 - `seniorId` — an FK to `users.id`, directly in the `projects` table (not via `project_members`).
 
 ### 4.3. Interviews
 
 - Each board is personal to a senior. `?seniorId=<uuid>` in the URL via TanStack Router `validateSearch`.
-- HR sees the boards of their seniors; ADMIN — all.
+- HR sees the boards of their seniors; MANAGER — the boards of the seniors in their scope (`getManagerScope`), without delete; ADMIN — all.
 - DnD via dnd-kit with `closestCenter` (mandatory for a cross-column drag).
 - `position` — an integer, renormalized on each move.
 - Stages: `SUBMITTED | HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTERVIEW | CLIENT_INTERVIEW | OFFER_RECEIVED | HIRED | REJECTED | ARCHIVED`.

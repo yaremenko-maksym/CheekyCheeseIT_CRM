@@ -9555,3 +9555,59 @@ either case source the list from `/finance/cash-parties` (active ADMINs only), a
 refused by the server.
 
 Source: PR #1640 manual QA MQA-4.
+
+## 543. Deploy copies each DDL file to the server in its own step (2026-12-19)
+
+**Open (medium, DevOps).** `deploy.yml` holds about 100 `appleboy/scp-action` steps, one per SQL file. Each opens
+its own connection and takes about 12 seconds, so the job "Copy compose files to VPS" alone runs for about 20
+minutes of every deploy. Copy the whole DDL directory in one step and keep the existence checks of the hard-required
+files. The same workflow checks the repository out several times in one job; drop the copies that no later step needs.
+Blocked on 2026-12-19: PR #1689 and PR #1698 change `deploy.yml`.
+**Verify:** one copy step moves every DDL file; a missing hard-required file still fails the deploy; the job takes
+under 3 minutes.
+
+Source: gardener run 2026-12-19, deploy run 50422204404.
+
+## 544. CI does not type-check the API specs (2026-12-19)
+
+**Open (medium, Coder).** `pnpm --filter @crm/api typecheck:specs` reports 2227 errors and no CI job runs it, so a
+wrong type in a spec is invisible (two were found by review in the fix of #1664). Bring the count down by zone, with
+a ratchet in CI that refuses a higher number, until the command can be a plain required step.
+**Verify:** CI fails on a pull request that adds a type error to an API spec.
+
+Source: gardener run 2026-12-19, review of PR #1700.
+
+## 545. Code comments still describe the removed ACCOUNTANT role (2026-12-19)
+
+**Open (low, Coder).** About 70 source files (mostly `packages/shared/src/schemas/finance` and
+`apps/api/src/finance`) still name an accountant as an actor in comments, and some names keep the word
+(`resolveHrAccountantSalaryReceivers`). Four comments also point to `PaymentChannelService`, which no longer exists.
+Reword them to the live roles. Keep historical error codes, migrations and the technology catalogue.
+Blocked on 2026-12-19: the open finance PRs change the same files; do it after the company account removal.
+**Verify:** `git grep -i accountant` over non-test source lists only the historical codes, migrations and the
+technology catalogue; `git grep PaymentChannelService` lists nothing that describes it as live.
+
+Source: gardener run 2026-12-19.
+
+## 546. Two project forms cast an empty string to a number (2026-12-19)
+
+**Open (low, Coder).** `use-create-project-form.ts` and `CreateProjectFromHiredDialog.tsx` start the rate field with
+`'' as unknown as number`. Give the form its own input type in which the rate may be empty, and parse it to a number
+on submit with the shared schema.
+**Verify:** no `as unknown as number` in `apps/web/app`; an empty rate still shows the same validation message.
+
+Source: gardener run 2026-12-19, audit finding 12.
+
+## 547. Source files over 800 lines that still wait for a split (2026-12-19)
+
+**Blocked (medium, gardener).** On 2026-12-19 the repository had 34 non-test files over 800 lines. This run splits
+`packages/shared/src/schemas/job-sourcing.ts`. Two are data and stay whole (`ledger-catalog.snapshot.ts`,
+`manifest.definitions.ts`). The rest need a stage planner each, and by the owner's decision of 2026-12-15 only one
+planner works at a time until the backlog is closed. Largest first in the job-sourcing and resumes zones:
+`api-json.provider.ts`, `job-sourcing.service.ts`, `reporting-provider.ts`, `resumes.service.ts`,
+`job-run-ledger.ts`, `manifest.ts`, `html-provider.ts`, `JobQueueActions.tsx`. Files in the finance, projects, teams,
+users and contracts zones also wait for the open PRs there (see 539 for the finance ones).
+**Verify:** `git ls-files` with `wc -l` lists no non-test `.ts` or `.tsx` file over 800 lines except data and
+generated files.
+
+Source: gardener run 2026-12-19.

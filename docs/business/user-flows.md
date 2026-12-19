@@ -111,7 +111,7 @@ A JUNIOR has no access to `/team` (`ROUTE_ACCESS`). `GET /api/teams/:id` still a
 
 1. HR/SENIOR drags the card to the next column
    **OR** opens the dialog → the "Move →" button
-2. Stages: `HR_SCREEN` → `ENGLISH_CHECK` → `TECH_INTERVIEW` → `FINAL_INTERVIEW` → `OFFER_RECEIVED`
+2. Stages: `SUBMITTED` (only from the vacancy queue) → `HR_SCREEN` → `ENGLISH_CHECK` → `TECH_INTERVIEW` → `FINAL_INTERVIEW` → `CLIENT_INTERVIEW` → `OFFER_RECEIVED`
 3. Terminal: `HIRED`, `REJECTED`, `ARCHIVED`
 
 ### Flow: SENIOR fills in data after the interview

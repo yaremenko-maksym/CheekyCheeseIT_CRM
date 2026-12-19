@@ -19,7 +19,7 @@ HR_SCREEN → ENGLISH_CHECK → TECH_INTERVIEW → FINAL_INTERVIEW → CLIENT_IN
                                                                              HIRED | REJECTED | ARCHIVED
 ```
 
-Terminal stages are an archive, not deletion.
+Terminal stages are an archive, not deletion. `SUBMITTED` comes before `HR_SCREEN`: only a submit from the vacancy queue puts a card there.
 
 ### Moving cards
 
@@ -40,7 +40,7 @@ interviews: id, seniorId, hrId, companyName, vacancyUrl, callUrl,
             stage, position, notes(json), corporateTech(json), createdAt, updatedAt
 ```
 
-stage enum: `HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTERVIEW | CLIENT_INTERVIEW | OFFER_RECEIVED | HIRED | REJECTED | ARCHIVED`
+stage enum: `SUBMITTED | HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTERVIEW | CLIENT_INTERVIEW | OFFER_RECEIVED | HIRED | REJECTED | ARCHIVED`
 
 ## Endpoints
 

@@ -4,8 +4,8 @@
 
 ## Implemented
 
-- `/crm/profile` — editing phone and Telegram
-- `/crm/users/:id` — viewing another user's profile (read-only)
+- `/profile` — editing phone and Telegram
+- `/profile/$userId` — viewing another user's profile (read-only)
 - Links to profiles from Team/Projects/Interviews cards
 
 ## Planned (PHASE 7 full)
