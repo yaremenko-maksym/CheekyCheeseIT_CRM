@@ -7,12 +7,14 @@ import {
 import { NEW_NOTIFICATION_TYPES } from './types'
 
 describe('notification existence rules', () => {
-  it('only DOCUMENT_SIGN_REQUIRED means "still awaits a signature"', () => {
-    const awaiting = NEW_NOTIFICATION_TYPES.filter(
-      (type) => notificationExistenceRule(type) === 'AWAITS_SIGNATURE',
-    )
-    expect(awaiting).toEqual(['DOCUMENT_SIGN_REQUIRED'])
-  })
+  it.each(NEW_NOTIFICATION_TYPES)(
+    '%s: only DOCUMENT_SIGN_REQUIRED means "still awaits a signature"',
+    (type) => {
+      expect(notificationExistenceRule(type)).toBe(
+        type === 'DOCUMENT_SIGN_REQUIRED' ? 'AWAITS_SIGNATURE' : 'ROW_EXISTS',
+      )
+    },
+  )
 
   it.each(['SOME_FUTURE_TYPE', 'toString'])('an unknown type (%s) has the plain rule', (type) => {
     expect(notificationExistenceRule(type)).toBe('ROW_EXISTS')

@@ -17,8 +17,5 @@ export function buildApprovalsService(
   db: DatabaseService,
   deps: ApprovalsServiceDeps = {},
 ): ApprovalsService {
-  return new ApprovalsService(
-    db,
-    deps.notifications !== undefined ? deps.notifications : makeNotificationsStub(),
-  )
+  return new ApprovalsService(db, deps.notifications ?? makeNotificationsStub())
 }

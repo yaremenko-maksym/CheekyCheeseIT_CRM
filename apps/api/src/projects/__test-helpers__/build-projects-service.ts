@@ -31,20 +31,13 @@ export function buildProjectsService(
   db: DatabaseService,
   deps: Partial<ProjectsServiceDeps> = {},
 ): ProjectsService {
-  const projectAuditLogService =
-    deps.projectAuditLogService !== undefined
-      ? deps.projectAuditLogService
-      : ({} as unknown as ProjectsCtorParams[1])
-  const usersService =
-    deps.usersService !== undefined ? deps.usersService : ({} as unknown as ProjectsCtorParams[2])
-  const hrAccess =
-    deps.hrAccess !== undefined ? deps.hrAccess : ({} as unknown as ProjectsCtorParams[3])
-  const approvals =
-    deps.approvals !== undefined
-      ? deps.approvals
-      : ({ proposeInTx: makeProposeInTxStub() } as unknown as ProjectsCtorParams[4])
-  const notifications =
-    deps.notifications !== undefined ? deps.notifications : makeNotificationsStub()
+  const {
+    projectAuditLogService = {} as unknown as ProjectsCtorParams[1],
+    usersService = {} as unknown as ProjectsCtorParams[2],
+    hrAccess = {} as unknown as ProjectsCtorParams[3],
+    approvals = { proposeInTx: makeProposeInTxStub() } as unknown as ProjectsCtorParams[4],
+    notifications = makeNotificationsStub(),
+  } = deps
 
   return new ProjectsService(
     db,

@@ -93,11 +93,14 @@ function makeService(seed: {
   users?: ArchivableSeed[]
   transactions?: { id: string }[]
   employeeContracts?: ContractSeed[]
+  /** Receives every table the service reads, in order. */
+  readTables?: unknown[]
 }): NotificationSubjectStateService {
   const db = {
     db: {
       select: (_fields?: unknown) => ({
         from: (t: unknown) => {
+          seed.readTables?.push(t)
           if (t === approvals) {
             return {
               where: async (cond: unknown) =>
@@ -264,6 +267,25 @@ describe('resolveMany — по видам объекта', () => {
       ref({ ...contract, type: 'TEAM_MEMBER_ADDED' }),
     ])
     expect(states).toEqual(['missing', 'active'])
+  })
+
+  it('reads each object once, under its own rule only, when a batch mixes the rules', async () => {
+    const readTables: unknown[] = []
+    const svc = makeService({
+      employeeContracts: [{ id: 'c-1', status: 'READY_TO_SIGN' }],
+      teams: [{ id: 't-1', archivedAt: null }],
+      readTables,
+    })
+    const states = await svc.resolveMany('u-1', [
+      ref({
+        subjectType: 'EMPLOYEE_CONTRACT',
+        subjectId: 'c-1',
+        type: 'DOCUMENT_SIGN_REQUIRED',
+      }),
+      ref(),
+    ])
+    expect(states).toEqual(['active', 'active'])
+    expect(readTables).toEqual([employeeContracts, teams])
   })
 
   it('subjectType/subjectId отсутствуют — active без единого запроса', async () => {
