@@ -5,6 +5,7 @@ import type { JobSourceType } from '@crm/shared'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import type { CrmAppSession } from '../../../database/__test-helpers__/crm-app-session'
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- drizzle() takes the whole schema; a raw `transactions` read stays banned by the syntax selectors
 import * as schema from '../../../database/schema'
 import { LedgerFixtures, SpecCatalog } from '../../../test/ledger-fixtures'
 import type { MeterDb } from '../../metering/account-meter.store'

@@ -100,6 +100,10 @@ function makeHarness(o: {
             projectWheres.push(a.where)
             return projectQueue.shift()
           }),
+          findMany: vi.fn(async (a: { where: unknown }) => {
+            projectWheres.push(a.where)
+            return projectQueue.splice(0)
+          }),
         },
       },
       update: vi.fn((table: unknown) => ({
@@ -568,14 +572,18 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
         ],
       ],
       users: [SENIOR, ADMIN],
-      projects: [{ id: 'p-2', name: 'Beta' }, { id: 'p-1', name: 'Alpha' }, undefined],
+      // the database answers in its own order; names must follow the incomes' order
+      projects: [
+        { id: 'p-1', name: 'Alpha' },
+        { id: 'p-2', name: 'Beta' },
+      ],
     })
     await h.svc.autoCreateForPayout(PAYOUT_ID)
 
     // receiver comes from the first income that HAS one (the second array element)
     expect(params(h.userWheres[0])).toEqual([SENIOR_ID])
-    // p-2, p-1 (dup skipped), no-project skipped, p-3 (missing row -> no name)
-    expect(h.projectWheres.map(params)).toEqual([['p-2'], ['p-1'], ['p-3']])
+    // one query (backlog 407): p-2, p-1 (dup skipped), no-project skipped, p-3 (missing row -> no name)
+    expect(h.projectWheres.map(params)).toEqual([['p-2', 'p-1', 'p-3']])
     expect(h.deps.lookupContractNumber).toHaveBeenCalledWith(SENIOR_ID, 'SENIOR')
     expect(h.deps.buildVerifyUrl).toHaveBeenCalledWith(PAYOUT_ID)
     expect(h.pdf).toHaveBeenCalledWith({

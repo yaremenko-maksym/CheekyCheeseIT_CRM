@@ -96,6 +96,7 @@ import {
 import { sha256Hex } from '../common/pdf/pdf.utils'
 import { extractIp, extractUserAgent, lastOctet } from './invoice-request.util'
 import { buildCounterpartyInfo, getCounterpartyId } from './invoice-counterparty.util'
+import { resolveProjectNames } from './invoice-project-names.util'
 import { InvoiceQueryService } from './invoice-query.service'
 import { InvoiceCreationService } from './invoice-creation.service'
 import { InvoiceVerifyService } from './invoice-verify.service'
@@ -416,23 +417,7 @@ export class InvoicesService {
         )
         // Deterministic first-seen order for `projectNames` (backlog 407).
         .orderBy(asc(nonDeletedTransactions.createdAt), asc(nonDeletedTransactions.id))
-      // backlog 407: one batched projects query instead of a findFirst per
-      // distinct projectId; names keep the first-seen id order.
-      const projectIds = [
-        ...new Set(linkedIncomes.flatMap((row) => (row.projectId ? [row.projectId] : []))),
-      ]
-      const projectRows =
-        projectIds.length === 0
-          ? []
-          : await this.db.db.query.projects.findMany({
-              where: inArray(projects.id, projectIds),
-              columns: { id: true, name: true },
-            })
-      const nameById = new Map(projectRows.map((p) => [p.id, p.name]))
-      projectNames = projectIds.flatMap((id) => {
-        const name = nameById.get(id)
-        return name === undefined ? [] : [name]
-      })
+      projectNames = await resolveProjectNames(this.db.db, linkedIncomes)
       contractNumber =
         counterpartyRow.role === 'ADMIN' || counterpartyRow.role === 'MANAGER'
           ? null

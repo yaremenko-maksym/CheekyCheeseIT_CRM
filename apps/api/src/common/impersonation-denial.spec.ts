@@ -10,6 +10,7 @@ import { HttpException, HttpStatus, Logger } from '@nestjs/common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { auditActionSchema, type SessionUser } from '@crm/shared'
 import { userAuditLog } from '../database/schema'
+import { SignedContractsService } from '../contracts/signed-contracts.service'
 import { InvoicesService } from '../invoices/invoices.service'
 import { NotificationsController } from '../notifications/notifications.controller'
 import { ProjectDraftService } from '../projects/project-draft.service'
@@ -138,6 +139,20 @@ type Site = {
 }
 
 const SITES: Site[] = [
+  {
+    name: 'SignedContractsService.sign',
+    code: 'CONTRACT_SIGN_IMPERSONATION',
+    path: 'POST /contracts/sign',
+    call: (db) =>
+      new SignedContractsService(db as never, {} as never, {} as never).sign({
+        userId: EMPLOYEE_ID,
+        userRole: 'SENIOR',
+        typedName: undefined,
+        ip: '127.0.0.1',
+        userAgent: 'vt',
+        impersonatorId: ADMIN_ID,
+      }),
+  },
   {
     name: 'InvoicesService.signInvoice',
     code: 'INVOICE_SIGN_IMPERSONATION',

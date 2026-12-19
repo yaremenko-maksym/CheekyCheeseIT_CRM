@@ -85,7 +85,7 @@ export const signedContractSchema = z.object({
    * JSONB blob of resolved template variables, frozen at signing time. Keys:
    * `employeeName`, `employeeEmail`, `role`, `onboardingDate`, `companyName`,
    * `walletUsdt`, `bankUahFop`, `preferredMethod`. Missing values stored as
-   * the literal Russian string `'не указано'`.
+   * the literal `'не вказано'` (rows signed before backlog 217: `'не указано'`).
    */
   variablesFilled: z.record(z.string(), z.string()),
   signedTypedName: z.string(),
@@ -339,9 +339,9 @@ export const CONTRACT_VARIABLE_DESCRIPTIONS = {
   },
   /**
    * Smart composite: shows the relevant payment requisites based on paymentMethod.
-   * USDT_ERC20 → wallet address; BANK_UAH_FOP → ФОП fields; empty → 'не указано' (once).
-   * Replaces the `{{walletUsdt}}{{bankUahFop}}` pair that produced "не указаноне указано"
-   * when both fields were empty. `'не указано'` itself is `contract-rendering.ts`'s own
+   * USDT_ERC20 → wallet address; BANK_UAH_FOP → ФОП fields; empty → 'не вказано' (once).
+   * Replaces the `{{walletUsdt}}{{bankUahFop}}` pair that produced "не вказаноне вказано"
+   * when both fields were empty. `'не вказано'` itself is `contract-rendering.ts`'s own
    * fallback literal (resolved VALUE, not this DESCRIPTION) — out of this task's
    * perimeter (frozen legal-document text, not a Zod message; see PR body «Допущения»).
    */
