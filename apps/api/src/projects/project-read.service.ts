@@ -6,6 +6,7 @@ import { getManagerScope } from '../common/manager-scope'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import {
   PROJECT_APPROVAL_SUBJECT_TYPE,
   PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
@@ -20,6 +21,8 @@ type TeamOverridesBySeniorId = Map<
   string,
   { id: string; seniorSharePercentOverride: number | null }[]
 >
+
+type DbHandle = DatabaseService['db'] | DrizzleTx
 
 type TeamMembershipRow = {
   userId: string
@@ -56,6 +59,7 @@ export class ProjectReadService {
    */
   async loadTeamOverridesBySenior(
     projects: ProjectWithRelations[],
+    db: DbHandle = this.db.db,
   ): Promise<TeamOverridesBySeniorId | null> {
     const seniorIds = Array.from(
       new Set(
@@ -73,7 +77,7 @@ export class ProjectReadService {
     // mock rewrite.
     let rows: TeamMembershipRow[]
     try {
-      rows = (await this.db.db.query.teamMembers.findMany({
+      rows = (await db.query.teamMembers.findMany({
         where: and(inArray(teamMembers.userId, seniorIds), isNull(teamMembers.leftAt)),
         with: { team: true },
       })) as unknown as TeamMembershipRow[]
@@ -84,6 +88,9 @@ export class ProjectReadService {
         seniorCount: seniorIds.length,
         errorName: err instanceof Error ? err.name : typeof err,
       })
+      // A failed statement has already aborted the caller's transaction: its COMMIT would roll back
+      // without an error, and the caller would answer with a decision that was not kept.
+      if (db !== this.db.db) throw err
       return null
     }
 
@@ -118,9 +125,10 @@ export class ProjectReadService {
     // senior.id)` returning `undefined` (this senior has no team override) is
     // the real, exercised case the `?? []` downstream still covers.
     teamOverridesBySeniorId: TeamOverridesBySeniorId | null,
+    db: DbHandle = this.db.db,
   ): Promise<PendingSeniorShare | null> {
     if (!senior) return null
-    const status = await this.approvals.getStatus(PROJECT_SENIOR_SHARE_SUBJECT_TYPE, projectId)
+    const status = await this.approvals.getStatus(PROJECT_SENIOR_SHARE_SUBJECT_TYPE, projectId, db)
     if (status !== 'PENDING') return null
     // shortcut: on a failed overrides load (null) `effectivePercentAfterApproval` still resolves
     // without the team step — the schema field is non-nullable and hiding the proposal would block
@@ -241,18 +249,23 @@ export class ProjectReadService {
    * so `mapProjectToDto`'s default empty map is exactly right, and deliberately
    * NOT the same "batch-query `getRejectionReasons`" path `findAll`/`findOne`
    * use (would be a DB round trip for a value that can never matter here).
+   *
+   * No access check here: the caller's own write proves it. So approve / reject of a DRAFT pass their
+   * transaction as `db` and read under the project lock (SR-H-1 of #1712): after the commit the drop
+   * may be replaced, and the old one must not read the new one's name and share.
    */
   async loadForResponse(
     id: string,
     currentUser: SessionUser,
     rejectionReasonByProjectId?: Map<string, string>,
+    db: DbHandle = this.db.db,
   ) {
-    const project = (await this.db.db.query.projects.findFirst({
+    const project = (await db.query.projects.findFirst({
       where: eq(projects.id, id),
       with: { senior: true, drop: true, members: { with: { user: true } }, legend: true },
     })) as ProjectWithRelations | undefined
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
-    const teamOverridesBySeniorId = await this.loadTeamOverridesBySenior([project])
+    const teamOverridesBySeniorId = await this.loadTeamOverridesBySenior([project], db)
     // Computed HERE (not by the caller, unlike rejectionReasonByProjectId
     // above) because it needs the SAME guard for BOTH callers: `rejectDraft`'s
     // result is always REJECTED (never needs it — the mapper's own status check
@@ -262,7 +275,11 @@ export class ProjectReadService {
     // approver, not an empty array from a caller that never asked.
     const pendingApproverIdsByProjectId =
       project.status === 'DRAFT'
-        ? await this.approvals.getPendingApproverIds(PROJECT_APPROVAL_SUBJECT_TYPE, [project.id])
+        ? await this.approvals.getPendingApproverIds(
+            PROJECT_APPROVAL_SUBJECT_TYPE,
+            [project.id],
+            db,
+          )
         : new Map<string, Set<string>>()
     // This response path is shared by approveDraft / rejectDraft /
     // approveSeniorShareChange / rejectSeniorShareChange /
@@ -281,6 +298,7 @@ export class ProjectReadService {
           project.senior,
           project.pendingSeniorSharePercentOverride,
           teamOverridesBySeniorId,
+          db,
         )
       : null
     return mapProjectToDto(

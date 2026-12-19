@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { DropProjectDto, SessionUser } from '@crm/shared'
+import { ApprovalsService } from '../approvals/approvals.service'
 import { apiError } from '../common/api-error'
 import { HrAccessService } from '../common/hr-access.service'
 import { DatabaseService } from '../database/database.service'
@@ -11,6 +12,7 @@ import {
   users,
   type Project,
 } from '../database/schema'
+import { PROJECT_APPROVAL_SUBJECT_TYPE } from './project-access.service'
 import type { ProjectWithRelations } from './project-map.util'
 
 /**
@@ -22,6 +24,7 @@ export class ProjectScopedReadService {
   constructor(
     private readonly db: DatabaseService,
     private readonly hrAccess: HrAccessService,
+    private readonly approvals: ApprovalsService,
   ) {}
 
   /** See `ProjectsService.findDropOwnProjects` for the full contract. */
@@ -30,14 +33,23 @@ export class ProjectScopedReadService {
       throw apiError('DROP_PROJECT_ACCESS_DENIED', HttpStatus.FORBIDDEN)
     }
 
-    const ownProjects = (await this.db.db.query.projects.findMany({
+    const dropProjects = (await this.db.db.query.projects.findMany({
       // No archivedAt filter: drop sees both active and closed own projects
       // (Д1 — the drop is an invited approver, so a still-DRAFT or REJECTED
-      // project belongs on their own list too). status is derived from
+      // project they were asked about belongs on their own list too). status is derived from
       // archivedAt + projects.status in the mapping below.
       where: eq(projects.dropId, currentUser.id),
       with: { senior: { columns: { displayName: true } } },
     })) as Array<Project & { senior: { displayName: string } | null }>
+    // SR-L-1 of #1712: the rule of `findAll` and of the detail. A drop set on a REJECTED project was
+    // never asked, so the project is not on his list either.
+    const invitedProjectIds = await this.approvals.listSubjectIdsForApprover(
+      PROJECT_APPROVAL_SUBJECT_TYPE,
+      currentUser.id,
+    )
+    const ownProjects = dropProjects.filter(
+      (p) => p.status === 'ACTIVE' || invitedProjectIds.has(p.id),
+    )
 
     // Batch-count this drop's DROP_INCOME rows per project in one read (self-
     // scoped: receiverId = self). Avoids a per-project query.

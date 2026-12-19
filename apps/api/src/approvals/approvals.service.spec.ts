@@ -628,6 +628,91 @@ describe('ApprovalsService.cancel', () => {
 // getStatus() — pure aggregation logic, listLive() stubbed
 // ---------------------------------------------------------------------------
 
+// QA-M-1 of #1693: the drop of a DRAFT project is replaced.
+describe('ApprovalsService.addApproversInTx', () => {
+  it('inserts PENDING rows and closes nothing', async () => {
+    const rows = [makeRow({ approverUserId: DROP_ID })]
+    const insert = makeInsertChain(rows)
+    const tx = { insert: vi.fn(() => insert), update: vi.fn() }
+    const added = await makeService({}).addApproversInTx(tx as never, {
+      subjectType: SUBJECT_TYPE,
+      subjectId: SUBJECT_ID,
+      approverUserIds: [DROP_ID],
+      proposedByUserId: ADMIN_ID,
+    })
+    expect(added).toMatchObject([{ id: rows[0]!.id, approverUserId: DROP_ID, status: 'PENDING' }])
+    expect(tx.insert).toHaveBeenCalledWith(approvals)
+    expect(insert.values).toHaveBeenCalledWith([
+      expect.objectContaining({
+        subjectType: SUBJECT_TYPE,
+        subjectId: SUBJECT_ID,
+        approverUserId: DROP_ID,
+        proposedByUserId: ADMIN_ID,
+      }),
+    ])
+    expect(tx.update).not.toHaveBeenCalled()
+  })
+
+  it('validates its input before the DB', async () => {
+    const tx = { insert: vi.fn() }
+    const err = await catchRejection(() =>
+      makeService({}).addApproversInTx(tx as never, {
+        subjectType: SUBJECT_TYPE,
+        subjectId: SUBJECT_ID,
+        approverUserIds: [],
+        proposedByUserId: ADMIN_ID,
+      }),
+    )
+    expect(err).toMatchObject({ name: 'ZodError' })
+    expect(tx.insert).not.toHaveBeenCalled()
+  })
+})
+
+describe('ApprovalsService.withdrawApproverInTx', () => {
+  const withdraw = (row: unknown | null) => {
+    const select = makeSelectForUpdateChain(row)
+    const update = makeUpdateChain([])
+    const tx = { select: vi.fn(() => select), update: vi.fn(() => update) }
+    return {
+      select,
+      update,
+      tx,
+      run: () =>
+        makeService({}).withdrawApproverInTx(tx as never, SUBJECT_TYPE, SUBJECT_ID, DROP_ID),
+    }
+  }
+
+  it('an open ask ends as CANCELLED, that row alone', async () => {
+    const h = withdraw(makeRow({ id: 'row-1', approverUserId: DROP_ID }))
+    await h.run()
+    expect(h.select.where).toHaveBeenCalledWith(
+      and(
+        eq(approvals.subjectType, SUBJECT_TYPE),
+        eq(approvals.subjectId, SUBJECT_ID),
+        eq(approvals.approverUserId, DROP_ID),
+        isNull(approvals.supersededAt),
+      ),
+    )
+    expect(h.tx.update).toHaveBeenCalledWith(approvals)
+    expect(h.update.set.mock.calls).toEqual([
+      [{ status: 'CANCELLED', decidedAt: expect.any(Date), supersededAt: expect.any(Date) }],
+    ])
+    expect(h.update.where).toHaveBeenCalledWith(eq(approvals.id, 'row-1'))
+  })
+
+  it('a decision already made keeps its status', async () => {
+    const h = withdraw(makeRow({ approverUserId: DROP_ID, status: 'APPROVED' }))
+    await h.run()
+    expect(h.update.set.mock.calls).toEqual([[{ supersededAt: expect.any(Date) }]])
+  })
+
+  it('no live row: nothing written', async () => {
+    const h = withdraw(null)
+    await h.run()
+    expect(h.tx.update).not.toHaveBeenCalled()
+  })
+})
+
 describe('ApprovalsService.getStatus', () => {
   it('is NONE when there are no live rows', async () => {
     const service = makeService({})
