@@ -41,7 +41,8 @@ const RECEIPT = {
 const HAPPY = [result(TX), result(RECEIPT), result('0x87')]
 
 function makeService(apiKey = 'TEST_KEY', nodeEnv = 'test'): EtherscanService {
-  const config = { get: (key: string) => (key === 'NODE_ENV' ? nodeEnv : apiKey) }
+  const env: Record<string, string> = { NODE_ENV: nodeEnv, ETHERSCAN_API_KEY: apiKey }
+  const config = { get: (key: string) => env[key] }
   return new EtherscanService(config as unknown as ConfigService)
 }
 
@@ -282,12 +283,16 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
     ['data that is not hex', { ...LOG, data: '500' }],
     ['data with trailing garbage', { ...LOG, data: '0x1dcd6500zz' }],
     ['data with leading garbage', { ...LOG, data: 'z0x1dcd6500' }],
-    ['a credit with empty data', { ...LOG, data: '0x' }],
+    ['data as a list', { ...LOG, data: [LOG.data] }],
+    // Of another contract: the amount check, which comes later, does not see these.
+    ['foreign data with trailing garbage', { ...LOG, address: SENDER, data: '0x12zz' }],
+    ['foreign data with leading garbage', { ...LOG, address: SENDER, data: 'z0x12' }],
     ['no transaction hash', { ...LOG, transactionHash: undefined }],
     ['the hash of another transaction', { ...LOG, transactionHash: `0x${'cd34'.repeat(16)}` }],
     // A removed log belongs to a block the chain dropped: the receipt is stale.
     ['removed', { ...LOG, removed: true }],
     ['a removed flag that is not a boolean', { ...LOG, removed: 'false' }],
+    ['a removed flag that is falsy but not `false`', { ...LOG, removed: 0 }],
   ])('a receipt log that is malformed: %s', async (_label, log) => {
     const logged = vi.spyOn(Logger.prototype, 'error')
     mockReplies(withReply(1, result({ ...RECEIPT, logs: [LOG, log] })))
@@ -298,7 +303,14 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
       amountUsdtMinor: null,
     })
     // Refused by the shape check, not by an exception on the way.
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining('unexpected RPC payload'))
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('malformed logs in the receipt'))
+  })
+
+  it('a credit with empty data', async () => {
+    const logged = vi.spyOn(Logger.prototype, 'error')
+    mockReplies(withReply(1, result({ ...RECEIPT, logs: [LOG, { ...LOG, data: '0x' }] })))
+    expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', amountUsdtMinor: null })
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('transfer without an amount'))
   })
 
   it.each([
@@ -307,8 +319,10 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
     ['another block', { blockNumber: '0x7c' }],
     ['no block', { blockNumber: null }],
   ])('a receipt that names %s', async (_label, patch) => {
+    const logged = vi.spyOn(Logger.prototype, 'error')
     mockReplies(withReply(1, result({ ...RECEIPT, ...patch })))
     expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('receipt do not agree'))
     // The same for a "reverted" answer: it would tell the payer to send again.
     mockReplies(withReply(1, result({ ...RECEIPT, status: '0x0', ...patch })))
     expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
@@ -330,6 +344,12 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
       confirmed: false,
       confirmations: 0,
     })
+  })
+
+  it('a block number wrapped in a list, before the receipt exists', async () => {
+    // `RegExp.test` turns ['0x7b'] into '0x7b'; without a type check this reads as PENDING.
+    mockReplies([result({ ...TX, blockNumber: ['0x7b'] }), result(null)])
+    expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
   })
 
   it.each([[''], ['zz']])('a transaction block number that is not hex: %j', async (blockNumber) => {

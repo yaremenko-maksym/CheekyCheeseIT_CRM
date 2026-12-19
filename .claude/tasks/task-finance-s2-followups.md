@@ -74,6 +74,33 @@ routing_decision: swarm (stage planner), disjoint leaves in three waves
 23. Closing a toast does not close the dialog under it or drop the typed text, in every finance dialog.
 24. Verify only: the refused-restore toast and the `en` catalog drift test (#1689).
 
+#1709
+
+26. The deposit check calls `https://api.etherscan.io/v2/api` with `chainid=1` and never asks for
+    `eth_getLogs`. The USDT transfers come from the receipt of the transaction.
+27. A log counts only when its `address` is the USDT contract, it has exactly three topics, the first is
+    the Transfer topic, and the recipient is the wallet that was asked about. A Transfer of another
+    contract with the right wallet and amount credits nothing. Several USDT logs in one transaction
+    are summed. Tested on a real, trimmed mainnet receipt and on made-up ones.
+28. Absent or malformed `logs`, a log marked `removed`, a log of another transaction, and a receipt that
+    does not belong to the transaction are "verifier unavailable", never "no transfer".
+29. The exact minor-unit amount, payer reporting, confirmations, `notBefore` and the not-found, pending
+    and reverted answers do not change.
+30. `ETHERSCAN_API_KEY` reaches the API: the deploy workflow writes it to `.env.production` only when
+    the secret exists and warns when it does not, the environment schema declares it, and ConfigService
+    returns it. Neither the key nor a URL that holds it reaches a log or an error.
+31. Without a key in production a payout payment answers 503 `FINANCE_TX_VERIFIER_UNAVAILABLE`, claims
+    no hash and writes nothing. The same hash settles later. Tested on Postgres with the real service.
+32. When the verifier is unavailable, the refusal panel does not say the hash is wrong and does not ask
+    to check it. The ADMIN panel still offers manual confirmation.
+
+#1697, the two layout items left over
+
+33. QA-MED-4: a refused "Create payout" shows its reason without scrolling at 320x568, 375x667, 768x1024
+    and 1440x900, and a screen reader announces it. An E2E asserts the viewport, not only the DOM.
+34. QA-LOW-11: the drop cabinet has the same outer padding as the other `/finance` views at 320, 375,
+    768, 1280 and 1440 px.
+
 Gates
 
 25. Unit, integration, finance E2E, typecheck, ESLint, `i18n:extract` with 0 missing, and the mutation
@@ -195,3 +222,20 @@ notifications and the invoice run after the commit.
   `40b805eb3` with `-s ours` (both trees are identical), then merge `origin/main` `901831c6f`. No step
   had conflicts. The mutation gate therefore uses `901831c6f` as its base: it contains #1689, so only
   lines of this stage are mutated.
+- A1-6. One malformed, `removed` or foreign log makes the whole receipt "verifier unavailable". The log
+  is not skipped: skipping would lower the sum and could turn a broken answer into "wrong amount".
+- A1-7. The receipt must name the same transaction hash and block as the transaction itself. Both come
+  from one provider, so a mismatch means a broken or mixed answer.
+- A1-8. `ETHERSCAN_API_KEY` follows the other optional credentials: an empty value counts as absent, and
+  a value shorter than 8 characters stops the API at start. The deploy writes the line only for a
+  non-empty secret.
+- A1-9. `SubmitErrorBanner` is reused as it is, with its existing element id.
+- A1-10. `deploy.yml` belongs to DevOps. The dispatcher allowed this edit for AC 30 only.
+
+## Known limits
+
+- Rate limit. One check makes 3 calls in a row (transaction, receipt, head block), or 4 when the
+  payment date is checked too. Etherscan documents 3 calls per second for the free plan. A refused call
+  fails closed: the user gets "verifier unavailable" and can try again, and nothing is written. The old
+  code made one call more. There is no throttling and no automatic retry.
+- The live call with a real key is not tested here. The dispatcher checks it after the deploy.

@@ -182,9 +182,9 @@ function addressFromTopic(topic: string | undefined): string | null {
   return ('0x' + topic.slice(-40)).toLowerCase()
 }
 
-/** Case-insensitive equality of two hex strings; false unless both are strings. */
-function sameHex(a: unknown, b: unknown): boolean {
-  return typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase()
+/** Case-insensitive equality of two hex strings. `a` is provider input of any type. */
+function sameHex(a: unknown, b: string): boolean {
+  return typeof a === 'string' && a.toLowerCase() === b.toLowerCase()
 }
 
 /**
@@ -398,7 +398,7 @@ export class EtherscanService {
     }
 
     // receipt is null if tx hasn't been mined yet
-    const onChainSuccess = receipt !== null ? receipt.status === '0x1' : false
+    const onChainSuccess = receipt?.status === '0x1'
 
     if (!onChainSuccess) {
       // REVERTED tells the payer to send the money again, so only an explicit 0x0
@@ -426,7 +426,7 @@ export class EtherscanService {
 
     // Missing or malformed logs are a degraded verifier, not "no transfers": degrading
     // them to `[]` would report a recipient mismatch, blaming the payer for our provider.
-    const logs: unknown = receipt?.logs
+    const logs: unknown = receipt.logs
     if (!Array.isArray(logs) || !logs.every((log) => isReceiptLog(log, txHash))) {
       return this.verifierUnavailable('malformed logs in the receipt')
     }

@@ -67,13 +67,17 @@ function mockProxy(logs: unknown = REAL.receipt.logs): () => URL[] {
   }))
 }
 
-function makeService(apiKey = API_KEY): EtherscanService {
-  const config = { get: (key: string) => (key === 'NODE_ENV' ? 'production' : apiKey) }
+function makeService(apiKey: string | undefined): EtherscanService {
+  const env: Record<string, string | undefined> = {
+    NODE_ENV: 'production',
+    ETHERSCAN_API_KEY: apiKey,
+  }
+  const config = { get: (key: string) => env[key] }
   return new EtherscanService(config as unknown as ConfigService)
 }
 
 const verify = (wallet: string, notBefore?: Date) =>
-  makeService().verifyDeposit(REAL.tx.hash, wallet, 12, notBefore && { notBefore })
+  makeService(API_KEY).verifyDeposit(REAL.tx.hash, wallet, 12, notBefore && { notBefore })
 
 const topic = (address: string) => `0x${'0'.repeat(24)}${address.slice(2)}`
 
@@ -118,9 +122,9 @@ describe('requests', () => {
     expect(urls()[0]?.searchParams.get('apikey')).toBe(API_KEY)
   })
 
-  it('a key of only whitespace is a missing key: no request, nothing confirmed', async () => {
+  it.each([undefined, '  '])('key %j is a missing key: no request, no credit', async (key) => {
     const urls = mockProxy()
-    const result = await makeService('  ').verifyDeposit(REAL.tx.hash, POOL, 12)
+    const result = await makeService(key).verifyDeposit(REAL.tx.hash, POOL, 12)
     expect(urls()).toHaveLength(0)
     expect(result).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
   })
@@ -230,6 +234,7 @@ describe('the API key never reaches a log or the result', () => {
     const { result, logged } = await run()
     expect(result.failure).toBe('UNAVAILABLE')
     expect(logged).toContain('Failed to parse URL')
+    expect(logged).toContain('apikey=[redacted]')
     expect(logged).not.toContain(API_KEY)
     expect(JSON.stringify(result)).not.toContain(API_KEY)
   })

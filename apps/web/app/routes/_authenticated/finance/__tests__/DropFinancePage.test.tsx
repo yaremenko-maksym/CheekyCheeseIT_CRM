@@ -19,7 +19,7 @@
  * assertion (this page's own strings stay Russian until its wave).
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -52,9 +52,11 @@ vi.mock('@/hooks/use-drop-incomes', async () => {
 })
 
 vi.mock('@/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog', () => ({
-  CreateTransactionDialog: () => null,
+  CreateTransactionDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+    open ? <button data-testid="create-dialog" onClick={onClose} /> : null,
 }))
 
+import { DROP_SUMMARY_QUERY_KEY } from '@/hooks/use-drop-summary'
 import { DropFinancePage } from '../components/DropFinancePage'
 
 function makeSummary(): DropSelfSummaryDto {
@@ -83,8 +85,7 @@ function makeIncome(overrides: Partial<DropIncomeDto>): DropIncomeDto {
   }
 }
 
-function renderPage() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderPage(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <I18nTestProvider>
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -114,6 +115,34 @@ describe('DropFinancePage — page frame (QA-LOW-11)', () => {
     expect(scroller).toHaveClass('overflow-y-auto', 'px-6', 'pt-4', 'pb-6')
     expect(scroller).toHaveStyle({ scrollbarGutter: 'stable' })
     expect(scroller).toContainElement(screen.getByTestId('drop-register-income-btn'))
+  })
+})
+
+describe('DropFinancePage — page actions', () => {
+  beforeEach(() => {
+    useDropIncomesMock.mockReturnValue({
+      data: { items: [], total: 0, page: 1, limit: 20 },
+      isLoading: false,
+    })
+  })
+
+  it('opens and closes the "register income" dialog', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderPage()
+    expect(screen.queryByTestId('create-dialog')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('drop-register-income-btn'))
+    await user.click(screen.getByTestId('create-dialog'))
+    expect(screen.queryByTestId('create-dialog')).not.toBeInTheDocument()
+  })
+
+  it('"retry" on a failed balance asks for the balance again', async () => {
+    const user = userEvent.setup({ delay: null })
+    const qc = new QueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    useDropSummaryMock.mockReturnValue({ data: undefined, isLoading: false, isError: true })
+    renderPage(qc)
+    await user.click(within(screen.getByTestId('drop-balance-card')).getByRole('button'))
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: DROP_SUMMARY_QUERY_KEY })
   })
 })
 
