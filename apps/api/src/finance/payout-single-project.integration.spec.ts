@@ -11,7 +11,14 @@ import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import type { EtherscanService } from './etherscan.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
-import { companyAccount, payoutRequests, projects, transactions, users } from '../database/schema'
+import {
+  companyAccount,
+  payoutRequests,
+  pendingObligations,
+  projects,
+  transactions,
+  users,
+} from '../database/schema'
 import * as schema from '../database/schema'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -161,6 +168,10 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     async function clearLedger() {
+      // Since #1696 a confirmed drop payout creates obligations; they block the delete below.
+      await dbSvc.db
+        .delete(pendingObligations)
+        .where(inArray(pendingObligations.creditorUserId, TEST_USER_IDS))
       await dbSvc.db.delete(transactions).where(inArray(transactions.createdBy, TEST_USER_IDS))
       await dbSvc.db.delete(transactions).where(inArray(transactions.receiverId, TEST_USER_IDS))
       await dbSvc.db.delete(payoutRequests).where(inArray(payoutRequests.seniorId, TEST_USER_IDS))
@@ -263,10 +274,9 @@ describe.skipIf(!hasDatabaseUrl())(
         await clearLedger()
         await dbSvc.db.delete(projects).where(inArray(projects.id, PROJECT_IDS))
         await dbSvc.db.delete(users).where(inArray(users.id, TEST_USER_IDS))
-      } catch {
-        // non-fatal
+      } finally {
+        await _pool?.end()
       }
-      await _pool?.end()
     }, 15_000)
 
     it('DROP bundling DROP_INCOME from TWO projects → BadRequest (400)', async () => {
