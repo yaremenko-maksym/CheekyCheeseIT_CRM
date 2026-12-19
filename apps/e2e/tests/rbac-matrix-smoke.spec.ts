@@ -5,14 +5,14 @@
  * Phase 4 refactor + drop-pays-company (PR #262 + #265):
  *
  *   GET  /api/balances/admin/:id                         — ADMIN 200, others 403.
- *   GET  /api/pending-settlements/company                — ADMIN 200, others 403.
- *   POST /api/pending-settlements/by-source-transaction/:id/settle-company — ADMIN only.
+ *   GET  /api/pending-settlements/admin                — ADMIN 200, others 403.
+ *   POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN only.
  *
  * Note (PR #262): POST /api/payments/confirm-cash and POST /api/payments/initiate-crypto
  * were deleted in PR #262. Their RBAC smoke tests have been removed accordingly.
  *
  * Removed (task-receipts-e2e, following task-receipts-backend review round 1
- * MED-1): the legacy 2-segment `POST /api/pending-settlements/:id/settle-company`
+ * MED-1): the legacy 2-segment `POST /api/pending-settlements/:id/settle-admin`
  * (obligation-id) route was deleted from the backend — it silently ignored its
  * body (no funding selection, no mandatory receipt), a privileged bypass of the
  * mandatory-receipt invariant this feature introduces. Verified dead from the
@@ -49,7 +49,6 @@ import {
   createPayoutRequestViaAPI,
   payPayoutRequestViaAPI,
   listTransactionsByProjectViaAPI,
-  ensureCompanyWalletViaAPI,
   onboardDropViaAPI,
 } from './fixtures'
 
@@ -72,12 +71,12 @@ function rbacPassed(status: number): boolean {
 
 /**
  * Plant a COMPANY-debt obligation using the new drop-income cascade.
- * Requires DROP to be onboarded and company wallet set.
+ * Requires DROP to be onboarded (payouts go to the seeded sole ADMIN's wallet).
  * Caller receives ADMIN session back.
  *
  * task-receipts-e2e: this used to also resolve `obligationId` (via
- * `GET /pending-settlements/company`) for the now-removed legacy 2-segment
- * `:id/settle-company` RBAC test (dead route, MED-1 — see file header). The
+ * `GET /pending-settlements/admin`) for the now-removed legacy 2-segment
+ * `:id/settle-admin` RBAC test (dead route, MED-1 — see file header). The
  * only remaining caller settles by `sourceTxId`, so the obligation-id lookup
  * was dropped.
  */
@@ -99,9 +98,8 @@ async function plantObligationForRbac(
   // expected DRAFT") — it is idempotent for READ-only rechecks, not for a
   // second full call.
 
-  // Ensure company wallet
+  // Back to the ADMIN session.
   await loginViaApi(page, SEED_ADMIN_EMAIL)
-  await ensureCompanyWalletViaAPI(page)
 
   // DROP posts income
   await loginViaApi(page, dropEmail)
@@ -156,27 +154,27 @@ test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
     }
   })
 
-  test('GET /api/pending-settlements/company — ADMIN 200, others 403', async ({ page }) => {
+  test('GET /api/pending-settlements/admin — ADMIN 200, others 403', async ({ page }) => {
     for (const email of [SEED_ADMIN_EMAIL]) {
       await loginViaApi(page, email)
-      const res = await page.request.get(`${REAL_API}/pending-settlements/company`)
+      const res = await page.request.get(`${REAL_API}/pending-settlements/admin`)
       expect(res.status(), `Expected 200 for ${email}`).toBe(200)
       expect(Array.isArray(await res.json())).toBe(true)
     }
 
     for (const email of [SEED_EMAILS.seniorA, SEED_EMAILS.juniorA, SEED_EMAILS.hrA]) {
       await loginViaApi(page, email)
-      const res = await page.request.get(`${REAL_API}/pending-settlements/company`)
+      const res = await page.request.get(`${REAL_API}/pending-settlements/admin`)
       expect(res.status(), `Expected 403 for ${email}`).toBe(403)
     }
   })
 
   // task-receipts-e2e: the legacy 2-segment `POST
-  // /pending-settlements/:id/settle-company` (obligation-id) RBAC block that
+  // /pending-settlements/:id/settle-admin` (obligation-id) RBAC block that
   // used to live here was REMOVED along with the backend route (dead route,
   // MED-1 — see file header). The by-source-transaction test below is the
   // sole remaining coverage of this action.
-  test('POST /api/pending-settlements/by-source-transaction/:id/settle-company — ADMIN only; SENIOR / DROP 403', async ({
+  test('POST /api/pending-settlements/by-source-transaction/:id/settle-admin — ADMIN only; SENIOR / DROP 403', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -208,7 +206,7 @@ test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
       })
 
       const ghostId = sourceTxId || '11111111-1111-1111-1111-111111111111'
-      const endpointUrl = `${REAL_API}/pending-settlements/by-source-transaction/${ghostId}/settle-company`
+      const endpointUrl = `${REAL_API}/pending-settlements/by-source-transaction/${ghostId}/settle-admin`
       // task-receipts-backend (#10): settleSeniorPayoutSchema now requires a
       // mandatory, currency-aware receipt — USDT ⇒ explorer link. Using a
       // VALID receipt here means the ADMIN probe below proves a genuine

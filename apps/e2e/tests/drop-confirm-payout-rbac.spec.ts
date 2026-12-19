@@ -31,7 +31,6 @@ import {
   validateTransactionViaAPI,
   createPayoutRequestViaAPI,
   onboardDropViaAPI,
-  ensureCompanyWalletViaAPI,
   listPayoutRequestTransactionsViaAPI,
   confirmPayoutRawViaAPI,
   confirmPayoutViaAPI,
@@ -64,10 +63,9 @@ async function setupPendingPayout(page: import('@playwright/test').Page): Promis
   })
 
   // Backlog item 139: onboard the fresh DROP (contract + ToS) before ANY
-  // non-bypassed route lets them through, and configure the company wallet
-  // — required by `createPayoutRequestViaAPI` below.
+  // non-bypassed route lets them through (`createPayoutRequestViaAPI` below
+  // pays to the seeded sole ADMIN's wallet).
   await onboardDropViaAPI(page, { dropId, dropEmail })
-  await ensureCompanyWalletViaAPI(page)
 
   const { projectId } = await createDropProjectViaAPI(page, {
     dropId,
@@ -84,7 +82,7 @@ async function setupPendingPayout(page: import('@playwright/test').Page): Promis
   })
 
   await loginViaApi(page, SEED_ADMIN_EMAIL)
-  // task-drop-payout-company-account (backlog item 139): validate now ONLY
+  // the DROP-payout company account task (backlog item 139): validate now ONLY
   // flips PENDING → VALIDATED — it no longer auto-creates a payout_request.
   await validateTransactionViaAPI(page, txId)
 

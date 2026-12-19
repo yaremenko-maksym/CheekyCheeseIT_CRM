@@ -56,7 +56,7 @@ export function isIncomeTransaction(
  * `payoutRequestId` pointing at THIS payout — the second half matters
  * because `payout.transactions` (as `findPayoutRequest` returns it) also
  * carries "recovered" company-obligation rows that share the SAME income
- * type after `settleByCompany` flips them in place
+ * type after `settleByAdmin` flips them in place
  * (task-settle-payout-link-lost) but move the OPPOSITE direction of money
  * (COMPANY → recipient, not recipient → COMPANY) — see
  * `isPayoutObligationTransaction` below. `isIncomeTransaction` alone cannot
@@ -78,7 +78,7 @@ export function isBundledIncomeTransaction(
  * task-split-payouts-and-obligations (backlog 174). The mirror of
  * `isBundledIncomeTransaction` — a row `findPayoutRequest` recovered via
  * `pending_obligations.payoutRequestId` rather than the transaction's own FK
- * (which `settleByCompany` resets to null on settle, task-settle-in-place
+ * (which `settleByAdmin` resets to null on settle, task-settle-in-place
  * ADR 2026-07-14). Represents a COMPANY → senior/drop obligation tied to
  * this payout (still owed, or already settled) — the OPPOSITE money
  * direction from the incomes above, so it renders in its own section and

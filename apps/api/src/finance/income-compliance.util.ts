@@ -38,13 +38,13 @@ import { transactions, users, visibleProjects } from '../database/schema'
  *
  * task-compliance-overview-pending-types (2026-08-16). The criterion above was
  * written for the self-declare model and never learned the OBLIGATION model
- * (`bookCompanyObligations`) that the current USDT admin-declare path actually
+ * (`bookAdminObligations`) that the current USDT admin-declare path actually
  * uses for SENIOR/DROP — see the extended comment on
  * `incomeComplianceProjectSchema` in `packages/shared` for the full owner
  * decision. Summary: a THIRD state, `accrued`, covers a company-booked
  * obligation still PENDING_PAYMENT (booked, not yet paid — counts as neither
  * `submitted` NOR `lagging`); its later settlement is picked up by the
- * EXISTING `submitted` criterion because `settleByCompany` flips the row in
+ * EXISTING `submitted` criterion because `settleByAdmin` flips the row in
  * place to a type this method already recognised as income evidence
  * (`SENIOR_INCOME` for a senior; `PAYOUT_DROP` — newly added here — for a
  * drop, since a drop's settlement does NOT reuse `DROP_INCOME`).
@@ -156,7 +156,7 @@ export async function getIncomeComplianceOverview(
   //     DROP_PENDING_PAYOUT, status PENDING_PAYMENT) → accrued (awaiting the
   //     COMPANY's payout — nothing for the receiver to do).
   //   - a SETTLED drop obligation (PAYOUT_DROP, status PAID) → received. A
-  //     settled SENIOR obligation needs NO extra type here — `settleByCompany`
+  //     settled SENIOR obligation needs NO extra type here — `settleByAdmin`
   //     flips it in place to SENIOR_INCOME/PAID, already covered above.
   // The dataset is tiny (units of projects) so JS grouping is cheap and keeps
   // the existing service-spec mock surface (query.transactions.findMany) intact.
@@ -190,7 +190,7 @@ export async function getIncomeComplianceOverview(
     },
   })
 
-  // security-review PR #531 (MED-1). `bookCompanyObligations` documents
+  // security-review PR #531 (MED-1). `bookAdminObligations` documents
   // `receiverId` as a hard invariant on every SENIOR_PENDING_PAYOUT /
   // DROP_PENDING_PAYOUT / PAYOUT_DROP row (always the actual person the
   // company owes/paid), and every OTHER consumer of these rows keys by it
@@ -252,7 +252,7 @@ export async function getIncomeComplianceOverview(
       // is waiting on; labelling it "Начислено · ожидает выплаты" would
       // misattribute the wait to the wrong party (the payout mechanics, not
       // an ADMIN-booked IOU). Only the two TRUE obligation types — booked by
-      // `bookCompanyObligations`, which never emits a VALIDATED status —
+      // `bookAdminObligations`, which never emits a VALIDATED status —
       // mean `accrued`.
       if (OBLIGATION_TYPES.has(tx.type)) entry.accrued = true
       else entry.received = true
@@ -263,7 +263,7 @@ export async function getIncomeComplianceOverview(
   // Every transaction type that can constitute evidence for a given owner
   // role, in priority order (received > accrued > pendingValidation — see the
   // step-5 reduction below), plus the compliance role it is reported under.
-  // ADMIN never gets an obligation type: `bookCompanyObligations` explicitly
+  // ADMIN never gets an obligation type: `bookAdminObligations` explicitly
   // skips an ADMIN owner (admin income is always direct, never proxied through
   // a company IOU). Roles absent from the map (JUNIOR, ...) are non-receivers.
   const receiverConfigByRole = new Map<

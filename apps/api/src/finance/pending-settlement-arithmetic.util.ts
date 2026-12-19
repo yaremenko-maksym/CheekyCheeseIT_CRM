@@ -1,5 +1,5 @@
 /**
- * Pure money arithmetic and resolution for `PendingSettlementService.settleByCompany`
+ * Pure money arithmetic and resolution for `PendingSettlementService.settleByAdmin`
  * (giant-file decomposition, leaf L2).
  *
  * Extracted VERBATIM from the service: same formulas, same rounding, same
@@ -39,101 +39,6 @@ export function remainingOwed(obligationAmount: string, priorSettledAmount: numb
   return Number((parseFloat(obligationAmount) - priorSettledAmount).toFixed(6))
 }
 
-/**
- * Funding choice -> does this settlement debit the shared company account.
- * Also enforces the cascade-origin guard (HIGH-1 / MED-B, PR #443).
- */
-export function resolveCompanyDebit(args: {
-  debtorType: string
-  funding: { fundingSource: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL' } | undefined
-  isDropObligation: boolean
-  sourceDropCascadeOrigin: boolean | null
-  /** The IOU's payout was paid by a senior who is not its creditor (see the guard below). */
-  sourceSeniorPaid: boolean
-}): { useCompanyAccount: boolean; debitsCompanyAccount: boolean } {
-  const { funding, isDropObligation, sourceDropCascadeOrigin } = args
-  // task-senior-settle-owner: the senior IOU is now paid via the SAME funding
-  // selection as a SALARY — the ADMIN picks AT PAY TIME whether the
-  // money leaves the shared company account (COMPANY_ACCOUNT) or an admin
-  // partner's personal account (ADMIN_PERSONAL). Mirrors paySalary exactly.
-  //
-  // Default (no funding arg → legacy obligation-id `settle-company` route and
-  // pre-existing callers): COMPANY_ACCOUNT for a COMPANY debt, or "no company
-  // marker" for a legacy DROP debt (the money came from the drop, not the
-  // company). This preserves the previous behaviour byte-for-byte.
-  const isCompanyDebt = args.debtorType === 'COMPANY'
-  // Resolve the funding choice → sender + currency + the SENIOR_INCOME marker.
-  // A legacy DROP debt is never company-funded regardless of the passed source.
-  const useCompanyAccount = funding ? funding.fundingSource === 'COMPANY_ACCOUNT' : isCompanyDebt
-  // Does this settlement debit the shared company account (advisory lock + gate
-  // + COMPANY_ACCOUNT marker)? Only when funded by the company AND it is a
-  // COMPANY debt (legacy DROP debts never touch the company balance).
-  const debitsCompanyAccount = useCompanyAccount && isCompanyDebt
-
-  // SECURITY (HIGH-1, security-review PR #443): a cascade-originated drop
-  // obligation (applyPayoutPaidCascade → bookCompanyObligations, `drop`
-  // param) must NEVER settle from COMPANY_ACCOUNT — in BOTH branches that
-  // can drive `debitsCompanyAccount` true (an explicit
-  // funding.fundingSource='COMPANY_ACCOUNT', AND the legacy no-funding
-  // default, which resolves useCompanyAccount=isCompanyDebt=true for any
-  // COMPANY debt). The drop's slice paid by the cascade NEVER touched the
-  // company pool — the PAYOUT row backing this payout_request only credited
-  // `payable = income*(1-dropShare%)` (the company never receives the
-  // drop's own cut; the drop keeps it before the on-chain transfer).
-  // Debiting the company account here would subtract money the company
-  // never held, silently understating the balance by exactly the drop's
-  // share on every such settle (and, over time, falsely tripping the
-  // "insufficient funds" gate below for otherwise-legitimate payouts).
-  // The admin-declared USDT path (declareUsdtProjectIncome) is NOT
-  // affected by this guard — `dropCascadeOrigin=false` there is a
-  // cascade-vs-declaration discriminator, not a "money is in the pool"
-  // guarantee (declareUsdtProjectIncome can also route to a SPECIFIC
-  // admin's personal wallet, toCompanyPool=false — see the column comment
-  // in schema.ts, corrected round 5). Which pot actually pays a
-  // `false`-marked obligation is decided by the ADMIN's
-  // funding-source choice below, same as it already is for the analogous
-  // senior obligation — unchanged by this PR.
-  //
-  // SECURITY (MED-B, security-review PR #443 round 2, fail-safe hardening):
-  // the discriminator is `dropCascadeOrigin` — a POSITIVE marker stamped
-  // ONCE at INSERT time (see bookCompanyObligations, transactions.service.ts,
-  // and the column comment in schema.ts) — NOT `payoutRequestId IS NOT
-  // NULL`. That FK is `ON DELETE SET NULL`: a future cleanup of an
-  // unrelated `payout_requests` row would silently null it, and a
-  // condition keyed on it would fail OPEN (a cascade-originated row would
-  // become indistinguishable from an admin-declared one and wrongly allow
-  // a COMPANY_ACCOUNT settle). `dropCascadeOrigin` is never derived from
-  // `payoutRequestId` after the fact, so it survives that entirely.
-  // Backfilled historical rows (task-drop-share-pending-parity) get the
-  // SAME marker stamped by the backfill script, for the identical reason.
-  //
-  // `!== false` (not a truthy check) — security-review PR #443 round 3,
-  // LOW: the column is nullable with NO default (see schema.ts), so `null`
-  // means "nobody ever stamped an origin for this row" (a future insert
-  // path that forgets to set it, or any pre-marker-column legacy row this
-  // backfill never touched). Treating that as BLOCK — same as an explicit
-  // `true` — means an unknown origin fails SAFE; only an EXPLICIT `false`
-  // (admin-declared path) is treated as "known safe to debit the company
-  // account".
-  //
-  // Owner decision 2026-12-05 (follow-up to PR #1594): the premise above
-  // holds only when the DROP paid the payout. When a SENIOR paid it, the payer
-  // kept only its own share, so the drop's share reached the company account
-  // inside `payable` and the drop IOU is a real company debt: it may be paid
-  // from COMPANY_ACCOUNT. `sourceSeniorPaid` is true only on positive
-  // proof from stored data (`isSeniorPaidIou`, retained-share.util.ts);
-  // an unknown payer stays refused.
-  if (
-    isDropObligation &&
-    sourceDropCascadeOrigin !== false &&
-    debitsCompanyAccount &&
-    !args.sourceSeniorPaid
-  ) {
-    throw apiError('FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT', HttpStatus.BAD_REQUEST)
-  }
-  return { useCompanyAccount, debitsCompanyAccount }
-}
-
 type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 
 /**
@@ -143,23 +48,18 @@ type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
  */
 export function resolveSettleCurrency(args: {
   obligationCurrency: SettleCurrency
-  funding:
-    | {
-        fundingSource: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL'
-        currency?: 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined
-      }
-    | undefined
+  funding: { currency?: 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined } | undefined
   isDropObligation: boolean
-  debitsCompanyAccount: boolean
 }): SettleCurrency {
-  const { funding, isDropObligation, debitsCompanyAccount } = args
+  const { funding, isDropObligation } = args
   // task-remove-settle-currency: default is the OBLIGATION's own currency
   // (always USDT for a senior/drop IOU — see transactions.service.ts
   // createIous). The settle dialog no longer sends a currency at all; this
-  // is the value that ends up on the flipped row for both funding sources
-  // unless a caller explicitly overrides it below (defensive/legacy path).
+  // is the value that ends up on the flipped row unless a caller explicitly
+  // overrides it below (defensive/legacy path). Company-account removal S2:
+  // every settle is ADMIN_PERSONAL, so there is no forced-USDT company arm.
   let currency = args.obligationCurrency
-  if (funding && funding.fundingSource === 'ADMIN_PERSONAL') {
+  if (funding) {
     // BIZ-03 (HIGH), kept as a safety net for a SENIOR settlement
     // (task-remove-settle-currency): a senior settle dialog never sends a
     // currency, so `funding.currency` is normally undefined here and
@@ -192,10 +92,6 @@ export function resolveSettleCurrency(args: {
       if (!isDropObligation) assertSettleCurrencyAllowed(funding.currency)
       currency = funding.currency
     }
-  } else if (debitsCompanyAccount) {
-    // COMPANY_ACCOUNT: USDT-only account (the schema refine + this force keep
-    // the currency label consistent with the ledger).
-    currency = 'USDT'
   }
   return currency
 }
@@ -207,7 +103,7 @@ export function assertDropCurrencyInvariants(
   priorSettledAmount: number,
 ): void {
   // SECURITY (MED-1, security-review PR #521 round 1): every write path
-  // that books a DROP obligation (`bookCompanyObligations` in
+  // that books a DROP obligation (`bookAdminObligations` in
   // transactions.service.ts) hardcodes USDT — normal data can never
   // reach here with a different currency. But the BIZ-03 whitelist
   // exemption a few lines up is justified SPECIFICALLY by "the amount is
@@ -468,9 +364,9 @@ export function finalizeDropPayout(args: {
 // up, and the entire figure lands on B: A looks like they never paid. Two
 // partners on 50/50 shares, and nothing anywhere says so out loud.
 //
-// For a company-funded settle both sides are `(COMPANY_ACCOUNT, null)`, so
-// widening the comparison changes nothing there — it only starts
-// distinguishing `(null, A)` from `(null, B)`.
+// Since company-account removal S2 every settle is `(ADMIN_PERSONAL, payer)`
+// (the service reads a stored NULL marker as ADMIN_PERSONAL), so the
+// comparison distinguishes `(…, A)` from `(…, B)`.
 //
 // Holders of the invariant: the flip writes both columns, the cascade
 // revert preserves both (AC6), and this refusal stops the pair becoming

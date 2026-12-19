@@ -43,7 +43,6 @@ const FINANCE_CRITICAL_PREFIXES = [
   '/api/transactions',
   '/api/payout-requests',
   '/api/finance',
-  '/api/company-account',
   '/api/pending-settlements',
   '/api/pending-obligations',
   '/api/balances',

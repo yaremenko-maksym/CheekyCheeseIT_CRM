@@ -34,6 +34,7 @@ import type { NbuCurrencyService } from './nbu-currency.service'
 import { companyAccount, payoutRequests, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
 
@@ -150,6 +151,8 @@ describe.skipIf(!hasDatabaseUrl())(
       await db.delete(transactions).where(inArray(transactions.senderId, TEST_USER_IDS))
       await db.delete(transactions).where(inArray(transactions.receiverId, TEST_USER_IDS))
       await db.delete(payoutRequests).where(inArray(payoutRequests.seniorId, TEST_USER_IDS))
+      // OD-HASH: a CRYPTO confirmation now claims its constant hash; free it for the next run.
+      await sweepOrphanConsumedTxHashes(dbSvc)
     }
 
     /**

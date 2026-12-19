@@ -147,16 +147,10 @@ interface MockDb {
 function makeDb({
   userRow = makeUser(),
   insertedRow,
-  companyRequisites = null,
-  noCompanyRow = false,
 }: {
   userRow?: ReturnType<typeof makeUser>
   // nextSeq removed: T4 uses crypto.randomBytes instead of sequence
   insertedRow?: ReturnType<typeof makeSignedContract>
-  // Part 2: the company_account.requisitesMarkdown current at sign time.
-  companyRequisites?: string | null
-  // No company_account row at all (a fresh install).
-  noCompanyRow?: boolean
 } = {}): MockDb & { lastInsertValues: () => Record<string, unknown> | undefined } {
   // T4: findFirst for uniqueness check must return undefined (= candidate is free)
   // so generateUniqueContractNumber succeeds on the first attempt.
@@ -164,7 +158,7 @@ function makeDb({
   const findSignedMany = vi.fn().mockResolvedValue([])
   const findUser = vi.fn().mockResolvedValue(userRow)
   // Capture the values() payload of the signed_contracts INSERT so tests can
-  // assert on bodyMarkdownSnapshot (Part 2 append).
+  // assert on bodyMarkdownSnapshot.
   const insertValuesSpy = vi.fn()
 
   const mock: MockDb = {
@@ -185,19 +179,7 @@ function makeDb({
             // T4: uniqueness check — always return undefined (free candidate)
             signedContracts: { findFirst: vi.fn().mockResolvedValue(undefined) },
             users: { findFirst: findUser },
-            // Part 2: requisites read INSIDE the tx, current at sign time.
-            companyAccount: {
-              findFirst: vi.fn().mockResolvedValue(
-                noCompanyRow
-                  ? undefined
-                  : {
-                      id: 'acc-1',
-                      walletAddress: '0x' + '0'.repeat(40),
-                      confirmationThreshold: 12,
-                      requisitesMarkdown: companyRequisites,
-                    },
-              ),
-            },
+            // OD-7: no `companyAccount` query — a sign path that still read it would throw.
           },
         }
         return fn(tx as never)
@@ -526,10 +508,9 @@ describe('SignedContractsService', () => {
       expect(empSvc.getReadyForSigning).toHaveBeenCalledWith('senior-1', expect.anything())
     })
 
-    // ── Part 2: auto-append «Реквизиты компании» into the immutable snapshot ──
-    it('appends the «Реквизиты компании» section to the snapshot when company requisites are set', async () => {
-      const requisites = 'ООО «Тест»\n\nIBAN: UA00 0000 0000'
-      const mockDb = makeDb({ insertedRow: makeSignedContract(), companyRequisites: requisites })
+    // ── OD-7: a new snapshot carries no «Реквизиты компании» section ──
+    it('writes the rendered body alone, with no company requisites section and no company_account read', async () => {
+      const mockDb = makeDb({ insertedRow: makeSignedContract() })
       const empSvc = makeEmployeeContractsSvc()
       const service = new SignedContractsService(
         mockDb as unknown as DatabaseService,
@@ -548,35 +529,7 @@ describe('SignedContractsService', () => {
 
       const stored = mockDb.lastInsertValues()
       const snapshot = stored?.['bodyMarkdownSnapshot'] as string
-      expect(snapshot).toContain('## Реквизиты компании')
-      expect(snapshot).toContain(requisites)
-      // The section is at the END (requisites are the trailing content).
-      expect(snapshot.endsWith(requisites)).toBe(true)
-    })
-
-    it.each([
-      ['company requisites are null', { companyRequisites: null }],
-      ['there is no company account row', { noCompanyRow: true }],
-    ])('does NOT add a requisites section when %s', async (_, dbOpts) => {
-      const mockDb = makeDb({ insertedRow: makeSignedContract(), ...dbOpts })
-      const empSvc = makeEmployeeContractsSvc()
-      const service = new SignedContractsService(
-        mockDb as unknown as DatabaseService,
-        empSvc,
-        makePdfSvc(),
-      )
-
-      await service.sign({
-        userId: seniorUser.id,
-        userRole: 'SENIOR',
-        typedName: '',
-        ip: null,
-        userAgent: null,
-        impersonatorId: null,
-      })
-
-      const stored = mockDb.lastInsertValues()
-      const snapshot = stored?.['bodyMarkdownSnapshot'] as string
+      expect(snapshot.length).toBeGreaterThan(0)
       expect(snapshot).not.toContain('## Реквизиты компании')
     })
 
@@ -629,8 +582,6 @@ describe('SignedContractsService', () => {
             // T4: uniqueness check returns undefined = candidate is free
             signedContracts: { findFirst: vi.fn().mockResolvedValue(undefined) },
             users: { findFirst: vi.fn().mockResolvedValue(makeUser()) },
-            // Part 2: requisites read inside the tx (no requisites → null).
-            companyAccount: { findFirst: vi.fn().mockResolvedValue({ requisitesMarkdown: null }) },
           },
         }
         return cb(tx)

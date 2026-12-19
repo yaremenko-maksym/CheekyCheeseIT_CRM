@@ -7,7 +7,7 @@ import cookie from '@fastify/cookie'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { type SessionUser } from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
@@ -20,6 +20,7 @@ import type { EtherscanService } from './etherscan.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { companyAccount, payoutRequests, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
@@ -193,6 +194,17 @@ describe.skipIf(!hasDatabaseUrl())(
     let app: NestFastifyApplication
     let jwt: JwtService
     let dbSvc: DatabaseService
+    // S2 (company-account removal, D11): a payout needs exactly one active ADMIN with a USDT
+    // wallet; the request now names that wallet.
+    let restoreSoleAdmin: (() => Promise<void>) | null = null
+    beforeEach(async () => {
+      await dbSvc.db.update(users).set({ walletUsdtErc20: WALLET }).where(eq(users.id, ADMIN.id))
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = null
+    })
     let svc: TransactionsService
 
     beforeAll(async () => {
@@ -327,6 +339,27 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await manualConfirm(persona, payoutId)).toBe(403)
 
         // Defense-in-depth: the payout must still be PENDING (handler never ran).
+        const pr = await dbSvc.db.query.payoutRequests.findFirst({
+          where: eq(payoutRequests.id, payoutId),
+        })
+        expect(pr?.status).toBe('PENDING')
+      })
+    }
+
+    // ── S2 AC2: PATCH pay — only SENIOR / DROP reach the handler ─────────────────
+    // A fresh PENDING payout, so a 403 proves the guard fired before any wallet gate,
+    // Etherscan call or ledger write: the request must stay PENDING.
+    for (const persona of [ADMIN, JUNIOR, HR]) {
+      it(`PATCH pay — ${persona.role} → 403 (guard fires before handler)`, async () => {
+        const payoutId = await seedPendingPayout()
+        const res = await app.inject({
+          method: 'PATCH',
+          url: `/api/payout-requests/${payoutId}/pay`,
+          cookies: { jwt: tokenFor(persona) },
+          payload: { txHash: `0x${'a'.repeat(64)}` },
+        })
+        expect(res.statusCode).toBe(403)
+
         const pr = await dbSvc.db.query.payoutRequests.findFirst({
           where: eq(payoutRequests.id, payoutId),
         })

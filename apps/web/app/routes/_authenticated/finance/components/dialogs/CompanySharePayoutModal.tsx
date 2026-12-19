@@ -342,7 +342,7 @@ export function CompanySharePayoutModal({
   //
   // task-split-payouts-and-obligations (backlog 174): isIncomeTransaction
   // alone ALSO matched a settled COMPANY→recipient obligation recovered onto
-  // this payout (settleByCompany flips SENIOR_PENDING_PAYOUT → SENIOR_INCOME
+  // this payout (settleByAdmin flips SENIOR_PENDING_PAYOUT → SENIOR_INCOME
   // in place) — money flowing the OPPOSITE direction, which silently
   // inflated this same summary line. isBundledIncomeTransaction adds the
   // `payoutRequestId === payout.id` check that excludes it (a recovered
@@ -403,7 +403,7 @@ export function CompanySharePayoutModal({
             {step === 'select' ? (
               <Trans>Виберіть проєкти та доходи, які увійдуть до заявки на виплату.</Trans>
             ) : (
-              <Trans>Переведіть суму компанії та підтвердьте оплату.</Trans>
+              <Trans>Переведіть суму на гаманець адміністратора та підтвердьте оплату.</Trans>
             )}
           </DialogDescription>
           {/* fidelity-review finding #2: at-a-glance payout-id/project/income

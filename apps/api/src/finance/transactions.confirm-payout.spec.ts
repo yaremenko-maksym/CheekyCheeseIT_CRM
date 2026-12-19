@@ -24,6 +24,16 @@ import { getTableName } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 
+// OD-HASH: the CRYPTO claim and its pre-check are unit-tested in
+// payout-confirmation.service.spec.ts; here they are stubbed to "free".
+vi.mock('./onchain-tx', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./onchain-tx')>()),
+  consumeTxHash: vi.fn(async () => ({ claimed: true, reclaimedAfterRelease: false })),
+  findConsumedTxHash: vi.fn(async () => null),
+}))
+
+const VALID_HASH = `0x${'abcdef12'.repeat(8)}`
+
 const MAKSYM_USER = {
   id: '00000000-0000-0000-0000-000000000001',
   email: 'maksym@x.com',
@@ -212,6 +222,8 @@ function makeService(initial: Partial<MockState> = {}) {
           return state.recipient ?? undefined
         }),
       },
+      // OD-HASH pre-check: no PAID request carries the transfer.
+      payoutRequests: { findFirst: vi.fn(async () => undefined) },
     },
   }
   const db = { db: drizzleClient } as unknown
@@ -423,7 +435,7 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
       expect(confirmed['recipientId']).toBe(MAKSYM_USER.id)
       expect(confirmed['projectId']).toBe('project-1')
       expect(confirmed['payoutRequestId']).toBe('payout-req-1')
-      expect(confirmed['senderId']).toBe('senior-1')
+      expect(confirmed['senderId']).toBeNull()
       expect(confirmed['createdBy']).toBe(settlerAdmin.id)
     })
 
@@ -792,10 +804,10 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
       const { svc, state } = makeService()
       await svc.confirmPayout('payout-tx-1', MAKSYM_USER.id, settlerAdmin, {
         method: 'CRYPTO',
-        txHash: '0xabcdef1234567890abcdef',
+        txHash: VALID_HASH,
       })
       const confirmed = state.inserts[0]!
-      expect(confirmed['txHash']).toBe('0xabcdef1234567890abcdef')
+      expect(confirmed['txHash']).toBe(VALID_HASH)
       expect(confirmed['senderLabel']).toBe('PAYOUT_METHOD:CRYPTO')
     })
 
@@ -803,9 +815,9 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
       const { svc, state } = makeService()
       await svc.confirmPayout('payout-tx-1', MAKSYM_USER.id, settlerAdmin, {
         method: 'CRYPTO',
-        txHash: '0xabcdef1234567890abcdef',
+        txHash: VALID_HASH,
       })
-      expect(state.updates[0]!.set['txHash']).toBe('0xabcdef1234567890abcdef')
+      expect(state.updates[0]!.set['txHash']).toBe(VALID_HASH)
     })
 
     it('method=CASH without txHash → succeeds, txHash null on PAYOUT_CONFIRMED', async () => {

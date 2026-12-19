@@ -2,7 +2,7 @@
  * Read helpers for PendingSettlementService (giant decomposition, L3).
  *
  * Pure READS taking an explicit `db`. `loadObligation` and `resolveSource` are
- * deliberately PRE-TRANSACTION reads (called by `settleByCompany` OUTSIDE its
+ * deliberately PRE-TRANSACTION reads (called by `settleByAdmin` OUTSIDE its
  * `db.transaction`): their TOCTOU story rests on the
  * `uq_pending_obligations_source_pending` partial index, the
  * `status='PENDING_PAYMENT'` flip guard and the accumulator
@@ -31,13 +31,6 @@ export async function loadObligation(db: Db, obligationId: string) {
  * Walk source transaction → projectId so the SENIOR_INCOME row keeps the
  * project pointer for audit. Failures are non-fatal: a missing source or
  * missing project just yields `null`.
- *
- * security-review PR #443 (HIGH-1 / MED-B): also returns the source row's
- * `dropCascadeOrigin` — the deterministic, FK-independent cascade-vs-
- * declaration discriminator `settleByCompany` uses below to refuse a
- * COMPANY_ACCOUNT-funded settle on a cascade-originated drop obligation
- * (see the HIGH-1 guard for why, and the MED-B note on why this reads the
- * dedicated marker column rather than `payoutRequestId`).
  */
 export async function resolveSource(
   db: Db,
@@ -48,9 +41,8 @@ export async function resolveSource(
   // Nullable — `null` means "unstamped" and the HIGH-1/MED-B guard above
   // treats that as unknown-origin (BLOCK), same as `true`. Only an
   // explicit `false` means "verified non-cascade, safe".
-  sourceDropCascadeOrigin: boolean | null
   // task-settled-amount-snapshot: the row's CURRENT share-percent snapshot,
-  // read BEFORE settleByCompany nulls it on the flip (see the
+  // read BEFORE settleByAdmin nulls it on the flip (see the
   // `settledSharePercent` write below and the column comment on
   // `transactions.settledSharePercent` in schema.ts). A row is either a
   // senior or a drop IOU, never both — exactly one of the two is non-null.
@@ -119,7 +111,6 @@ export async function resolveSource(
     return {
       project: null,
       sourceType: null,
-      sourceDropCascadeOrigin: null,
       sourceSeniorSharePercent: null,
       sourceDropSharePercent: null,
       sourceSettledCurrency: null,
@@ -136,7 +127,6 @@ export async function resolveSource(
   return {
     project: project ? { id: project.id, name: project.name } : null,
     sourceType: source.type,
-    sourceDropCascadeOrigin: source.dropCascadeOrigin,
     sourceSeniorSharePercent: source.seniorSharePercent,
     sourceDropSharePercent: source.dropSharePercent,
     sourceSettledCurrency: source.settledCurrency,

@@ -12,7 +12,7 @@
  * Explicit @Inject on every dependency so this REAL controller can be
  * instantiated by Nest's DI in the vitest/esbuild test env (no
  * `design:paramtypes` emission there) — same pattern as
- * CompanyAccountController. Lets the RBAC integration spec exercise THIS
+ * JobSourcingController. Lets the RBAC integration spec exercise THIS
  * controller's guards directly, not a sentinel copy.
  *
  * A SEPARATE class from `PublicVacanciesController` — see that file's header

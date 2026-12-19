@@ -94,7 +94,7 @@ export function computeDropDistribution(
   }
 
   // Decimal-safe share math (see roundShareAmount) — scale to integer minor
-  // units, round once, divide back. Shared with bookCompanyObligations so the
+  // units, round once, divide back. Shared with bookAdminObligations so the
   // admin-USDT obligation amounts match this drop-payout path exactly.
   const seniorAmount = roundShareAmount(income, seniorPercent)
   const dropAmount = roundShareAmount(income, dropPercent)
@@ -146,10 +146,10 @@ export function computeDropDistribution(
  *   future income carries a per-row share override.
  *
  * pendingObligationAmount formula (task-drop-sees-own-obligations — see
- * `bookCompanyObligations`): the admin-USDT declare path and the drop-payout
+ * `bookAdminObligations`): the admin-USDT declare path and the drop-payout
  * cascade both book a DROP_PENDING_PAYOUT row (`receiverId = drop.id`,
  * `status = 'PENDING_PAYMENT'`) the moment the company recognizes the
- * drop's share is owed. `settleByCompany` (pending-settlement.service.ts)
+ * drop's share is owed. `settleByAdmin` (pending-settlement.service.ts)
  * later flips that SAME row IN PLACE to `PAYOUT_DROP`/`PAID` — never a
  * second row — so the outstanding pending-obligation total is exactly the
  * sum of the drop's DROP_PENDING_PAYOUT rows still in 'PENDING_PAYMENT'.
@@ -186,7 +186,7 @@ export function computeDropAggregate<T extends DropAggregateRow>(
   // security-review PR #521 round 3 (MED-B): a DROP settle's `amount` is never pinned to
   // its booked `original_amount`/`original_currency` snapshot — the SAME transaction must
   // read as the SAME number everywhere in the app. `original_amount`/`original_currency`
-  // stay on the schema as a fact record of what was actually paid (see settleByCompany) —
+  // stay on the schema as a fact record of what was actually paid (see settleByAdmin) —
   // just not consulted by aggregation.
   //
   // Manager-role plan PR 7b part 3 (AC 9, rest; owner decision 2026-11-28 in the manager-role
@@ -227,7 +227,7 @@ export function computeDropAggregate<T extends DropAggregateRow>(
 
   // task-drop-sees-own-obligations: pendingObligationAmount — DROP_PENDING_PAYOUT
   // rows booked FOR this drop (receiverId = drop.id) that the company has not
-  // yet settled (settleByCompany flips the SAME row to PAYOUT_DROP/PAID — see
+  // yet settled (settleByAdmin flips the SAME row to PAYOUT_DROP/PAID — see
   // this method's docstring). This is the reverse leg of debtToCompany above.
   const pendingObligationRows = allTxs.filter(
     (tx) =>

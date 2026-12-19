@@ -90,14 +90,6 @@ const NEGATIVE_OLHA = account({
 
 /** Everything /stats (ADMIN) reads besides the partner list; unmocked it 401s to /login. */
 async function mockAdminStats(page: Page, summary: Record<string, unknown> = {}) {
-  await page.route(new RegExp(`${API_RE}/company-account$`), (r) =>
-    jsonOk(r, {
-      walletAddress: '0xDeAdBeEf1234567890AbCdEf1234567890AbCdEf',
-      confirmationThreshold: 12,
-      balance: 12345.67,
-      updatedAt: null,
-    }),
-  )
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => jsonOk(r, []))
   await page.route(new RegExp(`${API_RE}/payout-requests(\\?.*)?$`), (r) => jsonOk(r, []))
   await page.route(`${API_GLOB}/users`, (r) => jsonOk(r, []))
@@ -204,7 +196,7 @@ test.describe('Partner accounts — ADMIN /stats', () => {
 
     await asAdmin.goto('/stats')
 
-    // S1 (task-remove-company-account) removed the company account card from /stats.
+    // S1 (the company account removal task) removed the company account card from /stats.
     const section = asAdmin.getByTestId('stats-partner-accounts')
     await expect(section.getByTestId(`partner-account-row-${KOSTYA}`)).toBeVisible()
     await expect(section.getByTestId(`partner-account-balance-${KOSTYA}`)).toContainText(
@@ -249,7 +241,7 @@ test.describe('Partner accounts — ADMIN /stats', () => {
 
       await asAdmin.goto('/stats')
 
-      // S1 (task-remove-company-account) removed the company account card from /stats.
+      // S1 (the company account removal task) removed the company account card from /stats.
       const section = asAdmin.getByTestId('stats-partner-accounts')
       await expect(section.getByTestId(`partner-account-balance-${OLHA}`)).toBeVisible()
       await expect(
@@ -457,9 +449,8 @@ test.describe('Partner accounts — MANAGER /stats', () => {
       const { pathname } = new URL(req.url())
       if (pathname.startsWith('/api/')) requested.add(`${req.method()} ${pathname.slice(4)}`)
     })
-    await page.route(
-      new RegExp(`${API_RE}/(finance/partner-accounts|company-account)(\\?.*)?$`),
-      (r) => jsonOk(r, {}, 403),
+    await page.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
+      jsonOk(r, {}, 403),
     )
     await page.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
       jsonOk(r, {

@@ -32,8 +32,8 @@ export type SimulateMode = 'success' | 'error' | 'real'
 // On-chain submit state machine (Phase 8 v2 design spec §3.5).
 export type OnChainStatus = 'idle' | 'validating' | 'confirmed' | 'rejected'
 
-/** Manual-confirm methods the web still offers: the company account is removed from the UI. */
-export type ManualMethod = Exclude<ManualPayoutMethod, 'COMPANY_ACCOUNT'>
+/** Manual-confirm methods the web offers (the whole shared enum: cash or the admin's USDT wallet). */
+export type ManualMethod = ManualPayoutMethod
 
 // Auto-close delay after a confirmed on-chain payout (design spec §3.5).
 export const CONFIRMED_AUTOCLOSE_MS = 1500

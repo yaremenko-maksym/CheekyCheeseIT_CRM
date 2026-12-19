@@ -4,9 +4,10 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
-import { MAKSYM_ID, KOSTYA_ID, COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+import { MAKSYM_ID, KOSTYA_ID } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
@@ -32,7 +33,7 @@ import { withPeriodMonth } from './period-month.util'
  *        uq_transactions_admin_income_idempotency_key (23505) → idempotent
  *        response (existing row), NOT a 500, still exactly ONE income + set.
  *   AC4b out-of-band row with the key (early-SELECT hit) → service returns it and
- *        books NO obligations (early-return skips bookCompanyObligations).
+ *        books NO obligations (early-return skips bookAdminObligations).
  *   AC5  fix round 1 (D-INCOME): the same key naming another party (receiver or
  *        funding) → 409 INTENT_MISMATCH, still ONE income; another amount with the
  *        same party keeps the BIZ-19 silent replay.
@@ -262,6 +263,16 @@ describe.skipIf(!hasDatabaseUrl())(
       await clearLedger()
     })
 
+    // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), MAKSYM_ID)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
     afterAll(async () => {
       if (dbSvc) {
         await clearLedger()
@@ -279,7 +290,7 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           projectId: USDT_DROP_PROJECT,
           amount: 1000,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: MAKSYM_ID,
           idempotencyKey: key,
           receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
         },
@@ -289,7 +300,7 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           projectId: USDT_DROP_PROJECT,
           amount: 1000,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: MAKSYM_ID,
           idempotencyKey: key,
           receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
         },
@@ -311,7 +322,7 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           projectId: USDT_DROP_PROJECT,
           amount: 1000,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: MAKSYM_ID,
           idempotencyKey: randomUUID(),
           receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
         },
@@ -321,7 +332,7 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           projectId: USDT_DROP_PROJECT,
           amount: 1000,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: MAKSYM_ID,
           idempotencyKey: randomUUID(),
           receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
         },
@@ -345,7 +356,7 @@ describe.skipIf(!hasDatabaseUrl())(
           {
             projectId: USDT_DROP_PROJECT,
             amount: 1000,
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
+            receiverId: MAKSYM_ID,
             idempotencyKey: key,
             receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
           },
@@ -355,7 +366,7 @@ describe.skipIf(!hasDatabaseUrl())(
           {
             projectId: USDT_DROP_PROJECT,
             amount: 1000,
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
+            receiverId: MAKSYM_ID,
             idempotencyKey: key,
             receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
           },
@@ -392,7 +403,7 @@ describe.skipIf(!hasDatabaseUrl())(
             currency: 'USDT',
             receiverId: MAKSYM_ID,
             projectId: USDT_DROP_PROJECT,
-            fundingSource: 'COMPANY_ACCOUNT',
+            fundingSource: null,
             idempotencyKey: key,
             receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
             createdBy: MAKSYM_ID,
@@ -405,7 +416,7 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           projectId: USDT_DROP_PROJECT,
           amount: 1000,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: MAKSYM_ID,
           idempotencyKey: key,
           receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
         },
@@ -414,7 +425,53 @@ describe.skipIf(!hasDatabaseUrl())(
 
       expect(res.id).toBe(preexisting!.id)
       expect(await countTxType('ADMIN_INCOME', USDT_DROP_PROJECT)).toBe(1)
-      // Early-return skipped bookCompanyObligations entirely.
+      // Early-return skipped bookAdminObligations entirely.
+      expect(await obligationsFor(SENIOR.id)).toBe(0)
+      expect(await obligationsFor(DROP.id)).toBe(0)
+    }, 30_000)
+
+    // ── AC4c (S2): a historical company-funded row under the key is another intent
+    it('AC4c: a historical company-funded ADMIN_INCOME with the key → 409 INTENT_MISMATCH, not replayed', async () => {
+      const key = randomUUID()
+
+      // Insert an ADMIN_INCOME carrying the key directly (bypassing the service, so
+      // no obligations exist for it). A service call with the SAME key must hit the
+      // early-SELECT, return the existing row, and NOT book any obligations.
+      const [preexisting] = await dbSvc.db
+        .insert(transactions)
+        .values(
+          withPeriodMonth({
+            type: 'ADMIN_INCOME',
+            status: 'PAID',
+            amount: '1000',
+            currency: 'USDT',
+            receiverId: MAKSYM_ID,
+            projectId: USDT_DROP_PROJECT,
+            fundingSource: 'COMPANY_ACCOUNT',
+            idempotencyKey: key,
+            receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+            createdBy: MAKSYM_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
+        .returning()
+
+      await expect(
+        svc.declareUsdtProjectIncome(
+          {
+            projectId: USDT_DROP_PROJECT,
+            amount: 1000,
+            receiverId: MAKSYM_ID,
+            idempotencyKey: key,
+            receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+          },
+          ADMIN_MAKSYM,
+        ),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { reason: 'INTENT_MISMATCH', existingTransactionId: preexisting!.id },
+      })
+      expect(await countTxType('ADMIN_INCOME', USDT_DROP_PROJECT)).toBe(1)
       expect(await obligationsFor(SENIOR.id)).toBe(0)
       expect(await obligationsFor(DROP.id)).toBe(0)
     }, 30_000)
@@ -425,21 +482,19 @@ describe.skipIf(!hasDatabaseUrl())(
       const body = {
         projectId: USDT_DROP_PROJECT,
         amount: 1000,
-        receiverId: COMPANY_ACCOUNT_RECEIVER,
+        receiverId: MAKSYM_ID,
         idempotencyKey: key,
         receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
       }
       const first = await svc.declareUsdtProjectIncome(body, ADMIN_MAKSYM)
 
-      for (const receiverId of [KOSTYA_ID, MAKSYM_ID]) {
-        // KOSTYA: another receiver. MAKSYM personally: the same person, another funding.
-        await expect(
-          svc.declareUsdtProjectIncome({ ...body, receiverId }, ADMIN_MAKSYM),
-        ).rejects.toMatchObject({
-          status: 409,
-          response: { reason: 'INTENT_MISMATCH', existingTransactionId: first.id },
-        })
-      }
+      // KOSTYA: another receiver. (S2: the company-pool funding variant is AC4c.)
+      await expect(
+        svc.declareUsdtProjectIncome({ ...body, receiverId: KOSTYA_ID }, ADMIN_MAKSYM),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { reason: 'INTENT_MISMATCH', existingTransactionId: first.id },
+      })
       const again = await svc.declareUsdtProjectIncome({ ...body, amount: 2000 }, ADMIN_MAKSYM)
 
       expect(again.id).toBe(first.id)

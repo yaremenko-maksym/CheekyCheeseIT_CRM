@@ -5,10 +5,11 @@
  *
  *   GET  /api/pending-settlements/senior            — list pending senior
  *                                                     IOUs visible to the caller.
- *   GET  /api/pending-settlements/company           — pending COMPANY debts
- *                                                     (ADMIN only).
- *   POST /api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-company
- *                                                   — close a COMPANY debt by
+ *   GET  /api/pending-settlements/admin           — pending admin obligations
+ *                                                     (former company obligations;
+ *                                                     ADMIN only).
+ *   POST /api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin
+ *                                                   — close an admin obligation by
  *                                                     its source (SENIOR_PENDING_PAYOUT)
  *                                                     transaction id; body {}.
  *                                                     Used by the finance-page
@@ -17,8 +18,8 @@
  *
  * Removed in this refactor: `GET /api/pending-settlements/drop` and
  * `POST /api/pending-settlements/:id/settle-drop`. The DROP role no longer
- * holds debts to seniors — the senior share is owed by the company itself
- * and closed by ADMIN only.
+ * holds debts to seniors — the senior share is owed by the admin (formerly
+ * the company) and closed by ADMIN only.
  *
  * task-receipts-backend (review round 1, MED-1): the legacy 2-segment
  * `POST /api/pending-settlements/:id/settle-company` (obligation-id) route was
@@ -28,8 +29,8 @@
  * receipt invariant this feature introduces everywhere else. Verified dead
  * from the product surface: `apps/web` has ZERO callers of this route (only
  * the 3-segment by-source-transaction variant below is wired to the finance
- * page). The underlying `PendingSettlementService.settleByCompany` method is
- * UNCHANGED and still used internally by `settleByCompanySourceTransaction`
+ * page). The underlying `PendingSettlementService.settleByAdmin` method is
+ * UNCHANGED and still used internally by `settleByAdminSourceTransaction`
  * plus every existing unit/integration spec (all of which call the service
  * method directly, never this HTTP route — grep confirmed apps/api has no
  * supertest-style HTTP-level spec for it). KNOWN FOLLOW-UP: apps/e2e/tests/
@@ -54,7 +55,7 @@ import { PendingSettlementService } from './pending-settlement.service'
 // Auth enforced by global JwtAuthGuard (see AppModule APP_GUARD). RBAC, however,
 // is NOT global — RolesGuard must be attached explicitly per controller, else
 // the @Roles metadata is inert. Audit 2026-06-27 (MED/LOW): the read endpoints
-// (listSenior/listCompany) and the obligation-id settle endpoint previously had
+// (listSenior/listAdmin) and the obligation-id settle endpoint previously had
 // NO controller-level guard, so @Roles never ran and these money-adjacent routes
 // relied SOLELY on the service-side check. Attaching @UseGuards(RolesGuard) at
 // the class level enforces every @Roles-decorated method below at the guard
@@ -77,31 +78,32 @@ export class PendingSettlementController {
     return this.svc.listSeniorObligations(user)
   }
 
-  // Company-debt list: ADMIN only. Matches listCompanyObligations.
-  @Get('company')
+  // Pending admin obligations (former company obligations): ADMIN only.
+  // Matches listAdminObligations.
+  @Get('admin')
   @Roles('ADMIN')
-  listCompany(@CurrentUser() user: SessionUser) {
-    return this.svc.listCompanyObligations(user)
+  listAdmin(@CurrentUser() user: SessionUser) {
+    return this.svc.listAdminObligations(user)
   }
 
   // task-senior-settle-in-tx-row / task-senior-settle-owner: settle from the
   // finance-page transactions list, where the row carries the
   // SENIOR_PENDING_PAYOUT transaction id (not the obligation id). 3-segment path
-  // → no overlap with the 2-segment `:id/settle-company` route above.
+  // → no overlap with the removed 2-segment `:id/settle-company` route.
   //
-  // The body now mirrors the SALARY pay flow: the ADMIN selects the
-  // funding source (shared company account vs an admin partner's personal
-  // account), the paying admin (for ADMIN_PERSONAL) and the currency. RBAC is
+  // The body mirrors the SALARY pay flow: since the company account was removed
+  // (S2) the only funding source is ADMIN_PERSONAL; the ADMIN selects the paying
+  // admin and the currency. RBAC is
   // enforced HERE (RolesGuard — @Roles is inert without it since RolesGuard is
   // NOT a global APP_GUARD) AND re-checked in the service (defense in depth); the
-  // money gate / idempotency / company-account debit live in the service.
+  // money gate / idempotency live in the service.
   // RolesGuard is now attached at the class level — the method-level
   // @UseGuards(RolesGuard) is redundant and was removed (the class guard already
   // enforces this @Roles). Audit 2026-06-27.
-  @Post('by-source-transaction/:sourceTransactionId/settle-company')
+  @Post('by-source-transaction/:sourceTransactionId/settle-admin')
   // PR 7b: a MANAGER settles an IOU of his own snapshot from his own pocket (service-scoped).
   @Roles('ADMIN', 'MANAGER')
-  settleCompanyBySourceTransaction(
+  settleAdminBySourceTransaction(
     @Param('sourceTransactionId') sourceTransactionId: string,
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
@@ -114,6 +116,6 @@ export class PendingSettlementController {
     const schema =
       user.role === 'MANAGER' ? managerSettleSeniorPayoutSchema : settleSeniorPayoutSchema
     const funding = schema.parse(body)
-    return this.svc.settleByCompanySourceTransaction(id, user, funding)
+    return this.svc.settleByAdminSourceTransaction(id, user, funding)
   }
 }

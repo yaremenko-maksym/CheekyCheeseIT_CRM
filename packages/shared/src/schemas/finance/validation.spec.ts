@@ -14,8 +14,6 @@ import {
   mandatoryReceiptRefine,
   receiptFields,
   receiptXorMessage,
-  refineAdminIncomeCompanyAccountUsdt,
-  refineCompanyAccountUsdt,
   salaryPaidAmountDeviation,
 } from './validation'
 
@@ -125,44 +123,6 @@ describe('mandatoryReceiptRefine — issue shape', () => {
     const { ctx, issues } = collect()
     refine({ receiptExternalUrl: 'https://etherscan.io/tx/1', cur: 'USDT' }, ctx)
     refine({ receiptDocumentId: UUID, cur: 'USD' }, ctx)
-    expect(issues).toEqual([])
-  })
-})
-
-describe('refineCompanyAccountUsdt — COMPANY_ACCOUNT is USDT-only', () => {
-  const expected = [
-    { code: 'custom', message: 'zod.COMPANY_ACCOUNT_USDT_ONLY', path: ['currency'] },
-  ]
-
-  it('flags an explicit non-USDT currency', () => {
-    const { ctx, issues } = collect()
-    refineCompanyAccountUsdt({ fundingSource: 'COMPANY_ACCOUNT', currency: 'UAH' }, ctx)
-    expect(issues).toEqual(expected)
-  })
-
-  it('does NOT flag an omitted currency, USDT, another funding source or no funding source', () => {
-    const { ctx, issues } = collect()
-    refineCompanyAccountUsdt({ fundingSource: 'COMPANY_ACCOUNT' }, ctx)
-    refineCompanyAccountUsdt({ fundingSource: 'COMPANY_ACCOUNT', currency: 'USDT' }, ctx)
-    refineCompanyAccountUsdt({ fundingSource: 'ADMIN_PERSONAL', currency: 'UAH' }, ctx)
-    refineCompanyAccountUsdt({ currency: 'UAH' }, ctx)
-    expect(issues).toEqual([])
-  })
-})
-
-describe('refineAdminIncomeCompanyAccountUsdt — company receiver is USDT-only', () => {
-  it('flags an explicit non-USDT currency for the COMPANY_ACCOUNT receiver', () => {
-    const { ctx, issues } = collect()
-    refineAdminIncomeCompanyAccountUsdt({ receiverId: 'COMPANY_ACCOUNT', currency: 'EUR' }, ctx)
-    expect(issues).toEqual([
-      { code: 'custom', message: 'zod.COMPANY_ACCOUNT_USDT_ONLY', path: ['currency'] },
-    ])
-  })
-
-  it('does NOT flag USDT, or any currency for a personal receiver', () => {
-    const { ctx, issues } = collect()
-    refineAdminIncomeCompanyAccountUsdt({ receiverId: 'COMPANY_ACCOUNT', currency: 'USDT' }, ctx)
-    refineAdminIncomeCompanyAccountUsdt({ receiverId: UUID, currency: 'EUR' }, ctx)
     expect(issues).toEqual([])
   })
 })

@@ -46,7 +46,6 @@ import {
   cleanupDropViaAPI,
   createDropProjectViaAPI,
   onboardDropViaAPI,
-  ensureCompanyWalletViaAPI,
   createSeniorIncomeViaAPI,
   createDropIncomeViaAPI,
   validateTransactionViaAPI,
@@ -214,8 +213,9 @@ test.describe('Transaction receipts — create-block без чека (mandatory)
       await dialog.getByTestId('create-transaction-project-trigger').click()
       await page.getByRole('option', { name: projectName, exact: true }).click()
       await dialog.getByTestId('admin-income-receiver-trigger').click()
-      // Kostya — a seed ADMIN; the company account receiver is gone (S1).
-      await page.getByRole('option', { name: 'Kostya', exact: true }).click()
+      // Maksym — the sole active ADMIN; the company account receiver is gone (S1)
+      // and the seed Kostya is a MANAGER, not a cash party (S2).
+      await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
       await dialog.getByPlaceholder('0.00').fill('100')
 
       // A USDT-payment project is ALWAYS explorer-only — the file tab must not even render.
@@ -395,8 +395,9 @@ test.describe('Transaction receipts — USDT explorer-only', () => {
       await dialog.getByTestId('create-transaction-project-trigger').click()
       await page.getByRole('option', { name: projectName, exact: true }).click()
       await dialog.getByTestId('admin-income-receiver-trigger').click()
-      // Kostya — a seed ADMIN; the company account receiver is gone (S1).
-      await page.getByRole('option', { name: 'Kostya', exact: true }).click()
+      // Maksym — the sole active ADMIN; the company account receiver is gone (S1)
+      // and the seed Kostya is a MANAGER, not a cash party (S2).
+      await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
       await dialog.getByPlaceholder('0.00').fill('100')
 
       // Explorer hint is shown; the tab toggle is absent (already asserted in
@@ -476,7 +477,6 @@ test.describe('Transaction receipts — pay/settle без чека → блок'
     })
     await onboardDropViaAPI(page, { dropId, dropEmail })
     await loginViaApi(page, SEED_ADMIN_EMAIL)
-    await ensureCompanyWalletViaAPI(page)
     const { projectId } = await createDropProjectViaAPI(page, {
       dropId,
       seniorEmail: SEED_EMAILS.seniorA,
@@ -748,7 +748,9 @@ test.describe('Transaction receipts — регрессия истории', () =
     await page.goto('/finance')
     const row = page.getByTestId(`tx-row-${salaryTx.id}`)
     await expect(row).toBeVisible()
-    await row.click()
+    // Click the type cell: the row centre can land on a party profile link
+    // (stopPropagation) depending on column widths.
+    await row.locator('td').first().click()
 
     await expect(
       page.getByRole('heading', { name: assertInCatalog(uk, 'Деталі транзакції') }),

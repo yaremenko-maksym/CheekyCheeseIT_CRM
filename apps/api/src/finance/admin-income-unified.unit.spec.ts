@@ -11,8 +11,8 @@ import { randomUUID } from 'node:crypto'
  * coverage in `admin-income-unified.integration.spec.ts` /
  * `transactions.create.rbac.integration.spec.ts` is INVISIBLE to
  * it. Without a mocked-db unit spec, the entire new receiver-resolution
- * block (RBAC-for-receiverId, the 3-way undefined/COMPANY_ACCOUNT/specific-
- * admin branch, the active-ADMIN validation, and the currency-forcing that
+ * block (RBAC-for-receiverId, the undefined/specific-admin branch (S2: the
+ * COMPANY_ACCOUNT pool arm is gone), the active-ADMIN validation, and the currency-forcing that
  * follows from it) reports 0% mutation coverage — confirmed by a real run
  * that surfaced exactly this gap before this file existed.
  *
@@ -189,23 +189,28 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
       expect(txInsert.row['currency']).toBe('USD')
     })
 
-    it('receiverId = COMPANY_ACCOUNT_RECEIVER → caller is the nominal receiverId, fundingSource=COMPANY_ACCOUNT, currency forced USDT', async () => {
-      const { svc, state } = makeService({ projectRow: makeProjectRow({ seniorId: ADMIN.id }) })
-      await svc.createAdminIncome(
-        {
-          idempotencyKey: randomUUID(),
-          projectId: PROJECT_ID,
-          amount: 500,
-          currency: 'UAH',
-          receiptExternalUrl: EXPLORER_NO_HASH,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
-        },
-        ADMIN,
-      )
-      const txInsert = state.inserts.find((i) => i.table === 'transactions')!
-      expect(txInsert.row['receiverId']).toBe(ADMIN.id)
-      expect(txInsert.row['fundingSource']).toBe('COMPANY_ACCOUNT')
-      expect(txInsert.row['currency']).toBe('USDT')
+    // Company-account removal S2: the pool sentinel is no receiver any more (the schema takes a
+    // uuid only). One that slipped past is an unknown receiver: refused, nothing written, and
+    // never a fundingSource=COMPANY_ACCOUNT row (AC 1).
+    it('receiverId = a stale COMPANY_ACCOUNT_RECEIVER → refused as an unknown receiver, nothing inserted', async () => {
+      const { svc, state } = makeService({
+        projectRow: makeProjectRow({ seniorId: ADMIN.id }),
+        userQueue: [undefined],
+      })
+      await expect(
+        svc.createAdminIncome(
+          {
+            idempotencyKey: randomUUID(),
+            projectId: PROJECT_ID,
+            amount: 500,
+            currency: 'UAH',
+            receiptExternalUrl: EXPLORER_NO_HASH,
+            receiverId: COMPANY_ACCOUNT_RECEIVER,
+          },
+          ADMIN,
+        ),
+      ).rejects.toThrow('The recipient must be an active admin')
+      expect(state.inserts).toHaveLength(0)
     })
 
     it('receiverId = a uuid with no matching user → BadRequestException, nothing inserted', async () => {
@@ -299,22 +304,22 @@ describe('createAdminIncome — receiver resolution (unit, mocked db)', () => {
     })
   })
 
-  describe('receipt currency resolution follows fundingSource, not data.currency directly', () => {
-    it('COMPANY_ACCOUNT + a non-explorer receipt → rejected (effective currency forced to USDT)', async () => {
-      const { svc } = makeService({ projectRow: makeProjectRow({ seniorId: ADMIN.id }) })
+  describe('receipt currency resolution follows data.currency (S2: no company forcing)', () => {
+    it('USDT + a non-explorer receipt → rejected (the receipt follows the chosen currency)', async () => {
+      const { svc, state } = makeService({ projectRow: makeProjectRow({ seniorId: ADMIN.id }) })
       await expect(
         svc.createAdminIncome(
           {
             idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 500,
-            currency: 'UAH',
+            currency: 'USDT',
             receiptExternalUrl: PLAIN_URL,
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
           },
           ADMIN,
         ),
       ).rejects.toThrow(BadRequestException)
+      expect(state.inserts).toHaveLength(0)
     })
 
     it('personal (non-company) income + a non-explorer url + non-USDT currency → accepted (currency NOT forced)', async () => {

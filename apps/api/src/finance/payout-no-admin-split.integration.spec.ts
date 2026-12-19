@@ -3,12 +3,11 @@ import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, KOSTYA_ID } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
-import { CompanyAccountService } from './company-account.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
@@ -25,6 +24,8 @@ import {
   users,
 } from '../database/schema'
 import * as schema from '../database/schema'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
+import { adminPayoutCredit } from './__test-helpers__/admin-payout-credit'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
@@ -52,9 +53,11 @@ import { withPeriodMonth } from './period-month.util'
  *   AC3  manual COMPANY_ACCOUNT       → 0 PAYOUT_ADMIN; balance credited ONCE.
  *   AC4  manual CASH / ADMIN_USDT     → 0 PAYOUT_ADMIN; balance UNCHANGED (the
  *                                       company account is not the recipient).
- *   AC5  display balance (getAccount) == gate balance
- *                                       (computeCompanyAccountBalanceFromLedger)
- *                                       — one SSOT, no drift.
+ *   AC5  the ledger balance (computeCompanyAccountBalanceFromLedger + the
+ *                                       sole ADMIN's payout credit) moves by
+ *                                       the payable exactly once. (S2: the
+ *                                       display reader is gone with GET
+ *                                       /company-account.)
  *
  * Etherscan is a controllable fake (per-hash scripted verification); NBU is a
  * fixed identity stub (USDT-only). The DB, the cascade, and the balance
@@ -187,12 +190,6 @@ class TestDatabaseModule {}
         }),
       inject: [DatabaseService],
     },
-    {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) =>
-        new CompanyAccountService(db, fakeEtherscan as EtherscanService),
-      inject: [DatabaseService],
-    },
   ],
 })
 class NoSplitTestModule {}
@@ -201,8 +198,21 @@ describe.skipIf(!hasDatabaseUrl())(
   'payout settlement — NO redundant 50/50 PAYOUT_ADMIN split (real DB)',
   () => {
     let svc: TransactionsService
-    let companySvc: CompanyAccountService
     let dbSvc: DatabaseService
+    // S2 (company-account removal, D11): a payout needs exactly one active ADMIN with a USDT
+    // wallet; the request now names that wallet.
+    let restoreSoleAdmin: (() => Promise<void>) | null = null
+    beforeEach(async () => {
+      await dbSvc.db
+        .update(users)
+        .set({ walletUsdtErc20: WALLET })
+        .where(eq(users.id, ADMIN_MAKSYM.id))
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN_MAKSYM.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = null
+    })
 
     async function clearAll() {
       // Only rows attributable to THIS suite — scoped strictly to our test-own
@@ -218,6 +228,19 @@ describe.skipIf(!hasDatabaseUrl())(
       await dbSvc.db
         .delete(pendingObligations)
         .where(inArray(pendingObligations.creditorUserId, TEST_OWN_USER_IDS))
+      // S2 (D9): a manual confirm's PAYOUT_CONFIRMED credit is created by and credits the seed
+      // admin, so the user filters below miss it; sweep it by its payout request.
+      await dbSvc.db
+        .delete(transactions)
+        .where(
+          inArray(
+            transactions.payoutRequestId,
+            dbSvc.db
+              .select({ id: payoutRequests.id })
+              .from(payoutRequests)
+              .where(inArray(payoutRequests.seniorId, TEST_OWN_USER_IDS)),
+          ),
+        )
       await dbSvc.db.delete(transactions).where(inArray(transactions.createdBy, TEST_OWN_USER_IDS))
       await dbSvc.db.delete(transactions).where(inArray(transactions.senderId, TEST_OWN_USER_IDS))
       await dbSvc.db.delete(transactions).where(inArray(transactions.receiverId, TEST_OWN_USER_IDS))
@@ -232,14 +255,15 @@ describe.skipIf(!hasDatabaseUrl())(
       await sweepOrphanConsumedTxHashes(dbSvc)
     }
 
-    /** Company-account DISPLAY balance (GET /company-account). */
-    async function displayBalance(): Promise<number> {
-      return (await companySvc.getAccount(ADMIN_MAKSYM)).balance
-    }
-
-    /** Company-account GATE balance (the ledger SSOT used by debit gates). */
+    /**
+     * Ledger balance (the SSOT used by debit gates). S2 (D9): a settled payout
+     * now credits the sole ADMIN, not the company account.
+     */
     async function gateBalance(): Promise<number> {
-      return computeCompanyAccountBalanceFromLedger(dbSvc.db)
+      return (
+        (await computeCompanyAccountBalanceFromLedger(dbSvc.db)) +
+        (await adminPayoutCredit(dbSvc.db, ADMIN_MAKSYM.id))
+      )
     }
 
     /** Count of PAYOUT_ADMIN rows for a given payout request. */
@@ -314,7 +338,7 @@ describe.skipIf(!hasDatabaseUrl())(
           seniorId: DROP.id,
           incomeAmount: income,
           payableAmount: payable,
-          contractAddress: '0x' + 'e'.repeat(40),
+          contractAddress: WALLET.toLowerCase(), // S2: the request names the sole admin's wallet
           status: 'PENDING',
         })
         .returning()
@@ -368,7 +392,6 @@ describe.skipIf(!hasDatabaseUrl())(
       const moduleRef = await Test.createTestingModule({ imports: [NoSplitTestModule] }).compile()
       await moduleRef.init()
       svc = moduleRef.get(TransactionsService)
-      companySvc = moduleRef.get(CompanyAccountService)
       dbSvc = moduleRef.get(DatabaseService)
 
       const db = dbSvc.db
@@ -426,7 +449,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // ── AC1: senior on-chain payout → 0 PAYOUT_ADMIN, balance += payable once ────
     it('AC1 senior on-chain payout PAID → 0 PAYOUT_ADMIN; company balance += payable (once)', async () => {
-      const before = await displayBalance()
+      const before = await gateBalance()
       const { requestId, payable } = await seedSeniorPayout(SENIOR, '1000') // payable 740
       const HASH = '0x' + '1'.repeat(64)
       verifyScript.set(HASH, {
@@ -443,12 +466,12 @@ describe.skipIf(!hasDatabaseUrl())(
       // CORE: no auto 50/50 partner split rows.
       expect(await payoutAdminCount(requestId)).toBe(0)
       // Company account credited EXACTLY the payable, EXACTLY once.
-      expect(await displayBalance()).toBeCloseTo(before + payable, 6)
+      expect(await gateBalance()).toBeCloseTo(before + payable, 6)
     })
 
     // ── AC2: drop-project payout → 0 PAYOUT_ADMIN, PAYOUT_DROP intact, +payable ──
     it('AC2 drop-project payout PAID → 0 PAYOUT_ADMIN; DROP_PENDING_PAYOUT drop-slice pending; balance += payable (once)', async () => {
-      const before = await displayBalance()
+      const before = await gateBalance()
       // income 1000, dropShare 5% → 50 to drop, payable 950 transferred to company.
       const { requestId, payable } = await seedDropPayout('1000', '950')
       const HASH = '0x' + '2'.repeat(64)
@@ -477,19 +500,19 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await rowsByType(requestId, 'PAYOUT_DROP')).toHaveLength(0)
 
       // Company account credited the recorded payable (the PAYOUT row), once.
-      expect(await displayBalance()).toBeCloseTo(before + payable, 6)
+      expect(await gateBalance()).toBeCloseTo(before + payable, 6)
     })
 
     // ── AC3: manual COMPANY_ACCOUNT → 0 PAYOUT_ADMIN, credited once ──────────────
     it('AC3 manual COMPANY_ACCOUNT confirm → 0 PAYOUT_ADMIN; balance credited once', async () => {
-      const before = await displayBalance()
+      const before = await gateBalance()
       const { requestId, payable } = await seedSeniorPayout(SENIOR, '1000')
 
-      const result = await svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN_MAKSYM)
+      const result = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN_MAKSYM)
       expect(result.status).toBe('PAID')
 
       expect(await payoutAdminCount(requestId)).toBe(0)
-      expect(await displayBalance()).toBeCloseTo(before + payable, 6)
+      expect(await gateBalance()).toBeCloseTo(before + payable, 6)
     })
 
     // ── AC4: manual CASH / ADMIN_USDT → 0 PAYOUT_ADMIN, balance UNCHANGED ────────
@@ -499,31 +522,32 @@ describe.skipIf(!hasDatabaseUrl())(
     // CASH/CRYPTO to confirmPayout); manualConfirmPayout is only ever called with
     // COMPANY_ACCOUNT. Here we exercise the API-level branches directly to prove
     // removing the split does NOT silently lose money on the company account.
-    it('AC4 manual CASH confirm → 0 PAYOUT_ADMIN; company balance UNCHANGED (off the company account)', async () => {
-      const before = await displayBalance()
-      const { requestId } = await seedSeniorPayout(SENIOR, '1000')
+    it('AC4 manual CASH confirm → 0 PAYOUT_ADMIN; the sole admin is credited once (S2)', async () => {
+      const before = await gateBalance()
+      const { requestId, payable } = await seedSeniorPayout(SENIOR, '1000')
 
       const result = await svc.manualConfirmPayout(requestId, 'CASH', ADMIN_MAKSYM)
       expect(result.status).toBe('PAID')
 
       expect(await payoutAdminCount(requestId)).toBe(0)
-      expect(await displayBalance()).toBe(before)
+      expect(await gateBalance()).toBeCloseTo(before + payable, 6)
     })
 
-    it('AC4 manual ADMIN_USDT confirm → 0 PAYOUT_ADMIN; company balance UNCHANGED', async () => {
-      const before = await displayBalance()
-      const { requestId } = await seedSeniorPayout(SENIOR, '1000')
+    it('AC4 manual ADMIN_USDT confirm → 0 PAYOUT_ADMIN; the sole admin is credited once (S2)', async () => {
+      const before = await gateBalance()
+      const { requestId, payable } = await seedSeniorPayout(SENIOR, '1000')
 
       const result = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN_MAKSYM)
       expect(result.status).toBe('PAID')
 
       expect(await payoutAdminCount(requestId)).toBe(0)
-      expect(await displayBalance()).toBe(before)
+      expect(await gateBalance()).toBeCloseTo(before + payable, 6)
     })
 
-    // ── AC5: display balance == gate balance (single SSOT, no drift) ─────────────
-    it('AC5 display balance (getAccount) == gate balance (ledger SSOT) after a payout', async () => {
+    // ── AC5: the ledger SSOT moves by the payable exactly once ───────────────────
+    it('AC5 the ledger balance moves by the payable exactly once after a payout', async () => {
       const { requestId, payable } = await seedSeniorPayout(SENIOR2, '500')
+      const before = await gateBalance()
       const HASH = '0x' + '5'.repeat(64)
       verifyScript.set(HASH, {
         found: true,
@@ -534,10 +558,8 @@ describe.skipIf(!hasDatabaseUrl())(
       })
       await svc.payPayoutRequest(requestId, HASH, SENIOR2)
 
-      const display = await displayBalance()
-      const gate = await gateBalance()
-      expect(display).toBeCloseTo(gate, 6)
-      // And the credit is the payable — no split inflating either side.
+      expect(await gateBalance()).toBeCloseTo(before + payable, 6)
+      // And the credit is the payable — no split inflating it.
       expect(await payoutAdminCount(requestId)).toBe(0)
     })
   },

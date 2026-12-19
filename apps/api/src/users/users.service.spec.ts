@@ -2634,15 +2634,17 @@ describe('UsersService.updateRequisites', () => {
   // task-i18n-stage4-task1 (mutation-gate finding): same "row missing" guard
   // as updateProfile above, also never exercised for this method.
   it('throws USER_NOT_FOUND when the update affects no row', async () => {
-    const db = {
-      db: {
-        update: vi.fn().mockReturnValue({
-          set: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }),
-          }),
+    // F3 (PR #1689): the write runs in a transaction that first reads the row `FOR NO KEY UPDATE`.
+    const inner: Record<string, unknown> = {
+      select: () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) }),
+      update: vi.fn().mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }),
         }),
-      },
-    } as unknown as DrizzleDb
+      }),
+    }
+    inner.transaction = (cb: (tx: unknown) => Promise<unknown>) => cb(inner)
+    const db = { db: inner } as unknown as DrizzleDb
     const service = makeUsersService(db)
 
     await expect(

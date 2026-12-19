@@ -47,7 +47,6 @@ export const ZOD_ERROR_CODES = [
   'RECEIPT_BOTH_NOT_ALLOWED',
   'RECEIPT_USDT_LINK_ONLY',
   'RECEIPT_USDT_LINK_REQUIRED',
-  'COMPANY_ACCOUNT_USDT_ONLY',
   'REASON_REQUIRED_DELETE',
   'REASON_REQUIRED_RESTORE',
   'REASON_REQUIRED_RELEASE',
@@ -59,8 +58,7 @@ export const ZOD_ERROR_CODES = [
   'DATE_FORMAT_YYYYMMDD',
   'DATE_NOT_IN_FUTURE',
   'DATE_YEAR_OUT_OF_RANGE',
-  'REQUISITES_TOO_LONG',
-  // shared across finance.ts / users.ts / payment-requisites.ts
+  // shared across users.ts / payment-requisites.ts
   'USDT_ADDRESS_FORMAT',
   // users.ts / payment-requisites.ts — payment requisites
   'TELEGRAM_FORMAT',
@@ -227,10 +225,6 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     // presence of a link. Was 3 lines at both 256px/288px; re-measured, 2.
     message: 'Посилання має вести на etherscan.io, tronscan.org або інший експлорер',
   },
-  COMPANY_ACCOUNT_USDT_ONLY: /* i18n */ {
-    id: 'zod-error.COMPANY_ACCOUNT_USDT_ONLY',
-    message: 'Операція з рахунку компанії проводиться лише в USDT',
-  },
   REASON_REQUIRED_DELETE: /* i18n */ {
     id: 'zod-error.REASON_REQUIRED_DELETE',
     message: 'Вкажіть причину видалення — вона потрапить до журналу',
@@ -270,10 +264,6 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   DATE_YEAR_OUT_OF_RANGE: /* i18n */ {
     id: 'zod-error.DATE_YEAR_OUT_OF_RANGE',
     message: 'Вкажіть рік від 2020 до 2100',
-  },
-  REQUISITES_TOO_LONG: /* i18n */ {
-    id: 'zod-error.REQUISITES_TOO_LONG',
-    message: 'Реквізити не довші за 10 000 символів',
   },
   USDT_ADDRESS_FORMAT: /* i18n */ {
     id: 'zod-error.USDT_ADDRESS_FORMAT',
@@ -546,7 +536,6 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   RECEIPT_USDT_LINK_ONLY: 'For USDT, attach a transaction link, not a file',
   RECEIPT_USDT_LINK_REQUIRED:
     'The link must point to etherscan.io, tronscan.org or another explorer',
-  COMPANY_ACCOUNT_USDT_ONLY: 'Company account operations are in USDT only',
   REASON_REQUIRED_DELETE: 'State a reason for the deletion — it goes into the audit log',
   REASON_REQUIRED_RESTORE: 'State a reason for the restoration — it goes into the audit log',
   REASON_REQUIRED_RELEASE: 'Describe the reason — it goes into the audit log',
@@ -557,7 +546,6 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   DATE_FORMAT_YYYYMMDD: 'The date must be in YYYY-MM-DD format',
   DATE_NOT_IN_FUTURE: 'The transaction date cannot be in the future',
   DATE_YEAR_OUT_OF_RANGE: 'Enter a year between 2020 and 2100',
-  REQUISITES_TOO_LONG: 'Company details must not exceed 10,000 characters',
   USDT_ADDRESS_FORMAT: 'The USDT ERC-20 address must start with 0x and be 42 characters long',
   TELEGRAM_FORMAT: 'Telegram handle: 5–32 characters — Latin letters, digits or _',
   RECIPIENT_NAME_MIN: 'Recipient full name — at least 3 characters',

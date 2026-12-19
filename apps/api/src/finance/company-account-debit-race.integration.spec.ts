@@ -32,6 +32,9 @@ import { withPeriodMonth } from './period-month.util'
  * fails. This spec proves it against REAL PostgreSQL with genuine concurrency
  * (Promise.all over two pooled connections).
  *
+ * S2 (company-account removal): paySalary no longer debits the company account,
+ * so the salary cases now pin that stale company pays book personally, ungated.
+ *
  * Run against a scratch DB (NEVER the live crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa \
  *     pnpm --filter @crm/api test -- company-account-debit-race.integration
@@ -125,7 +128,7 @@ class TestDatabaseModule {}
 class RaceTestModule {}
 
 describe.skipIf(!hasDatabaseUrl())(
-  'company-account debits — serialized via advisory lock (MED-1, real DB)',
+  'salary pay races — S2 personal booking, one winner per salary (MED-1, real DB)',
   () => {
     let svc: TransactionsService
     let dbSvc: DatabaseService
@@ -260,22 +263,32 @@ describe.skipIf(!hasDatabaseUrl())(
       await cleanup()
     })
 
-    // CORE MED-1 PROOF: two concurrent paySalary calls, balance covers ONLY one.
-    it('two concurrent paySalary debits, balance covers one → exactly one succeeds, account stays ≥ 0', async () => {
-      // The company balance is a GLOBAL aggregate, so crm_qa may carry a non-zero
-      // residual. Seed a deposit so the balance is guaranteed positive, read it
-      // live, then size EACH salary to the FULL current balance: two such debits
-      // would need 2×balance but only 1×balance exists. With the advisory lock
-      // exactly one clears; without it both would pass the gate and drive the
-      // account to −balance.
-      // Seed a deposit far larger than any residual so OUR funds dominate the
-      // global balance window. Size each salary to 0.6× the live balance: ONE fits
-      // (0.6 < 1.0) but TWO do not (1.2 > 1.0). The 0.4× margin tolerates modest
-      // concurrent global-balance drift from parallel specs without flipping the
-      // exactly-one-succeeds outcome.
+    // S2 (company-account removal): the company gate and debit are gone from the pay
+    // path. A stale COMPANY_ACCOUNT value books the paying admin personally, so two
+    // concurrent pays above the company balance BOTH clear and the company balance
+    // is never debited.
+    async function expectPaidPersonally(id: string) {
+      const row = await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, id) })
+      expect(row).toMatchObject({
+        status: 'PAID',
+        fundingSource: 'ADMIN_PERSONAL',
+        senderId: ADMIN.id,
+      })
+      expect(row!.senderLabel).not.toBe('COMPANY')
+    }
+
+    const STALE_COMPANY_PAY = {
+      fundingSource: 'COMPANY_ACCOUNT' as never,
+      currency: 'USDT',
+      // task-receipts-backend (review round 1): mandatory explorer receipt.
+      receiptExternalUrl: 'https://etherscan.io/tx/0xcompanydebitracespec',
+    }
+
+    it('two concurrent stale company pays above the balance both book personally, no company debit', async () => {
       await seedDeposit(1_000_000)
       const before = await liveBalance()
       expect(before).toBeGreaterThan(0)
+      // Each salary is 0.6x the balance: the old gate let only one through.
       const amount = Math.round(before * 0.6)
       const myBefore = await myContribution()
 
@@ -283,94 +296,27 @@ describe.skipIf(!hasDatabaseUrl())(
       const salaryB = await seedPendingSalary(JUNIOR_B.id, amount)
 
       const results = await Promise.allSettled([
-        svc.paySalary(
-          salaryA,
-          {
-            fundingSource: 'COMPANY_ACCOUNT',
-            currency: 'USDT',
-            // task-receipts-backend (review round 1): mandatory explorer receipt.
-            receiptExternalUrl: 'https://etherscan.io/tx/0xcompanydebitracespec',
-          },
-          ADMIN,
-        ),
-        svc.paySalary(
-          salaryB,
-          {
-            fundingSource: 'COMPANY_ACCOUNT',
-            currency: 'USDT',
-            // task-receipts-backend (review round 1): mandatory explorer receipt.
-            receiptExternalUrl: 'https://etherscan.io/tx/0xcompanydebitracespec',
-          },
-          ADMIN,
-        ),
+        svc.paySalary(salaryA, STALE_COMPANY_PAY, ADMIN),
+        svc.paySalary(salaryB, STALE_COMPANY_PAY, ADMIN),
       ])
 
-      const fulfilled = results.filter((r) => r.status === 'fulfilled')
-      const rejected = results.filter((r) => r.status === 'rejected')
-
-      // CORE MED-1: each salary = the full live balance, so the two debits need
-      // 2×balance but only 1×balance exists → exactly one clears, one is gated out.
-      expect(fulfilled).toHaveLength(1)
-      expect(rejected).toHaveLength(1)
-      // i18n stage 4 Task 2: assert on the api-error code, not the old
-      // Russian message text (lesson 14).
-      expect((rejected[0] as PromiseRejectedResult).reason.response.code).toBe(
-        'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS',
-      )
-
-      // OUR contribution dropped by exactly ONE `amount` debit (scoped delta is
-      // robust to PARALLEL specs that mutate the global balance concurrently).
-      expect(await myContribution()).toBe(myBefore - amount)
-      // Safety: the GLOBAL account must never go negative even under concurrency.
-      expect(await liveBalance()).toBeGreaterThanOrEqual(0)
+      expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
+      await expectPaidPersonally(salaryA)
+      await expectPaidPersonally(salaryB)
+      // No company debit: our scoped company contribution is unchanged.
+      expect(await myContribution()).toBe(myBefore)
     }, 30_000)
 
-    // Sequential sanity: after the first debit drains the balance, a second debit
-    // of the same size over the now-reduced balance is correctly rejected (the gate
-    // re-reads the reduced balance — the same guarantee the lock enforces under
-    // concurrency, verified deterministically).
-    it('second debit over the reduced balance is rejected (gate re-reads after first debit)', async () => {
+    it('a stale company pay above the whole balance is not gated and leaves the balance untouched', async () => {
       await seedDeposit(1_000_000)
       const before = await liveBalance()
-      // 0.6× the live balance: the first debit leaves 0.4×, so the second (0.6×)
-      // exceeds the reduced balance and is rejected — robust to concurrent drift.
-      const amount = Math.round(before * 0.6)
       const myBefore = await myContribution()
+      const salary = await seedPendingSalary(JUNIOR_A.id, Math.max(before, 0) + 1_000)
 
-      const salaryA = await seedPendingSalary(JUNIOR_A.id, amount)
-      const salaryB = await seedPendingSalary(JUNIOR_B.id, amount)
+      await svc.paySalary(salary, STALE_COMPANY_PAY, ADMIN)
 
-      // First debit succeeds (one fits).
-      await svc.paySalary(
-        salaryA,
-        {
-          fundingSource: 'COMPANY_ACCOUNT',
-          currency: 'USDT',
-          // task-receipts-backend (review round 1): mandatory explorer receipt.
-          receiptExternalUrl: 'https://etherscan.io/tx/0xcompanydebitracespec',
-        },
-        ADMIN,
-      )
-      expect(await myContribution()).toBe(myBefore - amount)
-
-      // Second debit of `amount` now exceeds the reduced balance → rejected (the
-      // gate re-reads the already-reduced balance).
-      await expect(
-        svc.paySalary(
-          salaryB,
-          {
-            fundingSource: 'COMPANY_ACCOUNT',
-            currency: 'USDT',
-            // task-receipts-backend (review round 1): mandatory explorer receipt.
-            receiptExternalUrl: 'https://etherscan.io/tx/0xcompanydebitracespec',
-          },
-          ADMIN,
-        ),
-      ).rejects.toMatchObject({
-        response: expect.objectContaining({ code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS' }),
-      })
-      // Only the first debit applied — our contribution did not drop further.
-      expect(await myContribution()).toBe(myBefore - amount)
+      await expectPaidPersonally(salary)
+      expect(await myContribution()).toBe(myBefore)
     }, 30_000)
 
     // The lock must NOT block a row that is no longer PENDING — a double-pay of the

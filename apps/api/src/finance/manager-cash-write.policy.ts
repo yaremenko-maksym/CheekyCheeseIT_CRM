@@ -149,7 +149,7 @@ export async function assertManagerCashPartyAllowed(
   await assertCashPartyAllowed(conn, user.id, partyId)
 }
 
-/** A write the plan reserves for ADMIN (company-account funding, a general or settlement expense). */
+/** A write the plan reserves for ADMIN (a general expense or another manager's settlement expense). */
 export function assertAdminOnlyCash(user: CashActor, adminOnly: boolean): void {
   if (adminOnly && user.role !== 'ADMIN') {
     throw apiError('FINANCE_MANAGER_CASH_ADMIN_ONLY', HttpStatus.FORBIDDEN)

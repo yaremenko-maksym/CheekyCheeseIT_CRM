@@ -61,11 +61,11 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 
 ## F. Phase 4-C Pending settlement (debtor=COMPANY)
 
-| Sub-area                                                    | Spec  | Status                                |
-| ----------------------------------------------------------- | ----- | ------------------------------------- |
-| GET /api/pending-settlements/senior + /company RBAC + shape | _gap_ | ❌ → **`pending-settlement.spec.ts`** |
-| ADMIN settles COMPANY debt → SENIOR_INCOME + invoice        | _gap_ | ❌ same spec                          |
-| DROP cannot see senior debts (RBAC)                         | _gap_ | ❌ same spec                          |
+| Sub-area                                                  | Spec  | Status                                |
+| --------------------------------------------------------- | ----- | ------------------------------------- |
+| GET /api/pending-settlements/senior + /admin RBAC + shape | _gap_ | ❌ → **`pending-settlement.spec.ts`** |
+| ADMIN settles COMPANY debt → SENIOR_INCOME + invoice      | _gap_ | ❌ same spec                          |
+| DROP cannot see senior debts (RBAC)                       | _gap_ | ❌ same spec                          |
 
 ## G. Team senior-share override
 
@@ -103,13 +103,13 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 
 ## K. RBAC matrix smoke
 
-| Sub-area                                      | Spec  | Status                               |
-| --------------------------------------------- | ----- | ------------------------------------ |
-| `/api/balances/admin/:id`                     | _gap_ | ❌ → **`rbac-matrix-smoke.spec.ts`** |
-| `/api/payments/confirm-cash`                  | _gap_ | ❌ same spec                         |
-| `/api/pending-settlements/company`            | _gap_ | ❌ same spec                         |
-| `/api/pending-settlements/:id/settle-company` | _gap_ | ❌ same spec                         |
-| `/api/payments/initiate-crypto`               | _gap_ | ❌ same spec                         |
+| Sub-area                                    | Spec  | Status                               |
+| ------------------------------------------- | ----- | ------------------------------------ |
+| `/api/balances/admin/:id`                   | _gap_ | ❌ → **`rbac-matrix-smoke.spec.ts`** |
+| `/api/payments/confirm-cash`                | _gap_ | ❌ same spec                         |
+| `/api/pending-settlements/admin`            | _gap_ | ❌ same spec                         |
+| `/api/pending-settlements/:id/settle-admin` | _gap_ | ❌ same spec                         |
+| `/api/payments/initiate-crypto`             | _gap_ | ❌ same spec                         |
 
 ---
 

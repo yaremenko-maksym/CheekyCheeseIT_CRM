@@ -1,7 +1,7 @@
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_RECEIVER, extractOnChainTxHash, receiptMandatoryError } from '@crm/shared'
+import { extractOnChainTxHash, receiptMandatoryError } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
@@ -10,18 +10,17 @@ import { isUniqueViolation, uniqueViolationConstraint } from '../database/pg-err
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
+import { OnChainClaimService } from './onchain-claim.service'
+import { consumeTxHash, findConsumedTxHash } from './onchain-tx'
 import {
-  assertAdminOnlyCash,
   assertCashWriterRole,
   assertManagerCashScope,
   assertManagerOwnReplay,
   assertManagerProjectInScope,
   assertManagerProjectLive,
 } from './manager-cash-write.policy'
-import { bookCompanyObligations } from './company-obligations.util'
+import { bookAdminObligations } from './admin-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
-import { consumeTxHash, settlementConsumesTransfer } from './onchain-tx'
-import { OnChainClaimService } from './onchain-claim.service'
 import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
@@ -72,18 +71,60 @@ function namedIncomeReceiver(
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
  * FOP/GIG projects, `declareUsdtProjectIncome` for USDT-payment projects) with
- * their RBAC gates, on-chain hash claim, idempotency and company-obligation
- * booking. Depends on the database, the on-chain claim registry and the
- * transaction lifecycle; never on TransactionsService. Both methods return the
+ * their RBAC gates, idempotency and company-obligation booking. Depends on the
+ * database and the transaction lifecycle; never on TransactionsService. Both methods return the
  * created (or replayed) row id; the facade performs the viewer-scoped read-back.
  */
 @Injectable()
 export class AdminIncomeService {
+  private readonly onChainClaim: OnChainClaimService
+
   constructor(
     private readonly db: DatabaseService,
-    private readonly onChainClaim: OnChainClaimService,
     private readonly lifecycle: TransactionLifecycleService,
-  ) {}
+    // Optional so the facade's and the specs' hand-built instances keep working; the
+    // fallback needs only the database (its audit writes run on the caller's dbtx).
+    @Optional() onChainClaim?: OnChainClaimService,
+  ) {
+    this.onChainClaim = onChainClaim ?? new OnChainClaimService(db)
+  }
+
+  /** OD-HASH (owner decision 2026-12-17): EVERY admin income spends the on-chain transfer its
+   * receipt cites, so one transfer can never back an income AND a payout (or two incomes). Runs
+   * on the insert's own transaction right after the insert: the partial unique index on the
+   * active claims, not the fast-fail pre-check, is what decides a race. A null hash (no
+   * receipt link, or a link that is not a transfer) claims nothing. */
+  private async claimIncomeTxHash(
+    dbtx: DrizzleTx,
+    path: 'createAdminIncome' | 'declareUsdtProjectIncome',
+    txHash: string | null,
+    referenceId: string,
+    currentUser: SessionUser,
+  ): Promise<void> {
+    if (!txHash) return
+    const claim = await consumeTxHash(dbtx, {
+      txHash,
+      purpose: 'ADMIN_INCOME',
+      referenceId,
+      consumedByUserId: currentUser.id,
+    })
+    if (claim.reclaimedAfterRelease) {
+      await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+        path,
+        txHash,
+        referenceId,
+        actorId: currentUser.impersonatorId ?? currentUser.id,
+      })
+    }
+  }
+
+  /** Fast-fail, outside the transaction: a transfer another row already spent answers 400
+   * before any write. Advisory only — `claimIncomeTxHash` is the authoritative guard. */
+  private async assertIncomeTxHashUnspent(txHash: string | null): Promise<void> {
+    if (txHash && (await findConsumedTxHash(this.db.db, txHash))) {
+      throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+    }
+  }
 
   /** PR 7b: a MANAGER writes an income only on a live project whose snapshot (stamped by this
    * insert, read on its own transaction) is his, in the new period. ADMIN: no-op. */
@@ -120,8 +161,9 @@ export class AdminIncomeService {
   /**
    * D-INCOME fix round 1: a USDT income replay keeps the BIZ-19 silent answer for every field but
    * the party. A MANAGER replays only his own row (403 first); then the receiver the write would
-   * book (the COMPANY sentinel books the caller) and the funding must match the stored row, else
-   * 409 INTENT_MISMATCH, for every actor. Postgres stores a uuid in lower case.
+   * book must match the stored row and the stored funding must be NULL (a historical company-pool
+   * row under this key is another intent, C1), else 409 INTENT_MISMATCH, for every actor. Postgres
+   * stores a uuid in lower case.
    */
   private usdtIncomeReplay(
     currentUser: SessionUser,
@@ -129,10 +171,7 @@ export class AdminIncomeService {
     row: typeof transactions.$inferSelect,
   ): { id: string } {
     assertManagerOwnReplay(currentUser, row)
-    const toCompanyPool = submittedReceiverId === COMPANY_ACCOUNT_RECEIVER
-    const receiverId = toCompanyPool ? currentUser.id : submittedReceiverId.toLowerCase()
-    const fundingSource = toCompanyPool ? 'COMPANY_ACCOUNT' : null
-    if (row.receiverId !== receiverId || row.fundingSource !== fundingSource) {
+    if (row.receiverId !== submittedReceiverId.toLowerCase() || row.fundingSource !== null) {
       throw replayConflict('INTENT_MISMATCH', row.id)
     }
     return { id: row.id }
@@ -192,8 +231,8 @@ export class AdminIncomeService {
       backdateReason?: string | null | undefined
       // task-admin-income-unified: REPLACES the old `fundingSource` toggle.
       // Same contract as `declareUsdtProjectIncome`'s `receiverId` — an active
-      // ADMIN's uuid credits THAT admin personally; the COMPANY_ACCOUNT_RECEIVER
-      // sentinel credits the shared pool. Absent → legacy default (see below).
+      // ADMIN's uuid credits THAT admin personally (company-account removal S2: the
+      // shared-pool sentinel is gone). Absent → legacy default (see below).
       receiverId?: string | undefined
     },
     currentUser: SessionUser,
@@ -201,9 +240,8 @@ export class AdminIncomeService {
     // ADMIN, or (PR 7b) a MANAGER on his own snapshot; the project must be the caller's own
     // (seniorId === self).
     assertCashWriterRole(currentUser)
-    // PR 7b: a MANAGER never credits the company pool. D-INCOME: he names himself or an active
-    // ADMIN; that rule runs with the named-receiver check below (pre-check, then under lock).
-    assertAdminOnlyCash(currentUser, data.receiverId === COMPANY_ACCOUNT_RECEIVER)
+    // D-INCOME: a MANAGER names himself or an active ADMIN; that rule runs with the named-receiver
+    // check below (pre-check, then under lock).
     // SO-2: an unknown project answers a MANAGER the same 403 as another manager's.
     await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
 
@@ -231,9 +269,10 @@ export class AdminIncomeService {
     const projectOwnerId = currentUser.id
 
     // task-admin-income-unified (§2, owner decision 2026-08-12). WHO gets
-    // credited is a SEPARATE choice from project eligibility above.
+    // credited is a SEPARATE choice from project eligibility above. Company-account removal S2:
+    // every admin income credits a person, so funding_source is always NULL.
+    const fundingSource = null
     let receiverId: string
-    let fundingSource: 'COMPANY_ACCOUNT' | null
     // #1622: set only for an ADMIN-named receiver, re-checked under lock in the transaction.
     let namedReceiverId: string | null = null
     if (
@@ -244,13 +283,6 @@ export class AdminIncomeService {
       // himself lands here too: he is the project's owner. An ADMIN naming himself does not: the
       // named path locks his row and the project and re-runs the receiver rule (CR-H-1).
       receiverId = projectOwnerId
-      fundingSource = null
-    } else if (data.receiverId === COMPANY_ACCOUNT_RECEIVER) {
-      // Mirrors declareUsdtProjectIncome: the CALLER becomes the nominal
-      // receiverId (audit trail — who recorded it), fundingSource marks the
-      // ACTUAL destination (the shared pool, not that person's balance).
-      receiverId = currentUser.id
-      fundingSource = 'COMPANY_ACCOUNT'
     } else {
       // A specific admin, or this project's own manager (owner 2026-12-10). A MANAGER actor:
       // an active ADMIN only (D-INCOME).
@@ -260,7 +292,6 @@ export class AdminIncomeService {
         currentUser.role,
       )
       namedReceiverId = receiverId
-      fundingSource = null
     }
 
     // task-admin-income-unified (was task-admin-income-payment-type-guard —
@@ -274,12 +305,11 @@ export class AdminIncomeService {
     // `declareUsdtProjectIncome` instead), but nothing stops a direct API
     // call from trying, and a USDT-payment project books obligations to its
     // senior/drop ONLY through `declareUsdtProjectIncome`
-    // (`bookCompanyObligations` runs inside THAT transaction; this path never
+    // (`bookAdminObligations` runs inside THAT transaction; this path never
     // calls it) — that gap is exactly what happened in prod (GamingTec,
     // 4708.69 USDT, no drop share). Gated on `project.paymentType`, not on
-    // `data.currency`/`receiverId` — a FOP/GIG project routed into the
-    // company-account pool (currency forced to USDT for THIS transaction) is
-    // unaffected; only a project whose OWN payment type is USDT is rejected.
+    // `data.currency`/`receiverId` — only a project whose OWN payment type is
+    // USDT is rejected.
     if (project.paymentType === 'USDT') {
       throw apiError('FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE', HttpStatus.BAD_REQUEST)
     }
@@ -293,11 +323,10 @@ export class AdminIncomeService {
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
-    // boundary. Effective currency = USDT for a company-account income (USDT-only
-    // pool) → explorer-only; else the supplied currency → file/url.
+    // boundary, keyed on the supplied currency (USDT → explorer-only; else file/url).
     const adminIncomeReceiptErr = receiptMandatoryError(
       { receiptDocumentId: data.receiptDocumentId, receiptExternalUrl: data.receiptExternalUrl },
-      fundingSource === 'COMPANY_ACCOUNT' ? 'USDT' : data.currency,
+      data.currency,
     )
     if (adminIncomeReceiptErr) throw zodErrorBadRequest(adminIncomeReceiptErr)
 
@@ -306,33 +335,10 @@ export class AdminIncomeService {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
 
-    // task-salary-company-account (routing preserved, resolution moved above).
-    // When COMPANY_ACCOUNT the income is directed into the shared company pool
-    // — currency forced to USDT and funding_source persisted. The company
-    // balance formula counts ADMIN_INCOME(COMPANY_ACCOUNT) PAID as a (+)
-    // credit; getSummary EXCLUDES these rows from the receiver's personal
-    // balance (the money went to the pool, not to a person).
-    const isCompanyFunded = fundingSource === 'COMPANY_ACCOUNT'
-    const currency = (isCompanyFunded ? 'USDT' : data.currency) as 'USDT' | 'USD' | 'EUR' | 'UAH'
+    const currency = data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH'
 
-    // ── SECURITY (security-review PR #438, HIGH-3): the SECOND ADMIN_INCOME
-    // writer. This path credits the company account with exactly the same
-    // ledger predicate as `declareUsdtProjectIncome`
-    // (type=ADMIN_INCOME, status=PAID, currency=USDT,
-    // fundingSource=COMPANY_ACCOUNT) but did not claim the on-chain hash, so
-    // the registry covered one of two writers. An honestly registered client
-    // inflow of 5 000 USDT left the transfer unclaimed, and any SENIOR/DROP
-    // could read that hash off the public explorer and submit it as a deposit —
-    // recipient, currency and confirmations all check out, a deposit declares
-    // no amount, the sender is not a gate — crediting the pool a second time.
-    //
-    // The receipt is MANDATORY and explorer-only for a company-funded income,
-    // so the hash is physically available: extract it, record it, claim it in
-    // the SAME transaction as the credit.
-    // LOW (round 3): RECORD the hash whenever the receipt carries one — both
-    // writers now follow the same rule, and attribution is useful even on a
-    // personal income. CLAIMING is the separate decision below
-    // (`settlementConsumesTransfer`): recording ≠ spending.
+    // OD-HASH (owner decision 2026-12-17): both writers RECORD the hash on the row and CLAIM it
+    // in the registry, personal income included — a transfer backs exactly one record.
     const onChainTxHash = extractOnChainTxHash(data.receiptExternalUrl)
 
     // SR-809-H-1 / owner decision D-2: ONE server-side policy decides whether
@@ -362,6 +368,15 @@ export class AdminIncomeService {
       })
     const replay = await findReplay()
     if (replay) return { id: replay.id }
+    try {
+      await this.assertIncomeTxHashUnspent(onChainTxHash)
+    } catch (err) {
+      // A concurrent request with this key may have committed (and claimed) since the lookup
+      // above: it is a replay, not a spent transfer.
+      const winner = await findReplay()
+      if (winner) return { id: winner.id }
+      throw err
+    }
 
     let tx: typeof transactions.$inferSelect
     try {
@@ -409,6 +424,13 @@ export class AdminIncomeService {
             }),
           )
           .returning()
+        await this.claimIncomeTxHash(
+          dbtx,
+          'createAdminIncome',
+          onChainTxHash,
+          inserted!.id,
+          currentUser,
+        )
 
         // SR-809-L-3 / D-2: the justification for an out-of-window backdate is
         // written in the SAME transaction as the row it describes, so the two
@@ -425,33 +447,6 @@ export class AdminIncomeService {
           )
         }
 
-        if (settlementConsumesTransfer({ kind: 'ADMIN_INCOME', fundingSource })) {
-          const claim = await consumeTxHash(dbtx, {
-            txHash: data.receiptExternalUrl ?? '',
-            purpose: 'ADMIN_INCOME',
-            referenceId: inserted!.id,
-            consumedByUserId: currentUser.id,
-          })
-          // MED-1: an unclaimable receipt on a CREDITING path must be visible.
-          if (!claim.claimed) {
-            await this.onChainClaim.recordUnclaimedCredit(dbtx, {
-              path: 'createAdminIncome',
-              transactionId: inserted!.id,
-              actorId: currentUser.impersonatorId ?? currentUser.id,
-            })
-          }
-          // MED-J: spending a transfer an ADMIN had released is legitimate but
-          // must be reconstructable — record the second half of the pair.
-          if (claim.reclaimedAfterRelease) {
-            await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-              path: 'createAdminIncome',
-              txHash: data.receiptExternalUrl ?? '',
-              referenceId: inserted!.id,
-              actorId: currentUser.impersonatorId ?? currentUser.id,
-            })
-          }
-        }
-
         return inserted!
       })
     } catch (err) {
@@ -465,7 +460,7 @@ export class AdminIncomeService {
       }
       if (constraint === 'uq_transactions_receipt_document_id') throw receiptAlreadyBound()
       // Every other unique violation answers as a consumed hash, as before Task 1.1: for
-      // `uq_consumed_tx_hashes_tx_hash` that is the fact.
+      // `uq_consumed_tx_hashes_active_tx_hash` (a race on the claim above) that is the fact.
       if (isUniqueViolation(err)) {
         throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }
@@ -479,7 +474,7 @@ export class AdminIncomeService {
   /**
    * task-drop-share-override-and-receiver (D3). An ADMIN declares USDT project
    * income on a USDT-payment project. The gross amount lands on the chosen
-   * receiver (an ADMIN's personal balance, or the shared company USDT pool); the
+   * receiver (a person's personal balance; company-account removal S2: no shared pool); the
    * company then books obligations to the project's senior (unless the senior is
    * an ADMIN) and drop (if bound). The income row itself is an ADMIN_INCOME
    * (adopt-before-extend — identical money semantics), created immediately PAID.
@@ -516,9 +511,8 @@ export class AdminIncomeService {
   ) {
     // ADMIN, or (PR 7b) a MANAGER on his own snapshot. Owner decision 2026-12-15 (D2 override):
     // the #1639 self-pin is gone; a MANAGER receives himself or names an active partner, checked
-    // with the named receiver below (pre-check, then under lock). The company pool stays ADMIN-only.
+    // with the named receiver below (pre-check, then under lock).
     assertCashWriterRole(currentUser)
-    assertAdminOnlyCash(currentUser, data.receiverId === COMPANY_ACCOUNT_RECEIVER)
 
     // PR #367 (MED-1): idempotency replay guard. A double-submit (double click /
     // network retry) carries the SAME key — return the EXISTING ADMIN_INCOME row
@@ -578,24 +572,16 @@ export class AdminIncomeService {
       throw apiError('FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST)
     }
 
-    // Resolve the receiver: the COMPANY_ACCOUNT marker credits the shared USDT
-    // pool (fundingSource=COMPANY_ACCOUNT, receiverId=caller, excluded from the
-    // caller's personal balance in getSummary — mirror of createAdminIncome);
-    // a MANAGER naming himself is credited personally; otherwise the named receiver
-    // rule decides (fundingSource=null).
-    const toCompanyPool = data.receiverId === COMPANY_ACCOUNT_RECEIVER
+    // Resolve the receiver (company-account removal S2: always a person, funding NULL): a MANAGER
+    // naming himself is credited personally; otherwise the named receiver rule decides.
+    const fundingSource = null
     let receiverId: string
-    let fundingSource: 'COMPANY_ACCOUNT' | null
     // #1622: set only for an ADMIN-named receiver, re-checked under lock in the transaction.
     let namedReceiverId: string | null = null
-    if (toCompanyPool) {
-      receiverId = currentUser.id
-      fundingSource = 'COMPANY_ACCOUNT'
-    } else if (currentUser.role === 'MANAGER' && data.receiverId.toLowerCase() === currentUser.id) {
+    if (currentUser.role === 'MANAGER' && data.receiverId.toLowerCase() === currentUser.id) {
       // PR 7b: a MANAGER receiving himself needs no named check (it admits only an active ADMIN
       // for him). An ADMIN naming himself keeps the named path, as on createAdminIncome.
       receiverId = currentUser.id
-      fundingSource = null
     } else {
       receiverId = await this.checkNamedIncomeReceiver(
         data.receiverId,
@@ -603,7 +589,6 @@ export class AdminIncomeService {
         currentUser.role,
       )
       namedReceiverId = receiverId
-      fundingSource = null
     }
 
     // Load senior + drop and resolve their effective shares BEFORE opening the
@@ -645,6 +630,26 @@ export class AdminIncomeService {
       flow: 'EXECUTED',
       backdateReason: data.backdateReason,
     })
+
+    // OD-HASH: the explorer link is the on-chain evidence for this income — record the hash
+    // it points at on the row (MED-1) AND claim it, so the transfer backs exactly one record.
+    const onChainTxHash = extractOnChainTxHash(data.receiptExternalUrl)
+    const committedForKey = () =>
+      this.db.db.query.transactions.findFirst({
+        where: and(
+          eq(transactions.type, 'ADMIN_INCOME'),
+          eq(transactions.idempotencyKey, data.idempotencyKey),
+        ),
+      })
+    try {
+      await this.assertIncomeTxHashUnspent(onChainTxHash)
+    } catch (err) {
+      // A concurrent submit with this key may have committed (and claimed) since the early
+      // replay lookup: answer it as the replay, not as a spent transfer.
+      const committed = await committedForKey()
+      if (committed) return this.usdtIncomeReplay(currentUser, data.receiverId, committed)
+      throw err
+    }
 
     let txId: string
     try {
@@ -689,16 +694,20 @@ export class AdminIncomeService {
               // explorer-only, so receiptDocumentId is always null here.
               receiptDocumentId: data.receiptDocumentId ?? null,
               receiptExternalUrl: data.receiptExternalUrl ?? null,
-              // The explorer link is the on-chain evidence for this income; record
-              // the hash it points at (MED-1) so the row is attributable and the
-              // registry claim below has a visible counterpart on the ledger.
-              txHash: extractOnChainTxHash(data.receiptExternalUrl) ?? null,
+              txHash: onChainTxHash,
               notes: data.notes ?? null,
               txDate: dateDecision.txDate,
               createdBy: currentUser.id,
             }),
           )
           .returning()
+        await this.claimIncomeTxHash(
+          dbtx,
+          'declareUsdtProjectIncome',
+          onChainTxHash,
+          tx!.id,
+          currentUser,
+        )
 
         // SR-809-L-3 / D-2 — same rule as createAdminIncome above: the
         // justification for an out-of-window backdate commits with the row.
@@ -713,49 +722,7 @@ export class AdminIncomeService {
           )
         }
 
-        // ── MED-1 (security-review PR #438): ADMIN_INCOME is the THIRD term
-        // `computeCompanyAccountBalanceFromLedger` credits (alongside
-        // COMPANY_DEPOSIT and PAYOUT/COMPANY_ACCOUNT), so leaving it outside the
-        // consumed-hash registry kept the "one on-chain transfer settles exactly
-        // one thing" invariant non-global: the same transfer could be declared
-        // as admin income AND settle a payout / credit a deposit. The receipt is
-        // MANDATORY and explorer-only for USDT income, so its link carries the
-        // hash — claim it here, inside the same transaction as the credit.
-        //
-        // A no-op when the link carries no hash (nothing on-chain to consume);
-        // a collision surfaces as 23505 → the catch below turns it into a clean
-        // 400 rather than a 500.
-        //
-        // HIGH-3 (round 2): the claim is tied to the CREDITING condition, not
-        // to the row type — `settlementConsumesTransfer`. A personal admin
-        // declaration (fundingSource null) never touches the company balance
-        // and references a transfer to that admin's OWN wallet, so burning its
-        // hash would block that transfer's real payer for nothing.
-        if (settlementConsumesTransfer({ kind: 'ADMIN_INCOME', fundingSource })) {
-          const claim = await consumeTxHash(dbtx, {
-            txHash: data.receiptExternalUrl ?? '',
-            purpose: 'ADMIN_INCOME',
-            referenceId: tx!.id,
-            consumedByUserId: currentUser.id,
-          })
-          if (!claim.claimed) {
-            await this.onChainClaim.recordUnclaimedCredit(dbtx, {
-              path: 'declareUsdtProjectIncome',
-              transactionId: tx!.id,
-              actorId: currentUser.impersonatorId ?? currentUser.id,
-            })
-          }
-          if (claim.reclaimedAfterRelease) {
-            await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-              path: 'declareUsdtProjectIncome',
-              txHash: data.receiptExternalUrl ?? '',
-              referenceId: tx!.id,
-              actorId: currentUser.impersonatorId ?? currentUser.id,
-            })
-          }
-        }
-
-        await bookCompanyObligations(dbtx, {
+        await bookAdminObligations(dbtx, {
           incomeAmount: data.amount,
           projectId: data.projectId,
           companyName: project.companyName,
@@ -791,17 +758,12 @@ export class AdminIncomeService {
       // then rethrows. Re-read the committed winner on a FRESH connection (the
       // aborted dbtx is unusable) and return it: idempotent response, not a 500.
       if (isUniqueViolation(err)) {
-        const committed = await this.db.db.query.transactions.findFirst({
-          where: and(
-            eq(transactions.type, 'ADMIN_INCOME'),
-            eq(transactions.idempotencyKey, data.idempotencyKey),
-          ),
-        })
+        const committed = await committedForKey()
         if (committed) return this.usdtIncomeReplay(currentUser, data.receiverId, committed)
         // MED-1: no row for this key ⇒ the 23505 came from the OTHER unique
-        // index in this transaction — `uq_consumed_tx_hashes_tx_hash`, i.e. the
-        // receipt link points at a transfer already settled elsewhere (a payout
-        // or a deposit). Clean 400, never a 500.
+        // index in this transaction — `uq_consumed_tx_hashes_active_tx_hash`, i.e. the
+        // receipt link points at a transfer already spent elsewhere (a payout, a
+        // deposit or another income). Clean 400, never a 500.
         throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }
       throw err

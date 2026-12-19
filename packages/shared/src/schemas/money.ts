@@ -94,10 +94,10 @@ export const MIN_TRANSACTION_AMOUNT = 1e-6 // 0.000001 — one unit at scale 6
  * site: that function ALSO enforces `Number.isFinite`, `value > 0`, and the
  * `MAX_TRANSACTION_AMOUNT` ceiling — checks every field in `finance.ts` that
  * uses this already expresses itself via `.number()` / `.positive()` /
- * `.max(...)`, with ONE exception (`createDividendSchema`, which has NO
- * ceiling — "no balance gate" is a deliberate business decision, see its own
- * comment in `finance.ts`). Reusing `transactionAmountError` wholesale there
- * would silently ADD a 500k ceiling that was never asked for. This function
+ * `.max(...)`. A field without a ceiling (the former company-account dividend
+ * schema, removed in S2) must not gain one: reusing
+ * `transactionAmountError` wholesale there would silently ADD a 500k ceiling
+ * that was never asked for. This function
  * adds ONLY the floor + precision rule, so a field's own positivity/ceiling
  * checks are never duplicated or overridden.
  *

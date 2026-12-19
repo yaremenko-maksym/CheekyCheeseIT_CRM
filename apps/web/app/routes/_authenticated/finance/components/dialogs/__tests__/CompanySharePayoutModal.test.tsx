@@ -550,7 +550,7 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     // side of the same three ternaries.
     expect(screen.getByText('Заявка на виплату')).toBeInTheDocument()
     expect(
-      screen.getByText('Переведіть суму компанії та підтвердьте оплату.', {
+      screen.getByText('Переведіть суму на гаманець адміністратора та підтвердьте оплату.', {
         selector: '[class~="sr-only"]',
       }),
     ).toBeInTheDocument()
@@ -683,7 +683,7 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
       expect(summary).toHaveTextContent('№d4e5f6 · 1 проєкт, 2 доходи')
     })
 
-    it('a recovered company obligation (payoutRequestId reset to null by settleByCompany) does not inflate the summary counts (task-split-payouts-and-obligations, backlog 174)', async () => {
+    it('a recovered company obligation (payoutRequestId reset to null by settleByAdmin) does not inflate the summary counts (task-split-payouts-and-obligations, backlog 174)', async () => {
       const payoutId = 'ffeeaa-full-uuid'
       const bundledIncome = { ...TX_A1, id: 'bundled-1', payoutRequestId: payoutId }
       const payoutLedgerRow = makeTx({
@@ -694,7 +694,7 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
         seniorSharePercent: null,
         payoutRequestId: payoutId,
       })
-      // Recovered obligation: settleByCompany flipped it to SENIOR_INCOME
+      // Recovered obligation: settleByAdmin flipped it to SENIOR_INCOME
       // (matches the OLD isIncomeTransaction-only filter) but reset its OWN
       // payoutRequestId to null (task-settle-in-place ADR) — findPayoutRequest
       // still returns it here via pending_obligations.payoutRequestId. Money

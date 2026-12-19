@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
 import type { TransactionDto } from '@crm/shared'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -43,6 +45,9 @@ export function DeleteTransactionDialog({
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       handleClose()
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err, t`Не вдалося видалити транзакцію`))
     },
   })
 

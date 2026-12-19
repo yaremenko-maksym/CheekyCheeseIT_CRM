@@ -7,7 +7,7 @@
  * control-flow contract with a mocked `db` — no Postgres needed:
  *
  *   - Replay (early-SELECT hit) returns the existing row via findOne and does
- *     NOT open a db.transaction (⇒ no insert, no bookCompanyObligations).
+ *     NOT open a db.transaction (⇒ no insert, no bookAdminObligations).
  *   - The RBAC gate runs BEFORE the idempotency lookup (defense-in-depth): a
  *     non-admin never reaches the replay SELECT, so a leaked row is impossible.
  *   - A cache miss (no existing row) does NOT short-circuit — the method
@@ -21,7 +21,6 @@
 import { ForbiddenException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 
 const ADMIN: SessionUser = {
@@ -78,13 +77,13 @@ function makeService(overrides: MockOverrides = {}) {
 describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', () => {
   it('AC6: replay (existing row for the key) → returns it via findOne, NO db.transaction, NO project load', async () => {
     const { svc, transactionSpy, projectsFindFirst, txFindFirst } = makeService({
-      // Fix round 1: the stored party matches the submitted one (company pool → the caller).
+      // Fix round 1: the stored party matches the submitted one (S2: a personal admin receiver).
       existing: {
         id: 'existing-admin-income',
         type: 'ADMIN_INCOME',
         idempotencyKey: KEY,
         receiverId: ADMIN.id,
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: null,
       },
     })
 
@@ -92,7 +91,7 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
       {
         projectId: PROJECT_ID,
         amount: 1000,
-        receiverId: COMPANY_ACCOUNT_RECEIVER,
+        receiverId: ADMIN.id,
         idempotencyKey: KEY,
       },
       ADMIN,
@@ -102,7 +101,7 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
     expect(res).toEqual({ id: 'existing-admin-income', type: 'ADMIN_INCOME' })
     // The early-SELECT ran exactly once...
     expect(txFindFirst).toHaveBeenCalledTimes(1)
-    // ...and short-circuited: no transaction (⇒ no insert / bookCompanyObligations),
+    // ...and short-circuited: no transaction (⇒ no insert / bookAdminObligations),
     // no project load, no share resolution.
     expect(transactionSpy).not.toHaveBeenCalled()
     expect(projectsFindFirst).not.toHaveBeenCalled()
@@ -118,7 +117,7 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
         {
           projectId: PROJECT_ID,
           amount: 1000,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: ADMIN.id,
           idempotencyKey: KEY,
         },
         SENIOR,
@@ -141,7 +140,7 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
         {
           projectId: PROJECT_ID,
           amount: 1000,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: ADMIN.id,
           idempotencyKey: KEY,
           // task-receipts-backend: USDT income now requires an explorer receipt;
           // supply one so the flow reaches the project-load (NotFound) assertion.
@@ -174,7 +173,7 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
         {
           projectId: PROJECT_ID,
           amount: 1000,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: ADMIN.id,
           idempotencyKey: KEY,
         },
         ADMIN,
@@ -191,8 +190,9 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
 
   // Fix round 1 (D-INCOME): the same key naming another party is refused, not replayed.
   it.each<[string, { receiverId: string; fundingSource: string | null }]>([
-    ['another receiver', { receiverId: 'other-admin', fundingSource: 'COMPANY_ACCOUNT' }],
-    ['another funding (personal vs company pool)', { receiverId: ADMIN.id, fundingSource: null }],
+    ['another receiver', { receiverId: 'other-admin', fundingSource: null }],
+    // S2: a historical company-funded row under the key is another intent, never replayed.
+    ['a historical company-funded row', { receiverId: ADMIN.id, fundingSource: 'COMPANY_ACCOUNT' }],
   ])('replay with %s → 409 INTENT_MISMATCH, NO db.transaction', async (_label, party) => {
     const { svc, transactionSpy, projectsFindFirst } = makeService({
       existing: {
@@ -208,7 +208,7 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
         {
           projectId: PROJECT_ID,
           amount: 1000,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: ADMIN.id,
           idempotencyKey: KEY,
         },
         ADMIN,

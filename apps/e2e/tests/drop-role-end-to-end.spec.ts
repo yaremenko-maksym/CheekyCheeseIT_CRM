@@ -9,7 +9,7 @@
  * Full journey (reworked for PR #262 + #265):
  *   1. ADMIN provisions DROP user + drop-team via /api/users/drops.
  *   2. ADMIN onboards DROP (legalFullName → contract/ready → sign → tos/accept).
- *   3. ADMIN ensures company wallet is set (seed leaves walletAddress=NULL).
+ *   3. ADMIN session restored (payouts go to the seeded sole ADMIN's wallet).
  *   4. ADMIN creates drop-project routed through the DROP.
  *   5. DROP posts DROP_INCOME via API.
  *   6. ADMIN validates → payout_request created.
@@ -57,7 +57,6 @@ import {
   findUserByEmailViaApi,
   getDropProjectsViaAPI,
   cleanupDropViaAPI,
-  ensureCompanyWalletViaAPI,
   onboardDropViaAPI,
 } from './fixtures'
 
@@ -91,10 +90,9 @@ test.describe('DROP role — end-to-end journey', () => {
       // Step 2: Onboard DROP — required before income endpoints are accessible.
       await onboardDropViaAPI(page, { dropId, dropEmail })
 
-      // Step 3: Ensure company wallet (seed leaves walletAddress=NULL;
-      // payout_request creation will fail without it).
+      // Step 3: back to the ADMIN session (payout requests go to the
+      // seeded sole ADMIN's wallet).
       await loginViaApi(page, SEED_ADMIN_EMAIL)
-      await ensureCompanyWalletViaAPI(page)
 
       // Step 4: Create drop-project.
       const proj = await createDropProjectViaAPI(page, {
@@ -162,7 +160,7 @@ test.describe('DROP role — end-to-end journey', () => {
       // task-receipts-backend (#10): settleSeniorPayoutSchema now requires a
       // mandatory, currency-aware receipt — USDT ⇒ explorer link only.
       const settleRes = await page.request.post(
-        `${REAL_API}/pending-settlements/by-source-transaction/${sourceTxId}/settle-company`,
+        `${REAL_API}/pending-settlements/by-source-transaction/${sourceTxId}/settle-admin`,
         {
           data: {
             fundingSource: 'ADMIN_PERSONAL',
@@ -177,7 +175,7 @@ test.describe('DROP role — end-to-end journey', () => {
       // The drop's retained IOU is a record only: the same settle call is refused.
       const dropSourceTxId = dropPending!.id
       const settleDropRes = await page.request.post(
-        `${REAL_API}/pending-settlements/by-source-transaction/${dropSourceTxId}/settle-company`,
+        `${REAL_API}/pending-settlements/by-source-transaction/${dropSourceTxId}/settle-admin`,
         {
           data: {
             fundingSource: 'ADMIN_PERSONAL',
@@ -208,7 +206,7 @@ test.describe('DROP role — end-to-end journey', () => {
 
       // Obligation is gone from /company list — match by sourceTransactionId (precise)
       // since seniorA may have other pending obligations from parallel test runs.
-      const companyListRes = await page.request.get(`${REAL_API}/pending-settlements/company`)
+      const companyListRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
       const companyList = (await companyListRes.json()) as Array<{
         seniorId: string
         sourceTransactionId: string

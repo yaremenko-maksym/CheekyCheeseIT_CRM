@@ -62,10 +62,10 @@ export async function applyEditCascade(
 
     // AC6 / addendum §1.2 — the invariant ledger term 9 stands on.
     //
-    // `settleByCompany` on the SENIOR branch takes the accumulator from
+    // `settleByAdmin` on the SENIOR branch takes the accumulator from
     // `pending_obligations.amount` while term 7 debits `transactions.amount`,
     // and NOTHING inside settle compares the two: the equality is held from
-    // outside, by `bookCompanyObligations` and by task 0 (#598). A row edited
+    // outside, by `bookAdminObligations` and by task 0 (#598). A row edited
     // BEFORE #598 can therefore carry two different numbers — and reverting
     // it would hand the balance back a debit that is not the one that left
     // it. An error in the "+" direction, which no gate catches.
@@ -138,7 +138,7 @@ export async function applyEditCascade(
       // (`snap.type === 'PAYOUT_DROP' && (snap.settledAmount ?? 0) > 0`),
       // because closing the remainder would make `amount` cumulative while
       // the payment-fact triplet next to it described exactly ONE conversion.
-      // `settleByCompany` now computes that triplet from the CLOSURE rather
+      // `settleByAdmin` now computes that triplet from the CLOSURE rather
       // than from one payment (addendum 3b, 1.4/2.3) and the revert nulls it
       // (AC2 below), so the identity holds again — and the law AC15 states
       // ("do not revert what you will not be able to close") is carried by
@@ -146,7 +146,7 @@ export async function applyEditCascade(
       //   - currency:  (b) right below, plus `OBLIGATION_CURRENCY_MISMATCH`;
       //   - remainder: the `max(newAmount, settledAmount)` floor (AC5),
       //                for which `owedNow === 0` is a legal idempotent close;
-      //   - who pays:  the funding-source / payer guard in `settleByCompany`
+      //   - who pays:  the funding-source / payer guard in `settleByAdmin`
       //                (AC14, #607) — a refusal at top-up time, not a dead end;
       //   - unknown accumulator: the check in this same phase above (AC9).
       //
@@ -241,7 +241,7 @@ export async function applyEditCascade(
     if (isSettled) {
       const obligation = snap.obligation!
       // Conditional UPDATE + affected-row count, the same shape
-      // `settleByCompany` / `adminDeleteTransaction` / `restoreTransaction`
+      // `settleByAdmin` / `adminDeleteTransaction` / `restoreTransaction`
       // already use. Zero rows ⇒ the revert already happened ⇒ stop here
       // rather than journal it a second time (AC12).
       const reverted = await dbtx
@@ -315,8 +315,8 @@ export async function applyEditCascade(
           // and the same remedy, as the `Math.max` note in the AC5 branch.
           //
           // UNCONDITIONAL, not branched on `revertedType`: on a senior row all
-          // three are already NULL by construction — `bookCompanyObligations`
-          // never writes them and `settleByCompany` builds that object only
+          // three are already NULL by construction — `bookAdminObligations`
+          // never writes them and `settleByAdmin` builds that object only
           // under `isDropObligation` — so writing NULL there is a provable
           // no-op. A branch no test could tell from its own absence costs more
           // than it saves (same call the `settledAmountError` gate made).
@@ -325,15 +325,15 @@ export async function applyEditCascade(
           originalAmount: null,
           originalCurrency: null,
           exchangeRate: null,
-          // SR-L-2 (security-review, task 3b): `settleByCompany` stamped this
+          // SR-L-2 (security-review, task 3b): `settleByAdmin` stamped this
           // «Выплата … IOU (obligation …)», and after a revert that sentence
           // is false — the row is an IOU awaiting the remainder again, and
           // `notes` is what an operator reads in the transaction list.
           //
           // Written as the CURRENT state rather than restored to the booking
           // text: the original note carries a caller-supplied prefix
-          // (`bookCompanyObligations`'s `notePrefix` — «USDT income» /
-          // «Company owes») that the row does not record, so reconstructing
+          // (`bookAdminObligations`'s `notePrefix` — «USDT income» /
+          // «Admin owes», historically «Company owes») that the row does not record, so reconstructing
           // it would mean inventing one. The obligation id stays nameable
           // from the row either way.
           //

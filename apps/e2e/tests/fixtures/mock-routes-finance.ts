@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { type MockUser } from './mock-data'
 import { API_RE, jsonOk } from './route-helpers'
-import { MAKSYM_ID, KOSTYA_ID } from './api-helpers/common'
+import { MAKSYM_ID } from './api-helpers/common'
 
 export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // Finance — real API paths (no /finance/ prefix for transactions/payout-requests)
@@ -236,45 +236,12 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   )
   await page.route(new RegExp(`${API_RE}/finance/my-salary(\\?.*)?$`), (r) => jsonOk(r, []))
   // Manager finance parity: ConfirmPayoutDialog (every role) and the MANAGER party pickers read
-  // the active ADMINs from `/finance/cash-parties` (id + displayName). Default: the two seed partners.
+  // the active ADMINs from `/finance/cash-parties` (id + displayName). Default: the sole seed ADMIN
+  // (company account removal S2: one active ADMIN, as on prod after #1640).
   await page.route(new RegExp(`${API_RE}/finance/cash-parties$`), (r) =>
-    jsonOk(r, [
-      { id: MAKSYM_ID, displayName: 'Maksym Yaremenko' },
-      { id: KOSTYA_ID, displayName: 'Kostya' },
-    ]),
+    jsonOk(r, [{ id: MAKSYM_ID, displayName: 'Maksym Yaremenko' }]),
   )
   await page.route(new RegExp(`${API_RE}/finance/expenses/hints(\\?.*)?$`), (r) =>
     jsonOk(r, { projects: [], users: [] }),
   )
-
-  // Phase 8 — Company USDT account. Since S1 no web screen calls
-  // /company-account (CompanyAccountCard, the wallet page and the DIVIDEND mock
-  // are gone); the payout flow gets the company wallet from the payout request
-  // DTO's `contractAddress` until S2. Kept as a safety net for any stray request:
-  // without this mock a GET /api/company-account hits the real backend →
-  // 401 → axios interceptor → /login redirect, OR the pending network request
-  // prevents `networkidle` / `waitForLoadState('domcontentloaded')` from settling →
-  // downstream navigation tests (navigation.spec.ts:281) time out. Default: a
-  // wallet-not-set, zero-balance stub. Tests that need non-zero balance register
-  // their own handler AFTER mockAuthAs (LIFO).
-  await page.route(new RegExp(`${API_RE}/company-account/wallet$`), (r) => {
-    if (r.request().method() !== 'PATCH') return r.fallback()
-    return jsonOk(r, {
-      walletAddress: (JSON.parse(r.request().postData() ?? '{}') as Record<string, unknown>)[
-        'walletAddress'
-      ] as string,
-      confirmationThreshold: 12,
-      balance: 0,
-      updatedAt: null,
-    })
-  })
-  await page.route(new RegExp(`${API_RE}/company-account$`), (r) => {
-    if (r.request().method() !== 'GET') return r.fallback()
-    return jsonOk(r, {
-      walletAddress: '0x' + '1'.repeat(40),
-      confirmationThreshold: 12,
-      balance: 0,
-      updatedAt: null,
-    })
-  })
 }

@@ -70,10 +70,17 @@ describe('manualConfirmPayoutSchema', () => {
     expect(parse({ method: 'CASH', txHash: null }).success).toBe(true)
     expect(parse({ method: 'CASH', txHash: undefined }).success).toBe(true)
     expect(parse({ method: 'CASH', txHash: '' }).success).toBe(true)
-    expect(parse({ method: 'COMPANY_ACCOUNT', txHash: HASH }).success).toBe(true)
+    expect(parse({ method: 'ADMIN_USDT', txHash: HASH }).success).toBe(true)
     const bad = parse({ method: 'CASH', txHash: 'not-a-hash' })
     expect(bad.success).toBe(false)
     expect(bad.error?.issues[0]?.message).toBe('zod.TX_HASH_FORMAT_OR_EMPTY')
+  })
+
+  // company-account removal S2 (OD-6): no manual method credits a company wallet any more.
+  it('accepts only CASH and ADMIN_USDT as the method', () => {
+    expect(parse({ method: 'CASH' }).success).toBe(true)
+    expect(parse({ method: 'ADMIN_USDT' }).success).toBe(true)
+    expect(parse({ method: 'COMPANY_ACCOUNT' }).success).toBe(false)
   })
 
   it('caps note at 1000 characters', () => {
@@ -150,19 +157,17 @@ describe('settleSeniorPayoutSchema', () => {
     ).toBe(false)
   })
 
-  it('COMPANY_ACCOUNT forces an explorer link even when the stated currency is not USDT', () => {
+  it('COMPANY_ACCOUNT funding is rejected on the fundingSource path (company-account removal S2)', () => {
     const r = parse({
       fundingSource: 'COMPANY_ACCOUNT',
       currency: 'UAH',
       receiptExternalUrl: PLAIN_LINK,
     })
-    expect(issues(r).map((i) => i.message)).toEqual([
-      'zod.COMPANY_ACCOUNT_USDT_ONLY',
-      'zod.RECEIPT_USDT_LINK_REQUIRED',
-    ])
+    expect(r.success).toBe(false)
+    expect(issues(r).map((i) => i.path)).toEqual([['fundingSource']])
   })
 
-  it('an omitted currency counts as USDT for the receipt rule, and is not flagged for COMPANY_ACCOUNT', () => {
+  it('an omitted currency counts as USDT for the receipt rule; COMPANY_ACCOUNT is rejected even with an explorer link (S2)', () => {
     expect(
       issues(parse({ fundingSource: 'ADMIN_PERSONAL', receiptExternalUrl: PLAIN_LINK })).map(
         (i) => i.message,
@@ -170,10 +175,16 @@ describe('settleSeniorPayoutSchema', () => {
     ).toEqual(['zod.RECEIPT_USDT_LINK_REQUIRED'])
     expect(
       parse({
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xabc',
       }).success,
     ).toBe(true)
+    expect(
+      parse({
+        fundingSource: 'COMPANY_ACCOUNT',
+        receiptExternalUrl: 'https://etherscan.io/tx/0xabc',
+      }).success,
+    ).toBe(false)
   })
 
   it('rejects a txDate in the future and accepts a past one', () => {

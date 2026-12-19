@@ -8,7 +8,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
-import { companyAccountSchema, companyDepositSchema, depositStatusSchema } from './company-account'
 import {
   balanceSchema,
   confirmCryptoPaymentSchema,
@@ -52,46 +51,6 @@ function acceptsEveryCurrency(field: z.ZodType): string[] {
   for (const c of ['GBP', '']) if (field.safeParse(c).success) bad.push(`accepts "${c}"`)
   return bad
 }
-
-describe('company-account DTOs', () => {
-  it('companyAccountSchema keeps every field', () => {
-    expect(
-      roundTrips(companyAccountSchema, {
-        walletAddress: '0xabc',
-        confirmationThreshold: 12,
-        balance: 10.5,
-        requisitesMarkdown: 'IBAN ...',
-        updatedAt: ISO,
-      }),
-    ).toEqual([])
-  })
-
-  it('companyDepositSchema keeps every field', () => {
-    expect(
-      roundTrips(companyDepositSchema, {
-        id: UUID,
-        txHash: '0xabc',
-        amountUsdt: 5,
-        status: 'PAID',
-        confirmations: 3,
-        threshold: 12,
-        toMatches: true,
-        createdAt: ISO,
-      }),
-    ).toEqual([])
-  })
-
-  it('depositStatusSchema keeps every field', () => {
-    expect(
-      roundTrips(depositStatusSchema, {
-        status: 'REJECTED',
-        confirmations: 0,
-        threshold: 12,
-        amountUsdt: null,
-      }),
-    ).toEqual([])
-  })
-})
 
 describe('payout-side read DTOs', () => {
   const recipient = {

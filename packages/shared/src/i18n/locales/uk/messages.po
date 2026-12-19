@@ -1681,11 +1681,6 @@ msgstr "Місяць {0}"
 msgid "Дроп:"
 msgstr "Дроп:"
 
-#. placeholder {0}: fmtAmount(payout.payableAmount, 'USDT')
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Переведіть {0} на адресу гаманця компанії (ERC-20), потім вставте хеш транзакції."
-msgstr "Переведіть {0} на адресу гаманця компанії (ERC-20), потім вставте хеш транзакції."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Відновити транзакцію?"
 msgstr "Відновити транзакцію?"
@@ -2255,6 +2250,10 @@ msgstr "Відкрити транзакцію: {0}"
 msgid "Копіювати лист"
 msgstr "Копіювати лист"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Адреса гаманця адміністратора (USDT ERC-20):"
+msgstr "Адреса гаманця адміністратора (USDT ERC-20):"
+
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Пошук…"
@@ -2540,7 +2539,7 @@ msgstr "Повернути в чернетку не можна: контракт
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
-msgstr "{source, select, requisites {У реквізитах компанії} profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання"
+msgstr "{source, select, profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2829,6 +2828,16 @@ msgstr "Адміністратор не отримує зарплату — йо
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT"
+msgstr "Гаманець USDT адміністратора не можна змінити, доки є заявка на виплату в очікуванні. Спершу оплатіть або підтвердьте всі такі заявки"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_ADMIN_WALLET_NOT_SET"
+msgstr "Адміністратор не вказав гаманець USDT (ERC-20), тому виплати недоступні, доки його не вказано"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_CASCADE_PREVIEW_STALE"
 msgstr "Дані змінилися після попереднього перегляду — оновіть його і збережіть ще раз"
 
@@ -2839,48 +2848,13 @@ msgstr "Цим рядком закрито зобов’язання — йог�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_ACCOUNT_ACCESS_FORBIDDEN"
-msgstr "Рахунок компанії бачить лише адміністратор"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS"
-msgstr "Недостатньо коштів на рахунку компанії"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_DEPOSIT_FORBIDDEN"
-msgstr "Поповнювати рахунок компанії можуть лише сеньйор або дроп"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN"
-msgstr "Закривати зобов’язання компанії може лише адміністратор"
+msgstr "Закривати зобов’язання адміністратора може лише адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN"
-msgstr "Зобов’язання компанії бачить лише адміністратор"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_REQUISITES_CHANGE_ADMIN_ONLY"
-msgstr "Змінити реквізити компанії може лише адміністратор"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_REQUISITES_TOO_LONG"
-msgstr "Реквізити не довші за {maxChars, number} символів"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_WALLET_CHANGE_ADMIN_ONLY"
-msgstr "Змінити гаманець компанії може лише адміністратор"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_COMPANY_WALLET_NOT_CONFIGURED"
-msgstr "Гаманець компанії не налаштовано"
+msgstr "Ці зобов’язання бачить лише адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -2915,12 +2889,7 @@ msgstr "Виплату видалити не можна"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DELETE_SOURCE_OF_OBLIGATION_FORBIDDEN"
-msgstr "Видаляти транзакцію, яка є джерелом зобов’язання компанії, не можна"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DEPOSIT_STATUS_ACCESS_FORBIDDEN"
-msgstr "Статус поповнення бачать лише його автор і адміністратор"
+msgstr "Видаляти транзакцію, яка є джерелом зобов’язання адміністратора, не можна"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -2949,26 +2918,6 @@ msgstr "Одну з часток закрила транзакція нетип�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DIVIDEND_AMOUNT_MUST_BE_POSITIVE"
-msgstr "Сума дивідендів має бути більшою за нуль"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DIVIDEND_RECEIVER_ARCHIVED"
-msgstr "Отримувача заархівовано — виплатити дивіденди не можна"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DIVIDEND_RECIPIENT_MUST_BE_ADMIN"
-msgstr "Дивіденди можна вивести лише на рахунок адміністратора"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DIVIDEND_WITHDRAW_ADMIN_ONLY"
-msgstr "Виводити дивіденди може лише адміністратор"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_INCOMES_FORBIDDEN"
 msgstr "Доходи дропа бачить лише дроп"
 
@@ -2989,11 +2938,6 @@ msgstr "Дохід на проєкті з дропом вносить сам д�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT"
-msgstr "Частка дропа з цієї виплати не проходила через рахунок компанії — виберіть особистий рахунок адміністратора"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_SUMMARY_FORBIDDEN"
 msgstr "Зведення дропа бачить лише дроп"
 
@@ -3005,7 +2949,7 @@ msgstr "Редагувати можна лише дохід дропа"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
-msgstr "За зобов’язаннями компанії з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року"
+msgstr "За зобов’язаннями адміністратора з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3075,7 +3019,7 @@ msgstr "Цей запис поза межами вашого доступу: п�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED"
-msgstr "Платником або отримувачем можете бути лише ви або активний партнер (ADMIN)."
+msgstr "Стороною платежу може бути лише ви або активний партнер (ADMIN)."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3125,7 +3069,7 @@ msgstr "Транзакція, з якої виникло зобов’язанн
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_NOT_COMPANY_TYPE"
-msgstr "Це не зобов’язання компанії"
+msgstr "Це не зобов’язання адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3184,6 +3128,11 @@ msgstr "Особистий рахунок, з якого йде оплата, м
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYER_ADMIN_ARCHIVED"
+msgstr "Адміністратора-платника заархівовано — виберіть іншого"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYMENT_FACT_AMOUNT_LOCKED"
 msgstr "Суму цього платежу зафіксовано разом із курсом переказу — тут її не змінити, виправте сторнувальною транзакцією"
 
@@ -3236,6 +3185,16 @@ msgstr "Транзакцію виплати за цією заявкою не з
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_TRANSACTIONS_UNAVAILABLE"
 msgstr "Частину транзакцій уже включено до виплати або вони недоступні — оновіть список"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST"
+msgstr "Переказ здійснено раніше, ніж створено заявку на виплату. Якщо це правильний переказ, попросіть адміністратора підтвердити виплату вручну; інакше вкажіть хеш переказу, надісланого після створення заявки"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_WALLET_NOT_CURRENT"
+msgstr "Заявку видано на гаманець, який більше не є поточним гаманцем адміністратора. Попросіть адміністратора підтвердити виплату вручну"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3419,6 +3378,11 @@ msgstr "Симуляція: транзакцію не підтверджено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_SOLE_ADMIN_REQUIRED"
+msgstr "Для цієї операції потрібен рівно один активний адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SUMMARY_FORBIDDEN"
 msgstr "Фінансове зведення бачить лише адміністратор"
 
@@ -3505,7 +3469,7 @@ msgstr "Вкажіть коректну дату транзакції — так
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_DATE_LOCKED_ROW"
-msgstr "Дату цієї транзакції не можна змінити: оплату підтверджено в блокчейні, вона надійшла з рахунку компанії або за нею вже є розрахунки"
+msgstr "Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3515,7 +3479,7 @@ msgstr "Дата транзакції надто давня — таку опе�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_ALREADY_CONSUMED"
-msgstr "Цей хеш уже використано для виплати або поповнення рахунку компанії"
+msgstr "Цей хеш транзакції вже записано для іншої виплати чи доходу — перевірте хеш або вкажіть переказ саме для цієї оплати"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3555,7 +3519,7 @@ msgstr "Транзакцію ще не підтверджено в мережі 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET"
-msgstr "Отримувач транзакції не збігається з гаманцем компанії"
+msgstr "Отримувач переказу не збігається з гаманцем адміністратора, вказаним у заявці на виплату"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3586,11 +3550,6 @@ msgstr "Дохід USDT-проєкту заявляється як USDT-дохі
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_VALIDATE_WRONG_TYPE"
 msgstr "Валідувати можна лише дохід сеньйора або дропа"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_WALLET_ADDRESS_INVALID"
-msgstr "Некоректна адреса гаманця — потрібні 0x і 40 шістнадцяткових символів"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4766,6 +4725,10 @@ msgstr "Відкриті співбесіди"
 msgid "Пропонує {proposer}"
 msgstr "Пропонує {proposer}"
 
+#: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
+msgid "Так виглядатиме договір у PDF. Токени виду {{...}} лишаються видимими — вони підставляться автоматично під час підписання."
+msgstr "Так виглядатиме договір у PDF. Токени виду {{...}} лишаються видимими — вони підставляться автоматично під час підписання."
+
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Зростання відповіді"
 msgstr "Зростання відповіді"
@@ -4865,10 +4828,6 @@ msgstr "Редагувати акаунт"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Створіть підключення та одразу задайте write-only signing secret."
 msgstr "Створіть підключення та одразу задайте write-only signing secret."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
-msgid "Переведіть суму компанії та підтвердьте оплату."
-msgstr "Переведіть суму компанії та підтвердьте оплату."
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Не вдалося зберегти — недостатньо прав"
@@ -5512,6 +5471,10 @@ msgstr "Проєктів не оплачено цього місяця"
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Введіть {0}"
 msgstr "Введіть {0}"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT"
+msgstr "Виплата в USDT"
 
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Очікує вашого рішення"
@@ -6258,6 +6221,10 @@ msgstr "Активні проєкти"
 msgid "Пишіть лише латиницею — резюме англійською"
 msgstr "Пишіть лише латиницею — резюме англійською"
 
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата в USDT (підтверджено вручну)"
+msgstr "Виплата в USDT (підтверджено вручну)"
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
 msgstr "Потрібне посилання https:// без логіна й пароля."
@@ -6300,6 +6267,10 @@ msgstr "Виберіть команду"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Оновлюємо PDF…"
 msgstr "Оновлюємо PDF…"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Адміністратор винен ці суми — вони не входять до виплати вище"
+msgstr "Адміністратор винен ці суми — вони не входять до виплати вище"
 
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Файл завантажено"
@@ -6916,10 +6887,6 @@ msgstr "Підписуємо…"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Вставте текст вакансії, щоб заповнити поля нижче"
 msgstr "Вставте текст вакансії, щоб заповнити поля нижче"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
-msgid "Дату не можна змінити: оплату підтверджено в блокчейні, вона надійшла з рахунку компанії або вже є розрахунки"
-msgstr "Дату не можна змінити: оплату підтверджено в блокчейні, вона надійшла з рахунку компанії або вже є розрахунки"
 
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Немає доступних команд дропа."
@@ -7688,11 +7655,6 @@ msgstr "Не вдалося завантажити документ"
 msgid "Загальні фільтри: senior, віддалено, нові"
 msgstr "Загальні фільтри: senior, віддалено, нові"
 
-#. placeholder {0}: obligationTxs.length
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Зобов’язання компанії ({0})"
-msgstr "Зобов’язання компанії ({0})"
-
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid " · усі"
 msgstr " · усі"
@@ -7708,10 +7670,6 @@ msgstr "PDF містить символи, що не відображаютьс�
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Вкажіть назву й адресу https:// або mailto:"
 msgstr "Вкажіть назву й адресу https:// або mailto:"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
-msgid "Весь дохід (gross) піде обраному отримувачу. Компанія автоматично створить зобов’язання виплатити сеньйору та дропу їхні частки."
-msgstr "Весь дохід (gross) піде обраному отримувачу. Компанія автоматично створить зобов’язання виплатити сеньйору та дропу їхні частки."
 
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Проєктів поки немає"
@@ -7938,10 +7896,6 @@ msgstr "Новий"
 #: apps/web/app/components/documents/document-row.tsx
 msgid "Видалити назавжди"
 msgstr "Видалити назавжди"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Компанія винна ці суми — вони не входять до виплати вище"
-msgstr "Компанія винна ці суми — вони не входять до виплати вище"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -8714,10 +8668,6 @@ msgstr "Гаманець USDT (ERC-20)"
 msgid "Ім’я: Я–А"
 msgstr "Ім’я: Я–А"
 
-#: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
-msgid "Так виглядатиме договір у PDF. Токени виду {{...}} лишаються видимими — вони підставляться автоматично під час підписання. Блок «Реквізити компанії» додається в кінці."
-msgstr "Так виглядатиме договір у PDF. Токени виду {{...}} лишаються видимими — вони підставляться автоматично під час підписання. Блок «Реквізити компанії» додається в кінці."
-
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "USDT (ERC-20) — мережа Ethereum"
 msgstr "USDT (ERC-20) — мережа Ethereum"
@@ -9188,10 +9138,6 @@ msgstr "Створюємо…"
 msgid "Відновити все"
 msgstr "Відновити все"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Адресу не налаштовано"
-msgstr "Адресу не налаштовано"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
 msgstr "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
@@ -9332,6 +9278,10 @@ msgstr "Вже внесено за цей місяць: {0, plural, one {# ча�
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Черга з’явиться, коли адміністратор додасть вас до команди."
 msgstr "Черга з’явиться, коли адміністратор додасть вас до команди."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
+msgid "Переведіть суму на гаманець адміністратора та підтвердьте оплату."
+msgstr "Переведіть суму на гаманець адміністратора та підтвердьте оплату."
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
@@ -9764,6 +9714,10 @@ msgstr "Попередня"
 msgid "Причина зміни дати"
 msgstr "Причина зміни дати"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
+msgid "Не вдалося відновити транзакцію"
+msgstr "Не вдалося відновити транзакцію"
+
 #. placeholder {0}: application.fullName
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Попередній перегляд резюме кандидата {0}"
@@ -10174,6 +10128,10 @@ msgstr "Загальні"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Немає прикріпленого чека"
 msgstr "Немає прикріпленого чека"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
+msgid "Виплата готівкою"
+msgstr "Виплата готівкою"
 
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Немає доходів"
@@ -10910,6 +10868,10 @@ msgstr "Webhook URL"
 msgid "Резюме сеньйора ще не готове — подати не можна."
 msgstr "Резюме сеньйора ще не готове — подати не можна."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
+msgid "Весь дохід (gross) піде обраному отримувачу. В адміністратора автоматично з’явиться зобов’язання виплатити сеньйору та дропу їхні частки."
+msgstr "Весь дохід (gross) піде обраному отримувачу. В адміністратора автоматично з’явиться зобов’язання виплатити сеньйору та дропу їхні частки."
+
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Інші розділи"
 msgstr "Інші розділи"
@@ -11629,13 +11591,18 @@ msgstr "Активна"
 msgid "Читання файлу…"
 msgstr "Читання файлу…"
 
+#. placeholder {0}: obligationTxs.length
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Адреса гаманця компанії (USDT ERC-20):"
-msgstr "Адреса гаманця компанії (USDT ERC-20):"
+msgid "Зобов’язання адміністратора ({0})"
+msgstr "Зобов’язання адміністратора ({0})"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Ваш контракт"
 msgstr "Ваш контракт"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
+msgid "Не вдалося видалити транзакцію"
+msgstr "Не вдалося видалити транзакцію"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/pending/pending-title.ts
@@ -13094,6 +13061,10 @@ msgstr "Нотатка (макс. 2000 символів)"
 msgid "не латиницею"
 msgstr "не латиницею"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Адміністратор ще не вказав гаманець"
+msgstr "Адміністратор ще не вказав гаманець"
+
 #: apps/web/app/hooks/use-legend.ts
 msgid "Не вдалося додати запис. Спробуйте ще раз"
 msgstr "Не вдалося додати запис. Спробуйте ще раз"
@@ -13895,6 +13866,11 @@ msgstr "Не вдалося завантажити змінні контракт
 msgid "Навичка {n}"
 msgstr "Навичка {n}"
 
+#. placeholder {0}: fmtAmount(payout.payableAmount, 'USDT')
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Переведіть {0} на адресу гаманця адміністратора (ERC-20), потім вставте хеш транзакції."
+msgstr "Переведіть {0} на адресу гаманця адміністратора (ERC-20), потім вставте хеш транзакції."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "немає в шапці першої сторінки"
 msgstr "немає в шапці першої сторінки"
@@ -14423,6 +14399,7 @@ msgstr "джерело просило зачекати (429)"
 msgid "Попередній перегляд умов"
 msgstr "Попередній перегляд умов"
 
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Виплата"
 msgstr "Виплата"
@@ -14447,6 +14424,10 @@ msgstr "Помилка {0}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Виплата менеджеру з власних коштів"
 msgstr "Виплата менеджеру з власних коштів"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
+msgid "Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки"
+msgstr "Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки"
 
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "Чекають"
@@ -15632,11 +15613,6 @@ msgstr "Вкажіть щонайменше одне налаштування"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
-msgid "zod-error.COMPANY_ACCOUNT_USDT_ONLY"
-msgstr "Операція з рахунку компанії проводиться лише в USDT"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.CONTRACT_DOCUMENT_PROJECT_REQUIRED"
 msgstr "Виберіть проєкт — без нього контракт завантажити не можна"
 
@@ -15839,11 +15815,6 @@ msgstr "Вкажіть причину відмови"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.REJECTION_REASON_TOO_LONG"
 msgstr "Причина відмови — не більше 500 символів"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/zod-errors.ts
-msgid "zod-error.REQUISITES_TOO_LONG"
-msgstr "Реквізити не довші за 10 000 символів"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

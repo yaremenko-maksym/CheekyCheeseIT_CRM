@@ -167,7 +167,6 @@ export class EmployeeContractsService {
     }
 
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    const companyRow = await this.db.db.query.companyAccount.findFirst()
 
     // task-notification-types-producers (позиция 6): DRAFT → READY_TO_SIGN —
     // ровно тот момент, когда от сотрудника начинают ждать подписи, и
@@ -196,7 +195,7 @@ export class EmployeeContractsService {
         .for('update')
         .limit(1)
       if (!locked) throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
-      await assertReadyToOffer(tx, locked, user, companyRow?.requisitesMarkdown)
+      await assertReadyToOffer(tx, locked, user)
 
       const dedupeKey = `DOCUMENT_SIGN_REQUIRED:${locked.id}:DRAFT@${locked.updatedAt.toISOString()}`
 

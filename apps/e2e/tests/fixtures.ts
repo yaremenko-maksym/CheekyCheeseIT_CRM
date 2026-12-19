@@ -87,8 +87,6 @@ export {
 } from './fixtures/api-helpers/contract'
 
 export {
-  ensureCompanyWalletViaAPI,
   settleObligationBySourceTransactionViaAPI,
-  getCompanyAccountBalanceViaAPI,
   getDropSelfSummaryViaAPI,
-} from './fixtures/api-helpers/company-account'
+} from './fixtures/api-helpers/settlement'

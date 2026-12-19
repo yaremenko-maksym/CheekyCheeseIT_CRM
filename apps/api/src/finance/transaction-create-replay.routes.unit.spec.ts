@@ -4,7 +4,6 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { captureRejection } from '../common/testing/capture-rejection'
 import { AdminIncomeService } from './admin-income.service'
-import { CompanyAccountService } from './company-account.service'
 import { TransactionEntryService } from './transaction-entry.service'
 
 // The advisory lock and the ledger SUM need Postgres; an empty pool refuses every company debit.
@@ -19,12 +18,10 @@ const paramsOf = (where: unknown) => new PgDialect().sqlToQuery(where as never).
 /**
  * SR-M-3 (owner decision 2026-12-12): what each create route compares when its key comes back.
  * The services run with the real `findTransactionCreateReplay`; only the database is a double.
- * The same rules against real Postgres: `transactions.create.rbac.integration.spec.ts` and
- * `company-account.rbac.integration.spec.ts`.
+ * The same rules against real Postgres: `transactions.create.rbac.integration.spec.ts`.
  */
 const KEY = 'a0000000-0000-4000-8000-000000000001'
 const ADMIN = { id: 'admin-1', role: 'ADMIN' } as SessionUser
-const SENIOR = { id: 'senior-1', role: 'SENIOR', displayName: 'S' } as SessionUser
 const HASH = `0x${'a'.repeat(64)}`
 const LINK = `https://etherscan.io/tx/${HASH}`
 const FILE = 'https://example.com/receipt/1'
@@ -68,14 +65,6 @@ function make(lookups: unknown[], writeError?: Error, runTransaction = false) {
       documents: {
         findFirst: vi.fn(async () => ({ id: 'doc', category: 'RECEIPT', ownerId: ADMIN.id })),
       },
-      companyAccount: {
-        findFirst: vi.fn(async () => ({
-          id: 'acc-1',
-          walletAddress: `0x${'1'.repeat(40)}`,
-          confirmationThreshold: 12,
-          updatedAt: AT,
-        })),
-      },
       consumedTxHashes: { findFirst: consumedHash },
     },
     transaction: runTransaction ? async (cb: (tx: unknown) => unknown) => cb(db) : write,
@@ -83,16 +72,11 @@ function make(lookups: unknown[], writeError?: Error, runTransaction = false) {
   }
   const service = { db } as never
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) } as never
-  const etherscan = {
-    verifyDeposit: vi.fn(async () => ({ toMatches: true, confirmed: false, confirmations: 1 })),
-  } as never
   return {
     write,
     lookup,
-    consumedHash,
     entry: new TransactionEntryService(service, lifecycle),
-    income: new AdminIncomeService(service, {} as never, lifecycle),
-    account: new CompanyAccountService(service, etherscan),
+    income: new AdminIncomeService(service, lifecycle),
   }
 }
 
@@ -121,7 +105,7 @@ const SENT = {
   txDate: DAY,
 }
 
-// `beforeWrite`: what the reads before the write find (the deposit also looks its hash up).
+// `beforeWrite`: what the reads before the write find.
 // `otherWinner`: how the row that won a race differs from what the loser sent.
 const ROUTES = [
   {
@@ -191,25 +175,6 @@ const ROUTES = [
       receiptExternalUrl: 'https://example.com/receipt/2',
       txDate: '2026-12-08',
     },
-  },
-  {
-    route: 'company deposit',
-    type: 'COMPANY_DEPOSIT',
-    noWinner: { status: 400, response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } },
-    constraint: 'uq_transactions_company_deposit_idempotency_key',
-    beforeWrite: [undefined, undefined],
-    otherWinner: { txHash: `0x${'c'.repeat(64)}` },
-    create: (h: Make, d: Data) => h.account.submitDeposit(d as never, SENIOR),
-    sent: { idempotencyKey: KEY, txHashOrLink: HASH, txDate: DAY },
-    stored: {
-      ...STORED,
-      createdBy: SENIOR.id,
-      currency: 'USDT',
-      txHash: HASH,
-      status: 'PENDING',
-      createdAt: AT,
-    },
-    other: { txHashOrLink: `0x${'b'.repeat(64)}`, txDate: '2026-12-08' },
   },
 ]
 
@@ -314,72 +279,23 @@ describe('admin income without a receiver', () => {
   })
 })
 
-describe('a deposit whose row committed between the key lookup and the hash lookup', () => {
-  const r = ROUTES[3]!
-
-  it('replays the row under its own key', async () => {
-    const h = make([undefined, r.stored, r.stored])
-    expect(await r.create(h, r.sent)).toMatchObject({ id: 'tx-1' })
-    expect(paramsOf(h.lookup.mock.calls[2]![0].where)).toEqual([r.type, KEY])
-  })
-
-  it('refuses another date with 409', async () => {
-    const h = make([undefined, r.stored, r.stored])
-    await expectMismatch(() => r.create(h, { ...r.sent, txDate: '2026-12-08' }))
-  })
-
-  it("refuses another creator's key with 403", async () => {
-    const foreign = { ...r.stored, createdBy: 'senior-2' }
-    const h = make([undefined, foreign, foreign])
-    expect(await captureRejection(() => r.create(h, r.sent))).toMatchObject({ status: 403 })
-  })
-
-  it('a row that holds another key keeps the replay by hash', async () => {
-    const h = make([undefined, { ...r.stored, id: 'tx-other' }, undefined])
-    expect(await r.create(h, r.sent)).toMatchObject({ id: 'tx-other' })
-    expect(h.write).not.toHaveBeenCalled()
-  })
-})
-
-describe('a deposit whose hash got consumed after the first lookup', () => {
-  const r = ROUTES[3]!
-
-  it('replays the deposit that consumed it under the same key', async () => {
-    const h = make([undefined, undefined, r.stored])
-    h.consumedHash.mockResolvedValue({ id: 'claim-1' })
-    expect(await r.create(h, r.sent)).toMatchObject({ id: 'tx-1' })
-    expect(h.write).not.toHaveBeenCalled()
-  })
-
-  it('refuses the hash when another operation consumed it', async () => {
-    const h = make([undefined])
-    h.consumedHash.mockResolvedValue({ id: 'claim-1' })
-    expect(await captureRejection(() => r.create(h, r.sent))).toMatchObject(r.noWinner)
-    expect(h.write).not.toHaveBeenCalled()
-  })
-})
-
-describe('expense from the company pool: the second lookup, under the account lock', () => {
+// S2 (company-account removal): no company lock or second lookup is left. A historical
+// company-funded row under the key is another intent, so a stale company body is refused.
+describe('expense against a historical company-funded row under the same key', () => {
   const sent = { ...SENT, category: 'Hosting', receiptExternalUrl: LINK }
-  const body = { ...sent, fundingSource: 'COMPANY_ACCOUNT' }
+  const body = { ...sent, currency: 'USDT', fundingSource: 'COMPANY_ACCOUNT' }
   const stored = {
     ...ROUTES[0]!.stored,
     currency: 'USDT',
     receiptExternalUrl: LINK,
     fundingSource: 'COMPANY_ACCOUNT',
-    // A company-funded expense has no personal sender; `null` is compared and matches.
     senderId: null,
   }
 
-  it('replays a debit that committed while it waited, before the balance gate', async () => {
-    const h = make([undefined, stored], undefined, true)
-    expect(await ROUTES[0]!.create(h, body)).toEqual({ id: 'tx-1' })
-    expect(h.write).not.toHaveBeenCalled()
-  })
-
-  it('refuses other data there too', async () => {
-    const h = make([undefined, { ...stored, amount: '11.000000' }], undefined, true)
+  it('a stale company body does not replay it and writes nothing', async () => {
+    const h = make([stored])
     await expectMismatch(() => ROUTES[0]!.create(h, body))
+    expect(h.write).not.toHaveBeenCalled()
   })
 })
 

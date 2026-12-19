@@ -194,7 +194,7 @@ export class InvoiceVerifyService {
    * `currencySnapshot` from this), and `verifyInvoice` (recomputes from
    * this when a legacy row has no snapshot) — same "all stay pinned to
    * identical numbers" discipline as `roundShareAmount`
-   * (`transactions.service.ts`, `bookCompanyObligations`).
+   * (`transactions.service.ts`, `bookAdminObligations`).
    *
    * security-review round 4 (PR #600, HIGH-3): before this helper existed,
    * `signInvoice` and `verifyInvoice`'s fallback each re-derived this

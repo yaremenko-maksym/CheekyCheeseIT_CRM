@@ -649,7 +649,7 @@ fi
 # drop-payout cascade only started producing DROP_PENDING_PAYOUT rows in THIS PR;
 # before it, the cascade inserted PAYOUT_DROP directly), so `false` is the only
 # correct backfill value for it. Without this, the `<> false` guard in
-# `settleByCompany` (pending-settlement.service.ts) would wrongly BLOCK a
+# `settleByAdmin` (pending-settlement.service.ts) would wrongly BLOCK a
 # legitimate COMPANY_ACCOUNT settle on money the company is genuinely holding — see
 # the file's own header for the full walk-through.
 #
@@ -1194,7 +1194,7 @@ fi
 # side.
 #
 # Placed BEFORE Step 3 (like every DDL step above): once #523's code ships, every
-# `bookCompanyObligations` call writes this column on the DROP/senior obligation
+# `bookAdminObligations` call writes this column on the DROP/senior obligation
 # rows it books — a new api image against an un-migrated DB would error on that
 # write. The reverse order is safe: applying this file while the OLD image still
 # runs is a no-op for it (the column is simply unused until that image ships).
@@ -1360,7 +1360,7 @@ docker compose \
 echo "==> senior/drop income idempotency index DDL applied successfully"
 
 # ── Step 2ac: pending_obligations.payout_request_id durable payout link (idempotent) ──
-# backlog 74/B-1 (fix/settle-payout-link): `settleByCompany` flips a cascade-
+# backlog 74/B-1 (fix/settle-payout-link): `settleByAdmin` flips a cascade-
 # booked obligation's source IOU row in place and deliberately resets ITS
 # `transactions.payout_request_id` to NULL on the flip (task-settle-in-place ADR
 # — avoids bleeding a settled row into `autoCreateForPayout`'s aggregation / the
@@ -1370,7 +1370,7 @@ echo "==> senior/drop income idempotency index DDL applied successfully"
 # read (`findPayoutRequest`) silently dropped a settled obligation from its
 # transactions list. This migration adds a SEPARATE, never-reset
 # `payout_request_id` column on `pending_obligations`, stamped once at booking
-# time (`bookCompanyObligations`), plus a backfill for still-PENDING rows.
+# time (`bookAdminObligations`), plus a backfill for still-PENDING rows.
 # Informational only — nothing branches on this column's value the way
 # `drop_cascade_origin` does, so no fail-safe-default concern.
 #
@@ -1408,7 +1408,7 @@ echo "==> pending_obligations payout-link DDL applied successfully"
 # `settled_currency` (the currency of that accumulator — a DROP
 # obligation can settle in a currency other than its own USDT) /
 # `settled_share_percent` (a snapshot of whichever share-percent
-# column was nulled at THIS flip). Written by `settleByCompany`
+# column was nulled at THIS flip). Written by `settleByAdmin`
 # (pending-settlement.service.ts) at the SAME flip that already
 # nulls senior_share_percent/drop_share_percent. Fully additive —
 # three new nullable columns, no existing column touched, no
@@ -3188,6 +3188,55 @@ docker compose \
   < "$FINANCE_CREATE_IDEMPOTENCY_FILE"
 echo "==> finance create idempotency indexes applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql
+# S2 payout wallet-switch guard (company-account removal plan §5 S2, gate 1). MUST precede the
+# container swap: the S2 API pays payout requests to the sole ADMIN's personal USDT wallet, and every
+# request created before S2 stores the company wallet. One DO block, one transaction, lock_timeout
+# 10s set by the file itself. Needs only long-existing tables (payout_requests, users,
+# company_account, transactions); depends on no other manual file.
+# Refuses (RAISE EXCEPTION, aggregate counts only, the old API keeps serving) on its FIRST run when
+# any of: a PENDING payout request exists (Q-M), an active ADMIN's USDT wallet equals the company
+# wallet, a payout request already has more than one PAYOUT_CONFIRMED row (Q-N), or a PENDING
+# obligation is already partly settled from the company account (company_funded_partial_obligations).
+# NOT covered: a partly settled source row with a NULL sender and no COMPANY_ACCOUNT marker; it passes here
+# and the S2 API then refuses to settle it (fails closed). Then the file creates
+# uq_transactions_payout_confirmed_per_request and sets the run marker, the index comment
+# 's2-payout-wallet-switch-guard:applied'. A later deploy sees the marker and only prints a NOTICE,
+# so a legitimate PENDING request created after S2 never blocks a deploy.
+# NOT in the hard-required rollback list (plan §3.5 keeps S1 / S2 image-rollbackable until S3a), so
+# the copy-compose job copies it only when the deployed commit has it. This script always comes from
+# main, so a ROLLBACK to a pre-S2 target arrives without the file: notice-skip. A forward deploy
+# without the file is a broken copy: fail closed. A file that is present always runs, rollback or
+# not (a rollback to an S2+ image needs the gate on an unmarked database too).
+# VERBOSITY=terse: a failed CREATE UNIQUE INDEX would print `Key (payout_request_id)=(<uuid>)` in
+# DETAIL into the public Actions log. It also drops the file's HINT; the clearing steps live in
+# docs/runbooks/deployment.md §9 (row 60tbm).
+PAYOUT_WALLET_SWITCH_GUARD_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql"
+
+if [ ! -f "$PAYOUT_WALLET_SWITCH_GUARD_FILE" ]; then
+  if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then
+    echo "::notice::payout wallet-switch guard SKIPPED: rollback deploy (image_tag=${IMAGE_TAG}) to a commit that predates the guard file; nothing to gate."
+    echo "=== payout wallet-switch guard — SKIPPED (rollback to a pre-S2 commit, file absent) ===" >> /opt/crm/.last-ddl-summary.txt
+  else
+    echo "ERROR: guard file not found at $PAYOUT_WALLET_SWITCH_GUARD_FILE — scp-action may have flattened the tree."
+    ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+    exit 1
+  fi
+else
+  echo "==> Applying payout wallet-switch guard (one transaction; refuses on Q-M / Q-N / admin wallet) — user=${PGUSER} db=${PGDB}"
+  {
+    echo "=== payout wallet-switch guard (2026-12-16_payout_wallet_switch_guard.sql) ==="
+    docker compose \
+      -f docker-compose.prod.yml \
+      -f docker-compose.ghcr.yml \
+      --env-file .env.production \
+      exec -T postgres \
+      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+      < "$PAYOUT_WALLET_SWITCH_GUARD_FILE" 2>&1
+  } | tee -a /opt/crm/.last-ddl-summary.txt
+  echo "==> payout wallet-switch guard passed"
+fi
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a
@@ -4040,7 +4089,7 @@ fi
 # until the NEXT deploy (which could be days later — the marker's own scheduled
 # weekly rebuild is the only guaranteed upper bound), each such row would be
 # wrongly BLOCKED from a legitimate COMPANY_ACCOUNT settle by the `<> false` guard
-# in `settleByCompany` — the same "company owes a real person and can't pay them
+# in `settleByAdmin` — the same "company owes a real person and can't pay them
 # from the account that is actually holding the money" class of harm HIGH-1 exists
 # to prevent, just re-opened by the deploy window itself for however long the next
 # deploy takes to arrive.

@@ -572,14 +572,14 @@ describe.skipIf(!HAS_DB_URL)(
       expect((await rawRow(pending.id))!.status).toBe('PENDING')
     })
 
-    // ── AC6 — the company-account gate must measure the amount being debited ───
+    // ── AC6 (S2) — no company-account gate or debit is left on the pay path ───
 
-    it('the company-account gate is measured on the PAID amount, not the obligation', async () => {
+    // S2 (company-account removal): Zod refuses COMPANY_ACCOUNT over HTTP; a stale value that
+    // reaches the service is paid personally, so no company gate or company debit is left.
+    it('a stale COMPANY_ACCOUNT payout above the company balance is not gated: paid personally', async () => {
       await cleanup()
       await seedCompanyDeposit(1000)
-      // Obligation is small; the amount actually being sent is far larger than the
-      // balance. Gating on the obligation (the pre-task behaviour) would have let
-      // this through and driven the company account negative.
+      const before = await myContribution()
       const pending = await svc.createSalary(
         {
           receiverId: JUNIOR.id,
@@ -590,30 +590,25 @@ describe.skipIf(!HAS_DB_URL)(
         },
         ADMIN,
       )
-      // fix-round 1 (bonus, task-i18n-stage4-lessons-701 lesson 2): assert
-      // `status` alongside the text regex, not the text alone — this refusal
-      // is a direct (non-Zod) `BadRequestException`, so there is no `code`
-      // to pin (unlike `receiptMandatoryError`'s CI-1 fix above); `status`
-      // is the one machine-checkable fact `toThrow`'s regex cannot give.
-      await expect(
-        svc.paySalary(
-          pending.id,
-          {
-            fundingSource: 'COMPANY_ACCOUNT',
-            currency: 'USDT',
-            paidAmount: 5_000,
-            receiptExternalUrl: `${RECEIPT}6`,
-          },
-          ADMIN,
-        ),
-      ).rejects.toMatchObject({
-        status: 400,
-        response: expect.objectContaining({ code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS' }),
-      })
-      expect((await rawRow(pending.id))!.status).toBe('PENDING')
+      const paid = await svc.paySalary(
+        pending.id,
+        {
+          fundingSource: 'COMPANY_ACCOUNT' as never,
+          currency: 'USDT',
+          paidAmount: 5_000,
+          receiptExternalUrl: `${RECEIPT}6`,
+        },
+        ADMIN,
+      )
+      expect(paid.status).toBe('PAID')
+      expect(parseFloat(paid.amount)).toBe(5_000)
+      const row = (await rawRow(pending.id))!
+      expect(row).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', senderId: ADMIN.id })
+      expect(row.senderLabel).not.toBe('COMPANY')
+      expect(await myContribution()).toBeCloseTo(before, 6)
     })
 
-    it('a company-funded payout debits the balance by what was ACTUALLY paid', async () => {
+    it('a stale COMPANY_ACCOUNT payout books what was ACTUALLY paid and leaves the company balance untouched', async () => {
       await cleanup()
       await seedCompanyDeposit(1000)
       const before = await myContribution()
@@ -631,7 +626,7 @@ describe.skipIf(!HAS_DB_URL)(
       const paid = await svc.paySalary(
         pending.id,
         {
-          fundingSource: 'COMPANY_ACCOUNT',
+          fundingSource: 'COMPANY_ACCOUNT' as never,
           currency: 'USDT',
           paidAmount: 900,
           receiptExternalUrl: `${RECEIPT}7`,
@@ -642,8 +637,9 @@ describe.skipIf(!HAS_DB_URL)(
       expect(paid.status).toBe('PAID')
       expect(paid.currency).toBe('USDT')
       expect(parseFloat(paid.amount)).toBe(900)
-      // −900 (what left the account), NOT −100 (what was nominally owed).
-      expect(await myContribution()).toBeCloseTo(before - 900, 6)
+      expect((await rawRow(pending.id))!.fundingSource).toBe('ADMIN_PERSONAL')
+      // No company debit: the company contribution is what it was before the payout.
+      expect(await myContribution()).toBeCloseTo(before, 6)
       // And the obligation the 900 settled is still readable.
       expect(parseFloat(paid.originalAmount!)).toBe(100)
       expect(paid.originalCurrency).toBe('USD')

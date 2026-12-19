@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
@@ -13,6 +13,7 @@ import type { InvoicesService } from '../invoices/invoices.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { companyAccount, payoutRequests, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import { resolveTransactionDate } from './transaction-date.util'
@@ -124,6 +125,17 @@ describe.skipIf(!hasDatabaseUrl())(
   () => {
     let svc: TransactionsService
     let dbSvc: DatabaseService
+    // S2 (company-account removal, D11): a payout needs exactly one active ADMIN with a USDT
+    // wallet; the request now names that wallet.
+    let restoreSoleAdmin: (() => Promise<void>) | null = null
+    beforeEach(async () => {
+      await dbSvc.db.update(users).set({ walletUsdtErc20: WALLET }).where(eq(users.id, ADMIN.id))
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = null
+    })
 
     async function cleanup() {
       const db = dbSvc.db
@@ -260,7 +272,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const second = await seedPendingPayout()
 
       // First confirm consumes the hash and credits the company account.
-      await svc.manualConfirmPayout(first, 'COMPANY_ACCOUNT', ADMIN, { txHash: realHash })
+      await svc.manualConfirmPayout(first, 'ADMIN_USDT', ADMIN, { txHash: realHash })
       const prFirst = await dbSvc.db.query.payoutRequests.findFirst({
         where: eq(payoutRequests.id, first),
       })
@@ -269,7 +281,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // Second confirm with the SAME real hash on a COMPANY_ACCOUNT payout → rejected.
       // i18n stage 4 Task 2: assert on the api-error code (lesson 14).
       await expect(
-        svc.manualConfirmPayout(second, 'COMPANY_ACCOUNT', ADMIN, { txHash: realHash }),
+        svc.manualConfirmPayout(second, 'ADMIN_USDT', ADMIN, { txHash: realHash }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT' }),
       })

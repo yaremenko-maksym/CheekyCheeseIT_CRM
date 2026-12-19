@@ -83,6 +83,10 @@ interface HarnessOpts {
   /** error thrown by the user_emails write */
   emailWriteError?: unknown
   shareResult?: { pendingSeniorSharePercent: number | null } | null
+  /** F3: the role + wallet row read under `FOR NO KEY UPDATE` before a wallet write */
+  walletOwner?: Row
+  /** F3: a PENDING payout request exists */
+  pendingPayout?: boolean
 }
 
 function makeHarness(opts: HarnessOpts = {}) {
@@ -105,12 +109,24 @@ function makeHarness(opts: HarnessOpts = {}) {
           }
           log.push(entry)
           let rows: Row[] = []
+          const keys = fields === undefined ? [] : Object.keys(fields as object)
           if (c.sql === '"users"."email" = $1') rows = opts.byEmail ? [opts.byEmail] : []
+          else if (c.sql === '"users"."id" = $1' && keys.includes('walletUsdtErc20'))
+            rows = opts.walletOwner ? [opts.walletOwner] : []
           else if (c.sql === '"users"."id" = $1')
             rows =
               fields === undefined ? (existing ? [existing] : []) : opts.reread ? [opts.reread] : []
-          // `lockUserRowsFirst` (#1690, SR-L-4): `.orderBy().for()` turns the logged read into a lock.
-          return Object.assign(Promise.resolve(rows), {
+          else if (getTableName(t) === 'payout_requests')
+            rows = opts.pendingPayout ? [{ id: 'p-1' }] : []
+          const out = Promise.resolve(rows)
+          return Object.assign(out, {
+            // F3: the wallet pre-read ends in `.for(...)`, the PENDING probe in `.limit(...)`.
+            for: (mode: string) => {
+              log.push({ op: 'lock', on, table: getTableName(t), mode })
+              return out
+            },
+            limit: () => out,
+            // `lockUserRowsFirst` (#1690, SR-L-4): `.orderBy().for()` turns the logged read into a lock.
             orderBy: () => ({
               for: async (strength: string) => {
                 Object.assign(entry, { op: 'lock', strength })
@@ -1308,5 +1324,73 @@ describe('UsersService.adminUpdateUser — lock order', () => {
       expect.anything(),
       expect.anything(),
     ])
+  })
+})
+
+// PR #1689 fix round 1 (F3): an ADMIN's wallet change is refused while a payout request is
+// PENDING. The users row is read under `FOR NO KEY UPDATE` first, the PENDING probe runs after the
+// UPDATE on the same tx; a refusal leaves the transaction without its commit.
+describe('UsersService.adminUpdateUser — ADMIN wallet locked by a PENDING payout (F3)', () => {
+  const admin = makeUser({ role: 'ADMIN' })
+  const lockedHarness = (pendingPayout: boolean) =>
+    makeHarness({
+      existing: admin,
+      updated: [admin],
+      walletOwner: { role: 'ADMIN', walletUsdtErc20: '0xold' },
+      pendingPayout,
+    })
+  const fromTx = (log: Log) => log.slice(log.findIndex((e) => e.op === 'tx-begin'))
+
+  it('a wallet change with a PENDING payout: 409, lock then UPDATE then the probe, no commit', async () => {
+    const h = lockedHarness(true)
+    await expect(edit(h, { walletUsdtErc20: '0xnew' }, 'target-1')).rejects.toMatchObject(
+      code('FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT', 409),
+    )
+    const steps = fromTx(h.log)
+    expect(steps.map((e) => e.op)).toEqual(['tx-begin', 'select', 'lock', 'update', 'select'])
+    expect(steps[1]).toMatchObject({
+      on: 'tx',
+      table: 'users',
+      fields: ['role', 'walletUsdtErc20'],
+      params: ['target-1'],
+    })
+    expect(steps[2]).toEqual({ op: 'lock', on: 'tx', table: 'users', mode: 'no key update' })
+    expect(steps[4]).toMatchObject({
+      on: 'tx',
+      table: 'payout_requests',
+      where: '"payout_requests"."status" = $1',
+      params: ['PENDING'],
+    })
+  })
+
+  it('a switch to bank (wallet nulled) with a PENDING payout: 409', async () => {
+    const h = lockedHarness(true)
+    await expect(
+      edit(h, { paymentMethod: 'BANK_UAH_FOP', bankUahIban: 'UA00' }, 'target-1'),
+    ).rejects.toMatchObject(code('FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT', 409))
+  })
+
+  it('a wallet change without a PENDING payout: saved and committed', async () => {
+    const h = lockedHarness(false)
+    await expect(edit(h, { walletUsdtErc20: '0xnew' }, 'target-1')).resolves.toBeDefined()
+    expect(ops(h.log)).toContain('tx-end')
+  })
+
+  it('resubmitting the same wallet in another case with a PENDING payout: saved, no probe', async () => {
+    const h = lockedHarness(true)
+    await expect(edit(h, { walletUsdtErc20: '0xOLD' }, 'target-1')).resolves.toBeDefined()
+    expect(fromTx(h.log).map((e) => e.op)).toEqual([
+      'tx-begin',
+      'select',
+      'lock',
+      'update',
+      'tx-end',
+    ])
+  })
+
+  it('an edit that does not touch the wallet: no wallet lock, no PENDING probe', async () => {
+    const h = lockedHarness(true)
+    await expect(edit(h, { displayName: 'New' }, 'target-1')).resolves.toBeDefined()
+    expect(fromTx(h.log).map((e) => e.op)).toEqual(['tx-begin', 'update', 'tx-end'])
   })
 })

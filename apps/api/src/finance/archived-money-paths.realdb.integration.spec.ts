@@ -10,20 +10,18 @@
  * being right is the failure mode that would actually cost money:
  *
  *   REFUSED — new entitlement, money-out to a departed ADMIN partner
- *     • CompanyAccountService.createDividend      (a discretionary profit
- *       distribution decided NOW; nothing about it was earned earlier)
  *     • TransactionsService.createAdminTransfer   (credits the RECEIVER, i.e.
  *       places more company money in a departed partner's hands)
  *
  *   ALLOWED — settlement of what the company already owes
- *     • bookCompanyObligations (reached through declareUsdtProjectIncome):
+ *     • bookAdminObligations (reached through declareUsdtProjectIncome):
  *       records what the company owes a senior/drop for income it just booked.
  *       The senior earned it on work already delivered, so an ARCHIVED senior
  *       and an ARCHIVED drop must still get their IOUs. A guard phrased
  *       "refuse anything whose beneficiary is archived" would silently delete
  *       those debts — this is the single most expensive way to get this task
  *       wrong, so it is asserted first-class.
- *     • PendingSettlementService.settleByCompany — pays that IOU out.
+ *     • PendingSettlementService.settleByAdmin — pays that IOU out.
  *     • createPayoutRequest + manualConfirmPayout — a departed senior's
  *       already-earned payout still completes.
  *
@@ -45,12 +43,11 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
-import { CompanyAccountService } from './company-account.service'
 import { PendingSettlementService } from './pending-settlement.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -170,11 +167,6 @@ class TestDatabaseModule {}
       inject: [DatabaseService],
     },
     {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) => new CompanyAccountService(db, fakeEtherscan),
-      inject: [DatabaseService],
-    },
-    {
       provide: PendingSettlementService,
       useFactory: (db: DatabaseService) =>
         new PendingSettlementService(db, stubInvoices, fakeNbu as NbuCurrencyService),
@@ -186,7 +178,6 @@ class Am88Module {}
 
 describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (real DB)', () => {
   let txSvc: TransactionsService
-  let accountSvc: CompanyAccountService
   let settleSvc: PendingSettlementService
   let dbSvc: DatabaseService
 
@@ -217,7 +208,8 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
       {
         projectId: PROJECT_ID,
         amount,
-        receiverId: COMPANY_ACCOUNT_RECEIVER,
+        // S2 (company-account removal): the company pool is gone; the declaring admin receives.
+        receiverId: ADMIN_A.id,
         receiptExternalUrl: `${EXPLORER_RECEIPT}${randomUUID().replace(/-/g, '')}`,
         idempotencyKey: randomUUID(),
       },
@@ -246,7 +238,6 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
     const moduleRef = await Test.createTestingModule({ imports: [Am88Module] }).compile()
     await moduleRef.init()
     txSvc = moduleRef.get(TransactionsService)
-    accountSvc = moduleRef.get(CompanyAccountService)
     settleSvc = moduleRef.get(PendingSettlementService)
     dbSvc = moduleRef.get(DatabaseService)
   })
@@ -261,6 +252,8 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
         displayName: 'AM88 Admin A',
         role: 'ADMIN',
         googleId: `g-${ADMIN_A_ID}`,
+        // S2 (D3/D9): the sole ADMIN of the settlement block needs a USDT wallet for a payout.
+        walletUsdtErc20: WALLET,
       },
       {
         id: ADMIN_B_ID,
@@ -326,50 +319,6 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
 
   // ── AC3 — money-out to a departed ADMIN partner ──────────────────────────
   describe('AC3 — new entitlement for an archived ADMIN is refused', () => {
-    it('createDividend refuses an archived receiver, and books nothing', async () => {
-      await archive(ADMIN_B_ID)
-      const before = await dbSvc.db
-        .select({ id: transactions.id })
-        .from(transactions)
-        .where(eq(transactions.type, 'DIVIDEND_TO_ADMIN'))
-
-      await expect(
-        accountSvc.createDividend(
-          {
-            amount: 100,
-            adminId: ADMIN_B_ID,
-            idempotencyKey: randomUUID(),
-            receiptExternalUrl: `${EXPLORER_RECEIPT}div`,
-          },
-          ADMIN_A,
-        ),
-      ).rejects.toMatchObject({
-        response: expect.objectContaining({
-          code: 'FINANCE_DIVIDEND_RECEIVER_ARCHIVED',
-          statusCode: 400,
-        }),
-      })
-
-      const after = await dbSvc.db
-        .select({ id: transactions.id })
-        .from(transactions)
-        .where(eq(transactions.type, 'DIVIDEND_TO_ADMIN'))
-      expect(after.length).toBe(before.length)
-    })
-
-    it('CONTROL: the same dividend to an ACTIVE admin partner goes through', async () => {
-      const created = await accountSvc.createDividend(
-        {
-          amount: 100,
-          adminId: ADMIN_B_ID,
-          idempotencyKey: randomUUID(),
-          receiptExternalUrl: `${EXPLORER_RECEIPT}divok`,
-        },
-        ADMIN_A,
-      )
-      expect(created.receiverId).toBe(ADMIN_B_ID)
-    })
-
     it('createAdminTransfer refuses an archived RECEIVER', async () => {
       await archive(ADMIN_B_ID)
       await expect(
@@ -413,7 +362,17 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
 
   // ── AC4 — the settlement half must keep working ──────────────────────────
   describe('settlement paths are NOT affected by archival', () => {
-    it('bookCompanyObligations still books IOUs for an ARCHIVED senior and drop', async () => {
+    // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), ADMIN_A_ID)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
+    it('bookAdminObligations still books IOUs for an ARCHIVED senior and drop', async () => {
       // The company just booked income on work these two already delivered.
       // Their debt exists regardless of whether they still work here — this is
       // exactly the case a "refuse anything to an archived beneficiary" guard
@@ -431,15 +390,16 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
       expect(Number(dropIous[0]!.amount)).toBeCloseTo(1000 * (DROP_SHARE / 100), 2)
     })
 
-    it('settleByCompany still pays an ARCHIVED senior what the company owes', async () => {
+    it('settleByAdmin still pays an ARCHIVED senior what the company owes', async () => {
       await declareIncome(1000)
       const [iou] = await obligationsOf(SENIOR_ID)
       expect(iou).toBeDefined()
 
       await archive(SENIOR_ID)
 
-      await settleSvc.settleByCompany(iou!.id, ADMIN_A, {
-        fundingSource: 'COMPANY_ACCOUNT',
+      // S2: settle accepts only ADMIN_PERSONAL; the archival question does not depend on funding.
+      await settleSvc.settleByAdmin(iou!.id, ADMIN_A, {
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: `${EXPLORER_RECEIPT}settle`,
       })
 

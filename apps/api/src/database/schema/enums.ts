@@ -99,17 +99,16 @@ export const transactionTypeEnum = pgEnum('transaction_type', [
   'SENIOR_INCOME_CRYPTO',
   'DIVIDEND_TO_ADMIN',
   'DIVIDEND_TAX',
-  // task-company-account-backend. SENIOR/DROP-submitted USDT deposit onto the
-  // shared company wallet, Etherscan-verified. PENDING until confirmations reach
-  // the threshold AND the on-chain recipient matches the company wallet, then
-  // PAID (credits the company-account balance).
+  // task-company-account-backend. Legacy: a SENIOR/DROP USDT deposit onto the
+  // former company wallet. The company account is removed; no new rows of this
+  // type are written, the value stays for historical rows.
   'COMPANY_DEPOSIT',
-  // task-drop-share-override-and-receiver (D4). The company owes the DROP their
+  // task-drop-share-override-and-receiver (D4). The admin owes the DROP their
   // share after an ADMIN declares USDT income on a USDT-payment project. Mirror
   // of SENIOR_PENDING_PAYOUT: a visible IOU row (status=PENDING_PAYMENT,
-  // receiverId=drop, senderLabel='COMPANY') paired with a pending_obligations
-  // row (creditor=drop, debtorType='COMPANY'), settled by ADMIN via
-  // settleByCompany → PAYOUT_DROP. Must stay LAST for a clean additive
+  // receiverId=drop) paired with a pending_obligations
+  // row (creditor=drop, debtorType='ADMIN'; pre-S2 rows: 'COMPANY'), settled by ADMIN via
+  // settleByAdmin → PAYOUT_DROP. Must stay LAST for a clean additive
   // ALTER TYPE ... ADD VALUE.
   'DROP_PENDING_PAYOUT',
   // Manager-role plan PR 7a (design §4.5): an ordinary transfer that pays a manager, not a dividend.
@@ -142,13 +141,14 @@ export const projectStatusEnum = pgEnum('project_status', ['DRAFT', 'ACTIVE', 'R
 // lifecycle is explicit (PENDING → PAID / CANCELLED) and balance queries
 // don't have to recompute the closure from transaction pairs every time.
 //
-// task-drop-company-debt-and-invoices: new obligations use 'COMPANY'.
+// task-drop-company-debt-and-invoices used 'COMPANY'; since company-account removal S2 new
+// obligations use 'ADMIN' (debtor_user_id = the sole ADMIN). 'COMPANY' is historical only.
 // 'DROP' remains for legacy historical rows that pre-date the refactor.
 export const pendingObligationDebtorTypeEnum = pgEnum('pending_obligation_debtor_type', [
   'DROP', // legacy — historical pre-refactor cash flow rows
   'TOV', // legacy — historical bank-channel rows
-  'ADMIN', // an admin owes the senior personally (reserved)
-  'COMPANY', // the company owes the senior (new — both crypto + cash flows)
+  'ADMIN', // the sole ADMIN owes the creditor (every new obligation since S2)
+  'COMPANY', // historical — the company owed the creditor (pre-S2 rows only)
 ])
 
 export const pendingObligationStatusEnum = pgEnum('pending_obligation_status', [

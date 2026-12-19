@@ -2,7 +2,7 @@
  * finance-funding-source.spec.ts — E2E coverage for who funds / receives money in
  * CreateTransactionDialog.
  *
- * S1 (task-remove-company-account): the company account is gone from the web UI. The
+ * S1 (the company account removal task): the company account is gone from the web UI. The
  * EXPENSE funding toggle and the «Рахунок компанії» receiver option no longer exist:
  *  - EXPENSE always sends `fundingSource: 'ADMIN_PERSONAL'` (paid from an admin's own funds).
  *  - ADMIN_INCOME as ADMIN must pick an ADMIN receiver explicitly; the list holds admins only.

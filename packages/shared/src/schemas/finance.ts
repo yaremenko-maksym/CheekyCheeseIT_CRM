@@ -210,27 +210,6 @@ export type {
   IncomeComplianceQuery,
 } from './finance/reports'
 export {
-  COMPANY_REQUISITES_MAX,
-  companyAccountSchema,
-  updateWalletSchema,
-  updateRequisitesSchema,
-  createCompanyDepositSchema,
-  companyDepositStatusSchema,
-  companyDepositSchema,
-  depositStatusSchema,
-  createDividendSchema,
-} from './finance/company-account'
-export type {
-  CompanyAccountDto,
-  UpdateWalletDto,
-  UpdateRequisitesDto,
-  CreateCompanyDepositDto,
-  CompanyDepositStatus,
-  CompanyDepositDto,
-  DepositStatusDto,
-  CreateDividendDto,
-} from './finance/company-account'
-export {
   managerSharePercentBodySchema,
   managerSharePercentResponseSchema,
   transactionManagerAttributionBodySchema,

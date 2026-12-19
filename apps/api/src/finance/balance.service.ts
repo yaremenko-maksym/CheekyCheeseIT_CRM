@@ -330,7 +330,7 @@ export class BalanceService {
         // BIZ-04 (MED): Two semantics for SENIOR_INCOME.amount:
         //   seniorSharePercent NOT NULL → row created by createSeniorIncome with
         //     GROSS project income; the senior's cut = amount × (pct / 100).
-        //   seniorSharePercent NULL → row created by settleByCompany, which already
+        //   seniorSharePercent NULL → row created by settleByAdmin, which already
         //     writes the NET senior share directly; use amount as-is (no multiply).
         // Mirrors the authoritative getSeniorSummary pattern (transactions.service.ts)
         // but guards NULL explicitly to avoid applying 26% to already-net rows.
@@ -456,7 +456,7 @@ export class BalanceService {
         ) {
           // BIZ-04 (MED): two-semantic rule — same as getSeniorBalance:
           //   seniorSharePercent NOT NULL → GROSS row (createSeniorIncome); apply pct.
-          //   seniorSharePercent NULL → NET row (settleByCompany); use amount as-is.
+          //   seniorSharePercent NULL → NET row (settleByAdmin); use amount as-is.
           out.push(['income', tx.seniorSharePercent !== null ? tx.seniorSharePercent / 100 : 1])
         }
       } else if (role === 'DROP') {
@@ -468,7 +468,7 @@ export class BalanceService {
           // exactly as it already does in computeDropAggregate, not silently
           // credit the drop twice. The new debit leg (`tx.senderId ===
           // targetUserId`) is a structural no-op for every legitimate row —
-          // the only write path that creates PAYOUT_DROP (settleByCompany's
+          // the only write path that creates PAYOUT_DROP (settleByAdmin's
           // flip-in-place, pending-settlement.service.ts) stamps senderId as
           // either `null` (COMPANY_ACCOUNT funding) or the id of the ADMIN who
           // funded an ADMIN_PERSONAL settle (validated `payer.role ===
@@ -484,7 +484,7 @@ export class BalanceService {
           // (transactions.service.ts:1190); before this line the two readers
           // agreed only because the sole PAYOUT_DROP writer happens to stamp
           // recipientId === receiverId on every row it creates
-          // (bookCompanyObligations, transactions.service.ts:4387-4388) — a
+          // (bookAdminObligations, transactions.service.ts:4387-4388) — a
           // coincidence, not a guarantee. A future writer that populated only
           // one of the two columns would silently reopen the exact
           // disagreement C-1 closes. Reading the SAME column both readers key

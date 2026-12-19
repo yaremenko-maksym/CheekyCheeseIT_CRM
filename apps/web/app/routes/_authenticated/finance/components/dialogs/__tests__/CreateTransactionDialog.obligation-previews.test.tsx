@@ -3,7 +3,7 @@
  * pins for `computeObligationPreviews`, the function the pre-submit banner
  * (AC5/AC6/AC7/AC8) reads. This is the SAME arithmetic (`roundShareAmount`,
  * `@crm/shared`) and the SAME senior-is-admin exclusion
- * (`senior && senior.role !== 'ADMIN'`) that `bookCompanyObligations` applies
+ * (`senior && senior.role !== 'ADMIN'`) that `bookAdminObligations` applies
  * server-side — the whole point of predicting it client-side is that it can
  * never promise a number or a beneficiary the backend does not produce.
  *
@@ -48,7 +48,7 @@ describe('computeObligationPreviews', () => {
   })
 
   describe('senior preview', () => {
-    it('is OMITTED when the senior is an admin (mirrors bookCompanyObligations — no IOU to yourself)', () => {
+    it('is OMITTED when the senior is an admin (mirrors bookAdminObligations — no IOU to yourself)', () => {
       const p = project({ effectiveSeniorSharePercent: 26 })
       const previews = computeObligationPreviews(p, 200, /* seniorIsAdmin */ true, 1)
       expect(previews.find((x) => x.role === 'SENIOR')).toBeUndefined()

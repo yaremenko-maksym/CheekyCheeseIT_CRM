@@ -128,7 +128,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
   test('he settles a company IOU of his snapshot from his own pocket only', async ({ page }) => {
     let payload: Record<string, unknown> | undefined
     await page.route(
-      `${API_GLOB}/pending-settlements/by-source-transaction/${IOU.id}/settle-company`,
+      `${API_GLOB}/pending-settlements/by-source-transaction/${IOU.id}/settle-admin`,
       async (r) => {
         payload = r.request().postDataJSON() as Record<string, unknown>
         await r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
@@ -175,7 +175,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
   test('he settles an IOU that keeps an existing receipt without sending one', async ({ page }) => {
     let payload: Record<string, unknown> | undefined
     await page.route(
-      `${API_GLOB}/pending-settlements/by-source-transaction/${IOU.id}/settle-company`,
+      `${API_GLOB}/pending-settlements/by-source-transaction/${IOU.id}/settle-admin`,
       async (r) => {
         payload = r.request().postDataJSON() as Record<string, unknown>
         await r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })

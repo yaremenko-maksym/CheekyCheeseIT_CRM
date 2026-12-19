@@ -62,7 +62,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export class JobSourcingController {
   // Explicit @Inject so this REAL controller can be instantiated by Nest's DI in
   // the vitest/esbuild test env (no `design:paramtypes` emission there) — the
-  // same reason VacanciesController and CompanyAccountController do it. It lets
+  // same reason VacanciesController does it. It lets
   // job-sourcing-rbac.integration.spec.ts exercise THIS controller's guard
   // chain rather than a sentinel copy of it.
   constructor(@Inject(JobSourcingService) private readonly service: JobSourcingService) {}

@@ -490,13 +490,6 @@ export async function seedFinance({ db, projects }: SeedCtxWithProjects): Promis
   ]
   await db.insert(schema.userAuditLog).values(salaryAuditRows)
   console.log(`  ✓ ${salaryAuditRows.length} user_audit_log salary-change rows inserted`)
-
-  // ---- Company Account (USDT) — task-company-account-backend ----
-  // Single-row config. walletAddress starts NULL — an ADMIN configures the
-  // shared company wallet in settings (changing it triggers an audit entry).
-  // Threshold defaults to 12 confirmations.
-  await db
-    .insert(schema.companyAccount)
-    .values({ walletAddress: null, confirmationThreshold: 12, updatedBy: MAKSYM_ID })
-  console.log('  ✓ 1 company_account row inserted (wallet unset, threshold 12)')
+  // Company-account removal S2 (D10): no `company_account` row is seeded any more. Payouts go to
+  // the sole ADMIN's personal wallet and no non-spec code reads the table (it is dropped in S3b).
 }

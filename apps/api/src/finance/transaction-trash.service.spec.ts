@@ -5,18 +5,39 @@
  * observe.
  */
 import { and, eq, isNotNull, isNull } from 'drizzle-orm'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import { pendingObligations, transactionAuditLog, transactions, users } from '../database/schema'
+import { OnChainClaimService } from './onchain-claim.service'
 import { TransactionTrashService } from './transaction-trash.service'
+
+// QA-LOW-3: the registry helpers are doubled, so every branch of the claim on restore is
+// asserted where the mutation gate can see it. The real unique index is covered by
+// payout-confirmation-txhash.integration.spec.ts.
+const { consumeTxHashMock, findConsumedMock } = vi.hoisted(() => ({
+  consumeTxHashMock: vi.fn(),
+  findConsumedMock: vi.fn(),
+}))
+vi.mock('./onchain-tx', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./onchain-tx')>()),
+  consumeTxHash: consumeTxHashMock,
+  findConsumedTxHash: findConsumedMock,
+}))
+
+beforeEach(() => {
+  consumeTxHashMock.mockReset()
+  consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: false })
+  findConsumedMock.mockReset()
+  findConsumedMock.mockResolvedValue(null)
+})
 
 const TX_ID = '11111111-1111-4111-8111-111111111111'
 const ADMIN = { id: 'admin-1', role: 'ADMIN' } as unknown as SessionUser
 
 function makeDb(opts: {
   txRow?: Record<string, unknown> | undefined
-  updatedRows?: Array<{ id: string }>
+  updatedRows?: Array<Record<string, unknown>>
 }) {
   const returning = vi.fn().mockResolvedValue(opts.updatedRows ?? [{ id: TX_ID }])
   const where = vi.fn().mockReturnValue({ returning })
@@ -37,7 +58,7 @@ function makeDb(opts: {
       transaction: vi.fn((fn: (t: unknown) => Promise<unknown>) => fn(dbtx)),
     },
   } as unknown as DatabaseService
-  return { db, txFindFirst, obligationFindFirst, update, where, returning }
+  return { db, dbtx, txFindFirst, obligationFindFirst, update, where, returning, values }
 }
 
 const LIVE_ROW = { id: TX_ID, type: 'ADMIN_INCOME', amount: '10', currency: 'USD', deletedAt: null }
@@ -75,7 +96,10 @@ describe('TransactionTrashService.restoreTransactionRow', () => {
     expect(m.where).toHaveBeenCalledWith(
       and(eq(transactions.id, TX_ID), isNotNull(transactions.deletedAt)),
     )
-    expect(m.returning).toHaveBeenCalledWith({ id: transactions.id })
+    expect(m.returning).toHaveBeenCalledWith({
+      type: transactions.type,
+      txHash: transactions.txHash,
+    })
   })
 
   it('rejects when a concurrent restore already took the row (0 rows updated)', async () => {
@@ -83,6 +107,102 @@ describe('TransactionTrashService.restoreTransactionRow', () => {
     await expect(
       new TransactionTrashService(m.db).restoreTransactionRow(TX_ID, 'reason', ADMIN),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_TRANSACTION_NOT_DELETED' } })
+  })
+})
+
+describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-LOW-3)', () => {
+  const HASH = `0x${'ab'.repeat(32)}`
+  const IMPERSONATED = { ...ADMIN, impersonatorId: 'real-admin' } as SessionUser
+  /** The row the restore UPDATE returns decides, not the unlocked pre-read. */
+  const harness = (over: Record<string, unknown> = {}) =>
+    makeDb({
+      txRow: DELETED_ROW,
+      updatedRows: [{ type: 'ADMIN_INCOME', txHash: HASH, ...over }],
+    })
+  const restore = (m: ReturnType<typeof makeDb>, actor = ADMIN) =>
+    new TransactionTrashService(m.db).restoreTransactionRow(TX_ID, 'reason', actor)
+  const journalled = (m: ReturnType<typeof makeDb>) =>
+    m.values.mock.calls.map(([row]) => (row as { action: string }).action)
+
+  it('claims a free hash for the restored income, on the restore transaction', async () => {
+    const m = harness()
+    await restore(m, IMPERSONATED)
+
+    expect(findConsumedMock).toHaveBeenCalledExactlyOnceWith(m.dbtx, HASH)
+    expect(consumeTxHashMock).toHaveBeenCalledExactlyOnceWith(m.dbtx, {
+      txHash: HASH,
+      purpose: 'ADMIN_INCOME',
+      referenceId: TX_ID,
+      consumedByUserId: 'admin-1',
+    })
+    // A first-time claim journals nothing of its own.
+    expect(journalled(m)).toEqual(['RESTORE'])
+  })
+
+  it('journals a claim that follows an ADMIN release, with the real operator', async () => {
+    const record = vi
+      .spyOn(OnChainClaimService.prototype, 'recordReclaimAfterRelease')
+      .mockResolvedValue(undefined)
+    consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
+    const m = harness()
+    await restore(m, IMPERSONATED)
+
+    expect(record).toHaveBeenCalledExactlyOnceWith(m.dbtx, {
+      path: 'restoreTransactionRow',
+      txHash: HASH,
+      referenceId: TX_ID,
+      actorId: 'real-admin',
+    })
+    record.mockRestore()
+  })
+
+  it('leaves the claim alone when it already belongs to this row', async () => {
+    findConsumedMock.mockResolvedValueOnce({ purpose: 'ADMIN_INCOME', referenceId: TX_ID })
+    const m = harness()
+    await expect(restore(m)).resolves.toBeUndefined()
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+    expect(journalled(m)).toEqual(['RESTORE'])
+  })
+
+  it('refuses with 400 when another record spent the transfer: no claim, no journal', async () => {
+    findConsumedMock.mockResolvedValueOnce({ purpose: 'PAYOUT', referenceId: 'request-9' })
+    const m = harness()
+    await expect(restore(m)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+    })
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+    expect(m.values).not.toHaveBeenCalled()
+  })
+
+  it('answers the same 400 when the claim loses the race on the unique index', async () => {
+    consumeTxHashMock.mockRejectedValueOnce(
+      Object.assign(new Error('Failed query'), {
+        cause: { code: '23505', constraint: 'uq_consumed_tx_hashes_active_tx_hash' },
+      }),
+    )
+    await expect(restore(harness())).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
+    })
+  })
+
+  it('rethrows any other database error unchanged', async () => {
+    const other = Object.assign(new Error('dup'), { code: '23505', constraint: 'uq_something' })
+    consumeTxHashMock.mockRejectedValueOnce(other)
+    await expect(restore(harness())).rejects.toBe(other)
+  })
+
+  it.each([
+    ['another row type', { type: 'EXPENSE' }],
+    ['an income without a hash', { txHash: null }],
+    ['an income with a synthetic marker', { txHash: '0xMANUAL-1' }],
+  ])('%s is restored without touching the registry', async (_case, over) => {
+    const m = harness(over)
+    await expect(restore(m)).resolves.toBeUndefined()
+    expect(findConsumedMock).not.toHaveBeenCalled()
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+    expect(journalled(m)).toEqual(['RESTORE'])
   })
 })
 

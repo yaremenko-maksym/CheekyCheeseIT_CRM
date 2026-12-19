@@ -22,7 +22,6 @@ import {
 const FINANCE_CONTROLLERS = [
   'BalanceController',
   'PendingObligationsController',
-  'CompanyAccountController',
   'PendingSettlementController',
   'TransactionsController',
   'PayoutRequestsController',
@@ -50,7 +49,7 @@ const EXCEPT = {
   'TransactionsController.paySalary': 'PR 7b grant — manager-cash-salary.rbac.integration.spec.ts',
   'TransactionsController.confirmPayout':
     'PR 7b grant — manager-cash-payout.rbac.integration.spec.ts',
-  'PendingSettlementController.settleCompanyBySourceTransaction':
+  'PendingSettlementController.settleAdminBySourceTransaction':
     'PR 7b grant — manager-cash-settle.rbac.integration.spec.ts',
   'TransactionsController.createAdminTransfer':
     'PR 7b grant — manager-cash-transfer.rbac.integration.spec.ts',
@@ -103,8 +102,9 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
       except: EXCEPT,
     })
     expect(unknownKeys).toEqual([])
-    // A non-vacuity floor, not a count: PR 7b moved eight finance handlers to MANAGER grants.
-    expect(swept.length).toBeGreaterThan(35)
+    // A non-vacuity floor, not a count: PR 7b moved eight finance handlers to MANAGER grants,
+    // and company-account removal S2 deleted the six CompanyAccountController handlers.
+    expect(swept.length).toBeGreaterThan(30)
     expect(failures).toEqual([])
   })
 

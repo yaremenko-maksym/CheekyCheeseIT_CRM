@@ -3,7 +3,7 @@
  * decomposition — docs/architecture/2026-08-22-paid-transaction-edit-cascade.md,
  * AC3, AC8 mutation gate). A column DECLARATION is Drizzle metadata, observable
  * only by Postgres itself or by compile-time introspection — no unit test
- * exercising `settleByCompany` through the mocked-row stubs used elsewhere in
+ * exercising `settleByAdmin` through the mocked-row stubs used elsewhere in
  * this task ever reads a new column's OWN name/precision/scale/enum-values off
  * the column object; it only reads/writes VALUES through it, which a stub
  * happily accepts regardless of what the DDL would actually allow. This spec

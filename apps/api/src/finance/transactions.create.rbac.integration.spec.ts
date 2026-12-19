@@ -449,15 +449,22 @@ describe.skipIf(!hasDatabaseUrl())(
         ['category', { category: 'Other' }],
         ['expense category', { expenseCategory: 'TAX' }],
         ['scope and project', { expenseScope: 'PROJECT', projectId: ADMIN_PROJECT_ID }],
-        ['funding source', { fundingSource: 'COMPANY_ACCOUNT' }],
       ],
       'admin-income': [
         ...COMMON,
         ['project', { projectId: ADMIN_PROJECT_2_ID }],
         ['receiver', { receiverId: ADMIN2.id }],
-        ['receiver (company pool)', { receiverId: COMPANY_ACCOUNT_RECEIVER }],
       ],
       'admin-transfer': [...COMMON, ['receiver', { receiverId: MANAGER_RECEIVER_ID }]],
+    }
+    // Company-account removal S2: company funding and the pool receiver are no longer valid
+    // data, so the same key with them is a 400 at the schema, before the replay lookup (AC 1).
+    const COMPANY_DATA: Record<string, Array<[string, Record<string, unknown>, string]>> = {
+      expense: [['funding source', { fundingSource: 'COMPANY_ACCOUNT' }, 'fundingSource']],
+      'admin-income': [
+        ['receiver (company pool)', { receiverId: COMPANY_ACCOUNT_RECEIVER }, 'receiverId'],
+      ],
+      'admin-transfer': [],
     }
 
     describe.each([
@@ -569,6 +576,25 @@ describe.skipIf(!hasDatabaseUrl())(
         })
         expect((await rowsForKey(payload.idempotencyKey)).map((r) => r.id)).toEqual([id])
       })
+
+      // admin-transfer has no company field: register nothing there (no skipped test).
+      if (COMPANY_DATA[route].length > 0)
+        it.each(COMPANY_DATA[route])(
+          'the key with company %s is rejected by the schema (400), one row',
+          async (_f, d, field) => {
+            const payload = dated()
+            const first = await post(url, ADMIN, payload)
+            expect(first.status, JSON.stringify(first.json)).toBe(201)
+            const id = (first.json as { id: string }).id
+
+            const other = await post(url, ADMIN, { ...payload, ...d })
+            expect(other.status, JSON.stringify(other.json)).toBe(400)
+            expect(
+              (other.json as { errors?: { path: string }[] }).errors?.map((e) => e.path),
+            ).toEqual([field])
+            expect((await rowsForKey(payload.idempotencyKey)).map((r) => r.id)).toEqual([id])
+          },
+        )
 
       it('a race of one key with two amounts writes one row and refuses the other', async () => {
         const payload = makePayload()

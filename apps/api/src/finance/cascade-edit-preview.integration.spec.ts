@@ -5,9 +5,10 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray, sql } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
-import { MAKSYM_ID, COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+import { MAKSYM_ID } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { PendingSettlementService } from './pending-settlement.service'
@@ -168,12 +169,14 @@ describe.skipIf(!hasDatabaseUrl())(
     let settleSvc: PendingSettlementService
     let dbSvc: DatabaseService
 
+    // S2: settle accepts only ADMIN_PERSONAL; the cascade plan does not depend on funding.
     function declare(amount: number) {
       return svc.declareUsdtProjectIncome(
         {
           projectId: PROJECT_ID,
           amount,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          // S2 (company-account removal): the company pool is gone; the declaring admin receives.
+          receiverId: MAKSYM_ID,
           idempotencyKey: randomUUID(),
           receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
         },
@@ -306,6 +309,16 @@ describe.skipIf(!hasDatabaseUrl())(
       )
     })
 
+    // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), MAKSYM_ID)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
     afterAll(async () => {
       if (dbSvc) {
         await clearLedger()
@@ -372,15 +385,15 @@ describe.skipIf(!hasDatabaseUrl())(
     it('ADMIN: senior derivative already settled → plan reads REAL settled_amount/settled_share_percent, needsReconfirm true', async () => {
       const income = await declare(1000)
       const obligation = await seniorObligation()
-      await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+      await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 
       const plan = await svc.getEditCascadePreview(income.id, 2000, ADMIN_MAKSYM)
       expect(plan.editable).toBe(true)
       const senior = plan.plan!.derivatives.find((d) => d.type === 'SENIOR_INCOME')!
-      // settled_amount was written by the REAL settleByCompany flip — 26% of 1000.
+      // settled_amount was written by the REAL settleByAdmin flip — 26% of 1000.
       expect(senior.settledAmount).toBeCloseTo((1000 * SENIOR_SHARE) / 100, 6)
       expect(senior.sharePercent).toBe(SENIOR_SHARE)
       expect(senior.newAmount).toBeCloseTo((2000 * SENIOR_SHARE) / 100, 6)
@@ -392,8 +405,8 @@ describe.skipIf(!hasDatabaseUrl())(
     it('ADMIN: decrease below the settled amount → OVERPAYMENT warning, needsReconfirm false, remainingToPay 0', async () => {
       const income = await declare(1000)
       const obligation = await seniorObligation()
-      await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+      await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 
@@ -413,8 +426,8 @@ describe.skipIf(!hasDatabaseUrl())(
     it('ADMIN: a settled derivative manually reverted to PENDING (settled_amount left untouched) still reports the REAL accumulator, not zero', async () => {
       const income = await declare(1000)
       const obligation = await seniorObligation()
-      await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+      await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 
@@ -454,8 +467,8 @@ describe.skipIf(!hasDatabaseUrl())(
     it('ADMIN: a reverted-to-PENDING derivative, edited a second time BELOW the accumulator → OVERPAYMENT warning fires despite the row being PENDING, not PAID', async () => {
       const income = await declare(1000)
       const obligation = await seniorObligation()
-      await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+      await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 
@@ -503,8 +516,8 @@ describe.skipIf(!hasDatabaseUrl())(
     it('ADMIN: a real row whose settled_currency is not USDT → remainingToPay null, no fabricated OVERPAYMENT', async () => {
       const income = await declare(1000)
       const obligation = await seniorObligation()
-      await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+      await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
       await dbSvc.db
@@ -531,8 +544,8 @@ describe.skipIf(!hasDatabaseUrl())(
     it('ADMIN: a real SOURCE row whose currency is NOT USDT, settled in that SAME currency → no NON_USDT_CURRENCY warning', async () => {
       const income = await declare(1000)
       const obligation = await seniorObligation()
-      await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+      await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
       await dbSvc.db
@@ -616,8 +629,8 @@ describe.skipIf(!hasDatabaseUrl())(
     it('a real COUNTERPARTY invoice_signatures row surfaces as SIGNED_INVOICE', async () => {
       const income = await declare(1000)
       const obligation = await seniorObligation()
-      const { created } = await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+      const { created } = await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
       const flippedId = created[0]!.id
@@ -680,7 +693,7 @@ describe.skipIf(!hasDatabaseUrl())(
             amount: '100',
             currency: 'USDT',
             senderId: SENIOR.id,
-            fundingSource: 'COMPANY_ACCOUNT',
+            fundingSource: 'ADMIN_PERSONAL',
             createdBy: MAKSYM_ID,
             txDate: resolveTransactionDate(null),
           }),
@@ -758,8 +771,8 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC9: the endpoint writes NOTHING — row counts AND row content are identical before and after, across every outcome above', async () => {
       const income = await declare(1000)
       const obligation = await seniorObligation()
-      await settleSvc.settleByCompany(obligation.id, ADMIN_MAKSYM, {
-        fundingSource: 'COMPANY_ACCOUNT',
+      await settleSvc.settleByAdmin(obligation.id, ADMIN_MAKSYM, {
+        fundingSource: 'ADMIN_PERSONAL',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadepreviewspec',
       })
 

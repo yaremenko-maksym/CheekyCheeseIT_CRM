@@ -46,6 +46,8 @@ export interface Harness {
   inserts: InsertCall[]
   txFindFirst: Mock
   usersFindFirst: Mock
+  /** The OD-HASH "a PAID request already carries this transfer" pre-check; default none. */
+  payoutRequestsFindFirst: Mock
   transaction: Mock
   notify: Mock
   /** The `select` double behind the MANAGER archived-batch read (SR-H-1). */
@@ -67,6 +69,7 @@ export function makeHarness(opts: {
   const updateQueue = [...(opts.updateReturns ?? [])]
   const txFindFirst = vi.fn(async () => txQueue.shift())
   const usersFindFirst = vi.fn(async () => opts.user)
+  const payoutRequestsFindFirst = vi.fn(async (): Promise<unknown> => undefined)
   const dbtx = {
     update: (table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
@@ -96,6 +99,7 @@ export function makeHarness(opts: {
       query: {
         transactions: { findFirst: txFindFirst },
         users: { findFirst: usersFindFirst },
+        payoutRequests: { findFirst: payoutRequestsFindFirst },
       },
       transaction,
       select,
@@ -106,7 +110,17 @@ export function makeHarness(opts: {
     notifyTransactionStatusChanged: notify,
   } as unknown as TransactionLifecycleService
   const svc = new PayoutConfirmationService(db, lifecycle)
-  return { svc, updates, inserts, txFindFirst, usersFindFirst, transaction, notify, select }
+  return {
+    svc,
+    updates,
+    inserts,
+    txFindFirst,
+    usersFindFirst,
+    payoutRequestsFindFirst,
+    transaction,
+    notify,
+    select,
+  }
 }
 
 /** A PENDING_PAYMENT payout of a senior, with its batch snapshot (PR 7a). */

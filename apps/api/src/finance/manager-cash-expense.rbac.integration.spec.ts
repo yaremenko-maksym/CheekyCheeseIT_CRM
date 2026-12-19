@@ -301,18 +301,25 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
     )
   })
 
-  it('AC 8: company-account funding is ADMIN only', async () => {
-    await expectRefused(
-      app.manager,
-      expense({
+  // Company-account removal S2: COMPANY_ACCOUNT is no funding source any more. The schema
+  // refuses it (400) for every role, before any role check, and nothing is written (AC 1).
+  it('AC 8 (S2): company-account funding is rejected by the schema for every role (400), nothing written', async () => {
+    for (const who of [app.admin, app.manager]) {
+      const body = expense({
         expenseScope: 'PROJECT',
         projectId: PROJECT_MINE,
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
         receiptExternalUrl: `https://etherscan.io/tx/0x${'a'.repeat(64)}`,
-      }),
-      'FINANCE_MANAGER_CASH_ADMIN_ONLY',
-    )
+      })
+      const res = await post(who, body)
+      expect(res.status).toBe(400)
+      // The Zod filter lists field paths only to an ADMIN; other roles get the bare 400.
+      expect((res.body as { errors?: { path: string }[] }).errors?.map((e) => e.path)).toEqual(
+        who === app.admin ? ['fundingSource'] : undefined,
+      )
+      expect(await rowsByNote(body.notes)).toEqual([])
+    }
   })
 
   it('AC 6: a date older than the policy window is refused (400), as for any non-exempt role', async () => {

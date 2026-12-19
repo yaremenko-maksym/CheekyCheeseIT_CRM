@@ -8,7 +8,7 @@ import type { CashManagerSnapshot } from './cash-manager-snapshot.util'
 import { RETAINED_SHARE_FUNDING_SOURCE } from './retained-share.util'
 
 /**
- * The income types `bookCompanyObligations` books IOUs for (`sourceIncomeTransactionId`).
+ * The income types `bookAdminObligations` books IOUs for (`sourceIncomeTransactionId`).
  * SALARY and a PROJECT EXPENSE also re-snapshot, but no IOU ever points at them: no lock needed.
  */
 const INCOME_CASH_SOURCE_TYPES: ReadonlySet<string> = new Set([
@@ -42,7 +42,7 @@ export function hasIncomeCashRows(type: string): boolean {
  * Only `sourceIncomeTransactionId` links an editable income to cash rows: an income in a payout
  * request (`payoutRequestId`) cannot be edited at all (`FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN`).
  *
- * Locks: `pending_obligations` of the IOUs first, then the IOU rows: the order `settleByCompany`
+ * Locks: `pending_obligations` of the IOUs first, then the IOU rows: the order `settleByAdmin`
  * takes (obligation, then its IOU), and settle never locks the source income, so the two never
  * wait on each other in a cycle. Where the income's own row lock sits depends on the edit path:
  * a cascade edit already holds it (`loadCascadeSnapshot` with `forUpdate`), a plain edit takes it

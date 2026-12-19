@@ -8,17 +8,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 // task-admin-income-unified: `createAdminIncome`'s old `fundingSource:
 // 'COMPANY_ACCOUNT'` toggle is replaced by `receiverId` (see AC5 below).
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+import { COMPANY_ACCOUNT_RECEIVER, createAdminIncomeSchema } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import { CompanyAccountService } from './company-account.service'
 import type { InvoicesService } from '../invoices/invoices.service'
 import type { DocumentsService } from '../documents/documents.service'
 import type { EtherscanService } from './etherscan.service'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
-import { withIsolatedOffCurrencyRow } from './__test-helpers__/off-currency-fixture'
 import { companyAccount, projects, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -37,11 +35,12 @@ import { computeInHand, type HoldingRates } from './holding'
  *   AC5 — ADMIN_INCOME COMPANY_ACCOUNT: USDT, CREDITS the company balance AND is
  *         excluded from the admin owner's personal balance (getSummary);
  *         legacy ADMIN_INCOME credits the admin personal balance as before.
- *   AC6 — Reconciliation: the DISPLAY balance (CompanyAccountService.getAccount)
- *         == the GATE balance (computeCompanyAccountBalanceFromLedger) for a data
- *         set exercising ALL 6 ledger terms.
+ *   AC6 — C1: the historical ledger reader (computeCompanyAccountBalanceFromLedger)
+ *         counts a data set exercising ALL 6 ledger terms. (S2: the display
+ *         reader behind GET /company-account is gone; only the ledger reader
+ *         remains.)
  *
- * No mocks for the balance math — both display and gate read the same ledger.
+ * No mocks for the balance math.
  * Invoices/Documents/Etherscan collaborators are stubbed (irrelevant here).
  *
  * Run against the scratch DB:
@@ -133,11 +132,6 @@ class TestDatabaseModule {}
         }),
       inject: [DatabaseService],
     },
-    {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) => new CompanyAccountService(db, stubEtherscan),
-      inject: [DatabaseService],
-    },
   ],
 })
 class LedgerTestModule {}
@@ -167,7 +161,6 @@ describe.skipIf(!hasDatabaseUrl())(
   'company-account ledger + reconciliation (real DB, no mocks)',
   () => {
     let txSvc: TransactionsService
-    let caSvc: CompanyAccountService
     let dbSvc: DatabaseService
 
     // Wipe every ledger row authored by our personas so the balance is fully
@@ -205,14 +198,8 @@ describe.skipIf(!hasDatabaseUrl())(
       return (await computeInHand(dbSvc.db, ADMIN.id, PEG_RATES)).usd
     }
 
-    // DISPLAY balance via the public endpoint service (GLOBAL aggregate).
-    async function displayBalance(): Promise<number> {
-      return (await caSvc.getAccount(ADMIN)).balance
-    }
-
-    // GATE balance via the shared helper directly (same fn the service gates on,
-    // GLOBAL aggregate). Used for the reconciliation (display == gate) check and
-    // for sizing gate-trip amounts.
+    // Ledger balance via the shared helper directly (GLOBAL aggregate). Used for
+    // sizing amounts above the balance.
     async function gateBalance(): Promise<number> {
       return computeCompanyAccountBalanceFromLedger(dbSvc.db)
     }
@@ -274,7 +261,6 @@ describe.skipIf(!hasDatabaseUrl())(
       const moduleRef = await Test.createTestingModule({ imports: [LedgerTestModule] }).compile()
       await moduleRef.init()
       txSvc = moduleRef.get(TransactionsService)
-      caSvc = moduleRef.get(CompanyAccountService)
       dbSvc = moduleRef.get(DatabaseService)
 
       const db = dbSvc.db
@@ -347,12 +333,33 @@ describe.skipIf(!hasDatabaseUrl())(
     // The scratch `crm_qa` carries pre-existing company rows, so every assertion is
     // DELTA-based against a freshly-read baseline; insufficient-balance cases ask
     // for `baseline + margin` so the gate is guaranteed to trip regardless of the
-    // residual balance. We never assume an isolated balance of 0.
+    // residual balance. We never assume an    // S2 (company-account removal): no write books the company account any more. Zod refuses
+    // COMPANY_ACCOUNT over HTTP; a stale value that reaches the service books the caller
+    // personally, never takes the company gate, and leaves the company balance untouched.
+    // The ledger math over historical company rows stays proven by AC6 below (direct inserts).
 
-    // ── AC4 — EXPENSE COMPANY_ACCOUNT ──────────────────────────────────────────
-    describe('EXPENSE — company account (AC4)', () => {
-      it('USDT-forced, gated, debits the company balance', async () => {
-        await seedDeposit(1000) // ensure the gate passes regardless of baseline
+    // Insert a confirmed off-currency company row (C-3/SEC-1): a company gate would refuse on it.
+    async function insertOffCurrencyCompanyRow(fixtureId: string) {
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id: fixtureId,
+          type: 'EXPENSE',
+          status: 'PAID',
+          amount: '250',
+          currency: 'UAH',
+          senderId: ADMIN.id,
+          fundingSource: 'COMPANY_ACCOUNT',
+          createdBy: ADMIN.id,
+          notes: OFF_CURRENCY_FIXTURE_NOTES,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
+    }
+
+    // ── AC4 (S2) — EXPENSE: a stale COMPANY_ACCOUNT books the caller ─────────────
+    describe('EXPENSE — stale company funding (AC4, S2)', () => {
+      it('books the caller personally: currency kept, no company debit', async () => {
+        await seedDeposit(1000)
         const before = await myContribution()
         const tx = await txSvc.createExpense(
           {
@@ -360,39 +367,37 @@ describe.skipIf(!hasDatabaseUrl())(
             amount: 300,
             currency: 'UAH',
             category: 'Office',
-            fundingSource: 'COMPANY_ACCOUNT',
+            fundingSource: 'COMPANY_ACCOUNT' as never,
             ...RECEIPT,
           },
           ADMIN,
         )
-        expect(tx.currency).toBe('USDT')
+        expect(tx.currency).toBe('UAH')
         const row = await dbSvc.db.query.transactions.findFirst({
           where: eq(transactions.id, tx.id),
         })
-        expect((row as { fundingSource?: string | null }).fundingSource).toBe('COMPANY_ACCOUNT')
-        // Our scoped contribution dropped by exactly 300 (deposit +1000 was before).
-        expect(await myContribution()).toBe(before - 300)
+        expect(row).toMatchObject({ fundingSource: null, senderId: ADMIN.id })
+        expect(row!.senderLabel).not.toBe('COMPANY')
+        expect(await myContribution()).toBe(before)
       })
 
-      it('insufficient balance → BadRequest', async () => {
-        // Ask for far more than the GLOBAL balance so the gate trips even if a
-        // concurrent spec deposits funds between our read and the gate check.
-        const tooMuch = (await gateBalance()) + 1_000_000
-        await expect(
-          txSvc.createExpense(
-            {
-              idempotencyKey: randomUUID(),
-              amount: tooMuch,
-              currency: 'USDT',
-              category: 'X',
-              fundingSource: 'COMPANY_ACCOUNT',
-              ...RECEIPT,
-            },
-            ADMIN,
-          ),
-        ).rejects.toMatchObject({
-          response: expect.objectContaining({ code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS' }),
+      it('an amount above the company balance is not gated', async () => {
+        const overBalance = Math.max(await gateBalance(), 0) + 1_000
+        const tx = await txSvc.createExpense(
+          {
+            idempotencyKey: randomUUID(),
+            amount: overBalance,
+            currency: 'USDT',
+            category: 'X',
+            fundingSource: 'COMPANY_ACCOUNT' as never,
+            ...RECEIPT,
+          },
+          ADMIN,
+        )
+        const row = await dbSvc.db.query.transactions.findFirst({
+          where: eq(transactions.id, tx.id),
         })
+        expect(row).toMatchObject({ status: 'PAID', fundingSource: null, senderId: ADMIN.id })
       })
 
       it('legacy EXPENSE (no fundingSource) does NOT touch the company balance', async () => {
@@ -415,76 +420,28 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await myContribution()).toBe(before)
       })
 
-      // SEC-1 (mega-audit wave 2, round 4, MED) — BEHAVIOURAL proof that
-      // createExpense is one of the four gates the off-currency guard protects.
-      // `TransactionsService.computeCompanyAccountBalance` (transactions
-      // .service.ts:3587, out of this task's zone) is a private one-line
-      // delegate to `computeCompanyAccountBalanceFromLedger`; a future edit
-      // that swapped it for `computeCompanyAccountBalanceForDisplay` (looking
-      // like a harmless "unify the two readers" refactor) would make this
-      // gate silently accept a debit against an unreliable balance — no
-      // *structural* test (asserting on which function is imported/called)
-      // exists for that file per this task's zone, so this is the actual
-      // money-movement behaviour, exercised through the real service.
-      //
-      // ACCEPTED RISK (round 4, isolation): this test does NOT use
-      // `withIsolatedOffCurrencyRow` (the session-advisory-lock fixture used
-      // elsewhere in this file/company-account-balance-off-currency
-      // .integration.spec.ts). `createExpense` ITSELF acquires the shared
-      // `COMPANY_ACCOUNT_LOCK_KEY` advisory lock before reading the balance —
-      // holding that SAME lock around this call would deadlock the call
-      // against itself (proven empirically while writing this test: the
-      // process hung with two backends both blocked on
-      // `pg_advisory_xact_lock`, killed and confirmed via `pg_stat_activity`).
-      // The row is therefore visible, briefly, WITHOUT lock protection: insert
-      // → one gate call → delete, no artificial delay, minimising the window.
-      // A concurrent createExpense/paySalary/settleByCompany/createDividend in
-      // another agent's process during that narrow window would also
-      // (correctly, if confusingly) reject — the SAME residual risk every
-      // C-3 test in company-account-balance-off-currency.integration.spec.ts
-      // carried before round 4 added locking for the READ-ONLY cases.
-      it('SEC-1: an off-currency company row BLOCKS createExpense — no EXPENSE row is created, no debit happens', async () => {
-        await seedDeposit(1000) // would otherwise easily cover the expense below
-
+      // SEC-1 (S2): the off-currency guard lived in the company gate; with no gate, an
+      // unreliable company balance cannot block (or be debited by) a personal expense.
+      it('SEC-1: an off-currency company row no longer blocks createExpense — booked personally', async () => {
         const fixtureId = 'ca110000-0000-4000-ee00-000000000001'
-        await dbSvc.db.insert(transactions).values(
-          withPeriodMonth({
-            id: fixtureId,
-            type: 'EXPENSE',
-            status: 'PAID',
-            amount: '250',
-            currency: 'UAH',
-            senderId: ADMIN.id,
-            fundingSource: 'COMPANY_ACCOUNT',
-            createdBy: ADMIN.id,
-            notes: OFF_CURRENCY_FIXTURE_NOTES,
-            txDate: resolveTransactionDate(null),
-          }),
-        )
+        await insertOffCurrencyCompanyRow(fixtureId)
         try {
-          // Baseline captured AFTER the fixture row is committed (the fixture
-          // itself is EXPENSE/COMPANY_ACCOUNT/createdBy=ADMIN — it inherently
-          // moves `myContribution()`'s own unscoped-by-currency EXPENSE term;
-          // we isolate createExpense's OWN effect against THIS baseline, not
-          // against a pre-fixture one).
           const before = await myContribution()
-
-          await expect(
-            txSvc.createExpense(
-              {
-                idempotencyKey: randomUUID(),
-                amount: 300,
-                currency: 'USDT',
-                category: 'Blocked by off-currency guard',
-                fundingSource: 'COMPANY_ACCOUNT',
-                ...RECEIPT,
-              },
-              ADMIN,
-            ),
-          ).rejects.toThrow()
-
-          // The debit never happened — no additional movement beyond the
-          // fixture's own already-baselined contribution.
+          const tx = await txSvc.createExpense(
+            {
+              idempotencyKey: randomUUID(),
+              amount: 300,
+              currency: 'USDT',
+              category: 'Not blocked by the off-currency guard',
+              fundingSource: 'COMPANY_ACCOUNT' as never,
+              ...RECEIPT,
+            },
+            ADMIN,
+          )
+          const row = await dbSvc.db.query.transactions.findFirst({
+            where: eq(transactions.id, tx.id),
+          })
+          expect(row).toMatchObject({ fundingSource: null, senderId: ADMIN.id })
           expect(await myContribution()).toBe(before)
         } finally {
           await dbSvc.db.delete(transactions).where(eq(transactions.id, fixtureId))
@@ -492,37 +449,33 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
-    // ── AC5 — ADMIN_INCOME COMPANY_ACCOUNT ─────────────────────────────────────
-    describe('ADMIN_INCOME — company account (AC5)', () => {
-      it('USDT-forced, CREDITS company balance, EXCLUDED from admin personal balance', async () => {
+    // ── AC5 (S2) — ADMIN_INCOME: the receiver is always a person ─────────────────
+    describe('ADMIN_INCOME — no company pool receiver (AC5, S2)', () => {
+      it('the company pool receiver is refused by the schema; a named admin is credited personally', async () => {
+        const body = {
+          idempotencyKey: randomUUID(),
+          projectId: PROJECT_ID,
+          amount: 700,
+          currency: 'USDT',
+          ...RECEIPT,
+        }
+        const parsed = createAdminIncomeSchema.safeParse({
+          ...body,
+          receiverId: COMPANY_ACCOUNT_RECEIVER,
+        })
+        expect(parsed.success).toBe(false)
+        // The fixture project id is not RFC-4122, so Zod also names projectId; assert the receiver.
+        expect(parsed.error?.issues.map((i) => i.path)).toContainEqual(['receiverId'])
+
         const companyBefore = await myContribution()
         const adminBalBefore = await personalHolding()
-
-        const tx = await txSvc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: PROJECT_ID,
-            amount: 700,
-            currency: 'UAH',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            ...RECEIPT,
-          },
-          ADMIN,
-        )
-        expect(tx.currency).toBe('USDT')
+        const tx = await txSvc.createAdminIncome({ ...body, receiverId: ADMIN.id }, ADMIN)
         const row = await dbSvc.db.query.transactions.findFirst({
           where: eq(transactions.id, tx.id),
         })
-        expect((row as { fundingSource?: string | null }).fundingSource).toBe('COMPANY_ACCOUNT')
-
-        // Company-account contribution credited by exactly the amount.
-        expect(await myContribution()).toBe(companyBefore + 700)
-
-        // Admin PERSONAL balance is UNCHANGED (income went to the pool). The
-        // personal HOLDING only counts rows with receiverId=ADMIN.id,
-        // which are our persona's rows — already isolated from other specs.
-        const adminBalAfter = await personalHolding()
-        expect(adminBalAfter).toBe(adminBalBefore)
+        expect(row).toMatchObject({ fundingSource: null, receiverId: ADMIN.id })
+        expect(await myContribution()).toBe(companyBefore)
+        expect(await personalHolding()).toBe(adminBalBefore + 700)
       })
 
       it('legacy ADMIN_INCOME credits the admin personal balance (company balance untouched)', async () => {
@@ -546,9 +499,9 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
-    // ── AC3 — paySalary: txDate + gate ─────────────────────────────────────────
-    describe('paySalary — pay date + company gate (AC3)', () => {
-      // Insert a PENDING company-funded salary the way the cron would.
+    // ── AC3 (S2) — paySalary: pay date, no company gate ──────────────────────────
+    describe('paySalary — pay date, stale company funding paid personally (AC3, S2)', () => {
+      // A historical PENDING company-funded salary, inserted directly (no writer books one now).
       async function seedPendingCompanySalary(amount: number): Promise<string> {
         const [row] = await dbSvc.db
           .insert(transactions)
@@ -572,23 +525,29 @@ describe.skipIf(!hasDatabaseUrl())(
         return row!.id
       }
 
-      it('blocks when company balance is short', async () => {
-        // Pending salary far larger than the GLOBAL balance so the pay gate trips
-        // even under concurrent deposits from other specs.
-        const tooMuch = (await gateBalance()) + 1_000_000
-        const id = await seedPendingCompanySalary(tooMuch)
-        await expect(
-          txSvc.paySalary(
-            id,
-            { fundingSource: 'COMPANY_ACCOUNT', currency: 'USDT', ...RECEIPT },
-            ADMIN,
-          ),
-        ).rejects.toMatchObject({
-          response: expect.objectContaining({ code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS' }),
+      async function expectPaidPersonally(id: string) {
+        const row = await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, id) })
+        expect(row).toMatchObject({
+          status: 'PAID',
+          fundingSource: 'ADMIN_PERSONAL',
+          senderId: ADMIN.id,
         })
+        expect(row!.senderLabel).not.toBe('COMPANY')
+        return row!
+      }
+
+      it('an amount above the company balance is not gated: paid personally', async () => {
+        const overBalance = Math.max(await gateBalance(), 0) + 1_000
+        const id = await seedPendingCompanySalary(overBalance)
+        await txSvc.paySalary(
+          id,
+          { fundingSource: 'COMPANY_ACCOUNT' as never, currency: 'USDT', ...RECEIPT },
+          ADMIN,
+        )
+        await expectPaidPersonally(id)
       })
 
-      it('pays when funded: stamps txDate = pay date and debits the balance', async () => {
+      it('stamps txDate = pay date and books the payer, not the company', async () => {
         await seedDeposit(1000)
         // A PENDING salary is not yet counted by the balance formula, so our scoped
         // contribution at this point reflects only the +1000 deposit.
@@ -598,77 +557,42 @@ describe.skipIf(!hasDatabaseUrl())(
 
         const paid = await txSvc.paySalary(
           id,
-          { fundingSource: 'COMPANY_ACCOUNT', currency: 'USDT', ...RECEIPT },
+          { fundingSource: 'COMPANY_ACCOUNT' as never, currency: 'USDT', ...RECEIPT },
           ADMIN,
         )
         expect(paid.status).toBe('PAID')
 
-        const row = await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, id) })
+        const row = await expectPaidPersonally(id)
         const txDate = (row as { txDate: Date | null }).txDate
         expect(txDate).not.toBeNull()
         // txDate is now (pay date), NOT the seeded 2026-05-01 creation date.
         expect(txDate!.getTime()).toBeGreaterThanOrEqual(startedAt)
 
-        // Contribution debited by the salary amount once it flipped to PAID.
-        expect(await myContribution()).toBe(before - 400)
+        // No company debit: the salary was paid personally.
+        expect(await myContribution()).toBe(before)
       })
 
-      // SEC-1 (mega-audit wave 2, round 4, MED) — BEHAVIOURAL proof that
-      // paySalary is one of the four gates the off-currency guard protects.
-      // Same private one-line delegate as createExpense
-      // (transactions.service.ts:3587, out of this task's zone) — a future
-      // "unify the two readers" edit there would make this gate silently pay
-      // a salary against an unreliable balance without any test in THIS
-      // zone noticing. Proven through the real service: the PENDING salary
-      // must stay PENDING, not flip to PAID.
-      //
-      // ACCEPTED RISK (round 4, isolation): same reasoning as the createExpense
-      // test above — `paySalary` itself acquires `COMPANY_ACCOUNT_LOCK_KEY`,
-      // so `withIsolatedOffCurrencyRow` would deadlock this call against its
-      // own isolation lock. Plain insert → one gate call → delete, no
-      // artificial delay, minimal window; see the createExpense test's comment
-      // for the full rationale and the empirical proof of the deadlock.
-      it('SEC-1: an off-currency company row BLOCKS paySalary — the salary stays PENDING, no money moves', async () => {
-        await seedDeposit(1000) // would otherwise easily cover the salary below
+      // SEC-1 (S2): with no company gate, an off-currency company row no longer blocks the pay.
+      it('SEC-1: an off-currency company row no longer blocks paySalary — paid personally', async () => {
         const id = await seedPendingCompanySalary(400)
-
         const fixtureId = 'ca110000-0000-4000-ee00-000000000002'
-        await dbSvc.db.insert(transactions).values(
-          withPeriodMonth({
-            id: fixtureId,
-            type: 'EXPENSE',
-            status: 'PAID',
-            amount: '250',
-            currency: 'UAH',
-            senderId: ADMIN.id,
-            fundingSource: 'COMPANY_ACCOUNT',
-            createdBy: ADMIN.id,
-            notes: OFF_CURRENCY_FIXTURE_NOTES,
-            txDate: resolveTransactionDate(null),
-          }),
-        )
+        await insertOffCurrencyCompanyRow(fixtureId)
         try {
-          await expect(
-            txSvc.paySalary(
-              id,
-              { fundingSource: 'COMPANY_ACCOUNT', currency: 'USDT', ...RECEIPT },
-              ADMIN,
-            ),
-          ).rejects.toThrow()
-
-          const row = await dbSvc.db.query.transactions.findFirst({
-            where: eq(transactions.id, id),
-          })
-          expect((row as { status: string }).status).toBe('PENDING')
+          await txSvc.paySalary(
+            id,
+            { fundingSource: 'COMPANY_ACCOUNT' as never, currency: 'USDT', ...RECEIPT },
+            ADMIN,
+          )
+          await expectPaidPersonally(id)
         } finally {
           await dbSvc.db.delete(transactions).where(eq(transactions.id, fixtureId))
         }
       })
     })
 
-    // ── AC6 — Reconciliation: display == gate across ALL six terms ─────────────
-    describe('reconciliation — display balance == gate balance (AC6)', () => {
-      it('display (getAccount) and gate (shared helper) agree with all 6 terms present', async () => {
+    // ── AC6 — C1: the ledger reader counts ALL six historical terms ────────────
+    describe('C1 — the ledger reader counts every historical term (AC6)', () => {
+      it('counts all 6 terms present', async () => {
         // Our own scoped contribution before inserting the six rows.
         const baseline = await myContribution()
 
@@ -738,16 +662,6 @@ describe.skipIf(!hasDatabaseUrl())(
           }),
         ])
 
-        // RECONCILIATION (the core AC6 claim): the DISPLAY balance and the GATE
-        // balance are produced by the SAME shared function, so for identical global
-        // state they are byte-for-byte identical. Read gate, display, gate again;
-        // display must sit exactly on a gate reading (sandwich tolerates a
-        // concurrent insert from a parallel spec without false-failing).
-        const g1 = await gateBalance()
-        const display = await displayBalance()
-        const g2 = await gateBalance()
-        expect([g1, g2]).toContain(display)
-
         // Our scoped contribution moved by EXACTLY +980 (deterministic correctness
         // of all six terms, independent of any concurrent global activity).
         expect(await myContribution()).toBe(baseline + 980)
@@ -802,54 +716,6 @@ describe.skipIf(!hasDatabaseUrl())(
         // salary, legacy expense and legacy admin-income are all ignored by the
         // formula (deterministic regardless of concurrent global activity).
         expect(await myContribution()).toBe(baseline + 500)
-      })
-    })
-
-    // ── SEC-1 (mega-audit wave 2, round 3) — display path survives an ────────
-    //    off-currency row, THROUGH THE REAL SERVICE against REAL Postgres ────
-    describe('SEC-1: getAccount() degrades instead of 500ing on a real off-currency row (round 3)', () => {
-      // Round 4 (isolation): unlike the createExpense/paySalary behavioural
-      // tests above, `gateBalance()` here calls
-      // `computeCompanyAccountBalanceFromLedger` DIRECTLY — not through a gate
-      // — so it never acquires `COMPANY_ACCOUNT_LOCK_KEY` itself. Wrapping this
-      // test in `withIsolatedOffCurrencyRow` is therefore safe (no self-deadlock)
-      // and protects any OTHER concurrently-running agent's REAL gate call from
-      // observing this row.
-      it('a genuine off-currency company row does NOT throw through caSvc.getAccount() — the screen stays alive', async () => {
-        await seedDeposit(1000) // ensure a non-trivial ledger baseline
-
-        // A company-funded EXPENSE booked in UAH — the write path is SUPPOSED to
-        // hardcode USDT (createExpense); this row simulates the ONE future-bug
-        // scenario C-3/SEC-1 are about (a write path that forgets to).
-        await withIsolatedOffCurrencyRow(
-          _pool!,
-          dbSvc.db,
-          {
-            id: 'ca110000-0000-4000-ee00-000000000003',
-            txDate: resolveTransactionDate(null),
-            type: 'EXPENSE',
-            status: 'PAID',
-            amount: '250',
-            currency: 'UAH',
-            senderId: ADMIN.id,
-            fundingSource: 'COMPANY_ACCOUNT',
-            createdBy: ADMIN.id,
-          },
-          async () => {
-            // The GATE (shared helper, same one createExpense/paySalary/
-            // settleByCompany/createDividend call directly) still throws —
-            // unchanged by round 3.
-            await expect(gateBalance()).rejects.toThrow()
-
-            // getAccount() — the REAL service method behind GET /api/company-account
-            // — does NOT throw. It resolves with a finite, plain-number balance
-            // (CompanyAccountDto.balance stays z.number(); no shape change).
-            const acc = await caSvc.getAccount(ADMIN)
-            expect(typeof acc.balance).toBe('number')
-            expect(Number.isFinite(acc.balance)).toBe(true)
-            expect(acc.walletAddress).toBeDefined()
-          },
-        )
       })
     })
   },

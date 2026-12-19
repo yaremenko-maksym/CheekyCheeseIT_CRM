@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { kyivToday, type SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
@@ -21,6 +21,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { kyivPeriodMonth } from './period-month.util'
 import { withPeriodMonth } from './period-month.util'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 
 /**
  * task-senior-settle-owner — REAL-DB integration proving the owner / funding
@@ -79,11 +80,11 @@ const OBLIGATION_ID = `${PREFIX}-ff00-000000000001`
 const DEPOSIT_ID = `${PREFIX}-aa00-000000000001`
 // code-review PR #381 (MED — omitted-currency defaulting tested for SENIOR
 // only, not DROP): a second source IOU + obligation pair, this time a
-// DROP_PENDING_PAYOUT owed to DROP (mirrors bookCompanyObligations' drop
+// DROP_PENDING_PAYOUT owed to DROP (mirrors bookAdminObligations' drop
 // branch in transactions.service.ts).
 const DROP_SOURCE_TX_ID = `${PREFIX}-ee00-000000000002`
 const DROP_OBLIGATION_ID = `${PREFIX}-ff00-000000000002`
-// task-receipts-backend (review round 1): settleByCompany now requires a
+// task-receipts-backend (review round 1): settleByAdmin now requires a
 // mandatory receipt whenever `funding` is supplied — orthogonal to the
 // owner/funding-selection behavior this spec exercises.
 const EXPLORER_RECEIPT = { receiptExternalUrl: 'https://etherscan.io/tx/0xseniorsettleownerspec' }
@@ -201,7 +202,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // Mirror of seedPendingIou for the DROP side (code-review PR #381) — a
     // DROP_PENDING_PAYOUT source tx + PENDING COMPANY obligation owed to DROP,
-    // shaped exactly like bookCompanyObligations' drop branch
+    // shaped exactly like bookAdminObligations' drop branch
     // (transactions.service.ts): receiverId/recipientId = drop,
     // dropSharePercent snapshot instead of seniorSharePercent.
     async function seedPendingDropIou(): Promise<void> {
@@ -333,6 +334,16 @@ describe.skipIf(!hasDatabaseUrl())(
       await seedPendingIou()
     })
 
+    // S2 (L-B, design note D11): booking and a default-payer settle resolve the sole active ADMIN.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
     afterAll(async () => {
       try {
         await dbSvc.db
@@ -357,10 +368,12 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     }
 
-    it('COMPANY_ACCOUNT → company debited by senior share; SENIOR_INCOME(COMPANY_ACCOUNT, USDT, no sender)', async () => {
+    // S2 (company-account removal): a COMPANY_ACCOUNT body no longer debits the company; the sole
+    // active ADMIN pays from his own pot.
+    it('S2: a COMPANY_ACCOUNT body → company NOT debited; SENIOR_INCOME(ADMIN_PERSONAL, USDT, sender = sole ADMIN)', async () => {
       const before = await gateBalance()
 
-      const result = await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      const result = await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
         ...EXPLORER_RECEIPT,
@@ -370,13 +383,13 @@ describe.skipIf(!hasDatabaseUrl())(
       const row = await seniorIncomeRow()
       expect(row).toBeTruthy()
       expect(row!.status).toBe('PAID')
-      expect(row!.fundingSource).toBe('COMPANY_ACCOUNT')
+      expect(row!.fundingSource).toBe('ADMIN_PERSONAL')
       expect(row!.currency).toBe('USDT')
-      expect(row!.senderId).toBeNull()
+      expect(row!.senderId).toBe(ADMIN.id)
       expect(parseFloat(row!.amount)).toBeCloseTo(parseFloat(SENIOR_SHARE), 6)
 
-      // The ledger SSOT debited the company by exactly the senior share.
-      expect(await gateBalance()).toBeCloseTo(before - parseFloat(SENIOR_SHARE), 6)
+      // The company ledger is untouched.
+      expect(await gateBalance()).toBeCloseTo(before, 6)
     })
 
     it('manager-role PR 4: a November IOU settled in place later keeps period_month 2026-11', async () => {
@@ -386,7 +399,7 @@ describe.skipIf(!hasDatabaseUrl())(
         .where(eq(transactions.id, SOURCE_TX_ID))
 
       // Settled as of today (always after November 2026): the row's date moves, its period not.
-      await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
         txDate: kyivToday(),
@@ -405,7 +418,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('ADMIN_PERSONAL → senderId=payer, NO company marker, company balance UNCHANGED', async () => {
       const before = await gateBalance()
 
-      const result = await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      const result = await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'USD',
@@ -416,8 +429,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const row = await seniorIncomeRow()
       expect(row).toBeTruthy()
       expect(row!.status).toBe('PAID')
-      // No company-account debit marker.
-      expect(row!.fundingSource).toBeNull()
+      // No company-account debit marker (S2: every settle stores ADMIN_PERSONAL).
+      expect(row!.fundingSource).toBe('ADMIN_PERSONAL')
       // Sender = the paying admin partner; currency follows the choice.
       expect(row!.senderId).toBe(ADMIN.id)
       expect(row!.currency).toBe('USD')
@@ -436,7 +449,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('ADMIN_PERSONAL with NO currency in the payload → defaults to USDT; single-row flip preserved (#379)', async () => {
       const before = await gateBalance()
 
-      const result = await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      const result = await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         // No `currency` field — defaults to obligation.currency (USDT), so the
@@ -449,7 +462,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const row = await seniorIncomeRow()
       expect(row).toBeTruthy()
       expect(row!.status).toBe('PAID')
-      expect(row!.fundingSource).toBeNull()
+      expect(row!.fundingSource).toBe('ADMIN_PERSONAL')
       expect(row!.senderId).toBe(ADMIN.id)
       // task-remove-settle-currency default — no currency was sent, so it falls
       // back to obligation.currency (USDT), NOT the old ADMIN_PERSONAL "any
@@ -474,13 +487,13 @@ describe.skipIf(!hasDatabaseUrl())(
     // only, not DROP): mirrors the senior test directly above, but settles a
     // DROP_PENDING_PAYOUT obligation instead. Proves the same default path
     // (obligation.currency → USDT), the drop-specific flip target (PAYOUT_DROP,
-    // not SENIOR_INCOME — settleByCompany branches on the source IOU type), and
+    // not SENIOR_INCOME — settleByAdmin branches on the source IOU type), and
     // the #379 single-row-flip invariant on the DROP side too.
     it('DROP obligation, ADMIN_PERSONAL with NO currency in the payload → PAYOUT_DROP defaults to USDT; single-row flip preserved (#379)', async () => {
       await seedPendingDropIou()
       const before = await gateBalance()
 
-      const result = await settleSvc.settleByCompanySourceTransaction(DROP_SOURCE_TX_ID, ADMIN, {
+      const result = await settleSvc.settleByAdminSourceTransaction(DROP_SOURCE_TX_ID, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         // No `currency` field — defaults to obligation.currency (USDT), so the
@@ -494,7 +507,7 @@ describe.skipIf(!hasDatabaseUrl())(
       })
       expect(row).toBeTruthy()
       expect(row!.status).toBe('PAID')
-      expect(row!.fundingSource).toBeNull()
+      expect(row!.fundingSource).toBe('ADMIN_PERSONAL')
       expect(row!.senderId).toBe(ADMIN.id)
       // Same default as the senior path — no currency was sent, so it falls
       // back to obligation.currency (USDT).
@@ -516,7 +529,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('ADMIN_PERSONAL with a non-ADMIN payer → 400, nothing booked', async () => {
       await expect(
-        settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+        settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: SENIOR.id, // SENIOR, not ADMIN
           currency: 'USD',
@@ -526,13 +539,13 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     it('idempotent: a repeated settle of the same source tx → 404, exactly one SENIOR_INCOME', async () => {
-      await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+      await settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
         ...EXPLORER_RECEIPT,
       })
       await expect(
-        settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+        settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, ADMIN, {
           fundingSource: 'COMPANY_ACCOUNT',
           currency: 'USDT',
           ...EXPLORER_RECEIPT,
@@ -548,7 +561,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('RBAC: SENIOR → 403, nothing booked', async () => {
       await expect(
-        settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, SENIOR, {
+        settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, SENIOR, {
           fundingSource: 'COMPANY_ACCOUNT',
           currency: 'USDT',
         }),
@@ -558,7 +571,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('RBAC: DROP → 403, nothing booked', async () => {
       await expect(
-        settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, DROP, {
+        settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, DROP, {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN.id,
           currency: 'USD',
@@ -589,17 +602,17 @@ describe.skipIf(!hasDatabaseUrl())(
       }
     })
 
-    it('ROLE-SET. listCompanyObligations — ADMIN reads the IOU; SENIOR, HR, JUNIOR, DROP, unknown → 403', async () => {
-      const rows = await settleSvc.listCompanyObligations(ADMIN)
+    it('ROLE-SET. listAdminObligations — ADMIN reads the IOU; SENIOR, HR, JUNIOR, DROP, unknown → 403', async () => {
+      const rows = await settleSvc.listAdminObligations(ADMIN)
       expect(rows.some((r) => r.obligationId === OBLIGATION_ID)).toBe(true)
       for (const role of ['SENIOR', 'HR', 'JUNIOR', 'DROP', 'X']) {
-        await expect(settleSvc.listCompanyObligations(as(role)), role).rejects.toMatchObject(
+        await expect(settleSvc.listAdminObligations(as(role)), role).rejects.toMatchObject(
           forbidden('FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN'),
         )
       }
     })
 
-    it('ROLE-SET. settleByCompany / settleByCompanySourceTransaction — SENIOR, HR, JUNIOR, DROP, unknown → 403, nothing booked', async () => {
+    it('ROLE-SET. settleByAdmin / settleByAdminSourceTransaction — SENIOR, HR, JUNIOR, DROP, unknown → 403, nothing booked', async () => {
       const funding = {
         fundingSource: 'COMPANY_ACCOUNT' as const,
         currency: 'USDT' as const,
@@ -607,19 +620,19 @@ describe.skipIf(!hasDatabaseUrl())(
       }
       for (const role of ['SENIOR', 'HR', 'JUNIOR', 'DROP', 'X']) {
         await expect(
-          settleSvc.settleByCompany(OBLIGATION_ID, as(role), funding),
+          settleSvc.settleByAdmin(OBLIGATION_ID, as(role), funding),
           role,
         ).rejects.toMatchObject(forbidden('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN'))
         await expect(
-          settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, as(role), funding),
+          settleSvc.settleByAdminSourceTransaction(SOURCE_TX_ID, as(role), funding),
           role,
         ).rejects.toMatchObject(forbidden('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN'))
       }
       expect(await seniorIncomeRow()).toBeFalsy()
     })
 
-    it('ROLE-SET. settleByCompany — ADMIN closes the IOU by obligation id', async () => {
-      const res = await settleSvc.settleByCompany(OBLIGATION_ID, ADMIN, {
+    it('ROLE-SET. settleByAdmin — ADMIN closes the IOU by obligation id', async () => {
+      const res = await settleSvc.settleByAdmin(OBLIGATION_ID, ADMIN, {
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
         ...EXPLORER_RECEIPT,

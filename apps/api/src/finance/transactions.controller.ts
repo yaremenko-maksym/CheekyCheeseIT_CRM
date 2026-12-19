@@ -335,8 +335,8 @@ export class TransactionsController {
   // registry whose claims are otherwise permanent. Deliberately NOT a route on
   // `:id`: the subject is the HASH, which may outlive every row referencing it.
   // MED-M (round 5): the most destructive handle in this module — it makes a
-  // spent transfer spendable again. Rate-limited like its neighbours (wallet
-  // update / dividends are 5/min, deposits 12), so a scripted mistake or an
+  // spent transfer spendable again. Rate-limited like the other rare ADMIN
+  // writes, so a scripted mistake or an
   // abused session cannot walk the registry.
   @Post('onchain-hash/release')
   @Roles('ADMIN')
@@ -429,7 +429,7 @@ export class PayoutRequestsController {
   // Explicit @Inject so this REAL controller can be instantiated by Nest's DI in
   // the vitest/esbuild env (which omits `design:paramtypes`) — required by the
   // real-controller RBAC integration spec (payout-manual-confirm.rbac.integration
-  // .spec.ts, M2 green-wash fix). Mirrors CompanyAccountController. Dropping
+  // .spec.ts, M2 green-wash fix). Dropping
   // @Roles/@UseGuards from the manual-confirm route turns THAT spec red.
   constructor(@Inject(TransactionsService) private readonly svc: TransactionsService) {}
 
@@ -479,9 +479,9 @@ export class PayoutRequestsController {
   }
 
   // Phase 8 v2 — manual payout confirmation. ADMIN mark a payout PAID
-  // when it was settled OFF the on-chain happy path (COMPANY_ACCOUNT vouched,
-  // ADMIN_USDT to a partner's personal wallet, or CASH). Only COMPANY_ACCOUNT
-  // credits the company balance. RolesGuard enforces RBAC via the class-level
+  // when it was settled OFF the on-chain happy path (ADMIN_USDT to a partner's
+  // personal wallet, or CASH); company-account removal S2: nothing credits a
+  // company balance any more. RolesGuard enforces RBAC via the class-level
   // @UseGuards above (the @Roles metadata is inert without it — RolesGuard is
   // NOT a global APP_GUARD); the service re-checks the role for
   // defense-in-depth.
@@ -554,9 +554,9 @@ export class FinanceSummaryController {
   // The @Roles('ADMIN') gate runs BEFORE the handler
   // (RolesGuard via class-level @UseGuards) — 403 for SENIOR/DROP/HR/JUNIOR
   // at the guard layer — in ADDITION to the service-side role check.
-  // Body validated via createUsdtIncomeSchema (receiverId = an ADMIN uuid OR the
-  // 'COMPANY_ACCOUNT' marker). The gross lands on the receiver; the company books
-  // atomic obligations to the senior (unless ADMIN) and drop (if bound).
+  // Body validated via createUsdtIncomeSchema (receiverId = an ADMIN uuid). The
+  // gross lands on the receiver; atomic obligations to the senior (unless ADMIN)
+  // and drop (if bound) are booked with the sole ADMIN as debtor.
   // Manager-role plan PR 7b: a MANAGER reaches the service, which pins him to his own snapshot
   // and to himself as the receiver (`manager-cash-write.policy.ts`).
   @Post('usdt-income')

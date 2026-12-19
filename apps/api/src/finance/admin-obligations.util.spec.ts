@@ -1,8 +1,18 @@
 import { MONEY_SCALE, roundShareAmount } from '@crm/shared'
-import { describe, expect, it, vi } from 'vitest'
-import { bookCompanyObligations } from './company-obligations.util'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { bookAdminObligations } from './admin-obligations.util'
+import { resolveSoleAdmin } from './sole-admin'
 import type { DrizzleTx } from '../database/types'
 import { convertToUsdtMinor } from './usdt-conversion.util'
+
+// Design note D11: unit specs stub the resolver; the real-DB 0 / 1 / 2 admin cases live in
+// admin-obligations.integration.spec.ts.
+vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+const resolveSoleAdminMock = vi.mocked(resolveSoleAdmin)
+beforeEach(() => {
+  resolveSoleAdminMock.mockReset()
+  resolveSoleAdminMock.mockResolvedValue({ id: 'admin-A', walletUsdtErc20: null })
+})
 
 function stubTx() {
   const inserted: Array<Record<string, unknown>> = []
@@ -32,7 +42,7 @@ const base = {
   manager: { managerId: null, managerSharePercent: null, managerSharePercentSource: null },
 }
 
-describe('bookCompanyObligations', () => {
+describe('bookAdminObligations', () => {
   // manager-role plan PR 7a (design §4.4a): every IOU row copies the income's manager snapshot.
   it('copies the manager snapshot onto the senior and the drop IOU, split parts included', async () => {
     const { tx, inserted } = stubTx()
@@ -41,7 +51,7 @@ describe('bookCompanyObligations', () => {
       managerSharePercent: 20,
       managerSharePercentSource: 'PROJECT',
     }
-    await bookCompanyObligations(tx, {
+    await bookAdminObligations(tx, {
       ...base,
       periodMonth: '2026-12',
       manager,
@@ -61,7 +71,7 @@ describe('bookCompanyObligations', () => {
 
   it('books senior and drop IOUs with rounded shares', async () => {
     const { tx, inserted } = stubTx()
-    const r = await bookCompanyObligations(tx, {
+    const r = await bookAdminObligations(tx, {
       ...base,
       payoutRequestId: 'pr1',
       incomeTransactionId: 'inc1',
@@ -79,15 +89,15 @@ describe('bookCompanyObligations', () => {
       payoutRequestId: 'pr1',
       seniorSharePercent: 33.333,
       seniorSharePercentSource: 'TEAM',
-      notes: 'Company owes — senior IOU (debtor=COMPANY)',
+      notes: 'Admin owes — senior IOU (debtor=ADMIN)',
       sourceIncomeTransactionId: 'inc1',
       companyNameSnapshot: 'Acme',
       periodMonth: '2026-11',
     })
     expect(inserted[1]).toMatchObject({
       creditorUserId: 's',
-      debtorType: 'COMPANY',
-      debtorUserId: null,
+      debtorType: 'ADMIN',
+      debtorUserId: 'admin-A',
       sourceTransactionId: 'row1',
       amount: '33.333',
       currency: 'USDT',
@@ -102,13 +112,13 @@ describe('bookCompanyObligations', () => {
       dropCascadeOrigin: true,
       dropSharePercent: 10,
       dropSharePercentSource: 'PROJECT',
-      notes: 'Company owes — drop IOU (debtor=COMPANY)',
+      notes: 'Admin owes — drop IOU (debtor=ADMIN)',
       periodMonth: '2026-11',
     })
     expect(inserted[3]).toMatchObject({
       creditorUserId: 'd',
-      debtorType: 'COMPANY',
-      debtorUserId: null,
+      debtorType: 'ADMIN',
+      debtorUserId: 'admin-A',
       sourceTransactionId: 'row3',
       amount: '10',
       currency: 'USDT',
@@ -117,10 +127,87 @@ describe('bookCompanyObligations', () => {
     })
   })
 
+  // Company-account removal S2 (design note D7): the IOUs are the sole ADMIN's debts, and the
+  // visible pending row carries no sender, no 'COMPANY' label and no funding marker (S3a R1 shape).
+  describe('sole-admin debtor (S2, D7)', () => {
+    const senior = {
+      id: 's',
+      role: 'SENIOR',
+      shareSnapshot: { value: 30, source: 'TEAM' as const },
+    }
+    const drop = { id: 'd', shareSnapshot: { value: 10, source: 'PROJECT' as const } }
+
+    it('resolves the sole admin once, inside the caller transaction, before any write', async () => {
+      const { tx, inserted } = stubTx()
+      resolveSoleAdminMock.mockImplementation(async () => {
+        expect(inserted).toHaveLength(0)
+        return { id: 'admin-A', walletUsdtErc20: null }
+      })
+      await bookAdminObligations(tx, { ...base, senior, drop })
+      expect(resolveSoleAdminMock).toHaveBeenCalledTimes(1)
+      expect(resolveSoleAdminMock).toHaveBeenCalledWith(tx)
+    })
+
+    it('writes the pending rows with sender, label and funding all NULL', async () => {
+      const { tx, inserted } = stubTx()
+      await bookAdminObligations(tx, { ...base, payoutRequestId: 'pr1', senior, drop })
+      const rows = inserted.filter((row) => typeof row.type === 'string')
+      expect(rows).toHaveLength(2)
+      for (const row of rows) {
+        expect(row).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
+        expect(row.senderId ?? null).toBeNull()
+        expect(row).toHaveProperty('senderLabel', null)
+      }
+    })
+
+    it('books the retained part as ADMIN debt too (obligation CANCELLED)', async () => {
+      const { tx, inserted } = stubTx()
+      await bookAdminObligations(tx, { ...base, payerId: 'd', drop })
+      expect(inserted[1]).toMatchObject({
+        creditorUserId: 'd',
+        debtorType: 'ADMIN',
+        debtorUserId: 'admin-A',
+        status: 'CANCELLED',
+      })
+    })
+
+    it('refuses before any write when the resolver refuses (0 or 2+ admins)', async () => {
+      const { tx, inserted } = stubTx()
+      const refusal = new Error('FINANCE_SOLE_ADMIN_REQUIRED')
+      resolveSoleAdminMock.mockRejectedValue(refusal)
+      await expect(bookAdminObligations(tx, { ...base, senior, drop })).rejects.toBe(refusal)
+      expect(inserted).toHaveLength(0)
+    })
+
+    it('does not resolve the admin when nothing is booked (ADMIN senior, no drop)', async () => {
+      const { tx, inserted } = stubTx()
+      resolveSoleAdminMock.mockRejectedValue(new Error('must not be called'))
+      const r = await bookAdminObligations(tx, {
+        ...base,
+        senior: { id: 'a', role: 'ADMIN', shareSnapshot: { value: 50, source: 'USER_DEFAULT' } },
+      })
+      expect(r).toEqual({ seniorAmount: null, dropAmount: null, retainedAmount: 0 })
+      expect(inserted).toHaveLength(0)
+      expect(resolveSoleAdminMock).not.toHaveBeenCalled()
+    })
+
+    it('resolves the admin for a senior-only booking', async () => {
+      const { tx } = stubTx()
+      await bookAdminObligations(tx, { ...base, senior })
+      expect(resolveSoleAdminMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('resolves the admin for a drop-only booking', async () => {
+      const { tx } = stubTx()
+      await bookAdminObligations(tx, { ...base, drop })
+      expect(resolveSoleAdminMock).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('skips the senior IOU for an ADMIN and marks no cascade origin without payoutRequestId', async () => {
     const { tx, inserted } = stubTx()
     const txDate = new Date('2026-01-02')
-    const r = await bookCompanyObligations(tx, {
+    const r = await bookAdminObligations(tx, {
       ...base,
       txDate,
       notePrefix: 'USDT income',
@@ -134,7 +221,7 @@ describe('bookCompanyObligations', () => {
       payoutRequestId: null,
       sourceIncomeTransactionId: null,
       txDate,
-      notes: 'USDT income — drop IOU (debtor=COMPANY)',
+      notes: 'USDT income — drop IOU (debtor=ADMIN)',
     })
     expect(inserted[1]).toMatchObject({ payoutRequestId: null, status: 'PENDING' })
   })
@@ -155,7 +242,7 @@ describe('bookCompanyObligations', () => {
       vi.setSystemTime(new Date(now))
       try {
         const { tx, inserted } = stubTx()
-        await bookCompanyObligations(tx, { ...base, payoutRequestId: 'pr1', senior, drop })
+        await bookAdminObligations(tx, { ...base, payoutRequestId: 'pr1', senior, drop })
         return [inserted[0], inserted[2]].map((row) =>
           (row?.['txDate'] as Date | undefined)?.toISOString(),
         )
@@ -194,7 +281,7 @@ describe('bookCompanyObligations', () => {
         }),
       })),
     } as unknown as DrizzleTx
-    await bookCompanyObligations(tx, {
+    await bookAdminObligations(tx, {
       ...base,
       senior: { id: 's', role: 'SENIOR', shareSnapshot: { value: 10, source: 'TEAM' } },
       drop: { id: 'd', shareSnapshot: { value: 10, source: 'PROJECT' } },
@@ -204,7 +291,7 @@ describe('bookCompanyObligations', () => {
 
   it('books nothing without senior or drop', async () => {
     const { tx, inserted } = stubTx()
-    expect(await bookCompanyObligations(tx, base)).toEqual({
+    expect(await bookAdminObligations(tx, base)).toEqual({
       seniorAmount: null,
       dropAmount: null,
       retainedAmount: 0,
@@ -213,7 +300,7 @@ describe('bookCompanyObligations', () => {
   })
 })
 
-describe('bookCompanyObligations — retained share (owner decision 2026-12-05)', () => {
+describe('bookAdminObligations — retained share (owner decision 2026-12-05)', () => {
   const ious = {
     ...base,
     payoutRequestId: 'pr1',
@@ -223,7 +310,7 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
 
   it('the drop paid: its own IOU is booked settled-by-retention, the senior IOU stays open', async () => {
     const { tx, inserted } = stubTx()
-    const r = await bookCompanyObligations(tx, { ...ious, payerId: 'd' })
+    const r = await bookAdminObligations(tx, { ...ious, payerId: 'd' })
     expect(r).toEqual({ seniorAmount: 26, dropAmount: 5, retainedAmount: 5 })
     expect(inserted[0]).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
     expect(inserted[1]).toMatchObject({ status: 'PENDING' })
@@ -238,7 +325,7 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
 
   it('the senior paid: its own IOU is booked settled-by-retention, the drop IOU stays open', async () => {
     const { tx, inserted } = stubTx()
-    await bookCompanyObligations(tx, { ...ious, payerId: 's' })
+    await bookAdminObligations(tx, { ...ious, payerId: 's' })
     expect(inserted[0]).toMatchObject({
       type: 'SENIOR_PENDING_PAYOUT',
       status: 'PAID',
@@ -252,7 +339,7 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
   it('SR-H-1: kept less than the IOU: the kept part is retained, the remainder is an open IOU', async () => {
     const { tx, inserted } = stubTx()
     // Senior IOU 26 (live share); the senior kept only 20 when it created the request.
-    const r = await bookCompanyObligations(tx, { ...ious, payerId: 's', payerKeptAmount: 20 })
+    const r = await bookAdminObligations(tx, { ...ious, payerId: 's', payerKeptAmount: 20 })
     expect(r).toEqual({ seniorAmount: 26, dropAmount: 5, retainedAmount: 20 })
     expect(inserted.slice(0, 4)).toEqual([
       expect.objectContaining({
@@ -275,7 +362,8 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
       }),
       expect.objectContaining({
         creditorUserId: 's',
-        debtorType: 'COMPANY',
+        debtorType: 'ADMIN',
+        debtorUserId: 'admin-A',
         status: 'PENDING',
         amount: '6',
         payoutRequestId: 'pr1',
@@ -295,7 +383,7 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
   it('SR-H-1: kept equal to or more than the IOU: one retained row at the IOU amount, no remainder', async () => {
     for (const kept of [5, 9]) {
       const { tx, inserted } = stubTx()
-      await bookCompanyObligations(tx, { ...ious, payerId: 'd', payerKeptAmount: kept })
+      await bookAdminObligations(tx, { ...ious, payerId: 'd', payerKeptAmount: kept })
       expect(inserted).toHaveLength(4)
       expect(inserted[2]).toMatchObject({ status: 'PAID', fundingSource: 'RETAINED', amount: '5' })
       expect(inserted[3]).toMatchObject({ status: 'CANCELLED', amount: '5' })
@@ -304,7 +392,7 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
 
   it('SR-H-1: kept nothing: a $0 retained marker row, then the whole IOU open', async () => {
     const { tx, inserted } = stubTx()
-    await bookCompanyObligations(tx, { ...ious, payerId: 'd', payerKeptAmount: 0 })
+    await bookAdminObligations(tx, { ...ious, payerId: 'd', payerKeptAmount: 0 })
     expect(inserted.slice(2)).toEqual([
       expect.objectContaining({ status: 'PAID', fundingSource: 'RETAINED', amount: '0' }),
       expect.objectContaining({ status: 'CANCELLED', amount: '0' }),
@@ -315,13 +403,13 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
 
   it('a kept amount never caps an IOU to someone other than the payer', async () => {
     const { tx, inserted } = stubTx()
-    await bookCompanyObligations(tx, { ...ious, payerKeptAmount: 1 })
+    await bookAdminObligations(tx, { ...ious, payerKeptAmount: 1 })
     expect(inserted.map((v) => v['amount'])).toEqual(['26', '26', '5', '5'])
   })
 
   it('no payer (admin USDT declaration): both IOUs stay open', async () => {
     const { tx, inserted } = stubTx()
-    const r = await bookCompanyObligations(tx, ious)
+    const r = await bookAdminObligations(tx, ious)
     expect(inserted.map((v) => v['status'])).toEqual([
       'PENDING_PAYMENT',
       'PENDING',
@@ -342,7 +430,7 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
 
   async function bookPayerSenior(incomeAmount: number, payerKeptAmount: number, share = senior26) {
     const { tx, inserted } = stubTx()
-    const r = await bookCompanyObligations(tx, {
+    const r = await bookAdminObligations(tx, {
       ...base,
       incomeAmount,
       payoutRequestId: 'pr1',
@@ -402,11 +490,11 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
   it('SO-4: a payer together with a source income is a programming error, thrown before any write', async () => {
     const { tx, inserted } = stubTx()
     await expect(
-      bookCompanyObligations(tx, { ...ious, payerId: 'd', incomeTransactionId: 'inc-1' }),
+      bookAdminObligations(tx, { ...ious, payerId: 'd', incomeTransactionId: 'inc-1' }),
     ).rejects.toThrow(/payerId.*incomeTransactionId/)
     expect(inserted).toEqual([])
     await expect(
-      bookCompanyObligations(tx, { ...ious, payerId: null, incomeTransactionId: 'inc-1' }),
+      bookAdminObligations(tx, { ...ious, payerId: null, incomeTransactionId: 'inc-1' }),
     ).resolves.toMatchObject({ retainedAmount: 0 })
   })
 })

@@ -5,7 +5,7 @@
  * in the normal unit-test job (no DATABASE_URL required).
  *
  * AC1 (BIZ-02): confirmPayout — atomic claim prevents double-credit.
- * AC2 (BIZ-03): settleByCompany — ADMIN_PERSONAL rejects currency mismatch.
+ * AC2 (BIZ-03): settleByAdmin — ADMIN_PERSONAL rejects currency mismatch.
  * AC3 (BIZ-04): getSeniorBalance + getTotalEarned apply share % to SENIOR_INCOME.
  * AC4 (BIZ-05): signInvoice PAYOUT renders same amount/currency as autoCreateForPayout.
  */
@@ -46,7 +46,7 @@ const fakeNbu = {
 } as unknown as NbuCurrencyService
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AC2 — BIZ-03: settleByCompany ADMIN_PERSONAL currency guard
+// AC2 — BIZ-03: settleByAdmin ADMIN_PERSONAL currency guard
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Build a PendingSettlementService with a mocked db that has one PENDING
@@ -147,7 +147,7 @@ function makeSettlementService(
   return { svc, db }
 }
 
-describe('AC2 — BIZ-03: settleByCompany ADMIN_PERSONAL currency guard (USD/USDT ok; UAH/EUR blocked)', () => {
+describe('AC2 — BIZ-03: settleByAdmin ADMIN_PERSONAL currency guard (USD/USDT ok; UAH/EUR blocked)', () => {
   // BIZ-03 root cause: the SENIOR_INCOME row stores the chosen currency label.
   // Downstream balance computation converts via convertToBase using that label.
   //   USD/USDT → 1:1 short-circuit → correct amount ✅
@@ -157,7 +157,7 @@ describe('AC2 — BIZ-03: settleByCompany ADMIN_PERSONAL currency guard (USD/USD
   it('AC2-a: ADMIN_PERSONAL with currency=UAH when obligation is USDT → BadRequest (no UAH settlement)', async () => {
     const { svc } = makeSettlementService()
     await expect(
-      svc.settleByCompany(OBLIGATION_ID, adminUser, {
+      svc.settleByAdmin(OBLIGATION_ID, adminUser, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_ID,
         currency: 'UAH',
@@ -176,7 +176,7 @@ describe('AC2 — BIZ-03: settleByCompany ADMIN_PERSONAL currency guard (USD/USD
   it('AC2-b: ADMIN_PERSONAL with currency=EUR when obligation is USDT → BadRequest (no EUR settlement)', async () => {
     const { svc } = makeSettlementService()
     await expect(
-      svc.settleByCompany(OBLIGATION_ID, adminUser, {
+      svc.settleByAdmin(OBLIGATION_ID, adminUser, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_ID,
         currency: 'EUR',
@@ -189,7 +189,7 @@ describe('AC2 — BIZ-03: settleByCompany ADMIN_PERSONAL currency guard (USD/USD
   it('AC2-c: ADMIN_PERSONAL with currency=USDT when obligation is USDT → succeeds', async () => {
     const { svc } = makeSettlementService()
     await expect(
-      svc.settleByCompany(OBLIGATION_ID, adminUser, {
+      svc.settleByAdmin(OBLIGATION_ID, adminUser, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_ID,
         currency: 'USDT',
@@ -204,7 +204,7 @@ describe('AC2 — BIZ-03: settleByCompany ADMIN_PERSONAL currency guard (USD/USD
     // sends currency='USD' for ADMIN_PERSONAL and expects success.
     const { svc } = makeSettlementService()
     await expect(
-      svc.settleByCompany(OBLIGATION_ID, adminUser, {
+      svc.settleByAdmin(OBLIGATION_ID, adminUser, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_ID,
         currency: 'USD',
@@ -222,7 +222,7 @@ describe('AC2 — BIZ-03: settleByCompany ADMIN_PERSONAL currency guard (USD/USD
   it('AC2-e: ADMIN_PERSONAL with NO currency field → succeeds (defaults to obligation.currency)', async () => {
     const { svc } = makeSettlementService()
     await expect(
-      svc.settleByCompany(OBLIGATION_ID, adminUser, {
+      svc.settleByAdmin(OBLIGATION_ID, adminUser, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_ID,
         // task-receipts-backend: settle now requires proof (defaults to USDT → explorer link).
@@ -250,7 +250,7 @@ describe('AC2 — BIZ-03: settleByCompany ADMIN_PERSONAL currency guard (USD/USD
     // this test omitted the receipt and could not actually distinguish the
     // two).
     await expect(
-      svc.settleByCompany(OBLIGATION_ID, adminUser, {
+      svc.settleByAdmin(OBLIGATION_ID, adminUser, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_ID,
         receiptExternalUrl: 'https://drive.google.com/file/corrupted-currency-spec',
@@ -339,7 +339,7 @@ describe('AC3 — BIZ-04: getSeniorBalance applies seniorSharePercent to SENIOR_
   })
 
   it('AC3-d: SENIOR_INCOME with null seniorSharePercent is treated as NET (already senior share) — used as-is', async () => {
-    // seniorSharePercent=null indicates a row from settleByCompany which writes
+    // seniorSharePercent=null indicates a row from settleByAdmin which writes
     // the NET senior share directly (not gross). The amount must NOT be
     // multiplied by any percentage. If we applied 26% we would under-count.
     const rowWithNullShare = { ...seniorIncomeRow, seniorSharePercent: null }

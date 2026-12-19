@@ -475,11 +475,11 @@ describe('getIncomeComplianceOverview — obligation evidence (task-compliance-o
       ],
       users: [{ id: 'drop-1', displayName: 'Sergii', role: 'DROP' }],
       transactions: [
-        // bookCompanyObligations booked DROP_PENDING_PAYOUT in August; settleByCompany
+        // bookAdminObligations booked DROP_PENDING_PAYOUT in August; settleByAdmin
         // later flipped the SAME row in place to PAYOUT_DROP/PAID — never a
         // separate DROP_INCOME row (createDropIncome rejects a USDT project).
         // receiverId set — security-review PR #531 (MED-1): PAYOUT_DROP is
-        // receiver-scoped, `bookCompanyObligations` always stamps it.
+        // receiver-scoped, `bookAdminObligations` always stamps it.
         {
           type: 'PAYOUT_DROP',
           status: 'PAID',
@@ -719,7 +719,7 @@ describe('getIncomeComplianceOverview — obligation evidence (task-compliance-o
     expect(r.receivers.map((x) => x.userId)).not.toContain('drop-orphan')
   })
 
-  it('ADMIN owner never gets an obligation type (bookCompanyObligations skips ADMIN) — a stray SENIOR_PENDING_PAYOUT-shaped row does not leak in', async () => {
+  it('ADMIN owner never gets an obligation type (bookAdminObligations skips ADMIN) — a stray SENIOR_PENDING_PAYOUT-shaped row does not leak in', async () => {
     const svc = makeService({
       projects: [{ id: 'p1', name: 'P1', companyName: 'C1', seniorId: 'adm-1', dropId: null }],
       users: [{ id: 'adm-1', displayName: 'Admin Owner', role: 'ADMIN' }],

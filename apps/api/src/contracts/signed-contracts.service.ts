@@ -113,22 +113,14 @@ export class SignedContractsService {
       // Pass customValues so ADMIN- or MANAGER-filled custom variables are baked into the
       // signed snapshot (Screen 2).
       const customValues = (employeeContract.customValues as Record<string, string> | null) ?? {}
-      // Auto-append the «Реквизиты компании» section using the value CURRENT at
-      // signing time → baked immutably into this snapshot. Empty requisites add
-      // no section. Existing signed rows are never re-appended (only new
-      // signings flow through here), preserving their byte-immutability.
-      const companyRow = await tx.query.companyAccount.findFirst()
+      // OD-7: new snapshots carry no company requisites section. Existing signed rows are
+      // never re-rendered (only new signings flow through here), so a stored copy that
+      // holds the old section keeps it byte-for-byte.
       const {
         snapshot: body,
         variables,
         complete,
-      } = renderContractSnapshot(
-        employeeContract.bodyMarkdown,
-        user,
-        signedAt,
-        customValues,
-        companyRow?.requisitesMarkdown,
-      )
+      } = renderContractSnapshot(employeeContract.bodyMarkdown, user, signedAt, customValues)
       // CR-M-1 / SO2-M-1 / QA-HIGH-1 defence in depth: mark-ready runs the same check, but a
       // snapshot is never written with a leftover `{{key}}` or `[ВПИШИ` stub — the signer is
       // told the contract is not ready yet, before anything is written.

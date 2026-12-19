@@ -133,8 +133,8 @@ export const testingLibraryTestQualityRules = {
  */
 export const playwrightTestQualityRules = {
   // Same convention as the Vitest rule above: a spec may delegate its
-  // assertions to a shared `assertX(...)` helper (e.g. the per-role
-  // `assertManualSectionHidden` in phase8-payout-company.spec.ts). Without this
+  // assertions to a shared `assertX(...)` helper (e.g.
+  // `assertAnchor` in navigation.spec.ts). Without this
   // the rule reads those tests as assertion-free.
   //
   // NOTE the different option: this plugin's `assertFunctionNames` matches

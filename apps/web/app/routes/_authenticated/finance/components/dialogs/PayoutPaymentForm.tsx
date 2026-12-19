@@ -121,7 +121,7 @@ export function PayoutPaymentForm({
       {payout && (
         <>
           {/* Instruction card — PRIMARY. Combines «сколько» (amount) and
-              «куда» (company wallet address) so the SENIOR reads it top-down
+              «куда» (the sole ADMIN's USDT wallet address, company-account removal S2) so the SENIOR reads it top-down
               as a single transfer instruction (design spec §3.2). */}
           <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
             {/* Amount row */}
@@ -146,7 +146,7 @@ export function PayoutPaymentForm({
                 className="text-xs text-muted-foreground"
                 data-testid="payout-detail-contract-address-label"
               >
-                <Trans>Адреса гаманця компанії (USDT ERC-20):</Trans>
+                <Trans>Адреса гаманця адміністратора (USDT ERC-20):</Trans>
               </p>
               {payout.contractAddress ? (
                 <div className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2">
@@ -175,7 +175,7 @@ export function PayoutPaymentForm({
               ) : (
                 <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2">
                   <p className="text-xs text-destructive/80">
-                    <Trans>Адресу не налаштовано</Trans>
+                    <Trans>Адміністратор ще не вказав гаманець</Trans>
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     <Trans>Зверніться до адміністратора.</Trans>
@@ -186,12 +186,12 @@ export function PayoutPaymentForm({
                 <Trans>
                   Переведіть {fmtAmount(payout.payableAmount, 'USDT')}{' '}
                   {/* Stryker disable next-line StringLiteral: `PayoutDetailDialog.test.tsx`'s
-                      "renders the company wallet address..." test asserts this exact
-                      sentence via `getByText(/на адресу гаманця компанії \(ERC-20\).../)` —
+                      "renders the admin wallet address..." test asserts this exact
+                      sentence via `getByText(/на адресу гаманця адміністратора \(ERC-20\).../)` —
                       hand-verified by temporarily mutating this text and re-running that
                       test file, which fails as expected. Stryker's per-test coverage
                       attribution reports this line as unreached/survived regardless. */}
-                  на адресу гаманця компанії (ERC-20), потім вставте хеш транзакції.
+                  на адресу гаманця адміністратора (ERC-20), потім вставте хеш транзакції.
                 </Trans>
               </p>
             </div>
@@ -206,7 +206,7 @@ export function PayoutPaymentForm({
               step-2 summary line's project-count bug.
               task-split-payouts-and-obligations (backlog 174): further
               narrowed to isBundledIncomeTransaction — isIncomeTransaction
-              alone also matched a settled COMPANY→recipient obligation
+              alone also matched a settled debtor→recipient obligation
               recovered onto this payout (see the obligations block below),
               which flows the OPPOSITE direction and must not join this
               count. */}
@@ -246,9 +246,11 @@ export function PayoutPaymentForm({
           })()}
 
           {/* task-split-payouts-and-obligations (backlog 174) — obligations
-              the COMPANY owes this payout's recipient, the OPPOSITE money
-              direction from the incomes above. `findPayoutRequest` recovers
-              these via `pending_obligations.payoutRequestId` (settleByCompany
+              the debtor owes this payout's recipient, the OPPOSITE money
+              direction from the incomes above. Since company-account removal
+              S2 the debtor is the sole ADMIN; historical rows keep the company
+              debtor until S3a. `findPayoutRequest` recovers
+              these via `pending_obligations.payoutRequestId` (settleByAdmin
               resets the transaction's OWN payoutRequestId to null on settle
               — task-settle-in-place ADR), so `isPayoutObligationTransaction`
               (payoutRequestId !== payout.id) is what marks a row as
@@ -263,21 +265,19 @@ export function PayoutPaymentForm({
             return (
               <div className="space-y-1.5">
                 <Label className="text-xs" data-testid="payout-detail-obligations-count">
-                  <Trans>Зобов’язання компанії ({obligationTxs.length})</Trans>
+                  <Trans>Зобов’язання адміністратора ({obligationTxs.length})</Trans>
                 </Label>
-                {/* design-audit PR #592 (LOW): "Компанія винна" already lives
-                    in the section title above AND used to open every row
-                    below (see the HIGH note on the name line) — the OLD copy
-                    here duplicated it AND broke mid-sentence before the em
-                    dash ("винна —" with no direct object). This phrasing
-                    gives "винна" an object ("ці суми") so the first clause
-                    is complete, and an explicit subject ("вони") for the
-                    second — no implicit-subject fragment. */}
+                {/* design-audit PR #592 (LOW): the debtor is named once, here,
+                    not on every row below (see the HIGH note on the name
+                    line). The verb has an object ("ці суми") and the second
+                    clause an explicit subject ("вони"), so neither half is a
+                    fragment. S2: the debtor is the sole admin, not the
+                    company (OD-2). */}
                 <p
                   className="text-[11px] text-muted-foreground"
                   data-testid="payout-detail-obligations-caption"
                 >
-                  <Trans>Компанія винна ці суми — вони не входять до виплати вище</Trans>
+                  <Trans>Адміністратор винен ці суми — вони не входять до виплати вище</Trans>
                 </p>
                 <div className="rounded-md border border-amber-500/30 divide-y divide-amber-500/20 max-h-40 overflow-y-auto">
                   {obligationTxs.map((tx) => (
@@ -400,7 +400,7 @@ export function PayoutPaymentForm({
                   <span className="text-muted-foreground">
                     {' '}
                     {/* Stryker disable next-line StringLiteral: `PayoutDetailDialog.test.tsx`'s
-                        "renders the company wallet address..." test asserts
+                        "renders the admin wallet address..." test asserts
                         `screen.getByText('(після оплати)')` — hand-verified by temporarily
                         mutating this text and re-running that test file, which fails as
                         expected. Stryker's per-test coverage attribution reports this line

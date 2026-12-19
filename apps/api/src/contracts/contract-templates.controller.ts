@@ -28,7 +28,7 @@ import { AdminWriteThrottle } from '../config/throttle-decorators'
 import { DatabaseService } from '../database/database.service'
 import { ContractTemplatesService } from './contract-templates.service'
 import { ContractPdfService } from './contract-pdf.service'
-import { appendCompanyRequisitesSection, renderContractTemplate } from './contract-rendering'
+import { renderContractTemplate } from './contract-rendering'
 
 /**
  * RBAC summary (Phase 6A):
@@ -55,7 +55,7 @@ export class ContractTemplatesController {
   // Explicit @Inject so Nest's DI can construct this controller in the
   // vitest/esbuild test env (which omits `design:paramtypes`), letting the
   // preview-pdf integration spec exercise the REAL controller + guards. No-op
-  // in prod (tsc/SWC emit the metadata). Mirrors CompanyAccountController.
+  // in prod (tsc/SWC emit the metadata). Mirrors VacanciesController.
   constructor(
     @Inject(ContractTemplatesService) private readonly service: ContractTemplatesService,
     @Inject(DatabaseService) private readonly db: DatabaseService,
@@ -108,8 +108,8 @@ export class ContractTemplatesController {
    *   1. `{{tokens}}` stay VISIBLE — we do NOT run `renderContractTemplate`
    *      (no standard-variable substitution). The admin sees exactly where each
    *      token sits in the laid-out document.
-   *   2. The company requisites section is appended (same helper as sign-time)
-   *      so the preview matches what a signed contract will contain.
+   *   2. No company requisites section is appended (OD-7; sign-time appends
+   *      none either), so the preview matches what a signed contract will contain.
    *   3. Rendered in UNSIGNED/preview mode — empty `contractNumber` (shows '—'),
    *      empty `signedTypedName` (signature block shows «Требуется подпись» /
    *      «Awaiting signature»), `signedAt = now` (deterministic metadata only),
@@ -129,15 +129,11 @@ export class ContractTemplatesController {
     // not branch on it (the body markdown drives rendering).
     const { bodyMarkdown } = previewContractPdfSchema.parse(body)
 
-    // Append the CURRENT company requisites (mirrors sign-time), so the preview
-    // shows the same trailing «Реквизиты компании» section. Tokens are NOT
-    // substituted — bodyMarkdown is used verbatim.
-    const companyRow = await this.db.db.query.companyAccount.findFirst()
-    const previewBody = appendCompanyRequisitesSection(bodyMarkdown, companyRow?.requisitesMarkdown)
-
+    // Tokens are NOT substituted — bodyMarkdown is used verbatim (no company requisites
+    // section since OD-7, matching sign-time).
     const { pdfBuffer } = await this.contractPdf.generateContractPdf({
       contractNumber: '', // unsigned → renders '—'
-      bodyMarkdown: previewBody,
+      bodyMarkdown,
       signedTypedName: '', // unsigned → «Требуется подпись» / «Awaiting signature»
       signedAt: new Date(), // deterministic metadata only; no «Подписан» line when unsigned
       verifyUrl: '', // no QR / no verify footer in preview

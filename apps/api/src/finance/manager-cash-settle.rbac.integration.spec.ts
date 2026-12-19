@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import {
   bootManagerDenyApp,
   deniedReason,
@@ -12,7 +14,7 @@ import {
 /**
  * Manager-role plan PR 7b (AC 4, 6, 8) over the real app and a real DB: the MANAGER settles a senior
  * IOU of his own post-cutoff snapshot from his own pocket or an active ADMIN's
- * (`POST /pending-settlements/by-source-transaction/:id/settle-company`). The company account,
+ * (`POST /pending-settlements/by-source-transaction/:id/settle-admin`). The company account,
  * another manager's or a legacy IOU, and an old date are refused by the service.
  *
  * Run (NEVER against crm_db):
@@ -67,8 +69,12 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     await q(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
   }
 
+  // S2 (L-B, D11): an ADMIN settle with no payer resolves the sole active ADMIN.
+  let restoreSoleAdmin: (() => Promise<void>) | undefined
+
   beforeAll(async () => {
     app = await bootManagerDenyApp(NS)
+    restoreSoleAdmin = await isolateSoleAdmin(drizzle(app.pool), app.admin.id)
     await cleanup()
     await q(
       `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'PM7b senior', 'SENIOR')`,
@@ -82,6 +88,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
   }, 300_000)
 
   afterAll(async () => {
+    await restoreSoleAdmin?.()
     if (app) await cleanup()
     await app?.close()
   })
@@ -113,7 +120,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     app.call(
       who,
       'POST',
-      `/api/pending-settlements/by-source-transaction/${sourceId}/settle-company`,
+      `/api/pending-settlements/by-source-transaction/${sourceId}/settle-admin`,
       {
         fundingSource: 'ADMIN_PERSONAL',
         currency: 'USD',
@@ -169,17 +176,23 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     })
   })
 
-  it('AC 8: company-account funding is ADMIN only', async () => {
-    const id = await seedIou(POST_CUTOFF, app.manager.id)
-    await expectSettleRefused(
-      id,
-      {
+  // Company-account removal S2: COMPANY_ACCOUNT is no settle funding any more. The schema
+  // refuses it (400) for every role, before any role check; the IOU stays open (AC 1).
+  it('AC 8 (S2): company-account funding is rejected by the schema for every role (400)', async () => {
+    for (const who of [app.admin, app.manager]) {
+      const id = await seedIou(POST_CUTOFF, app.manager.id)
+      const res = await settle(who, id, {
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
         receiptExternalUrl: 'https://etherscan.io/tx/0xpm7b',
-      },
-      'FINANCE_MANAGER_CASH_ADMIN_ONLY',
-    )
+      })
+      expect(res.status).toBe(400)
+      // The Zod filter lists field paths only to an ADMIN; other roles get the bare 400.
+      expect((res.body as { errors?: { path: string }[] }).errors?.map((e) => e.path)).toEqual(
+        who === app.admin ? ['fundingSource'] : undefined,
+      )
+      expect(await stateOf(id)).toMatchObject({ status: 'PENDING_PAYMENT', ob: 'PENDING' })
+    }
   })
 
   it("AC 4: another manager's IOU is refused by the service", async () => {

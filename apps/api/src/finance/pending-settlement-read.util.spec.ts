@@ -78,7 +78,6 @@ describe('resolveSource', () => {
     expect(out).toEqual({
       project: { id: 'p-1', name: 'Proj' },
       sourceType: 'DROP_PENDING_PAYOUT',
-      sourceDropCascadeOrigin: false,
       sourceSeniorSharePercent: null,
       sourceDropSharePercent: 40,
       sourceSettledCurrency: 'USD',
@@ -117,7 +116,6 @@ describe('resolveSource', () => {
     const out = await resolveSource(db, 'tx-1')
     expect(out.project).toBeNull()
     expect(out.sourceType).toBeNull()
-    expect(out.sourceDropCascadeOrigin).toBeNull()
     expect(calls.project).toHaveLength(0)
   })
 })

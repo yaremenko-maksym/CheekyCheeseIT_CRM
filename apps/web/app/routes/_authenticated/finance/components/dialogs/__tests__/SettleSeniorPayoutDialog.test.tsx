@@ -259,7 +259,7 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
 })
 
 // settle-drop-btn: pins that the dialog is REUSED as-is for DROP_PENDING_PAYOUT
-// rows — same funding picker + same generic settle-company mutation as the
+// rows — same funding picker + same generic settle-admin mutation as the
 // senior branch above, only the recipient-facing copy (title / toast) adapts.
 describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-drop-btn mirror)', () => {
   beforeEach(() => {

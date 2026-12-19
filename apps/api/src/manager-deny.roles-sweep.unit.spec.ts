@@ -410,7 +410,7 @@ const ROLES_GRANTED: Record<string, string> = {
     'a salary row of his post-cutoff snapshot, paid by himself or an active ADMIN — manager-cash-salary.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'TransactionsController.confirmPayout':
     'a payout of his post-cutoff snapshot, landed with himself or an active ADMIN — manager-cash-payout.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
-  'PendingSettlementController.settleCompanyBySourceTransaction':
+  'PendingSettlementController.settleAdminBySourceTransaction':
     'an IOU of his post-cutoff snapshot, paid by himself or an active ADMIN — pending-settlement.manager.unit.spec.ts + manager-cash-settle.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'TransactionsController.createAdminTransfer':
     'a PENDING handover from himself to an ADMIN — transaction-entry.handover.unit.spec.ts + manager-cash-transfer.rbac.integration.spec.ts',
@@ -469,5 +469,16 @@ describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
   it('every unguarded handler is classified, and the table lists no stale handler', () => {
     const live = unguarded.map((h) => h.key).sort()
     expect(live).toEqual(Object.keys(UNGUARDED).sort())
+  })
+
+  // Company-account removal S2 (AC 1): no route under /api/company-account is mounted any more.
+  it('no controller is mounted under /company-account', () => {
+    const paths = collectControllers().flatMap((ctor) => {
+      const p = Reflect.getMetadata(PATH_METADATA, ctor) as string | string[] | undefined
+      return Array.isArray(p) ? p : [p ?? '']
+    })
+    // Non-vacuity floor (50 controllers after S2), not a count.
+    expect(paths.length).toBeGreaterThan(40)
+    expect(paths.filter((p) => /^\/?company-account(\/|$)/.test(p))).toEqual([])
   })
 })

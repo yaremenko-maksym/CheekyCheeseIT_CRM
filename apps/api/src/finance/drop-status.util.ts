@@ -30,7 +30,7 @@ export function mapDropIncomeStatus(dbStatus: string): DropIncomeStatus {
  * models side by side (discriminated by `model`), so they share one status
  * vocabulary. Only two states are actually reachable on this pair: the row
  * is booked PENDING_PAYMENT and later settled IN PLACE to PAYOUT_DROP/PAID
- * (see `bookCompanyObligations` + `pending-settlement.service.ts`) — there
+ * (see `bookAdminObligations` + `pending-settlement.service.ts`) — there
  * is no accountant-validation step for an obligation row, so 'validated' is
  * never produced here (that state is exclusively a DROP_INCOME lifecycle
  * step). REJECTED is defensive (not currently emitted by either booking

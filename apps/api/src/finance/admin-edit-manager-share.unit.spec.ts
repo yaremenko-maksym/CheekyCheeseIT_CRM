@@ -245,7 +245,7 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
   })
 
   // Lock order: the edit's `pending_obligations` UPDATE, then the `transactions` row lock, then
-  // the `transactions` UPDATE: the order `settleByCompany` and the edit cascade take.
+  // the `transactions` UPDATE: the order `settleByAdmin` and the edit cascade take.
   it('the row lock comes after the obligation update and before the row update', async () => {
     const ctx = makeCtx({ type: 'SENIOR_INCOME', status: 'PENDING' })
     await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02', amount: 90 }, ADMIN)

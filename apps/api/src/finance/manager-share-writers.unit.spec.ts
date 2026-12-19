@@ -11,7 +11,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getTableName } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
 import { SeniorDropIncomeService } from './senior-drop-income.service'
 
@@ -21,13 +20,14 @@ vi.mock('./manager-share-snapshot.util', () => ({ resolveManagerShareSnapshot: s
 vi.mock('./onchain-tx', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./onchain-tx')>()),
   consumeTxHash: vi.fn(async () => ({ claimed: true, reclaimedAfterRelease: false })),
+  findConsumedTxHash: vi.fn(async () => null),
 }))
 vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
   assertReceiptDocumentBindable: vi.fn(async () => undefined),
 }))
-vi.mock('./company-obligations.util', () => ({
-  bookCompanyObligations: vi.fn(async () => undefined),
+vi.mock('./admin-obligations.util', () => ({
+  bookAdminObligations: vi.fn(async () => undefined),
 }))
 
 const MANAGER_ID = 'f0000000-0000-4000-8000-000000000001'
@@ -72,7 +72,16 @@ function project(overrides: Record<string, unknown> = {}) {
 /** The executor the last `db.transaction` callback was handed. */
 let lastTx: unknown
 
-function makeDb(projectRow: Record<string, unknown>, user: Record<string, unknown> | undefined) {
+/** `locked`: what the transaction's `select … for('share')` reads return, in call order. */
+function makeDb(
+  projectRow: Record<string, unknown>,
+  user: Record<string, unknown> | undefined,
+  locked: unknown[] = [],
+) {
+  const lockedQueue = [...locked]
+  const select = () => ({
+    from: () => ({ where: () => ({ for: async () => [lockedQueue.shift()] }) }),
+  })
   const inserted: Array<Record<string, unknown>> = []
   const insert = (table: unknown) => ({
     values: (row: Record<string, unknown>) => {
@@ -86,7 +95,7 @@ function makeDb(projectRow: Record<string, unknown>, user: Record<string, unknow
       insert,
       transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
         // A distinct executor per transaction, so the spec can tell which one the resolver got.
-        lastTx = { insert }
+        lastTx = { insert, select }
         return cb(lastTx)
       },
       query: {
@@ -154,7 +163,7 @@ const WRITERS = [
     run: async (p: Record<string, unknown>) => {
       // PR 5b (AC 3): createAdminIncome refuses a project with a drop.
       const { db, inserted } = makeDb({ ...p, seniorId: ADMIN.id, dropId: null }, undefined)
-      const svc = new AdminIncomeService(db as never, {} as never, lifecycle as never)
+      const svc = new AdminIncomeService(db as never, lifecycle as never)
       await svc.createAdminIncome(
         { projectId: PROJECT_ID, amount: 100, currency: 'EUR', receiptExternalUrl: RECEIPT },
         ADMIN,
@@ -166,20 +175,19 @@ const WRITERS = [
     name: 'declareUsdtProjectIncome',
     type: 'ADMIN_INCOME',
     run: async (p: Record<string, unknown>) => {
+      // S2 (company-account removal): the receiver is always a person; the caller names himself.
+      const receiver = { id: ADMIN.id, role: 'ADMIN', archivedAt: null, adminUntil: null }
       const { db, inserted } = makeDb(
         { ...p, paymentType: 'USDT', seniorId: null, dropId: null },
-        undefined,
+        receiver,
+        [receiver, { managerId: p['managerId'] ?? null, status: p['status'] }],
       )
-      const onChainClaim = {
-        recordUnclaimedCredit: vi.fn(async () => undefined),
-        recordReclaimAfterRelease: vi.fn(async () => undefined),
-      }
-      const svc = new AdminIncomeService(db as never, onChainClaim as never, lifecycle as never)
+      const svc = new AdminIncomeService(db as never, lifecycle as never)
       await svc.declareUsdtProjectIncome(
         {
           projectId: PROJECT_ID,
           amount: 100,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          receiverId: ADMIN.id,
           idempotencyKey: KEY,
           receiptExternalUrl: EXPLORER,
         },

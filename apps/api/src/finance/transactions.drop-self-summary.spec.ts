@@ -70,7 +70,7 @@ type TxStub = {
   amount: string
   currency?: string
   // task-drop-payout-currency (MED-3): the obligation snapshot a currency-
-  // converted DROP settle stamps — see computeDropAggregate/settleByCompany.
+  // converted DROP settle stamps — see computeDropAggregate/settleByAdmin.
   originalAmount?: string | null
   originalCurrency?: string | null
   senderId: string | null
@@ -169,9 +169,9 @@ function payout(
   return { id, type: 'PAYOUT', status, amount, senderId, receiverId: null }
 }
 
-// task-drop-sees-own-obligations: booked by bookCompanyObligations on the
+// task-drop-sees-own-obligations: booked by bookAdminObligations on the
 // admin-USDT declare path / drop-payout cascade — type=DROP_PENDING_PAYOUT,
-// receiverId=drop, status=PENDING_PAYMENT until settleByCompany flips it.
+// receiverId=drop, status=PENDING_PAYMENT until settleByAdmin flips it.
 function obligation(
   receiverId: string,
   status: string,
@@ -627,7 +627,7 @@ describe('getDropSelfSummary — #3: PAYOUT_DROP self-loop regression', () => {
 // the booked snapshot; getTotalEarned / adminBalances.sent kept
 // reconverting at today's rate), and the owner chose uniformity over
 // pinning. `original_amount`/`original_currency` stay on the schema as a fact
-// record (see settleByCompany) but are not consulted here.
+// record (see settleByAdmin) but are not consulted here.
 //
 // Manager-role plan PR 7b part 3 (AC 9, rest; owner decision 2026-11-28 superseding
 // «везде по сегодняшнему курсу»): every reader now converts a row at the NBU rate of
@@ -656,7 +656,7 @@ describe('getDropSelfSummary — MED-B: uniform own-day-rate reconversion (no pi
 
   it('a UAH-settled PAYOUT_DROP converts at its OWN day rate — an original_amount/original_currency snapshot is a fact record only, never read here', async () => {
     // Settled when 1000 USDT ≈ 41 500 UAH (rate 41.50) — the row the real
-    // settleByCompany would have written (original_amount/original_currency
+    // settleByAdmin would have written (original_amount/original_currency
     // stamped as the fact of what was originally owed).
     const row: TxStub = {
       id: 'uah-settle',

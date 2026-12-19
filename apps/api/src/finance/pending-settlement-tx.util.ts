@@ -2,17 +2,17 @@
  * Pending-settlement money transaction body (giant-decomposition L4).
  *
  * `settleObligationInTx` is the IN-TRANSACTION sequence of
- * `PendingSettlementService.settleByCompany`, moved here verbatim:
+ * `PendingSettlementService.settleByAdmin`, moved here verbatim:
  *
- *   claim (PENDING→PAID, zero-row abort) → amount-changed re-check →
- *   advisory lock + balance gate (company debit only) → in-place flip
- *   (PENDING_PAYMENT guard + IS NOT DISTINCT FROM accumulator) → closing link.
+ *   sole-admin re-check (default payer only) → claim (PENDING→PAID, zero-row
+ *   abort) → amount-changed re-check → in-place flip (PENDING_PAYMENT guard +
+ *   IS NOT DISTINCT FROM accumulator) → closing link.
  *
- * ORDER IS FROZEN: the claim runs FIRST so a losing concurrent caller bails
- * before any money write. The caller opens exactly ONE `db.transaction` and
- * passes its handle here; the lock and the balance read are called with that
- * SAME handle. Pre-transaction reads and post-commit steps (invoice trigger,
- * audit insert, refreshed read) stay in the service.
+ * ORDER IS FROZEN: the claim runs before any money write so a losing concurrent
+ * caller bails first. The caller opens exactly ONE `db.transaction` and passes
+ * its handle here. Pre-transaction reads and post-commit steps (invoice trigger,
+ * audit insert, refreshed read) stay in the service. Company-account removal S2:
+ * every settle is ADMIN_PERSONAL, so there is no company lock or balance gate.
  */
 import { HttpStatus } from '@nestjs/common'
 import { and, eq, sql } from 'drizzle-orm'
@@ -26,20 +26,18 @@ import {
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import {
-  COMPANY_ACCOUNT_FUNDING_SOURCE,
-  computeCompanyAccountBalanceFromLedger,
-  lockCompanyAccount,
-} from './company-account-balance'
-import {
   allowedCashPartySql,
   assertCashPartyAllowed,
   managerClaimPredicates,
   managerReceiptWriteGuard,
   sameReceiptState,
 } from './manager-cash-write.policy'
-import { remainingOwed } from './pending-settlement-arithmetic.util'
+import { resolveSoleAdmin } from './sole-admin'
 
 type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
+
+// The only funding marker a settle writes (company-account removal S2).
+const ADMIN_PERSONAL = 'ADMIN_PERSONAL'
 
 export interface SettleObligationPlan {
   /** The pre-transaction obligation snapshot (only the fields the tx body reads). */
@@ -53,11 +51,15 @@ export interface SettleObligationPlan {
       }
     | undefined
   isDropObligation: boolean
-  debitsCompanyAccount: boolean
   currency: SettleCurrency
-  senderId: string | null
+  /**
+   * Set when the payer defaulted to the sole active ADMIN (no explicit payer, ADMIN actor): the
+   * transaction re-resolves it under FOR SHARE and refuses with 409 if it changed meanwhile.
+   */
+  soleAdminPayerId?: string | undefined
+  /** The payer (always a person since S2). */
+  senderId: string
   senderLabel: string
-  priorSettledAmount: number
   settledAmountThisSettle: number
   sourceSettledAmount: string | null
   sourceSeniorSharePercent: number | null
@@ -81,10 +83,7 @@ type ManagerReceiptRef = { receiptDocumentId: string | null; receiptExternalUrl:
 
 /** The settle's PAY entry: the receipt it wrote, none when it kept the row's (SO-4; fix round 7). */
 export function settlePayAuditValues(
-  plan: Pick<
-    SettleObligationPlan,
-    'actor' | 'obligation' | 'debitsCompanyAccount' | 'managerReceipt' | 'managerScopeId'
-  >,
+  plan: Pick<SettleObligationPlan, 'actor' | 'obligation' | 'managerReceipt' | 'managerScopeId'>,
   row: Pick<
     Transaction,
     'id' | 'type' | 'amount' | 'currency' | 'receiptDocumentId' | 'receiptExternalUrl'
@@ -100,7 +99,7 @@ export function settlePayAuditValues(
       amount: row.amount,
       currency: row.currency,
       obligationId: plan.obligation.id,
-      fundingSource: plan.debitsCompanyAccount ? COMPANY_ACCOUNT_FUNDING_SOURCE : null,
+      fundingSource: ADMIN_PERSONAL,
       newDocId: wrote ? (row.receiptDocumentId ?? null) : null,
       newExtUrl: wrote ? (row.receiptExternalUrl ?? null) : null,
       // D-AUDIT: `managerScopeId` is set only for a MANAGER actor and equals `actor.id` (the
@@ -158,11 +157,9 @@ export async function settleObligationInTx(
     actor,
     funding,
     isDropObligation,
-    debitsCompanyAccount,
     currency,
     senderId,
     senderLabel,
-    priorSettledAmount,
     settledAmountThisSettle,
     sourceSettledAmount,
     sourceSeniorSharePercent,
@@ -173,15 +170,21 @@ export async function settleObligationInTx(
     txDateToWrite,
     managerScopeId,
   } = plan
-  // D-CLAIM: a MANAGER settle is always ADMIN_PERSONAL (assertManagerSettleRequest), so its
-  // senderId is the payer it named; a company-funded settle has none.
-  const managerParty =
-    managerScopeId && senderId ? { managerId: managerScopeId, payerId: senderId } : undefined
+  // D-CLAIM: a MANAGER settle's senderId is the payer it named (himself or an active ADMIN).
+  const managerParty = managerScopeId ? { managerId: managerScopeId, payerId: senderId } : undefined
+  // S2 (Concurrency design): the default payer is re-resolved first, under FOR SHARE, so the sole
+  // ADMIN cannot be archived or joined by a second one while this settle commits in his name.
+  if (
+    plan.soleAdminPayerId !== undefined &&
+    (await resolveSoleAdmin(dbtx)).id !== plan.soleAdminPayerId
+  ) {
+    throw apiError('FINANCE_SOLE_ADMIN_REQUIRED', HttpStatus.CONFLICT)
+  }
   // SECURITY (TOCTOU, MED — PR #262): the PENDING→PAID transition is the
   // money gate and MUST be atomic + idempotent, else two concurrent / repeated
   // settle calls (e.g. a double-clicked ADMIN button) both pass the
   // out-of-transaction status read above, both insert a SENIOR_INCOME and both
-  // debit the company account → DOUBLE payout to the senior. There is no
+  // book the payment → DOUBLE payout to the senior. There is no
   // unique/partial-index backstop on pending_obligations (unlike the payout
   // path's uq_payout_requests_txhash_paid), so we serialize at the row level
   // with a CONDITIONAL UPDATE: flip to PAID only WHERE the row is still
@@ -189,7 +192,7 @@ export async function settleObligationInTx(
   // re-evaluates `status='PENDING'` against the committed row, so exactly one
   // caller wins. If zero rows come back the obligation was already settled by a
   // concurrent winner → throw, which rolls back THIS transaction (no
-  // SENIOR_INCOME row, no company-account debit). Doing the conditional UPDATE
+  // SENIOR_INCOME row, no payment). Doing the conditional UPDATE
   // FIRST means the loser bails out before any money write happens.
   const claimed = await dbtx
     .update(pendingObligations)
@@ -208,16 +211,16 @@ export async function settleObligationInTx(
   // MED-1). `obligation` above was read BEFORE this transaction opened.
   // Every value derived from `obligation.amount` since then — the DROP
   // currency-conversion block above (paidAmount / originalAmount /
-  // exchangeRate, all computed from `parseFloat(obligation.amount)`) and
-  // the balance-sufficiency check right below — was, until
+  // exchangeRate, all computed from `parseFloat(obligation.amount)`) —
+  // was, until
   // task-fix-obligation-amount-divergence, provably safe to read stale:
   // `pending_obligations.amount` had NO write path at all once booked.
   // `adminUpdateTransaction` gave it one (keeping it in sync with the
   // source IOU's `transactions.amount`, scoped to `status='PENDING'`).
   // The conditional claim above re-evaluates only `status`, not
   // `amount` — so an edit that commits in the window between the read
-  // above and this claim now sails through undetected: the gate would
-  // check the OLD sum while the flip below books the NEW one (SENIOR —
+  // above and this claim now sails through undetected: the flip below
+  // would book the NEW sum against an OLD computation (SENIOR —
   // its `amount` is left untouched by the flip, i.e. whatever is
   // currently committed) or, for DROP, the OPPOSITE: `paidAmount` was
   // already computed from the STALE amount above and gets written
@@ -229,47 +232,10 @@ export async function settleObligationInTx(
   // that observes the row AS COMMITTED at claim time — comparing it
   // against the pre-transaction snapshot turns an otherwise-silent race
   // into an explicit refusal (nothing money-mutating below this point
-  // has run yet) rather than a wrong debit either direction.
+  // has run yet) rather than a wrong payment either direction.
   const claimedAmount = claimed[0]!.amount
   if (Number(claimedAmount).toFixed(6) !== Number(obligation.amount).toFixed(6)) {
     throw apiError('FINANCE_OBLIGATION_AMOUNT_CHANGED', HttpStatus.BAD_REQUEST)
-  }
-
-  // SECURITY (TOCTOU): a company-account DEBIT must serialize against every
-  // other company-account debit (salary / expense / other settlements) via
-  // the SHARED advisory lock, then re-read the balance and refuse to drive
-  // the account negative. Mirrors createSalary / createExpense. Only runs for
-  // a COMPANY-funded settlement — an ADMIN_PERSONAL payout never touches the
-  // shared account so it needs neither lock nor gate.
-  if (debitsCompanyAccount) {
-    await lockCompanyAccount(dbtx)
-    const balance = await computeCompanyAccountBalanceFromLedger(dbtx)
-    // Gate by the CLAIMED amount (read inside the transaction, above),
-    // not the pre-transaction `obligation` snapshot — see the TOCTOU
-    // note above. The two are asserted equal just above (a race throws
-    // before reaching here), so this is a no-op today; keeping the gate
-    // keyed on `claimedAmount` rather than `obligation.amount` is what
-    // makes that assertion load-bearing rather than decorative — a
-    // later change that loosens it still gates correctly on its own.
-    //
-    // task-cascade-apply (task 3, AC10): what leaves the account is the
-    // REMAINDER, so that is what the balance must cover. Gating on the
-    // obligation's full figure after a partial payment would refuse a
-    // top-up the company can actually afford. Same single description of
-    // "still owed" as the pre-transaction computation above.
-    //
-    // task-drop-topup (task 3b, AC7): ONE description for both branches now
-    // — the `isDropObligation ? parseFloat(claimedAmount) : …` ternary is
-    // gone. A company-funded drop settle is forced to USDT
-    // (`debitsCompanyAccount ⇒ currency = 'USDT'`) and its obligation is
-    // USDT too, so no conversion happens and `paidAmount === owedNow`
-    // exactly; on a first settle both halves were already
-    // `parseFloat(claimedAmount)`. Fewer branches, fewer mutants that no
-    // test can tell apart, and "how much is still owed" said once.
-    const amount = remainingOwed(claimedAmount, priorSettledAmount)
-    if (amount > balance) {
-      throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
-    }
   }
 
   // task-settle-in-place (ADR 2026-07-14). The obligation transitions
@@ -313,9 +279,8 @@ export async function settleObligationInTx(
     .set({
       type: isDropObligation ? 'PAYOUT_DROP' : 'SENIOR_INCOME',
       status: 'PAID',
-      // task-senior-settle-owner: currency follows the funding choice
-      // (COMPANY_ACCOUNT → USDT; ADMIN_PERSONAL → chosen; legacy default →
-      // obligation currency). The IOU was booked USDT; this may re-stamp it.
+      // task-senior-settle-owner: currency is the chosen one, else the
+      // obligation currency. The IOU was booked USDT; this may re-stamp it.
       currency,
       // task-drop-payout-currency: the FACT of the drop payout (converted
       // server-side above) plus the OBLIGATION snapshot it settled —
@@ -344,16 +309,11 @@ export async function settleObligationInTx(
       // never touches the picker gets the identical recorded value
       // either way).
       ...(txDateToWrite ? { txDate: txDateToWrite } : {}),
-      // ADMIN_PERSONAL → the paying partner is the sender; COMPANY_ACCOUNT /
-      // legacy → no personal sender, label 'COMPANY' (the IOU's booked label).
+      // S2: the paying person is the sender and every settle (SENIOR and DROP)
+      // is marked ADMIN_PERSONAL — the payer's holding carries it.
       senderId,
       senderLabel,
-      // Company-account debit marker — counted by the ledger SSOT (the C7
-      // PAYOUT_DROP(COMPANY_ACCOUNT) term for a drop settle, the existing
-      // SENIOR_INCOME(COMPANY_ACCOUNT) term for a senior settle). Only set for
-      // a company-funded settlement; an ADMIN_PERSONAL payout carries no
-      // marker (the shared balance must not move).
-      fundingSource: debitsCompanyAccount ? COMPANY_ACCOUNT_FUNDING_SOURCE : null,
+      fundingSource: ADMIN_PERSONAL,
       // task-receipts-backend (#10): stamp the settle proof (only the
       // user-facing funding-carrying flow supplies one; legacy → null). A MANAGER
       // settle that keeps a receipt he did not bind writes none (fix round 7).

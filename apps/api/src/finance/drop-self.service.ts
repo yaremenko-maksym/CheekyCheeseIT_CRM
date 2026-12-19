@@ -147,7 +147,7 @@ export class DropSelfService {
    * task-drop-sees-own-obligations: the feed covers BOTH income models a drop
    * can carry — `DROP_INCOME` is `receiverId`-scoped by design (see
    * `createDropIncome`); `receiverId` is likewise the invariant for every
-   * DROP_PENDING_PAYOUT / PAYOUT_DROP row (`bookCompanyObligations` always
+   * DROP_PENDING_PAYOUT / PAYOUT_DROP row (`bookAdminObligations` always
    * sets `receiverId: drop.id`), so ONE `receiverId = self.id` predicate
    * safely covers all three types — no widening of WHO can be seen, only of
    * WHICH of the caller's OWN rows are included (§AC5).
@@ -161,7 +161,7 @@ export class DropSelfService {
    * `companyName`: for a DROP_INCOME row, sourced from `senderLabel` (set to
    * `project.companyName` at creation), falling back to the linked project's
    * companyName, then ''. For an obligation row `senderLabel` is always the
-   * literal 'COMPANY' marker (see `bookCompanyObligations`), which is not a
+   * literal 'COMPANY' marker (see `bookAdminObligations`), which is not a
    * company name — those rows use `companyNameSnapshot` (frozen at booking
    * time — security-review PR #523 round 1, MED-4: a live `project.companyName`
    * join would let a LATER project rename silently rewrite the company name on

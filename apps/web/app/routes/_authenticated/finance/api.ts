@@ -185,7 +185,7 @@ export const financeApi = {
   // company and paid directly from the SENIOR_PENDING_PAYOUT row in the
   // transactions list (no dedicated card). The row knows the SENIOR_PENDING_PAYOUT
   // transaction id; the backend resolves the linked pending_obligation and runs
-  // the same idempotent, ADMIN-only settleByCompany cascade. The old
+  // the same idempotent, ADMIN-only settleByAdmin cascade. The old
   // `listSeniorPendingSettlements` / `listCompanyPendingSettlements` /
   // `settleObligationByCompany` (obligation-id) wrappers were removed with the
   // settlement cards.
@@ -195,7 +195,7 @@ export const financeApi = {
   settleSeniorPayoutFromTransaction: (sourceTransactionId: string, data: SettleSeniorPayoutDto) =>
     api
       .post<SettleObligationResponseDto>(
-        `/pending-settlements/by-source-transaction/${sourceTransactionId}/settle-company`,
+        `/pending-settlements/by-source-transaction/${sourceTransactionId}/settle-admin`,
         data,
       )
       .then((r) => r.data),

@@ -8,14 +8,14 @@ import { join } from 'path'
 import { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-// task-admin-income-unified: `createAdminIncome`'s old `fundingSource:
-// 'COMPANY_ACCOUNT'` toggle is replaced by `receiverId` (same sentinel
-// `declareUsdtProjectIncome` already used) — every company-funded call below
-// is updated to match, preserving the exact same routing this spec pins.
-import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
+// S2 (company-account removal): the app no longer writes company-funded admin
+// income or deposits, so the historical rows the read / receipt-edit / release
+// paths still serve are seeded directly (`seedHistoricalCompanyIncome`,
+// `seedHistoricalDeposit`).
+import { COMPANY_ACCOUNT_LABEL, extractOnChainTxHash } from '@crm/shared'
+import { consumeTxHash } from './onchain-tx'
 
 import { DatabaseService } from '../database/database.service'
-import { CompanyAccountService } from './company-account.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
@@ -24,7 +24,6 @@ import type { DepositVerification, EtherscanService } from './etherscan.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 import {
-  companyAccount,
   consumedTxHashes,
   payoutRequests,
   projects,
@@ -33,6 +32,8 @@ import {
   users,
 } from '../database/schema'
 import * as schema from '../database/schema'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
+import { adminPayoutCredit } from './__test-helpers__/admin-payout-credit'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
@@ -41,19 +42,17 @@ import { withPeriodMonth } from './period-month.util'
  * task-onchain-payment-integrity (HOLE 2) — CROSS-PATH double-spend, real DB.
  *
  * THE BUG THIS PINS: one on-chain transfer could credit the company account
- * TWICE, because the two money paths guarded hash re-use in DIFFERENT tables
- * and were blind to each other:
+ * TWICE, because the money paths guarded hash re-use in DIFFERENT tables and
+ * were blind to each other (`payout_requests` vs `transactions`). The fix is
+ * the shared `consumed_tx_hashes` registry, claimed INSIDE the crediting
+ * transaction.
  *
- *   payPayoutRequest  → scanned `payout_requests`  (index: uq_payout_requests_txhash_paid)
- *   submitDeposit     → scanned `transactions`     (index: uq_transactions_company_deposit_tx_hash,
- *                                                   partial WHERE type='COMPANY_DEPOSIT')
+ * S2 (company-account removal): the deposit endpoint is gone, so the deposit
+ * side is now a HISTORICAL row — a PAID `COMPANY_DEPOSIT` and its claim, seeded
+ * the way the removed path wrote them (`seedHistoricalDeposit`). Those claims
+ * must keep blocking every live path, and the payout path still races itself.
  *
- * Both indexes are partial and DISJOINT, so the same hash could legally live in
- * both tables — and `computeCompanyAccountBalanceFromLedger` sums BOTH terms.
- * One SENIOR/DROP, no collusion, order interchangeable. The fix is the shared
- * `consumed_tx_hashes` registry, claimed INSIDE the crediting transaction.
- *
- * Everything here is REAL except the chain: the DB, both services, the unique
+ * Everything here is REAL except the chain: the DB, the service, the unique
  * index and the balance derivation. The race test uses genuine concurrency
  * against Postgres — it is the only way to prove the DB (not a check-then-act
  * read) is what decides the winner.
@@ -94,7 +93,6 @@ const ADMIN: SessionUser = {
 
 const ALL = [SENIOR, SENIOR2, ADMIN]
 const TEST_USER_IDS = ALL.map((u) => u.id)
-const ACCOUNT_ID = 'cf110000-0000-4000-cc00-000000000001'
 /** ADMIN-owned project — `createAdminIncome` requires an admin owner (HIGH-3). */
 const ADMIN_PROJECT_ID = 'cf110000-0000-4000-bb00-000000000001'
 
@@ -163,22 +161,26 @@ class TestDatabaseModule {}
         }),
       inject: [DatabaseService],
     },
-    {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) =>
-        new CompanyAccountService(db, fakeEtherscan as EtherscanService),
-      inject: [DatabaseService],
-    },
   ],
 })
 class CrossPathTestModule {}
 
 describe.skipIf(!hasDatabaseUrl())(
-  'on-chain hash consumption is CROSS-PATH (payout ⟷ deposit, real DB)',
+  'on-chain hash consumption is CROSS-PATH (payout ⟷ historical claims, real DB)',
   () => {
     let svc: TransactionsService
-    let companySvc: CompanyAccountService
     let dbSvc: DatabaseService
+    // S2 (company-account removal, D11): a payout needs exactly one active ADMIN with a USDT
+    // wallet; the request now names that wallet.
+    let restoreSoleAdmin: (() => Promise<void>) | null = null
+    beforeEach(async () => {
+      await dbSvc.db.update(users).set({ walletUsdtErc20: WALLET }).where(eq(users.id, ADMIN.id))
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = null
+    })
 
     async function clearAll() {
       await dbSvc.db.delete(transactions).where(inArray(transactions.createdBy, TEST_USER_IDS))
@@ -190,7 +192,11 @@ describe.skipIf(!hasDatabaseUrl())(
 
     /** Gate balance straight off the ledger — the figure that funds salaries. */
     async function balance(): Promise<number> {
-      return computeCompanyAccountBalanceFromLedger(dbSvc.db)
+      // S2 (D9): a settled payout now credits the sole ADMIN, not the company account.
+      return (
+        (await computeCompanyAccountBalanceFromLedger(dbSvc.db)) +
+        (await adminPayoutCredit(dbSvc.db, ADMIN.id))
+      )
     }
 
     async function seedPayout(
@@ -214,6 +220,86 @@ describe.skipIf(!hasDatabaseUrl())(
         .returning()
       const pr = await svc.createPayoutRequest([income!.id], owner)
       return { requestId: pr.id, payable: parseFloat(pr.payableAmount) }
+    }
+
+    /**
+     * S2: a historical company-funded ADMIN_INCOME (PAID, USDT) and its hash claim,
+     * written the way the removed company path wrote them.
+     */
+    async function seedHistoricalCompanyIncome(
+      receiptExternalUrl: string,
+      amount: number,
+    ): Promise<{ id: string }> {
+      return dbSvc.db.transaction(async (dbtx) => {
+        const [row] = await dbtx
+          .insert(transactions)
+          .values(
+            withPeriodMonth({
+              type: 'ADMIN_INCOME',
+              status: 'PAID',
+              amount: String(amount),
+              currency: 'USDT',
+              projectId: ADMIN_PROJECT_ID,
+              // The removed company path stored the declaring admin as the receiver.
+              receiverId: ADMIN.id,
+              fundingSource: 'COMPANY_ACCOUNT',
+              idempotencyKey: randomUUID(),
+              receiptExternalUrl,
+              txHash: extractOnChainTxHash(receiptExternalUrl) ?? null,
+              createdBy: ADMIN.id,
+              txDate: resolveTransactionDate(null),
+            }),
+          )
+          .returning()
+        await consumeTxHash(dbtx, {
+          txHash: receiptExternalUrl,
+          purpose: 'ADMIN_INCOME',
+          referenceId: row!.id,
+          consumedByUserId: ADMIN.id,
+        })
+        return { id: row!.id }
+      })
+    }
+
+    /**
+     * S2: a historical COMPANY_DEPOSIT, written the way the removed deposit path
+     * wrote it. A PAID row carries its hash claim; a PENDING row never claimed.
+     */
+    async function seedHistoricalDeposit(
+      hashOrLink: string,
+      amount: number,
+      status: 'PAID' | 'PENDING' = 'PAID',
+    ): Promise<{ id: string }> {
+      return dbSvc.db.transaction(async (dbtx) => {
+        const [row] = await dbtx
+          .insert(transactions)
+          .values(
+            withPeriodMonth({
+              type: 'COMPANY_DEPOSIT',
+              status,
+              amount: String(amount),
+              currency: 'USDT',
+              senderId: SENIOR.id,
+              senderLabel: SENIOR.displayName,
+              receiverId: null,
+              receiverLabel: COMPANY_ACCOUNT_LABEL,
+              idempotencyKey: randomUUID(),
+              txHash: extractOnChainTxHash(hashOrLink) ?? hashOrLink,
+              createdBy: SENIOR.id,
+              txDate: resolveTransactionDate(null),
+            }),
+          )
+          .returning()
+        if (status === 'PAID') {
+          await consumeTxHash(dbtx, {
+            txHash: hashOrLink,
+            purpose: 'COMPANY_DEPOSIT',
+            referenceId: row!.id,
+            consumedByUserId: SENIOR.id,
+          })
+        }
+        return { id: row!.id }
+      })
     }
 
     /** Script a fully-valid on-chain transfer of `usdt` into the company wallet. */
@@ -246,7 +332,6 @@ describe.skipIf(!hasDatabaseUrl())(
       const moduleRef = await Test.createTestingModule({ imports: [CrossPathTestModule] }).compile()
       await moduleRef.init()
       svc = moduleRef.get(TransactionsService)
-      companySvc = moduleRef.get(CompanyAccountService)
       dbSvc = moduleRef.get(DatabaseService)
 
       const db = dbSvc.db
@@ -286,21 +371,6 @@ describe.skipIf(!hasDatabaseUrl())(
         .onConflictDoNothing()
 
       await clearAll()
-
-      const existing = await db.query.companyAccount.findFirst()
-      if (existing) {
-        await db
-          .update(companyAccount)
-          .set({ walletAddress: WALLET, confirmationThreshold: THRESHOLD })
-          .where(eq(companyAccount.id, existing.id))
-      } else {
-        await db.insert(companyAccount).values({
-          id: ACCOUNT_ID,
-          walletAddress: WALLET,
-          confirmationThreshold: THRESHOLD,
-          updatedBy: ADMIN.id,
-        })
-      }
     }, 30_000)
 
     beforeEach(async () => {
@@ -322,47 +392,14 @@ describe.skipIf(!hasDatabaseUrl())(
       await _pool?.end()
     }, 15_000)
 
-    // ── Direction 1: payout first, then deposit ────────────────────────────────
-    it('THE EXPLOIT: pay a payout with H, then submit H as a deposit → rejected, balance credited ONCE', async () => {
-      const before = await balance()
-      const { requestId, payable } = await seedPayout(SENIOR, '1000') // payable 740
-      const HASH = '0x' + 'd1'.repeat(32)
-      scriptValid(HASH, payable)
-
-      const paid = await svc.payPayoutRequest(requestId, HASH, SENIOR)
-      expect(paid.status).toBe('PAID')
-      const afterPayout = await balance()
-      expect(afterPayout).toBeCloseTo(before + payable, 6)
-
-      // Same transfer, other path — this is what used to double-credit.
-      // i18n stage 4 Task 2: assert on statusCode, not the exception class
-      // (apiError() throws a base HttpException, lesson 14).
-      await expect(
-        companySvc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: HASH }, SENIOR),
-      ).rejects.toMatchObject({
-        response: expect.objectContaining({ statusCode: 400 }),
-      })
-
-      expect(await balance()).toBeCloseTo(afterPayout, 6) // NOT doubled
-      const deposits = await dbSvc.db
-        .select({ id: transactions.id })
-        .from(transactions)
-        .where(and(eq(transactions.type, 'COMPANY_DEPOSIT'), eq(transactions.txHash, HASH)))
-      expect(deposits.length).toBe(0)
-    })
-
-    // ── Direction 2: deposit first, then payout (order is interchangeable) ─────
-    it('THE EXPLOIT, REVERSED: credit H as a deposit, then pay a payout with H → rejected', async () => {
+    // ── A historical deposit's claim still blocks a payout with the same hash ──
+    it('THE EXPLOIT: a historical deposit credited H, then a payout with H → rejected', async () => {
       const before = await balance()
       const { requestId } = await seedPayout(SENIOR, '1000')
       const HASH = '0x' + 'd2'.repeat(32)
       scriptValid(HASH, 500)
 
-      const dep = await companySvc.submitDeposit(
-        { idempotencyKey: randomUUID(), txHashOrLink: HASH },
-        SENIOR,
-      )
-      expect(dep.status).toBe('PAID')
+      await seedHistoricalDeposit(HASH, 500)
       const afterDeposit = await balance()
       expect(afterDeposit).toBeCloseTo(before + 500, 6)
 
@@ -379,31 +416,29 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // ── HIGH-1 (security-review PR #438): input FORMAT must not bypass the registry
     // The exploit needed no malice: pasting an explorer LINK into manual-confirm
-    // (the format the neighbouring deposit endpoint advertises) credited the
-    // company account with a `tx_hash` the anchored registry regex could not
+    // credited the payout with a `tx_hash` the anchored registry regex could not
     // recognise → no claim → the same transfer was still free to be credited
-    // again as a deposit, by a DIFFERENT role.
-    it('THE FORMAT EXPLOIT: manual-confirm with an explorer LINK, then the same hash as a deposit → rejected', async () => {
+    // again on another path, by a DIFFERENT user.
+    it('THE FORMAT EXPLOIT: manual-confirm with an explorer LINK, then the same hash on another payout → rejected', async () => {
       const before = await balance()
       const { requestId, payable } = await seedPayout(SENIOR, '1000')
+      const second = await seedPayout(SENIOR2, '1000') // identical payable
       const HASH = '0x' + 'd7'.repeat(32)
       const LINK = `https://etherscan.io/tx/${HASH}`
       scriptValid(HASH, payable)
 
       // ADMIN settles the payout off the on-chain path, pasting the LINK.
-      const confirmed = await svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN, {
+      const confirmed = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN, {
         txHash: LINK,
       })
       expect(confirmed.status).toBe('PAID')
       const afterPayout = await balance()
       expect(afterPayout).toBeCloseTo(before + payable, 6)
 
-      // ── The second half of the exploit — a DIFFERENT role, same transfer.
+      // ── The second half of the exploit — a DIFFERENT user, same transfer.
       // Asserted FIRST so a regression shows up as MONEY (a doubled balance),
       // not merely as a stored-format detail.
-      await expect(
-        companySvc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: HASH }, SENIOR),
-      ).rejects.toMatchObject({
+      await expect(svc.payPayoutRequest(second.requestId, HASH, SENIOR2)).rejects.toMatchObject({
         response: expect.objectContaining({ statusCode: 400 }),
       })
       expect(await balance()).toBeCloseTo(afterPayout, 6) // NOT doubled
@@ -421,24 +456,19 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(registry.length).toBe(1)
     })
 
-    it('THE FORMAT EXPLOIT, REVERSED: deposit by LINK, then manual-confirm with the bare hash → rejected', async () => {
+    it('THE FORMAT EXPLOIT, REVERSED: historical deposit claimed by LINK, then manual-confirm with the bare hash → rejected', async () => {
       const before = await balance()
       const { requestId } = await seedPayout(SENIOR, '1000')
       const HASH = '0x' + 'd8'.repeat(32)
       scriptValid(HASH, 500)
 
-      const dep = await companySvc.submitDeposit(
-        { idempotencyKey: randomUUID(), txHashOrLink: `https://etherscan.io/tx/${HASH}` },
-        SENIOR,
-      )
-      expect(dep.status).toBe('PAID')
+      await seedHistoricalDeposit(`https://etherscan.io/tx/${HASH}`, 500)
       const afterDeposit = await balance()
-      // Credited exactly once by the deposit (uses `before`, which the lint
-      // caught as dead — the assertion it was meant for was missing).
+      // Credited exactly once by the historical deposit (C1: it still counts).
       expect(afterDeposit).toBeCloseTo(before + 500, 6)
 
       await expect(
-        svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN, { txHash: HASH }),
+        svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
       })
@@ -455,7 +485,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const afterPayout = await balance()
 
       await expect(
-        svc.manualConfirmPayout(second.requestId, 'COMPANY_ACCOUNT', ADMIN, {
+        svc.manualConfirmPayout(second.requestId, 'ADMIN_USDT', ADMIN, {
           txHash: HASH.toUpperCase().replace('0X', '0x'),
         }),
       ).rejects.toMatchObject({
@@ -471,7 +501,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // Truncated hash — previously accepted verbatim (`length >= 10`), credited,
       // and left unregistered.
       await expect(
-        svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN, {
+        svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN, {
           txHash: '0xabcdef0123456789',
         }),
       ).rejects.toMatchObject({
@@ -489,7 +519,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const { requestId, payable } = await seedPayout(SENIOR, '1000')
       const before = await balance()
 
-      const confirmed = await svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN, {})
+      const confirmed = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN, {})
       expect(confirmed.status).toBe('PAID')
       expect(await balance()).toBeCloseTo(before + payable, 6)
 
@@ -506,31 +536,19 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // ── HIGH-3 (security-review round 2): the SECOND ADMIN_INCOME writer ──────
-    // `createAdminIncome` credits the pool with the same ledger predicate as
-    // `declareUsdtProjectIncome` (ADMIN_INCOME + PAID + USDT + COMPANY_ACCOUNT)
-    // but did not claim its hash — so an honestly registered client inflow left
-    // the transfer spendable, and any SENIOR/DROP could re-credit it as a deposit.
-    describe('HIGH-3: createAdminIncome claims its hash when it credits the pool', () => {
+    // `createAdminIncome` used to credit the pool and claim its hash. S2 made every
+    // declaration personal; OD-HASH (2026-12-17): a personal income claims its hash too,
+    // and a historical company-funded income's claim still blocks a second credit.
+    describe('HIGH-3: admin income and the hash registry after company-account removal', () => {
       const RECEIPT_HASH = '0x' + 'c1'.repeat(32)
 
-      it('THE EXPLOIT: admin registers a client inflow, then the same hash is submitted as a deposit → rejected', async () => {
-        const before = await balance()
-
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 5000,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
-          },
-          ADMIN,
+      it('THE EXPLOIT: a historical company income claim still blocks the same hash on a payout', async () => {
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${RECEIPT_HASH}`,
+          5000,
         )
         const afterIncome = await balance()
-        expect(afterIncome).toBeCloseTo(before + 5000, 6)
 
-        // The transfer is now spoken for…
         const registry = await dbSvc.db
           .select({ purpose: consumedTxHashes.purpose, referenceId: consumedTxHashes.referenceId })
           .from(consumedTxHashes)
@@ -539,25 +557,22 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(registry[0]!.purpose).toBe('ADMIN_INCOME')
         expect(registry[0]!.referenceId).toBe(income.id)
 
-        // …so the second credit is refused (this used to go through).
-        scriptValid(RECEIPT_HASH, 5000)
-        await expect(
-          companySvc.submitDeposit(
-            { idempotencyKey: randomUUID(), txHashOrLink: RECEIPT_HASH },
-            SENIOR,
-          ),
-        ).rejects.toMatchObject({ response: expect.objectContaining({ statusCode: 400 }) })
+        const { requestId, payable } = await seedPayout(SENIOR, '1000')
+        scriptValid(RECEIPT_HASH, payable)
+        await expect(svc.payPayoutRequest(requestId, RECEIPT_HASH, SENIOR)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
+        })
         expect(await balance()).toBeCloseTo(afterIncome, 6) // NOT doubled
       })
 
-      it('the hash is recorded on the income row itself (attribution)', async () => {
+      it('(a) a PERSONAL admin income claims its hash: the same transfer cannot then pay a SENIOR payout', async () => {
         const income = await svc.createAdminIncome(
           {
             idempotencyKey: randomUUID(),
             projectId: ADMIN_PROJECT_ID,
-            amount: 100,
+            amount: 250,
             currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
+            receiverId: ADMIN.id,
             receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
           },
           ADMIN,
@@ -565,45 +580,76 @@ describe.skipIf(!hasDatabaseUrl())(
         const row = await dbSvc.db.query.transactions.findFirst({
           where: eq(transactions.id, income.id),
         })
-        expect(row?.txHash).toBe(RECEIPT_HASH)
+        expect(row).toMatchObject({ txHash: RECEIPT_HASH, fundingSource: null })
+        const registry = await dbSvc.db
+          .select({ purpose: consumedTxHashes.purpose, referenceId: consumedTxHashes.referenceId })
+          .from(consumedTxHashes)
+          .where(eq(consumedTxHashes.txHash, RECEIPT_HASH))
+        expect(registry).toEqual([{ purpose: 'ADMIN_INCOME', referenceId: income.id }])
+
+        const { requestId, payable } = await seedPayout(SENIOR, '1000')
+        scriptValid(RECEIPT_HASH, payable)
+        await expect(svc.payPayoutRequest(requestId, RECEIPT_HASH, SENIOR)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
+        })
+        const pr = await dbSvc.db.query.payoutRequests.findFirst({
+          where: eq(payoutRequests.id, requestId),
+        })
+        expect(pr?.status).toBe('PENDING')
       })
 
-      it('a PERSONAL admin income does NOT claim (it never credits the pool)', async () => {
-        const before = await balance()
-        // No fundingSource → legacy personal income: the company balance is
-        // untouched, so burning the transfer would grief its real payer.
-        await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 250,
-            currency: 'USDT',
-            receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
-          },
-          ADMIN,
-        )
-        expect(await balance()).toBeCloseTo(before, 6) // pool untouched
-
+      it('(a, idempotent) replaying the same declaration returns the row and claims nothing twice', async () => {
+        const data = {
+          idempotencyKey: randomUUID(),
+          projectId: ADMIN_PROJECT_ID,
+          amount: 260,
+          currency: 'USDT' as const,
+          receiverId: ADMIN.id,
+          receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
+        }
+        const first = await svc.createAdminIncome(data, ADMIN)
+        const replay = await svc.createAdminIncome(data, ADMIN)
+        expect(replay.id).toBe(first.id)
         const registry = await dbSvc.db
           .select({ id: consumedTxHashes.id })
           .from(consumedTxHashes)
           .where(eq(consumedTxHashes.txHash, RECEIPT_HASH))
-        expect(registry.length).toBe(0) // nothing burned
+        expect(registry.length).toBe(1)
+      })
 
-        // …and the transfer remains usable by the path that really owns it.
+      it('(b) a hash a SENIOR payout already spent refuses an admin income citing it; nothing inserted', async () => {
         const { requestId, payable } = await seedPayout(SENIOR, '1000')
         scriptValid(RECEIPT_HASH, payable)
         const paid = await svc.payPayoutRequest(requestId, RECEIPT_HASH, SENIOR)
         expect(paid.status).toBe('PAID')
+
+        const key = randomUUID()
+        await expect(
+          svc.createAdminIncome(
+            {
+              idempotencyKey: key,
+              projectId: ADMIN_PROJECT_ID,
+              amount: payable,
+              currency: 'USDT',
+              receiverId: ADMIN.id,
+              receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
+            },
+            ADMIN,
+          ),
+        ).rejects.toMatchObject({
+          response: expect.objectContaining({
+            code: 'FINANCE_TX_HASH_ALREADY_CONSUMED',
+            statusCode: 400,
+          }),
+        })
+        const inserted = await dbSvc.db.query.transactions.findFirst({
+          where: eq(transactions.idempotencyKey, key),
+        })
+        expect(inserted).toBeUndefined()
       })
 
-      it('a hash already spent by a deposit cannot then be registered as admin income', async () => {
-        scriptValid(RECEIPT_HASH, 400)
-        const dep = await companySvc.submitDeposit(
-          { idempotencyKey: randomUUID(), txHashOrLink: RECEIPT_HASH },
-          SENIOR,
-        )
-        expect(dep.status).toBe('PAID')
+      it('a hash spent by a historical deposit refuses a personal declaration; the deposit claim stays', async () => {
+        const dep = await seedHistoricalDeposit(RECEIPT_HASH, 400)
         const afterDeposit = await balance()
 
         await expect(
@@ -613,7 +659,7 @@ describe.skipIf(!hasDatabaseUrl())(
               projectId: ADMIN_PROJECT_ID,
               amount: 400,
               currency: 'USDT',
-              receiverId: COMPANY_ACCOUNT_RECEIVER,
+              receiverId: ADMIN.id,
               receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
             },
             ADMIN,
@@ -621,7 +667,40 @@ describe.skipIf(!hasDatabaseUrl())(
         ).rejects.toMatchObject({
           response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
         })
-        expect(await balance()).toBeCloseTo(afterDeposit, 6)
+        expect(await balance()).toBeCloseTo(afterDeposit, 6) // no second credit
+        const registry = await dbSvc.db
+          .select({ referenceId: consumedTxHashes.referenceId })
+          .from(consumedTxHashes)
+          .where(eq(consumedTxHashes.txHash, RECEIPT_HASH))
+        expect(registry).toEqual([{ referenceId: dep.id }])
+      })
+
+      it('the in-transaction claim decides a race: two declarations citing one hash, one wins', async () => {
+        const declare = () =>
+          svc.createAdminIncome(
+            {
+              idempotencyKey: randomUUID(),
+              projectId: ADMIN_PROJECT_ID,
+              amount: 300,
+              currency: 'USDT',
+              receiverId: ADMIN.id,
+              receiptExternalUrl: `https://etherscan.io/tx/${RECEIPT_HASH}`,
+            },
+            ADMIN,
+          )
+        const results = await Promise.allSettled([declare(), declare()])
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+        const lost = results.find((r) => r.status === 'rejected')
+        expect(lost?.reason).toMatchObject({
+          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
+        })
+        const rows = await dbSvc.db.query.transactions.findMany({
+          where: and(
+            eq(transactions.projectId, ADMIN_PROJECT_ID),
+            eq(transactions.txHash, RECEIPT_HASH),
+          ),
+        })
+        expect(rows).toHaveLength(1)
       })
     })
 
@@ -635,23 +714,12 @@ describe.skipIf(!hasDatabaseUrl())(
         const INCOME_HASH = '0x' + 'e1'.repeat(32)
         const DEPOSIT_HASH = '0x' + 'e2'.repeat(32)
 
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 700,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${INCOME_HASH}`,
-          },
-          ADMIN,
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${INCOME_HASH}`,
+          700,
         )
-        // A separate, legitimate deposit consumes the OTHER transfer.
-        scriptValid(DEPOSIT_HASH, 700)
-        await companySvc.submitDeposit(
-          { idempotencyKey: randomUUID(), txHashOrLink: DEPOSIT_HASH },
-          SENIOR,
-        )
+        // A separate, historical deposit consumed the OTHER transfer.
+        await seedHistoricalDeposit(DEPOSIT_HASH, 700)
         const afterBoth = await balance()
 
         // Re-pointing the income's evidence at the deposit's transfer is refused.
@@ -679,22 +747,11 @@ describe.skipIf(!hasDatabaseUrl())(
         const INCOME_HASH = '0x' + 'e5'.repeat(32)
         const DEPOSIT_HASH = '0x' + 'e6'.repeat(32)
 
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 800,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${INCOME_HASH}`,
-          },
-          ADMIN,
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${INCOME_HASH}`,
+          800,
         )
-        scriptValid(DEPOSIT_HASH, 800)
-        await companySvc.submitDeposit(
-          { idempotencyKey: randomUUID(), txHashOrLink: DEPOSIT_HASH },
-          SENIOR,
-        )
+        await seedHistoricalDeposit(DEPOSIT_HASH, 800)
         const afterBoth = await balance()
 
         await expect(
@@ -719,16 +776,9 @@ describe.skipIf(!hasDatabaseUrl())(
         const WRONG_HASH = '0x' + 'e7'.repeat(32)
         const RIGHT_HASH = '0x' + 'e8'.repeat(32)
 
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 250,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${WRONG_HASH}`,
-          },
-          ADMIN,
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${WRONG_HASH}`,
+          250,
         )
 
         await svc.adminUpdateTransaction(
@@ -751,17 +801,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // ── MED-G (round 4): the guard compares the claim OWNER, not the value ────
       it('re-attaching the row OWN receipt is allowed (no false rejection)', async () => {
         const HASH = '0x' + 'e9'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 310,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 310)
 
         // The row already owns this claim — a value-only comparison would have
         // rejected the user on their own data.
@@ -789,17 +829,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('a receipt that DROPS the hash keeps the claim and records the divergence', async () => {
         const HASH = '0x' + 'ea'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 150,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 150)
 
         await svc.attachOrReplaceReceipt(
           income.id,
@@ -890,16 +920,9 @@ describe.skipIf(!hasDatabaseUrl())(
         const WRONG_HASH = '0x' + 'e3'.repeat(32)
         const RIGHT_HASH = '0x' + 'e4'.repeat(32)
 
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 400,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${WRONG_HASH}`,
-          },
-          ADMIN,
+        const income = await seedHistoricalCompanyIncome(
+          `https://etherscan.io/tx/${WRONG_HASH}`,
+          400,
         )
 
         await svc.attachOrReplaceReceipt(
@@ -921,81 +944,45 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(claimed.length).toBe(1)
         expect(claimed[0]!.purpose).toBe('ADMIN_INCOME')
 
-        // …so it can no longer be credited a second time as a deposit.
-        scriptValid(RIGHT_HASH, 400)
-        await expect(
-          companySvc.submitDeposit(
-            { idempotencyKey: randomUUID(), txHashOrLink: RIGHT_HASH },
-            SENIOR,
-          ),
-        ).rejects.toMatchObject({ response: expect.objectContaining({ statusCode: 400 }) })
+        // …so it can no longer be credited a second time on a payout.
+        const { requestId, payable } = await seedPayout(SENIOR, '1000')
+        scriptValid(RIGHT_HASH, payable)
+        await expect(svc.payPayoutRequest(requestId, RIGHT_HASH, SENIOR)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
+        })
       })
     })
 
     // ── MED-G (round 4): a claim must be releasable, or the fix becomes a lock ──
     // A permanent claim turns a typo into a permanent burn and can strand a
-    // deposit that can never be credited. The release is ADMIN-only and journaled.
+    // settlement that can never be credited. The release is ADMIN-only and journaled.
     describe('MED-G: releasing a mis-claimed hash', () => {
-      it('unsticks a deposit whose hash was claimed by someone else', async () => {
+      it('unsticks a payout whose hash a mis-pasted receipt claimed', async () => {
         const HASH = '0x' + 'f1'.repeat(32)
+        // A historical receipt claimed the transfer by mistake (wrong link pasted).
+        await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 90)
         const before = await balance()
 
-        // The real payer submits their deposit while the tx is still unconfirmed:
-        // nothing is claimed yet (MED-3), so this is allowed.
-        verifyScript.set(HASH, {
-          found: true,
-          toMatches: true,
-          fromAddress: EXCHANGE_WALLET,
-          confirmed: false,
-          confirmations: 1,
-          amountUsdt: 500,
-        })
-        const dep = await companySvc.submitDeposit(
-          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
-          SENIOR2,
-        )
-        expect(dep.status).toBe('PENDING')
-
-        // …then someone settles a payout with that same hash (a typo — the
-        // transfer was not theirs), consuming it first.
+        // The real payer's payout can NEVER be credited — this is the lock-out.
         const { requestId, payable } = await seedPayout(SENIOR, '1000')
         scriptValid(HASH, payable)
-        await svc.payPayoutRequest(requestId, HASH, SENIOR)
-
-        // Now the honest deposit can NEVER be credited — this is the lock-out.
-        scriptValid(HASH, 500)
-        await expect(companySvc.getDepositStatus(dep.id, SENIOR2)).rejects.toMatchObject({
-          response: expect.objectContaining({ statusCode: 400 }),
+        await expect(svc.payPayoutRequest(requestId, HASH, SENIOR)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
         })
 
         // ADMIN releases the claim, with a reason.
-        const released = await svc.releaseOnChainHash(
-          HASH,
-          'payout settled with a typo’d hash',
-          ADMIN,
-        )
-        expect(released.purpose).toBe('PAYOUT')
-        expect(released.referenceId).toBe(requestId)
+        const released = await svc.releaseOnChainHash(HASH, 'receipt link pasted by mistake', ADMIN)
+        expect(released.purpose).toBe('ADMIN_INCOME')
 
-        // …and the deposit can finally be credited.
-        const status = await companySvc.getDepositStatus(dep.id, SENIOR2)
-        expect(status.status).toBe('PAID')
-        expect(await balance()).toBeCloseTo(before + payable + 500, 6)
+        // …and the payout can finally be settled.
+        const paid = await svc.payPayoutRequest(requestId, HASH, SENIOR)
+        expect(paid.status).toBe('PAID')
+        expect(await balance()).toBeCloseTo(before + payable, 6)
       })
 
       it('is journaled: who, which hash, which claim, why', async () => {
         const HASH = '0x' + 'f2'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 90,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 90)
 
         await svc.releaseOnChainHash(HASH, 'wrong receipt pasted by support', ADMIN)
 
@@ -1041,17 +1028,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // ── MED-J (round 5): tombstone, not deletion ─────────────────────────────
       it('leaves a TOMBSTONE carrying who released it, when and why', async () => {
         const HASH = '0x' + 'f5'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 60,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 60)
 
         await svc.releaseOnChainHash(HASH, 'duplicate receipt', ADMIN)
 
@@ -1070,36 +1047,24 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('records the RE-CLAIM of a released transfer (the other half of the pair)', async () => {
         const HASH = '0x' + 'f6'.repeat(32)
-        await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 70,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 70)
         await svc.releaseOnChainHash(HASH, 'mistake', ADMIN)
 
         // Spent again — legitimate (that is what a release is FOR)…
-        scriptValid(HASH, 70)
-        const dep = await companySvc.submitDeposit(
-          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
-          SENIOR,
-        )
-        expect(dep.status).toBe('PAID')
+        const { requestId, payable } = await seedPayout(SENIOR, '1000')
+        scriptValid(HASH, payable)
+        const paid = await svc.payPayoutRequest(requestId, HASH, SENIOR)
+        expect(paid.status).toBe('PAID')
 
         // …and the second half of the pair is now reconstructable.
         const audit = await dbSvc.db.query.transactionAuditLog.findFirst({
           where: and(
-            eq(transactionAuditLog.targetId, dep.id),
+            eq(transactionAuditLog.targetId, requestId),
             eq(transactionAuditLog.action, 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE'),
           ),
         })
         expect(audit).toBeDefined()
-        expect(audit?.metadata).toMatchObject({ path: 'submitDeposit', txHash: HASH })
+        expect(audit?.metadata).toMatchObject({ path: 'applyPayoutPaidCascade', txHash: HASH })
 
         // Both rows coexist: the tombstone and the fresh ACTIVE claim.
         const rows = await dbSvc.db
@@ -1113,17 +1078,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // ── MED-K (round 5): look before you release ─────────────────────────────
       it('inspection shows the owner and whether the referent still credits', async () => {
         const HASH = '0x' + 'f7'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 45,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 45)
 
         const before = await svc.inspectOnChainHash(HASH, ADMIN)
         expect(before).toMatchObject({
@@ -1239,11 +1194,11 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // ── HIGH-4 (security-review round 2): the prod backfill must skip PENDING ──
-    // The migration back-fills historic settlements into the registry. Claiming a
-    // PENDING deposit would BRICK it: `consumeTxHash` is a bare INSERT, so the
-    // later confirm-flip would hit 23505 and roll back forever — and it would
-    // re-open the griefing MED-3 closed. This test runs the migration's own
-    // deposit predicate against real data.
+    // The migration back-fills historic settlements into the registry. A PENDING
+    // deposit never credited, so claiming it would burn a transfer for its real
+    // payer. This test runs the migration's own deposit predicate against real
+    // data. (S2: the confirm-flip that a bad claim would have bricked is gone with
+    // the deposit path.)
     describe('HIGH-4: backfill claims only PAID deposits', () => {
       /**
        * Run the REAL migration file — not a hand-copied excerpt.
@@ -1304,97 +1259,21 @@ describe.skipIf(!hasDatabaseUrl())(
         return createdByBackfill
       }
 
-      it('a back-filled PENDING deposit still reaches PAID (not bricked)', async () => {
+      it('a PENDING deposit is NOT claimed by the backfill', async () => {
         const HASH = '0x' + 'c2'.repeat(32)
         const before = await balance()
+        await seedHistoricalDeposit(HASH, 250, 'PENDING')
+        expect(await balance()).toBeCloseTo(before, 6) // uncredited
 
-        // A deposit submitted before the tx confirmed → PENDING, uncredited.
-        verifyScript.set(HASH, {
-          found: true,
-          toMatches: true,
-          fromAddress: EXCHANGE_WALLET,
-          confirmed: false,
-          confirmations: 2,
-          amountUsdt: 250,
-        })
-        const dep = await companySvc.submitDeposit(
-          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
-          SENIOR,
-        )
-        expect(dep.status).toBe('PENDING')
+        // Keep the hash so a wrong claim would SURVIVE to the assertion (MED-H).
+        const created = await runMigrationFile([HASH])
+        expect(created.filter((r) => r.txHash === HASH)).toEqual([])
 
-        // The migration runs (as it will on prod, with this row already present).
-        await runMigrationFile([HASH])
-        const claimedByBackfill = await dbSvc.db
+        const rows = await dbSvc.db
           .select({ id: consumedTxHashes.id })
           .from(consumedTxHashes)
           .where(eq(consumedTxHashes.txHash, HASH))
-        expect(claimedByBackfill.length).toBe(0) // PENDING is NOT claimed
-
-        // The chain confirms → the deposit credits and claims ITSELF.
-        scriptValid(HASH, 250)
-        const status = await companySvc.getDepositStatus(dep.id, SENIOR)
-        expect(status.status).toBe('PAID')
-        expect(await balance()).toBeCloseTo(before + 250, 6)
-
-        const claimedOnCredit = await dbSvc.db
-          .select({ purpose: consumedTxHashes.purpose })
-          .from(consumedTxHashes)
-          .where(eq(consumedTxHashes.txHash, HASH))
-        expect(claimedOnCredit.length).toBe(1)
-        expect(claimedOnCredit[0]!.purpose).toBe('COMPANY_DEPOSIT')
-      })
-
-      it('DEMONSTRATION: the UNFILTERED backfill would brick a PENDING deposit', async () => {
-        const HASH = '0x' + 'c4'.repeat(32)
-        const before = await balance()
-
-        verifyScript.set(HASH, {
-          found: true,
-          toMatches: true,
-          fromAddress: EXCHANGE_WALLET,
-          confirmed: false,
-          confirmations: 1,
-          amountUsdt: 175,
-        })
-        const dep = await companySvc.submitDeposit(
-          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
-          SENIOR,
-        )
-        expect(dep.status).toBe('PENDING')
-
-        // The migration as originally written — NO `t.status = 'PAID'` filter.
-        await dbSvc.db.execute(sql`
-        INSERT INTO consumed_tx_hashes (tx_hash, purpose, reference_id, consumed_by_user_id)
-        SELECT DISTINCT ON (lower(t.tx_hash))
-               lower(t.tx_hash), 'COMPANY_DEPOSIT', t.id, t.sender_id
-          FROM transactions t
-         WHERE t.type = 'COMPANY_DEPOSIT'
-           AND t.tx_hash ~* '^0x[0-9a-f]{64}$'
-         ORDER BY lower(t.tx_hash), t.created_at ASC
-        ON CONFLICT (tx_hash) WHERE released_at IS NULL DO NOTHING
-      `)
-        const claimed = await dbSvc.db
-          .select({ id: consumedTxHashes.id })
-          .from(consumedTxHashes)
-          .where(eq(consumedTxHashes.txHash, HASH))
-        expect(claimed.length).toBe(1) // the PENDING row got claimed — the defect
-
-        // …and now the deposit can NEVER be credited: the confirm-flip claims the
-        // hash again, hits 23505, and rolls the whole flip back. Money on the
-        // company wallet stays invisible in the balance, with no way out.
-        scriptValid(HASH, 175)
-        await expect(companySvc.getDepositStatus(dep.id, SENIOR)).rejects.toMatchObject({
-          response: expect.objectContaining({ statusCode: 400 }),
-        })
-        const stillPending = await dbSvc.db.query.transactions.findFirst({
-          where: eq(transactions.id, dep.id),
-        })
-        expect(stillPending?.status).toBe('PENDING')
-        expect(await balance()).toBeCloseTo(before, 6) // never credited
-
-        // Undo the simulated bad backfill so the suite stays deterministic.
-        await dbSvc.db.delete(consumedTxHashes).where(eq(consumedTxHashes.txHash, HASH))
+        expect(rows.length).toBe(0)
       })
 
       // ── MED-N (round 6): the backfill must never undo a release ──────────────
@@ -1429,14 +1308,9 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('a PAID deposit IS claimed by the backfill (historic settlements stay spent)', async () => {
         const HASH = '0x' + 'c3'.repeat(32)
-        scriptValid(HASH, 300)
-        const dep = await companySvc.submitDeposit(
-          { idempotencyKey: randomUUID(), txHashOrLink: HASH },
-          SENIOR,
-        )
-        expect(dep.status).toBe('PAID')
+        const dep = await seedHistoricalDeposit(HASH, 300)
 
-        // Simulate a pre-migration world: drop the claim the app just made, then
+        // Simulate a pre-migration world: drop the claim the seed made, then
         // let the backfill restore it.
         await dbSvc.db.delete(consumedTxHashes).where(eq(consumedTxHashes.txHash, HASH))
         await runMigrationFile([HASH])
@@ -1454,17 +1328,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // live money rows — the least verifiable statement in the script.
       it('back-fills a company-funded ADMIN_INCOME from its explorer receipt', async () => {
         const HASH = '0x' + 'c5'.repeat(32)
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 900,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome(`https://etherscan.io/tx/${HASH}`, 900)
 
         // Pre-migration world: the app's own claim is removed, the backfill must
         // restore it from the receipt link alone.
@@ -1480,10 +1344,11 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(rows[0]!.referenceId).toBe(income.id)
       })
 
-      it('does NOT back-fill a PERSONAL admin income (it never credited the pool)', async () => {
+      it('the backfill term itself does NOT claim a PERSONAL admin income', async () => {
         const HASH = '0x' + 'c6'.repeat(32)
-        // No fundingSource → personal declaration; the transfer belongs to the
-        // admin's own wallet and must stay spendable by its real payer.
+        // No fundingSource → personal declaration. Since OD-HASH (2026-12-17) the WRITER claims
+        // it at insert time; the historical backfill term still covers company-funded rows only,
+        // so in a pre-migration world (app claim removed) it must not invent one.
         await svc.createAdminIncome(
           {
             idempotencyKey: randomUUID(),
@@ -1494,6 +1359,11 @@ describe.skipIf(!hasDatabaseUrl())(
           },
           ADMIN,
         )
+        const appClaim = await dbSvc.db
+          .delete(consumedTxHashes)
+          .where(eq(consumedTxHashes.txHash, HASH))
+          .returning({ purpose: consumedTxHashes.purpose })
+        expect(appClaim).toEqual([{ purpose: 'ADMIN_INCOME' }])
 
         // Keep the hash so a wrong claim would SURVIVE to the assertion (MED-H).
         const created = await runMigrationFile([HASH])
@@ -1507,18 +1377,7 @@ describe.skipIf(!hasDatabaseUrl())(
       })
 
       it('does NOT back-fill an admin income whose receipt carries no hash', async () => {
-        const income = await svc.createAdminIncome(
-          {
-            idempotencyKey: randomUUID(),
-            projectId: ADMIN_PROJECT_ID,
-            amount: 130,
-            currency: 'USDT',
-            receiverId: COMPANY_ACCOUNT_RECEIVER,
-            // An address link passes receipt validation but carries no tx hash.
-            receiptExternalUrl: 'https://etherscan.io/address/0xabc',
-          },
-          ADMIN,
-        )
+        const income = await seedHistoricalCompanyIncome('https://etherscan.io/address/0xabc', 130)
         // MED-H: assert on what the backfill actually WROTE, captured before the
         // helper's collateral cleanup. Previously the cleanup removed any claim
         // this row produced BEFORE the assertion ran, so the test passed even on
@@ -1531,69 +1390,8 @@ describe.skipIf(!hasDatabaseUrl())(
           .from(consumedTxHashes)
           .where(eq(consumedTxHashes.referenceId, income.id))
         expect(rows.length).toBe(0)
-
-        // …and the credit-without-claim is RECORDED (MED-1), not silent.
-        const audit = await dbSvc.db.query.transactionAuditLog.findFirst({
-          where: and(
-            eq(transactionAuditLog.targetId, income.id),
-            eq(transactionAuditLog.action, 'CREDIT_WITHOUT_ONCHAIN_CLAIM'),
-          ),
-        })
-        expect(audit).toBeDefined()
-        expect(audit?.metadata).toMatchObject({ path: 'createAdminIncome' })
+        // S2: the CREDIT_WITHOUT_ONCHAIN_CLAIM audit came from the removed company write path.
       })
-    })
-
-    // ── MED-3 (security-review PR #438): an UNVERIFIED deposit burns nothing ───
-    // The company wallet address is published to every payer, so any SENIOR/DROP
-    // can read a stranger's incoming transfer off the explorer. If merely
-    // SUBMITTING its hash claimed it system-wide, the attacker could block the
-    // real payer's settlement («хеш уже использован») without ever crediting
-    // anything. The claim now accompanies MONEY: a PENDING, uncredited deposit
-    // leaves the transfer free.
-    it('MED-3: a PENDING (unverified) deposit does NOT burn the hash for the real payer', async () => {
-      const { requestId, payable } = await seedPayout(SENIOR, '1000')
-      const HASH = '0x' + 'da'.repeat(32)
-
-      // The front-runner submits the hash while the tx is still un-confirmed.
-      verifyScript.set(HASH, {
-        found: true,
-        toMatches: true,
-        fromAddress: EXCHANGE_WALLET,
-        confirmed: false, // below threshold → NOT credited
-        confirmations: 2,
-        amountUsdt: payable,
-      })
-      const dep = await companySvc.submitDeposit(
-        { idempotencyKey: randomUUID(), txHashOrLink: HASH },
-        SENIOR2,
-      )
-      expect(dep.status).toBe('PENDING')
-
-      // Nothing claimed — the transfer is still spendable by its rightful owner.
-      const registryAfterSubmit = await dbSvc.db
-        .select({ id: consumedTxHashes.id })
-        .from(consumedTxHashes)
-        .where(eq(consumedTxHashes.txHash, HASH))
-      expect(registryAfterSubmit.length).toBe(0)
-
-      // The real payer settles their payout with it — must NOT be blocked.
-      const before = await balance()
-      scriptValid(HASH, payable)
-      const paid = await svc.payPayoutRequest(requestId, HASH, SENIOR)
-      expect(paid.status).toBe('PAID')
-      expect(await balance()).toBeCloseTo(before + payable, 6)
-
-      // And now that it IS spent, the front-runner's pending deposit can never be
-      // credited by polling — the flip rolls back on the registry collision.
-      await expect(companySvc.getDepositStatus(dep.id, SENIOR2)).rejects.toMatchObject({
-        response: expect.objectContaining({ statusCode: 400 }),
-      })
-      const depRow = await dbSvc.db.query.transactions.findFirst({
-        where: eq(transactions.id, dep.id),
-      })
-      expect(depRow?.status).toBe('PENDING')
-      expect(await balance()).toBeCloseTo(before + payable, 6) // still credited ONCE
     })
 
     // ── MED-4 (security-review PR #438): the dev-simulate switch is fail-CLOSED ─
@@ -1663,18 +1461,19 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('case-flipping the hash does NOT bypass the registry', async () => {
       const { requestId, payable } = await seedPayout(SENIOR, '1000')
+      const second = await seedPayout(SENIOR2, '1000') // identical payable
       const LOWER = '0x' + 'd4'.repeat(32)
       const UPPER = '0x' + 'D4'.repeat(32)
       scriptValid(LOWER, payable)
-      scriptValid(UPPER, 500)
+      scriptValid(UPPER, payable)
 
       await svc.payPayoutRequest(requestId, LOWER, SENIOR)
       const afterPayout = await balance()
 
       // Same transfer, different casing — normalisation must collapse them.
-      await expect(
-        companySvc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: UPPER }, SENIOR),
-      ).rejects.toMatchObject({ response: expect.objectContaining({ statusCode: 400 }) })
+      await expect(svc.payPayoutRequest(second.requestId, UPPER, SENIOR2)).rejects.toMatchObject({
+        response: expect.objectContaining({ statusCode: 400 }),
+      })
       expect(await balance()).toBeCloseTo(afterPayout, 6)
     })
 
@@ -1727,39 +1526,6 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // Credited ONCE.
       expect(await balance()).toBeCloseTo(before + first.payable, 6)
-    })
-
-    it('RACE across PATHS: payout and deposit settled in parallel with the SAME hash → one winner', async () => {
-      const before = await balance()
-      const { requestId, payable } = await seedPayout(SENIOR, '1000')
-      const HASH = '0x' + 'd6'.repeat(32)
-      scriptValid(HASH, payable)
-
-      const [payoutResult, depositResult] = await Promise.allSettled([
-        svc.payPayoutRequest(requestId, HASH, SENIOR),
-        companySvc.submitDeposit({ idempotencyKey: randomUUID(), txHashOrLink: HASH }, SENIOR),
-      ])
-
-      // Exactly one of the two CREDITED the account. (A deposit that loses the
-      // race may still resolve as an uncredited row via the idempotent re-read,
-      // so we assert on the money, not on the promise states.)
-      expect(await balance()).toBeCloseTo(before + payable, 6)
-
-      // Partitioned rather than branching inside the loop (task-lint-teeth).
-      // Unlike the payout-vs-payout race above, ZERO rejections is a legitimate
-      // outcome here — the comment above explains a losing deposit can resolve
-      // via the idempotent re-read — so the count is deliberately not pinned;
-      // the money assertion on the line above is what makes this test fail.
-      const rejections = [payoutResult, depositResult].filter((r) => r.status === 'rejected')
-      for (const r of rejections) {
-        expect(r.reason).toMatchObject({ response: expect.objectContaining({ statusCode: 400 }) })
-      }
-
-      const registry = await dbSvc.db
-        .select({ id: consumedTxHashes.id })
-        .from(consumedTxHashes)
-        .where(eq(consumedTxHashes.txHash, HASH))
-      expect(registry.length).toBe(1)
     })
   },
 )

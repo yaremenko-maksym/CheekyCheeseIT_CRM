@@ -70,11 +70,13 @@ function rpcResult(body: unknown): unknown | typeof RPC_UNAVAILABLE {
 // ── Public result types ───────────────────────────────────────────────────────
 
 /**
- * task-company-account-backend. Result of verifying a USDT deposit against the
- * company wallet. Asserts the on-chain RECIPIENT and the CONFIRMATION COUNT —
- * the two checks the company-account
- * security invariant depends on (never credit a deposit whose recipient is not
- * the company wallet, or which has not reached the confirmation threshold).
+ * Result of verifying a USDT transfer against an expected recipient wallet.
+ * Since company-account removal S2 the one live use is a payout: the recipient
+ * is the sole ADMIN's personal USDT wallet stored on the payout request. Company
+ * deposits no longer exist; the deposit-era names (`DepositVerification`,
+ * `verifyDeposit`) stay until S3 for legacy callers. Asserts the on-chain
+ * RECIPIENT and the CONFIRMATION COUNT — never credit a transfer whose recipient
+ * is not the expected wallet, or which has not reached the confirmation threshold.
  *
  * BIZ-16 (AC2): `onChainSuccess` surfaces whether the transaction actually
  * succeeded on-chain (receipt status=0x1). A reverted tx can appear in tokentx
@@ -84,11 +86,11 @@ function rpcResult(body: unknown): unknown | typeof RPC_UNAVAILABLE {
 export interface DepositVerification {
   // tx exists on-chain as a USDT transfer.
   found: boolean
-  // on-chain `to` equals the expected company wallet (case-insensitive).
+  // on-chain `to` equals the expected recipient wallet (case-insensitive).
   toMatches: boolean
   // task-onchain-payment-integrity. On-chain SENDER of the credited USDT
   // transfer: `topics[1]` (the ERC-20 `from`) of the first Transfer log that
-  // credited the company wallet, falling back to the tx-level `from` when no
+  // credited the expected wallet, falling back to the tx-level `from` when no
   // such log resolved. Lowercase; null when unresolvable / on the keyless dev
   // path.
   //
@@ -119,8 +121,23 @@ export interface DepositVerification {
   // false for reverted txs or when receipt not yet available (pending).
   // undefined on the keyless dev/test path (no chain call made).
   onChainSuccess?: boolean
+  // company-account removal S2, round 3 H3: true when the caller passed
+  // `notBefore` and the block that carried the crediting transfer was mined
+  // strictly before it. `confirmed` is then false. The admin's personal wallet
+  // is in general use, so an old transfer of the same amount must not settle a
+  // newer payout. Absent otherwise.
+  predatesNotBefore?: true
   error?: string
 }
+
+/** Optional checks on top of the recipient / confirmation / amount gates. */
+export interface VerifyDepositOptions {
+  /** Refuse a transfer mined strictly before this instant (H3). */
+  notBefore?: Date
+}
+
+// A hex quantity as Ethereum JSON-RPC encodes it: `0x` plus at least one hex digit.
+const HEX_QUANTITY = /^0x[0-9a-f]+$/i
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -237,10 +254,16 @@ export class EtherscanService {
    *   2. eth_getTransactionReceipt — checks AC2: on-chain success (status=0x1).
    *      A reverted tx has a receipt with status=0x0 and MUST NOT be credited.
    *   3. eth_getLogs               — finds all ERC-20 Transfer events emitted by
-   *      that tx, filtered to the USDT contract. Sums transfers to the company
-   *      wallet; handles multi-transfer txs correctly.
+   *      that tx, filtered to the USDT contract. Sums transfers to the expected
+   *      recipient wallet; handles multi-transfer txs correctly.
    *   4. eth_blockNumber           — computes live confirmation count from
    *      (currentHead − txBlockNumber + 1).
+   *
+   *   5. eth_getBlockByNumber      — ONLY when `notBefore` is given and a log
+   *      credits the wallet: reads the block timestamp of the crediting log and
+   *      refuses a transfer mined before `notBefore` (H3). No block yet (null
+   *      block number or null block) is "not confirmed yet"; any other bad
+   *      answer fails closed as "verifier unavailable".
    *
    * Called ONLY from the keyed path (apiKey present).
    */
@@ -248,6 +271,7 @@ export class EtherscanService {
     txHash: string,
     expectedToAddress: string,
     threshold: number,
+    notBefore?: Date,
   ): Promise<DepositVerification> {
     const base = `https://api.etherscan.io/api?module=proxy&apikey=${this.apiKey}`
 
@@ -322,7 +346,7 @@ export class EtherscanService {
     //   would make every real deposit return an empty logs array and
     //   toMatches=false, silently blocking ALL legitimate deposits.
     //   We filter by transactionHash in code, then match topics[2] (to-address)
-    //   against the expected company wallet for defence-in-depth.
+    //   against the expected recipient wallet for defence-in-depth.
     //
     // WHERE THE SENDER IS HANDLED NOW (task-onchain-payment-integrity):
     //   The note above concerns the RPC-LEVEL filter only — it stays true, we
@@ -369,7 +393,7 @@ export class EtherscanService {
         // remote `&address=${USDT_CONTRACT}` filter on the request above.
         //
         // This is what stops the fake-token attack: deploy a worthless token,
-        // emit `Transfer(…, companyWallet, 740_000000)`, and every other check
+        // emit `Transfer(…, recipientWallet, 740_000000)`, and every other check
         // passes — recipient matches, amount matches to the minor unit — so
         // without a currency check we would credit 740 REAL USDT. Today the
         // logs come from a contract-filtered `eth_getLogs` (NOT from the tx
@@ -380,7 +404,7 @@ export class EtherscanService {
         log.address.toLowerCase() === USDT_CONTRACT.toLowerCase(),
     )
 
-    // Find incoming transfers to the company wallet (topics[2] = padded `to` address).
+    // Find incoming transfers to the expected wallet (topics[2] = padded `to` address).
     const incomingLogs = txLogs.filter(
       (log) => addressFromTopic(log.topics?.[2]) === expectedToAddress.toLowerCase(),
     )
@@ -431,10 +455,66 @@ export class EtherscanService {
       confirmations = Number.isFinite(headBlock - txBlock) ? Math.max(0, headBlock - txBlock) : 0
     }
 
+    // ── Step 5 (H3): the transfer must not predate `notBefore` ────────────────
+    // Only a crediting transfer can settle anything, so a non-matching tx skips
+    // the extra call. A null block number or a null block is "not in a block
+    // yet" (F6, below). Any other answer that is not a block with a hex timestamp
+    // is "the verifier could not answer" — fail closed, never "old enough".
+    const resolvedFrom = fromAddress ?? tx.from?.toLowerCase() ?? null
+    // F6: "not in a block yet" (no block number, or a block the provider has not indexed) is a
+    // chain answer, not a verifier failure: report it as not confirmed yet. Confirmations are
+    // forced to 0 because the block's age is unknown; nothing can be credited.
+    const notYetInBlock: DepositVerification = {
+      found: true,
+      toMatches,
+      fromAddress: resolvedFrom,
+      confirmed: false,
+      confirmations: 0,
+      amountUsdt: null,
+      amountUsdtMinor: null,
+      onChainSuccess,
+    }
+    let predatesNotBefore = false
+    if (notBefore && toMatches) {
+      // getLogs is pinned to the tx block, so the crediting log's block IS this one.
+      const blockHex = txBlockHex
+      if (blockHex === null || blockHex === undefined) return notYetInBlock
+      // The tag goes into a URL: accept only a hex quantity from the provider.
+      if (typeof blockHex !== 'string' || !HEX_QUANTITY.test(blockHex)) {
+        return this.verifierUnavailable(blockHex)
+      }
+      const blockRes = await this.fetchWithTimeout(
+        `${base}&action=eth_getBlockByNumber&tag=${blockHex}&boolean=false`,
+      )
+      const blockResult = rpcResult(await blockRes.json())
+      if (blockResult === null) return notYetInBlock
+      const timestamp = isObject(blockResult) ? blockResult.timestamp : undefined
+      if (typeof timestamp !== 'string' || !HEX_QUANTITY.test(timestamp)) {
+        return this.verifierUnavailable(blockResult)
+      }
+      // Equal passes: a transfer in the same second as the request is not older.
+      predatesNotBefore = parseInt(timestamp, 16) * 1000 < notBefore.getTime()
+    }
+
+    if (predatesNotBefore) {
+      return {
+        found: true,
+        toMatches,
+        fromAddress: resolvedFrom,
+        confirmed: false,
+        confirmations,
+        amountUsdt: amountValid ? amountUsdt : null,
+        amountUsdtMinor: amountValid ? amountMinor.toString() : null,
+        onChainSuccess,
+        predatesNotBefore: true,
+        error: 'Переказ здійснено раніше, ніж створено заявку на виплату',
+      }
+    }
+
     return {
       found: true,
       toMatches,
-      fromAddress: fromAddress ?? tx.from?.toLowerCase() ?? null,
+      fromAddress: resolvedFrom,
       // confirmed requires: recipient match + threshold + on-chain success (AC2).
       confirmed: toMatches && onChainSuccess && confirmations >= threshold,
       confirmations,
@@ -447,7 +527,9 @@ export class EtherscanService {
   // ── Public methods ──────────────────────────────────────────────────────────
 
   /**
-   * Verify a USDT deposit onto the company wallet.
+   * Verify a USDT transfer onto `expectedToAddress`. S2: the live caller is the
+   * payout pay path, which passes the sole ADMIN's personal wallet from the payout
+   * request; company deposits no longer exist, and the name stays until S3.
    *
    * BIZ-08 (AC1) — tokentx 10k-window fix:
    *   Uses direct JSON-RPC lookup (eth_getTransactionByHash + eth_getTransactionReceipt
@@ -472,7 +554,7 @@ export class EtherscanService {
    * the security invariant: credit ONLY when `toMatches && confirmed`.
    * The `confirmed` flag already embeds the onChainSuccess requirement.
    *
-   * Threshold default 12 (mirrors company_account.confirmationThreshold).
+   * Threshold default 12 (the payout path passes its own configured threshold).
    *
    * Dev/test (no API key): auto-confirm so the flow is testable without a real
    * key. Integration tests inject a mock EtherscanService to exercise the
@@ -482,11 +564,12 @@ export class EtherscanService {
     txHash: string,
     expectedToAddress: string | null,
     threshold = 12,
+    opts?: VerifyDepositOptions,
   ): Promise<DepositVerification> {
     if (!this.apiKey) {
       // security (H1): in PRODUCTION the keyless path must NEVER auto-confirm —
-      // otherwise any submitter could mint a fake PAID company balance without a
-      // real on-chain check. Fail-closed: the deposit stays PENDING (not
+      // otherwise any submitter could get a payout marked PAID without a real
+      // on-chain check. Fail-closed: the deposit stays PENDING (not
       // credited) until a real key verifies it. The keyless auto-confirm exists
       // ONLY for local dev/test of the happy flow.
       if (this.isProduction) {
@@ -553,7 +636,7 @@ export class EtherscanService {
 
     try {
       // BIZ-08 (AC1): use direct txHash lookup — no 10k-window dependency.
-      return await this.verifyDepositDirect(txHash, expectedToAddress, threshold)
+      return await this.verifyDepositDirect(txHash, expectedToAddress, threshold, opts?.notBefore)
     } catch (err) {
       // Graceful on fetch error so the progress bar does not hang: caller
       // treats `found:false` as "still pending / retry".
