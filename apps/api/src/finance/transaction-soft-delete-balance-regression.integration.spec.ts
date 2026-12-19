@@ -62,12 +62,11 @@ import { computeCompanyAccountBalanceFromLedger } from './company-account-balanc
 import { AdminSummaryService } from '../admin/admin-summary.service'
 import { getOwnSalaryStatus } from './salary-status.helper'
 import { ProjectsService } from '../projects/projects.service'
-import type { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { HrAccessService } from '../common/hr-access.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import { buildProjectsService } from '../projects/__test-helpers__/build-projects-service'
 
 // ---------------------------------------------------------------------------
 // Personas — namespace bd5e0000-*
@@ -165,14 +164,10 @@ describe.skipIf(!hasDatabaseUrl())(
       svc = makeTransactionsService({ db: dbSvc, nbuCurrencyService: fakeNbu })
       balanceSvc = new BalanceService(dbSvc, fakeNbu)
       adminSummarySvc = new AdminSummaryService(dbSvc)
-      projectsSvc = new ProjectsService(
-        dbSvc,
-        {} as ProjectAuditLogService,
-        {} as never,
-        new HrAccessService(dbSvc),
-        {} as never,
-        makeNotificationsStub(),
-      )
+      projectsSvc = buildProjectsService(dbSvc, {
+        hrAccess: new HrAccessService(dbSvc),
+        approvals: {} as never, // an unexpected proposal must throw
+      })
 
       for (const u of [ADMIN_1, SENIOR_1, DROP_1]) {
         await db

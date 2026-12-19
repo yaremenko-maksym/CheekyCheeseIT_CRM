@@ -11,10 +11,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import type { ResolvedSeniorShare } from '../finance/senior-share-resolver'
-import { ProjectsService } from './projects.service'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { makePassThroughEmitInTx } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 // The team-manager lookup of PR 3 is a real-DB query (manager-scope.integration.spec.ts); the
 // hand-rolled db mocks here do not model it.
@@ -111,14 +111,12 @@ function buildCreateHarness(dropId?: string) {
     },
   }
   const hrAccess = new HrAccessService(db as never)
-  const service = new ProjectsService(
-    db as never,
-    { record: vi.fn(async () => undefined) } as never,
-    {} as never,
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: { record: vi.fn(async () => undefined) } as never,
     hrAccess,
-    { proposeInTx } as never,
+    approvals: { proposeInTx } as never,
     notifications,
-  )
+  })
   return {
     service,
     created,
@@ -223,14 +221,12 @@ function buildFromInterviewHarness() {
       }),
     },
   }
-  const service = new ProjectsService(
-    db as never,
-    { record: vi.fn(async () => undefined) } as never,
-    {} as never,
-    new HrAccessService(db as never),
-    { proposeInTx: makeProposeInTxStub() } as never,
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: { record: vi.fn(async () => undefined) } as never,
+    hrAccess: new HrAccessService(db as never),
+    approvals: { proposeInTx: makeProposeInTxStub() } as never,
     notifications,
-  )
+  })
   const interview = {
     id: 'int-1',
     companyName: 'Acme',
@@ -317,14 +313,12 @@ function buildAddMemberHarness(memberRole = 'JUNIOR') {
         }),
     },
   }
-  const service = new ProjectsService(
-    db as never,
-    { record: vi.fn(async () => undefined) } as never,
-    {} as never,
-    new HrAccessService(db as never),
-    {} as never,
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: { record: vi.fn(async () => undefined) } as never,
+    hrAccess: new HrAccessService(db as never),
+    approvals: {} as never, // an unexpected proposal must throw
     notifications,
-  )
+  })
   return { service, created, inserted }
 }
 
@@ -410,14 +404,10 @@ describe('«ждёт решения: новая доля» — проектна�
     effectiveAfterApproval: ResolvedSeniorShare | undefined
   }) {
     const { notifications, created } = makeNotificationsSpy()
-    const service = new ProjectsService(
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
+    const service = buildProjectsService({} as never, {
+      approvals: {} as never, // an unexpected proposal must throw
       notifications,
-    )
+    })
     const seam = (
       service as unknown as {
         shareChange: {

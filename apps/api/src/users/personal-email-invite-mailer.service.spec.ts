@@ -572,8 +572,8 @@ describe('PersonalEmailInviteMailerService.sendInvite — retry policy (2 attemp
     )
   })
 
-  // Backlog 380: a provider body that quotes an address must reach neither sink. The other cases
-  // match by substring or carry no address, so a revert to `err.message` would stay green there.
+  // Backlog 380: a provider body that quotes an address must reach neither sink. Other cases pin the
+  // reported reason; this is the one whose error carries an address.
   it('a Resend body quoting an address reaches neither the warn line nor telemetry', async () => {
     const leaked = 'leak-check@example.test'
     const warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)

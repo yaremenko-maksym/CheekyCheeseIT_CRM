@@ -141,6 +141,125 @@ describe('TelemetryErrorsService.recordError', () => {
     expect(calls[0]!.onConflict!.set.meta).toEqual(meta)
   })
 
+  it('drops the value of a key that names a secret, at any depth, and redacts an address used as a key', async () => {
+    const { db, calls } = makeDb()
+    const svc = new TelemetryErrorsService(db)
+
+    await svc.recordError({
+      source: 'API',
+      message: 'boom',
+      meta: {
+        password: 'hunter2',
+        refreshToken: 'bare-value-1',
+        'X-Api-Key': 42,
+        apikey: 'bare-value-3',
+        nested: { list: [{ clientSecret: 'bare-value-2', kept: 'plain' }] },
+        'ivan.petrenko@example.com': 'bounced',
+        type: 'PROJECT_CONFIRM_REQUIRED',
+      },
+    })
+
+    expect((calls[0]!.values as { meta: unknown }).meta).toEqual({
+      password: '[redacted]',
+      refreshToken: '[redacted]',
+      'X-Api-Key': '[redacted]',
+      apikey: '[redacted]',
+      nested: '{"list":[{"clientSecret":"[redacted]","kept":"plain"}]}',
+      '[redacted]': 'bounced',
+      type: 'PROJECT_CONFIRM_REQUIRED',
+    })
+  })
+
+  it.each([
+    ...['password', 'passphrase', 'passwd', 'passcode', 'pass', 'pwd', 'userPwd', 'otp'],
+    ...['token', 'accessToken', 'ACCESS_TOKEN', 'clientSecret', 'Authorization', 'set-cookie'],
+    ...[
+      'auth',
+      'basic_auth',
+      'bearer',
+      'jwt',
+      'credentials',
+      'sessionId',
+      'session_id',
+      'session id',
+      'sessionid',
+    ],
+    ...[
+      'apikey',
+      'apiKey',
+      'api_key',
+      'api-key',
+      'api key',
+      'api.key',
+      'privateKey',
+      'private_key',
+    ],
+  ])('drops the value of the key %s', async (key) => {
+    const { db, calls } = makeDb()
+
+    await new TelemetryErrorsService(db).recordError({
+      source: 'API',
+      message: 'boom',
+      meta: { nested: { [key]: 'bare-value' }, [key]: 123456 },
+    })
+
+    // Not by key: the text redaction rewrites a few of these names as well.
+    const { meta } = calls[0]!.values as { meta: Record<string, unknown> }
+    expect(meta.nested).toContain('[redacted]')
+    expect(JSON.stringify(meta)).not.toMatch(/bare-value|123456/)
+  })
+
+  it('keeps a harmless value whose key only looks like a secret name', async () => {
+    const { db, calls } = makeDb()
+    const meta = {
+      ...{ author: 'plain', compass: 'north', bypass: 'x', authority: 'y' },
+      ...{ sessionIdle: 5, tokenCount: 5, maxTokens: 800, tokenExpired: true, keyboard: 'uk' },
+    }
+    // A text under a counting name, and a number whose name does not end in one, can be a secret.
+    const dropped = { otpSent: 'z', tokens: 'plain', countToken: 5 }
+
+    await new TelemetryErrorsService(db).recordError({
+      source: 'API',
+      message: 'boom',
+      meta: { ...meta, ...dropped },
+    })
+
+    expect((calls[0]!.values as { meta: unknown }).meta).toEqual({
+      ...meta,
+      ...{ otpSent: '[redacted]', tokens: '[redacted]', countToken: '[redacted]' },
+    })
+  })
+
+  it('stores the record when JSON cannot hold one of the meta values', async () => {
+    const { db, calls } = makeDb()
+    const cyclic: Record<string, unknown> = {}
+    cyclic.self = cyclic
+    let deep: unknown = 'bottom'
+    for (let i = 0; i < 100_000; i++) deep = [deep]
+
+    await new TelemetryErrorsService(db).recordError({
+      source: 'API',
+      message: 'boom',
+      meta: {
+        cyclic,
+        deep,
+        big: 1n,
+        nestedBig: { n: 1n },
+        'ke\0y\uD83D': 'a\uDE00b',
+        kept: 'plain',
+      },
+    })
+
+    expect((calls[0]!.values as { meta: unknown }).meta).toEqual({
+      cyclic: '[not serializable]',
+      deep: '[not serializable]',
+      big: '[not serializable]',
+      nestedBig: '[not serializable]',
+      key: 'ab',
+      kept: 'plain',
+    })
+  })
+
   it('stores stack as null when omitted', async () => {
     const { db, calls } = makeDb()
     const svc = new TelemetryErrorsService(db)

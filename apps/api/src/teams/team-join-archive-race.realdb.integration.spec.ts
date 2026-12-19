@@ -29,7 +29,6 @@ import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CreateProjectDto, SessionUser } from '@crm/shared'
 
-import { ApprovalsService } from '../approvals/approvals.service'
 import * as schema from '../database/schema'
 import {
   approvals,
@@ -47,7 +46,6 @@ import { DatabaseService } from '../database/database.service'
 import { isDeadlock } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
-import { ProjectsService } from '../projects/projects.service'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
 import { AuditLogService } from '../users/audit-log.service'
@@ -57,6 +55,8 @@ import { UsersService } from '../users/users.service'
 import { TeamAuditLogService } from './team-audit-log.service'
 import { addTeamMember } from './team-membership.util'
 import { TeamsService } from './teams.service'
+import { buildProjectsService } from '../projects/__test-helpers__/build-projects-service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 
 // Stable id namespace 16900- (#1690)
 const ADMIN_ID = '16900000-0000-4000-aa00-000000000001'
@@ -229,14 +229,11 @@ const rejoinService = () =>
 
 /** Project create as the MANAGER of both people: FOR UPDATE on the senior's row, then the drop's. */
 function createProject() {
-  const service = new ProjectsService(
-    archiver.svc,
-    new ProjectAuditLogService(archiver.svc),
-    {} as never,
-    {} as never, // HrAccessService: no HR team scope for a MANAGER
-    new ApprovalsService(archiver.svc, notificationsOf(archiver)),
-    notificationsOf(archiver),
-  )
+  const service = buildProjectsService(archiver.svc, {
+    projectAuditLogService: new ProjectAuditLogService(archiver.svc),
+    approvals: buildApprovalsService(archiver.svc, { notifications: notificationsOf(archiver) }),
+    notifications: notificationsOf(archiver),
+  })
   const dto = {
     name: 'I1690 Project',
     companyName: 'I1690 Client',
