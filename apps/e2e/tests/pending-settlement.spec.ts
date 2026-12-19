@@ -231,17 +231,18 @@ test.describe('Pending settlement — debtor=ADMIN (Phase 4-C, S2)', () => {
     try {
       // Capture the obligation row.
       await loginViaApi(page, SEED_ADMIN_EMAIL)
+      // task-settle-in-place: capture the project's transaction COUNT before
+      // settling — the in-place flip must NOT change it (no second row).
+      const txsBefore = await listTransactionsByProjectViaAPI(page, projectId)
       const beforeRes = await page.request.get(`${REAL_API}/pending-settlements/admin`)
       const beforeList = (await beforeRes.json()) as AdminObligationDto[]
-      const row = beforeList.find((o) => o.seniorId === seniorId)
+      // The seed senior is shared with the tests of the other worker: take the obligation of OUR
+      // project, or this test settles the row another test has just planted.
+      const row = beforeList.find((o) => txsBefore.some((t) => t.id === o.sourceTransactionId))
       expect(row, 'plant step must yield an obligation for our senior').toBeTruthy()
       const obligationAmount = parseFloat(row!.amount)
       const obligationId = row!.obligationId
       const sourceTransactionId = row!.sourceTransactionId
-
-      // task-settle-in-place: capture the project's transaction COUNT before
-      // settling — the in-place flip must NOT change it (no second row).
-      const txsBefore = await listTransactionsByProjectViaAPI(page, projectId)
 
       // task-receipts-backend (review round 1, MED-1): the legacy 2-segment
       // `POST /pending-settlements/:id/settle-admin` (obligation-id) route was
