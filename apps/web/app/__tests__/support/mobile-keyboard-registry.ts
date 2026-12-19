@@ -452,7 +452,7 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Компания — free-text client company name.',
   'app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx#4':
     'Dynamic labels[fieldName] (techStack/teamSize/benefits/salaryReview/corpTech) — content type varies per field, all free text by design.',
-  'app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx#5':
+  'app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx#id:create-project-notesGeneral':
     'Общие заметки — free-text general notes textarea.',
 
   // ---- routes/_authenticated/projects/ProjectEditFields.tsx ----
@@ -462,8 +462,8 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Компания (edit form) — same free-text company name as ProjectCreateDialog.tsx#2.',
   'app/routes/_authenticated/projects/ProjectEditFields.tsx#3':
     'Dynamic labels[fieldName] (edit form) — same as ProjectCreateDialog.tsx#4.',
-  'app/routes/_authenticated/projects/ProjectEditFields.tsx#4':
-    'Общие заметки (edit form) — same free-text notes textarea as ProjectCreateDialog.tsx#5.',
+  'app/routes/_authenticated/projects/ProjectEditFields.tsx#id:edit-project-notesGeneral':
+    'General notes (edit form): same free-text notes textarea as in ProjectCreateDialog.tsx.',
 
   // ---- components/projects/ProjectApprovalActions.tsx (task-project-status-filter-ui) ----
   'testid:project-approval-reject-reason':
