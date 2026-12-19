@@ -31,9 +31,9 @@ A custom cookbook on top of the ECC playwright slot. The CRM uses Playwright @1.
 
 **Decision rule:**
 
-- Before adding words that name a role (the `ADMIN` / `SENIOR` / `JUNIOR` / `HR` / `ACCOUNTANT` labels) to a new helper text — `grep -rn "getByText" apps/e2e/tests/*.spec.ts` to check for conflicts.
-- If the conflict is unavoidable — select by `data-testid` (`getByTestId(...)`) or by role with the catalog descriptor (`getByRole('...', { name: i18n._(...) })`), not by a raw substring.
-- In the spec, too, prefer `getByTestId(...)` / `getByRole('button', { name: i18n._(...) })` over `getByText('X')` for UI elements.
+- Before adding words that name a role (the `ADMIN` / `SENIOR` / `JUNIOR` / `HR` / `DROP` / `MANAGER` labels) to a new helper text — `grep -rn "getByText" apps/e2e/tests/*.spec.ts` to check for conflicts.
+- If the conflict is unavoidable — select by `data-testid` (`getByTestId(...)`) or by role with a catalog-checked name (`getByRole('...', { name: assertInCatalog(uk, '...') })`, see §10), not by a raw substring.
+- In the spec, too, prefer `getByTestId(...)` / `getByRole('button', { name: assertInCatalog(uk, '...') })` over `getByText('X')` for UI elements.
 
 ### 2. Radix RadioGroupItem + async submit — flaky POST verification
 
@@ -112,16 +112,26 @@ Apply in all Vitest interaction tests (by default).
 
 ### 10. Text in assertions — from the catalog, not as a literal (i18n, since 2026-09-19)
 
-**Rule (E2E and Vitest):** elements are found by `data-testid` and roles; where text is needed, the string is taken
-from the `uk` catalog (`i18n._(descriptor)` / importing the descriptor), not written as a literal. Changing the wording
-or the language must not redden the tests. A `data-testid` is not built from translatable text (incident
+**Rule (E2E and Vitest):** elements are found by `data-testid` and roles; where text is needed, it is tied to the
+`uk` catalog, not written as a bare literal. A `data-testid` is not built from translatable text (incident
 `pending-kind-heading-<zone>-<title>`, i18n audit §2).
+
+- **Vitest (`apps/web`):** `i18n._(descriptor)`. Role labels: `ROLE_LABEL_MESSAGES` in
+  `apps/web/app/components/ui/role-select.tsx`.
+- **E2E (`apps/e2e`):** no `@lingui` dependency and no `@crm/shared` alias, so a descriptor cannot be imported. Use
+  `apps/e2e/fixtures/catalog.ts` (needs `pnpm i18n:compile` first). `assertInCatalog` returns the text and throws
+  when the catalog no longer contains it, so a wording change fails with a clear message instead of a timeout:
+
+```typescript
+const uk = await loadMessages('uk')
+await page.getByRole('button', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+```
 
 ## Anti-patterns
 
 | ❌ Don't                                                   | ✅ Do                                                                                                                   |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `page.getByText(<raw role label>)` for a button click      | `page.getByTestId(...)` or `page.getByRole('button', { name: i18n._(ROLE_LABELS.ACCOUNTANT) })` — text from the catalog |
+| `page.getByText(<raw role label>)` for a button click      | `page.getByTestId(...)` or `page.getByRole('button', { name: assertInCatalog(uk, 'Сеньйор') })` — text from the catalog |
 | `radio.click()` + immediate `waitForRequest(POST)`         | Click label → wait for UI contract (toast/visible field) → assertions without waitForRequest                            |
 | Debug screenshots in `apps/e2e/debug-*.png` in the repo    | `<scratchpad>/<agent-dir>/*.png` (outside the repo, `agent-isolation.md` rule 3)                                        |
 | UI text change without a spec.ts update in the same commit | Atomic commit: component.tsx + spec.ts together                                                                         |

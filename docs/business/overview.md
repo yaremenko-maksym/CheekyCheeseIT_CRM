@@ -8,52 +8,53 @@
 
 ## Roles and access rights
 
-| Role           | Description                                  | Can create                       | Sees                                                              |
-| -------------- | -------------------------------------------- | -------------------------------- | ----------------------------------------------------------------- |
-| **ADMIN**      | System owner                                 | Everything                       | All data of all users                                             |
-| **SENIOR**     | Goes through interviews, manages the project | Transactions, interview notes    | Their own projects, their own interview board, their own finances |
-| **JUNIOR**     | Works on the project                         | —                                | Projects where they are an active member, basic data              |
-| **HR**         | Finds vacancies, conducts interviews         | Teams, projects, interview cards | Their own teams + related seniors/projects                        |
-| **ACCOUNTANT** | Financial accounting                         | Expenses, payouts                | All transactions of all seniors                                   |
+| Role        | Description                                              | Can create                                                                                               | Sees                                                                                         |
+| ----------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| **ADMIN**   | System owner                                             | Everything                                                                                               | All data of all users                                                                        |
+| **SENIOR**  | Goes through interviews, manages the project             | Income transactions, payout requests, interview cards and notes                                          | Their own team, projects, interview board and finances                                       |
+| **JUNIOR**  | Works on the project                                     | —                                                                                                        | The project where they are an active member (basic data), their own salary                   |
+| **HR**      | Finds vacancies, conducts interviews                     | Seniors (each with their team), projects, interview cards                                                | Their own teams + related seniors/drops/projects, their own salary                           |
+| **DROP**    | The project's money passes through their payment details | Income transactions, payout requests                                                                     | Their own team, the projects they are the drop of, their own finances                        |
+| **MANAGER** | Runs the projects and teams assigned to them             | Teams, users, projects, interview cards, expenses, salaries — inside their own scope (`getManagerScope`) | The teams, projects and people of that scope, the transactions tied to it, their own account |
 
 ## Financial flow
 
 ```
-SENIOR receives a salary from the client
+SENIOR (or the DROP of a drop-project) receives a payment from the client
         ↓
-SENIOR enters a transaction into the system
+They enter an income transaction into the system (PENDING)
   (date, amount, currency, project, receipt)
         ↓
-ACCOUNTANT gets a notification → validates the transaction
+ADMIN validates or rejects the transaction
         ↓
-SENIOR sees status VALIDATED → clicks "Pay for services"
+Status VALIDATED → the SENIOR or DROP who declared it creates a payout request for the company's share
         ↓
-SENIOR pays 74% to the smart contract (Phase 8)
-  JUNIOR receives a fixed amount first
-  The remainder 50/50 → ADMIN wallet + partner wallet
+The payout request is paid → the income becomes PAID
         ↓
-SENIOR keeps 26%
+The payer has kept their own share; on a drop-project the company then owes the SENIOR theirs
 ```
+
+The senior share comes from the project override, else the team override, else the SENIOR's own percent (`resolveSeniorShare`); a new SENIOR gets `DEFAULT_SENIOR_SHARE_PERCENT` unless another value is entered. The JUNIOR's salary is a separate fixed `SALARY` transaction. A project's MANAGER earns `managerSharePercent` of the profit left after the senior and drop shares, project expenses, junior salary and manager-settlement expenses (`managerEarnedSql`); the rest of the profit is the ADMIN's.
 
 ## Organizational structure
 
-- A team = 1 HR + 1-4 SENIOR + the corresponding JUNIOR + 1 ACCOUNTANT (shared across the whole company)
-- ADMIN can create at most 10 teams
-- A JUNIOR can be in several teams at the same time
-- There is one ACCOUNTANT for the whole company (automatically added to every team)
+- A team = one active SENIOR + at least one HR + the JUNIORs of the senior's projects; a drop-team also has one DROP
+- A team can have a MANAGER it is assigned to (`teams.managerId`)
+- ADMIN is not a member of any team
+- A JUNIOR's team follows from the project they work on (its SENIOR's team); a JUNIOR has at most one active project
 
 ## Project lifecycle
 
 ```
-HR/ADMIN creates a project → assigns a SENIOR
+ADMIN/HR/MANAGER creates a project (DRAFT) → assigns a SENIOR
         ↓
-SENIOR goes through interviews (kanban board) → gets an offer
+The invited SENIOR (and DROP) confirm it → ACTIVE, or REJECTED
         ↓
-JUNIOR is added to the project (ADMIN/HR)
+JUNIOR is added to the project (ADMIN/HR/MANAGER)
         ↓
-SENIOR receives salaries → ACCOUNTANT validates → financial flow
+SENIOR receives payments → ADMIN validates → financial flow
         ↓
-SENIOR leaves → the project is closed (status CLOSED, archive)
+The project ends → ADMIN or its MANAGER archives it (it can be restored)
 ```
 
 ## Implemented modules

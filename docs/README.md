@@ -27,35 +27,10 @@ docs/
     └── autotest.md     # AutoTest
 ```
 
-## Agent workflow
-
-```
-User describes a feature
-        ↓
-   BA agent (local)
-   - asks questions
-   - writes docs/business/
-   - creates .claude/briefs/active-task.md
-        ↓
- ┌──────────────────────────────┐
- │ Coder agent  │ AutoTest agent│
- │ (PR branch)   │ (tests)       │
- └──────────────────────────────┘
-        ↓ (PR opened + label: ai-review-ready)
- ┌──────────────────────────────────┐
- │ Reviewer (GitHub Actions)        │
- │ QA Manual (GitHub Actions + app) │
- └──────────────────────────────────┘
-        ↓ (both APPROVE + status checks green)
-   Auto-merge into main
-```
-
 ## How to create a task for the Coder agent
 
-1. Run the BA agent locally in Claude Code
-2. BA writes `.claude/briefs/active-task.md` from the template
-3. Coder reads the file, creates branch `feature/<slug>`, opens a PR
-4. Add label `ai-review-ready` → Reviewer + QA will start
+The orchestrator (Master) writes the task file in `.claude/tasks/` and dispatches the agent. The flow is in
+`CLAUDE.md` ("Multi-agent team"); task files, labels and review gates are in `.claude/agents/contracts.md`.
 
 ## How to read agent prompts
 

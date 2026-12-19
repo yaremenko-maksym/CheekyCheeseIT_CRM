@@ -32,13 +32,13 @@ POST /api/auth/logout          → clear cookie
 
 ## Roles
 
-The role is set in the `users` table on creation (seed script / manual addition). Available: `ADMIN | SENIOR | JUNIOR | HR | ACCOUNTANT`.
+The role is set in the `users` table when the user is created: `POST /api/users` (ADMIN, HR, MANAGER), `POST /api/users/drops` for a DROP, or the local seed script. An HR can create only a SENIOR, a MANAGER only `MANAGER_CREATABLE_ROLES`, and nobody can create an ADMIN (`ADMIN_CREATION_FORBIDDEN`). Available: `ADMIN | SENIOR | JUNIOR | HR | DROP | MANAGER`.
 
 ## Frontend
 
 - Login: `/login` — a Google SSO button, errors: `?error=unauthorized|google_error|invalid_state`
 - AuthContext: the `useAuth()` hook, `staleTime: 5 min`
-- Protection: `routes/crm/route.tsx` — redirect to `/login` if not authenticated
+- Protection: `routes/_authenticated/route.tsx` — redirect to `/login` if not authenticated
 - A skeleton while the auth state loads
 
 ## Edge Cases
