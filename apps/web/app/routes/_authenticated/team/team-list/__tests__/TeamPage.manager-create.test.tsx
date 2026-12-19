@@ -3,7 +3,7 @@
  * `/users` screen, so the team list header carries the "add user" button for him alone and opens
  * the shared `UserDialog` in create mode. Data never arrives (`api.get` stays pending).
  */
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -42,22 +42,33 @@ vi.mock('@/components/users/UserDialog', () => ({
     ) : null,
 }))
 
+vi.mock('../components/HrCreateSeniorDialog', () => ({
+  HrCreateSeniorDialog: (p: { open: boolean; onClose: () => void }) => (
+    <button data-testid="senior-dialog-stub" data-open={p.open} onClick={p.onClose} />
+  ),
+}))
+
 import { Route } from '../../index'
 
-function renderPage(role: Role | null) {
-  viewer.role = role
+const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+function page() {
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
     .component
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  return (
     <QueryClientProvider client={qc}>
       <Page />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
+    </QueryClientProvider>
   )
 }
 
+function renderPage(role: Role | null) {
+  viewer.role = role
+  return render(page(), { wrapper: I18nTestProvider })
+}
+
 beforeEach(async () => {
+  qc.clear()
   await loadCatalog('uk')
 })
 
@@ -68,17 +79,19 @@ describe('/team — MANAGER create-user entry point', () => {
     const button = screen.getByTestId('team-create-user-button')
     expect(button.textContent).toBe('Додати користувача')
     await userEvent.setup().click(button)
-    expect(screen.getByTestId('user-dialog-stub').dataset.mode).toBe('create')
+    // UserDialog is now lazy-loaded behind Suspense — wait for the chunk to resolve.
+    const dialog = await screen.findByTestId('user-dialog-stub')
+    expect(dialog.dataset.mode).toBe('create')
   })
 
   it('closing the dialog unmounts it, and the button opens a fresh one', async () => {
     const user = userEvent.setup()
     renderPage('MANAGER')
     await user.click(screen.getByTestId('team-create-user-button'))
-    await user.click(screen.getByTestId('user-dialog-stub-close'))
+    await user.click(await screen.findByTestId('user-dialog-stub-close'))
     expect(screen.queryByTestId('user-dialog-stub')).toBeNull()
     await user.click(screen.getByTestId('team-create-user-button'))
-    expect(screen.getByTestId('user-dialog-stub')).toBeTruthy()
+    await screen.findByTestId('user-dialog-stub')
   })
 
   it('no session user yet: no button, no crash', () => {
@@ -89,5 +102,34 @@ describe('/team — MANAGER create-user entry point', () => {
   it.each(['ADMIN', 'SENIOR', 'HR', 'DROP'] as Role[])('%s gets no such button', (role) => {
     renderPage(role)
     expect(screen.queryByTestId('team-create-user-button')).toBeNull()
+  })
+})
+
+describe('/team — HR create-senior dialog', () => {
+  // Unmounting it mid-save would drop its pending state and allow a second POST /users.
+  it('mounts on the first open and stays mounted after a close', async () => {
+    const user = userEvent.setup()
+    renderPage('HR')
+    // Gives a wrongly mounted lazy dialog the time to show up.
+    await act(async () => {
+      await import('../components/HrCreateSeniorDialog')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.queryByTestId('senior-dialog-stub')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Створити сеньйора' }))
+    const dialog = await screen.findByTestId('senior-dialog-stub')
+    expect(dialog.dataset.open).toBe('true')
+    await user.click(dialog)
+    expect(screen.getByTestId('senior-dialog-stub').dataset.open).toBe('false')
+  })
+
+  it('goes away when the session is no longer an HR one', async () => {
+    const user = userEvent.setup()
+    const { rerender } = renderPage('HR')
+    await user.click(screen.getByRole('button', { name: 'Створити сеньйора' }))
+    await screen.findByTestId('senior-dialog-stub')
+    viewer.role = 'SENIOR'
+    rerender(page())
+    expect(screen.queryByTestId('senior-dialog-stub')).toBeNull()
   })
 })

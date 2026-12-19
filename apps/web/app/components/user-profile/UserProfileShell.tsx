@@ -1,5 +1,5 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { ShieldOff, UsersRound } from 'lucide-react'
@@ -27,7 +27,9 @@ import { useMe, useUser } from '@/hooks/use-user-profile'
 import { useActiveTeam } from '@/hooks/use-active-team'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
 import { AdminActionsMenu } from './admin-actions/AdminActionsMenu'
-import { AvatarUploadDialog } from './AvatarUploadDialog'
+const AvatarUploadDialog = lazy(() =>
+  import('./AvatarUploadDialog').then((mod) => ({ default: mod.AvatarUploadDialog })),
+)
 import { UserProfileHeader } from './UserProfileHeader'
 import { DocumentsTab } from './tabs/DocumentsTab'
 import { FinanceTab } from './tabs/FinanceTab'
@@ -75,6 +77,7 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
   const { data, isError, error } = query
   const isLoading = query.isLoading || (mode === 'self' && !meAllowed)
   const [avatarOpen, setAvatarOpen] = useState(false)
+  const [avatarRequested, setAvatarRequested] = useState(false)
   // Dirty guard: a tab registers its own isDirty state here via onDirtyChange.
   // When the user tries to switch away from a tab with unsaved changes we show
   // an AlertDialog (consistent with ContractActionBar UX, no event-loop block).
@@ -268,7 +271,14 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
             user={profileUser}
             showCreatedAt={showCreatedAt}
             showInterviewsLink={showInterviewsLink}
-            onAvatarClick={mode === 'self' ? () => setAvatarOpen(true) : undefined}
+            onAvatarClick={
+              mode === 'self'
+                ? () => {
+                    setAvatarRequested(true)
+                    setAvatarOpen(true)
+                  }
+                : undefined
+            }
             actionsSlot={
               permissions && permissions.actions.length > 0 ? (
                 <AdminActionsMenu
@@ -327,15 +337,19 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
 
       {/* ── Off-sticky content ─────────────────────────────────────────────── */}
 
-      {/* Avatar upload dialog — rendered via portal, position doesn't matter */}
-      {mode === 'self' && profileUser && (
-        <AvatarUploadDialog
-          open={avatarOpen}
-          onClose={() => setAvatarOpen(false)}
-          userId={profileUser.id}
-          avatarDocumentId={profileUser.avatarDocumentId ?? null}
-          avatarUrl={profileUser.avatarUrl}
-        />
+      {/* Avatar upload dialog — rendered via portal, position doesn't matter.
+          Loaded on the first open, then kept mounted: closing mid-save must not
+          unmount it, or its success toast is lost. */}
+      {mode === 'self' && profileUser && avatarRequested && (
+        <Suspense fallback={null}>
+          <AvatarUploadDialog
+            open={avatarOpen}
+            onClose={() => setAvatarOpen(false)}
+            userId={profileUser.id}
+            avatarDocumentId={profileUser.avatarDocumentId ?? null}
+            avatarUrl={profileUser.avatarUrl}
+          />
+        </Suspense>
       )}
 
       {/* Drop role - phase 1 (AC7): teamless SENIOR banner.

@@ -15,6 +15,7 @@ import * as React from 'react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { DocumentImage } from '@/components/documents/document-image'
 import { cn } from '@/lib/utils'
+import { getInitials } from './constants'
 
 interface UserAvatarProps extends Omit<React.ComponentPropsWithoutRef<typeof Avatar>, 'children'> {
   avatarDocumentId: string | null | undefined
@@ -24,13 +25,6 @@ interface UserAvatarProps extends Omit<React.ComponentPropsWithoutRef<typeof Ava
   className?: string | undefined
   /** Optional class applied to the inner <img>. */
   imgClassName?: string | undefined
-}
-
-export function getInitials(displayName: string): string {
-  const parts = displayName.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
-  return (parts[0]![0]! + parts[1]![0]!).toUpperCase()
 }
 
 export const UserAvatar = React.forwardRef<React.ElementRef<typeof Avatar>, UserAvatarProps>(

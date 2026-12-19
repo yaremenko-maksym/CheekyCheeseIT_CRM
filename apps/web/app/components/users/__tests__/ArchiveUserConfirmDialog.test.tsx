@@ -7,7 +7,7 @@
  * though the component is one of the three surfaces this task rewrote
  * (the pending-transactions list, the confirm-by-typing-name mechanic).
  * Brought up to the same level the generic dialog already has via
- * `AdminActionsMenu.test.tsx`.
+ * `AdminActionsMenu.unarchive-role.test.tsx`.
  *
  * task-i18n-stage3b (Task 2 / PR2): the per-role impact TEXT this file used
  * to own (`ImpactWarning`'s SENIOR/DROP cascade branch, isPaired gating,
