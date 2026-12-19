@@ -19,7 +19,7 @@ HR_SCREEN → ENGLISH_CHECK → TECH_INTERVIEW → FINAL_INTERVIEW → CLIENT_IN
                                                                              HIRED | REJECTED | ARCHIVED
 ```
 
-Terminal stages are an archive, not deletion. `SUBMITTED` comes before `HR_SCREEN`: only a submit from the vacancy queue puts a card there.
+Terminal stages are an archive, not deletion. `SUBMITTED` comes before `HR_SCREEN`: a submit from the vacancy queue creates the card there, and an existing card can be moved back to it.
 
 ### Moving cards
 

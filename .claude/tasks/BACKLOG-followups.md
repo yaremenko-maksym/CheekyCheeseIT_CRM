@@ -2610,9 +2610,9 @@ The images are no longer on Docker Hub (MinIO stopped publishing community image
 
 Version 0.8.15 breaks two resume-extraction specs (`resume-text-extraction.service.spec.ts`, `resume-render-responsiveness.spec.ts` — the test relies on quadratic behavior that GHSA-8344-3jmq-59r6 is precisely fixing); #668 recorded nine GHSAs in the audit exceptions with a justification. Behavior: bump to ≥0.8.15 together with an edit of the two specs (AutoTest zone) and removal of the exceptions. Check: `pnpm audit` with no xmldom entries in `pnpm-audit-exceptions.json`.
 
-## 180. `apps/api/tsconfig.spec.json` is part of no gate and carries ~448 inherited errors
+## 180. `apps/api/tsconfig.spec.json` is part of no gate and carries 2227 errors
 
-(fix round 2 of #664): that is exactly why a duplicate import (TS2300) in two integration specs survived until review — esbuild/Vitest collapses it, `pnpm typecheck` does not see the specs. Required behavior: either the specs are typed cleanly and the config is wired into the CI typecheck, or the config is deleted so as not to create an illusion of checking. Check: `pnpm --filter @crm/api exec tsc -p tsconfig.spec.json --noEmit` → 0 and there is a step in `ci.yml`.
+(fix round 2 of #664): that is exactly why a duplicate import (TS2300) in two integration specs survived until review — esbuild/Vitest collapses it, `pnpm typecheck` does not see the specs. The count was about 448 then and 2227 on 2026-12-19 (`pnpm --filter @crm/api typecheck:specs`); the review of PR #1700 found two more wrong types in specs. A ratchet in CI that refuses a higher number allows the cleanup zone by zone. Required behavior: either the specs are typed cleanly and the config is wired into the CI typecheck, or the config is deleted so as not to create an illusion of checking. Check: `pnpm --filter @crm/api exec tsc -p tsconfig.spec.json --noEmit` → 0 and there is a step in `ci.yml`.
 
 ## 181. `resume-render-responsiveness.spec.ts` measures the machine, not the code
 
@@ -9568,14 +9568,17 @@ under 3 minutes.
 
 Source: gardener run 2026-12-19, deploy run 50422204404.
 
-## 544. CI does not type-check the API specs (2026-12-19)
+## 544. Dialogs on the Team page: focus, raw English error, hidden error (2026-12-19)
 
-**Open (medium, Coder).** `pnpm --filter @crm/api typecheck:specs` reports 2227 errors and no CI job runs it, so a
-wrong type in a spec is invisible (two were found by review in the fix of #1664). Bring the count down by zone, with
-a ratchet in CI that refuses a higher number, until the command can be a plain required step.
-**Verify:** CI fails on a pull request that adds a type error to an API spec.
+**Open (low, Coder).** Three older defects of the Team page dialogs. (1) After "create senior" or "create user" is
+closed with Esc, the focus lands on `body`, not on the button that opened the dialog; the avatar dialog does this
+correctly. (2) "Create senior" with an empty name shows the raw Zod text "Too small: expected string to have >=2
+characters" in the Ukrainian UI. (3) "Create user" with an empty email and name shows only a toast: no inline error,
+no `aria-invalid`, the email field is out of view and the toast covers the dialog title.
+**Verify:** Esc returns the focus to the opening button in both dialogs; an empty required field shows an inline
+message from the catalog in `uk` and `en`, with `aria-invalid`, and is scrolled into view.
 
-Source: gardener run 2026-12-19, review of PR #1700.
+Source: PR #1705 manual QA, QA-LOW-1 to QA-LOW-3.
 
 ## 545. Code comments still describe the removed ACCOUNTANT role (2026-12-19)
 
@@ -9589,10 +9592,11 @@ technology catalogue; `git grep PaymentChannelService` lists nothing that descri
 
 Source: gardener run 2026-12-19.
 
-## 546. Two project forms cast an empty string to a number (2026-12-19)
+## 546. Project forms cast the rate field to a number (2026-12-19)
 
-**Open (low, Coder).** `use-create-project-form.ts` and `CreateProjectFromHiredDialog.tsx` start the rate field with
-`'' as unknown as number`. Give the form its own input type in which the rate may be empty, and parse it to a number
+**Open (low, Coder).** The create, edit and create-from-hired project forms (`use-create-project-form.ts`,
+`ProjectCreateDialog.tsx`, `ProjectEditDialog.tsx`, `ProjectEditFields.tsx`, `CreateProjectFromHiredDialog.tsx`)
+hide an empty or unparsed rate behind `as unknown as number`. Give the forms their own input type in which the rate may be empty, and parse it to a number
 on submit with the shared schema.
 **Verify:** no `as unknown as number` in `apps/web/app`; an empty rate still shows the same validation message.
 
@@ -9600,26 +9604,14 @@ Source: gardener run 2026-12-19, audit finding 12.
 
 ## 547. Source files over 800 lines that still wait for a split (2026-12-19)
 
-**Blocked (medium, gardener).** On 2026-12-19 the repository had 34 non-test files over 800 lines. This run splits
-`packages/shared/src/schemas/job-sourcing.ts`. Two are data and stay whole (`ledger-catalog.snapshot.ts`,
+**Blocked (medium, gardener).** On 2026-12-19 the repository had 34 non-test files over 800 lines. That run split
+`packages/shared/src/schemas/job-sourcing.ts` (PR #1703), so 33 remain. Two are data and stay whole (`ledger-catalog.snapshot.ts`,
 `manifest.definitions.ts`). The rest need a stage planner each, and by the owner's decision of 2026-12-15 only one
 planner works at a time until the backlog is closed. Largest first in the job-sourcing and resumes zones:
 `api-json.provider.ts`, `job-sourcing.service.ts`, `reporting-provider.ts`, `resumes.service.ts`,
-`job-run-ledger.ts`, `manifest.ts`, `html-provider.ts`, `JobQueueActions.tsx`. Files in the finance, projects, teams,
+`job-run-ledger.ts`, `queue-actions.service.ts`, `manifest.ts`, `html-provider.ts`, `JobQueueActions.tsx`. Files in the finance, projects, teams,
 users and contracts zones also wait for the open PRs there (see 539 for the finance ones).
-**Verify:** `git ls-files` with `wc -l` lists no non-test `.ts` or `.tsx` file over 800 lines except data and
-generated files.
+**Verify:** `git ls-files` with `wc -l` lists no non-test `.ts` or `.tsx` file over 800 lines except
+`ledger-catalog.snapshot.ts`, `manifest.definitions.ts` and `*.gen.ts`.
 
 Source: gardener run 2026-12-19.
-
-## 548. Dialogs on the Team page: focus, raw English error, hidden error (2026-12-19)
-
-**Open (low, Coder).** Three older defects of the Team page dialogs. (1) After "create senior" or "create user" is
-closed with Esc, the focus lands on `body`, not on the button that opened the dialog; the avatar dialog does this
-correctly. (2) "Create senior" with an empty name shows the raw Zod text "Too small: expected string to have >=2
-characters" in the Ukrainian UI. (3) "Create user" with an empty email and name shows only a toast: no inline error,
-no `aria-invalid`, the email field is out of view and the toast covers the dialog title.
-**Verify:** Esc returns the focus to the opening button in both dialogs; an empty required field shows an inline
-message from the catalog in `uk` and `en`, with `aria-invalid`, and is scrolled into view.
-
-Source: PR #1705 manual QA, QA-LOW-1 to QA-LOW-3.

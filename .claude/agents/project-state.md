@@ -202,7 +202,7 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 ### 4.3. Interviews
 
 - Each board is personal to a senior. `?seniorId=<uuid>` in the URL via TanStack Router `validateSearch`.
-- HR sees the boards of their seniors; MANAGER — the boards of the seniors in their scope (`getManagerScope`), without delete; ADMIN — all.
+- HR sees the boards of their seniors; MANAGER — the boards of the seniors in their scope (`getManagerScope`): create, update and move only where the senior is theirs alone (`assertManagerOwnsBoard`), never delete; ADMIN — all.
 - DnD via dnd-kit with `closestCenter` (mandatory for a cross-column drag).
 - `position` — an integer, renormalized on each move.
 - Stages: `SUBMITTED | HR_SCREEN | ENGLISH_CHECK | TECH_INTERVIEW | FINAL_INTERVIEW | CLIENT_INTERVIEW | OFFER_RECEIVED | HIRED | REJECTED | ARCHIVED`.

@@ -4,8 +4,8 @@
 
 ## Implemented
 
-- `/profile` — editing phone and Telegram
-- `/profile/$userId` — viewing another user's profile (read-only)
+- `/profile` — the user's own profile: avatar, name, contacts, tech stack, language, requisites, notifications
+- `/profile/$userId` — another user's profile; the tabs and the edit actions depend on the viewer's role
 - Links to profiles from Team/Projects/Interviews cards
 
 ## Planned (PHASE 7 full)
