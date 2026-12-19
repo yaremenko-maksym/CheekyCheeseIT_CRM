@@ -1,6 +1,6 @@
-import { GoneException, ServiceUnavailableException } from '@nestjs/common'
+import { GoneException, Logger, ServiceUnavailableException } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DatabaseService } from '../../../database/database.service'
 import {
@@ -662,5 +662,139 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
     const service = new RecordingMediaPurgeService(db, {} as never)
     const err = await service.purgeRecording(REC_1, 'admin').catch((e: unknown) => e)
     expect((err as { getStatus?: () => number }).getStatus?.()).toBe(404)
+  })
+})
+
+/**
+ * `purging` rows behind the retry's own queries: the double honours the status, the id bound and
+ * the limit of the scan. Deleting the object of a row `isFailing` names always fails.
+ */
+function retryFixture(total: number, isFailing: (index: number) => boolean) {
+  const rows = Array.from({ length: total }, (_, index) => {
+    const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+    return {
+      id,
+      connectionId: CONN_A,
+      externalRecordingId: `ext-${index}`,
+      storageKey: `meeting-recordings/${CONN_A}/${id}/current`,
+      status: 'purging',
+    }
+  })
+  const failing = new Set(rows.filter((_, index) => isFailing(index)).map((row) => row.storageKey))
+  const scans: string[] = []
+
+  const scan = (filter: unknown) => {
+    const query = new PgDialect().sqlToQuery(filter as never)
+    const [status, after] = query.params as [string, string | undefined]
+    const limit = async (count: number) =>
+      rows.filter((row) => row.status === status && (!after || row.id > after)).slice(0, count)
+    return {
+      limit,
+      orderBy: (order: unknown) => {
+        scans.push(`${query.sql} order by ${new PgDialect().sqlToQuery(order as never).sql}`)
+        return { limit }
+      },
+    }
+  }
+  const tx = {
+    select: () => ({ from: () => ({ where: () => ({ for: async () => [] }) }) }),
+    update: (table: unknown) => ({
+      set: ({ status }: { status: string }) => ({
+        where: (filter: unknown) => {
+          if (table !== recordingMediaArtifacts) return Promise.resolve()
+          const row = rows.find((candidate) => candidate.id === params(filter)[0])!
+          row.status = status
+          return { returning: async () => [{ id: row.id }] }
+        },
+      }),
+    }),
+    insert: () => ({ values: async () => undefined }),
+  }
+  const db = {
+    select: () => ({
+      from: (table: unknown) => ({
+        where: (filter: unknown) => {
+          if (table === recordingMediaArtifacts) return scan(filter)
+          if (table === recordingMediaUploads) return Promise.resolve([])
+          return { limit: async () => [{ id: recordingId }] }
+        },
+      }),
+    }),
+    transaction: (fn: (value: typeof tx) => Promise<unknown>) => fn(tx),
+  }
+  const deleteObject = vi.fn(async (key: string) => {
+    if (failing.has(key)) throw new ServiceUnavailableException()
+  })
+  const service = new RecordingMediaPurgeService(
+    { db } as unknown as DatabaseService,
+    { delete: deleteObject } as never,
+  )
+  return { service, rows, scans, deleteObject }
+}
+
+describe('retryPendingPurges reaches every pending artifact', () => {
+  const log = vi.spyOn(Logger.prototype, 'log')
+  const error = vi.spyOn(Logger.prototype, 'error')
+  beforeEach(() => {
+    log.mockReset()
+    error.mockReset()
+  })
+  afterAll(() => {
+    log.mockRestore()
+    error.mockRestore()
+  })
+
+  it('purges a good artifact behind 100 that fail for good, in the next run', async () => {
+    const { service, rows, deleteObject } = retryFixture(101, (index) => index < 100)
+
+    await expect(service.retryPendingPurges()).resolves.toBe(0)
+    expect(deleteObject).toHaveBeenCalledTimes(100)
+    await expect(service.retryPendingPurges()).resolves.toBe(1)
+
+    expect(deleteObject).toHaveBeenCalledTimes(101)
+    expect(rows[100]?.status).toBe('purged')
+  })
+
+  it('walks past any number of failing artifacts, 100 a run, then starts over', async () => {
+    const { service, rows, scans, deleteObject } = retryFixture(251, (index) => index < 250)
+    const keys = (from: number, to: number) => rows.slice(from, to).map((row) => [row.storageKey])
+    const nextRun = async () => {
+      deleteObject.mockClear()
+      const completed = await service.retryPendingPurges()
+      return { completed, tried: deleteObject.mock.calls }
+    }
+
+    expect(await nextRun()).toEqual({ completed: 0, tried: keys(0, 100) })
+    expect(await nextRun()).toEqual({ completed: 0, tried: keys(100, 200) })
+    expect(await nextRun()).toEqual({ completed: 1, tried: keys(200, 251) })
+    expect(await nextRun()).toEqual({ completed: 0, tried: keys(0, 100) })
+
+    const table = '"recording_media_artifacts"'
+    const start = `${table}."status" = $1 order by ${table}."id" asc`
+    const onwards = `(${table}."status" = $1 and ${table}."id" > $2) order by ${table}."id" asc`
+    expect(scans).toEqual([start, onwards, onwards, start])
+  })
+
+  it('says where the next run goes on when a run hits its limit, and nothing when it saw all', async () => {
+    const full = retryFixture(100, () => true)
+    await full.service.retryPendingPurges()
+    expect(log.mock.calls).toEqual([
+      [
+        `Meeting Recorder media purge retry: limit of 100 reached, the next run goes on after artifact ${full.rows[99]!.id}`,
+      ],
+    ])
+    log.mockClear()
+
+    await retryFixture(99, () => true).service.retryPendingPurges()
+    expect(log).not.toHaveBeenCalled()
+  })
+
+  it('never runs twice at once, though storage timeouts can make a run outlast the next tick', () => {
+    expect(
+      Reflect.getMetadata(
+        'SCHEDULE_CRON_OPTIONS',
+        RecordingMediaPurgeService.prototype.retryPendingPurgesOnSchedule,
+      ),
+    ).toEqual({ cronTime: '*/5 * * * *', waitForCompletion: true })
   })
 })

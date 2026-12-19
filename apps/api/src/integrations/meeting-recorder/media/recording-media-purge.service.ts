@@ -1,6 +1,6 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 
 import { apiError } from '../../../common/api-error'
 import { DatabaseService } from '../../../database/database.service'
@@ -13,7 +13,10 @@ import {
   recordingMediaArtifacts,
   recordingMediaUploads,
 } from '../../../database/schema'
-import { RECORDING_MEDIA_COMPLETION_LEASE_MS } from './recording-media-constants'
+import {
+  RECORDING_MEDIA_COMPLETION_LEASE_MS,
+  RECORDING_MEDIA_PURGE_RETRY_LIMIT,
+} from './recording-media-constants'
 import { RecordingMediaStorageService } from './recording-media-storage.service'
 
 type PurgeArtifact = Pick<
@@ -190,6 +193,8 @@ export async function purgeInterviewRecordingsInTx(
 @Injectable()
 export class RecordingMediaPurgeService {
   private readonly logger = new Logger(RecordingMediaPurgeService.name)
+  /** The artifact the last full retry batch ended at. In memory: a restart starts over. */
+  private retryCursor: string | null = null
 
   constructor(
     private readonly db: DatabaseService,
@@ -314,6 +319,11 @@ export class RecordingMediaPurgeService {
     return true
   }
 
+  /**
+   * Each run takes the next batch in id order, and the run after a short batch starts over. So
+   * artifacts that keep failing never hide the others: with N pending, one full pass takes
+   * floor(N / limit) + 1 runs.
+   */
   async retryPendingPurges(now: Date = new Date()): Promise<number> {
     const pending = await this.db.db
       .select({
@@ -323,8 +333,22 @@ export class RecordingMediaPurgeService {
         storageKey: recordingMediaArtifacts.storageKey,
       })
       .from(recordingMediaArtifacts)
-      .where(eq(recordingMediaArtifacts.status, 'purging'))
-      .limit(100)
+      .where(
+        and(
+          eq(recordingMediaArtifacts.status, 'purging'),
+          this.retryCursor === null ? undefined : gt(recordingMediaArtifacts.id, this.retryCursor),
+        ),
+      )
+      .orderBy(asc(recordingMediaArtifacts.id))
+      .limit(RECORDING_MEDIA_PURGE_RETRY_LIMIT)
+
+    // Moved before the work, so a run that throws half-way does not pin the next one to this batch.
+    this.retryCursor = pending[RECORDING_MEDIA_PURGE_RETRY_LIMIT - 1]?.id ?? null
+    if (this.retryCursor !== null) {
+      this.logger.log(
+        `Meeting Recorder media purge retry: limit of ${RECORDING_MEDIA_PURGE_RETRY_LIMIT} reached, the next run goes on after artifact ${this.retryCursor}`,
+      )
+    }
 
     let completed = 0
     for (const artifact of pending) {
@@ -352,7 +376,9 @@ export class RecordingMediaPurgeService {
     return completed
   }
 
-  @Cron('*/5 * * * *')
+  // One run at a time: with slow storage a batch can take longer than five minutes, and a second
+  // run would double the storage calls and move the cursor under the first.
+  @Cron('*/5 * * * *', { waitForCompletion: true })
   async retryPendingPurgesOnSchedule(): Promise<void> {
     try {
       const completed = await this.retryPendingPurges()

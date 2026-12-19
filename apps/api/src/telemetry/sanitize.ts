@@ -25,6 +25,8 @@
 
 import { RESUME_EMAIL_PATTERN } from '@crm/shared'
 
+import { redactInviteTokenFromUrl } from '../config/http-logger-serializers'
+
 /** `Authorization: Bearer <token>` / bare `Bearer <token>` mentions. */
 export const BEARER_PATTERN = /Bearer\s+\S+/gi
 /**
@@ -50,10 +52,33 @@ const EMAIL_PATTERN = new RegExp(RESUME_EMAIL_PATTERN.source, 'gu')
 /** The same address inside a URL, `ivan%40example.com`. Bounded, so a long run stays linear. */
 const ENCODED_EMAIL_PATTERN = /[\w.+%-]{1,64}%40[\w.-]+/gi
 
+/**
+ * `Basic <base64>`. Base64 of a `user:password` mixes the cases; the word after "Basic" in plain
+ * text does not ("Basic plan", "Basic Authentication").
+ */
+const BASIC_PATTERN = /(?:[Bb]asic|BASIC)\s+(?=[\w+/-]*[a-z])(?=[\w+/-]+[A-Z])[\w+/=-]{8,}/g
+
+/**
+ * A JWT without `Bearer`. It must start where no word character stands before it (an encoded one,
+ * `%3D`, is fine), so a long run has one start and stays linear.
+ */
+const JWT_PATTERN = /(?<=^|[^\w-]|%[\dA-F]{2})eyJ[\w-]+\.[\w-]+\.[\w-]*/gi
+
+/**
+ * `token=...`, `"accessToken":"..."`, `api_key: ...`. Right after `=`, or in quotes, any value is
+ * a secret. Otherwise it needs 8 characters and a digit, because "invalid token: expected string"
+ * is plain text.
+ */
+const TOKEN_PAIR_PATTERN =
+  /(?:token|api[_ -]?key)\\*["']?(?:=|%3D|\s*[=:]\s*(?:\\*["']|(?=[\w+/-]*\d)(?=[\w+/-]{8})))[\w%+/-][^\s"'&,;\\]*/gi
+
 const REDACTION_PATTERNS: RegExp[] = [
   BEARER_PATTERN,
   COOKIE_HEADER_PATTERN,
   PASSWORD_PATTERN,
+  BASIC_PATTERN,
+  JWT_PATTERN,
+  TOKEN_PAIR_PATTERN,
   ENCODED_EMAIL_PATTERN,
 ]
 
@@ -80,9 +105,23 @@ export function toStorableText(input: string): string {
   return input.replace(/[\0\p{Cs}]/gu, '')
 }
 
-/** Redacts every REDACTION_PATTERNS match and e-mail address in `input` with `[redacted]`. */
+const ENCODED_INVITE_PATH = /%2Fapi%2Fauth%2Finvite%2F/gi
+
+/** `redactInviteTokenFromUrl` redacts one plain link, so the text is cut before every link. */
+function redactInviteTokens(input: string): string {
+  return input
+    .replace(ENCODED_INVITE_PATH, '/api/auth/invite/')
+    .split(/(?=\/api\/auth\/invite\/)/)
+    .map((piece) => redactInviteTokenFromUrl(piece))
+    .join('')
+}
+
+/**
+ * Redacts every invite token, REDACTION_PATTERNS match and e-mail address in `input` with
+ * `[redacted]`.
+ */
 export function sanitizeText(input: string): string {
-  let result = input
+  let result = redactInviteTokens(input)
   for (const pattern of REDACTION_PATTERNS) {
     result = result.replace(pattern, '[redacted]')
   }

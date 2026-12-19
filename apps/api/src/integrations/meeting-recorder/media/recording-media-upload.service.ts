@@ -391,7 +391,7 @@ export class RecordingMediaUploadService {
       )
       .returning({ id: recordingMediaUploads.id })
     if (!claimed) throw mediaError('MEDIA_UPLOAD_COMPLETING', HttpStatus.CONFLICT)
-    await this.db.db
+    const [claimedArtifact] = await this.db.db
       .update(recordingMediaArtifacts)
       .set({ status: 'completing' })
       // Never out of a purge that committed since `findAttempt`: the artifact would end `ready`
@@ -402,6 +402,9 @@ export class RecordingMediaUploadService {
           notInArray(recordingMediaArtifacts.status, ['purging', 'purged']),
         ),
       )
+      .returning({ id: recordingMediaArtifacts.id })
+    // The same answer as `markReady`, before storage builds an object the purge must delete.
+    if (!claimedArtifact) throw mediaError('MEDIA_RECORDING_PURGED', HttpStatus.GONE)
 
     try {
       const actual = await this.storage.listParts(upload.storageKey, upload.storageUploadId)
