@@ -1,7 +1,9 @@
+import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { teamMembers } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { makeJoinLock } from '../test/__test-helpers__/join-lock'
+import { render } from '../test/__test-helpers__/team-membership-deps'
 import { addTeamMembers, lockJoiningUsers, reactivateTeamMember } from './team-members-write.util'
 
 const handleOf = (lock: ReturnType<typeof makeJoinLock>) => lock as unknown as DrizzleTx
@@ -124,22 +126,33 @@ describe('addTeamMembers', () => {
   })
 })
 
-function fakeUpdateHandle(failWith?: unknown) {
-  const where = vi.fn(async () => {
+function fakeUpdateHandle(failWith?: unknown, changed: Array<{ id: string }> = [{ id: 'tm-1' }]) {
+  const returning = vi.fn(async (_fields: unknown) => {
     if (failWith !== undefined) throw failWith
+    return changed
   })
+  const where = vi.fn((_where: SQL) => ({ returning }))
   const set = vi.fn(() => ({ where }))
   const update = vi.fn(() => ({ set }))
-  return { handle: { update } as unknown as DrizzleTx, update, set, where }
+  return { handle: { update } as unknown as DrizzleTx, update, set, where, returning }
 }
 
 describe('reactivateTeamMember', () => {
-  it('clears leftAt on the one team_members row', async () => {
+  it('clears leftAt on the one team_members row, only while the member is not back', async () => {
     const f = fakeUpdateHandle()
-    await reactivateTeamMember(f.handle, 'tm-1')
+    await expect(reactivateTeamMember(f.handle, 'tm-1')).resolves.toBe(true)
     expect(f.update).toHaveBeenCalledWith(teamMembers)
     expect(f.set).toHaveBeenCalledWith({ leftAt: null })
-    expect(f.where).toHaveBeenCalledTimes(1)
+    expect(f.returning).toHaveBeenCalledWith({ id: teamMembers.id })
+    expect(render(f.where.mock.calls[0]![0])).toMatchObject({
+      sql: '("team_members"."id" = $1 and "team_members"."left_at" is not null)',
+      params: ['tm-1'],
+    })
+  })
+
+  it('says so when another call brought the member back first', async () => {
+    const f = fakeUpdateHandle(undefined, [])
+    await expect(reactivateTeamMember(f.handle, 'tm-1')).resolves.toBe(false)
   })
 
   it('maps a 23505 on the reactivation UPDATE to 409 TEAM_USER_ALREADY_MEMBER', async () => {

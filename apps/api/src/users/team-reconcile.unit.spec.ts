@@ -127,9 +127,10 @@ function makeHarness(selects: unknown[][], staff: Record<string, string | null> 
     }),
     update: vi.fn((t: never) => ({
       set: (set: Record<string, unknown>) => ({
-        where: async (cond: SQL) => {
+        where: (cond: SQL) => {
           const { sql, params } = compile(cond)
           log.push({ op: 'update', table: getTableName(t), set, where: sql, params })
+          return { returning: async () => [{ id: 'row' }] }
         },
       }),
     })),
@@ -222,7 +223,7 @@ describe('TeamReconcileService.upsertTeamMemberTx', () => {
         op: 'update',
         table: 'team_members',
         set: { leftAt: null },
-        where: '"team_members"."id" = $1',
+        where: '("team_members"."id" = $1 and "team_members"."left_at" is not null)',
         params: ['tm-9'],
       },
     ])
@@ -522,7 +523,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
         op: 'update',
         table: 'team_members',
         set: { leftAt: null },
-        where: '"team_members"."id" = $1',
+        where: '("team_members"."id" = $1 and "team_members"."left_at" is not null)',
         params: ['tm-old'],
       },
       { ...addedAudit('admin-1', 'hr-9', 'HR'), tx: h.tx },

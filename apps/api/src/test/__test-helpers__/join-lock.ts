@@ -7,6 +7,7 @@
  * under `no key update` and HR under `share`.
  * `teamLocks` and `teamArchivedAt` are the same two for the team row.
  * `activeTeams` answers the active-membership read of the senior under the lock: none by default.
+ * `activeProjects` answers the active-project read of a JUNIOR under the lock: none by default.
  * `innerJoin` answers the active-senior read under the team lock: the team has none.
  */
 import type { SQL } from 'drizzle-orm'
@@ -20,8 +21,10 @@ export function makeJoinLock() {
     teamArchivedAt: null as Date | null,
     teamLocks: [] as unknown[][],
     activeTeams: [] as unknown[],
+    activeProjects: [] as unknown[],
     where: (cond: SQL) =>
       Object.assign(Promise.resolve(lock.activeTeams), {
+        limit: async () => lock.activeProjects,
         for: async (strength: string) => {
           const { sql, params } = new PgDialect().sqlToQuery(cond)
           if (sql.startsWith('"teams"')) {

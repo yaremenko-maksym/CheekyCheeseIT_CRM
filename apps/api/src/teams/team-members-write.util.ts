@@ -2,7 +2,7 @@ import { HttpStatus } from '@nestjs/common'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 import { lockUserRowsFirst } from '../common/lock-order'
 import { teamMembers, teams, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -38,13 +38,22 @@ export async function addTeamMembers(
  * and `TeamReconcileService.upsertTeamMemberTx`. Same 23505 mapping as `addTeamMembers`: with the
  * partial unique index, reviving an old row while another row of the pair is active is the same
  * "already a member" conflict, a 409, not a raw 500.
+ *
+ * Returns whether this call brought the member back. The caller read the row before, so another
+ * reactivation may have committed since: then nothing changes and the answer is `false`. Two at once
+ * serialise on the row, and the second checks `left_at` again on what the first committed.
  */
 export async function reactivateTeamMember(
   handle: DatabaseService['db'] | DrizzleTx,
   memberId: string,
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await handle.update(teamMembers).set({ leftAt: null }).where(eq(teamMembers.id, memberId))
+    const changed = await handle
+      .update(teamMembers)
+      .set({ leftAt: null })
+      .where(and(eq(teamMembers.id, memberId), isNotNull(teamMembers.leftAt)))
+      .returning({ id: teamMembers.id })
+    return changed.length > 0
   } catch (err) {
     throwMappedUniqueViolation(err)
   }

@@ -54,6 +54,8 @@ export function makeDeps(opts: {
   txRows?: unknown[][]
   /** The members an add reads again under the team lock: the active ones of `team` by default. */
   lockedMembers?: unknown[]
+  /** Another add brought the member back first: the reactivation changes no row. */
+  alreadyBack?: boolean
 }) {
   const activeWhere: SQL[] = []
   const joins: Array<{ table: unknown; on: SQL }> = []
@@ -135,8 +137,9 @@ export function makeDeps(opts: {
     select: txSelect,
     update: (table: unknown) => ({
       set: (set: unknown) => ({
-        where: async (where: SQL) => {
+        where: (where: SQL) => {
           updates.push({ table, set, where })
+          return { returning: async () => (opts.alreadyBack ? [] : [{ id: 'row' }]) }
         },
       }),
     }),

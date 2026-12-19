@@ -13,11 +13,13 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CREATED, baseInput, code, inserts, makeHarness } from '../test/create-user-harness'
 import { assertAssignableManager } from '../common/manager-assign'
+import { joinJuniorProject } from './junior-project.util'
 import { assertManagerMayCreate } from './manager-create.util'
 import { UsersController } from './users.controller'
 import type { UsersService } from './users.service'
 
 vi.mock('../job-sourcing/dirty-producers')
+vi.mock('./junior-project.util')
 vi.mock('../common/manager-assign', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-assign')>()),
   assertAssignableManager: vi.fn(),
@@ -156,6 +158,9 @@ describe('UserCreationService.createUser — MANAGER', () => {
     expect(mayCreate.mock.calls[0]![1]).toBe(MGR)
     expect(mayCreate.mock.calls[0]![2]).toMatchObject({ role: 'JUNIOR', projectId: 'p-1' })
     expect(inserts(h.log, 'users')[0]!.values).toMatchObject({ createdById: MGR })
+    // asked again under the project lock, as the same actor
+    const actor = { id: MGR, role: 'MANAGER' }
+    expect(vi.mocked(joinJuniorProject)).toHaveBeenCalledWith(h.tx, CREATED.id, 'p-1', actor)
   })
 
   it('a refused scope check reads no email and writes nothing', async () => {
