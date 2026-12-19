@@ -22,9 +22,10 @@
 --   Expand-only. No view selects `interviews.*`, so no view is re-created.
 --
 -- IDEMPOTENT
---   `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, the FK behind a `pg_constraint`
---   check. The replay on every later deploy is a no-op. The index and FK names equal the Drizzle
---   schema's, so a `db:push` database does not get two.
+--   Every statement sits behind a catalog check, so the replay on every later deploy is a no-op
+--   that takes no lock on `interviews`. `IF NOT EXISTS` alone is not enough: it takes the SHARE or
+--   ACCESS EXCLUSIVE lock first and looks second, which can deadlock with a live request. The index
+--   and FK names equal the Drizzle schema's, so a `db:push` database does not get two.
 --
 -- ROLLBACK
 --   DROP INDEX IF EXISTS idx_interviews_senior_id;
@@ -36,9 +37,18 @@
 -- DDL lock (the deploy applies the file with --single-transaction).
 SET LOCAL lock_timeout = '10s';
 
-CREATE INDEX IF NOT EXISTS idx_interviews_senior_id ON interviews (senior_id);
-
-ALTER TABLE "interviews" ADD COLUMN IF NOT EXISTS "archived_by" uuid;
+DO $$
+BEGIN
+  IF to_regclass('idx_interviews_senior_id') IS NULL THEN
+    CREATE INDEX IF NOT EXISTS idx_interviews_senior_id ON interviews (senior_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                  WHERE attrelid = 'interviews'::regclass
+                    AND attname = 'archived_by'
+                    AND NOT attisdropped) THEN
+    ALTER TABLE "interviews" ADD COLUMN IF NOT EXISTS "archived_by" uuid;
+  END IF;
+END $$;
 
 -- The constraint under Drizzle's own name, so a `db:push` database and this one match.
 DO $$

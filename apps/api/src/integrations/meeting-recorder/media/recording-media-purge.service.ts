@@ -28,10 +28,12 @@ export interface PurgeRecordingsOptions {
   now: Date
   /** Audit-only context; omitted for the ADMIN purge endpoint, as before. */
   reason?: RecordingPurgeReason
+  /** Purge only the rows still linked to this interview once they are locked. */
+  linkedToInterviewId?: string
 }
 
 export interface PurgeRecordingsResult {
-  /** Every requested recording that exists, already-purged ones included. */
+  /** Every requested recording in scope that exists, already-purged ones included. */
   recordings: Array<{ id: string; connectionId: string; externalRecordingId: string }>
   /** Ids newly tombstoned by this call (each got one `recording-purged` audit row). */
   purgedIds: string[]
@@ -52,7 +54,10 @@ const EMPTY_PURGE: PurgeRecordingsResult = { recordings: [], purgedIds: [], arti
  * transcript. Media is only marked `purging` here; object deletion happens
  * after commit (`cleanupArtifact`, or the `retryPendingPurges` cron).
  *
- * Lock order matches media create/complete: connection rows, then recording rows.
+ * Lock order matches media create/complete: connection rows, then recording rows. The
+ * connection is taken `FOR NO KEY UPDATE`, like every other holder: it excludes them all, but
+ * not the `FOR KEY SHARE` of a foreign key check. `linkRecording` holds the recording while its
+ * audit insert takes that one, so `FOR UPDATE` here would deadlock with it (CR-M-1, PR #1698).
  */
 export async function purgeRecordingsInTx(
   tx: DrizzleTx,
@@ -76,11 +81,13 @@ export async function purgeRecordingsInTx(
     .from(meetingRecorderConnections)
     .where(inArray(meetingRecorderConnections.id, connectionIds))
     .orderBy(asc(meetingRecorderConnections.id))
-    .for('update')
+    .for('no key update')
 
-  const recordings = await tx
+  const { actorUserId, now, reason, linkedToInterviewId } = options
+  const locked = await tx
     .select({
       id: interviewRecordings.id,
+      interviewId: interviewRecordings.interviewId,
       connectionId: interviewRecordings.connectionId,
       externalRecordingId: interviewRecordings.externalRecordingId,
     })
@@ -88,9 +95,12 @@ export async function purgeRecordingsInTx(
     .where(inArray(interviewRecordings.id, ids))
     .orderBy(asc(interviewRecordings.id))
     .for('update')
+  // Decided on the locked row: a recording unlinked or relinked before this lock stays whole.
+  const recordings = locked
+    .filter((row) => linkedToInterviewId === undefined || row.interviewId === linkedToInterviewId)
+    .map(({ id, connectionId, externalRecordingId }) => ({ id, connectionId, externalRecordingId }))
   if (recordings.length === 0) return EMPTY_PURGE
 
-  const { actorUserId, now, reason } = options
   const purged = await tx
     .update(interviewRecordings)
     .set({ snapshot: {}, purgedAt: now, updatedAt: now })
@@ -148,6 +158,11 @@ export async function purgeRecordingsInTx(
  * (owner decision on backlog 280). Call it in the delete transaction, before the
  * interview row goes: the FK is `ON DELETE SET NULL`, so afterwards the link is lost
  * and the transcript would land in the ADMIN unmatched queue instead.
+ *
+ * The caller already holds the senior's board, so no link to this card can commit any more.
+ * Every connection is locked before the linked ids are read: a webhook holds its connection
+ * until it commits, so a recording it auto-matched to this card is either visible to the read
+ * or not matched yet (CR-H-2, PR #1698).
  */
 export async function purgeInterviewRecordingsInTx(
   tx: DrizzleTx,
@@ -155,6 +170,11 @@ export async function purgeInterviewRecordingsInTx(
   actorUserId: string,
   now: Date = new Date(),
 ): Promise<PurgeRecordingsResult> {
+  await tx
+    .select({ id: meetingRecorderConnections.id })
+    .from(meetingRecorderConnections)
+    .orderBy(asc(meetingRecorderConnections.id))
+    .for('no key update')
   const linked = await tx
     .select({ id: interviewRecordings.id })
     .from(interviewRecordings)
@@ -162,7 +182,7 @@ export async function purgeInterviewRecordingsInTx(
   return purgeRecordingsInTx(
     tx,
     linked.map((row) => row.id),
-    { actorUserId, now, reason: 'interview-deleted' },
+    { actorUserId, now, reason: 'interview-deleted', linkedToInterviewId: interviewId },
   )
 }
 

@@ -192,11 +192,11 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
     ])
   }
 
-  it('ignores an interview whose key changed at or after the call start on OUR clock', async () => {
-    // Provider reports a 40 min call; we received it at RECEIVED, so on our clock it
-    // started at RECEIVED - 40 min. The provider's absolute times are not compared.
-    const recording = recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'mtch-room-aaa' })
+  it('ignores an interview whose key changed at or after the call start', async () => {
+    // A 40 min call received at RECEIVED. Receipt minus duration is RECEIVED - 40 min; the
+    // provider reports a start 5 min later, so the first one is the earlier and decides.
     const ourStart = shift(RECEIVED.toISOString(), -40 * MIN)
+    const recording = recordingAt(shift(ourStart, 5 * MIN), { meetingId: 'mtch-room-aaa' })
     try {
       // Equal to the start still counts as "not before": the key must predate the call.
       await setKeyChangedAt(ourStart)
@@ -214,6 +214,34 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
     const recording = {
       ...recordingAt(shift(SCHEDULED, 5 * MIN), { meetingId: 'mtch-room-aaa' }),
       endedAt: undefined,
+    }
+    await expect(matcher.findExactMatch(tx, recording, RECEIVED)).resolves.toBeNull()
+  })
+
+  // SR-M-1 (PR #1698): the first delivery came late, on agreeing clocks.
+  it.each([
+    { key: 30, received: 42, why: 'planted during the call, delivered at once' },
+    { key: 30, received: 75, why: 'planted during the call, delivered 33 min late' },
+    { key: 47, received: 102, why: 'planted after the call, delivered an hour late' },
+  ])('refuses a key $why', async ({ key, received }) => {
+    const recording = {
+      ...recordingAt(SCHEDULED, { meetingId: 'mtch-room-aaa' }),
+      endedAt: shift(SCHEDULED, 42 * MIN),
+    }
+    try {
+      await setKeyChangedAt(shift(SCHEDULED, key * MIN))
+      await expect(
+        matcher.findExactMatch(tx, recording, new Date(shift(SCHEDULED, received * MIN))),
+      ).resolves.toBeNull()
+    } finally {
+      await setKeyChangedAt(KEY_SET_AT)
+    }
+  })
+
+  it('never matches a zero-length recording, even when the key is older than the call', async () => {
+    const recording = {
+      ...recordingAt(SCHEDULED, { meetingId: 'mtch-room-aaa' }),
+      endedAt: SCHEDULED,
     }
     await expect(matcher.findExactMatch(tx, recording, RECEIVED)).resolves.toBeNull()
   })
@@ -237,15 +265,18 @@ describe.skipIf(!hasDatabaseUrl())('MeetingRecorderMatcher — real DB', () => {
       }
     })
 
-    it('still matches a legitimate earlier edit when the provider runs behind', async () => {
+    it('when the provider runs behind, matches a key older than its start and leaves a later one to the ADMIN', async () => {
       const ourStart = shift(providerStart, SKEW)
       const receivedAt = new Date(shift(ourStart, 41 * MIN))
       try {
-        // Edited 10 min before the call (our clock) — after the provider's start.
-        await setKeyChangedAt(shift(ourStart, -10 * MIN))
+        await setKeyChangedAt(shift(providerStart, -10 * MIN))
         await expect(matcher.findExactMatch(tx, recording, receivedAt)).resolves.toEqual(
           expect.objectContaining({ interviewId: IV.match }),
         )
+        // Edited 10 min before the call (our clock), but after the provider's start: from here
+        // it looks the same as a key planted during a call that was delivered late.
+        await setKeyChangedAt(shift(ourStart, -10 * MIN))
+        await expect(matcher.findExactMatch(tx, recording, receivedAt)).resolves.toBeNull()
       } finally {
         await setKeyChangedAt(KEY_SET_AT)
       }

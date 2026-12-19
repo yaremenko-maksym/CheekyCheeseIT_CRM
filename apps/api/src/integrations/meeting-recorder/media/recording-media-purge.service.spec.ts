@@ -6,6 +6,7 @@ import type { DatabaseService } from '../../../database/database.service'
 import {
   interviewRecordings,
   meetingRecorderAuditLog,
+  meetingRecorderConnections,
   recordingMediaArtifacts,
   recordingMediaUploads,
 } from '../../../database/schema'
@@ -359,12 +360,13 @@ function purgeTx(opts: {
   const selectWheres: unknown[] = []
   const lockModes: string[] = []
   const selectedColumns: string[][] = []
+  const selectedTables: unknown[] = []
   const selectQueue = [...opts.selects]
   const select = vi.fn((columns: Record<string, unknown>) => {
     selectedColumns.push(Object.keys(columns))
     const result = project(selectQueue.shift() ?? [], columns)
     const chain = {
-      from: () => chain,
+      from: (table: unknown) => (selectedTables.push(table), chain),
       where: (filter: unknown) => (selectWheres.push(filter), chain),
       orderBy: () => chain,
       for: (mode: string) => (lockModes.push(mode), chain),
@@ -396,6 +398,7 @@ function purgeTx(opts: {
     tx,
     select,
     selectedColumns,
+    selectedTables,
     selectWheres,
     lockModes,
     update,
@@ -464,11 +467,11 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
     expect(result).toEqual({ recordings, purgedIds: [REC_2], artifacts })
     expect(params(ctx.selectWheres[0])).toEqual([REC_2, REC_1])
     expect(params(ctx.selectWheres[1])).toEqual([CONN_A, CONN_B])
-    expect(ctx.lockModes).toEqual(['update', 'update'])
+    expect(ctx.lockModes).toEqual(['no key update', 'update'])
     expect(ctx.selectedColumns).toEqual([
       ['connectionId'],
       ['id'],
-      ['id', 'connectionId', 'externalRecordingId'],
+      ['id', 'interviewId', 'connectionId', 'externalRecordingId'],
     ])
 
     const [tombstone, media] = ctx.updates
@@ -515,20 +518,48 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
     ])
   })
 
-  it('purgeInterviewRecordingsInTx purges every recording linked to the interview as the actor', async () => {
+  it('purgeInterviewRecordingsInTx locks every connection before it reads the linked ids, and purges only what is still linked once locked', async () => {
     const ctx = purgeTx({
       selects: [
+        [],
         [{ id: REC_1 }, { id: REC_2 }],
         [{ connectionId: CONN_A }],
         [],
-        [{ id: REC_1, connectionId: CONN_A, externalRecordingId: 'ext-1' }],
+        [
+          {
+            id: REC_1,
+            interviewId: 'interview-1',
+            connectionId: CONN_A,
+            externalRecordingId: 'ext-1',
+          },
+          // Relinked between the read and the lock.
+          {
+            id: REC_2,
+            interviewId: 'interview-2',
+            connectionId: CONN_A,
+            externalRecordingId: 'ext-2',
+          },
+        ],
       ],
       purged: [{ id: REC_1, connectionId: CONN_A }],
     })
-    await purgeInterviewRecordingsInTx(ctx.tx, 'interview-1', 'actor-1', now)
+    const result = await purgeInterviewRecordingsInTx(ctx.tx, 'interview-1', 'actor-1', now)
+
+    expect(result.recordings).toEqual([
+      { id: REC_1, connectionId: CONN_A, externalRecordingId: 'ext-1' },
+    ])
+    expect(ctx.selectedTables.slice(0, 2)).toEqual([
+      meetingRecorderConnections,
+      interviewRecordings,
+    ])
+    expect(ctx.selectedColumns.slice(0, 2)).toEqual([['id'], ['id']])
+    expect(ctx.lockModes).toEqual(['no key update', 'no key update', 'update'])
+    // The all-connections lock has no filter, so the first one belongs to the linked ids.
     expect(params(ctx.selectWheres[0])).toEqual(['interview-1'])
     expect(params(ctx.selectWheres[1])).toEqual([REC_1, REC_2])
+    expect(params(ctx.updates[0]?.filter)).toEqual([REC_1])
     expect(ctx.updates[0]?.values).toEqual({ snapshot: {}, purgedAt: now, updatedAt: now })
+    expect(params(ctx.updates[1]?.filter)).toEqual([CONN_A, 'ext-1', 'purged'])
     expect(ctx.auditValues).toHaveBeenCalledWith([
       {
         action: 'recording-purged',
@@ -538,6 +569,23 @@ describe('purgeRecordingsInTx (backlog 280)', () => {
         metadata: { reason: 'interview-deleted' },
       },
     ])
+  })
+
+  it('purgeInterviewRecordingsInTx writes nothing when every linked recording moved away before the lock', async () => {
+    const ctx = purgeTx({
+      selects: [
+        [],
+        [{ id: REC_1 }],
+        [{ connectionId: CONN_A }],
+        [],
+        [{ id: REC_1, interviewId: null, connectionId: CONN_A, externalRecordingId: 'ext-1' }],
+      ],
+    })
+    await expect(
+      purgeInterviewRecordingsInTx(ctx.tx, 'interview-1', 'actor-1', now),
+    ).resolves.toEqual({ recordings: [], purgedIds: [], artifacts: [] })
+    expect(ctx.update).not.toHaveBeenCalled()
+    expect(ctx.insert).not.toHaveBeenCalled()
   })
 
   it('purgeRecording purges the requested recording as the acting user', async () => {

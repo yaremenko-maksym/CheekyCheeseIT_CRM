@@ -96,23 +96,26 @@ export function meetingRecorderMatchKeys(
 }
 
 /**
- * When the call started, on OUR clock (backlog 291).
+ * When the call started, at the latest, on OUR clock (backlog 291).
  *
- * The "match key changed before the call started" guard orders two events, so both
- * must come from one clock. We trust the database clock: `interviews.matchKeyChangedAt`
- * is written with `now()`, and `receivedAt` is the receipt row's `now()` default for
- * the webhook event that first delivered this recording (auto-match runs only then).
- * The provider's clock is never compared with ours: its absolute `startedAt` is not
- * used for the ordering, only the provider-side duration `endedAt - startedAt`,
- * because a difference of two readings of one clock carries no offset.
+ * The "match key changed before the call started" guard orders a key write against the call.
+ * The key write (`interviews.matchKeyChangedAt`) is on the database clock, and so is
+ * `receivedAt`, the receipt row's `now()` for the webhook event that first delivered this
+ * recording (auto-match runs only then). Two estimates of the call start are available and each
+ * can only be too late in a way the other is not (SR-M-1, PR #1698), so the EARLIER one counts:
  *
- * Null when the event carries no usable duration: the start is then unknown on our
- * clock, and the caller links nothing. The recorder sends a recording only after it has
- * an end time, so this is a malformed event, not a normal one.
+ *  - `receivedAt` minus the provider-side duration `endedAt - startedAt`. A difference of two
+ *    readings of one clock carries no offset, but a late delivery moves it later.
+ *  - the provider's own `startedAt`. The delivery does not move it, but a provider clock that
+ *    runs ahead of ours does.
  *
- * Residuals (accepted): a late first delivery moves the estimate later by the delivery
- * lag; and `now()` is the transaction start, so a key write that waited on a lock is
- * stamped early. Each widens the window by our own delay, never by clock skew.
+ * Null when the event carries no usable duration (no end, or an end that is not after the
+ * start): the caller then links nothing and the recording goes to the ADMIN's unmatched queue.
+ *
+ * Residuals (accepted): a late delivery AND a provider clock that runs ahead, both at once, still
+ * leave the estimate too late by the smaller of the two; a provider clock that runs behind can
+ * refuse a legitimate key, which only costs an ADMIN a manual link; and `now()` is the
+ * transaction start, so a key write that waited on a lock is stamped early.
  */
 export function meetingRecorderCallStartOnOurClock(
   recording: Pick<MeetingRecorderRecordingInput, 'startedAt' | 'endedAt'>,
@@ -120,8 +123,8 @@ export function meetingRecorderCallStartOnOurClock(
 ): Date | null {
   const start = Date.parse(recording.startedAt)
   const end = new Date(recording.endedAt ?? Number.NaN).getTime()
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null
-  return new Date(receivedAt.getTime() - (end - start))
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return null
+  return new Date(Math.min(start, receivedAt.getTime() - (end - start)))
 }
 
 @Injectable()
@@ -135,11 +138,10 @@ export class MeetingRecorderMatcher {
    * (NULL never matches), the interview to be neither terminal nor archived, and its
    * match key (`callUrl` / `scheduledAt`) to have been set BEFORE the recording
    * started — both are user-editable, so a key planted after the call began cannot
-   * capture it. That ordering is decided on our clock only (backlog 291, see
-   * `meetingRecorderCallStartOnOurClock`), and a recording whose start cannot be placed on
-   * it is left to the ADMIN's unmatched queue; the ±30 min window still uses the
-   * provider's `startedAt`, which only has to be roughly right. Two candidates are
-   * no match.
+   * capture it. That ordering uses the earlier of two estimates of the start (backlog 291,
+   * see `meetingRecorderCallStartOnOurClock`), and a recording without a usable duration is
+   * left to the ADMIN's unmatched queue; the ±30 min window uses the provider's `startedAt`
+   * alone, which only has to be roughly right. Two candidates are no match.
    *
    * Residual, accepted by owner decision D-1 (no ADMIN confirmation): a user who
    * knows a future meeting's code and time can plant both before it starts.

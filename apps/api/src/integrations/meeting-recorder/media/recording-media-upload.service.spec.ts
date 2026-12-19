@@ -77,7 +77,7 @@ function fixture(
   const txSelections: Array<{ table: unknown; selection: Record<string, unknown> }> = []
   const txFilters: Array<{ table: unknown; filter: unknown }> = []
   const txFor = vi.fn((mode: string) => {
-    expect(mode).toBe('update')
+    expect(mode).toBe('no key update')
     return {
       limit: async () =>
         overrides.connectionPresent === false
@@ -225,7 +225,7 @@ function createFixture(
   const updates: Array<{ table: unknown; values: Record<string, unknown>; filter: unknown }> = []
   const connection = options.connection === undefined ? { enabled: true } : options.connection
   const connectionLock = vi.fn((mode: string) => {
-    expect(mode).toBe('update')
+    expect(mode).toBe('no key update')
     return { limit: async () => (connection ? [connection] : []) }
   })
   const begin = vi.fn().mockResolvedValue(options.providerUploadId ?? 'provider-upload-id')
@@ -580,7 +580,7 @@ describe('CRM media upload create contract', () => {
         new RegExp(`^meeting-recordings/${artifact.connectionId}/[0-9a-f-]{36}/[0-9a-f-]{36}$`),
       )
       expect(begin).toHaveBeenCalledWith(key, 'video/webm')
-      expect(connectionLock).toHaveBeenCalledWith('update')
+      expect(connectionLock).toHaveBeenCalledWith('no key update')
       expect(updates).toEqual([])
       const expectedFingerprint = createHash('sha256')
         .update(
@@ -1424,7 +1424,7 @@ describe('CRM media multipart completion contract', () => {
         table: recordingMediaArtifacts,
         values: { status: 'completing' },
       })
-      expect(txFor).toHaveBeenCalledWith('update')
+      expect(txFor).toHaveBeenCalledWith('no key update')
       expect(txSelections.map((entry) => [entry.table, Object.keys(entry.selection)])).toEqual(
         expect.arrayContaining([
           [meetingRecorderConnections, ['id', 'enabled']],

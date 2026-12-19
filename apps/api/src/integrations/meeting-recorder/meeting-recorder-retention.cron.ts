@@ -25,10 +25,17 @@ export const MEETING_RECORDER_RECORDING_RETENTION_MONTHS = 12
 /** Rows per purge transaction: bounds lock time and the size of one audit insert. */
 export const MEETING_RECORDER_RECORDING_PURGE_BATCH = 500
 
-/** `null` when no valid cutoff can be computed: the caller then purges nothing. */
+/**
+ * `null` when no valid cutoff can be computed: the caller then purges nothing.
+ *
+ * A day the target month does not have becomes that month's last day: 29 February minus 12
+ * months is 28 February, never 1 March, which would purge a day early (CR-L-1, PR #1698).
+ */
 export function meetingRecorderRecordingRetentionCutoff(now: Date): Date | null {
   const cutoff = new Date(now.getTime())
   cutoff.setUTCMonth(cutoff.getUTCMonth() - MEETING_RECORDER_RECORDING_RETENTION_MONTHS)
+  // Day 0 is the last day of the month before the one it rolled into.
+  if (cutoff.getUTCDate() !== now.getUTCDate()) cutoff.setUTCDate(0)
   return Number.isFinite(cutoff.getTime()) ? cutoff : null
 }
 
@@ -86,9 +93,10 @@ export class MeetingRecorderRetentionCronService {
   /**
    * Tombstones every unpurged recording (matched or unmatched) older than the
    * retention period, in keyset batches on the primary key (`id > cursor`, never
-   * OFFSET), one transaction per batch. A failed batch is logged and skipped; the
-   * next run picks it up again. Media objects are removed afterwards by
-   * `RecordingMediaPurgeService.retryPendingPurges`.
+   * OFFSET), one transaction per batch. A batch that fails is retried one recording at a
+   * time, so a single bad row cannot keep the other 499 past their period every night; the
+   * ids that still fail are logged and left for the next run. Media objects are removed
+   * afterwards by `RecordingMediaPurgeService.retryPendingPurges`.
    */
   async purgeExpiredRecordings(now: Date = new Date()): Promise<RecordingRetentionResult> {
     const result: RecordingRetentionResult = { purged: 0, batches: 0, failedBatches: 0 }
@@ -117,21 +125,36 @@ export class MeetingRecorderRetentionCronService {
       result.batches++
       const ids = batch.map((row) => row.id)
       try {
-        const purged = await this.db.db.transaction((tx) =>
-          purgeRecordingsInTx(tx, ids, { actorUserId: null, now, reason: 'retention' }),
-        )
-        result.purged += purged.purgedIds.length
+        result.purged += await this.purgeForRetention(ids, now)
       } catch (error: unknown) {
         result.failedBatches++
         this.logger.error(
-          `Meeting Recorder recording retention: batch of ${ids.length} failed; skipped until next cycle${dbErrorLogSuffix(error)}`,
+          `Meeting Recorder recording retention: batch of ${ids.length} failed; retrying one by one${dbErrorLogSuffix(error)}`,
           safeErrorStack(error),
         )
+        for (const id of ids) {
+          try {
+            result.purged += await this.purgeForRetention([id], now)
+          } catch (rowError: unknown) {
+            this.logger.error(
+              `Meeting Recorder recording retention: recording ${id} failed; will retry next cycle${dbErrorLogSuffix(rowError)}`,
+              safeErrorStack(rowError),
+            )
+          }
+        }
       }
 
       if (batch.length < MEETING_RECORDER_RECORDING_PURGE_BATCH) break
       cursor = ids.at(-1)!
     }
     return result
+  }
+
+  /** One transaction; returns how many of `ids` it newly purged. */
+  private async purgeForRetention(ids: string[], now: Date): Promise<number> {
+    const { purgedIds } = await this.db.db.transaction((tx) =>
+      purgeRecordingsInTx(tx, ids, { actorUserId: null, now, reason: 'retention' }),
+    )
+    return purgedIds.length
   }
 }

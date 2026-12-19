@@ -150,6 +150,15 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     )
   })
 
+  it('clamps a day the cutoff month does not have to its last day, so nothing goes early', () => {
+    expect(
+      meetingRecorderRecordingRetentionCutoff(new Date('2028-02-29T04:15:00.000Z'))?.toISOString(),
+    ).toBe('2027-02-28T04:15:00.000Z')
+    expect(
+      meetingRecorderRecordingRetentionCutoff(new Date('2028-03-31T04:15:00.000Z'))?.toISOString(),
+    ).toBe('2027-03-31T04:15:00.000Z')
+  })
+
   it('returns no cutoff for an invalid clock', () => {
     expect(meetingRecorderRecordingRetentionCutoff(new Date(Number.NaN))).toBeNull()
   })
@@ -254,25 +263,43 @@ describe('MeetingRecorderRetentionCronService recording retention (backlog 280)'
     await expect(service.purgeExpiredRecordings(now)).resolves.toMatchObject({ purged: 1 })
   })
 
-  it('logs a failed batch, moves the cursor past it and keeps going', async () => {
-    const failure = new Error('lock timeout')
-    purgeMock.mockRejectedValueOnce(failure)
+  it('retries a failed batch one recording at a time, logs the id that still fails and keeps going', async () => {
+    const failure = new Error('bad row')
     const full = ids('a', MEETING_RECORDER_RECORDING_PURGE_BATCH)
+    const bad = full[3]!.id
+    purgeMock.mockImplementation((_tx, recordingIds) =>
+      recordingIds.includes(bad)
+        ? Promise.reject(failure)
+        : Promise.resolve({ recordings: [], purgedIds: [...recordingIds], artifacts: [] }),
+    )
     const ctx = recordingPages([full, ids('b', 2)])
     const service = new MeetingRecorderRetentionCronService(ctx.db)
     const logger = (service as unknown as { logger: Logger }).logger
     const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
 
     await expect(service.purgeExpiredRecordings(now)).resolves.toEqual({
-      purged: 2,
+      purged: MEETING_RECORDER_RECORDING_PURGE_BATCH - 1 + 2,
       batches: 2,
       failedBatches: 1,
     })
     expect(renderFilter(ctx.filters[1]!).params).toContain(full.at(-1)!.id)
-    expect(error).toHaveBeenCalledWith(
-      `Meeting Recorder recording retention: batch of ${MEETING_RECORDER_RECORDING_PURGE_BATCH} failed; skipped until next cycle`,
-      failure.stack,
-    )
+    // The failed batch, then one transaction per recording, then the next batch.
+    expect(ctx.transaction).toHaveBeenCalledTimes(1 + MEETING_RECORDER_RECORDING_PURGE_BATCH + 1)
+    expect(purgeMock).toHaveBeenNthCalledWith(2, 'tx', [full[0]!.id], {
+      actorUserId: null,
+      now,
+      reason: 'retention',
+    })
+    expect(error.mock.calls).toEqual([
+      [
+        `Meeting Recorder recording retention: batch of ${MEETING_RECORDER_RECORDING_PURGE_BATCH} failed; retrying one by one`,
+        failure.stack,
+      ],
+      [
+        `Meeting Recorder recording retention: recording ${bad} failed; will retry next cycle`,
+        failure.stack,
+      ],
+    ])
   })
 
   it('logs the counts after a recording retention cycle', async () => {

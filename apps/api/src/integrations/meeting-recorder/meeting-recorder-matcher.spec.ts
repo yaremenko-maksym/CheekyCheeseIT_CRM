@@ -17,8 +17,8 @@ import {
 const RECEIVED_AT = new Date('2026-10-07T13:00:00.000Z')
 
 describe('meetingRecorderCallStartOnOurClock (backlog 291)', () => {
-  it('subtracts the provider-side duration from our receipt time', () => {
-    // Provider clock is 2 h off ours: only end - start (42 min) may be used.
+  it('uses receipt minus duration when the provider clock runs ahead', () => {
+    // Provider clock is 2 h ahead of ours: only end - start (42 min) may be used.
     expect(
       meetingRecorderCallStartOnOurClock(
         { startedAt: '2026-10-07T15:00:00.000Z', endedAt: '2026-10-07T15:42:00.000Z' },
@@ -27,10 +27,35 @@ describe('meetingRecorderCallStartOnOurClock (backlog 291)', () => {
     ).toEqual(new Date('2026-10-07T12:18:00.000Z'))
   })
 
+  it("uses the provider's start when it is the earlier one (late delivery, or its clock runs behind)", () => {
+    expect(
+      meetingRecorderCallStartOnOurClock(
+        { startedAt: '2026-10-07T12:00:00.000Z', endedAt: '2026-10-07T12:42:00.000Z' },
+        RECEIVED_AT,
+      ),
+    ).toEqual(new Date('2026-10-07T12:00:00.000Z'))
+  })
+
+  // SR-M-1 (PR #1698): the call ran 12:00-12:42 UTC, the callUrl was written during or after it.
+  it.each([
+    { key: '2026-10-07T12:30:00.000Z', received: '2026-10-07T12:42:05.000Z' },
+    { key: '2026-10-07T12:30:00.000Z', received: '2026-10-07T13:15:00.000Z' },
+    { key: '2026-10-07T12:47:00.000Z', received: '2026-10-07T13:42:00.000Z' },
+  ])(
+    'places the start before a key written at $key, received at $received',
+    ({ key, received }) => {
+      const start = meetingRecorderCallStartOnOurClock(
+        { startedAt: '2026-10-07T12:00:00.000Z', endedAt: '2026-10-07T12:42:00.000Z' },
+        new Date(received),
+      )
+      expect(start!.getTime()).toBeLessThan(Date.parse(key))
+    },
+  )
+
   it('handles provider timestamps in a non-UTC offset', () => {
     expect(
       meetingRecorderCallStartOnOurClock(
-        { startedAt: '2026-10-07T14:00:00+02:00', endedAt: '2026-10-07T12:10:00.000Z' },
+        { startedAt: '2026-10-07T15:00:00+02:00', endedAt: '2026-10-07T13:10:00.000Z' },
         RECEIVED_AT,
       ),
     ).toEqual(new Date('2026-10-07T12:50:00.000Z'))
@@ -46,20 +71,12 @@ describe('meetingRecorderCallStartOnOurClock (backlog 291)', () => {
     for (const times of [
       { startedAt: 'not-a-date', endedAt: '2026-10-07T15:42:00.000Z' },
       { startedAt: '2026-10-07T15:00:00.000Z', endedAt: 'not-a-date' },
-      // An end before the start is no duration at all.
+      // An end before the start is no duration at all, and neither is an end equal to it.
       { startedAt: '2026-10-07T15:42:00.000Z', endedAt: '2026-10-07T15:00:00.000Z' },
+      { startedAt: '2026-10-07T15:00:00.000Z', endedAt: '2026-10-07T15:00:00.000Z' },
     ]) {
       expect(meetingRecorderCallStartOnOurClock(times, RECEIVED_AT)).toBeNull()
     }
-  })
-
-  it('treats a zero-length call as starting at the receipt', () => {
-    expect(
-      meetingRecorderCallStartOnOurClock(
-        { startedAt: '2026-10-07T15:00:00.000Z', endedAt: '2026-10-07T15:00:00.000Z' },
-        RECEIVED_AT,
-      ),
-    ).toEqual(RECEIVED_AT)
   })
 })
 

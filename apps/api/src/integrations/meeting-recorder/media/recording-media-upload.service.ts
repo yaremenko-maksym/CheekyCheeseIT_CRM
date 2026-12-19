@@ -106,7 +106,7 @@ export class RecordingMediaUploadService {
           .select({ enabled: meetingRecorderConnections.enabled })
           .from(meetingRecorderConnections)
           .where(eq(meetingRecorderConnections.id, connectionId))
-          .for('update')
+          .for('no key update')
           .limit(1)
         if (!connection || !connection.enabled)
           throw mediaError('MEDIA_CONNECTION_DISABLED', HttpStatus.GONE)
@@ -557,7 +557,7 @@ export class RecordingMediaUploadService {
         .select({ id: meetingRecorderConnections.id })
         .from(meetingRecorderConnections)
         .where(eq(meetingRecorderConnections.id, artifact.connectionId))
-        .for('update')
+        .for('no key update')
         .limit(1)
       const [latest] = await tx
         .select({ id: recordingMediaUploads.id, status: recordingMediaUploads.status })
@@ -583,7 +583,7 @@ export class RecordingMediaUploadService {
         })
         .from(meetingRecorderConnections)
         .where(eq(meetingRecorderConnections.id, artifact.connectionId))
-        .for('update')
+        .for('no key update')
         .limit(1)
       // Authentication happened before provider I/O. Re-check under the same
       // lifecycle lock so an ADMIN disable that commits while completion is in

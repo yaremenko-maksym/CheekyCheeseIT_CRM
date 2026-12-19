@@ -497,8 +497,10 @@ export class MeetingRecorderService {
     let linkedAt = existing?.linkedAt ?? null
 
     // Auto-match runs once, when the recording first arrives (SR-865-H-1 / CR-865-H-1):
-    // a later revision never re-matches, so a callUrl set after the meeting cannot
-    // pull the recording in, and the lookup does not repeat under the connection lock.
+    // a later revision never re-matches, and the lookup does not repeat under the connection
+    // lock. The first delivery itself may come long after the meeting, so what keeps a callUrl
+    // set after the call began from pulling the recording in is the matcher's ordering guard
+    // (`meetingRecorderCallStartOnOurClock`, which names the case it cannot see).
     // An unmatched recording is linked by an ADMIN from the unmatched queue.
     //
     // The flag is OFF by default and the whole feature is dormant until the
