@@ -272,11 +272,11 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     expect(screen.getByText('Розрахунок із сеньйором')).toBeInTheDocument()
   })
 
-  it('renders the tx date in the dd.MM.yy style ("01.06.26")', () => {
+  it('renders the tx date in the dd.MM.yyyy style ("01.06.2026")', () => {
     // The label is the row's business day (QA-MED-1): with no txDate, the Kyiv
     // day of createdAt. Midday UTC on 1 Jun is 1 Jun in Kyiv.
     renderDialog({ ...(TX as object), createdAt: '2026-06-01T12:00:00.000Z' })
-    expect(screen.getByText('01.06.26')).toBeInTheDocument()
+    expect(screen.getByText('01.06.2026')).toBeInTheDocument()
   })
 
   // QA-MED-1 (PR #1159): the "Дата" label names the row's business day — the
@@ -291,7 +291,7 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     } as never)
     await screen.findByTestId('settle-senior-account-admin-maksym-id')
     // The label row has no testid; its parent holds the label and the value.
-    expect(screen.getByText('Дата').parentElement?.textContent).toBe('Дата22.10.26')
+    expect(screen.getByText('Дата').parentElement?.textContent).toBe('Дата22.10.2026')
     expect(screen.getByTestId('settle-senior-txdate')).toHaveTextContent('22 жовт')
   })
 
@@ -711,9 +711,9 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     renderDialog(UAH_DROP_TX) // requests 2026-08-01, gets data dated 2026-07-31
     await screen.findByTestId('settle-senior-amount-field')
     // The exact space before the applied date matters — a mutant that drops
-    // it would concatenate "за" straight into "31.07.26" with no separator.
+    // it would concatenate "за" straight into "31.07.2026" with no separator.
     expect(await screen.findByTestId('settle-senior-rate-date-note')).toHaveTextContent(
-      'за 31.07.26',
+      'за 31.07.2026',
     )
     rateDateOverride = null
   })

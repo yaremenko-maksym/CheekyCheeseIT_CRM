@@ -235,7 +235,7 @@ describe('ConfirmPayoutDialog', () => {
     const date = screen.getByTestId('confirm-payout-txdate')
     await waitFor(() => expect(date).toHaveValue('2099-01-10'))
     expect(date).toHaveAttribute('min', '2099-01-10')
-    expect(screen.getByText(/Не раніше дати транзакції/)).toHaveTextContent('10.01.99')
+    expect(screen.getByText(/Не раніше дати транзакції/)).toHaveTextContent('10.01.2099')
 
     fireEvent.change(date, { target: { value: '2099-01-11' } })
     await runMutation()
@@ -313,6 +313,40 @@ describe('ConfirmPayoutDialog', () => {
         txDate: kyivToday(),
       },
     ])
+  })
+
+  // Task criterion 15: the link used to glue the raw field onto the explorer address.
+  const HASH = `0x${'aB12'.repeat(16)}`
+  it.each([
+    ['a bare hash', HASH],
+    ['a hash with spaces around it', `  ${HASH} `],
+    ['a pasted explorer link', `https://etherscan.io/tx/${HASH}`],
+  ])('Etherscan link: %s opens that transaction', (_label, value) => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value } })
+    expect(screen.getByRole('link', { name: 'Відкрити в Etherscan' })).toHaveAttribute(
+      'href',
+      `https://etherscan.io/tx/${HASH.toLowerCase()}`,
+    )
+  })
+
+  it.each([
+    ['an empty field', ''],
+    ['text of ten characters or more without a hash', '0x1234567890abcdef'],
+    ['a link without a hash', 'https://etherscan.io/address/0x1234'],
+  ])('Etherscan link: %s offers no link', (_label, value) => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value } })
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('the "Amount" label is a block, so its value sits below it with the column gap', () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    const label = screen
+      .getAllByText('Сума')
+      // eslint-disable-next-line testing-library/no-node-access
+      .find((el) => el.nextElementSibling === screen.getByTestId('confirm-payout-amount-readonly'))
+    expect(label).toHaveClass('block', 'text-xs')
   })
 
   it('CASH method sends the full confirmPayout body without txHash, even if one was typed', async () => {

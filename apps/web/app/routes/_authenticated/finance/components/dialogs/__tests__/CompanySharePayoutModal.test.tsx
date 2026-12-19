@@ -488,9 +488,9 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
   it("shows an income row's creation date (txDate is null, falls back to createdAt) in the aria-label and the visible text", () => {
     renderModal()
     const incomeCheckbox = screen.getByTestId(`company-share-income-checkbox-${TX_A1.id}`)
-    expect(incomeCheckbox.getAttribute('aria-label')).toBe('Дохід від 01.07.26')
+    expect(incomeCheckbox.getAttribute('aria-label')).toBe('Дохід від 01.07.2026')
     expect(screen.getByTestId(`company-share-income-date-${TX_A1.id}`)).toHaveTextContent(
-      'Дохід від 01.07.26',
+      'Дохід від 01.07.2026',
     )
   })
 

@@ -304,15 +304,26 @@ describe('ValidateDialog — info-card labels and dialog/alert text (mutation-ga
     expect(screen.getByText('Тип')).toBeInTheDocument()
     expect(screen.getByText('Сума')).toBeInTheDocument()
     expect(screen.getByText('Дата')).toBeInTheDocument()
-    // formatDate(..., 'shortYY') — exact string so a mutation to the style
+    // formatDate(..., 'shortYYYY') — exact string so a mutation to the style
     // key (silently switching formats) fails.
-    expect(screen.getByText('09.04.26')).toBeInTheDocument()
+    expect(screen.getByText('09.04.2026')).toBeInTheDocument()
     expect(screen.getByText('Відправник')).toBeInTheDocument()
     expect(screen.getByText('Client A')).toBeInTheDocument()
     expect(screen.getByText('Проєкт')).toBeInTheDocument()
     expect(screen.getByText('Project X')).toBeInTheDocument()
     expect(screen.getByText('Примітки')).toBeInTheDocument()
     expect(screen.getByText('Важлива примітка')).toBeInTheDocument()
+  })
+
+  it("shows the creation instant as the reader's LOCAL day, not the UTC day", () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    try {
+      const tx = makeTx('tx-1', { createdAt: '2026-04-09T02:00:00.000Z' })
+      renderDialog({ tx, queue: [tx] })
+      expect(screen.getByText('08.04.2026')).toBeInTheDocument()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('opening the AlertDialog shows its title and single-tx body text', () => {

@@ -214,7 +214,7 @@ export function ValidateDialog({
               )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">{t`Дата`}</span>
-                <span className="font-medium">{formatDate(tx.createdAt, locale, 'shortYY')}</span>
+                <span className="font-medium">{formatDate(tx.createdAt, locale, 'shortYYYY')}</span>
               </div>
               {tx.notes && (
                 <div className="flex justify-between">

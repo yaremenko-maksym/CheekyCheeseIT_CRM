@@ -15,7 +15,7 @@
  * `constants.fmtMonth.test.ts` file) are deleted alongside
  * `TYPE_LABELS`/`STATUS_LABELS` — the last callers now read `@crm/shared`'s
  * `formatDate`/`formatMonthLabel` directly (pinned in `packages/shared/src/
- * i18n/format.spec.ts`'s own 'shortYY'/`formatMonthLabel` tests). The
+ * i18n/format.spec.ts`'s own 'short'/`formatMonthLabel` tests). The
  * `activeLocale()` fallback this file used to pin THROUGH `fmtDate` is
  * re-pinned below through `fmtYyyymmdd`, the one remaining `activeLocale()`
  * consumer with the same "no locale activated yet" fallback shape.
@@ -82,13 +82,13 @@ const STATUS_EXPECTED: Record<TransactionStatus, [uk: string, en: string]> = {
 // asserted below.
 describe('activeLocale() fallback (LogicalOperator mutant)', () => {
   it('fmtYyyymmdd falls back to uk-UA formatting before any locale is activated', () => {
-    expect(fmtYyyymmdd('20260115')).toBe('15.01.26')
+    expect(fmtYyyymmdd('20260115')).toBe('15.01.2026')
   })
 
   it('fmtYyyymmdd renders the NBU date-only value as that same calendar day in any host zone (UTC-negative regression)', () => {
-    // Date-only -> UTC-midnight; the instant format ('shortYY') showed 31/12/25 under
+    // Date-only -> UTC-midnight; a local-time style shows 31.12.2025 under
     // TZ=America/Los_Angeles. Run this file under that TZ to see it red before the fix.
-    expect(fmtYyyymmdd('20260101')).toBe('01.01.26')
+    expect(fmtYyyymmdd('20260101')).toBe('01.01.2026')
   })
 
   it('fmtYyyymmdd uses en-GB formatting once en is activated', async () => {
@@ -96,7 +96,7 @@ describe('activeLocale() fallback (LogicalOperator mutant)', () => {
     // en-GB pins day/month/year with '/' separators — distinct from uk-UA's
     // '.' separators above, so an emptied 'en-GB' entry (StringLiteral
     // mutant) cannot pass this assertion by falling through to uk-UA's shape.
-    expect(fmtYyyymmdd('20260115')).toBe('15/01/26')
+    expect(fmtYyyymmdd('20260115')).toBe('15/01/2026')
   })
 })
 

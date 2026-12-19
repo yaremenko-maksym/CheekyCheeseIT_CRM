@@ -389,7 +389,7 @@ describe('ExistingSalaryParts (SR-795-M-1)', () => {
     // once, so removing any one separator fails it. The rendered text is the
     // artifact that was wrong — layout spacing is invisible to it, which is why
     // the assertion is on characters and not on classes.
-    expect(dated).toBe('30.09.26·1 000,00 USD·Очікує валідації·Внесено вручну')
+    expect(dated).toBe('30.09.2026·1 000,00 USD·Очікує валідації·Внесено вручну')
     expect(dateless).toBe('1 000,00 USD·Очікує валідації·Внесено вручну')
 
     // The three collisions this replaces, named so they cannot come back
@@ -430,19 +430,14 @@ describe('ExistingSalaryParts (SR-795-M-1)', () => {
   // QA-LOW-2 — the panel exists so an operator can RECOGNISE a part they already
   // recorded before creating a duplicate; QA found two parts in one month
   // differed only by the origin label. The business date is what distinguishes
-  // them, formatted with the same locale-aware `formatDate`/`shortYY` the finance
-  // table's date column uses. A legacy row may carry no date — then it is simply
-  // omitted, never rendered as "Invalid Date".
+  // them, formatted like the finance table's date column. A legacy row may carry
+  // no date — then it is simply omitted, never rendered as "Invalid Date".
   //
-  // COPY-L-1 — the TIMEZONE is pinned, and that is not ceremony. Unlike every
-  // other style, `shortYY` deliberately does NOT pass `timeZone: 'UTC'`
-  // (format.spec.ts pins exactly that), so it renders the instant in the
-  // RUNNER's zone. An earlier edition of this test asserted '30.09.26' for a
-  // midnight-Z instant and a comment claiming "UTC": measured, it renders
-  // '29.09.26' under TZ=America/Los_Angeles and passed here only because this
-  // host is Europe/Kiev. That is a test whose result depends on where it runs.
-  it('shows each part its business date (shortYY), and omits it when absent', async () => {
-    vi.stubEnv('TZ', 'UTC')
+  // The zone is pinned WEST of UTC: the stored value is a UTC midnight, so a
+  // style that reads it in the browser's own zone would show 29.09.2026 here.
+  it('shows each part its business date, the stored UTC day in any zone, and omits it when absent', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    expect(new Date('2026-09-30T00:00:00.000Z').getDate()).toBe(29)
     getSalaryPartsMock.mockResolvedValue({
       receiverId: RECEIVER,
       month: '2026-09',
@@ -471,10 +466,9 @@ describe('ExistingSalaryParts (SR-795-M-1)', () => {
     renderPanel()
 
     const rows = await screen.findAllByTestId('create-transaction-existing-salary-part')
-    // uk shortYY: day.month.2-digit-year, read in the pinned UTC zone.
-    expect(rows[0]).toHaveTextContent('30.09.26')
+    expect(rows[0]).toHaveTextContent('30.09.2026')
     // The dateless row renders without a date and without "Invalid Date".
-    expect(rows[1]).not.toHaveTextContent('30.09.26')
+    expect(rows[1]).not.toHaveTextContent('30.09.2026')
     expect(rows[1]).not.toHaveTextContent(/invalid/i)
   })
 
