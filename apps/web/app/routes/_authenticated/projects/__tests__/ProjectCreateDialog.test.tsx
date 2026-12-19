@@ -478,4 +478,19 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     expect(form().state.values.name).toBe('')
     expect(post).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['Стек технологій', 'techStack', '500'],
+    ['Склад команди', 'teamSize', '100'],
+    ['Бенефіти', 'benefits', '500'],
+    ['Перегляд ЗП', 'salaryReview', '255'],
+    ['Корп. техніка', 'corpTech', '255'],
+    ['Загальні примітки', 'notesGeneral', '1000'],
+  ] as const)('the label "%s" names the %s field, limited to %s characters', (label, name, max) => {
+    mount()
+    const field = screen.getByLabelText(label)
+    expect(field).toHaveAttribute('maxlength', max)
+    fireEvent.change(field, { target: { value: 'typed' } })
+    expect(form().state.values[name]).toBe('typed')
+  })
 })

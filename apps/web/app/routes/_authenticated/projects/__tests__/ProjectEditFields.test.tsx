@@ -231,6 +231,28 @@ describe('ProjectEditFields — info-mode field labels (i18n)', () => {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
   })
+
+  it.each([
+    ['Технологічний стек', 'techStack', '500'],
+    ['Склад команди', 'teamSize', '100'],
+    ['Бенефіти', 'benefits', '500'],
+    ['Перегляд зарплати', 'salaryReview', '255'],
+    ['Корпоративна техніка', 'corpTech', '255'],
+    ['Загальні нотатки', 'notesGeneral', '1000'],
+  ])('the label "%s" names the %s field, limited to %s characters', (label, name, max) => {
+    render(
+      <Harness
+        onSubmit={vi.fn()}
+        canEditOverride={true}
+        dropId={null}
+        viewerRole="ADMIN"
+        initial={{ [name]: `value of ${name}` }}
+      />,
+    )
+    const field = screen.getByLabelText(label)
+    expect(field).toHaveValue(`value of ${name}`)
+    expect(field).toHaveAttribute('maxlength', max)
+  })
 })
 
 // task-i18n-stage3c-pr4 — `cn(err && 'text-destructive')` on each Label

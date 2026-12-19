@@ -25,9 +25,17 @@ test.describe('Team page', () => {
     test('SENIOR sees team page but no management buttons', async ({ asSenior: page }) => {
       await page.goto('/team')
       await expect(page.getByText('Alpha Team')).toBeVisible()
-      // No rename button (scope to main to avoid header/sidebar)
-      await expect(page.locator('main').getByTitle('Переименовать')).not.toBeVisible()
-      // No delete button (removed in Teams Redesign)
+      // List cards are navigation only: the one control is the link over the card.
+      const card = page.getByTestId(`team-card-${TEAMS[0]!.id}`)
+      await expect(card.getByRole('link', { name: /Alpha Team/ })).toBeVisible()
+      await expect(card.getByRole('button')).toHaveCount(0)
+
+      // The controls live on the detail page (ADMIN and HR see them, see below).
+      await page.goto(`/team/${TEAMS[0]!.id}`)
+      await expect(page.getByTestId('team-detail-page')).toBeVisible()
+      await expect(page.getByTestId('team-edit-button')).toHaveCount(0)
+      await expect(page.getByTestId('team-add-member-button')).toHaveCount(0)
+      await expect(page.getByTestId('team-archive-button')).toHaveCount(0)
     })
 
     test('HR sees management buttons but not delete', async ({ asHr: page }) => {
@@ -107,49 +115,6 @@ test.describe('Team page', () => {
       await expect(page.getByRole('dialog')).toBeVisible()
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
       await expect(page.getByRole('dialog')).not.toBeVisible()
-    })
-  })
-
-  // ---------------------------------------------------------------------------
-  // Delete team dialog
-  // Delete button was removed from list rows in Teams Redesign (PR #13)
-  // ---------------------------------------------------------------------------
-
-  test.describe('Delete team', () => {
-    test.skip('opens delete confirm dialog with team name', async ({ asAdmin: page }) => {
-      await page.goto('/team')
-      await page.getByTitle('Удалить команду').click()
-      await expect(page.getByRole('dialog')).toBeVisible()
-      await expect(page.getByText(/Удалить команду «Alpha Team»/)).toBeVisible()
-    })
-
-    test.skip('confirm sends DELETE request', async ({ asAdmin: page }) => {
-      await page.goto('/team')
-
-      const deleteReq = page.waitForRequest(
-        (req) => req.url().includes(`/teams/${TEAMS[0]!.id}`) && req.method() === 'DELETE',
-      )
-
-      await page.getByTitle('Удалить команду').click()
-      await page.getByRole('button', { name: 'Удалить' }).last().click()
-      // Assert on the resolved request rather than just awaiting it
-      // (task-lint-teeth): a bare `await deleteReq` does fail the test on
-      // timeout, but it leaves the spec with no assertion of its own, so
-      // nothing states what the test actually proved.
-      expect((await deleteReq).method()).toBe('DELETE')
-    })
-
-    test.skip('cancel closes dialog without DELETE', async ({ asAdmin: page }) => {
-      let deleteCalled = false
-      page.on('request', (req) => {
-        if (req.url().includes('/teams/') && req.method() === 'DELETE') deleteCalled = true
-      })
-
-      await page.goto('/team')
-      await page.getByTitle('Удалить команду').click()
-      await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
-      await expect(page.getByRole('dialog')).not.toBeVisible()
-      expect(deleteCalled).toBe(false)
     })
   })
 
@@ -595,12 +560,8 @@ test.describe('Team page', () => {
       // Check search input
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Пошук за назвою…'))).toBeVisible()
 
-      // Role filter should NOT be visible (removed in PR #18)
-      await expect(page.getByRole('combobox').filter({ hasText: 'Все роли' })).not.toBeVisible()
-      await expect(page.getByRole('combobox').filter({ hasText: 'Всі ролі' })).not.toBeVisible()
-
-      // Check sort dropdown
-      await expect(page.getByRole('combobox').filter({ hasText: 'Назва' })).toBeVisible()
+      // The sort is the only dropdown: the role filter was removed in PR #18.
+      await expect(page.locator('main').getByRole('combobox')).toHaveText([/Назва/])
     })
 
     test('search filters teams by name', async ({ asAdmin: page }) => {
@@ -630,15 +591,6 @@ test.describe('Team page', () => {
       await expect(page.getByText(firstTeamName)).toBeVisible()
     })
 
-    test.skip('role filter was removed from toolbar (PR #18)', async ({ asAdmin: page }) => {
-      // This test is skipped because role filter was removed from toolbar in PR #18
-      await page.goto('/team')
-
-      // Role filter should not exist
-      await expect(page.getByRole('combobox').filter({ hasText: 'Все роли' })).not.toBeVisible()
-      await expect(page.getByRole('combobox').filter({ hasText: 'Всі ролі' })).not.toBeVisible()
-    })
-
     test('displays teams in row layout with correct height', async ({ asAdmin: page }) => {
       await page.goto('/team')
 
@@ -652,15 +604,10 @@ test.describe('Team page', () => {
       await page.goto('/team')
 
       // ut-39a: pencil/rename and add-member buttons all removed from list cards.
-      await expect(page.getByTitle('Переименовать')).toHaveCount(0)
-      await expect(page.getByTitle(assertInCatalog(uk, 'Додати учасника'))).toHaveCount(0)
-    })
-
-    test('SENIOR does not see pencil button on team rows', async ({ asSenior: page }) => {
-      await page.goto('/team')
-
-      // SENIOR should not see management buttons on rows (scope to main)
-      await expect(page.locator('main').getByTitle('Переименовать')).not.toBeVisible()
+      // ADMIN has every team permission, so a control on the card would show here.
+      const card = page.getByTestId(`team-card-${TEAMS[0]!.id}`)
+      await expect(card).toBeVisible()
+      await expect(card.getByRole('button')).toHaveCount(0)
     })
 
     test('team rows are clickable and navigate to detail page', async ({ asAdmin: page }) => {
@@ -714,9 +661,11 @@ test.describe('Team page', () => {
     test('single-column layout without sidebar statistics', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      // New design has no statistics section in main content (sidebar nav may contain 'Статистика')
-      await expect(page.locator('main').getByText('Статистика')).not.toBeVisible()
-      await expect(page.locator('main').getByText('Активность')).not.toBeVisible()
+      // Members and active projects are the only sections: no statistics or activity cards.
+      await expect(page.getByTestId('team-detail-page').locator('h3')).toHaveText([
+        new RegExp(assertInCatalog(uk, 'Учасники команди')),
+        new RegExp(assertInCatalog(uk, 'Активні проєкти')),
+      ])
 
       // Main content should be in single column
       const mainContent = page.locator('main > div').first()
@@ -882,18 +831,6 @@ test.describe('Team page', () => {
       await expect(page).toHaveURL('/team') // Should stay on list page
     })
 
-    test('role filter is removed from toolbar', async ({ asAdmin: page }) => {
-      await page.goto('/team')
-
-      // Role filter dropdown should not exist
-      await expect(page.getByRole('combobox').filter({ hasText: 'Все роли' })).not.toBeVisible()
-      await expect(page.getByRole('combobox').filter({ hasText: 'Всі ролі' })).not.toBeVisible()
-
-      // Only search and sort should be present
-      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Пошук за назвою…'))).toBeVisible()
-      await expect(page.getByRole('combobox').filter({ hasText: 'Назва' })).toBeVisible()
-    })
-
     test('member list shows flat structure without role grouping', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
@@ -941,12 +878,8 @@ test.describe('Team page', () => {
         page.getByRole('button', { name: assertInCatalog(uk, 'Редагувати') }),
       ).toBeVisible()
 
-      // No leftover raw Russian literal for the same copy.
-      await expect(page.getByText('Участники команды')).not.toBeVisible()
-      await expect(page.getByText('Создана', { exact: false })).not.toBeVisible()
-      await expect(page.getByText('Активные проекты')).not.toBeVisible()
-      await expect(page.getByRole('button', { name: 'Добавить' })).not.toBeVisible()
-      await expect(page.getByRole('button', { name: 'Редактировать' })).not.toBeVisible()
+      // ы, э, ъ and ё do not exist in Ukrainian, so one of them means leftover Russian.
+      await expect(page.locator('main')).not.toContainText(/[ыэъё]/i)
     })
 
     test('edit dialog contains updated Ukrainian labels and hints', async ({ asAdmin: page }) => {
@@ -967,12 +900,8 @@ test.describe('Team page', () => {
         page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }),
       ).toBeVisible()
 
-      // No leftover raw Russian literal for the same copy.
-      await expect(page.getByPlaceholder('Название команды')).not.toBeVisible()
-      await expect(page.getByText('Ссылка на Telegram-чат команды')).not.toBeVisible()
-      await expect(page.getByPlaceholder('Внутренние заметки…')).not.toBeVisible()
-      await expect(page.getByRole('button', { name: 'Отмена' })).not.toBeVisible()
-      await expect(page.getByRole('button', { name: 'Сохранить' })).not.toBeVisible()
+      // ы, э, ъ and ё do not exist in Ukrainian, so one of them means leftover Russian.
+      await expect(page.getByRole('dialog')).not.toContainText(/[ыэъё]/i)
     })
   })
 

@@ -511,6 +511,16 @@ export const cascadeRequiredErrorSchema = z.object({
  */
 export const DROP_PROJECT_SENIOR_SHARE_PERCENT = 20
 
+/** Length limits of the free-text project fields; the forms use them as `maxLength`. */
+export const PROJECT_TEXT_MAX = {
+  techStack: 500,
+  teamSize: 100,
+  benefits: 500,
+  salaryReview: 255,
+  corpTech: 255,
+  notesGeneral: 1000,
+}
+
 export const createProjectSchema = z
   .object({
     name: z.string().min(1).max(255),
@@ -539,9 +549,9 @@ export const createProjectSchema = z
     // drop-projects; ignored (no drop) otherwise. `null`/absent = drop's global
     // default (`users.dropSharePercent` → 5).
     dropSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
-    techStack: z.string().max(500).optional().nullable(),
-    teamSize: z.string().max(100).optional().nullable(),
-    benefits: z.string().max(500).optional().nullable(),
+    techStack: z.string().max(PROJECT_TEXT_MAX.techStack).optional().nullable(),
+    teamSize: z.string().max(PROJECT_TEXT_MAX.teamSize).optional().nullable(),
+    benefits: z.string().max(PROJECT_TEXT_MAX.benefits).optional().nullable(),
     // task-drop-share-override-and-receiver (D1, review round 1 LOW-1): runtime-
     // strict membership check (see `paymentTypeStringSchema`) — rejects an
     // unknown value at the controller Zod-parse layer (400), without narrowing
@@ -549,9 +559,9 @@ export const createProjectSchema = z
     // since PR #367, but its value still flows as plain `string`). Absent →
     // backend default 'FOP'.
     paymentType: paymentTypeStringSchema.optional().nullable(),
-    salaryReview: z.string().max(255).optional().nullable(),
-    corpTech: z.string().max(255).optional().nullable(),
-    notesGeneral: z.string().max(1000).optional().nullable(),
+    salaryReview: z.string().max(PROJECT_TEXT_MAX.salaryReview).optional().nullable(),
+    corpTech: z.string().max(PROJECT_TEXT_MAX.corpTech).optional().nullable(),
+    notesGeneral: z.string().max(PROJECT_TEXT_MAX.notesGeneral).optional().nullable(),
   })
   .superRefine(refineLogoXor)
 
@@ -579,16 +589,16 @@ export const updateProjectSchema = z
     // `number` sets, `undefined` (absent) = leave unchanged. Service applies
     // implicit-null-reset (value === effective drop default → stored as null).
     dropSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
-    techStack: z.string().max(500).optional().nullable(),
-    teamSize: z.string().max(100).optional().nullable(),
-    benefits: z.string().max(500).optional().nullable(),
+    techStack: z.string().max(PROJECT_TEXT_MAX.techStack).optional().nullable(),
+    teamSize: z.string().max(PROJECT_TEXT_MAX.teamSize).optional().nullable(),
+    benefits: z.string().max(PROJECT_TEXT_MAX.benefits).optional().nullable(),
     // task-drop-share-override-and-receiver (D1, review round 1 LOW-1): same
     // runtime-strict / type-loose contract as createProjectSchema above.
     // `undefined` (absent) = leave unchanged.
     paymentType: paymentTypeStringSchema.optional().nullable(),
-    salaryReview: z.string().max(255).optional().nullable(),
-    corpTech: z.string().max(255).optional().nullable(),
-    notesGeneral: z.string().max(1000).optional().nullable(),
+    salaryReview: z.string().max(PROJECT_TEXT_MAX.salaryReview).optional().nullable(),
+    corpTech: z.string().max(PROJECT_TEXT_MAX.corpTech).optional().nullable(),
+    notesGeneral: z.string().max(PROJECT_TEXT_MAX.notesGeneral).optional().nullable(),
     /** Manager-role plan PR 3 (SPEC-M-1, AC 4): ADMIN only; null clears. The service refuses everyone else. */
     managerId: z.string().uuid().nullable().optional(),
   })

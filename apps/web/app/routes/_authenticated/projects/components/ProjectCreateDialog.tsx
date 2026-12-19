@@ -2,7 +2,12 @@ import { useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { FieldApi } from '@tanstack/react-form'
 import type { ItDomain } from '@crm/shared'
-import { createProjectSchema, DROP_PROJECT_SENIOR_SHARE_PERCENT, IT_DOMAINS } from '@crm/shared'
+import {
+  createProjectSchema,
+  DROP_PROJECT_SENIOR_SHARE_PERCENT,
+  IT_DOMAINS,
+  PROJECT_TEXT_MAX,
+} from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -409,8 +414,10 @@ export function ProjectCreateDialog({
                   <createForm.Field key={fieldName} name={fieldName}>
                     {(field: AnyField) => (
                       <div className="space-y-1.5">
-                        <Label>{labels[fieldName]}</Label>
+                        <Label htmlFor={`create-project-${fieldName}`}>{labels[fieldName]}</Label>
                         <Input
+                          id={`create-project-${fieldName}`}
+                          maxLength={PROJECT_TEXT_MAX[fieldName]}
                           value={field.state.value as string}
                           onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                             field.handleChange(e.target.value)
@@ -425,8 +432,10 @@ export function ProjectCreateDialog({
               <createForm.Field name="notesGeneral">
                 {(field: AnyField) => (
                   <div className="space-y-1.5">
-                    <Label>{t`Загальні примітки`}</Label>
+                    <Label htmlFor="create-project-notesGeneral">{t`Загальні примітки`}</Label>
                     <textarea
+                      id="create-project-notesGeneral"
+                      maxLength={PROJECT_TEXT_MAX.notesGeneral}
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-h-20 resize-y"
                       value={field.state.value as string}
                       onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>

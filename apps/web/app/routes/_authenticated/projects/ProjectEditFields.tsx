@@ -1,7 +1,7 @@
 import type { FieldApi, ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto } from '@crm/shared'
-import { createProjectSchema, IT_DOMAINS } from '@crm/shared'
+import { createProjectSchema, IT_DOMAINS, PROJECT_TEXT_MAX } from '@crm/shared'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { cn } from '@/lib/utils'
 import { useRoleLabel } from '@/components/ui/role-select'
@@ -256,8 +256,12 @@ export function ProjectEditFields({
               <form.Field key={fieldName} name={fieldName}>
                 {(field: AnyField) => (
                   <div className="space-y-1.5">
-                    <Label>{i18n._(EDIT_FIELD_LABEL_MESSAGES[fieldName])}</Label>
+                    <Label htmlFor={`edit-project-${fieldName}`}>
+                      {i18n._(EDIT_FIELD_LABEL_MESSAGES[fieldName])}
+                    </Label>
                     <Input
+                      id={`edit-project-${fieldName}`}
+                      maxLength={PROJECT_TEXT_MAX[fieldName]}
                       value={field.state.value as string}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                         field.handleChange(e.target.value)
@@ -272,8 +276,10 @@ export function ProjectEditFields({
           <form.Field name="notesGeneral">
             {(field: AnyField) => (
               <div className="space-y-1.5">
-                <Label>{t`Загальні нотатки`}</Label>
+                <Label htmlFor="edit-project-notesGeneral">{t`Загальні нотатки`}</Label>
                 <textarea
+                  id="edit-project-notesGeneral"
+                  maxLength={PROJECT_TEXT_MAX.notesGeneral}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-h-20 resize-y"
                   value={field.state.value as string}
                   onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
