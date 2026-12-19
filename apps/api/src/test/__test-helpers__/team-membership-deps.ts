@@ -6,6 +6,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { type Mock, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { projectMembers } from '../../database/schema'
 import type { TeamMembershipDeps } from '../../teams/team-membership.util'
 
 export const dialect = new PgDialect()
@@ -45,21 +46,28 @@ export function makeDeps(opts: {
   team?: unknown
   user?: unknown
   existing?: unknown
-  projects?: unknown[]
   /** Active `team_members` rows of the target anywhere (the one-active-team check). */
   activeRows?: unknown[]
+  /** Active `project_members` rows of the target (the JUNIOR one-project check, `.limit(1)`). */
+  projectRows?: unknown[]
   /** Rows of each `tx.select` in order (the in-transaction drop-team guard). */
   txRows?: unknown[][]
 }) {
   const activeWhere: SQL[] = []
   const joins: Array<{ table: unknown; on: SQL }> = []
+  // Each pre-transaction `select` records its table and filter; `project_members` reads end in `.limit`.
+  const reads: Array<{ table: unknown; where?: SQL }> = []
   const where = (w: SQL) => {
     activeWhere.push(w)
     return Promise.resolve(opts.activeRows ?? [])
   }
   const select = vi.fn(() => ({
-    from: () => ({
-      where,
+    from: (table: unknown) => ({
+      where: (w: SQL) => {
+        reads.push({ table, where: w })
+        if (table !== projectMembers) return where(w)
+        return { limit: () => Promise.resolve(opts.projectRows ?? []) }
+      },
       innerJoin: (table: unknown, on: SQL) => {
         joins.push({ table, on })
         return { where }
@@ -88,14 +96,16 @@ export function makeDeps(opts: {
       const rows = Promise.resolve(txQueue.shift() ?? [])
       const tail = (w: SQL) => {
         s.where = w
+        const lockRows = (lock: string, cfg?: { of?: unknown }) => {
+          s.lock = lock
+          if (cfg) s.lockOf = cfg.of
+          return rows
+        }
         return {
           // Awaited directly (`assertSeniorOnNoActiveTeam` on the tx, round 7, SO-R6-E1).
           then: rows.then.bind(rows),
-          for: (lock: string, cfg?: { of?: unknown }) => {
-            s.lock = lock
-            if (cfg) s.lockOf = cfg.of
-            return rows
-          },
+          for: lockRows,
+          orderBy: () => ({ for: lockRows }),
           limit: () => rows,
         }
       }
@@ -129,7 +139,6 @@ export function makeDeps(opts: {
   const emitInTx = vi.fn(async (_tx: unknown, cb: (s: unknown) => Promise<void>) => cb(sp))
   const createManyInTx: Mock = vi.fn().mockResolvedValue(undefined)
   const record: Mock = vi.fn().mockResolvedValue(undefined)
-  const fetchAllProjects: Mock = vi.fn().mockResolvedValue(opts.projects ?? [])
   const deps = {
     db: {
       query: {
@@ -142,7 +151,6 @@ export function makeDeps(opts: {
     },
     teamAuditLogService: { record },
     notifications: { emitInTx, createManyInTx },
-    fetchAllProjects,
   } as unknown as TeamMembershipDeps
   return {
     deps,
@@ -157,8 +165,8 @@ export function makeDeps(opts: {
     emitInTx,
     createManyInTx,
     record,
-    fetchAllProjects,
     select,
+    reads,
     activeWhere,
     joins,
     txSelects,

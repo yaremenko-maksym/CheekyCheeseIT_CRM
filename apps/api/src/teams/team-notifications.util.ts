@@ -2,7 +2,7 @@ import { NOTIFICATION_TITLES } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
 import { TEAMMATE_ROLES } from '../common/hr-access.service'
 import type { CreateNotificationInput } from '../notifications/notifications.service'
-import type { TeamWithMembers } from './team-mapping.util'
+import { teamMemberNameFor, type TeamWithMembers } from './team-mapping.util'
 
 /**
  * Кому уходит событие «в команде прибыло» — и кому НЕ уходит.
@@ -40,7 +40,6 @@ export function buildTeamMemberAddedNotifications(input: {
     })
   }
 
-  const addedIsJunior = input.addedUserRole === 'JUNIOR'
   for (const member of input.members) {
     if (member.leftAt !== null) continue
     if (member.userId === input.addedUserId) continue
@@ -58,8 +57,14 @@ export function buildTeamMemberAddedNotifications(input: {
     // A MANAGER member row lists him on the team card only (owner decision 2026-11-29): he is
     // refused the team itself, so the bell must not tell him who joined it.
     if (!TEAMMATE_ROLES.has(memberRole)) continue
-    // `mapTeam`: SENIOR не видит джунов, JUNIOR видит среди джунов только себя.
-    if (addedIsJunior && (memberRole === 'SENIOR' || memberRole === 'JUNIOR')) continue
+    // Backlog 177: the screen's own contour (`teamMemberNameFor`, team-mapping.util) decides whose
+    // name this recipient may read: a SENIOR or a DROP no junior, a JUNIOR no other junior. A name
+    // it hides is no notification at all, not one with a blank name.
+    const memberName = teamMemberNameFor(
+      { id: member.userId, role: memberRole },
+      { userId: input.addedUserId, role: input.addedUserRole, displayName: input.addedUserName },
+    )
+    if (memberName === null) continue
     out.push({
       userId: member.userId,
       type: 'TEAM_NEW_MEMBER',
@@ -67,7 +72,7 @@ export function buildTeamMemberAddedNotifications(input: {
       subjectType: 'TEAM',
       subjectId: input.teamId,
       secondaryId: input.addedUserId,
-      data: { teamName: input.teamName, memberName: input.addedUserName },
+      data: { teamName: input.teamName, memberName },
     })
   }
 

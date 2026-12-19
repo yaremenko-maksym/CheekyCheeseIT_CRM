@@ -79,6 +79,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'TEAM_NOT_FOUND',
   'TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN',
   'TEAM_ALREADY_ARCHIVED',
+  'ARCHIVED_USER_CANNOT_JOIN_TEAM',
   'TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE',
   'TEAM_NOT_ARCHIVED',
   'TEAM_ADMIN_CANNOT_BE_MEMBER',
@@ -164,6 +165,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   TEAM_NOT_FOUND: [],
   TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN: [],
   TEAM_ALREADY_ARCHIVED: [],
+  ARCHIVED_USER_CANNOT_JOIN_TEAM: [],
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: [],
   TEAM_NOT_ARCHIVED: [],
   TEAM_ADMIN_CANNOT_BE_MEMBER: [],
@@ -380,6 +382,10 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.TEAM_ALREADY_ARCHIVED',
     message: 'Команду вже заархівовано',
   },
+  ARCHIVED_USER_CANNOT_JOIN_TEAM: /* i18n */ {
+    id: 'api-error.ARCHIVED_USER_CANNOT_JOIN_TEAM',
+    message: 'Користувача заархівовано — додати до команди не можна',
+  },
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: /* i18n */ {
     id: 'api-error.TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE',
     message: 'У команді немає активного сеньйора — заархівувати її не можна',
@@ -577,6 +583,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN:
     "Only an administrator can change the senior's share at the team level",
   TEAM_ALREADY_ARCHIVED: 'The team is already archived',
+  ARCHIVED_USER_CANNOT_JOIN_TEAM: "The user is archived — they can't be added to the team",
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: "The team has no active senior, so it can't be archived",
   TEAM_NOT_ARCHIVED: "The team isn't archived",
   TEAM_ADMIN_CANNOT_BE_MEMBER: "An administrator can't be a team member",

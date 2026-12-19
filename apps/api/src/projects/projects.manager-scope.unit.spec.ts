@@ -539,6 +539,20 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     )
   })
 
+  // #1690: a drop's add to the senior's team locks the same two user rows in the other order.
+  it('a deadlock in the create transaction runs the whole transaction again', async () => {
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+    const h = buildProjects()
+    const real = h.db.db.transaction
+    const transaction = vi
+      .fn(real)
+      .mockRejectedValueOnce(Object.assign(new Error('deadlock detected'), { code: '40P01' }))
+    h.db.db.transaction = transaction as never
+    await h.service.create(DTO, session('ADMIN', 'admin-1'))
+    expect(transaction).toHaveBeenCalledTimes(2)
+    expect(h.approvals.proposeInTx).toHaveBeenCalledTimes(1)
+  })
+
   // Review round 6 on PR #1559 (SO-R5-E2, SO-R5-E4): staff exclusively his at the pre-check but no
   // longer under the row lock inside the transaction is refused there: no project, no approval.
   it.each([

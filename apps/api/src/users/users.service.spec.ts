@@ -212,6 +212,9 @@ function makeDb({
   selectChain.where.mockImplementation(() => {
     const keys = Object.keys(lastProjection ?? {}).sort()
     if (staffRoles !== undefined && keys.join() === 'id,role') return Promise.resolve(staffRoles)
+    // `lockUserRowsFirst`: the joining HRs' rows, none of them archived.
+    if (keys.join() === 'archivedAt')
+      return { orderBy: () => ({ for: () => Promise.resolve([{ archivedAt: null }]) }) }
     selectCallCount++
     if (selectCallCount === 1) return Promise.resolve(existingUser ? [existingUser] : [])
     return Promise.resolve(createdUser ? [createdUser] : [])
@@ -2042,9 +2045,16 @@ describe('UsersService.createUser — SENIOR', () => {
     })
 
     const insertMock = db.db.insert as ReturnType<typeof vi.fn>
-    // insert: users + user_emails WORK row (§4.4) + teams + teamMembers(senior)
-    // + teamMembers(hr-1) + teamMembers(hr-2) = 6
-    expect(insertMock).toHaveBeenCalledTimes(6)
+    // insert: users + user_emails WORK row (§4.4) + teams + ONE multi-row teamMembers
+    // (senior, hr-1, hr-2; `addTeamMembers`, backlog 408) = 4
+    expect(insertMock).toHaveBeenCalledTimes(4)
+    const values = (insertMock.mock.results[0]?.value as { values: ReturnType<typeof vi.fn> })
+      .values
+    expect(values.mock.calls.at(-1)?.[0]).toEqual([
+      expect.objectContaining({ userId: senior.id }),
+      expect.objectContaining({ userId: 'hr-1' }),
+      expect.objectContaining({ userId: 'hr-2' }),
+    ])
   })
 
   it('creates a SENIOR team with a single HR', async () => {
@@ -2067,9 +2077,15 @@ describe('UsersService.createUser — SENIOR', () => {
     })
 
     const insertMock = db.db.insert as ReturnType<typeof vi.fn>
-    // insert: users + user_emails WORK row (§4.4) + teams + teamMembers(senior)
-    // + teamMembers(hr-1) = 5
-    expect(insertMock).toHaveBeenCalledTimes(5)
+    // insert: users + user_emails WORK row (§4.4) + teams + ONE multi-row teamMembers
+    // (senior, hr-1; `addTeamMembers`, backlog 408) = 4
+    expect(insertMock).toHaveBeenCalledTimes(4)
+    const values = (insertMock.mock.results[0]?.value as { values: ReturnType<typeof vi.fn> })
+      .values
+    expect(values.mock.calls.at(-1)?.[0]).toEqual([
+      expect.objectContaining({ userId: senior.id }),
+      expect.objectContaining({ userId: 'hr-1' }),
+    ])
   })
 
   it('auto-names the team after the senior displayName', async () => {

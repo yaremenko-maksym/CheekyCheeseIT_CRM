@@ -3,16 +3,10 @@ import { isMonthlySalaryMissing, type Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { assertAssignableManager } from '../common/manager-assign'
 import type { DatabaseService } from '../database/database.service'
-import {
-  projectMembers,
-  teamMembers,
-  teams,
-  userEmails,
-  users,
-  type User,
-} from '../database/schema'
+import { projectMembers, teams, userEmails, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+import { addTeamMembers, lockJoiningUsers } from '../teams/team-members-write.util'
 import type { TeamsService } from '../teams/teams.service'
 import type { AuditLogService } from './audit-log.service'
 import type { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
@@ -236,7 +230,13 @@ export class UserCreationService {
     // validate ordering already follows).
     let personalInviteToken: string | undefined
 
+    const hrIds =
+      data.role === 'SENIOR' && data.teamMode !== 'JOIN_DROP_TEAM' ? enrolledHrIds(data) : []
+
     const rows = await this.db.db.transaction(async (tx) => {
+      // PR #1690 (SR-L-3): the HRs `assertTeamStaff` read unlocked, re-checked under their row locks.
+      // Archived meanwhile: refused before the first write.
+      if (hrIds.length > 0) await lockJoiningUsers(tx, hrIds)
       const insertedRows = await tx.insert(users).values(insertValues).returning()
       const createdUser = insertedRows[0]
       if (!createdUser) throw new Error('Failed to create user')
@@ -270,6 +270,8 @@ export class UserCreationService {
           personalInviteToken = await this.helpers.issuePersonalEmailInviteTx(tx, personalRow.id)
         }
       }
+      // SR-L-3: the senior and his team commit together, so a refused team leaves no senior behind.
+      if (data.role === 'SENIOR') await this.joinSeniorTeam(tx, createdUser.id, data, hrIds)
       return insertedRows
     })
 
@@ -305,35 +307,6 @@ export class UserCreationService {
       })
     }
 
-    if (data.role === 'SENIOR') {
-      if (data.teamMode === 'JOIN_DROP_TEAM' && data.dropTeamId) {
-        // Drop role - phase 1: skip auto-team creation. Attach the new
-        // SENIOR to the requested drop-team. `addSeniorToDropTeam` enforces
-        // type+empty-slot+other-team checks; surfaces clear 400 on conflict.
-        await this.teamsService.addSeniorToDropTeam(data.dropTeamId, created.id)
-      } else {
-        // Default `CREATE_NEW` path — unchanged from pre-drop legacy.
-        const [team] = await this.db.db
-          .insert(teams)
-          // Design §5: a team created with a senior by a MANAGER is his; HR may pick any manager.
-          .values({
-            name: `Команда ${data.displayName}`,
-            managerId: data.actorRole === 'MANAGER' ? data.actorId : (data.teamManagerId ?? null),
-          })
-          .returning()
-        if (team) {
-          const memberIds = [created.id, ...enrolledHrIds(data)]
-          // r5 4.6 S5: the memberships and the senior's roster dirty row commit together.
-          await this.db.db.transaction(async (tx) => {
-            for (const userId of memberIds) {
-              await tx.insert(teamMembers).values({ teamId: team.id, userId })
-            }
-            await markSeniorDirty(tx, created.id, 'senior.team')
-          })
-        }
-      }
-    }
-
     if (data.role === 'JUNIOR' && data.projectId) {
       await this.db.db.insert(projectMembers).values({
         projectId: data.projectId,
@@ -342,6 +315,38 @@ export class UserCreationService {
     }
 
     return created
+  }
+
+  /** The new SENIOR's team, in the transaction that creates him: the drop team asked for, or his own. */
+  private async joinSeniorTeam(
+    tx: DrizzleTx,
+    seniorId: string,
+    data: CreateUserInput,
+    hrIds: readonly string[],
+  ): Promise<void> {
+    if (data.teamMode === 'JOIN_DROP_TEAM' && data.dropTeamId) {
+      // Drop role - phase 1: skip auto-team creation. Attach the new
+      // SENIOR to the requested drop-team. `addSeniorToDropTeam` enforces
+      // type+empty-slot+other-team checks; surfaces clear 400 on conflict.
+      await this.teamsService.addSeniorToDropTeam(data.dropTeamId, seniorId, tx)
+      return
+    }
+    // Default `CREATE_NEW` path.
+    const [team] = await tx
+      .insert(teams)
+      // Design §5: a team created with a senior by a MANAGER is his; HR may pick any manager.
+      .values({
+        name: `Команда ${data.displayName}`,
+        managerId: data.actorRole === 'MANAGER' ? data.actorId : (data.teamManagerId ?? null),
+      })
+      .returning()
+    if (!team) return
+    await addTeamMembers(
+      tx,
+      [seniorId, ...hrIds].map((userId) => ({ teamId: team.id, userId })),
+    )
+    // r5 4.6 S5: the memberships and the senior's roster dirty row commit together.
+    await markSeniorDirty(tx, seniorId, 'senior.team')
   }
 
   /**

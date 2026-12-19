@@ -95,20 +95,29 @@ function makeHarness(opts: HarnessOpts = {}) {
       from: (t: never) => ({
         where: (cond: SQL) => {
           const c = compile(cond)
-          log.push({
+          const entry: Row = {
             op: 'select',
             on,
             table: getTableName(t),
             fields: fields === undefined ? 'all' : Object.keys(fields as object),
             where: c.sql,
             params: c.params,
-          })
+          }
+          log.push(entry)
           let rows: Row[] = []
           if (c.sql === '"users"."email" = $1') rows = opts.byEmail ? [opts.byEmail] : []
           else if (c.sql === '"users"."id" = $1')
             rows =
               fields === undefined ? (existing ? [existing] : []) : opts.reread ? [opts.reread] : []
-          return Promise.resolve(rows)
+          // `lockUserRowsFirst` (#1690, SR-L-4): `.orderBy().for()` turns the logged read into a lock.
+          return Object.assign(Promise.resolve(rows), {
+            orderBy: () => ({
+              for: async (strength: string) => {
+                Object.assign(entry, { op: 'lock', strength })
+                return rows
+              },
+            }),
+          })
         },
       }),
     }),
@@ -664,6 +673,7 @@ describe('UsersService.adminUpdateUser — WORK-row sync (upsertWorkEmail) on an
       .filter((e) => e.on === 'tx' || ['reconcile', 'telegram'].includes(e.op as string))
       .map((e) => `${e.op}:${e.table ?? ''}`)
     expect(seq).toEqual([
+      'lock:users',
       'update:users',
       'findFirst:user_emails',
       'insert:user_emails',
@@ -1102,7 +1112,7 @@ describe('UsersService.adminUpdateUser — base-share change (pending-share flow
     await expect(edit(h, { seniorSharePercent: 30, hrIds: ['h'] })).rejects.toMatchObject(
       code('SHARE_CHANGE_REQUESTER_REQUIRED', 400),
     )
-    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'update'])
+    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'update'])
     expect(h.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
     expect(h.reconcileSeniorTeamTx).not.toHaveBeenCalled()
   })
@@ -1195,7 +1205,34 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
   it('reconcile runs before the channel propagation, both after the users write', async () => {
     const h = makeHarness(senior())
     await edit(h, { hrIds: ['h'], accountantId: 'acc', teamTelegramChannel: '@t' }, 'admin-1')
-    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'update', 'reconcile', 'telegram', 'tx-end'])
+    expect(ops(h.log)).toEqual([
+      'select',
+      'tx-begin',
+      'lock',
+      'update',
+      'reconcile',
+      'telegram',
+      'tx-end',
+    ])
+  })
+
+  it('SR-L-4: KEY SHARE on the rows of the requested HRs, before the users write', async () => {
+    const h = makeHarness(senior())
+    await edit(h, { hrIds: ['h-2', 'h-1'] }, 'admin-1')
+    const lock = h.log.find((e) => e.op === 'lock')
+    expect(lock).toMatchObject({ on: 'tx', table: 'users', strength: 'key share' })
+    expect(ops(h.log).indexOf('lock')).toBeLessThan(ops(h.log).indexOf('update'))
+  })
+
+  it.each([
+    ['an empty HR list', senior(), { hrIds: [] }],
+    ['no HR list', senior(), { displayName: 'N' }],
+    ['a non-SENIOR target', {}, { hrIds: ['h'] }],
+    ['a SENIOR demoted in the same PATCH', senior(), { role: 'HR' as const, hrIds: ['h'] }],
+  ])('SR-L-4: %s takes no user lock', async (_name, harness, data) => {
+    const h = makeHarness(harness)
+    await edit(h, data, 'admin-1')
+    expect(h.log.some((e) => e.op === 'lock')).toBe(false)
   })
 
   it('actorId is forwarded as null when omitted (system caller)', async () => {

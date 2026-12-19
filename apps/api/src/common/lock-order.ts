@@ -1,4 +1,5 @@
-import { eq } from 'drizzle-orm'
+import { asc, eq, inArray } from 'drizzle-orm'
+import type { DatabaseService } from '../database/database.service'
 import { users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
@@ -13,4 +14,20 @@ import type { DrizzleTx } from '../database/types'
  */
 export async function lockUserRowFirst(tx: DrizzleTx, userId: string): Promise<void> {
   await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('key share')
+}
+
+/**
+ * `lockUserRowFirst` for several users, in ascending id order. Returns the rows as read under the
+ * lock: user archive holds its row `FOR UPDATE` until it commits, so `archivedAt` is settled here.
+ */
+export async function lockUserRowsFirst(
+  tx: DatabaseService['db'] | DrizzleTx,
+  userIds: readonly string[],
+): Promise<Array<{ archivedAt: Date | null }>> {
+  return tx
+    .select({ archivedAt: users.archivedAt })
+    .from(users)
+    .where(inArray(users.id, [...userIds]))
+    .orderBy(asc(users.id))
+    .for('key share')
 }

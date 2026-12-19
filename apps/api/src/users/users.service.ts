@@ -633,8 +633,11 @@ export class UsersService {
   }
 
   /** Per-viewer-masked teammate roster. Delegates to {@link TeamMembersPreviewService}. */
-  getTeamMembersForUser(userId: string, viewerRole: AppRole): Promise<TeamMemberPreview[]> {
-    return this.teamMembersPreview.getTeamMembersForUser(userId, viewerRole)
+  getTeamMembersForUser(
+    userId: string,
+    viewer: { id: string; role: AppRole },
+  ): Promise<TeamMemberPreview[]> {
+    return this.teamMembersPreview.getTeamMembersForUser(userId, viewer)
   }
 
   /** Per-viewer masked profile (GET profile). Delegates to {@link UserProfileService}. */

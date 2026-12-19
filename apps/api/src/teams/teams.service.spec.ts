@@ -6,6 +6,7 @@ import type { SessionUser } from '@crm/shared'
 import { TeamAuditLogService } from './team-audit-log.service'
 import { TeamsService } from './teams.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -103,6 +104,7 @@ function makeDb({
   // insert(...) (insert = the audit row, via teamAuditLogService.record(tx)).
   const txInsertValues = vi.fn().mockResolvedValue([])
   const tx = {
+    select: makeJoinLock().select,
     update: vi.fn().mockImplementation(makeUpdateChain),
     insert: vi.fn().mockReturnValue({ values: txInsertValues }),
   }
@@ -131,8 +133,22 @@ function makeDb({
         values: vi.fn().mockResolvedValue([]),
       }),
       update: vi.fn().mockImplementation(makeUpdateChain),
-      // the target senior sits on no other active team (`assertSeniorOnNoActiveTeam`)
-      select: () => ({ from: () => ({ innerJoin: () => ({ where: () => Promise.resolve([]) }) }) }),
+      select: () => ({
+        from: () => ({
+          // the target senior sits on no other active team (`assertSeniorOnNoActiveTeam`)
+          innerJoin: () => ({ where: () => Promise.resolve([]) }),
+          // a JUNIOR target's active `project_members` lookup (backlog 406): the active rows of
+          // `projectList` (the specs that reach it put only the target there)
+          where: () => ({
+            limit: () =>
+              Promise.resolve(
+                (projectList as Array<{ members?: Array<{ leftAt: Date | null }> }>)
+                  .flatMap((p) => p.members ?? [])
+                  .filter((m) => m.leftAt === null),
+              ),
+          }),
+        }),
+      }),
       delete: deleteFn,
       transaction: transactionFn,
       _deleteWhereFn: deleteWhereFn,

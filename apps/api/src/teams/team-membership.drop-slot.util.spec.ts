@@ -28,27 +28,39 @@ describe('addTeamMember', () => {
   // Round 6 (SO-R5-1/2): a MANAGER's add still takes the user and team locks; round 8 (SO-R7-E1,
   // CR8-M-1): then reads the team's active members under them, and nothing more.
   it.each([
-    ['the ADMIN', admin, 0],
-    ['a MANAGER', manager, 3],
-  ] as const)(
+    // #1690 (SR-L-1, SR-L-5): the ADMIN's add locks the joining user's own row, then the team row
+    // to re-read `archivedAt`, both KEY SHARE, and nothing more.
+    [
+      'the ADMIN',
+      admin,
+      [
+        [users, 'key share'],
+        [teams, 'key share'],
+      ],
+    ],
+    [
+      'a MANAGER',
+      manager,
+      [
+        [users, 'update'],
+        [teams, 'update'],
+        [teamMembers, undefined],
+      ],
+    ],
+  ])(
     '%s adds a second drop to a regular team: written, no drop guard',
     async (_l, actor, locks) => {
       vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
       const m = makeDeps({
         team: team([{ userId: 'd0', role: 'DROP' }], 'Team A', 'mgr-1'),
         user: { role: 'DROP', displayName: 'D' },
-        // The MANAGER path reads the first three; the last would refuse, were the drop guard to run.
+        // The MANAGER path reads the first three, the ADMIN path two; the last would refuse, were the
+        // drop guard to run.
         txRows: [[{ role: 'DROP' }], [LIVE_TEAM], [{ userId: 'd0' }], [{ teamId: 'T9' }]],
       })
       await addTeamMember(m.deps, 'T1', 'u1', actor)
-      expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
-      expect(m.txSelects.map((r) => [r.table, r.lock])).toEqual(
-        [
-          [users, 'update'],
-          [teams, 'update'],
-          [teamMembers, undefined],
-        ].slice(0, locks),
-      )
+      expect(m.inserts).toEqual([{ table: teamMembers, values: [{ teamId: 'T1', userId: 'u1' }] }])
+      expect(m.txSelects.map((r) => [r.table, r.lock])).toEqual(locks)
     },
   )
 
@@ -129,7 +141,7 @@ describe('addTeamMember', () => {
       txRows: [[{ role: 'DROP', archivedAt: null }], [LIVE_TEAM]],
     })
     await addTeamMember(m.deps, 'T1', 'u1', manager)
-    expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
+    expect(m.inserts).toEqual([{ table: teamMembers, values: [{ teamId: 'T1', userId: 'u1' }] }])
     expect(vi.mocked(isExclusivelyMine)).toHaveBeenLastCalledWith({ db: m.tx }, 'mgr-1', 'u1')
   })
 
@@ -197,15 +209,15 @@ describe('addTeamMember', () => {
   })
 
   // Round 11 (SR-R11-M-1): a non-DROP add to a drop team runs no drop-slot guard, but locks the
-  // team's drop user row (and a senior's own row before it) before the insert, notify and mark:
-  // drop archive locks that row first, then the team row.
-  const OWN_ROW_LOCK = { table: users, fields: ['id'], lock: 'update' }
+  // team's drop user row (and the joining user's own row before it) before the insert, notify and
+  // mark: drop archive locks that row first, then the team row.
+  // A SENIOR joins under the stronger team lock, and the team's active senior is re-read under it.
   it.each([
-    ['HR', []],
-    ['SENIOR', [OWN_ROW_LOCK]],
+    { role: 'HR', teamLock: 'key share', reads: 3 },
+    { role: 'SENIOR', teamLock: 'no key update', reads: 4 },
   ])(
-    'an ADMIN add of a %s to a drop team locks the drop row before the team row',
-    async (role, own) => {
+    'an ADMIN add of a $role to a drop team locks the drop row before the team row',
+    async ({ role, teamLock, reads }) => {
       vi.mocked(markSeniorDirty).mockClear()
       const m = makeDeps({
         team: dropTeam([{ userId: 'd0', role: 'DROP' }]),
@@ -214,13 +226,10 @@ describe('addTeamMember', () => {
       const insert = vi.fn(m.tx.insert)
       Object.assign(m.tx, { insert })
       await addTeamMember(m.deps, 'T1', 'u1', admin)
-      const selects = m.txSelects
-      expect(selects).toHaveLength(own.length + 1)
-      expect(selects.slice(0, -1)).toMatchObject(own)
-      expect(selects.slice(0, -1).map((s) => render(s.where!))).toMatchObject(
-        own.map(() => ({ sql: '"users"."id" = $1', params: ['u1'] })),
-      )
-      const drop = selects.at(-1)!
+      expect(m.txSelects).toHaveLength(reads)
+      const [own, drop, joined] = m.txSelects
+      expect(own).toMatchObject({ table: users, fields: ['archivedAt'], lock: 'key share' })
+      expect(render(own!.where!)).toMatchObject({ sql: '"users"."id" in ($1)', params: ['u1'] })
       expect(drop).toMatchObject({
         table: users,
         join: teamMembers,
@@ -228,26 +237,68 @@ describe('addTeamMember', () => {
         lock: 'update',
         lockOf: users,
       })
-      expect(render(drop.where!)).toMatchObject({
+      expect(render(drop!.where!)).toMatchObject({
         sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null and "users"."role" = $2)',
         params: ['T1', 'DROP'],
       })
+      expect(joined).toMatchObject({ table: teams, fields: ['archivedAt'], lock: teamLock })
+      expect(render(joined!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
       const order = [
         ...m.tx.select.mock.invocationCallOrder,
         insert.mock.invocationCallOrder[0]!,
         m.createManyInTx.mock.invocationCallOrder[0]!,
         vi.mocked(markSeniorDirty).mock.invocationCallOrder[0]!,
       ]
-      expect(order).toHaveLength(own.length + 4)
+      expect(order).toHaveLength(reads + 3)
       expect(order).toEqual([...order].sort((a, b) => a - b))
       expect(m.inserts).toHaveLength(1)
     },
   )
 
-  it('an add to a regular team takes no drop-row lock', async () => {
+  it('an ADMIN add of a SENIOR is refused when another senior joined before the team lock', async () => {
+    const m = makeDeps({
+      team: dropTeam([{ userId: 'd0', role: 'DROP' }]),
+      user: { id: 'u1', role: 'SENIOR', displayName: 'S' },
+      txRows: [[{ archivedAt: null }], [{ id: 'd0' }], [{ archivedAt: null }], [{ id: 'row-s0' }]],
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_ALREADY_HAS_SENIOR'),
+    )
+    expect(m.inserts).toHaveLength(0)
+    const senior = m.txSelects[3]!
+    expect(senior).toMatchObject({ table: teamMembers, join: users, fields: ['id'] })
+    expect(render(senior.where!)).toMatchObject({
+      sql: '("team_members"."team_id" = $1 and "users"."role" = $2 and "team_members"."left_at" is null)',
+      params: ['T1', 'SENIOR'],
+    })
+  })
+
+  it('an add to a regular team takes no drop-row lock, only the joining user’s and the team’s', async () => {
     const m = makeDeps({ team: team([]), user: { id: 'u1', role: 'HR', displayName: 'H' } })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.inserts).toHaveLength(1)
-    expect(m.txSelects).toEqual([])
+    expect(m.txSelects).toMatchObject([
+      { table: users, lock: 'key share' },
+      { table: teams, lock: 'key share' },
+    ])
+  })
+
+  // #1690 (SR-L-5): the ADMIN/HR branch had no archived-team check at all.
+  it.each([
+    ['insert', undefined],
+    ['reactivation', { id: 'tm-1', leftAt: LEFT }],
+  ])('an ADMIN add to an archived team, %s: 400, nothing written', async (_l, existing) => {
+    const m = makeDeps({
+      team: team([]),
+      user: { id: 'u1', role: 'HR', displayName: 'H' },
+      existing,
+      txRows: [[{ archivedAt: null }], [{ archivedAt: LEFT }]],
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_ALREADY_ARCHIVED'),
+    )
+    expect(m.inserts).toHaveLength(0)
+    expect(m.updates).toHaveLength(0)
+    expect(m.createManyInTx).not.toHaveBeenCalled()
   })
 })

@@ -123,7 +123,8 @@ export class ProjectInterviewSeedService {
       subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
       subjectId: project.id,
       approverUserIds: [interview.seniorId],
-      proposedByUserId: currentUser.id,
+      // Backlog 177 (3): the real operator under impersonation, as the author filter below reads it.
+      proposedByUserId: currentUser.impersonatorId ?? currentUser.id,
     })
     // Stryker disable next-line all: defensive-only (и условие, и текст сообщения) — `proposeInTx` возвращает `.returning()` по строке на подтверждающего; пустой массив при непустом `approverUserIds` на настоящем Postgres невозможен.
     if (!approval) throw new Error('Failed to open project approval')

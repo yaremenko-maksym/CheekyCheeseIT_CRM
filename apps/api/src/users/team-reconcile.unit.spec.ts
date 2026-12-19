@@ -203,7 +203,7 @@ describe('TeamReconcileService.upsertTeamMemberTx', () => {
         params: ['team-1', 'u-1'],
         joined: false,
       },
-      { op: 'insert', table: 'team_members', values: { teamId: 'team-1', userId: 'u-1' } },
+      { op: 'insert', table: 'team_members', values: [{ teamId: 'team-1', userId: 'u-1' }] },
     ])
   })
 
@@ -504,7 +504,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
         params: ['team-1', 'hr-9'],
         joined: false,
       },
-      { op: 'insert', table: 'team_members', values: { teamId: 'team-1', userId: 'hr-9' } },
+      { op: 'insert', table: 'team_members', values: [{ teamId: 'team-1', userId: 'hr-9' }] },
       { ...addedAudit('admin-1', 'hr-9', 'HR'), tx: h.tx },
     ])
   })
@@ -551,7 +551,8 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
     )
     const writes = h.log.slice(3).map((e) => {
       if (e.op === 'update') return `update:${String(e.params[1])}`
-      if (e.op === 'insert') return `insert:${String((e.values as { userId: string }).userId)}`
+      if (e.op === 'insert')
+        return `insert:${String((e.values as { userId: string }[])[0]!.userId)}`
       if (e.op === 'audit')
         return `audit:${String(e.entry.action)}:${JSON.stringify(e.entry.changes)}`
       return 'select'
@@ -666,7 +667,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx — MANAGER team scope', ()
     expect(h.log).toContainEqual({
       op: 'insert',
       table: 'team_members',
-      values: { teamId: 'team-1', userId: 'hr-1' },
+      values: [{ teamId: 'team-1', userId: 'hr-1' }],
     })
     expect(h.record).toHaveBeenCalledTimes(1)
   })

@@ -122,6 +122,23 @@ describe('ProjectsService.createFromInterview — draft status + approval propos
     })
   })
 
+  // Backlog 177 (3): the author is the real operator, as the author filter reads it.
+  it('impersonated ADMIN -> author = impersonator', async () => {
+    const { service, proposeInTx } = makeService()
+    const IMPERSONATED = '33333333-0000-4000-aa00-000000000099'
+
+    await service.createFromInterview(interview, {
+      ...ADMIN,
+      id: IMPERSONATED,
+      impersonatorId: ADMIN.id,
+    })
+
+    expect(proposeInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ proposedByUserId: ADMIN.id }),
+    )
+  })
+
   it('CONTROL: both the insert and the proposal fire exactly once, even with no teams to seed', async () => {
     // Proves the assertions above are attributable to the fix, not to some
     // side effect of the (unrelated) teammate-seeding loop happening to run

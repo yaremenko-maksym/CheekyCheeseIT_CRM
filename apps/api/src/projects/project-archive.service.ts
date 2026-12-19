@@ -47,6 +47,8 @@ export class ProjectArchiveService {
         // senior), and project unarchive locks the senior before the project. Global lock order:
         // the actor's users row first.
         await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
+        // #1626 lock order: project row before its project_members rows. JUNIOR user archive
+        // (`UserArchiveService.archive`) takes KEY SHARE on the projects first, so it waits here.
         const project = await tx
           .select()
           .from(projects)
