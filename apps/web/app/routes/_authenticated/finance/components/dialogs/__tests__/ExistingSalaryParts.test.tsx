@@ -433,11 +433,10 @@ describe('ExistingSalaryParts (SR-795-M-1)', () => {
   // them, formatted like the finance table's date column. A legacy row may carry
   // no date — then it is simply omitted, never rendered as "Invalid Date".
   //
-  // The zone is pinned WEST of UTC: the stored value is a UTC midnight, so a
-  // style that reads it in the browser's own zone would show 29.09.2026 here.
+  // The stored value is a UTC midnight, so a style that reads it in the browser's
+  // own zone shows 29.09.2026 west of UTC. This file also runs under
+  // America/Los_Angeles (FINANCE_TZ_SPECS in vitest.config.ts), which catches that.
   it('shows each part its business date, the stored UTC day in any zone, and omits it when absent', async () => {
-    vi.stubEnv('TZ', 'America/Los_Angeles')
-    expect(new Date('2026-09-30T00:00:00.000Z').getDate()).toBe(29)
     getSalaryPartsMock.mockResolvedValue({
       receiverId: RECEIVER,
       month: '2026-09',
