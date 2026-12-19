@@ -33,14 +33,14 @@ export type ProjectRowProps = {
   viewerId?: string | undefined
   /**
    * SR-L-7 (PR #646 fix-round 5, LOW — security review). `true` while the
-   * `/projects` list query is a persisted snapshot that has not yet
-   * finished a background refetch (`fetchStatus !== 'idle'` on the
-   * `useQuery` call in `index.tsx` — see that call site's own comment).
+   * `/projects` list query has a request outstanding (`fetchStatus !== 'idle'`
+   * on the `useQuery` call in `index.tsx`).
    * ADMIN is the ONLY role that ever receives `rejectionReason` at all
    * (SR-M-5) — a REJECTED project reaching this component with `rejectionReason
    * === null` for that viewer is never a genuine fact from the server (the
-   * backend always attaches one), it is what a stripped-and-not-yet-
-   * refetched IndexedDB restore looks like (QA-H-3/SR-M-8, persister.ts).
+   * backend always attaches one). It was added for a list restored from
+   * IndexedDB without the reason (QA-H-3/SR-M-8, persister.ts); `projects` is
+   * no longer on the persist allow-list (__root.tsx), so no restore does that.
    * Omitted (dashboards that never mount a REJECTED row anyway) → the old
    * "no reason paragraph" behaviour, unchanged.
    */

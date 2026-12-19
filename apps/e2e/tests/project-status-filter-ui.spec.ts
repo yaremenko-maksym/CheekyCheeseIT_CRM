@@ -307,23 +307,14 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
   })
 
   /**
-   * QA-H-3 (PR #646 fix-round 4, HIGH — manual-qa repro). `stripSensitiveFields`
-   * (SR-M-1, persister.ts) keeps `rejectionReason` out of IndexedDB — but a
-   * query WRITTEN that way is an ordinary successful snapshot as far as
-   * TanStack Query's own `staleTime` (60s, query-client.ts) is concerned.
-   * Reloading within that window used to restore the REDACTED snapshot and
-   * never refetch (nothing marks it as needing one) — an ADMIN silently lost
-   * the rejection reason with no loading state, no error, nothing to notice.
-   * Confirmed by manual-qa via network log (0 requests to /api/projects in
-   * the window) and timing (reason returns only after >60s).
-   *
-   * This test does NOT need to wait out that 60s window — the fix makes the
-   * marked query unconditionally stale on restore, independent of elapsed
-   * time (persister.ts's own `meta.strippedAt` → `dataUpdatedAt = 0`), so a
-   * reload seconds after the first view already exercises the exact same
-   * code path the original 60s repro did.
+   * QA-H-3 (PR #646 fix-round 4, HIGH — manual-qa repro). The `/projects` list
+   * used to be restored from IndexedDB without `rejectionReason`
+   * (`stripSensitiveFields`, persister.ts) and still counted as fresh, so a
+   * reload within `staleTime` hid the reason from ADMIN. `projects` is no
+   * longer on the persist allow-list (__root.tsx): a reload requests the list
+   * again and the reason comes back with it.
    */
-  test('QA-H-3: ADMIN reloading /projects?status=REJECTED still sees the rejection reason — a persisted (redacted) snapshot must trigger an immediate background refetch, not stay silently redacted', async ({
+  test('QA-H-3: ADMIN reloading /projects?status=REJECTED still sees the rejection reason', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -343,21 +334,13 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       await expect(row).toBeVisible()
       await expect(row.getByText('«нет бюджета на Q3»')).toBeVisible()
 
-      // Give the persister's throttled write (1000ms, persister.ts) time to
-      // actually flush the (now-redacted) snapshot to IndexedDB before
-      // reloading — the same wait persist-query.spec.ts uses for the
-      // identical "let the write settle" concern.
+      // Longer than the persister's write throttle (1000ms, persister.ts): if
+      // the list is ever persisted again, its snapshot is in IndexedDB before
+      // the reload, as in the original repro.
       await page.waitForTimeout(1500)
 
       await page.reload()
 
-      // Before the fix: the restored snapshot's dataUpdatedAt was the
-      // ORIGINAL (recent) fetch time — well inside the 1-minute staleTime —
-      // so useQuery never refetched on this mount and the redacted
-      // (reason-less) snapshot rendered indefinitely. After the fix:
-      // meta.strippedAt (persister.ts) forces dataUpdatedAt=0 on restore
-      // for exactly this query, so it is unconditionally stale and
-      // refetches in the background on this very mount.
       const reloadedRow = page.getByTestId(`project-row-${projectId}`)
       await expect(reloadedRow).toBeVisible()
       await expect(reloadedRow.getByText('«нет бюджета на Q3»')).toBeVisible({ timeout: 10_000 })
