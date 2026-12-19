@@ -100,8 +100,9 @@ function makeHarness(o: {
             projectWheres.push(a.where)
             return projectQueue.shift()
           }),
-          findMany: vi.fn(async (a: { where: unknown }) => {
+          findMany: vi.fn(async (a: { where: unknown; columns: unknown }) => {
             projectWheres.push(a.where)
+            expect(a.columns).toEqual({ id: true, name: true })
             return projectQueue.splice(0)
           }),
         },

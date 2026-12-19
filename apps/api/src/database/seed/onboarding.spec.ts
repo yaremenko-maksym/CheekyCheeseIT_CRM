@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
 import * as schema from '../schema'
-import { HR0_ID, HR2_ID, KOSTYA_ID, SENIOR_SHARED_ID } from './ids'
+import { DMYTRO_ID, HR0_ID, HR2_ID, KOSTYA_ID, SENIOR_SHARED_ID } from './ids'
 import { seedOnboarding } from './onboarding'
 import { d, type SeedDb } from './shared'
 
@@ -89,12 +89,25 @@ describe('seedOnboarding — the job-queue E2E users', () => {
           }) as unknown,
         }),
       ])
+      const contract = inserts.find(
+        (i) => i.table === schema.employeeContracts && i.values['userId'] === userId,
+      )
+      expect(contract!.values['bodyMarkdown']).toContain(requisites)
       const tos = inserts.filter(
         (i) => i.table === schema.tosAcceptances && i.values['userId'] === userId,
       )
       expect(tos.map((i) => i.values['tosVersionId'])).toEqual([tosVersionId])
     },
   )
+})
+
+it('the contract Dmytro has not signed yet says in Ukrainian that he gave no requisites', async () => {
+  const { db, inserts } = recordInserts()
+  await seedOnboarding({ db })
+  const contract = inserts.find(
+    (i) => i.table === schema.employeeContracts && i.values['userId'] === DMYTRO_ID,
+  )
+  expect(contract!.values['bodyMarkdown']).toContain('- Реквізити: не вказано\n')
 })
 
 // Company-account removal S2 (D10): the seed MANAGER (the former second ADMIN) needs no employee

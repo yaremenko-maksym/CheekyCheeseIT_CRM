@@ -5,6 +5,7 @@ import type { FastifyReply } from 'fastify'
 import { Public } from '../auth/public.decorator'
 import { GIT_COMMIT_SHAPE, type Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
+import { describeDbError } from '../database/pg-errors'
 
 /** How long `/health/ready` waits for the database before it answers 503. */
 export const READINESS_TIMEOUT_MS = 2_000
@@ -110,7 +111,8 @@ export class HealthController {
       ])
       return { status: 'ok' }
     } catch (err: unknown) {
-      this.logger.warn(`Readiness check failed: ${err instanceof Error ? err.message : 'unknown'}`)
+      // drizzle's own message is the statement; the reason (`ECONNREFUSED`, a SQLSTATE) is its cause.
+      this.logger.warn(`Readiness check failed: ${describeDbError(err) ?? String(err)}`)
       reply.status(HttpStatus.SERVICE_UNAVAILABLE)
       return { status: 'unavailable' }
     } finally {

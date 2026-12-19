@@ -16,7 +16,10 @@
  * overhead, direct class instantiation with a typed ConfigService stub.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import type { FastifyReply } from 'fastify'
 import type { Env } from '../config/env'
 import type { DatabaseService } from '../database/database.service'
@@ -34,42 +37,56 @@ function makeConfig(overrides: Partial<Record<'GIT_COMMIT' | 'BUILD_TIME', strin
   return { get } as unknown as ConfigService<Env> & { get: typeof get }
 }
 
-function makeDatabase(execute: () => Promise<unknown> = async () => []): DatabaseService {
+function makeDatabase(
+  execute: (query?: SQL) => Promise<unknown> = async () => [],
+): DatabaseService {
   return { db: { execute } } as unknown as DatabaseService
 }
 
 describe('HealthController.ready', () => {
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
   })
 
-  function callReady(execute: () => Promise<unknown>) {
+  function callReady(execute: (query?: SQL) => Promise<unknown>) {
     const status = vi.fn()
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const controller = new HealthController(makeConfig({}), makeDatabase(execute))
-    return { status, answer: controller.ready({ status } as unknown as FastifyReply) }
+    return { status, warn, answer: controller.ready({ status } as unknown as FastifyReply) }
   }
 
   it('answers ok, leaves the status alone and clears its timer when the query answers', async () => {
     vi.useFakeTimers()
-    const { status, answer } = callReady(async () => [{ one: 1 }])
+    const execute = vi.fn(async (_query?: SQL) => [{ one: 1 }])
+    const { status, answer } = callReady(execute)
 
     expect(await answer).toEqual({ status: 'ok' })
+    expect(new PgDialect().sqlToQuery(execute.mock.calls[0]![0]!).sql).toBe('SELECT 1')
     expect(status).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('answers 503 without the cause when the query rejects', async () => {
-    const { status, answer } = callReady(async () => {
-      throw new Error('connect ECONNREFUSED 10.0.0.5:5432')
+  it('answers 503 without the cause when the query rejects; the log names the cause', async () => {
+    const { status, warn, answer } = callReady(async () => {
+      // what drizzle throws when the driver cannot connect
+      throw Object.assign(new Error('Failed query: SELECT 1'), {
+        query: 'SELECT 1',
+        params: [],
+        cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }),
+      })
     })
 
     expect(await answer).toEqual({ status: 'unavailable' })
     expect(status.mock.calls).toEqual([[503]])
+    expect(warn.mock.calls).toEqual([
+      [expect.stringMatching(/^Readiness check failed: .*db_message="ECONNREFUSED"/)],
+    ])
   })
 
   it('answers 503 at the timeout, not before, when the query hangs', async () => {
     vi.useFakeTimers()
-    const { status, answer } = callReady(() => new Promise(() => undefined))
+    const { status, warn, answer } = callReady(() => new Promise(() => undefined))
 
     await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS - 1)
     expect(status).not.toHaveBeenCalled()
@@ -77,6 +94,7 @@ describe('HealthController.ready', () => {
 
     expect(await answer).toEqual({ status: 'unavailable' })
     expect(status.mock.calls).toEqual([[503]])
+    expect(warn.mock.calls).toEqual([['Readiness check failed: Error: no answer in 2000 ms']])
   })
 })
 

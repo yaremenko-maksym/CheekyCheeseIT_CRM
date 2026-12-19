@@ -193,6 +193,15 @@ describe('renderContractTemplate', () => {
       expect(body).toBe('не вказано')
     })
 
+    it('uses "не вказано" once for {{requisites}} without a payment method, and for a missing email', () => {
+      const { body } = renderContractTemplate(
+        '{{requisites}} / {{employeeEmail}}',
+        makeUser({ paymentMethod: null, email: null as never }),
+        FIXED_DATE,
+      )
+      expect(body).toBe('не вказано / не вказано')
+    })
+
     it('uses "не вказано" for null paymentMethod', () => {
       const { body } = renderContractTemplate(
         '{{preferredMethod}}',
