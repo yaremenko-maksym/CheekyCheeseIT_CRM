@@ -68,8 +68,9 @@ function makeHarness(opts: {
     }),
     update: () => ({
       set: (v: unknown) => ({
-        where: async () => {
+        where: () => {
           updated.push(v)
+          return { returning: async () => [{ id: 'm-back' }] }
         },
       }),
     }),
