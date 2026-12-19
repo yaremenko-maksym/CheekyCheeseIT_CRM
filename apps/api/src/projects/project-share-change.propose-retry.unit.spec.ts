@@ -8,7 +8,7 @@
 import { HttpException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
-import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
+import { PG_DEADLOCK_DETECTED, PG_UNIQUE_VIOLATION } from '../database/pg-errors'
 import { ProjectShareChangeService } from './project-share-change.service'
 
 /** The shape drizzle-orm surfaces: the SQLSTATE lives on `.cause`. */
@@ -116,6 +116,48 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked p
     await expect(propose(h.svc, actor)).rejects.toBe(WRITTEN)
     expect(h.steps).toEqual(['approval', 'lock no key update', 'write'])
     expect(h.proposeInTx.mock.calls[0]![1]).toMatchObject({ proposedByUserId: by })
+  })
+})
+
+describe('ProjectShareChangeService.proposeSeniorShareChange — another live proposal (CR-M-1)', () => {
+  const collision = (constraint: string) =>
+    Object.assign(new Error('Failed query'), {
+      cause: Object.assign(new Error('duplicate key'), { code: PG_UNIQUE_VIOLATION, constraint }),
+    })
+  const LIVE = collision('uq_approvals_live_subject_approver')
+
+  function harness(proposeInTx: ReturnType<typeof vi.fn>) {
+    const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({}))
+    const svc = new ProjectShareChangeService(
+      { db: { transaction } } as never,
+      { proposeInTx } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    )
+    return { svc, transaction }
+  }
+
+  it('runs the whole transaction again', async () => {
+    const STOP = new Error('the second attempt')
+    const h = harness(vi.fn().mockRejectedValueOnce(LIVE).mockRejectedValueOnce(STOP))
+    await expect(propose(h.svc)).rejects.toBe(STOP)
+    expect(h.transaction).toHaveBeenCalledTimes(2)
+  })
+
+  it('on every attempt: 409 after the third', async () => {
+    const h = harness(vi.fn().mockRejectedValue(LIVE))
+    const err = (await propose(h.svc).catch((e: unknown) => e)) as HttpException
+    expect(err.getStatus()).toBe(409)
+    expect(err.getResponse()).toMatchObject({ code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' })
+    expect(h.transaction).toHaveBeenCalledTimes(3)
+  })
+
+  it('another unique index: rethrown as it is, no second attempt', async () => {
+    const other = collision('uq_other')
+    const h = harness(vi.fn().mockRejectedValue(other))
+    await expect(propose(h.svc)).rejects.toBe(other)
+    expect(h.transaction).toHaveBeenCalledTimes(1)
   })
 })
 

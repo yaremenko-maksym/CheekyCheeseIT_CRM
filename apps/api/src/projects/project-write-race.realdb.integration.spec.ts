@@ -630,6 +630,73 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
     })
   })
 
+  describe('two senior-share proposals at one time (CR-M-1)', () => {
+    /** The winner's edit commits at once; his proposal is what parks before COMMIT. */
+    const parkedProposal = (data: UpdateProjectDto) => () => {
+      const { park } = first
+      first.park = undefined
+      first.afterCommitOnce = async () => {
+        first.park = park
+      }
+      return edit(first, data, ADMIN)
+    }
+    /** The MANAGER's edit commits, then his proposal meets the parked one of the ADMIN. */
+    async function collide(winner: UpdateProjectDto) {
+      let raced: ReturnType<typeof race> | undefined
+      second.afterCommitOnce = () =>
+        new Promise<void>((proceed) => {
+          raced = race(parkedProposal(winner), () => {
+            proceed()
+            return call
+          })
+        })
+      const call = edit(second, { seniorSharePercentOverride: 35 }, MANAGER)
+      await call.catch(() => undefined)
+      return raced
+    }
+    const atOneTime = async () => {
+      expect(await collide({ seniorSharePercentOverride: 20 })).toMatchObject({
+        blocked: true,
+        late: { status: 'fulfilled' },
+      })
+    }
+    const inARow = async () => {
+      await edit(first, { seniorSharePercentOverride: 20 }, ADMIN)
+      await edit(second, { seniorSharePercentOverride: 35 }, MANAGER)
+    }
+
+    it.each([
+      ['in a row (control)', inARow],
+      ['at one time', atOneTime],
+    ])('%s: the second replaces the first, the senior is asked twice', async (_l, run) => {
+      await run()
+      const made = await proposals()
+      expect(made).toHaveLength(2)
+      expect(made).toEqual(
+        expect.arrayContaining([
+          { by: ADMIN_ID, status: 'PENDING', live: false },
+          { by: MANAGER_ID, status: 'PENDING', live: true },
+        ]),
+      )
+      expect(await told()).toEqual(['4', '4'])
+      expect(await projectRow()).toMatchObject({ pendingSeniorSharePercentOverride: 35 })
+    })
+
+    it('the second actor lost the project before his second attempt: 403, the first stays', async () => {
+      const raced = await collide({
+        managerId: OTHER_MANAGER_ID,
+        seniorSharePercentOverride: 20,
+      })
+      expect(raced).toMatchObject({
+        blocked: true,
+        late: { status: 'rejected', reason: { status: 403 } },
+      })
+      expect(await proposals()).toEqual([{ by: ADMIN_ID, status: 'PENDING', live: true }])
+      expect(await told()).toEqual(['4'])
+      expect(await projectRow()).toMatchObject({ pendingSeniorSharePercentOverride: 20 })
+    })
+  })
+
   describe('cancelSeniorShareChange by a MANAGER', () => {
     const cancel = () => service(second).cancelSeniorShareChange(PROJECT_ID, MANAGER)
     beforeEach(async () => {

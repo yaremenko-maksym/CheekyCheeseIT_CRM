@@ -20,7 +20,11 @@ import {
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
 import { assertStillInScope, lockProjectDecision } from './project-update-data.util'
-import { withDeadlockRetry } from '../database/pg-errors'
+import {
+  RestartTransaction,
+  uniqueViolationConstraint,
+  withDeadlockRetry,
+} from '../database/pg-errors'
 
 // task-pending-share (position 5). Pulled out of `notifyPendingSeniorShareProposed`'s
 // own signature so that method fits on one line — see that method's doc
@@ -136,6 +140,10 @@ export class ProjectShareChangeService {
    * Runs after the edit of `update()` has committed, so the actor's scope and the share's
    * settability are repeated here on the locked project (SR-H-2 of #1719). A refusal rolls back the
    * approval row too; the rest of that PATCH stays written.
+   *
+   * Two proposals at one time (CR-M-1 of #1719): neither sees the other's live approval row, so the
+   * second breaks the unique index. It runs again and replaces the first, as it would one after the
+   * other.
    */
   async proposeSeniorShareChange(
     projectId: string,
@@ -149,13 +157,19 @@ export class ProjectShareChangeService {
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        const [approval] = await this.approvals.proposeInTx(tx, {
-          subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
-          subjectId: projectId,
-          approverUserIds: [approverUserId],
-          // task-648-fix-round-1 (SR-M-2): the real operator under impersonation.
-          proposedByUserId: actor.impersonatorId ?? actor.id,
-        })
+        const [approval] = await this.approvals
+          .proposeInTx(tx, {
+            subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
+            subjectId: projectId,
+            approverUserIds: [approverUserId],
+            // task-648-fix-round-1 (SR-M-2): the real operator under impersonation.
+            proposedByUserId: actor.impersonatorId ?? actor.id,
+          })
+          .catch((err: unknown) => {
+            throw uniqueViolationConstraint(err) === 'uq_approvals_live_subject_approver'
+              ? new RestartTransaction()
+              : err
+          })
         // Stryker disable next-line all: defensive-only (и условие, и текст сообщения) — `proposeInTx` вставляет по строке на каждого подтверждающего и возвращает `.returning()`; при непустом `approverUserIds` пустой массив на настоящем Postgres невозможен.
         if (!approval) throw new Error('Failed to open senior-share approval')
         const project = await lockProjectDecision(tx, projectId)
