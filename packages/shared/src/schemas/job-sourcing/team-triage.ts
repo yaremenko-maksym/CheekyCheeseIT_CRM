@@ -110,14 +110,14 @@ export const createJobQueueTeamTriageSubscriptionSchema = z
   })
   .strict()
 
-export const revokeJobQueueTeamTriageSubscriptionSchema = // Stryker disable next-line ObjectLiteral: an empty object makes the `.omit()` in ./queue-api-requests.ts throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-store.spec.ts.
-  z.strictObject({
-    subscriptionId: z.string().uuid(),
-    // The column starts at 1 (`ck_job_team_triage_subscriptions_version_positive`),
-    // so 0 can never match a row and is refused here instead of at the UPDATE.
-    expectedSubscriptionVersion: intColumnPositiveSchema,
-    reason: triageReasonSchema,
-  })
+// Stryker disable next-line ObjectLiteral: an empty object makes the `.omit()` in ./queue-api-requests.ts throw while the module loads, so no spec file can run and the runner reports zero tests (the load-time blind spot described at csvEnumListSchema in ./queue-api.ts); the shape is pinned by job-sourcing-store.spec.ts.
+export const revokeJobQueueTeamTriageSubscriptionSchema = z.strictObject({
+  subscriptionId: z.string().uuid(),
+  // The column starts at 1 (`ck_job_team_triage_subscriptions_version_positive`),
+  // so 0 can never match a row and is refused here instead of at the UPDATE.
+  expectedSubscriptionVersion: intColumnPositiveSchema,
+  reason: triageReasonSchema,
+})
 
 /**
  * SR-M-6 (PR #1017 round 2). The stored subscription row, WORKER-internal: it
