@@ -417,9 +417,9 @@ export class UsersService {
    * a request path). If a future writer of `users.email` is added, it
    * must either call `upsertWorkEmail` (through this service) or its own
    * equivalent (like seed.ts) — checked by
-   * `user-emails-writer-inventory.unit.spec.ts`, which scans for `.update(users)`
-   * / `.insert(users)` call sites the same way `archived-entitlement`'s own
-   * inventory test already does for entitlement columns (security-review
+   * `user-emails-writer-inventory.unit.spec.ts`, which scans for
+   * `.insert(users)` call sites; `.update(users)` writers are enumerated by
+   * `archived-entitlement.unit.spec.ts` (security-review
    * PR #623, SR-H-3 — this rule was ALREADY violated by seed.ts when first
    * written; nothing enumerated the writers to catch it).
    */

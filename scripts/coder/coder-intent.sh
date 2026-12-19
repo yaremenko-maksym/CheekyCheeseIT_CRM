@@ -7,7 +7,7 @@
 # writes Edit/Write activity to `.claude/coder-activity.log`, which shows what the Coder
 # wrote but not what it was about to do.
 #
-# An intent marker fills that gap (coder.md section 8.1.1): before a long operation the
+# An intent marker fills that gap (`.claude/agents/coder.md`, section 8.1.1): before a long operation the
 # Coder records its intent in the same log. If it is cut off, Master sees the INTENT row
 # and the last EDIT rows before the stop, without reading git log and the diff on disk.
 #
@@ -81,7 +81,7 @@ BRANCH=$(git branch --show-current 2>/dev/null || echo "<detached>")
 TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 # Append one line (POSIX keeps writes under PIPE_BUF atomic).
-# Record type in field $2: INTENT (the hook writes Edit/Write/MultiEdit).
+# Record type in field $2: INTENT (the hook writes Edit/Write/MultiEdit/NotebookEdit).
 printf '%s\t%s\t%s\t%s\tintent: %s\n' "$TS" "INTENT" "$BRANCH" "$PWD" "$INTENT_TEXT" >> "$LOG_FILE" 2>/dev/null || true
 
 # Echo to stdout, so the transcript shows the recorded intent
