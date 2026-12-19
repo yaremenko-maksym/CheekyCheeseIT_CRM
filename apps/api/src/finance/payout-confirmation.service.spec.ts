@@ -8,12 +8,13 @@
  * WHERE predicates (via `PgDialect`, the real Drizzle SQL — never a hand-typed
  * restatement) and the target tables, not just that "something resolved".
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
 import type { DatabaseService } from '../database/database.service'
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { OnChainClaimService } from './onchain-claim.service'
 import { compiled, makeHarness, payoutRow, user } from '../test/payout-confirmation-harness'
 
 // OD-HASH (F2 / SR-M-1): the registry helpers are doubled so the claim, its pre-check and
@@ -570,10 +571,17 @@ describe('confirmPayout — deadlock (40P01)', () => {
 
     expect(h.transaction).toHaveBeenCalledTimes(2)
     // The aborted attempt stopped at the hash claim; the retry claimed the PAYOUT row again first.
-    expect(h.updates.map((u) => u.table)).toEqual([transactions, transactions, payoutRequests])
+    expect(h.updates.slice(0, 3).map((u) => u.table)).toEqual([
+      transactions,
+      transactions,
+      payoutRequests,
+    ])
     expect(h.updates[1]?.set).toEqual(h.updates[0]?.set)
     expect(consumeTxHashMock.mock.calls[1]?.[1]).toEqual(consumeTxHashMock.mock.calls[0]?.[1])
     expect(h.inserts.filter((c) => c.table === transactions)).toHaveLength(1)
+    expect(h.inserts.filter((c) => c.table === transactionAuditLog)).toHaveLength(1)
+    // The invoice is an outside effect: once, after the attempt that committed.
+    expect(h.safeAutoCreateInvoice).toHaveBeenCalledTimes(1)
   })
 
   it('a retry that finds the payout settled by the winner answers the lost-claim 400', async () => {
@@ -603,6 +611,7 @@ describe('confirmPayout — deadlock (40P01)', () => {
     })
     expect(h.transaction).toHaveBeenCalledTimes(3)
     expect(h.inserts).toHaveLength(0)
+    expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
   })
 })
 
@@ -676,7 +685,9 @@ describe('confirmPayout — OD-HASH on-chain claim (F2 / SR-M-1)', () => {
     })
     expect(updatesAtClaim).toBe(1)
     // A first-time claim journals nothing extra.
-    expect(h.inserts.some((i) => i.table === transactionAuditLog)).toBe(false)
+    expect(
+      h.inserts.filter((i) => i.table === transactionAuditLog).map((i) => i.values['action']),
+    ).toEqual(['PAYOUT_SETTLED'])
   })
 
   it('a request-less payout claims under its own PAYOUT id', async () => {
@@ -702,6 +713,8 @@ describe('confirmPayout — OD-HASH on-chain claim (F2 / SR-M-1)', () => {
 
   it('a reclaim after an ADMIN release is journalled with the REAL operator', async () => {
     const h = confirmHarness()
+    const log = vi.spyOn(OnChainClaimService.prototype, 'logReclaimAfterRelease').mockReturnValue()
+    onTestFinished(() => log.mockRestore())
     consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
     const session = { ...ADMIN, impersonatorId: 'real-admin' } as SessionUser
     await h.svc.confirmPayout('payout-1', 'recipient-admin', session, { txHash: HASH }, readBack)
@@ -717,6 +730,29 @@ describe('confirmPayout — OD-HASH on-chain claim (F2 / SR-M-1)', () => {
       action: 'ONCHAIN_HASH_RECLAIMED_AFTER_RELEASE',
       metadata: { path: 'confirmPayout', txHash: HASH, referenceId: 'req-1' },
     })
+    expect(log).toHaveBeenCalledExactlyOnceWith({
+      path: 'confirmPayout',
+      txHash: HASH,
+      referenceId: 'req-1',
+      actorId: 'real-admin',
+    })
+  })
+
+  it('logs no reclaim when the attempt that made it deadlocked and the retry was a plain claim', async () => {
+    // The retry waits on a real timer.
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    const h = confirmHarness()
+    const log = vi.spyOn(OnChainClaimService.prototype, 'logReclaimAfterRelease').mockReturnValue()
+    onTestFinished(() => log.mockRestore())
+    consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
+    const attempt = h.transaction.getMockImplementation()!
+    h.transaction.mockImplementationOnce(async (cb) => {
+      await attempt(cb)
+      throw Object.assign(new Error('deadlock'), { code: PG_DEADLOCK_DETECTED })
+    })
+    await h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack)
+    expect(h.transaction).toHaveBeenCalledTimes(2)
+    expect(log).toHaveBeenCalledExactlyOnceWith(null)
   })
 
   it('CASH never reads or claims the registry and leaves the request hash alone', async () => {
@@ -763,7 +799,6 @@ describe('confirmPayout — writes', () => {
       readBack,
     )
 
-    expect(h.updates).toHaveLength(2)
     const [claim, request] = h.updates
     expect(claim?.table).toBe(transactions)
     expect(claim?.set).toEqual({
@@ -781,10 +816,14 @@ describe('confirmPayout — writes', () => {
     // OD-HASH: the request carries the transfer too (the `uq_payout_requests_txhash_paid` backstop).
     expect(request?.set).toEqual({ status: 'PAID', updatedAt: NOW, txHash: HASH })
     expect(compiled(request?.where).params).toEqual(['req-1', 'PENDING'])
-    expect(request?.returning).toHaveProperty('id')
+    expect(Object.keys(request?.returning as object)).toEqual([
+      'id',
+      'incomeAmount',
+      'payableAmount',
+      'seniorId',
+    ])
 
-    expect(h.inserts).toHaveLength(1)
-    expect(h.inserts[0]?.table).toBe(transactions)
+    expect(h.inserts.map((i) => i.table)).toEqual([transactions, transactionAuditLog])
     expect(h.inserts[0]?.values).toEqual({
       type: 'PAYOUT_CONFIRMED',
       status: 'PAID',
@@ -805,6 +844,99 @@ describe('confirmPayout — writes', () => {
       txDate: NOW,
       createdBy: 'admin-actor',
     })
+  })
+
+  it('settles the batch like the request path: rows PAID, PAYOUT stamped, PAYOUT_SETTLED journalled (#1696)', async () => {
+    const h = confirmHarness()
+    const session = { ...ADMIN, impersonatorId: 'real-admin' } as SessionUser
+    await h.svc.confirmPayout(
+      'payout-1',
+      'recipient-admin',
+      session,
+      { txHash: HASH, txDate: '2026-10-11' },
+      readBack,
+    )
+
+    const note = `Manual payout confirmation by real-admin at ${NOW_ISO} (method=CRYPTO)`
+    const paidOn = new Date('2026-10-11T00:00:00.000Z')
+    const [, , bundled, , stamped] = h.updates
+    expect(bundled?.set).toEqual({ status: 'PAID', updatedAt: NOW })
+    expect(compiled(bundled?.where).params).toEqual(['req-1'])
+    expect(stamped?.set).toEqual({
+      txHash: HASH,
+      // Nothing on this path reads the chain, so the sender stays unknown.
+      txFromAddress: null,
+      fundingSource: null,
+      txDate: paidOn,
+      updatedAt: NOW,
+      notes: note,
+    })
+
+    const journal = h.inserts.filter((i) => i.table === transactionAuditLog)
+    expect(journal.map((i) => i.values)).toEqual([
+      {
+        actorId: 'real-admin',
+        targetId: 'payout-1',
+        action: 'PAYOUT_SETTLED',
+        metadata: {
+          payoutRequestId: 'req-1',
+          txHash: HASH,
+          txFromAddress: null,
+          payoutMethod: 'CRYPTO',
+          // From the request row this transaction claimed.
+          payableAmount: '740',
+          note,
+          txDate: '2026-10-11',
+          txDateBefore: '2026-10-10',
+          txDateAfter: '2026-10-11',
+        },
+      },
+    ])
+  })
+
+  it('creates one PAYOUT invoice, after the commit and before the read-back', async () => {
+    readBack.mockClear()
+    const h = confirmHarness()
+    const order: string[] = []
+    const run = h.transaction.getMockImplementation()!
+    h.transaction.mockImplementation(async (cb) => {
+      const out = await run(cb)
+      order.push('commit')
+      return out
+    })
+    h.safeAutoCreateInvoice.mockImplementation(async () => {
+      order.push(`invoice, read-backs so far: ${readBack.mock.calls.length}`)
+    })
+    await h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack)
+    expect(order).toEqual(['commit', 'invoice, read-backs so far: 0'])
+    expect(h.safeAutoCreateInvoice.mock.calls).toEqual([['PAYOUT', 'payout-1']])
+  })
+
+  it('the linked request is no longer PENDING: 400, rolled back before any ledger row (A1-4)', async () => {
+    const h = makeHarness({
+      txRows: [payoutRow()],
+      user: RECIPIENT,
+      updateReturns: [[{ id: 'payout-1' }], []],
+    })
+    const outcome = vi.fn()
+    const run = h.transaction.getMockImplementation()!
+    h.transaction.mockImplementation((cb) =>
+      run(cb).catch((e: unknown) => {
+        outcome('rolled back')
+        throw e
+      }),
+    )
+    await expect(
+      h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_PAYOUT_NOT_PENDING_PAYMENT' },
+    })
+    // Thrown INSIDE the transaction, so the PAYOUT claim and the hash claim go with it.
+    expect(outcome).toHaveBeenCalledTimes(1)
+    expect(h.updates.map((u) => u.table)).toEqual([transactions, payoutRequests])
+    expect(h.inserts).toHaveLength(0)
+    expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
   })
 
   it('CASH: no txHash on the claim or the credit row, CASH marker and note', async () => {
@@ -851,7 +983,51 @@ describe('confirmPayout — writes', () => {
     await h.svc.confirmPayout('payout-1', 'recipient-admin', ADMIN, { txHash: HASH }, readBack)
     expect(h.updates).toHaveLength(1)
     expect(h.updates[0]?.table).toBe(transactions)
-    expect(h.inserts[0]?.values).toMatchObject({ payoutRequestId: null })
+    // No batch: the credit alone, without a settlement row or an invoice.
+    expect(h.inserts.map((i) => i.table)).toEqual([transactions])
+    expect(h.inserts[0]?.values).toEqual({
+      type: 'PAYOUT_CONFIRMED',
+      status: 'PAID',
+      amount: '740',
+      currency: 'USDT',
+      senderId: null,
+      senderLabel: 'PAYOUT_METHOD:CRYPTO',
+      receiverId: 'recipient-admin',
+      recipientId: 'recipient-admin',
+      projectId: 'project-1',
+      payoutRequestId: null,
+      periodMonth: '2026-09',
+      managerId: 'mgr-1',
+      managerSharePercent: 20,
+      managerSharePercentSource: 'PROJECT',
+      txHash: HASH,
+      notes: NOTE,
+      txDate: NOW,
+      createdBy: 'admin-actor',
+    })
+    expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
+  })
+
+  it('no payout request linked: an out-of-window date still leaves its backdate row', async () => {
+    const h = confirmHarness({
+      payout: { payoutRequestId: null, txDate: new Date('2026-01-01T00:00:00.000Z') },
+    })
+    await h.svc.confirmPayout(
+      'payout-1',
+      'recipient-admin',
+      ADMIN,
+      { txHash: HASH, txDate: '2026-01-02', backdateReason: 'paid in January' },
+      readBack,
+    )
+    const journal = h.inserts.filter((i) => i.table === transactionAuditLog)
+    expect(journal.map((i) => i.values)).toEqual([
+      {
+        actorId: 'admin-actor',
+        targetId: 'payout-1',
+        action: 'TX_DATE_BACKDATED',
+        metadata: { txDate: '2026-01-02', backdateReason: 'paid in January' },
+      },
+    ])
   })
 
   it('attributes the claim and the note to the REAL operator under impersonation', async () => {

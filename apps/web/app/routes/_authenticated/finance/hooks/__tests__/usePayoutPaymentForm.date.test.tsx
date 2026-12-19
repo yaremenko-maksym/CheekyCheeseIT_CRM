@@ -7,6 +7,8 @@ import type { ReactNode } from 'react'
 
 let payout: PayoutRequestDto | undefined
 
+const resetMutation = vi.hoisted(() => vi.fn())
+
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
   return {
@@ -18,6 +20,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
       mutateAsync: vi.fn(),
       isPending: false,
       error: null,
+      reset: resetMutation,
     }),
   }
 })

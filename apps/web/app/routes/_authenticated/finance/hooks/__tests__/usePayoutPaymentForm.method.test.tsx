@@ -14,6 +14,8 @@ import type { ReactNode } from 'react'
 
 const invalidateQueriesMock = vi.fn()
 
+const resetMutation = vi.hoisted(() => vi.fn())
+
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
   return {
@@ -33,6 +35,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
       onSuccess,
       isPending: false,
       error: null,
+      reset: resetMutation,
     }),
   }
 })
@@ -53,6 +56,8 @@ vi.mock('sonner', () => ({
 
 import { toast } from 'sonner'
 import { usePayoutPaymentForm } from '../usePayoutPaymentForm'
+
+const HASH = `0x${'ab'.repeat(32)}`
 
 function wrapper({ children }: { children: ReactNode }) {
   return <I18nTestProvider>{children}</I18nTestProvider>
@@ -75,17 +80,17 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
     const { result } = renderForm()
     expect(result.current.manualMethod).toBe('ADMIN_USDT')
     act(() => {
-      result.current.setManualTxHash('  0xadminhash123  ')
+      result.current.setManualTxHash(`  ${HASH}  `)
       result.current.setManualNote('  paid from my wallet  ')
     })
-    act(() => result.current.manualMutation.mutate())
+    act(() => result.current.submitManual())
     expect(manualConfirmPayoutMock).toHaveBeenCalledTimes(1)
     expect(manualConfirmPayoutMock.mock.calls[0]).toEqual([
       'payout-1',
       {
         method: 'ADMIN_USDT',
         note: 'paid from my wallet',
-        txHash: '0xadminhash123',
+        txHash: HASH,
         txDate: kyivToday(),
       },
     ])
@@ -94,7 +99,7 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
   it('ADMIN_USDT without a hash or note sends only method and txDate', () => {
     const { result } = renderForm()
     act(() => result.current.setManualTxHash('   '))
-    act(() => result.current.manualMutation.mutate())
+    act(() => result.current.submitManual())
     expect(manualConfirmPayoutMock.mock.calls[0]).toEqual([
       'payout-1',
       { method: 'ADMIN_USDT', txDate: kyivToday() },
@@ -107,7 +112,7 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
       result.current.setManualTxHash('0xtypedbeforeswitch')
       result.current.setManualMethod('CASH')
     })
-    act(() => result.current.manualMutation.mutate())
+    act(() => result.current.submitManual())
     expect(manualConfirmPayoutMock.mock.calls[0]).toEqual([
       'payout-1',
       { method: 'CASH', txDate: kyivToday() },
@@ -119,7 +124,7 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
     // starting inactive observes the useState initial value itself.
     const { result } = renderHook(() => usePayoutPaymentForm('payout-1', false), { wrapper })
     expect(result.current.manualMethod).toBe('ADMIN_USDT')
-    act(() => result.current.manualMutation.mutate())
+    act(() => result.current.submitManual())
     expect(manualConfirmPayoutMock.mock.calls[0]).toEqual([
       'payout-1',
       { method: 'ADMIN_USDT', txDate: kyivToday() },

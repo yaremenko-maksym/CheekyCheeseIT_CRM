@@ -15,7 +15,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test'
-import { USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import { USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE, uniqueExplorerTxUrl } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { MockUser } from './fixtures/mock-data'
 
@@ -117,9 +117,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
       assertInCatalog(uk, 'З вашого особистого рахунку'),
     )
 
-    await dialog
-      .getByTestId('receipt-input-url-field')
-      .fill('https://etherscan.io/tx/0xabc123def456')
+    await dialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
     await dialog.getByRole('button', { name: assertInCatalog(uk, 'Позначити як оплачено') }).click()
     await expect.poll(() => payload, { timeout: 10_000 }).toBeDefined()
     expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: MANAGER.id })
@@ -139,7 +137,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
 
     await expect(page.getByTestId(`settle-senior-account-admin-${MANAGER.id}`)).toBeVisible()
 
-    await page.getByTestId('receipt-input-url-field').fill('https://etherscan.io/tx/0xabc123def456')
+    await page.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
     await page.getByTestId('settle-senior-submit').click()
     await expect.poll(() => payload, { timeout: 10_000 }).toBeDefined()
     expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: MANAGER.id })
@@ -230,9 +228,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
     }
 
     await dialog.getByTestId(`pay-salary-account-admin-${ADMINS[0]!.id}`).click()
-    await dialog
-      .getByTestId('receipt-input-url-field')
-      .fill('https://etherscan.io/tx/0xabc123def456')
+    await dialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
     await dialog.getByRole('button', { name: assertInCatalog(uk, 'Позначити як оплачено') }).click()
     await expect.poll(() => payload, { timeout: 10_000 }).toBeDefined()
     expect(payload).toMatchObject({

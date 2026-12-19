@@ -34,6 +34,7 @@
  */
 import { test, expect } from '@playwright/test'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
+import { uniqueExplorerTxUrl } from '../fixtures'
 import {
   clearSWAndCaches,
   navigateWithSWReady,
@@ -205,9 +206,7 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     // a placeholder URL. Not a caching concern, just satisfying form
     // validation so the dialog actually submits.
     await page.locator('[data-testid="receipt-input-mode-url"]').click()
-    await page
-      .locator('[data-testid="receipt-input-url-field"]')
-      .fill('https://etherscan.io/tx/0xtest')
+    await page.locator('[data-testid="receipt-input-url-field"]').fill(uniqueExplorerTxUrl())
 
     // Submit.
     await page.locator('[data-testid="create-transaction-submit"]').click()
@@ -445,9 +444,7 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     // Receipt is required — see the comment on the same two lines in
     // Scenario 1 above.
     await page.locator('[data-testid="receipt-input-mode-url"]').click()
-    await page
-      .locator('[data-testid="receipt-input-url-field"]')
-      .fill('https://etherscan.io/tx/0xtest')
+    await page.locator('[data-testid="receipt-input-url-field"]').fill(uniqueExplorerTxUrl())
 
     await page.locator('[data-testid="create-transaction-submit"]').click()
 

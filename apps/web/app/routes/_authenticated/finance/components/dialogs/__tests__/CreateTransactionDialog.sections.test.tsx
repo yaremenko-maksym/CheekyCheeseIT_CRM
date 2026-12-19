@@ -19,12 +19,14 @@ vi.mock('../../ReceiptInput', () => ({
     explorerOnly: boolean
     label: string
     error?: string
+    errorTestId?: string
   }) => (
     <button
       data-testid="fake-receipt-input"
       data-explorer-only={String(props.explorerOnly)}
       data-label={props.label}
       data-error={props.error ?? ''}
+      data-error-testid={props.errorTestId}
       onClick={() =>
         props.onChange({
           mode: 'url',
@@ -318,15 +320,17 @@ describe('ReceiptField', () => {
     expect(props.clearFieldError).toHaveBeenCalledWith('receipt')
   })
 
-  it('shows the receipt error under the input', () => {
+  it('hands the receipt error to the input, which shows it under the field', () => {
     renderField({ receipt: 'Додайте чек' })
-    expect(screen.getByTestId('create-transaction-error-receipt')).toHaveTextContent('Додайте чек')
-    expect(screen.getByTestId('fake-receipt-input')).toHaveAttribute('data-error', 'Додайте чек')
+    const input = screen.getByTestId('fake-receipt-input')
+    expect(input).toHaveAttribute('data-error', 'Додайте чек')
+    expect(input).toHaveAttribute('data-error-testid', 'create-transaction-error-receipt')
+    expect(screen.queryByText('Додайте чек')).not.toBeInTheDocument()
   })
 
-  it('shows no error text when there is none', () => {
+  it('hands over no error when there is none', () => {
     renderField()
-    expect(screen.queryByTestId('create-transaction-error-receipt')).not.toBeInTheDocument()
+    expect(screen.getByTestId('fake-receipt-input')).toHaveAttribute('data-error', '')
   })
 })
 

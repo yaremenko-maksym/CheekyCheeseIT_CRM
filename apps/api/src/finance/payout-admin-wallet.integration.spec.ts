@@ -1,13 +1,14 @@
 import { Global, Module } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
-import { payoutRequests, projects, transactions, users } from '../database/schema'
+import { consumedTxHashes, payoutRequests, projects, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { TransactionsService } from './transactions.service'
@@ -15,7 +16,7 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import { withDerivedMinorUnits, type ScriptedVerification } from './__test-helpers__/etherscan-fake'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
-import type { DepositVerification, EtherscanService } from './etherscan.service'
+import { EtherscanService, type DepositVerification } from './etherscan.service'
 import { creditsHolding, debitsHolding } from './holding'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { withPeriodMonth } from './period-month.util'
@@ -385,6 +386,51 @@ describe.skipIf(!hasDatabaseUrl())('S2 — payouts land with the sole admin (rea
     expect(verifyCalls).toHaveLength(1)
     expect(verifyCalls[0]!.to.toLowerCase()).toBe(A_WALLET.toLowerCase())
     expect(verifyCalls[0]!.notBefore).toEqual((await requestOf(s)).createdAt)
+  })
+
+  // ── Issue #1709: no Etherscan key in production ─────────────────────────────
+  it('no key in production: 503 VERIFIER_UNAVAILABLE, no hash claimed, nothing written', async () => {
+    const s = await seedPayout()
+    const before = await holdings()
+    const hash = nextHash()
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const keyless = makeTransactionsService({
+      db: dbSvc,
+      invoicesService: stubInvoices,
+      documentsService: {} as never,
+      nbuCurrencyService: fakeNbu as NbuCurrencyService,
+      etherscanService: new EtherscanService(
+        new ConfigService({ NODE_ENV: 'production', ETHERSCAN_API_KEY: '' }),
+      ),
+    })
+
+    await expect(keyless.payPayoutRequest(s.requestId, hash, SENIOR)).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'FINANCE_TX_VERIFIER_UNAVAILABLE' },
+    })
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
+    expect(await requestOf(s)).toMatchObject({ status: 'PENDING', txHash: null })
+    expect(await payoutOf(s)).toMatchObject({ status: 'PENDING_PAYMENT', txHash: null })
+    expect(await credits(s.requestId)).toEqual([])
+    expect(await holdings()).toEqual(before)
+    const claims = await dbSvc.db
+      .select()
+      .from(consumedTxHashes)
+      .where(eq(consumedTxHashes.txHash, hash))
+    expect(claims).toEqual([])
+
+    // The hash was not burnt: the same one settles the request once the verifier answers.
+    verifyScript.set(hash, {
+      found: true,
+      toMatches: true,
+      confirmed: true,
+      confirmations: 12,
+      amountUsdt: s.payable,
+    })
+    await svc.payPayoutRequest(s.requestId, hash, SENIOR)
+    expect((await requestOf(s)).status).toBe('PAID')
   })
 
   // ── AC9 (integration half) ───────────────────────────────────────────────────

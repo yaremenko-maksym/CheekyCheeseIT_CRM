@@ -849,13 +849,36 @@ describe.skipIf(!hasDatabaseUrl())(
         })
         expect(row?.txHash).toBe(HASH)
         // …and the divergence is recorded rather than silent.
-        const audit = await dbSvc.db.query.transactionAuditLog.findFirst({
-          where: and(
-            eq(transactionAuditLog.targetId, income.id),
-            eq(transactionAuditLog.action, 'RECEIPT_DROPPED_ONCHAIN_HASH'),
-          ),
+        const divergences = () =>
+          dbSvc.db
+            .select({ id: transactionAuditLog.id })
+            .from(transactionAuditLog)
+            .where(
+              and(
+                eq(transactionAuditLog.targetId, income.id),
+                eq(transactionAuditLog.action, 'RECEIPT_DROPPED_ONCHAIN_HASH'),
+              ),
+            )
+        expect(await divergences()).toHaveLength(1)
+
+        // From here the receipt does not carry the recorded hash, so replacing it drops nothing:
+        // neither write path may journal a second divergence.
+        await svc.attachOrReplaceReceipt(
+          income.id,
+          { receiptExternalUrl: 'https://etherscan.io/address/0xdef' },
+          ADMIN,
+        )
+        await svc.adminUpdateTransaction(
+          income.id,
+          { receiptExternalUrl: 'https://etherscan.io/address/0x123' },
+          ADMIN,
+        )
+        expect(await divergences()).toHaveLength(1)
+        const after = await dbSvc.db.query.transactions.findFirst({
+          where: eq(transactions.id, income.id),
         })
-        expect(audit).toBeDefined()
+        expect(after?.txHash).toBe(HASH)
+        expect(after?.receiptExternalUrl).toBe('https://etherscan.io/address/0x123')
       })
 
       // Multipart salary deliberately removes the old receiver/month uniqueness.

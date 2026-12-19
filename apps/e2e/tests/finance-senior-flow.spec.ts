@@ -651,7 +651,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     if (await simulateRadio.isVisible()) {
       await simulateRadio.click()
     }
-    await dialog.getByTestId('payout-detail-tx-hash-input').fill('0xdeadbeef123456')
+    await dialog.getByTestId('payout-detail-tx-hash-input').fill(`0x${'a'.repeat(64)}`)
     await expect(dialog.getByTestId('payout-detail-submit')).not.toBeDisabled()
   })
 
@@ -673,7 +673,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     if (await simulateRadio.isVisible()) {
       await simulateRadio.click()
     }
-    await dialog.getByTestId('payout-detail-tx-hash-input').fill('0xdeadbeef123456')
+    await dialog.getByTestId('payout-detail-tx-hash-input').fill(`0x${'a'.repeat(64)}`)
     await dialog.getByTestId('payout-detail-submit').click()
 
     await expect(dialog).not.toBeVisible()
@@ -1081,7 +1081,7 @@ test.describe('SENIOR INCOME — полный сквозной флоу', () => 
     if (await flowSimulateRadio.isVisible()) {
       await flowSimulateRadio.click()
     }
-    await detailDialog.getByTestId('payout-detail-tx-hash-input').fill('0xdeadbeef123456')
+    await detailDialog.getByTestId('payout-detail-tx-hash-input').fill(`0x${'a'.repeat(64)}`)
     await detailDialog.getByTestId('payout-detail-submit').click()
     await expect(detailDialog).not.toBeVisible()
 

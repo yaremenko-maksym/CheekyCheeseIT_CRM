@@ -23,9 +23,9 @@
  *
  *   Project B — Phase 3 flow:
  *     DROP_INCOME → validate → confirmPayout (Maksym) →
- *     assert 2 rows total under the PAYOUT umbrella (PAYOUT PAID +
- *     PAYOUT_CONFIRMED for Maksym). No DROP_PENDING_PAYOUT / PAYOUT_ADMIN —
- *     the drop never paid via the cascade.
+ *     assert the same rows as Project A: PAYOUT PAID, PAYOUT_CONFIRMED for
+ *     Maksym, and the drop's 5% IOU (DROP_PENDING_PAYOUT PAID @ $50). Both
+ *     ways of settling a payout share their steps since issue #1696.
  *
  * Bonus assertion: the GET /api/transactions?projectId= response is
  * disjoint between the two projects (no row from A pollutes B).
@@ -175,7 +175,7 @@ test.describe('Phase 2 distribution still works post-Phase 3 (AC6)', () => {
       await loginViaApi(page, dropBEmail)
       await createPayoutRequestViaAPI(page, [incomeTxIdB])
 
-      // ADMIN confirms-payout → Maksym. Phase 2 cascade does NOT fire.
+      // ADMIN confirms-payout → Maksym. It settles the same things as the cascade.
       await loginViaApi(page, SEED_ADMIN_EMAIL)
       const pendingB = await findPendingPayoutsForProjectViaAPI(page, projectIdB)
       expect(pendingB).toHaveLength(1)
@@ -193,7 +193,14 @@ test.describe('Phase 2 distribution still works post-Phase 3 (AC6)', () => {
       expect(payoutB[0]!.status).toBe('PAID')
       expect(payoutB[0]!.id).toBe(payoutTxB.id)
 
-      // No Phase 2 cascade rows on Project B.
+      // The drop's 5% is recorded exactly as on Project A.
+      const dropPendingB = txB.filter((t) => t.type === 'DROP_PENDING_PAYOUT')
+      expect(dropPendingB).toHaveLength(1)
+      expect(dropPendingB[0]!.status).toBe('PAID')
+      expect(parseFloat(dropPendingB[0]!.amount)).toBeCloseTo(50, 2)
+      expect(dropPendingB[0]!.recipientId).toBe(dropIdBLocal)
+
+      // Legacy row types are never written.
       expect(payoutDropB).toHaveLength(0)
       expect(payoutAdminB).toHaveLength(0)
 

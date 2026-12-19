@@ -138,7 +138,10 @@ interface World {
   /** what `resolveSoleAdmin` returns (or throws, when an Error). */
   soleAdmin: { id: string; walletUsdtErc20: string | null } | Error
   consumed: Row | undefined
-  claimRows: Row[]
+  /** The record a claim names, read when an ADMIN is refused. */
+  holder: Row | undefined
+  /** What the request claim returns; default: the claimed columns of `req`. */
+  claimRows: Row[] | undefined
   payoutSource: Row[]
   previousClaim: Row[]
   incomes: Row[]
@@ -158,7 +161,8 @@ function defaultWorld(): World {
     reusedPaid: undefined,
     soleAdmin: { id: ADMIN.id, walletUsdtErc20: WALLET },
     consumed: undefined,
-    claimRows: [{ id: REQUEST_ID }],
+    holder: undefined,
+    claimRows: undefined,
     payoutSource: [
       { id: PAYOUT_ROW_ID, txDate: null, createdAt: new Date('2026-06-01T10:00:00.000Z') },
     ],
@@ -224,7 +228,14 @@ function build(patch: Partial<World> = {}) {
               return thenableOf(undefined, {
                 returning: async (fields?: Row) => {
                   returned.push({ table: name, keys: Object.keys(fields ?? {}) })
-                  if (name === 'payout_requests') return world.claimRows
+                  if (name === 'payout_requests')
+                    return (
+                      world.claimRows ?? [
+                        Object.fromEntries(
+                          Object.keys(fields ?? {}).map((key) => [key, world.req?.[key]]),
+                        ),
+                      ]
+                    )
                   if (name === 'transactions') return world.payoutUpdateRows
                   throw new Error(`unscripted update returning on ${name}`)
                 },
@@ -312,6 +323,7 @@ function build(patch: Partial<World> = {}) {
             return world.consumed
           },
         },
+        transactions: { findFirst: async () => world.holder },
         projects: {
           findFirst: async (args: { where: unknown }) => {
             const where = compileWhere(args.where)
@@ -736,6 +748,28 @@ describe('payPayoutRequest — on-chain verification (production semantics)', ()
     expect(h.labels()).not.toContain('update payout_requests')
   })
 
+  it.each([
+    ['NOT_FOUND', 'FINANCE_TX_NOT_FOUND_ONCHAIN', HttpStatus.BAD_REQUEST],
+    ['PENDING', 'FINANCE_TX_PENDING_ONCHAIN', HttpStatus.BAD_REQUEST],
+    ['REVERTED', 'FINANCE_TX_REVERTED_ONCHAIN', HttpStatus.BAD_REQUEST],
+    ['UNAVAILABLE', 'FINANCE_TX_VERIFIER_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE],
+  ] as const)(
+    'verifier failure %s → %s, reported before age, recipient and confirmations, nothing written',
+    async (failure, code, status) => {
+      const h = build({
+        verification: {
+          ...defaultWorld().verification,
+          failure,
+          predatesNotBefore: true,
+          toMatches: false,
+          confirmed: false,
+        },
+      })
+      await expectApiError(h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR), code, status)
+      expect(h.labels()).not.toContain('update payout_requests')
+    },
+  )
+
   it('recipient mismatch → 400 (checked before confirmation: both failing reports the recipient)', async () => {
     const h = build({
       verification: { ...defaultWorld().verification, toMatches: false, confirmed: false },
@@ -1054,6 +1088,19 @@ describe('manualConfirmPayout — txHash-reuse guards (two layers)', () => {
       expect(h.labels()).not.toContain('tx-begin')
     },
   )
+
+  it('tells an ADMIN that the holder of the hash is a deleted record (#1697)', async () => {
+    const h = build({
+      consumed: { purpose: 'ADMIN_INCOME', referenceId: 'income-1' },
+      holder: { type: 'ADMIN_INCOME', status: 'PAID', deletedAt: NOW },
+    })
+    await expectApiError(
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
+      'FINANCE_TX_HASH_HELD_BY_DELETED',
+      HttpStatus.BAD_REQUEST,
+    )
+    expect(h.labels()).not.toContain('tx-begin')
+  })
 
   it.each(['ADMIN_USDT', 'CASH'] as const)(
     '%s + real hash already consumed anywhere → 400 ALREADY_CONSUMED (registry fast-fail applies to EVERY method)',
@@ -1588,6 +1635,24 @@ describe('applyPayoutPaidCascade — consumed-hash registry claim', () => {
       labels.indexOf('update transactions'),
     )
     expect(h.warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns only after the commit, and not at all when the settlement rolls back (#1697)', async () => {
+    const released = { previousClaim: [{ releasedAt: new Date('2026-06-02T00:00:00.000Z') }] }
+    const ok = build(released)
+    ok.warn.mockImplementation(() => void ok.events.push({ label: 'warn' }))
+    await ok.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH })
+    expect(ok.labels().indexOf('warn')).toBeGreaterThan(ok.labels().lastIndexOf('tx-commit'))
+
+    const lost = build({
+      ...released,
+      failOn: { label: 'update transactions', error: new Error('a later write failed') },
+    })
+    await expect(
+      lost.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash: HASH }),
+    ).rejects.toThrow()
+    expect(lost.labels()).toContain('tx-rollback')
+    expect(lost.warn).not.toHaveBeenCalled()
   })
 })
 
@@ -2287,11 +2352,11 @@ describe('applyPayoutPaidCascade — post-commit tail', () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe('PayoutSettlementService — remaining pins', () => {
-  it('the atomic claim selects only the id; the PAYOUT-row flip reads back the credit columns', async () => {
+  it('the atomic claim reads back the columns the settlement needs; the PAYOUT-row flip reads back the credit columns', async () => {
     const h = build()
     await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     expect(h.returned).toEqual([
-      { table: 'payout_requests', keys: ['id'] },
+      { table: 'payout_requests', keys: ['id', 'incomeAmount', 'payableAmount', 'seniorId'] },
       { table: 'transactions', keys: PAYOUT_CREDIT_KEYS.split(',') },
     ])
   })
@@ -2315,12 +2380,6 @@ describe('PayoutSettlementService — remaining pins', () => {
     await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
     const lastSelect = h.find('select transactions').at(-1)!
     expect(lastSelect.where!.params).toEqual([REQUEST_ID, 'PAYOUT'])
-  })
-
-  it('a PAYOUT row without a usable id triggers no invoice', async () => {
-    const h = build({ payoutUpdateRows: [{ id: '' }] })
-    await h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN)
-    expect(h.safeAutoCreateInvoice).not.toHaveBeenCalled()
   })
 
   it('senior share: the senior’s own percent (not the system default) prices the senior IOU', async () => {

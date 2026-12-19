@@ -1,0 +1,101 @@
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { loadCatalog } from '@/test/i18n'
+import { txHashError, txLinkError, useCheckedError } from './tx-hash'
+
+const HEX = 'ab'.repeat(32)
+const HASH = `0x${HEX}`
+const ADDRESS = `0x${'c'.repeat(40)}`
+const TEXT =
+  'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
+
+beforeEach(() => loadCatalog('uk'))
+
+describe('txHashError', () => {
+  it.each([
+    ['a bare hash', HASH],
+    ['an upper-case hash', `0x${HEX.toUpperCase()}`],
+    ['a hash with spaces around it', `  ${HASH}\n`],
+    ['an explorer link', `https://etherscan.io/tx/${HASH}`],
+    ['nothing', ''],
+    ['only spaces', '   '],
+  ])('accepts %s', (_name, value) => {
+    expect(txHashError(value)).toBeNull()
+  })
+
+  it.each([
+    ['63 hex characters', HASH.slice(0, -1)],
+    ['65 hex characters', `${HASH}a`],
+    ['a hash without 0x', HEX],
+    ['a short value', '0xabc'],
+    ['a text', 'paid yesterday'],
+    ['a link without a hash', 'https://etherscan.io/tx/'],
+  ])('refuses %s', (_name, value) => {
+    expect(txHashError(value)).toBe(TEXT)
+  })
+})
+
+describe('txLinkError', () => {
+  it.each([
+    ['no link', null],
+    ['nothing', ''],
+    ['only spaces', '   '],
+    ['a transaction link', `https://etherscan.io/tx/${HASH}`],
+    ['an address page', `https://etherscan.io/address/${ADDRESS}`],
+    ['a token page', `https://etherscan.io/token/${ADDRESS}`],
+    ['a TRON transaction link, which has no 0x', 'https://tronscan.org/#/transaction/abc123'],
+    ["a bank's own link with /tx/ in it", 'https://bank.example.com/tx/123'],
+    ['a page whose name only starts with tx', 'https://etherscan.io/txs?block=1'],
+    ['a plain link', 'https://drive.example.com/receipt'],
+  ])('accepts %s', (_name, value) => {
+    expect(txLinkError(value)).toBeNull()
+  })
+
+  it.each([
+    ['a bare short hash', '0xabc'],
+    ['a bare short hash with spaces and 0X', '  0Xabc'],
+    ['a short hash in a transaction link', 'https://etherscan.io/tx/0xabc'],
+    ['a hash one character short', `https://etherscan.io/tx/${HASH.slice(0, -1)}`],
+    ['a hash one character long', `https://etherscan.io/tx/${HASH}a`],
+    ['a transaction link without a hash', 'https://etherscan.io/tx/'],
+    ['a transaction link that ends at tx', 'https://etherscan.io/tx'],
+    ['a transaction link with a query only', 'https://etherscan.io/tx?a=1'],
+    ['a transaction link with a fragment only', 'https://etherscan.io/TX#logs'],
+    ['a hash without 0x in a transaction link', `https://etherscan.io/tx/${HEX}`],
+    ['a short hash in a link of another explorer', 'https://blockscout.com/eth/tx/0xabc'],
+    ['a short hash in a link of an unknown site', 'https://explorer.example.com/TX/0Xabc'],
+    ['a cut hash in a search link', `https://etherscan.io/search?q=0x${'A'.repeat(41)}`],
+  ])('refuses %s', (_name, value) => {
+    expect(txLinkError(value)).toBe(TEXT)
+  })
+})
+
+describe('useCheckedError', () => {
+  function render() {
+    return renderHook(({ value }) => useCheckedError(value, txHashError), {
+      initialProps: { value: '0xabc' },
+    })
+  }
+
+  it('says nothing until the value is checked, then shows the error of that value only', () => {
+    const { result, rerender } = render()
+    expect(result.current.error).toBeNull()
+
+    act(() => {
+      expect(result.current.check()).toBe(TEXT)
+    })
+    expect(result.current.error).toBe(TEXT)
+
+    rerender({ value: '0xabcd' })
+    expect(result.current.error).toBeNull()
+  })
+
+  it('reports no error for a valid value', () => {
+    const { result, rerender } = render()
+    rerender({ value: HASH })
+    act(() => {
+      expect(result.current.check()).toBeNull()
+    })
+    expect(result.current.error).toBeNull()
+  })
+})

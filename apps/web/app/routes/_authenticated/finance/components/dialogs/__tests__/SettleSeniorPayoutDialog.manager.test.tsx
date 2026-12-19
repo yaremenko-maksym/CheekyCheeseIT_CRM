@@ -107,7 +107,7 @@ describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7
   ])('submits %s as ADMIN_PERSONAL with himself as payerAdminId', async (_label, tx) => {
     renderDialog(tx)
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
@@ -120,7 +120,7 @@ describe('SettleSeniorPayoutDialog — MANAGER settles from his own pocket (PR 7
       ...(tx.type === 'DROP_PENDING_PAYOUT' ? { currency: 'USDT' } : {}),
       txDate: '2026-12-01',
       receiptDocumentId: null,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
     })
   })
 })
@@ -214,7 +214,7 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
     settleMock.mockRejectedValueOnce(new Error('Server said no'))
     const view = render(dialog(tx))
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(await screen.findByTestId('settle-senior-error')).toHaveTextContent('Server said no')
@@ -247,7 +247,7 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
     const onClose = vi.fn()
     render(dialog(DROP_IOU, onClose))
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: 'https://etherscan.io/tx/0xabc123' },
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))

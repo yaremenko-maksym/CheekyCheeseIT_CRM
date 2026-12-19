@@ -50,6 +50,7 @@ import {
   payPayoutRequestViaAPI,
   listTransactionsByProjectViaAPI,
   onboardDropViaAPI,
+  uniqueExplorerTxUrl,
 } from './fixtures'
 
 // task-settle-in-place-e2e: env-aware (was hardcoded to localhost:3001) —
@@ -216,7 +217,7 @@ test.describe('RBAC matrix smoke — Phase 4 endpoints', () => {
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: MAKSYM_ID,
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xrbacsrcsettle00001',
+          receiptExternalUrl: uniqueExplorerTxUrl(),
         },
       }
 

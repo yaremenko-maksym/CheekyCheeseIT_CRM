@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
-import { extractOnChainTxHash, receiptMandatoryError } from '@crm/shared'
+import { receiptMandatoryError } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
@@ -10,8 +10,8 @@ import { isUniqueViolation, uniqueViolationConstraint } from '../database/pg-err
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
-import { OnChainClaimService } from './onchain-claim.service'
-import { consumeTxHash, findConsumedTxHash } from './onchain-tx'
+import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
+import { consumeTxHash, findConsumedTxHash, txHashOrRefuse } from './onchain-tx'
 import {
   assertCashWriterRole,
   assertManagerCashScope,
@@ -93,36 +93,39 @@ export class AdminIncomeService {
    * receipt cites, so one transfer can never back an income AND a payout (or two incomes). Runs
    * on the insert's own transaction right after the insert: the partial unique index on the
    * active claims, not the fast-fail pre-check, is what decides a race. A null hash (no
-   * receipt link, or a link that is not a transfer) claims nothing. */
+   * receipt link, or a link that is not a transfer) claims nothing. Returns what the caller
+   * logs after the commit (`logReclaimAfterRelease`). */
   private async claimIncomeTxHash(
     dbtx: DrizzleTx,
     path: 'createAdminIncome' | 'declareUsdtProjectIncome',
     txHash: string | null,
     referenceId: string,
     currentUser: SessionUser,
-  ): Promise<void> {
-    if (!txHash) return
+  ): Promise<ReclaimRecord | null> {
+    if (!txHash) return null
     const claim = await consumeTxHash(dbtx, {
       txHash,
       purpose: 'ADMIN_INCOME',
       referenceId,
       consumedByUserId: currentUser.id,
     })
-    if (claim.reclaimedAfterRelease) {
-      await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-        path,
-        txHash,
-        referenceId,
-        actorId: currentUser.impersonatorId ?? currentUser.id,
-      })
-    }
+    if (!claim.reclaimedAfterRelease) return null
+    return this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+      path,
+      txHash,
+      referenceId,
+      actorId: currentUser.impersonatorId ?? currentUser.id,
+    })
   }
 
   /** Fast-fail, outside the transaction: a transfer another row already spent answers 400
    * before any write. Advisory only — `claimIncomeTxHash` is the authoritative guard. */
-  private async assertIncomeTxHashUnspent(txHash: string | null): Promise<void> {
+  private async assertIncomeTxHashUnspent(
+    txHash: string | null,
+    currentUser: SessionUser,
+  ): Promise<void> {
     if (txHash && (await findConsumedTxHash(this.db.db, txHash))) {
-      throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+      throw await this.onChainClaim.consumedRefusal(txHash, currentUser)
     }
   }
 
@@ -339,7 +342,7 @@ export class AdminIncomeService {
 
     // OD-HASH (owner decision 2026-12-17): both writers RECORD the hash on the row and CLAIM it
     // in the registry, personal income included — a transfer backs exactly one record.
-    const onChainTxHash = extractOnChainTxHash(data.receiptExternalUrl)
+    const onChainTxHash = txHashOrRefuse(data.receiptExternalUrl)
 
     // SR-809-H-1 / owner decision D-2: ONE server-side policy decides whether
     // this business date is allowed at all, BEFORE a transaction is opened —
@@ -369,7 +372,7 @@ export class AdminIncomeService {
     const replay = await findReplay()
     if (replay) return { id: replay.id }
     try {
-      await this.assertIncomeTxHashUnspent(onChainTxHash)
+      await this.assertIncomeTxHashUnspent(onChainTxHash, currentUser)
     } catch (err) {
       // A concurrent request with this key may have committed (and claimed) since the lookup
       // above: it is a replay, not a spent transfer.
@@ -379,6 +382,7 @@ export class AdminIncomeService {
     }
 
     let tx: typeof transactions.$inferSelect
+    let reclaimed: ReclaimRecord | null = null
     try {
       tx = await this.db.db.transaction(async (dbtx) => {
         if (namedReceiverId)
@@ -424,7 +428,7 @@ export class AdminIncomeService {
             }),
           )
           .returning()
-        await this.claimIncomeTxHash(
+        reclaimed = await this.claimIncomeTxHash(
           dbtx,
           'createAdminIncome',
           onChainTxHash,
@@ -462,11 +466,12 @@ export class AdminIncomeService {
       // Every other unique violation answers as a consumed hash, as before Task 1.1: for
       // `uq_consumed_tx_hashes_active_tx_hash` (a race on the claim above) that is the fact.
       if (isUniqueViolation(err)) {
-        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        throw await this.onChainClaim.consumedRefusal(onChainTxHash, currentUser)
       }
       throw err
     }
 
+    this.onChainClaim.logReclaimAfterRelease(reclaimed)
     await this.lifecycle.afterTransactionCreated(tx.id, tx, currentUser)
     return { id: tx.id }
   }
@@ -633,7 +638,7 @@ export class AdminIncomeService {
 
     // OD-HASH: the explorer link is the on-chain evidence for this income — record the hash
     // it points at on the row (MED-1) AND claim it, so the transfer backs exactly one record.
-    const onChainTxHash = extractOnChainTxHash(data.receiptExternalUrl)
+    const onChainTxHash = txHashOrRefuse(data.receiptExternalUrl)
     const committedForKey = () =>
       this.db.db.query.transactions.findFirst({
         where: and(
@@ -642,7 +647,7 @@ export class AdminIncomeService {
         ),
       })
     try {
-      await this.assertIncomeTxHashUnspent(onChainTxHash)
+      await this.assertIncomeTxHashUnspent(onChainTxHash, currentUser)
     } catch (err) {
       // A concurrent submit with this key may have committed (and claimed) since the early
       // replay lookup: answer it as the replay, not as a spent transfer.
@@ -652,6 +657,7 @@ export class AdminIncomeService {
     }
 
     let txId: string
+    let reclaimed: ReclaimRecord | null = null
     try {
       txId = await this.db.db.transaction(async (dbtx) => {
         if (namedReceiverId)
@@ -701,7 +707,7 @@ export class AdminIncomeService {
             }),
           )
           .returning()
-        await this.claimIncomeTxHash(
+        reclaimed = await this.claimIncomeTxHash(
           dbtx,
           'declareUsdtProjectIncome',
           onChainTxHash,
@@ -764,11 +770,12 @@ export class AdminIncomeService {
         // index in this transaction — `uq_consumed_tx_hashes_active_tx_hash`, i.e. the
         // receipt link points at a transfer already spent elsewhere (a payout, a
         // deposit or another income). Clean 400, never a 500.
-        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        throw await this.onChainClaim.consumedRefusal(onChainTxHash, currentUser)
       }
       throw err
     }
 
+    this.onChainClaim.logReclaimAfterRelease(reclaimed)
     return { id: txId }
   }
 }

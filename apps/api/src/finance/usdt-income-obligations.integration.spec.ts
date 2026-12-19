@@ -240,7 +240,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   ) {
     return svc.declareUsdtProjectIncome(
       {
-        receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeobligationsspec',
+        receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeobligationsspec',
         ...body,
         idempotencyKey: randomUUID(),
       },
@@ -262,7 +262,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     funding: NonNullable<Parameters<PendingSettlementService['settleByAdmin']>[2]>,
   ) {
     return settleSvc.settleByAdmin(obligationId, user, {
-      receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeobligationsspec',
+      receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeobligationsspec',
       ...funding,
     })
   }
@@ -641,7 +641,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
         amount: 500,
         currency: 'USDT',
         idempotencyKey: randomUUID(),
-        receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeobligationsspecac9',
+        receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeobligationsspecac9',
       },
       DROP,
     )
@@ -673,7 +673,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       currency: 'USDT',
       receiverId: COMPANY_ACCOUNT_RECEIVER,
       idempotencyKey: randomUUID(),
-      receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeobligationsspec',
+      receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeobligationsspec',
     })
     expect(parsed.success).toBe(false)
     expect(parsed.error?.issues.map((i) => i.path.join('.'))).toEqual(['receiverId'])
@@ -1299,13 +1299,14 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       expect(after?.status).toBe('PENDING')
     })
 
-    it('a receipt link WITHOUT a real hash claims nothing (legacy links keep working)', async () => {
+    it('an explorer link that names no transaction claims nothing (an address page keeps working)', async () => {
       const income = await declare(
         {
           projectId: USDT_DROP_PROJECT,
           amount: 321,
           receiverId: MAKSYM_ID,
-          receiptExternalUrl: 'https://etherscan.io/tx/legacy-marker-no-hash',
+          receiptExternalUrl:
+            'https://etherscan.io/address/0x00000000000000000000000000000000000000aa',
         },
         ADMIN_MAKSYM,
       )

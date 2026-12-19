@@ -359,6 +359,10 @@ const envSchema = z
     // see EtherscanService for the same pattern with ETHERSCAN_API_KEY).
     TURNSTILE_SECRET_KEY: z.string().min(1).default('1x0000000000000000000000000000000AA'),
 
+    // Etherscan API V2 key for on-chain payout verification (EtherscanService). Unset in production:
+    // every verification answers UNAVAILABLE (503), nothing is credited.
+    ETHERSCAN_API_KEY: optionalCredential(),
+
     // task-google-indexing-api: Google Indexing API service-account credentials
     // used to push near-instant PUBLISHED/CLOSED notifications for vacancy
     // JobPosting pages (Google Jobs freshness). BOTH optional and left unset

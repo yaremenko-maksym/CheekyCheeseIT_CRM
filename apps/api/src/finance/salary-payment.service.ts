@@ -1,11 +1,11 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common'
+import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { SalaryMonthGapReportDto, SessionUser } from '@crm/shared'
 import { receiptMandatoryError, selfPayError, transactionAmountError } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
-import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
+import { dbErrorLogSuffix, safeErrorStack, withDeadlockRetry } from '../database/pg-errors'
 import type { DrizzleTx } from '../database/types'
 import {
   salaryMonthInitializations,
@@ -14,6 +14,7 @@ import {
   users,
 } from '../database/schema'
 import { isStorableExchangeRate } from './exchange-rate.util'
+import { isRegistryConflict } from './finance-predicates.util'
 import {
   allowedCashPartySql,
   assertCashPartyAllowed,
@@ -29,6 +30,8 @@ import {
 } from './manager-cash-write.policy'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
 import { juniorOnHisProject, managerJuniorSalaryScope } from './manager-money-scope.util'
+import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
+import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse } from './onchain-tx'
 import { assertReceiptDocumentBindable, rethrowReceiptAlreadyBound } from './receipt.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 import { SalaryService } from './salary.service'
@@ -51,12 +54,17 @@ import { withPeriodMonth } from './period-month.util'
 @Injectable()
 export class SalaryPaymentService {
   private readonly logger = new Logger(SalaryPaymentService.name)
+  private readonly onChainClaim: OnChainClaimService
 
   constructor(
     private readonly db: DatabaseService,
     private readonly salaryService: SalaryService,
     private readonly lifecycle: TransactionLifecycleService,
-  ) {}
+    // Optional so the facade's and the specs' hand-built instances keep working.
+    @Optional() onChainClaim?: OnChainClaimService,
+  ) {
+    this.onChainClaim = onChainClaim ?? new OnChainClaimService(db)
+  }
 
   async paySalary(
     id: string,
@@ -117,6 +125,13 @@ export class SalaryPaymentService {
     if (tx.status !== 'PENDING')
       throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
 
+    // Issue #1697: an optional hash, but one that is given must be real, because it is claimed
+    // below. After the status check, so a retry of a paid salary keeps its own answer.
+    const typedHash = normalizeOnChainTxHash(data.txHash)
+    if (data.txHash && !typedHash) {
+      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+    }
+
     // A salary payment can be entered later than it happened, but it cannot
     // predate the salary transaction itself. Keep the comparison at calendar-
     // day granularity because the UI submits a business date (YYYY-MM-DD).
@@ -175,6 +190,15 @@ export class SalaryPaymentService {
           receiptDocumentId: data.receiptDocumentId ?? null,
           receiptExternalUrl: data.receiptExternalUrl ?? null,
         }
+    // Issue #1697: the pay dialog sends no hash field, only the receipt link, so the link's hash is
+    // claimed too. One row holds one claim: a typed hash that names another transfer is refused.
+    const linkHash = keepReceipt
+      ? normalizeOnChainTxHash(tx.receiptExternalUrl)
+      : txHashOrRefuse(data.receiptExternalUrl)
+    if (typedHash && linkHash && typedHash !== linkHash) {
+      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+    }
+    const txHash = typedHash ?? linkHash
 
     // Resolve the sender from the payer (company-account removal S2: ADMIN_PERSONAL is the only
     // funding source, an absent one included). The payer defaults to the calling user; an ADMIN
@@ -326,7 +350,7 @@ export class SalaryPaymentService {
       exchangeRate,
       senderId,
       senderLabel,
-      txHash: data.txHash ?? null,
+      txHash,
       // task-receipts-backend (#7): stamp the pay-time proof on the row.
       ...writtenReceipt,
       notes: data.notes ?? tx.notes,
@@ -400,7 +424,8 @@ export class SalaryPaymentService {
     //
     // security-review PR #456 (MED-1): also re-check deleted_at IS NULL —
     // a delete racing this pay must not leave a PAID+deleted row.
-    const flip = async (conn: DatabaseService['db'] | DrizzleTx) => {
+    let reclaimed: ReclaimRecord | null = null
+    const flip = async (conn: DrizzleTx) => {
       const rows = await conn
         .update(transactions)
         .set(paidSet)
@@ -420,10 +445,34 @@ export class SalaryPaymentService {
       // D-AUDIT: every MANAGER pay does the same (a kept receipt is a MANAGER-only case), since
       // his read scope of the row hangs on that entry's `payingManagerId`.
       if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit, false)
+      // Issue #1697: the claim commits with the flip, after winning the row, so a payment that
+      // lost or rolled back claims nothing.
+      if (txHash && rows.length === 1) {
+        const claim = await consumeTxHash(conn, {
+          txHash,
+          purpose: 'SALARY',
+          referenceId: id,
+          consumedByUserId: currentUser.id,
+        })
+        reclaimed = claim.reclaimedAfterRelease
+          ? await this.onChainClaim.recordReclaimAfterRelease(conn, {
+              path: 'paySalary',
+              txHash,
+              referenceId: id,
+              actorId: currentUser.impersonatorId ?? currentUser.id,
+            })
+          : null
+      }
       return rows
     }
-    const flipped = await (isManager ? this.db.db.transaction(flip) : flip(this.db.db)).catch(
-      rethrowReceiptAlreadyBound,
+    // The claim locks the payer's `users` row after the salary row, as the payout paths do.
+    const flipped = await withDeadlockRetry(() => this.db.db.transaction(flip)).catch(
+      async (err: unknown) => {
+        if (isRegistryConflict(err)) {
+          throw await this.onChainClaim.consumedRefusal(txHash, currentUser)
+        }
+        return rethrowReceiptAlreadyBound(err)
+      },
     )
     if (flipped.length !== 1) {
       // A concurrent paySalary already flipped this row, a concurrent archive
@@ -438,6 +487,8 @@ export class SalaryPaymentService {
         managerParty ? { actorId: currentUser.id, partyId: managerParty } : undefined,
       )
     }
+
+    this.onChainClaim.logReclaimAfterRelease(reclaimed)
 
     // Trigger 2: invoice auto-create for SALARY → PAID transitions. Run AFTER the
     // flip commits (best-effort). Reached only when THIS call performed the flip

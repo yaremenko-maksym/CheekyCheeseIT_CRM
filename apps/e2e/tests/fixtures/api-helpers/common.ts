@@ -93,6 +93,15 @@ export const SEED_EMAILS = {
 export const VALID_USDT_WALLET = '0x' + '0'.repeat(40)
 
 /**
+ * An explorer link with a valid transaction hash, new on every call. The API refuses a malformed
+ * hash and claims a valid one for one record (issue #1697), so a fixed link works only once.
+ */
+export function uniqueExplorerTxUrl(): string {
+  const hex = `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll('-', '')
+  return `https://etherscan.io/tx/0x${hex}`
+}
+
+/**
  * Hardcoded partner UUIDs — duplicated from `packages/shared/src/schemas/index.ts`
  * because the e2e package deliberately doesn't depend on `@crm/shared` (keeps
  * the test runner independent of the workspace build pipeline). These two

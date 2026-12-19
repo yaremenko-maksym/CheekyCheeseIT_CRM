@@ -281,7 +281,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const r = paySalarySchema.safeParse({
         fundingSource: 'COMPANY_ACCOUNT',
         currency: 'USDT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xsalaryfundingsourcespec1',
+        receiptExternalUrl: 'https://etherscan.io/address/0xsalaryfundingsourcespec1',
       })
       expect(r.success).toBe(false)
       expect(r.error?.issues.map((i) => i.path)).toEqual([['fundingSource']])
@@ -340,7 +340,7 @@ describe.skipIf(!hasDatabaseUrl())(
         pending.id,
         {
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xsalaryfundingsourcespec2',
+          receiptExternalUrl: 'https://etherscan.io/address/0xsalaryfundingsourcespec2',
         } as never,
         ADMIN,
       )

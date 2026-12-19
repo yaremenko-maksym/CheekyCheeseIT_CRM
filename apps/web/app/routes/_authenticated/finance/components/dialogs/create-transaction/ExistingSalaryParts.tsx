@@ -104,11 +104,11 @@ export function ExistingSalaryParts({
                 {/* QA-LOW-2: the business date — what this whole PR is about — so
                     an operator can RECOGNISE a part they already recorded rather
                     than tell two apart only by the origin label. Same locale-aware
-                    `formatDate`/`shortYY` the finance table's own date column uses.
+                    `formatDate` style (UTC) the finance table's own date column uses.
                     Guarded, with its separator inside the guard so a dateless
                     legacy row cannot start with a dangling `·`. */}
                 <span className="tabular-nums text-[10px] text-muted-foreground">
-                  {formatDate(part.txDate, locale, 'shortYYUtc')}
+                  {formatDate(part.txDate, locale)}
                 </span>
                 <span aria-hidden="true">·</span>
               </>

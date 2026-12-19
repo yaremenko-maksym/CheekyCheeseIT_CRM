@@ -156,6 +156,33 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_TX_HASH_PARAM_REQUIRED',
       message: 'Вкажіть одне посилання на Etherscan або один хеш транзакції',
     },
+    FINANCE_TX_NOT_FOUND_ONCHAIN: /* i18n */ {
+      id: 'api-error.FINANCE_TX_NOT_FOUND_ONCHAIN',
+      message:
+        'Транзакцію з таким хешем не знайдено в мережі. Перевірте хеш або спробуйте за кілька хвилин',
+    },
+    FINANCE_TX_PENDING_ONCHAIN: /* i18n */ {
+      id: 'api-error.FINANCE_TX_PENDING_ONCHAIN',
+      message: 'Транзакція ще не потрапила в блок. Спробуйте за кілька хвилин',
+    },
+    FINANCE_TX_REVERTED_ONCHAIN: /* i18n */ {
+      id: 'api-error.FINANCE_TX_REVERTED_ONCHAIN',
+      message: 'Мережа відхилила цю транзакцію, тому кошти не переказано. Потрібен новий переказ',
+    },
+    FINANCE_TX_VERIFIER_UNAVAILABLE: /* i18n */ {
+      id: 'api-error.FINANCE_TX_VERIFIER_UNAVAILABLE',
+      message: 'Сервіс перевірки транзакцій тимчасово недоступний. Спробуйте пізніше',
+    },
+    FINANCE_TX_HASH_HELD_BY_DELETED: /* i18n */ {
+      id: 'api-error.FINANCE_TX_HASH_HELD_BY_DELETED',
+      message:
+        'Цей хеш закріплено за видаленим записом. Його можна звільнити у вікні «Перевірити хеш»',
+    },
+    FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED: /* i18n */ {
+      id: 'api-error.FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED',
+      message:
+        'Відновити запис не можна: хеш його транзакції вже записано для іншої виплати чи доходу',
+    },
     FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED: /* i18n */ {
       id: 'api-error.FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED',
       message: 'Валюту {currency} не можна конвертувати в USDT',

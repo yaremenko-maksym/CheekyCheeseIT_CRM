@@ -8,16 +8,16 @@ import {
   Optional,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { and, eq, isNull, ne, or } from 'drizzle-orm'
+import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { ManualPayoutMethod, SessionUser } from '@crm/shared'
 import { extractOnChainTxHash } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DEFAULT_PAYOUT_CONFIRMATION_THRESHOLD, type Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
-import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
+import { payoutRequests, transactions } from '../database/schema'
 import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-errors'
 import type { DrizzleTx } from '../database/types'
-import { EtherscanService } from './etherscan.service'
+import { EtherscanService, type DepositVerification } from './etherscan.service'
 import {
   consumeTxHash,
   findConsumedTxHash,
@@ -25,38 +25,17 @@ import {
   normalizeEthAddress,
   usdtToMinorUnits,
 } from './onchain-tx'
-import { OnChainClaimService } from './onchain-claim.service'
+import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { PayoutRequestReadService } from './payout-request-read.service'
-import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
-import { PAID_INCOME_TX_COLUMNS, applyDropProjectPayout } from './payout-settlement-drop.util'
+import {
+  CLAIMED_REQUEST_COLUMNS,
+  settleRequestLedger,
+  type PayoutCreditMethod,
+} from './payout-settlement-steps.util'
 import { resolveSoleAdmin } from './sole-admin'
-import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
-import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
+import { sourceBusinessDay } from './transaction-date.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
-
-// S2 (company-account removal, D9): every payout lands with the sole ADMIN `A`.
-// No path writes a funding marker on the PAYOUT row any more (`fundingSource`
-// stays null); the credit is ONE `PAYOUT_CONFIRMED` row to `A`, booked by the
-// cascade below. `CRYPTO` labels the on-chain path, the manual methods label
-// themselves.
-type PayoutCreditMethod = 'CRYPTO' | ManualPayoutMethod
-
-// The PAYOUT row as the cascade reads it back after stamping it PAID: the
-// source of every field the credit row copies (plan §5 S2 item 3).
-const PAYOUT_CREDIT_COLUMNS = {
-  id: transactions.id,
-  amount: transactions.amount,
-  currency: transactions.currency,
-  projectId: transactions.projectId,
-  payoutRequestId: transactions.payoutRequestId,
-  periodMonth: transactions.periodMonth,
-  managerId: transactions.managerId,
-  managerSharePercent: transactions.managerSharePercent,
-  managerSharePercentSource: transactions.managerSharePercentSource,
-  txHash: transactions.txHash,
-  txDate: transactions.txDate,
-}
 
 // `b` is the wallet being matched against, always known at both call sites.
 const sameWallet = (a: string | null, b: string): boolean =>
@@ -75,6 +54,13 @@ const sameWallet = (a: string | null, b: string): boolean =>
 // derived from chain data — keeping the ledger deterministic and immune to a
 // manipulated on-chain `value`. With exact matching the two are now
 // necessarily identical anyway.
+
+const VERIFIER_FAILURE_CODE = {
+  NOT_FOUND: 'FINANCE_TX_NOT_FOUND_ONCHAIN',
+  PENDING: 'FINANCE_TX_PENDING_ONCHAIN',
+  REVERTED: 'FINANCE_TX_REVERTED_ONCHAIN',
+  UNAVAILABLE: 'FINANCE_TX_VERIFIER_UNAVAILABLE',
+} as const satisfies Record<NonNullable<DepositVerification['failure']>, unknown>
 
 /**
  * Payout settlement: the money cascade that flips a PENDING payout request to
@@ -221,7 +207,7 @@ export class PayoutSettlementService {
       // inside the cascade transaction (`consumeTxHash`).
       const consumed = await findConsumedTxHash(this.db.db, effectiveTxHash)
       if (consumed) {
-        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+        throw await this.onChainClaim.consumedRefusal(effectiveTxHash, currentUser)
       }
       // Legacy guard kept as-is: rows settled BEFORE the registry existed are
       // backfilled by the migration, but this costs one indexed read and keeps
@@ -242,7 +228,17 @@ export class PayoutSettlementService {
           DEFAULT_PAYOUT_CONFIRMATION_THRESHOLD,
         { notBefore: req.createdAt },
       )
-      // Checked first: the verifier reports an old transfer as unconfirmed too,
+      // Before everything else: with a `failure` the other fields describe no transfer,
+      // so a hash the network does not know would read as a wrong recipient.
+      if (verification.failure) {
+        throw apiError(
+          VERIFIER_FAILURE_CODE[verification.failure],
+          verification.failure === 'UNAVAILABLE'
+            ? HttpStatus.SERVICE_UNAVAILABLE
+            : HttpStatus.BAD_REQUEST,
+        )
+      }
+      // Next: the verifier reports an old transfer as unconfirmed too,
       // and "too old" is the reason the user can act on.
       if (verification.predatesNotBefore) {
         throw apiError('FINANCE_PAYOUT_TX_BEFORE_REQUEST', HttpStatus.BAD_REQUEST)
@@ -406,7 +402,7 @@ export class PayoutSettlementService {
     // a synthetic 0xMANUAL marker, so the lookup is unconditional.
     const consumed = await findConsumedTxHash(this.db.db, effectiveTxHash)
     if (consumed) {
-      throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+      throw await this.onChainClaim.consumedRefusal(effectiveTxHash, currentUser)
     }
     const auditNote = `Manual payout confirmation by ${currentUser.id} at ${new Date().toISOString()} (method=${method})${
       options.note ? ` — ${options.note}` : ''
@@ -432,7 +428,8 @@ export class PayoutSettlementService {
    * `PAYOUT_CONFIRMED` credit to the sole admin, best-effort aggregated
    * invoice, and the drop/senior partner-split rows. Extracted to keep the two
    * entry points in lockstep (no ledger drift) — the ONLY differences are the
-   * credit label and the audit note, both passed in.
+   * credit label and the audit note, both passed in. The ledger steps after the
+   * claims live in `settleRequestLedger`, shared with `confirmPayout` (#1696).
    *
    * `req` is the already-loaded, validated, still-PENDING payout_request row.
    * Callers MUST have enforced ownership / RBAC / verification before calling.
@@ -483,9 +480,10 @@ export class PayoutSettlementService {
     // money cascade if invoice generation fails, so we capture the PAYOUT row id
     // inside the tx and fire the invoice trigger AFTER the commit. The final
     // `findPayoutRequest` is a read and likewise runs post-commit.
-    let payoutRowId: string | null
+    let payoutRowId: string
+    let reclaimed: ReclaimRecord | null = null
     try {
-      const settle = async (dbtx: DrizzleTx): Promise<string | null> => {
+      const settle = async (dbtx: DrizzleTx): Promise<string> => {
         // ── SECURITY (LOW #6, TOCTOU): serialize the PENDING→PAID flip.
         // The conditional UPDATE flips the payout to PAID ONLY WHERE it is still
         // PENDING and RETURNS the affected rows. The UPDATE takes a row lock and
@@ -496,7 +494,7 @@ export class PayoutSettlementService {
         // or credit happens (the whole tx rolls back). Previously
         // the flip was an unconditional UPDATE preceded by an out-of-transaction
         // status read — that read could go stale between check and write.
-        const claimed = await dbtx
+        const [claimed] = await dbtx
           .update(payoutRequests)
           .set({
             txHash: effectiveTxHash,
@@ -506,8 +504,8 @@ export class PayoutSettlementService {
             updatedAt: new Date(),
           })
           .where(and(eq(payoutRequests.id, requestId), eq(payoutRequests.status, 'PENDING')))
-          .returning({ id: payoutRequests.id })
-        if (claimed.length === 0) {
+          .returning(CLAIMED_REQUEST_COLUMNS)
+        if (!claimed) {
           // A concurrent / repeated confirm already flipped this payout.
           throw apiError('FINANCE_PAYOUT_REQUEST_ALREADY_PAID', HttpStatus.BAD_REQUEST)
         }
@@ -573,37 +571,6 @@ export class PayoutSettlementService {
               backdateReason,
             })
           : undefined
-        const paymentTxDate = dateDecision?.txDate
-
-        // SR-809-L-3: the audit trail used to carry the NEW date only, while the
-        // PAYOUT row's own date is overwritten at pay time — so the override was
-        // not reconstructable from the trail. Record both ends of it. `null` means
-        // "the row carried no business date before", which is different from
-        // "no override happened" (then neither key is written at all).
-        //
-        // Discriminated on `dateDecision` itself rather than on `paymentTxDate`,
-        // which is derived from it: "was a date decided" is the actual question,
-        // and asking it directly lets the compiler narrow the type, so the
-        // optional chaining this used to need on `backdateReason` is gone. That
-        // `?.` was dead either way — inside this branch a decision provably
-        // exists — and dead defensiveness is worse than none: it reads as if the
-        // undefined case were reachable and nothing can test that it is not.
-        const dateOverrideAudit =
-          dateDecision === undefined
-            ? {}
-            : {
-                txDateBefore: payoutSourceTxDate
-                  ? formatTransactionBusinessDate(payoutSourceTxDate)
-                  : null,
-                txDateAfter: formatTransactionBusinessDate(dateDecision.txDate),
-                // SR-809-L-3 / D-2: present only when the policy actually
-                // consumed a reason — i.e. an ADMIN dated this
-                // payment beyond the backdating window.
-                ...(dateDecision.backdateReason
-                  ? { backdateReason: dateDecision.backdateReason }
-                  : {}),
-              }
-
         // ── SECURITY (LOW #6, defense-in-depth): in-transaction txHash-reuse guard.
         // A manual confirmation with a real on-chain hash credits the sole admin,
         // so a hash already consumed by another PAID payout must be rejected. Running this SELECT INSIDE the serialized flip (after the claim,
@@ -651,200 +618,29 @@ export class PayoutSettlementService {
           referenceId: requestId,
           consumedByUserId: currentUser.id,
         })
-        if (claim.reclaimedAfterRelease) {
-          await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
-            path: 'applyPayoutPaidCascade',
-            txHash: effectiveTxHash,
-            referenceId: requestId,
-            actorId: currentUser.impersonatorId ?? currentUser.id,
-          })
-        }
-
-        // Mark linked SENIOR_INCOME transactions as PAID
-        await dbtx
-          .update(transactions)
-          .set({
-            status: 'PAID',
-            updatedAt: new Date(),
-          })
-          .where(eq(transactions.payoutRequestId, requestId))
-
-        // Re-fetch the linked incomes for the drop-vs-senior routing below.
-        // task-aggregate-invoice-per-payout: the per-income invoice trigger that
-        // used to live here has been replaced by a single PAYOUT-trigger fired
-        // AFTER the PAYOUT row flips to PAID (see below) — one invoice that
-        // aggregates all linked SENIOR_INCOME / DROP_INCOME rows.
-        // Drop role - phase 2: DROP_INCOME is included so drop-projects flow
-        // through the same aggregation.
-        const paidIncomeTxs = await dbtx
-          .select(PAID_INCOME_TX_COLUMNS)
-          .from(transactions)
-          .where(
-            and(
-              eq(transactions.payoutRequestId, requestId),
-              or(eq(transactions.type, 'SENIOR_INCOME'), eq(transactions.type, 'DROP_INCOME')),
-            ),
-          )
-
-        // Mark the placeholder PAYOUT row (created at createPayoutRequest time)
-        // as PAID + attach the txHash. We don't INSERT a fresh PAYOUT here — the
-        // row already exists with status PENDING_PAYMENT so the SENIOR could see
-        // «Выплата» in the table before clicking «Оплатить».
-        //
-        // S2: `fundingSource` is written null on every path (no company marker);
-        // the credit is the PAYOUT_CONFIRMED row booked after the two branches
-        // join. RETURNING reads the stamped row back for it.
-        //
-        // BIZ-02 defense-in-depth (HIGH-1 fix): the payout_requests atomic claim
-        // above is the PRIMARY race guard — the loser bails there before any
-        // ledger write. The PAYOUT row UPDATE below is intentionally idempotent:
-        // if the row was already flipped (e.g. by confirmPayout racing in AFTER
-        // the payout_request claim), we fall through to a SELECT to recover the
-        // existing id. NO throw here — an aggressive throw broke legitimate
-        // payPayoutRequest / manualConfirmPayout flows where the first bulk UPDATE
-        // (status='PAID' WHERE payoutRequestId=...) had already flipped the PAYOUT
-        // row before this targeted UPDATE ran, causing 28 integration failures.
-        // Lock order (HIGH-2, corrected by SR-M-2): this path locks the payout request first
-        // and the PAYOUT row second; confirmPayout locks them the other way round. The two can
-        // therefore still deadlock; `withDeadlockRetry` around both transactions handles it.
-        const payoutUpdated = await dbtx
-          .update(transactions)
-          .set({
-            status: 'PAID',
-            txHash: effectiveTxHash,
-            // task-onchain-payment-integrity: recorded on-chain sender (audit).
-            txFromAddress: onChainFromAddress,
-            fundingSource: null,
-            ...(paymentTxDate ? { txDate: paymentTxDate } : {}),
-            updatedAt: new Date(),
-            ...(auditNote ? { notes: auditNote } : {}),
-          })
-          .where(
-            and(
-              eq(transactions.payoutRequestId, requestId),
-              eq(transactions.type, 'PAYOUT'),
-              eq(transactions.status, 'PENDING_PAYMENT'),
-            ),
-          )
-          .returning(PAYOUT_CREDIT_COLUMNS)
-
-        // Idempotent fallback — the NORMAL path (plan §5 S2 item 3): the bulk
-        // "Mark linked SENIOR_INCOME" UPDATE above (no type filter) already
-        // flipped the PAYOUT row to PAID but did NOT set txHash / sender / date /
-        // notes, so the targeted update returned 0 rows. Write those fields now.
-        let payoutRow: (typeof payoutUpdated)[number]
-        if (payoutUpdated.length > 0) {
-          payoutRow = payoutUpdated[0]!
-        } else {
-          // Patch the missing fields on the already-PAID PAYOUT row.
-          await dbtx
-            .update(transactions)
-            .set({
+        reclaimed = claim.reclaimedAfterRelease
+          ? await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+              path: 'applyPayoutPaidCascade',
               txHash: effectiveTxHash,
-              txFromAddress: onChainFromAddress,
-              fundingSource: null,
-              ...(paymentTxDate ? { txDate: paymentTxDate } : {}),
-              updatedAt: new Date(),
-              ...(auditNote ? { notes: auditNote } : {}),
+              referenceId: requestId,
+              actorId: currentUser.impersonatorId ?? currentUser.id,
             })
-            .where(
-              and(eq(transactions.payoutRequestId, requestId), eq(transactions.type, 'PAYOUT')),
-            )
-          const existing = await dbtx
-            .select(PAYOUT_CREDIT_COLUMNS)
-            .from(transactions)
-            .where(
-              and(eq(transactions.payoutRequestId, requestId), eq(transactions.type, 'PAYOUT')),
-            )
-            .limit(1)
-          if (existing.length === 0) {
-            throw apiError(
-              'FINANCE_PAYOUT_TRANSACTION_NOT_FOUND_FOR_REQUEST',
-              HttpStatus.BAD_REQUEST,
-            )
-          }
-          payoutRow = existing[0]!
-        }
+          : null
 
-        // ── S2 (D9, round 3 H6/H7): the ONE credit row for this request. Booked
-        // after the branches join, so it runs on the normal path too. Empty
-        // sender: the requester's only debit stays the PAYOUT row. Receiver is
-        // the sole admin — on-chain the money is in A's wallet, and the manual
-        // actor is A. Every field is copied from the stamped PAYOUT row.
-        // `uq_transactions_payout_confirmed_per_request` backstops a second
-        // credit (mapped in the catch below).
-        await dbtx.insert(transactions).values({
-          type: 'PAYOUT_CONFIRMED',
-          status: 'PAID',
-          amount: payoutRow.amount,
-          currency: payoutRow.currency,
-          senderId: null,
-          senderLabel: `PAYOUT_METHOD:${creditMethod}`,
-          receiverId: admin.id,
+        // Receiver is the sole admin — on-chain the money is in A's wallet, and the manual
+        // actor is A.
+        return settleRequestLedger(dbtx, this.db.db, {
+          req: claimed,
           recipientId: admin.id,
-          projectId: payoutRow.projectId,
-          payoutRequestId: payoutRow.payoutRequestId,
-          periodMonth: payoutRow.periodMonth,
-          ...incomeManagerSnapshot(payoutRow),
-          txHash: payoutRow.txHash,
-          txDate: payoutRow.txDate,
-          ...(auditNote ? { notes: auditNote } : {}),
-          createdBy: currentUser.id,
-        })
-
-        // ── AUDIT (task-onchain-payment-integrity): who settled this payout,
-        // with which on-chain transfer, and WHO SENT that transfer. Written in
-        // the same transaction as the credit, so the trail cannot drift from the
-        // ledger. The sender is audit data, not a gate (exchange withdrawals) —
-        // this row is what an investigator reads when a settlement looks odd.
-        await dbtx.insert(transactionAuditLog).values({
-          actorId: currentUser.impersonatorId ?? currentUser.id,
-          targetId: payoutRow.id,
-          action: 'PAYOUT_SETTLED',
-          metadata: {
-            payoutRequestId: requestId,
-            txHash: effectiveTxHash,
-            txFromAddress: onChainFromAddress,
-            payoutMethod: creditMethod,
-            payableAmount: req.payableAmount,
-            ...(auditNote ? { note: auditNote } : {}),
-            ...(txDate ? { txDate } : {}),
-            ...dateOverrideAudit,
-          },
-        })
-
-        // CR-M-1: the reason also lives in the PAYOUT_SETTLED metadata above, but
-        // every other writer records an out-of-window backdate as its OWN
-        // TX_DATE_BACKDATED row, so a search on that action must find cascade
-        // backdates too. Same transaction as the row it justifies; the payout_requests
-        // claim at the top of this flow admits exactly one caller, so it is written
-        // once per settlement.
-        if (dateDecision?.backdateReason) {
-          await dbtx.insert(transactionAuditLog).values(
-            backdateAuditRow({
-              targetId: payoutRow.id,
-              actor: currentUser,
-              txDate: dateDecision.txDate,
-              backdateReason: dateDecision.backdateReason,
-            }),
-          )
-        }
-
-        // Drop role - phase 2 (AC3): drop-project routing + pending IOUs
-        // (senior + drop) — extracted to payout-settlement-drop.util.ts. Runs in
-        // THIS transaction (`dbtx`); senior-projects write nothing here.
-        await applyDropProjectPayout(
-          dbtx,
-          this.db.db,
-          req,
-          paidIncomeTxs,
+          creditMethod,
+          effectiveTxHash,
+          onChainFromAddress,
+          auditNote,
+          txDate,
+          dateDecision,
+          payoutSourceTxDate,
           currentUser,
-          requestId,
-          paymentTxDate,
-        )
-
-        // Stryker disable next-line OptionalChaining: equivalent — payoutRow is assigned on every path that reaches this line (payoutUpdated[0] after a length check, or existing[0] after a length check that throws), so it is never undefined.
-        return payoutRow?.id ?? null
+        })
       }
       // SR-M-2: `confirmPayout` locks these rows in the other order, so Postgres may kill this
       // transaction with 40P01. Everything the closure mutates is declared inside it.
@@ -886,7 +682,7 @@ export class PayoutSettlementService {
           constraint === 'uq_consumed_tx_hashes_tx_hash' ||
           constraint === 'uq_payout_requests_txhash_paid'
         ) {
-          throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+          throw await this.onChainClaim.consumedRefusal(effectiveTxHash, currentUser)
         }
         // S2 (plan §5 S2 item 4): a second credit row for the request means a
         // concurrent settlement won; report it as the claim error, never a 500.
@@ -905,14 +701,14 @@ export class PayoutSettlementService {
       throw err
     }
 
+    this.onChainClaim.logReclaimAfterRelease(reclaimed)
+
     // ── POST-COMMIT (best-effort, no-rollback): aggregated invoice trigger.
     // task-aggregate-invoice-per-payout — ONE invoice anchored on the PAYOUT
     // row. Runs OUTSIDE the transaction so an invoice-generation failure can
     // never roll back the (already-committed) money cascade. Idempotency is
     // guarded by the PAYOUT row's own `invoice_document_id` field.
-    if (payoutRowId) {
-      await this.lifecycle.safeAutoCreateInvoice('PAYOUT', payoutRowId)
-    }
+    await this.lifecycle.safeAutoCreateInvoice('PAYOUT', payoutRowId)
 
     return this.payoutRead.findPayoutRequest(requestId, currentUser)
   }

@@ -19,7 +19,7 @@
  * assertion (this page's own strings stay Russian until its wave).
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -52,9 +52,11 @@ vi.mock('@/hooks/use-drop-incomes', async () => {
 })
 
 vi.mock('@/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog', () => ({
-  CreateTransactionDialog: () => null,
+  CreateTransactionDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+    open ? <button data-testid="create-dialog" onClick={onClose} /> : null,
 }))
 
+import { DROP_SUMMARY_QUERY_KEY } from '@/hooks/use-drop-summary'
 import { DropFinancePage } from '../components/DropFinancePage'
 
 function makeSummary(): DropSelfSummaryDto {
@@ -83,8 +85,7 @@ function makeIncome(overrides: Partial<DropIncomeDto>): DropIncomeDto {
   }
 }
 
-function renderPage() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderPage(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <I18nTestProvider>
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -100,6 +101,49 @@ beforeEach(async () => {
   useDropSummaryMock.mockReturnValue({ data: makeSummary(), isLoading: false, isError: false })
   useDropPaymentsMock.mockReturnValue({ data: [], isLoading: false })
   await loadCatalog('uk')
+})
+
+describe('DropFinancePage — page frame (QA-LOW-11)', () => {
+  it('scrolls and pads its content like the other /finance views', () => {
+    useDropIncomesMock.mockReturnValue({
+      data: { incomes: [], total: 0, page: 1, limit: 20 },
+      isLoading: false,
+      isError: false,
+    })
+    renderPage()
+    const scroller = screen.getByTestId('drop-finance-scroll')
+    expect(scroller).toHaveClass('overflow-y-auto', 'px-6', 'pt-4', 'pb-6')
+    expect(scroller).toHaveStyle({ scrollbarGutter: 'stable' })
+    expect(scroller).toContainElement(screen.getByTestId('drop-register-income-btn'))
+  })
+})
+
+describe('DropFinancePage — page actions', () => {
+  beforeEach(() => {
+    useDropIncomesMock.mockReturnValue({
+      data: { items: [], total: 0, page: 1, limit: 20 },
+      isLoading: false,
+    })
+  })
+
+  it('opens and closes the "register income" dialog', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderPage()
+    expect(screen.queryByTestId('create-dialog')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('drop-register-income-btn'))
+    await user.click(screen.getByTestId('create-dialog'))
+    expect(screen.queryByTestId('create-dialog')).not.toBeInTheDocument()
+  })
+
+  it('"retry" on a failed balance asks for the balance again', async () => {
+    const user = userEvent.setup({ delay: null })
+    const qc = new QueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    useDropSummaryMock.mockReturnValue({ data: undefined, isLoading: false, isError: true })
+    renderPage(qc)
+    await user.click(within(screen.getByTestId('drop-balance-card')).getByRole('button'))
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: DROP_SUMMARY_QUERY_KEY })
+  })
 })
 
 describe('DropFinancePage — incomes table model discriminator (§AC3)', () => {
@@ -426,10 +470,10 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     // drops the decimal part for a whole number — "$800" instead of the
     // correct "$800,00".
     expect(screen.getByTestId('drop-income-row-declared-1')).toHaveTextContent('$800,00')
-    // The income row's own date uses formatDate's 'shortYY' style (same
+    // The income row's own date uses formatDate's UTC 'short' style (same
     // fixture, createdAt: '2026-08-01') — exact string so a mutation to the
     // style key fails.
-    expect(screen.getByTestId('drop-income-row-declared-1')).toHaveTextContent('01.08.26')
+    expect(screen.getByTestId('drop-income-row-declared-1')).toHaveTextContent('01.08.2026')
   })
 
   it('register-income CTA renders its localised label', () => {
@@ -462,9 +506,9 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     expect(screen.getByText('Підтверджено')).toHaveClass('bg-primary')
     expect(screen.getByTestId('drop-payment-row-p3')).toHaveTextContent('Не пройшов')
     expect(screen.getByText('Не пройшов')).toHaveClass('bg-destructive')
-    // Payment row date uses formatDate's 'shortYY' style — exact string so a
+    // Payment row date uses formatDate's UTC 'short' style — exact string so a
     // mutation to the style key (silently switching formats) fails.
-    expect(screen.getByTestId('drop-payment-row-p1')).toHaveTextContent('01.08.26')
+    expect(screen.getByTestId('drop-payment-row-p1')).toHaveTextContent('01.08.2026')
   })
 
   it('payments history empty state renders "Переказів ще не було"', () => {
@@ -487,15 +531,14 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
  * layer up: the row would sit in the September page under an October date.
  *
  * Dates are asserted as exact rendered strings, matching this file's existing
- * convention (a mutation to the 'shortYY' style key then fails). The two are
- * months apart so no timezone offset can make them collide — 'shortYY' is
- * deliberately NOT pinned to UTC, see packages/shared/src/i18n/format.spec.ts.
+ * convention (a mutation to the date style then fails). The two are
+ * months apart so no timezone offset can make them collide.
  * The discriminating half of each case is the second assertion: the creation
  * date must be ABSENT, which is what a `?? ` the wrong way round would fail.
  */
 describe('DropFinancePage — tables render the business date (CR-809-M-6)', () => {
-  const ENTERED = '2026-08-01T12:00:00.000Z' // when the row was created → 01.08.26
-  const DATED = '2026-05-30T00:00:00.000Z' // the operator-chosen date → 30.05.26
+  const ENTERED = '2026-08-01T12:00:00.000Z' // when the row was created → 01.08.2026
+  const DATED = '2026-05-30T00:00:00.000Z' // the operator-chosen date → 30.05.2026
 
   it('an income with a txDate shows the txDate, not the creation date', () => {
     useDropIncomesMock.mockReturnValue({
@@ -509,8 +552,8 @@ describe('DropFinancePage — tables render the business date (CR-809-M-6)', () 
     })
     renderPage()
     const row = screen.getByTestId('drop-income-row-backdated-1')
-    expect(row).toHaveTextContent('30.05.26')
-    expect(row).not.toHaveTextContent('01.08.26')
+    expect(row).toHaveTextContent('30.05.2026')
+    expect(row).not.toHaveTextContent('01.08.2026')
   })
 
   it('an income with a null txDate falls back to the creation date', () => {
@@ -526,7 +569,7 @@ describe('DropFinancePage — tables render the business date (CR-809-M-6)', () 
     renderPage()
     // Rows that predate #809 carry no business date; the fallback is what keeps
     // them rendering a real date instead of "Invalid Date".
-    expect(screen.getByTestId('drop-income-row-legacy-1')).toHaveTextContent('01.08.26')
+    expect(screen.getByTestId('drop-income-row-legacy-1')).toHaveTextContent('01.08.2026')
   })
 
   it('a payment with a txDate shows the txDate, not the creation date', () => {
@@ -542,7 +585,7 @@ describe('DropFinancePage — tables render the business date (CR-809-M-6)', () 
     })
     renderPage()
     const row = screen.getByTestId('drop-payment-row-p1')
-    expect(row).toHaveTextContent('30.05.26')
-    expect(row).not.toHaveTextContent('01.08.26')
+    expect(row).toHaveTextContent('30.05.2026')
+    expect(row).not.toHaveTextContent('01.08.2026')
   })
 })

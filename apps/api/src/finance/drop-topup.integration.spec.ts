@@ -184,8 +184,8 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
   let settleSvc: PendingSettlementService
   let dbSvc: DatabaseService
 
-  const FIRST_RECEIPT = 'https://etherscan.io/tx/0xfirstdroppayment'
-  const SECOND_RECEIPT = 'https://etherscan.io/tx/0xseconddroppayment'
+  const FIRST_RECEIPT = 'https://etherscan.io/address/0xfirstdroppayment'
+  const SECOND_RECEIPT = 'https://etherscan.io/address/0xseconddroppayment'
 
   function declare(amount: number) {
     return svc.declareUsdtProjectIncome(
@@ -194,7 +194,7 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
         amount,
         receiverId: ADMIN.id,
         idempotencyKey: randomUUID(),
-        receiptExternalUrl: `https://etherscan.io/tx/0x${randomUUID().replace(/-/g, '')}`,
+        receiptExternalUrl: `https://etherscan.io/address/0x${randomUUID().replace(/-/g, '')}`,
         // SR-809-H-1 (CR-H-1): the income — and so the drop obligation derived
         // from it — is dated a few days BACK, which is what makes two distinct
         // settle days legal below. See the `dayOf` comment for why that matters.

@@ -246,9 +246,9 @@ describe('api-errors', () => {
         new RegExp(`msgid "api-error\\.${code}"\\nmsgstr "((?:[^"\\\\]|\\\\.)*)"`),
       )
       expect(enCatalogMatch, `${code}: entry not found in en/messages.po`).not.toBeNull()
-      expect(API_ERROR_FALLBACK_EN[code], `${code}: fallback vs en catalog`).toBe(
-        enCatalogMatch?.[1] ?? '',
-      )
+      // A .po string escapes `"` as `\"`, the way JSON does.
+      const enCatalogText = JSON.parse(`"${enCatalogMatch?.[1] ?? ''}"`) as string
+      expect(API_ERROR_FALLBACK_EN[code], `${code}: fallback vs en catalog`).toBe(enCatalogText)
     }
   })
 

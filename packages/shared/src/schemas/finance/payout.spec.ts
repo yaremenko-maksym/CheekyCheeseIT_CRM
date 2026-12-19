@@ -9,6 +9,7 @@ import {
   createPayoutRequestSchema,
   manualConfirmPayoutSchema,
   payPayoutRequestSchema,
+  releaseOnChainHashSchema,
   settleSeniorPayoutSchema,
   updateProjectFinanceSettingsSchema,
 } from './payout'
@@ -62,6 +63,22 @@ describe('payPayoutRequestSchema — txHash is required unless simulating', () =
   })
 })
 
+describe('releaseOnChainHashSchema.txHash', () => {
+  const parse = (txHash: string) => releaseOnChainHashSchema.safeParse({ txHash, reason: 'typo' })
+
+  it('accepts a bare hash and a link', () => {
+    expect(parse(HASH).success).toBe(true)
+    expect(parse(`https://etherscan.io/tx/${HASH}#eventlog`).success).toBe(true)
+  })
+
+  it('refuses a hash with extra hex characters, bare or in a link', () => {
+    const refused = [{ code: 'custom', message: 'zod.TX_HASH_FORMAT', path: ['txHash'] }]
+    for (const txHash of [`${HASH}a`, `https://etherscan.io/tx/${HASH}a`, `a${HASH}`]) {
+      expect(issues(parse(txHash))).toEqual(refused)
+    }
+  })
+})
+
 describe('manualConfirmPayoutSchema', () => {
   const parse = (v: unknown) => manualConfirmPayoutSchema.safeParse(v)
 
@@ -74,6 +91,13 @@ describe('manualConfirmPayoutSchema', () => {
     const bad = parse({ method: 'CASH', txHash: 'not-a-hash' })
     expect(bad.success).toBe(false)
     expect(bad.error?.issues[0]?.message).toBe('zod.TX_HASH_FORMAT_OR_EMPTY')
+  })
+
+  it('refuses a hash with extra hex characters, bare or in a link', () => {
+    const refused = [{ code: 'custom', message: 'zod.TX_HASH_FORMAT_OR_EMPTY', path: ['txHash'] }]
+    for (const txHash of [`${HASH}a`, `https://etherscan.io/tx/${HASH}a`, `a${HASH}`]) {
+      expect(issues(parse({ method: 'ADMIN_USDT', txHash }))).toEqual(refused)
+    }
   })
 
   // company-account removal S2 (OD-6): no manual method credits a company wallet any more.

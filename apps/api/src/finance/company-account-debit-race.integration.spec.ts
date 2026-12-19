@@ -281,7 +281,7 @@ describe.skipIf(!hasDatabaseUrl())(
       fundingSource: 'COMPANY_ACCOUNT' as never,
       currency: 'USDT',
       // task-receipts-backend (review round 1): mandatory explorer receipt.
-      receiptExternalUrl: 'https://etherscan.io/tx/0xcompanydebitracespec',
+      receiptExternalUrl: 'https://etherscan.io/address/0xcompanydebitracespec',
     }
 
     it('two concurrent stale company pays above the balance both book personally, no company debit', async () => {
@@ -332,7 +332,7 @@ describe.skipIf(!hasDatabaseUrl())(
             fundingSource: 'COMPANY_ACCOUNT',
             currency: 'USDT',
             // task-receipts-backend (review round 1): mandatory explorer receipt.
-            receiptExternalUrl: 'https://etherscan.io/tx/0xcompanydebitracespec',
+            receiptExternalUrl: 'https://etherscan.io/address/0xcompanydebitracespec',
           },
           ADMIN,
         ),
@@ -342,7 +342,7 @@ describe.skipIf(!hasDatabaseUrl())(
             fundingSource: 'COMPANY_ACCOUNT',
             currency: 'USDT',
             // task-receipts-backend (review round 1): mandatory explorer receipt.
-            receiptExternalUrl: 'https://etherscan.io/tx/0xcompanydebitracespec',
+            receiptExternalUrl: 'https://etherscan.io/address/0xcompanydebitracespec',
           },
           ADMIN,
         ),
@@ -380,7 +380,7 @@ describe.skipIf(!hasDatabaseUrl())(
           fundingSource: 'ADMIN_PERSONAL',
           payerAdminId: ADMIN.id,
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xmixedsourcepersonal',
+          receiptExternalUrl: 'https://etherscan.io/address/0xmixedsourcepersonal',
         },
         ADMIN,
       )
@@ -393,7 +393,7 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           fundingSource: 'COMPANY_ACCOUNT',
           currency: 'USDT',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xmixedsourcecompany',
+          receiptExternalUrl: 'https://etherscan.io/address/0xmixedsourcecompany',
         },
         ADMIN,
       )
