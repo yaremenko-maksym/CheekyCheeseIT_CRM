@@ -96,20 +96,26 @@ function makeDb({
   updatedUser,
   lockedRole,
   regularTeams = [],
+  lockModes = [],
 }: {
   existingUser: ReturnType<typeof makeDbUser> | null
   updatedUser?: ReturnType<typeof makeDbUser>
   /** The target's role read under the row lock; default: the one `existingUser` has. */
   lockedRole?: string
-  /** The live regular teams the target is an active member of. */
+  /** The regular teams the target is an active member of. */
   regularTeams?: string[]
+  /** Collects the strength of every row lock. */
+  lockModes?: string[]
 }): DrizzleDb {
   // The role write locks the target's row (`lockUserRowsFirst`), then counts the regular teams of a
   // user who becomes a SENIOR.
   const rows = existingUser ? [existingUser] : []
   const whereSelectFn = vi.fn(() =>
     Object.assign(Promise.resolve(rows), {
-      for: async () => [{ role: lockedRole ?? existingUser?.role, archivedAt: null }],
+      for: async (mode: string) => {
+        lockModes.push(mode)
+        return [{ role: lockedRole ?? existingUser?.role, archivedAt: null }]
+      },
     }),
   )
   const fromFn = vi.fn().mockReturnValue({
@@ -272,7 +278,7 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
   })
 
   // Owner decision 2026-12-19: one senior, one regular team also holds for a role change.
-  describe('a user who becomes a SENIOR and his live regular teams', () => {
+  describe('a user who becomes a SENIOR and his regular teams', () => {
     const HR_ID = 'hhhhhhhh-hhhh-4hhh-hhhh-000000000001'
     const stored = (role: string) => ({
       ...makeDbUser(HR_ID, role),
@@ -293,10 +299,12 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       expect(db.db.update).not.toHaveBeenCalled()
     })
 
-    it('one: allowed', async () => {
-      await expect(change({ regularTeams: ['t-1'] }).done).resolves.toMatchObject({
+    it('one: allowed, counted under the lock the UPDATE needs', async () => {
+      const lockModes: string[] = []
+      await expect(change({ regularTeams: ['t-1'], lockModes }).done).resolves.toMatchObject({
         role: 'SENIOR',
       })
+      expect(lockModes).toEqual(['no key update'])
     })
 
     it('a SENIOR who stays a SENIOR is not counted (legacy data keeps its edits)', async () => {
