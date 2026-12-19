@@ -22,7 +22,6 @@ const topic = (address: string) => `0x${'0'.repeat(24)}${address.slice(2)}`
 const result = (value: unknown) => ({ jsonrpc: '2.0', result: value })
 
 const TX = { hash: TX_HASH, blockNumber: '0x7b', from: SENDER, to: USDT_CONTRACT }
-const RECEIPT = { transactionHash: TX_HASH, blockNumber: '0x7b', status: '0x1' }
 const transferTo = (to: string) => ({
   transactionHash: TX_HASH,
   blockNumber: '0x7b',
@@ -31,15 +30,22 @@ const transferTo = (to: string) => ({
   data: `0x${(500_000_000).toString(16)}`,
 })
 
-/** The four replies of a mined, successful transfer with 12 confirmations. */
-const HAPPY = [result(TX), result(RECEIPT), result([transferTo(WALLET)]), result('0x87')]
+const RECEIPT = {
+  transactionHash: TX_HASH,
+  blockNumber: '0x7b',
+  status: '0x1',
+  logs: [transferTo(WALLET)],
+}
+
+/** The three replies of a mined, successful transfer with 12 confirmations. */
+const HAPPY = [result(TX), result(RECEIPT), result('0x87')]
 
 function makeService(apiKey = 'TEST_KEY', nodeEnv = 'test'): EtherscanService {
   const config = { get: (key: string) => (key === 'NODE_ENV' ? nodeEnv : apiKey) }
   return new EtherscanService(config as unknown as ConfigService)
 }
 
-/** Answer the RPC calls in order: tx, receipt, logs, head block, block. */
+/** Answer the RPC calls in order: tx, receipt, head block, block. */
 function mockReplies(bodies: unknown[]): void {
   let call = 0
   vi.stubGlobal(
@@ -72,21 +78,21 @@ describe('failure is absent on a mined, successful transfer', () => {
   })
 
   it('transfer to another wallet', async () => {
-    mockReplies(withReply(2, result([transferTo(OTHER_WALLET)])))
+    mockReplies(withReply(1, result({ ...RECEIPT, logs: [transferTo(OTHER_WALLET)] })))
     const r = await verify()
     expect(r.toMatches).toBe(false)
     expect(r).not.toHaveProperty('failure')
   })
 
   it('too few confirmations', async () => {
-    mockReplies(withReply(3, result('0x80')))
+    mockReplies(withReply(2, result('0x80')))
     const r = await verify()
     expect(r).toMatchObject({ toMatches: true, confirmed: false, confirmations: 5 })
     expect(r).not.toHaveProperty('failure')
   })
 
   it('a head block behind the transfer block counts 0 confirmations', async () => {
-    mockReplies(withReply(3, result('0x7a')))
+    mockReplies(withReply(2, result('0x7a')))
     const r = await verify()
     expect(r).toMatchObject({ confirmed: false, confirmations: 0 })
     expect(r).not.toHaveProperty('failure')
@@ -195,7 +201,7 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
     expect(await pending).toMatchObject({ failure: 'UNAVAILABLE', found: false })
   })
 
-  it.each([0, 1, 2, 3])(
+  it.each([0, 1, 2])(
     'an HTTP error on call %i, even when its body looks valid',
     async (failing) => {
       const logged = vi.spyOn(Logger.prototype, 'error')
@@ -217,12 +223,12 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
     },
   )
 
-  it.each([0, 1, 2, 3])('a rate-limit string on call %i', async (index) => {
+  it.each([0, 1, 2])('a rate-limit string on call %i', async (index) => {
     mockReplies(withReply(index, result('Max rate limit reached')))
     expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
   })
 
-  it.each([0, 1, 2, 3])('a JSON-RPC error with a null result on call %i', async (index) => {
+  it.each([0, 1, 2])('a JSON-RPC error with a null result on call %i', async (index) => {
     mockReplies(withReply(index, { ...result(null), error: { code: -32000, message: 'busy' } }))
     expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
   })
@@ -249,8 +255,62 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
     },
   )
 
-  it('logs that are not a list', async () => {
-    mockReplies(withReply(2, result(null)))
+  it.each([[undefined], [null], ['Max rate limit reached'], [{}], [7]])(
+    'receipt logs that are not a list: %j',
+    async (logs) => {
+      mockReplies(withReply(1, result({ ...RECEIPT, logs })))
+      expect(await verify()).toMatchObject({
+        failure: 'UNAVAILABLE',
+        toMatches: false,
+        confirmed: false,
+      })
+    },
+  )
+
+  const LOG = transferTo(WALLET)
+  // Each one sits beside a valid credit: skipping the bad entry would still confirm.
+  it.each([
+    ['null', null],
+    ['a string', 'log'],
+    ['a list', [LOG]],
+    ['no address', { ...LOG, address: undefined }],
+    ['a numeric address', { ...LOG, address: 7 }],
+    ['no topics', { ...LOG, topics: undefined }],
+    ['topics as a string', { ...LOG, topics: TRANSFER_TOPIC }],
+    ['a topic that is not a string', { ...LOG, topics: [TRANSFER_TOPIC, topic(SENDER), 7] }],
+    ['no data', { ...LOG, data: undefined }],
+    ['data that is not hex', { ...LOG, data: '500' }],
+    ['data with trailing garbage', { ...LOG, data: '0x1dcd6500zz' }],
+    ['data with leading garbage', { ...LOG, data: 'z0x1dcd6500' }],
+    ['a credit with empty data', { ...LOG, data: '0x' }],
+    ['no transaction hash', { ...LOG, transactionHash: undefined }],
+    ['the hash of another transaction', { ...LOG, transactionHash: `0x${'cd34'.repeat(16)}` }],
+    // A removed log belongs to a block the chain dropped: the receipt is stale.
+    ['removed', { ...LOG, removed: true }],
+    ['a removed flag that is not a boolean', { ...LOG, removed: 'false' }],
+  ])('a receipt log that is malformed: %s', async (_label, log) => {
+    const logged = vi.spyOn(Logger.prototype, 'error')
+    mockReplies(withReply(1, result({ ...RECEIPT, logs: [LOG, log] })))
+    expect(await verify()).toMatchObject({
+      failure: 'UNAVAILABLE',
+      toMatches: false,
+      confirmed: false,
+      amountUsdtMinor: null,
+    })
+    // Refused by the shape check, not by an exception on the way.
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('unexpected RPC payload'))
+  })
+
+  it.each([
+    ['another transaction', { transactionHash: `0x${'cd34'.repeat(16)}` }],
+    ['no transaction', { transactionHash: undefined }],
+    ['another block', { blockNumber: '0x7c' }],
+    ['no block', { blockNumber: null }],
+  ])('a receipt that names %s', async (_label, patch) => {
+    mockReplies(withReply(1, result({ ...RECEIPT, ...patch })))
+    expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
+    // The same for a "reverted" answer: it would tell the payer to send again.
+    mockReplies(withReply(1, result({ ...RECEIPT, status: '0x0', ...patch })))
     expect(await verify()).toMatchObject({ failure: 'UNAVAILABLE', confirmed: false })
   })
 
@@ -264,7 +324,7 @@ describe('UNAVAILABLE — the verifier could not answer', () => {
     ['0x'],
     ['ffff'],
   ])('a head block that is not a hex quantity: %j', async (head) => {
-    mockReplies(withReply(3, result(head)))
+    mockReplies(withReply(2, result(head)))
     expect(await verify()).toMatchObject({
       failure: 'UNAVAILABLE',
       confirmed: false,
