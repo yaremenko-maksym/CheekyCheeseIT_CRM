@@ -7,7 +7,7 @@ import {
   type CrmAppSession,
   openCrmAppSession,
 } from '../../database/__test-helpers__/crm-app-session'
-import { ApprovalsService } from '../../approvals/approvals.service'
+import { buildApprovalsService } from '../../approvals/__test-helpers__/build-approvals-service'
 import { DatabaseService } from '../../database/database.service'
 import * as schema from '../../database/schema'
 import { makeNotificationsStub } from '../../notifications/__test-helpers__/notifications-stub'
@@ -334,7 +334,7 @@ describe.skipIf(!hasDatabaseUrl())('roster-side producers converge (r5 Task 4.6 
     })
     const seed = new ProjectInterviewSeedService(
       dbSvc,
-      new ApprovalsService(dbSvc, makeNotificationsStub()),
+      buildApprovalsService(dbSvc),
       makeNotificationsStub() as never,
     )
     const interview = {

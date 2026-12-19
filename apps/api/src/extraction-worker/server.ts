@@ -1,6 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, timingSafeEqual } from 'node:crypto'
-import type { ExtractionPort, RouteStatePort, RouterEvent, RouterReadiness } from '@crm/inference'
+import {
+  MAX_HOSTED_BUDGET_MS,
+  routerCallCeilingMs,
+  type ExtractionPort,
+  type RouteStatePort,
+  type RouterEvent,
+  type RouterReadiness,
+} from '@crm/inference'
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify'
 import { stripContacts } from '../job-sourcing/structuring/contact-strip'
 import { modelReplySchema } from '../job-sourcing/structuring/extraction-result-guard'
@@ -48,6 +55,17 @@ export type ExtractionWorkerOptions = {
   }
 }
 
+/** No configured router call outlasts this: the package maximum, as on the collection side. */
+const CALL_CEILING_MS = routerCallCeilingMs({ hostedBudgetMs: MAX_HOSTED_BUDGET_MS })
+const MARGIN_MS = 10_000
+/** How long a client may take to send its whole request. */
+export const WORKER_REQUEST_TIMEOUT_MS = CALL_CEILING_MS + MARGIN_MS
+/**
+ * Socket inactivity. A socket is silent for the whole model call, so this must outlast the slowest
+ * client (`WORKER_ADAPTER_TIMEOUT_MS`, the ceiling plus two margins), or it would cut a live answer.
+ */
+export const WORKER_CONNECTION_TIMEOUT_MS = CALL_CEILING_MS + 3 * MARGIN_MS
+
 const digest = (value: string) => createHash('sha256').update(value).digest()
 
 /**
@@ -68,8 +86,11 @@ export function buildExtractionWorker(opts: ExtractionWorkerOptions): FastifyIns
     opts.log({ event: 'ROUTER', ...e })
   })
 
-  // Fastify's defaults are the policy: no logger (AC9) and a 1 MiB body limit.
-  const app = Fastify()
+  // Fastify's defaults are the policy for the rest: no logger (AC9) and a 1 MiB body limit.
+  const app = Fastify({
+    requestTimeout: WORKER_REQUEST_TIMEOUT_MS,
+    connectionTimeout: WORKER_CONNECTION_TIMEOUT_MS,
+  })
 
   /**
    * `extra` carries closed-set categories only — never a key or a value out of the body: the

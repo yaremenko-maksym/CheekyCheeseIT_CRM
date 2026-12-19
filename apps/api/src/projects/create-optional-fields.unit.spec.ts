@@ -15,8 +15,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -92,14 +91,12 @@ function buildHarness() {
   const usersService = {}
   const hrAccess = new HrAccessService(db as never)
   const approvals = { proposeInTx: makeProposeInTxStub() }
-  const service = new ProjectsService(
-    db as never,
-    auditLog as never,
-    usersService as never,
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: auditLog as never,
+    usersService: usersService as never,
     hrAccess,
-    approvals as never,
-    makeNotificationsStub(),
-  )
+    approvals: approvals as never,
+  })
   return { service, approvals, getCapturedValues: () => capturedValues }
 }
 

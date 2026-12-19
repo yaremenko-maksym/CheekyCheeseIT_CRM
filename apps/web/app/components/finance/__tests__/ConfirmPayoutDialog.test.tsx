@@ -22,9 +22,10 @@ import {
   type RenderResult,
 } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
+import { AxiosError } from 'axios'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
-import { kyivToday } from '@crm/shared'
+import { API_ERROR_MESSAGES, kyivToday } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 beforeAll(async () => {
@@ -60,6 +61,7 @@ const getCashPartiesMock = vi.fn(() => Promise.resolve(CASH_PARTIES))
 const invalidateQueriesMock = vi.fn()
 let capturedMutationFn: (() => Promise<unknown>) | undefined
 let capturedOnSuccess: (() => void) | undefined
+let capturedOnError: ((err: unknown) => void) | undefined
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
@@ -69,12 +71,15 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useMutation: ({
       mutationFn,
       onSuccess,
+      onError,
     }: {
       mutationFn: () => Promise<unknown>
       onSuccess?: () => void
+      onError?: (err: unknown) => void
     }) => {
       capturedMutationFn = mutationFn
       capturedOnSuccess = onSuccess
+      capturedOnError = onError
       return {
         // mutate() runs the real mutationFn so the test can assert the api call.
         mutate: () => {
@@ -395,6 +400,26 @@ describe('ConfirmPayoutDialog', () => {
     )
     expect(invalidatedKeys).toEqual([['transactions'], ['finance-summary']])
     expect(toast.success).toHaveBeenCalledWith('Оплату підтверджено')
+  })
+
+  // QA-LOW-1 (#1689): the API's `message` is the English fallback of `code`.
+  it('onError translates the API error by code instead of printing its English message', () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    const message = 'The specified transaction hash is invalid'
+    capturedOnError?.(
+      Object.assign(new AxiosError('Request failed'), {
+        response: { data: { statusCode: 400, code: 'FINANCE_TX_HASH_INVALID', message } },
+      }),
+    )
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      API_ERROR_MESSAGES.FINANCE_TX_HASH_INVALID.message,
+    )
+  })
+
+  it('onError falls back to the generic text when the error carries none', () => {
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    capturedOnError?.({})
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося підтвердити оплату')
   })
 
   // Sender row — `senderName ?? displayCounterpartyLabel(senderLabel, …) ?? '—'`.

@@ -26,6 +26,7 @@
  *      visibility on method change.
  */
 
+import { randomBytes } from 'node:crypto'
 import { test, expect, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
@@ -36,7 +37,6 @@ import {
   createSeniorIncomeViaAPI,
   validateTransactionViaAPI,
   findPendingPayoutsForProjectViaAPI,
-  ensureCompanyWalletViaAPI,
   createPayoutRequestViaAPI,
 } from './fixtures'
 
@@ -53,8 +53,6 @@ async function plantPendingSeniorPayout(
   const suffix = uniqueSuffix()
 
   await loginViaApi(page, SEED_ADMIN_EMAIL)
-  // The dev seed leaves the company wallet unset; creating a payout request needs it.
-  await ensureCompanyWalletViaAPI(page)
   const { projectId } = await createSeniorProjectViaAPI(page, {
     seniorEmail: SEED_EMAILS.seniorA,
     name: `Confirm Method ${suffix}`,
@@ -96,7 +94,8 @@ test.describe('Manual confirmPayout — method=CASH vs method=CRYPTO', () => {
       expect(missing.status()).toBe(400)
 
       // Then: CRYPTO with txHash → succeeds.
-      const validHash = '0x' + 'a'.repeat(64)
+      // OD-HASH: a confirmed CRYPTO hash is claimed once, so every run needs a fresh one.
+      const validHash = '0x' + randomBytes(32).toString('hex')
       const ok = await page.request.post(`${REAL_API}/transactions/${payoutTxId}/confirm-payout`, {
         data: { recipientAdminId: MAKSYM_ID, method: 'CRYPTO', txHash: validHash },
       })

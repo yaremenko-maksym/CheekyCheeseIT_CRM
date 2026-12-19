@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { computeCompanyAccountBalanceForDisplay } from './company-account-balance'
+import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 
 /**
  * Manager-role plan PR 7a, item 5 (SPEC-L-2): the company-account ledger debits a manager
@@ -43,7 +43,7 @@ async function balanceDelta(rows: Row[]): Promise<number> {
   await db
     .transaction(
       async (dbtx: DrizzleTx) => {
-        const before = (await computeCompanyAccountBalanceForDisplay(dbtx)).balance
+        const before = await computeCompanyAccountBalanceFromLedger(dbtx)
         await dbtx.execute(
           sql`INSERT INTO users (id, email, display_name, role)
                      VALUES (${ADMIN_ID}, 'ledger-settlement@spec.test', 'Ledger spec admin', 'ADMIN')
@@ -58,7 +58,7 @@ async function balanceDelta(rows: Row[]): Promise<number> {
                          ${ADMIN_ID}, ${row.scope ?? null}::expense_scope, ${row.funding ?? null})`,
           )
         }
-        const after = (await computeCompanyAccountBalanceForDisplay(dbtx)).balance
+        const after = await computeCompanyAccountBalanceFromLedger(dbtx)
         delta = Math.round((after - before) * 100) / 100
         throw ROLLBACK
       },

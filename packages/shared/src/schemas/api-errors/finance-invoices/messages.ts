@@ -112,7 +112,8 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TX_HASH_ALREADY_CONSUMED: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_ALREADY_CONSUMED',
-      message: 'Цей хеш уже використано для виплати або поповнення рахунку компанії',
+      message:
+        'Цей хеш транзакції вже записано для іншої виплати чи доходу — перевірте хеш або вкажіть переказ саме для цієї оплати',
     },
     FINANCE_TX_HASH_RELEASE_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_RELEASE_REASON_REQUIRED',
@@ -132,7 +133,8 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET: /* i18n */ {
       id: 'api-error.FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET',
-      message: 'Отримувач транзакції не збігається з гаманцем компанії',
+      message:
+        'Отримувач переказу не збігається з гаманцем адміністратора, вказаним у заявці на виплату',
     },
     FINANCE_TX_NOT_CONFIRMED_ONCHAIN: /* i18n */ {
       id: 'api-error.FINANCE_TX_NOT_CONFIRMED_ONCHAIN',
@@ -200,7 +202,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_EDIT_INCOME_CASH_SETTLED: /* i18n */ {
       id: 'api-error.FINANCE_EDIT_INCOME_CASH_SETTLED',
       message:
-        'За зобов’язаннями компанії з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року',
+        'За зобов’язаннями адміністратора з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року',
     },
     FINANCE_MANAGER_CASH_OUT_OF_SCOPE: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
@@ -324,7 +326,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_DELETE_SOURCE_OF_OBLIGATION_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_DELETE_SOURCE_OF_OBLIGATION_FORBIDDEN',
-      message: 'Видаляти транзакцію, яка є джерелом зобов’язання компанії, не можна',
+      message: 'Видаляти транзакцію, яка є джерелом зобов’язання адміністратора, не можна',
     },
     FINANCE_PAY_SALARY_ONLY: /* i18n */ {
       id: 'api-error.FINANCE_PAY_SALARY_ONLY',
@@ -417,7 +419,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_TX_DATE_LOCKED_ROW: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_LOCKED_ROW',
       message:
-        'Дату цієї транзакції не можна змінити: оплату підтверджено в блокчейні, вона надійшла з рахунку компанії або за нею вже є розрахунки',
+        'Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки',
     },
     FINANCE_TX_DATE_EDIT_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_EDIT_REASON_REQUIRED',
@@ -426,10 +428,6 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_PAYOUT_SINGLE_PROJECT_ONLY: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_SINGLE_PROJECT_ONLY',
       message: 'Виплата має охоплювати лише один проєкт',
-    },
-    FINANCE_COMPANY_WALLET_NOT_CONFIGURED: /* i18n */ {
-      id: 'api-error.FINANCE_COMPANY_WALLET_NOT_CONFIGURED',
-      message: 'Гаманець компанії не налаштовано',
     },
     FINANCE_NBU_RATE_UNAVAILABLE: /* i18n */ {
       id: 'api-error.FINANCE_NBU_RATE_UNAVAILABLE',
@@ -443,6 +441,30 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_PAYOUT_REQUEST_ALREADY_PAID',
       message: 'Заявку на виплату вже оплачено',
     },
+    FINANCE_SOLE_ADMIN_REQUIRED: /* i18n */ {
+      id: 'api-error.FINANCE_SOLE_ADMIN_REQUIRED',
+      message: 'Для цієї операції потрібен рівно один активний адміністратор',
+    },
+    FINANCE_PAYOUT_WALLET_NOT_CURRENT: /* i18n */ {
+      id: 'api-error.FINANCE_PAYOUT_WALLET_NOT_CURRENT',
+      message:
+        'Заявку видано на гаманець, який більше не є поточним гаманцем адміністратора. Попросіть адміністратора підтвердити виплату вручну',
+    },
+    FINANCE_PAYOUT_TX_BEFORE_REQUEST: /* i18n */ {
+      id: 'api-error.FINANCE_PAYOUT_TX_BEFORE_REQUEST',
+      message:
+        'Переказ здійснено раніше, ніж створено заявку на виплату. Якщо це правильний переказ, попросіть адміністратора підтвердити виплату вручну; інакше вкажіть хеш переказу, надісланого після створення заявки',
+    },
+    FINANCE_ADMIN_WALLET_NOT_SET: /* i18n */ {
+      id: 'api-error.FINANCE_ADMIN_WALLET_NOT_SET',
+      message:
+        'Адміністратор не вказав гаманець USDT (ERC-20), тому виплати недоступні, доки його не вказано',
+    },
+    FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT: /* i18n */ {
+      id: 'api-error.FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT',
+      message:
+        'Гаманець USDT адміністратора не можна змінити, доки є заявка на виплату в очікуванні. Спершу оплатіть або підтвердьте всі такі заявки',
+    },
     FINANCE_RECIPIENT_ADMIN_NOT_FOUND: /* i18n */ {
       id: 'api-error.FINANCE_RECIPIENT_ADMIN_NOT_FOUND',
       message: 'Адміністратора-отримувача не знайдено',
@@ -454,6 +476,10 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_RECIPIENT_ADMIN_ARCHIVED: /* i18n */ {
       id: 'api-error.FINANCE_RECIPIENT_ADMIN_ARCHIVED',
       message: 'Адміністратора-отримувача заархівовано — виберіть іншого',
+    },
+    FINANCE_PAYER_ADMIN_ARCHIVED: /* i18n */ {
+      id: 'api-error.FINANCE_PAYER_ADMIN_ARCHIVED',
+      message: 'Адміністратора-платника заархівовано — виберіть іншого',
     },
     FINANCE_PAYOUT_NOT_PENDING_PAYMENT: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_NOT_PENDING_PAYMENT',
@@ -470,10 +496,6 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_SENIOR_NOT_FOUND_ON_DROP_PROJECT: /* i18n */ {
       id: 'api-error.FINANCE_SENIOR_NOT_FOUND_ON_DROP_PROJECT',
       message: 'У цьому проєкті не знайдено сеньйора',
-    },
-    FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS: /* i18n */ {
-      id: 'api-error.FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS',
-      message: 'Недостатньо коштів на рахунку компанії',
     },
     FINANCE_DROP_SUMMARY_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_DROP_SUMMARY_FORBIDDEN',
@@ -535,50 +557,6 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_PENDING_OBLIGATIONS_FORBIDDEN',
       message: 'Зобов’язання, що очікують виплати, бачать лише адміністратор і сеньйор',
     },
-    FINANCE_COMPANY_ACCOUNT_ACCESS_FORBIDDEN: /* i18n */ {
-      id: 'api-error.FINANCE_COMPANY_ACCOUNT_ACCESS_FORBIDDEN',
-      message: 'Рахунок компанії бачить лише адміністратор',
-    },
-    FINANCE_COMPANY_WALLET_CHANGE_ADMIN_ONLY: /* i18n */ {
-      id: 'api-error.FINANCE_COMPANY_WALLET_CHANGE_ADMIN_ONLY',
-      message: 'Змінити гаманець компанії може лише адміністратор',
-    },
-    FINANCE_WALLET_ADDRESS_INVALID: /* i18n */ {
-      id: 'api-error.FINANCE_WALLET_ADDRESS_INVALID',
-      message: 'Некоректна адреса гаманця — потрібні 0x і 40 шістнадцяткових символів',
-    },
-    FINANCE_COMPANY_REQUISITES_CHANGE_ADMIN_ONLY: /* i18n */ {
-      id: 'api-error.FINANCE_COMPANY_REQUISITES_CHANGE_ADMIN_ONLY',
-      message: 'Змінити реквізити компанії може лише адміністратор',
-    },
-    FINANCE_COMPANY_REQUISITES_TOO_LONG: /* i18n */ {
-      id: 'api-error.FINANCE_COMPANY_REQUISITES_TOO_LONG',
-      message: 'Реквізити не довші за {maxChars, number} символів',
-    },
-    FINANCE_COMPANY_DEPOSIT_FORBIDDEN: /* i18n */ {
-      id: 'api-error.FINANCE_COMPANY_DEPOSIT_FORBIDDEN',
-      message: 'Поповнювати рахунок компанії можуть лише сеньйор або дроп',
-    },
-    FINANCE_DEPOSIT_STATUS_ACCESS_FORBIDDEN: /* i18n */ {
-      id: 'api-error.FINANCE_DEPOSIT_STATUS_ACCESS_FORBIDDEN',
-      message: 'Статус поповнення бачать лише його автор і адміністратор',
-    },
-    FINANCE_DIVIDEND_WITHDRAW_ADMIN_ONLY: /* i18n */ {
-      id: 'api-error.FINANCE_DIVIDEND_WITHDRAW_ADMIN_ONLY',
-      message: 'Виводити дивіденди може лише адміністратор',
-    },
-    FINANCE_DIVIDEND_AMOUNT_MUST_BE_POSITIVE: /* i18n */ {
-      id: 'api-error.FINANCE_DIVIDEND_AMOUNT_MUST_BE_POSITIVE',
-      message: 'Сума дивідендів має бути більшою за нуль',
-    },
-    FINANCE_DIVIDEND_RECIPIENT_MUST_BE_ADMIN: /* i18n */ {
-      id: 'api-error.FINANCE_DIVIDEND_RECIPIENT_MUST_BE_ADMIN',
-      message: 'Дивіденди можна вивести лише на рахунок адміністратора',
-    },
-    FINANCE_DIVIDEND_RECEIVER_ARCHIVED: /* i18n */ {
-      id: 'api-error.FINANCE_DIVIDEND_RECEIVER_ARCHIVED',
-      message: 'Отримувача заархівовано — виплатити дивіденди не можна',
-    },
     FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED: /* i18n */ {
       id: 'api-error.FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED',
       message: 'USDT-зобов’язання не можна закрити в {currency} — виберіть USD або USDT',
@@ -589,15 +567,15 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN',
-      message: 'Зобов’язання компанії бачить лише адміністратор',
+      message: 'Ці зобов’язання бачить лише адміністратор',
     },
     FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN',
-      message: 'Закривати зобов’язання компанії може лише адміністратор',
+      message: 'Закривати зобов’язання адміністратора може лише адміністратор',
     },
     FINANCE_OBLIGATION_NOT_COMPANY_TYPE: /* i18n */ {
       id: 'api-error.FINANCE_OBLIGATION_NOT_COMPANY_TYPE',
-      message: 'Це не зобов’язання компанії',
+      message: 'Це не зобов’язання адміністратора',
     },
     FINANCE_OBLIGATION_ALREADY_CLOSED: /* i18n */ {
       id: 'api-error.FINANCE_OBLIGATION_ALREADY_CLOSED',
@@ -607,11 +585,6 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE',
       message:
         'Цю частку вже залишив собі дроп або сеньйор, який провів виплату. Платити нічого не потрібно: зобов’язання закрите',
-    },
-    FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT: /* i18n */ {
-      id: 'api-error.FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT',
-      message:
-        'Частка дропа з цієї виплати не проходила через рахунок компанії — виберіть особистий рахунок адміністратора',
     },
     FINANCE_DROP_OBLIGATION_CORRUPTED_CURRENCY: /* i18n */ {
       id: 'api-error.FINANCE_DROP_OBLIGATION_CORRUPTED_CURRENCY',

@@ -164,6 +164,7 @@ describe('JobQueueActionRetentionCronService.handleRetention (the @Cron entrypoi
     )
   })
 
+  // Deliberately redundant with the registry in swallowing-handlers-db-error-log.spec.ts.
   it('logs the SQLSTATE of a wrapped driver error, without the query parameters', async () => {
     // CR-M-3. The first version of this case used a FLAT error carrying `code` and
     // `severity`, which is not what production produces: drizzle rejects with a

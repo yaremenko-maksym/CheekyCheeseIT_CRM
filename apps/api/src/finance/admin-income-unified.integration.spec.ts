@@ -4,9 +4,10 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
-import { MAKSYM_ID, KOSTYA_ID, COMPANY_ACCOUNT_RECEIVER, roundShareAmount } from '@crm/shared'
+import { MAKSYM_ID, KOSTYA_ID, roundShareAmount } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
@@ -24,7 +25,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *
  * THE INCIDENT THIS PINS: a prod ADMIN_INCOME row on a USDT-payment project
  * (GamingTec, 4708.69 USDT) had NO drop share — `createAdminIncome` never
- * calls `bookCompanyObligations`, and a human had used it on a USDT project
+ * calls `bookAdminObligations`, and a human had used it on a USDT project
  * instead of `declareUsdtProjectIncome`. The fix removes the choice (one
  * unified web form routes by `project.paymentType`); this spec proves the
  * SERVER-side half holds regardless of what any client sends:
@@ -311,6 +312,16 @@ describe.skipIf(!hasDatabaseUrl())(
       await clearLedger()
     })
 
+    // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), MAKSYM_ID)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
+    })
+
     afterAll(async () => {
       if (dbSvc) {
         await clearLedger()
@@ -355,7 +366,8 @@ describe.skipIf(!hasDatabaseUrl())(
         {
           projectId: ADMIN_OWN_USDT_PROJECT,
           amount: incomeAmount,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          // S2 (company-account removal): the company pool is gone; the declaring admin receives.
+          receiverId: MAKSYM_ID,
         },
         ADMIN_MAKSYM,
       )
@@ -375,14 +387,15 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // ── AC2 continued: third-party USDT project — BOTH IOUs ────────────────────
-    it('AC2/AC11: third-party USDT project (reachable only via the unified pool) — both IOUs match roundShareAmount exactly', async () => {
+    it('AC2/AC11: third-party USDT project (declared to a named admin) — both IOUs match roundShareAmount exactly', async () => {
       const incomeAmount = 1000
 
       await declare(
         {
           projectId: THIRD_PARTY_USDT_PROJECT,
           amount: incomeAmount,
-          receiverId: COMPANY_ACCOUNT_RECEIVER,
+          // S2 (company-account removal): the company pool is gone; the declaring admin receives.
+          receiverId: MAKSYM_ID,
         },
         ADMIN_MAKSYM,
       )

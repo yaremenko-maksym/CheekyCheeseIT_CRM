@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { withMoneyFloor } from '../money'
 import {
-  COMPANY_ACCOUNT_RECEIVER,
   expenseCategorySchema,
   expenseScopeSchema,
   salaryFundingSourceSchema,
@@ -13,8 +12,6 @@ import {
   receiptFields,
   receiptXor,
   receiptXorMessage,
-  refineAdminIncomeCompanyAccountUsdt,
-  refineCompanyAccountUsdt,
   transactionAmountError,
   transactionBusinessDateFields,
 } from './validation'
@@ -24,9 +21,9 @@ import {
 //
 // task-admin-income-unified (2026-08-12). `receiverId` REPLACES the old
 // `fundingSource` toggle — "who gets credited" is now the SAME choice
-// `createUsdtIncomeSchema` already offers (an active ADMIN's uuid, or the
-// COMPANY_ACCOUNT_RECEIVER sentinel for the shared pool), extended to this
+// `createUsdtIncomeSchema` already offers (a person's uuid), extended to this
 // non-USDT path so one form covers both routes with one receiver concept.
+// Company-account removal S2: the shared-pool sentinel is gone; a uuid only.
 // Optional → legacy default (service credits the project's admin owner,
 // unchanged behaviour) for callers that do not send it. ACCOUNTANT MAY NOT
 // send an explicit receiverId at all (server rejects — see
@@ -43,8 +40,7 @@ export const createAdminIncomeSchema = z
     ...receiptFields,
     notes: z.string().max(1000).optional().nullable(),
     ...transactionBusinessDateFields,
-    // Stryker disable next-line ArrayDeclaration: this array literal is evaluated ONCE at module-import time (schema construction), before any test's per-test coverage window opens, so Stryker's vitest-runner falls back to a single whole-suite run for this "static" mutant and reports 0 tests completed. Verified independently outside Stryker's sandbox (plain node, this repo's exact zod@4.3.6): `z.union([])` throws synchronously inside `new ZodUnion` the instant the module is imported — every test file importing anything from finance.ts would fail to even load. Not an equivalent mutant (it is a real, severe regression); real behavioural tests already exist accepting a UUID and the COMPANY_ACCOUNT sentinel for this exact field (createAdminIncomeSchema.spec.ts) — they just cannot register as "covering" a construction-time literal, a tool blind spot for module-scope Zod unions.
-    receiverId: z.union([z.string().uuid(), z.literal(COMPANY_ACCOUNT_RECEIVER)]).optional(),
+    receiverId: z.string().uuid().optional(),
     // security-review (PR #522, MED-1): `receiverId` REPLACED `fundingSource` on
     // this schema, but z.object() defaults to `.strip()` — a legacy client tab
     // (open before this change deployed) sending the OLD `fundingSource:
@@ -59,35 +55,25 @@ export const createAdminIncomeSchema = z
     // mis-routed 201.
     fundingSource: z.never().optional(),
   })
-  .superRefine(refineAdminIncomeCompanyAccountUsdt)
-  // task-receipts-backend: receipt MANDATORY. Effective currency = USDT when
-  // routed to the company account (USDT-only) → explorer-only; else the input
-  // currency → file/url.
-  .superRefine(
-    mandatoryReceiptRefine((d) =>
-      d.receiverId === COMPANY_ACCOUNT_RECEIVER ? 'USDT' : d.currency,
-    ),
-  )
+  // task-receipts-backend: receipt MANDATORY, keyed on the input currency.
+  .superRefine(mandatoryReceiptRefine((d) => d.currency))
 export type CreateAdminIncomeDto = z.infer<typeof createAdminIncomeSchema>
 
 // task-drop-share-override-and-receiver (D3). Admin-only declaration of USDT
 // project income on a USDT-paymentType project. The gross amount lands on the
 // chosen receiver; the company then atomically books obligations to the
-// project's senior / drop (see bookCompanyObligations). The income row itself is
+// project's senior / drop (see bookAdminObligations). The income row itself is
 // an ADMIN_INCOME transaction (adopt-before-extend — identical money semantics
 // to createAdminIncome, zero churn on ledger/summary/exhaustive maps).
 //
-//   receiverId = <uuid>            → an active ADMIN (or the caller himself):
-//                                    gross credits THAT person's personal
-//                                    balance (fundingSource=null).
-//   receiverId = 'COMPANY_ACCOUNT' → gross credits the shared company USDT pool
-//                                    (fundingSource=COMPANY_ACCOUNT,
-//                                    receiverId=caller, excluded from personal).
+//   receiverId = <uuid> → an active ADMIN (or the caller himself): gross credits
+//                         THAT person's personal balance (fundingSource=null).
+//                         Company-account removal S2: the shared-pool sentinel
+//                         is gone, so this is the only shape.
 //
 // Currency is always USDT (USDT project); the server enforces it too. RBAC:
 // ADMIN, or a MANAGER on his own snapshot naming himself or an active partner
-// (owner decision 2026-12-15; the company pool stays ADMIN-only — the server
-// decides, any uuid passes here). ACCOUNTANT may NOT declare. Created PAID (Q2).
+// (owner decision 2026-12-15; the server decides, any uuid passes here). ACCOUNTANT may NOT declare. Created PAID (Q2).
 export const createUsdtIncomeSchema = z
   .object({
     projectId: z.string().uuid(),
@@ -95,7 +81,7 @@ export const createUsdtIncomeSchema = z
     // entered by the ADMIN declaring USDT income — floor added.
     amount: withMoneyFloor(z.number().positive().max(MAX_TRANSACTION_AMOUNT)),
     currency: z.literal('USDT'),
-    receiverId: z.union([z.string().uuid(), z.literal(COMPANY_ACCOUNT_RECEIVER)]),
+    receiverId: z.string().uuid(),
     // Security-review PR #367 (MED-1) — idempotencyKey: REQUIRED client-generated
     // UUID, mirroring the dividend BIZ-19 (MED-2) contract 1:1. The frontend
     // generates a fresh UUID at dialog OPEN (not per render) and sends it on
@@ -233,10 +219,10 @@ function refineExpenseScope(
   }
 }
 
-// EXPENSE — admin declares a company expense.
-// task-salary-company-account: optional `fundingSource` — when COMPANY_ACCOUNT
-// the expense is paid OUT of the shared company USDT account (debits its
-// balance, gated by available funds). Currency forced to USDT. Absent → legacy.
+// EXPENSE — admin declares a company expense, paid from a personal account.
+// Company-account removal S2: `fundingSource` accepts only ADMIN_PERSONAL (it
+// changes nothing; the row stores NULL). It stays declared so a stale client's
+// COMPANY_ACCOUNT gets a 400 instead of being stripped into a personal expense.
 export const createExpenseSchema = z
   .object({
     idempotencyKey: z.string().uuid(),
@@ -248,8 +234,7 @@ export const createExpenseSchema = z
     notes: z.string().max(1000).optional().nullable(),
     ...receiptFields,
     ...transactionBusinessDateFields,
-    // Reuse salaryFundingSourceSchema — only COMPANY_ACCOUNT is meaningful here.
-    // Optional → legacy expense (no company routing, no balance impact).
+    // Optional; see the comment above the schema.
     fundingSource: salaryFundingSourceSchema.optional(),
     // Manager-role plan PR 5c (§4.5). Optional so the form that sends neither keeps working:
     // an absent scope is GENERAL (owner only) and an absent category is OTHER.
@@ -260,24 +245,9 @@ export const createExpenseSchema = z
     // D-EXP-SCHEMA: the paying cash party (himself or an active ADMIN); absent = the actor pays.
     payerAdminId: z.string().uuid().optional(),
   })
-  .superRefine(refineCompanyAccountUsdt)
   .superRefine(refineExpenseScope)
-  .superRefine((d, ctx) => {
-    // The company account pays a COMPANY_ACCOUNT expense, never a person.
-    if (d.payerAdminId !== undefined && d.fundingSource === 'COMPANY_ACCOUNT') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['payerAdminId'],
-        message: 'COMPANY_ACCOUNT funding takes no payerAdminId',
-      })
-    }
-  })
-  // task-receipts-backend: receipt MANDATORY. Effective currency = USDT when
-  // funded from the company account (USDT-only) → explorer-only; else the input
-  // currency → file/url.
-  .superRefine(
-    mandatoryReceiptRefine((d) => (d.fundingSource === 'COMPANY_ACCOUNT' ? 'USDT' : d.currency)),
-  )
+  // task-receipts-backend: receipt MANDATORY, keyed on the input currency.
+  .superRefine(mandatoryReceiptRefine((d) => d.currency))
 export type CreateExpenseDto = z.infer<typeof createExpenseSchema>
 
 // SALARY — admin/accountant creates a salary transaction for eligible roles.
@@ -415,71 +385,61 @@ export type AdminUpdateTransactionDto = z.infer<typeof adminUpdateTransactionSch
 // Mark PENDING salary as PAID (admin pays it manually).
 // task-salary-pay-flow: the funding source + currency are chosen HERE (at pay
 // time), not at creation. A salary row is created as a neutral PENDING reminder
-// (fundingSource=null, USD nominal); the ADMIN decides at payment whether it
-// comes from the shared company USDT account (COMPANY_ACCOUNT) or an admin
-// partner's personal account (ADMIN_PERSONAL), and in which currency.
-//   - COMPANY_ACCOUNT → currency MUST be USDT (USDT-only account; refined below
-//     and forced server-side); payerAdminId is irrelevant (sender = company).
-//   - ADMIN_PERSONAL  → `payerAdminId` selects whose personal account pays
-//     (validated server-side: must be an ADMIN); currency may be any of the
-//     enum. The amount is NOT converted — only the currency LABEL changes.
-const paySalaryFieldsSchema = z
-  .object({
-    // Reuse salaryFundingSourceSchema — the SAME COMPANY_ACCOUNT | ADMIN_PERSONAL
-    // enum used by salary/expense/admin-income (DRY, single source of truth).
-    fundingSource: salaryFundingSourceSchema,
-    // For ADMIN_PERSONAL — whose personal account funds this payment. Must be an
-    // ADMIN (validated server-side). Ignored for COMPANY_ACCOUNT.
-    payerAdminId: z.string().uuid().optional(),
-    currency: z.enum(['USDT', 'USD', 'EUR', 'UAH']),
-    /**
-     * task-salary-pay-amount — the amount ACTUALLY paid, in `currency`.
-     *
-     * The obligation the salary row was created with is denominated in its own
-     * currency (typically USD). When an ADMIN settles it in another one, the
-     * figure that must land on the row is the one their bank statement shows
-     * (e.g. «30 000 UAH»), not the untouched nominal — otherwise reconciliation
-     * never matches. The server stamps the pre-payment amount/currency into
-     * `original_amount`/`original_currency` and derives `exchange_rate`, so the
-     * obligation is preserved rather than overwritten (see `transactionSchema`).
-     *
-     * OPTIONAL for backward compatibility: an omitted `paidAmount` keeps the
-     * historical behaviour (the row's amount is carried over unchanged, only
-     * the currency LABEL changes).
-     *
-     * Bounds come from `transactionAmountError` — the same function the client
-     * and the service use, so all three agree. It rejects 0 / negatives (a
-     * salary is never closed by paying nothing), keeps the BIZ-13 ceiling of
-     * `createSalarySchema.amount`, and — security-review PR #485 (MED-1) —
-     * refuses anything the `numeric(18,6)` column could not store WITHOUT LOSS:
-     * `1e-7` used to validate fine and then be written as `0.000000`, closing
-     * the obligation with a payment recorded as zero.
-     *
-     * The payment CLOSES the obligation in full regardless of this figure
-     * (owner decision, 2026-08-05: there are no partial payments in the model),
-     * which is exactly why the client warns on a large deviation from the
-     * rate-derived expectation — see `salaryPaidAmountDeviation`.
-     */
-    paidAmount: z
-      .number()
-      .superRefine((v, ctx) => {
-        const message = transactionAmountError(v)
-        if (message) ctx.addIssue({ code: 'custom', message })
-      })
-      .optional(),
-    ...transactionBusinessDateFields,
-    txHash: z.string().max(255).optional().nullable(),
-    // task-receipts-backend (#7): pay-time proof is now MANDATORY. Effective
-    // currency = USDT for COMPANY_ACCOUNT (USDT-only) → explorer-only; else the
-    // chosen currency → file/url.
-    ...receiptFields,
-    notes: z.string().max(1000).optional().nullable(),
-  })
-  // Reuse the shared COMPANY_ACCOUNT→USDT guard (same rule as create-salary /
-  // expense / admin-income): a company-account payout is USDT-only.
-  .superRefine(refineCompanyAccountUsdt)
+// (fundingSource=null, USD nominal); the payer decides at payment in which
+// currency. Company-account removal S2: the only funding is ADMIN_PERSONAL —
+// `payerAdminId` selects whose personal account pays (validated server-side);
+// currency may be any of the enum. The amount is NOT converted unless
+// `paidAmount` is sent.
+const paySalaryFieldsSchema = z.object({
+  // Reuse salaryFundingSourceSchema (DRY, single source of truth).
+  fundingSource: salaryFundingSourceSchema,
+  // Whose personal account funds this payment (validated server-side).
+  payerAdminId: z.string().uuid().optional(),
+  currency: z.enum(['USDT', 'USD', 'EUR', 'UAH']),
+  /**
+   * task-salary-pay-amount — the amount ACTUALLY paid, in `currency`.
+   *
+   * The obligation the salary row was created with is denominated in its own
+   * currency (typically USD). When an ADMIN settles it in another one, the
+   * figure that must land on the row is the one their bank statement shows
+   * (e.g. «30 000 UAH»), not the untouched nominal — otherwise reconciliation
+   * never matches. The server stamps the pre-payment amount/currency into
+   * `original_amount`/`original_currency` and derives `exchange_rate`, so the
+   * obligation is preserved rather than overwritten (see `transactionSchema`).
+   *
+   * OPTIONAL for backward compatibility: an omitted `paidAmount` keeps the
+   * historical behaviour (the row's amount is carried over unchanged, only
+   * the currency LABEL changes).
+   *
+   * Bounds come from `transactionAmountError` — the same function the client
+   * and the service use, so all three agree. It rejects 0 / negatives (a
+   * salary is never closed by paying nothing), keeps the BIZ-13 ceiling of
+   * `createSalarySchema.amount`, and — security-review PR #485 (MED-1) —
+   * refuses anything the `numeric(18,6)` column could not store WITHOUT LOSS:
+   * `1e-7` used to validate fine and then be written as `0.000000`, closing
+   * the obligation with a payment recorded as zero.
+   *
+   * The payment CLOSES the obligation in full regardless of this figure
+   * (owner decision, 2026-08-05: there are no partial payments in the model),
+   * which is exactly why the client warns on a large deviation from the
+   * rate-derived expectation — see `salaryPaidAmountDeviation`.
+   */
+  paidAmount: z
+    .number()
+    .superRefine((v, ctx) => {
+      const message = transactionAmountError(v)
+      if (message) ctx.addIssue({ code: 'custom', message })
+    })
+    .optional(),
+  ...transactionBusinessDateFields,
+  txHash: z.string().max(255).optional().nullable(),
+  // task-receipts-backend (#7): pay-time proof is MANDATORY, keyed on the
+  // chosen currency (USDT → explorer-only; else file/url).
+  ...receiptFields,
+  notes: z.string().max(1000).optional().nullable(),
+})
 export const paySalarySchema = paySalaryFieldsSchema.superRefine(
-  mandatoryReceiptRefine((d) => (d.fundingSource === 'COMPANY_ACCOUNT' ? 'USDT' : d.currency)),
+  mandatoryReceiptRefine((d) => d.currency),
 )
 /**
  * A MANAGER's pay body (owner decision 2026-12-08): the receipt may be omitted, since his pay keeps

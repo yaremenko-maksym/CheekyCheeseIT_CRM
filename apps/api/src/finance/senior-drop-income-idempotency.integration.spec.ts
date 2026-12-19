@@ -4,7 +4,8 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, createSeniorIncomeSchema, createDropIncomeSchema } from '@crm/shared'
 
@@ -44,7 +45,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  * the SENIOR/DROP bundles their VALIDATED incomes into a payout request
  * (createPayoutRequest sums ALL bundled rows' amounts; for a drop-project the
  * pay cascade then books a senior IOU + a drop IOU off that sum via
- * bookCompanyObligations). A double-click that created TWO identical PENDING
+ * bookAdminObligations). A double-click that created TWO identical PENDING
  * rows would let an ADMIN validate both (they look identical — nothing
  * flags a duplicate) and the SENIOR/DROP bundle both into one payout,
  * DOUBLING incomeAmount/payableAmount and therefore the booked obligation.
@@ -105,6 +106,8 @@ const MY_PROJECT_IDS = [SENIOR_PROJECT, DROP_PROJECT]
 
 const ACCOUNT_ID = 'a5310000-0000-4000-a200-000000000001'
 const WALLET = '0xA53100000000000000000000000000000000ab'
+// A well-formed 42-char address for the sole ADMIN (S2, D3); WALLET above is the company fixture.
+const ADMIN_WALLET = '0x' + 'a5'.repeat(20)
 const DROP_SHARE = 5
 
 const fakeNbu: Pick<NbuCurrencyService, 'getRates'> = {
@@ -298,6 +301,21 @@ describe.skipIf(!hasDatabaseUrl())(
 
     beforeEach(async () => {
       await clearLedger()
+    })
+
+    // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+    let restoreSoleAdmin: (() => Promise<void>) | undefined
+    beforeEach(async () => {
+      // S2 (D3/D9): a payout needs the sole ADMIN's USDT wallet; never rely on the seed.
+      await dbSvc.db
+        .update(users)
+        .set({ walletUsdtErc20: ADMIN_WALLET })
+        .where(eq(users.id, MAKSYM_ID))
+      restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), MAKSYM_ID)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = undefined
     })
 
     afterAll(async () => {
@@ -518,7 +536,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // create two DROP_INCOME rows would let an ADMIN validate both and the
     // DROP bundle both into one payout request, doubling the amount
     // createPayoutRequest sums and therefore the senior/drop obligations
-    // bookCompanyObligations books off it. With the fix there is only ever ONE
+    // bookAdminObligations books off it. With the fix there is only ever ONE
     // row to validate/bundle, so the obligations booked at the end of the
     // cascade reflect the SINGLE original income — proven here by driving the
     // real cascade (not asserting createDropIncome in isolation).
@@ -561,8 +579,8 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(parseFloat(pr.incomeAmount)).toBeCloseTo(amount, 5)
 
       // ADMIN confirms the payout off-platform (no on-chain hash needed for
-      // COMPANY_ACCOUNT — manualConfirmPayout synthesizes a 0xMANUAL marker).
-      await svc.manualConfirmPayout(pr.id, 'COMPANY_ACCOUNT', ADMIN_MAKSYM, {})
+      // CASH — manualConfirmPayout synthesizes a 0xMANUAL marker; S2 D8 dropped COMPANY_ACCOUNT).
+      await svc.manualConfirmPayout(pr.id, 'CASH', ADMIN_MAKSYM, {})
 
       // Exactly ONE senior IOU + ONE drop IOU — not two — and their amounts are
       // priced off the single, undoubled income.

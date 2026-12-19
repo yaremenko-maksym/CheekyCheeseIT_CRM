@@ -1,12 +1,15 @@
-import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
-import { and, desc, eq, isNull } from 'drizzle-orm'
-import { selfPayError } from '@crm/shared'
-import type { SessionUser } from '@crm/shared'
+import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/common'
+import { and, desc, eq, isNull, ne } from 'drizzle-orm'
+import { extractOnChainTxHash, selfPayError, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
+import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-errors'
 import { payoutRequests, transactionAuditLog, transactions, users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
+import { OnChainClaimService } from './onchain-claim.service'
+import { consumeTxHash, findConsumedTxHash } from './onchain-tx'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
@@ -32,10 +35,17 @@ import { assertTransactionWritable } from './transaction-visibility.util'
  */
 @Injectable()
 export class PayoutConfirmationService {
+  private readonly onChainClaim: OnChainClaimService
+
   constructor(
     private readonly db: DatabaseService,
     private readonly lifecycle: TransactionLifecycleService,
-  ) {}
+    // Optional so the facade's and the specs' hand-built instances keep working; the
+    // fallback needs only the database (its audit writes run on the caller's dbtx).
+    @Optional() onChainClaim?: OnChainClaimService,
+  ) {
+    this.onChainClaim = onChainClaim ?? new OnChainClaimService(db)
+  }
 
   async validateTransaction(
     id: string,
@@ -180,8 +190,8 @@ export class PayoutConfirmationService {
   //        the phase-2 PAYOUT_DROP pattern for explicit "money landed here"
   //        attribution).
   //      - `amount` / `currency` / `projectId` mirror the PAYOUT row.
-  //      - `senderId` = `PAYOUT.senderId` so the chain "senior/drop pays →
-  //        admin receives" stays traceable.
+  //      - `senderId` is NULL and `senderLabel` names the method (S2, D9):
+  //        the requester's only debit stays the PAYOUT row itself.
   //      - `payoutRequestId` is copied so reporting can group the auto-split
   //        rows with this manual confirmation under one umbrella.
   //      - `notes` records who confirmed + when, for the audit trail.
@@ -228,7 +238,12 @@ export class PayoutConfirmationService {
     if (method === 'CRYPTO' && txHashRaw.length < 10) {
       throw apiError('FINANCE_CRYPTO_TX_HASH_TOO_SHORT', HttpStatus.BAD_REQUEST)
     }
-    const recordedTxHash = method === 'CRYPTO' ? txHashRaw : null
+    // OD-HASH (owner decision 2026-12-17, F2 / SR-M-1): a CRYPTO confirmation spends a real
+    // transfer, so the input must BE one. The normalised hash is what is stored and claimed.
+    const recordedTxHash = method === 'CRYPTO' ? extractOnChainTxHash(txHashRaw) : null
+    if (method === 'CRYPTO' && !recordedTxHash) {
+      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+    }
 
     const payoutTx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, payoutTxId),
@@ -289,11 +304,10 @@ export class PayoutConfirmationService {
     }
     // task-sender-receiver-invariant (backlog A-2): defense-in-depth. Not
     // reachable today — `payoutTx.senderId` is the SENIOR/DROP who requested
-    // the payout and `recipient` must resolve to an ADMIN, two structurally
-    // different roles that can never share an id — but the PAYOUT_CONFIRMED
-    // insert below copies `payoutTx.senderId` verbatim, so a future change to
-    // either invariant would otherwise surface as an opaque DB CHECK error
-    // instead of this clean 400.
+    // the payout and `recipient` must resolve to an ADMIN or the acting
+    // MANAGER — but a requester must never be credited his own payout. The
+    // credit row no longer copies the requester (S2, D9), so this check is the
+    // only place that compares the two.
     const confirmSelfPayErr = selfPayError(payoutTx.senderId, recipient.id)
     if (confirmSelfPayErr) throw zodErrorBadRequest(confirmSelfPayErr)
 
@@ -302,114 +316,188 @@ export class PayoutConfirmationService {
     // the impersonated target — same rule `adminDeleteTransaction` and
     // `validateTransaction` already apply to their own `*By` columns. This was
     // the second of the two raw-`currentUser.id` sites the review found
-    // (pending-settlement.service.ts's `settleByCompany` was the first).
+    // (pending-settlement.service.ts's `settleByAdmin` was the first).
     const effectiveActorId = currentUser.impersonatorId ?? currentUser.id
 
     const confirmationNote = `Manual payout confirmation by ${effectiveActorId} at ${now.toISOString()} (method=${method})`
 
-    await this.db.db.transaction(async (dbtx) => {
-      // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
-      // party that is not allowed. ADMIN: no read.
-      await assertManagerCashPartyAllowed(dbtx, currentUser, recipientAdminId)
-      // BIZ-02 (HIGH): atomic claim — flip PAYOUT→PAID ONLY when the row is
-      // still PENDING_PAYMENT (conditional UPDATE with WHERE status predicate).
-      // The UPDATE takes a row-level lock and re-evaluates the predicate
-      // against the committed row, so exactly ONE concurrent caller wins.
-      // If zero rows are returned the row was already claimed by a concurrent
-      // winner → throw before any INSERT runs, preventing a double credit.
-      const claimed = await dbtx
-        .update(transactions)
-        .set({
-          status: 'PAID',
-          validatedBy: effectiveActorId,
-          validatedAt: now,
-          txDate: confirmationTxDate,
-          updatedAt: now,
-          ...(recordedTxHash ? { txHash: recordedTxHash } : {}),
-        })
-        .where(
-          and(
-            eq(transactions.id, payoutTxId),
-            eq(transactions.status, 'PENDING_PAYMENT'),
-            // PR 7b + CR-H-2: a re-snapshot racing a MANAGER's confirmation loses him the claim.
-            ...managerClaimPredicates(currentUser.role === 'MANAGER' ? currentUser.id : undefined),
-          ),
-        )
-        .returning({ id: transactions.id })
-
-      if (claimed.length === 0) {
-        // The row was already confirmed by a concurrent call — bail out before
-        // inserting a PAYOUT_CONFIRMED so no double credit occurs.
-        throw apiError('FINANCE_PAYOUT_NOT_PENDING_PAYMENT', HttpStatus.BAD_REQUEST)
+    // OD-HASH fast-fail, after every other guard (a refused confirmation answers as before):
+    // a transfer another record already spent, or one a PAID request already carries (legacy,
+    // unclaimed), answers 400 before any write. Advisory only — the claim inside the
+    // transaction below is the authoritative guard.
+    if (recordedTxHash) {
+      if (await findConsumedTxHash(this.db.db, recordedTxHash)) {
+        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
       }
+      const paidWithHash = await this.db.db.query.payoutRequests.findFirst({
+        where: and(
+          eq(payoutRequests.txHash, recordedTxHash),
+          eq(payoutRequests.status, 'PAID'),
+          ...(payoutTx.payoutRequestId ? [ne(payoutRequests.id, payoutTx.payoutRequestId)] : []),
+        ),
+        columns: { id: true },
+      })
+      if (paidWithHash) {
+        throw apiError('FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT', HttpStatus.BAD_REQUEST)
+      }
+    }
 
-      // SR-809-L-3 / D-2: an out-of-window backdate carries its justification on
-      // the audit trail, written after the claim succeeded so a losing concurrent
-      // caller records nothing, and inside this transaction so the reason cannot
-      // commit without the date it justifies.
-      if (dateDecision.backdateReason) {
-        await dbtx.insert(transactionAuditLog).values(
-          backdateAuditRow({
-            targetId: payoutTxId,
-            actor: currentUser,
+    try {
+      const confirm = async (dbtx: DrizzleTx): Promise<void> => {
+        // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
+        // party that is not allowed. ADMIN: no read.
+        await assertManagerCashPartyAllowed(dbtx, currentUser, recipientAdminId)
+        // BIZ-02 (HIGH): atomic claim — flip PAYOUT→PAID ONLY when the row is
+        // still PENDING_PAYMENT (conditional UPDATE with WHERE status predicate).
+        // The UPDATE takes a row-level lock and re-evaluates the predicate
+        // against the committed row, so exactly ONE concurrent caller wins.
+        // If zero rows are returned the row was already claimed by a concurrent
+        // winner → throw before any INSERT runs, preventing a double credit.
+        const claimed = await dbtx
+          .update(transactions)
+          .set({
+            status: 'PAID',
+            validatedBy: effectiveActorId,
+            validatedAt: now,
             txDate: confirmationTxDate,
-            backdateReason: dateDecision.backdateReason,
-          }),
-        )
-      }
-
-      // BIZ-02 cross-path (HIGH): when this PAYOUT is linked to a payout_request,
-      // flip the request's status PENDING→PAID atomically in the SAME transaction.
-      // This closes the race with `payPayoutRequest` which gates on
-      // `payout_requests.status === 'PENDING'` before calling `applyPayoutPaidCascade`.
-      // Without this flip, `payPayoutRequest` can still pass its gate AFTER
-      // `confirmPayout` has committed, producing a second credit.
-      //
-      // 0 rows returned = payout_request already PAID (race with payPayoutRequest) —
-      // still valid here because the PAYOUT row was already claimed above (the
-      // primary race guard). We just ensure the request is also marked PAID.
-      if (payoutTx.payoutRequestId) {
-        await dbtx
-          .update(payoutRequests)
-          .set({ status: 'PAID', updatedAt: now })
+            updatedAt: now,
+            ...(recordedTxHash ? { txHash: recordedTxHash } : {}),
+          })
           .where(
             and(
-              eq(payoutRequests.id, payoutTx.payoutRequestId),
-              eq(payoutRequests.status, 'PENDING'),
+              eq(transactions.id, payoutTxId),
+              eq(transactions.status, 'PENDING_PAYMENT'),
+              // PR 7b + CR-H-2: a re-snapshot racing a MANAGER's confirmation loses him the claim.
+              ...managerClaimPredicates(
+                currentUser.role === 'MANAGER' ? currentUser.id : undefined,
+              ),
             ),
           )
-          .returning({ id: payoutRequests.id })
-      }
+          .returning({ id: transactions.id })
 
-      // 2) Insert the PAYOUT_CONFIRMED row crediting the chosen admin. The
-      //    inputs (amount/currency/projectId/payoutRequestId) snapshot the
-      //    PAYOUT row so a later edit to PAYOUT (out of scope here — PAYOUT
-      //    is non-editable per `adminUpdateTransaction`) wouldn't desync the
-      //    credit row. senderId mirrors PAYOUT.senderId for traceability.
-      //    The payment method is captured via senderLabel marker so existing
-      //    schema columns are reused (no schema change needed). Cash method
-      //    keeps txHash null per AC4; crypto records the on-chain hash.
-      await dbtx.insert(transactions).values({
-        type: 'PAYOUT_CONFIRMED',
-        status: 'PAID',
-        amount: payoutTx.amount,
-        currency: payoutTx.currency,
-        senderId: payoutTx.senderId,
-        senderLabel: `PAYOUT_METHOD:${method}`,
-        receiverId: recipient.id,
-        recipientId: recipient.id,
-        projectId: payoutTx.projectId,
-        payoutRequestId: payoutTx.payoutRequestId,
-        // AC 2: the batch's latest income period, stamped on the PAYOUT at request time.
-        periodMonth: payoutTx.periodMonth,
-        // PR 7a (design §4.4a): and the batch's manager snapshot, stamped on it the same way.
-        ...incomeManagerSnapshot(payoutTx),
-        txHash: recordedTxHash,
-        notes: confirmationNote,
-        txDate: confirmationTxDate,
-        createdBy: currentUser.id,
-      })
-    })
+        if (claimed.length === 0) {
+          // The row was already confirmed by a concurrent call — bail out before
+          // inserting a PAYOUT_CONFIRMED so no double credit occurs.
+          throw apiError('FINANCE_PAYOUT_NOT_PENDING_PAYMENT', HttpStatus.BAD_REQUEST)
+        }
+
+        // OD-HASH: claim the transfer on this transaction, after winning the row (a losing
+        // concurrent confirmation of the SAME payout claims nothing) and before any credit.
+        // The partial unique index on active claims decides a race between two payouts.
+        if (recordedTxHash) {
+          const claimReferenceId = payoutTx.payoutRequestId ?? payoutTx.id
+          const claim = await consumeTxHash(dbtx, {
+            txHash: recordedTxHash,
+            purpose: 'PAYOUT',
+            referenceId: claimReferenceId,
+            consumedByUserId: currentUser.id,
+          })
+          if (claim.reclaimedAfterRelease) {
+            await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+              path: 'confirmPayout',
+              txHash: recordedTxHash,
+              referenceId: claimReferenceId,
+              actorId: effectiveActorId,
+            })
+          }
+        }
+
+        // SR-809-L-3 / D-2: an out-of-window backdate carries its justification on
+        // the audit trail, written after the claim succeeded so a losing concurrent
+        // caller records nothing, and inside this transaction so the reason cannot
+        // commit without the date it justifies.
+        if (dateDecision.backdateReason) {
+          await dbtx.insert(transactionAuditLog).values(
+            backdateAuditRow({
+              targetId: payoutTxId,
+              actor: currentUser,
+              txDate: confirmationTxDate,
+              backdateReason: dateDecision.backdateReason,
+            }),
+          )
+        }
+
+        // BIZ-02 cross-path (HIGH): when this PAYOUT is linked to a payout_request,
+        // flip the request's status PENDING→PAID atomically in the SAME transaction.
+        // This closes the race with `payPayoutRequest` which gates on
+        // `payout_requests.status === 'PENDING'` before calling `applyPayoutPaidCascade`.
+        // Without this flip, `payPayoutRequest` can still pass its gate AFTER
+        // `confirmPayout` has committed, producing a second credit.
+        //
+        // 0 rows returned = payout_request already PAID (race with payPayoutRequest) —
+        // still valid here because the PAYOUT row was already claimed above (the
+        // primary race guard). We just ensure the request is also marked PAID.
+        if (payoutTx.payoutRequestId) {
+          await dbtx
+            .update(payoutRequests)
+            // OD-HASH: a CRYPTO confirmation stamps the transfer on the request too, so the
+            // `uq_payout_requests_txhash_paid` backstop sees it like a settled payout.
+            .set({
+              status: 'PAID',
+              updatedAt: now,
+              ...(recordedTxHash ? { txHash: recordedTxHash } : {}),
+            })
+            .where(
+              and(
+                eq(payoutRequests.id, payoutTx.payoutRequestId),
+                eq(payoutRequests.status, 'PENDING'),
+              ),
+            )
+            .returning({ id: payoutRequests.id })
+        }
+
+        // 2) Insert the PAYOUT_CONFIRMED row crediting the chosen admin. The
+        //    inputs (amount/currency/projectId/payoutRequestId) snapshot the
+        //    PAYOUT row so a later edit to PAYOUT (out of scope here — PAYOUT
+        //    is non-editable per `adminUpdateTransaction`) wouldn't desync the
+        //    credit row. S2 (D9): no sender — the requester's debit is the
+        //    PAYOUT row. The payment method is captured via senderLabel marker so existing
+        //    schema columns are reused (no schema change needed). Cash method
+        //    keeps txHash null per AC4; crypto records the on-chain hash.
+        await dbtx.insert(transactions).values({
+          type: 'PAYOUT_CONFIRMED',
+          status: 'PAID',
+          amount: payoutTx.amount,
+          currency: payoutTx.currency,
+          senderId: null,
+          senderLabel: `PAYOUT_METHOD:${method}`,
+          receiverId: recipient.id,
+          recipientId: recipient.id,
+          projectId: payoutTx.projectId,
+          payoutRequestId: payoutTx.payoutRequestId,
+          // AC 2: the batch's latest income period, stamped on the PAYOUT at request time.
+          periodMonth: payoutTx.periodMonth,
+          // PR 7a (design §4.4a): and the batch's manager snapshot, stamped on it the same way.
+          ...incomeManagerSnapshot(payoutTx),
+          txHash: recordedTxHash,
+          notes: confirmationNote,
+          txDate: confirmationTxDate,
+          createdBy: currentUser.id,
+        })
+      }
+      // SR-M-2: the settlement cascade locks the payout request before the PAYOUT row, this path
+      // the other way round, so Postgres may kill either transaction with 40P01.
+      await withDeadlockRetry(() => this.db.db.transaction(confirm))
+    } catch (err) {
+      // S2 (plan §5 S2 item 4): a credit row for this request already exists —
+      // `payPayoutRequest`'s cascade settled it concurrently. Same answer as a
+      // lost claim, never a 500.
+      const constraint = uniqueViolationConstraint(err)
+      if (constraint === 'uq_transactions_payout_confirmed_per_request') {
+        throw apiError('FINANCE_PAYOUT_NOT_PENDING_PAYMENT', HttpStatus.BAD_REQUEST)
+      }
+      // OD-HASH: the claim above lost a race — another record spent this transfer first.
+      if (
+        constraint === 'uq_consumed_tx_hashes_active_tx_hash' ||
+        constraint === 'uq_consumed_tx_hashes_tx_hash'
+      ) {
+        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+      }
+      if (constraint === 'uq_payout_requests_txhash_paid') {
+        throw apiError('FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT', HttpStatus.BAD_REQUEST)
+      }
+      throw err
+    }
 
     // Return both rows so the UI can update the table in a single round-trip:
     // the now-PAID PAYOUT and the freshly created credit row.

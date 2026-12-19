@@ -442,10 +442,11 @@ export class UsersController {
     if (!viewer || !target) throw new ForbiddenException()
     const permissions = await this.accessService.getViewPermissions(viewer, target)
     if (!permissions.tabs.includes('team')) throw new ForbiddenException()
-    // security-review PR #541 follow-up (HIGH): viewer.role threaded through
+    // security-review PR #541 follow-up (HIGH): the viewer is threaded through
     // so getTeamMembersForUser can mask JUNIOR identity from a SENIOR viewer
     // (including SENIOR self-view — this is that self-view's data source).
-    return this.usersService.getTeamMembersForUser(id, viewer.role)
+    // His id too (SR-M-2, PR #1690): a junior viewer's own row is never hidden.
+    return this.usersService.getTeamMembersForUser(id, viewer)
   }
 
   @Get(':id/audit-log')

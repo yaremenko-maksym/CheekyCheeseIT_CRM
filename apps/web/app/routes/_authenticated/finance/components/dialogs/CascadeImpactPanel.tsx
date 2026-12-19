@@ -82,7 +82,7 @@ const DROP_DERIVATIVE_TYPES = new Set(['DROP_PENDING_PAYOUT', 'PAYOUT_DROP'])
 function derivativeReceiverLabel(derivative: CascadeDerivativePlan): string | null {
   // UX-1 (design fidelity, HIGH) — two defects, one line, fixed in two rounds.
   //
-  // FIRST: match the FAMILY, not the pending type. `settleByCompany` flips an
+  // FIRST: match the FAMILY, not the pending type. `settleByAdmin` flips an
   // IOU in place (`SENIOR_PENDING_PAYOUT` → `SENIOR_INCOME`,
   // `DROP_PENDING_PAYOUT` → `PAYOUT_DROP`) and the snapshot carries the CURRENT
   // type, so matching only the pending spelling missed exactly the population

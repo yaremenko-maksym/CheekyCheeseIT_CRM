@@ -29,7 +29,6 @@ import {
   validateTransactionViaAPI,
   createPayoutRequestViaAPI,
   onboardDropViaAPI,
-  ensureCompanyWalletViaAPI,
   listPayoutRequestTransactionsViaAPI,
   findUserByEmailViaApi,
   confirmPayoutRawViaAPI,
@@ -60,9 +59,6 @@ test.describe('Drop confirm-payout — edge cases (AC5)', () => {
       // (signed contract + ToS) before ANY non-bypassed route lets them
       // through — see the note in `onboardDropViaAPI`'s jsdoc.
       await onboardDropViaAPI(page, { dropId, dropEmail })
-      // Required by `createPayoutRequestViaAPI` below — POST /payout-requests
-      // 400s "Кошелёк компании не настроен" without a configured wallet.
-      await ensureCompanyWalletViaAPI(page)
 
       const { projectId } = await createDropProjectViaAPI(page, {
         dropId,
@@ -75,7 +71,7 @@ test.describe('Drop confirm-payout — edge cases (AC5)', () => {
       await loginViaApi(page, SEED_EMAILS.admin)
       await validateTransactionViaAPI(page, txId)
 
-      // task-drop-payout-company-account (backlog item 131/139): validate no
+      // the DROP-payout company account task (backlog item 131/139): validate no
       // longer auto-creates the payout_request — the DROP must bundle their
       // own VALIDATED income explicitly via POST /api/payout-requests, same
       // as SENIOR (see drop-backend-rbac-api.spec.ts for the reference flow).
@@ -147,7 +143,6 @@ test.describe('Drop confirm-payout — edge cases (AC5)', () => {
       // See the onboarding + payout-request notes on the first test in this
       // file (backlog item 139).
       await onboardDropViaAPI(page, { dropId, dropEmail })
-      await ensureCompanyWalletViaAPI(page)
 
       const { projectId } = await createDropProjectViaAPI(page, {
         dropId,

@@ -4,7 +4,7 @@
  * Pins the Phase 8 v2 redesign ACs that are role-sensitive (and therefore
  * security-relevant) plus the instruction-card wiring:
  *
- *   - The company wallet address (payout.contractAddress) + payable amount are
+ *   - The admin wallet address (payout.contractAddress) + payable amount are
  *     rendered for the payer (SENIOR/DROP) — this is the "куда / сколько" they
  *     must see to perform the transfer.
  *   - The «Ручное подтверждение» section is visible ONLY to ADMIN
@@ -84,7 +84,7 @@ const { PAYOUT } = vi.hoisted(() => ({
     seniorName: 'Tester',
     incomeAmount: '5000',
     payableAmount: '1300',
-    contractAddress: '0xCompanyWallet000000000000000000000000aaaa',
+    contractAddress: '0xAdminWallet00000000000000000000000000aaaa',
     txHash: null,
     txFromAddress: null,
     status: 'PENDING',
@@ -133,8 +133,11 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     currentRole = 'SENIOR'
   })
 
-  it('renders the company wallet address (copyable) and payable amount', () => {
+  it('renders the admin wallet address (copyable) and payable amount', () => {
     renderDialog()
+    expect(screen.getByTestId('payout-detail-contract-address-label')).toHaveTextContent(
+      'Адреса гаманця адміністратора (USDT ERC-20):',
+    )
     expect(screen.getByTestId('payout-detail-contract-address')).toHaveTextContent(
       PAYOUT.contractAddress,
     )
@@ -150,7 +153,7 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(screen.getByTestId('payout-detail-tx-hash-input')).toBeInTheDocument()
     // Instruction line interpolates the payable amount into a fixed sentence.
     const instruction = screen.getByText(
-      /на адресу гаманця компанії \(ERC-20\), потім вставте хеш транзакції/,
+      /на адресу гаманця адміністратора \(ERC-20\), потім вставте хеш транзакції/,
     )
     expect(instruction).toBeInTheDocument()
     // task-i18n-3d-pr4-fixround-cont (mutation gate): the sentence interpolates
@@ -172,6 +175,18 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     // eslint-disable-next-line testing-library/no-node-access
     const txHashLabel = screen.getByText('Хеш транзакції').closest('label')
     expect(txHashLabel?.textContent).toMatch(/транзакції\s+\(після оплати\)/)
+  })
+
+  it('tells the payer the admin has not set a wallet when contractAddress is null', () => {
+    vi.mocked(useQuery).mockReturnValue({
+      data: { ...PAYOUT, contractAddress: null },
+      isLoading: false,
+      isError: false,
+    } as ReturnType<typeof useQuery>)
+    renderDialog()
+    expect(screen.queryByTestId('payout-detail-contract-address')).not.toBeInTheDocument()
+    expect(screen.getByText('Адміністратор ще не вказав гаманець')).toBeInTheDocument()
+    expect(screen.getByText('Зверніться до адміністратора.')).toBeInTheDocument()
   })
 
   // Backlog 338: a NULL-txDate PAYOUT row's minimum is the KYIV day of
@@ -441,7 +456,7 @@ describe('PayoutDetailDialog — «Транзакции в выплате» list
   })
 })
 
-// task-split-payouts-and-obligations (backlog 174). `settleByCompany` flips a
+// task-split-payouts-and-obligations (backlog 174). `settleByAdmin` flips a
 // cascade-booked SENIOR_PENDING_PAYOUT IN PLACE to SENIOR_INCOME (status=PAID)
 // and RESETS its own `payoutRequestId` to null (task-settle-in-place ADR) —
 // `findPayoutRequest` re-attaches it to this payout's `transactions` array via
@@ -456,7 +471,7 @@ function makeObligationTx(overrides: Partial<TransactionDto> = {}): TransactionD
     id: 'obligation-1',
     type: 'SENIOR_INCOME',
     status: 'PAID',
-    // The defining trait: settleByCompany reset this to null — it is NOT
+    // The defining trait: settleByAdmin reset this to null — it is NOT
     // this payout's own bundled income, however it got attached here.
     payoutRequestId: null,
     receiverId: 'senior-owed-1',
@@ -496,10 +511,10 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
     // repeating "Компания должна" per row ate the mobile-width budget the
     // recipient's actual NAME needed — see the row assertion below).
     expect(screen.getByTestId('payout-detail-obligations-count')).toHaveTextContent(
-      'Зобов’язання компанії (1)',
+      'Зобов’язання адміністратора (1)',
     )
     expect(screen.getByTestId('payout-detail-obligations-caption')).toHaveTextContent(
-      'Компанія винна ці суми — вони не входять до виплати вище',
+      'Адміністратор винен ці суми — вони не входять до виплати вище',
     )
     const row = screen.getByTestId('payout-detail-obligation-obligation-1')
     expect(row).toHaveTextContent('Иван Синьоров')
@@ -517,7 +532,7 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
 
     expect(screen.queryByTestId('payout-detail-transactions-count')).not.toBeInTheDocument()
     expect(screen.getByTestId('payout-detail-obligations-count')).toHaveTextContent(
-      'Зобов’язання компанії (1)',
+      'Зобов’язання адміністратора (1)',
     )
     expect(screen.getByTestId('payout-detail-obligation-obligation-only')).toBeInTheDocument()
   })

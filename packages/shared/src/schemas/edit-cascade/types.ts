@@ -53,7 +53,7 @@ export interface CascadeSourceSnapshot {
    * `transactions.settled_amount` on the SOURCE row ITSELF (task 3, AC13 /
    * addendum §1.12, security-review SR-H-1).
    *
-   * A settled derivative is editable too — `settleByCompany`'s flip clears
+   * A settled derivative is editable too — `settleByAdmin`'s flip clears
    * `payoutRequestId` (so guard 2 lets it through) and leaves `originalAmount`
    * NULL on the senior branch (so the C2 guard lets it through), while ledger
    * term 7 debits the company account BY that row's `amount`. Editing it down
@@ -84,7 +84,7 @@ export interface CascadeObligationSnapshot {
   amount: number
   /**
    * `pending_obligations.currency` — the unit `amount` above is denominated
-   * in. task-cascade-apply (backlog 95, addendum §3.5): `bookCompanyObligations`
+   * in. task-cascade-apply (backlog 95, addendum §3.5): `bookAdminObligations`
    * stamps `'USDT'` as a LITERAL, and the only thing that kept that literal
    * in step with the source income's currency was BIZ-18 — the very guard
    * task 3 lifts. So the value is now READ rather than assumed (the first of
@@ -127,7 +127,7 @@ export interface CascadeDerivativeSnapshot {
   /**
    * The share-percent snapshot the resolver is ALLOWED to recompute from —
    * `seniorSharePercent`/`dropSharePercent` while the row is still
-   * `PENDING_PAYMENT`, or `null` once `settleByCompany` has nulled them on
+   * `PENDING_PAYMENT`, or `null` once `settleByAdmin` has nulled them on
    * the flip (see `settledSharePercent` below for where that value moves
    * to). Never the LIVE resolver (`resolveSeniorShare`/`resolveDropShare`) —
    * AC5 §4 forbids that unconditionally.
@@ -135,7 +135,7 @@ export interface CascadeDerivativeSnapshot {
   sharePercent: number | null
   /**
    * `transactions.settled_amount` — the monotonic "already paid" accumulator
-   * written by `settleByCompany` (task 1, PR #599). `null` on a row that has
+   * written by `settleByAdmin` (task 1, PR #599). `null` on a row that has
    * never gone through a settle.
    */
   settledAmount: number | null
@@ -145,7 +145,7 @@ export interface CascadeDerivativeSnapshot {
   settledSharePercent: number | null
   /**
    * `transactions.funding_source` — `'COMPANY_ACCOUNT'` once
-   * `settleByCompany` has paid this row out of the shared USDT account,
+   * `settleByAdmin` has paid this row out of the shared USDT account,
    * `null` for an unsettled IOU or an `ADMIN_PERSONAL` settle.
    *
    * task-cascade-apply (task 3, AC6 / addendum §1.2): the RESOLVER does not
@@ -162,7 +162,7 @@ export interface CascadeDerivativeSnapshot {
   fundingSource: string | null
   /**
    * `transactions.original_amount` / `original_currency` / `exchange_rate` —
-   * the PAYMENT-FACT TRIPLET, stamped by `settleByCompany` on every DROP
+   * the PAYMENT-FACT TRIPLET, stamped by `settleByAdmin` on every DROP
    * settle (a SENIOR settle never writes it).
    *
    * task-drop-topup (task 3b, addendum 1.4/1.5): the RESOLVER does not read

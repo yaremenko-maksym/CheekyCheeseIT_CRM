@@ -2024,8 +2024,8 @@ jobs:
             # unlikely to make it the new critical-path leg.
             # manager-cash-writes.spec.ts (PR #1603): MANAGER finance forms, mocked routes like its neighbours.
             # partner-accounts.spec.ts (PR #1608): partner accounts on /stats + the payout warning, mocked routes.
-            # tests/phase8-payout-company.spec.ts moved to drop-finance (backlog 135.2, 2026-12-15):
-            # mock-only, ~12 s, so this leg's specs drop from ~161 s to ~150 s.
+            # The company payout spec moved to drop-finance (backlog 135.2, 2026-12-15) and was replaced
+            # there by tests/payout-admin-wallet.spec.ts (company-account removal S2).
             files: tests/finance.spec.ts tests/finance-senior-flow.spec.ts tests/company-share-cta.spec.ts tests/finance-funding-source.spec.ts tests/finance-senior-payment-flow.spec.ts tests/finance-smoke-regressions.spec.ts tests/finance-admin-edit-tx-date.spec.ts tests/manager-cash-writes.spec.ts tests/partner-accounts.spec.ts
           - name: misc
             # Heaviest shard by file count and wall time: test step ~4:28, job ~7:25
@@ -2098,10 +2098,12 @@ jobs:
             # more direct-API tests (a handful of REST calls each, no UI)
             # have no realistic way to close a ~150-200s gap.
             # tests/team.spec.ts (backlog 135.2, 2026-12-15, from team-users) and
-            # tests/phase8-payout-company.spec.ts (from finance): both mock-only (asAdmin /
+            # tests/payout-admin-wallet.spec.ts (company-account removal S2, replaces the company payout
+            # spec): real API; it clears and restores the sole ADMIN wallet in a finally block, safe at 1 worker.
+            # team.spec.ts is mock-only (asAdmin /
             # mockAuthAs + page.route, no loginViaApi), so the drop-* real-API writes here cannot
-            # reach them; ~64 s. Predicted leg specs ~151 s.
-            files: tests/pending-settlement.spec.ts tests/drop-role-end-to-end.spec.ts tests/rbac-matrix-smoke.spec.ts tests/drop-share-usdt-income.spec.ts tests/drop-share-usdt-gates.spec.ts tests/project-payment-type-and-drop-share.spec.ts tests/drop-share-slider.spec.ts tests/transaction-receipts.spec.ts tests/drop-payout-currency.spec.ts tests/drop-backend-rbac-api.spec.ts tests/drop-confirm-payout-edges.spec.ts tests/drop-confirm-payout.spec.ts tests/drop-confirm-payout-rbac.spec.ts tests/drop-junior-unlock.spec.ts tests/drop-distribution.spec.ts tests/drop-distribution-edge.spec.ts tests/project-draft-status.spec.ts tests/drop-income-ui.spec.ts tests/team.spec.ts tests/phase8-payout-company.spec.ts
+            # reach it; ~64 s. Predicted leg specs ~151 s.
+            files: tests/pending-settlement.spec.ts tests/drop-role-end-to-end.spec.ts tests/rbac-matrix-smoke.spec.ts tests/drop-share-usdt-income.spec.ts tests/drop-share-usdt-gates.spec.ts tests/project-payment-type-and-drop-share.spec.ts tests/drop-share-slider.spec.ts tests/transaction-receipts.spec.ts tests/drop-payout-currency.spec.ts tests/drop-backend-rbac-api.spec.ts tests/drop-confirm-payout-edges.spec.ts tests/drop-confirm-payout.spec.ts tests/drop-confirm-payout-rbac.spec.ts tests/drop-junior-unlock.spec.ts tests/drop-distribution.spec.ts tests/drop-distribution-edge.spec.ts tests/project-draft-status.spec.ts tests/drop-income-ui.spec.ts tests/team.spec.ts tests/payout-admin-wallet.spec.ts
           - name: drop-lifecycle
             # New shard, 2026-08-18 (PR #573, backlog item 139) — the
             # team-lifecycle half of the same 12-file KNOWN_UNSHARDED sweep

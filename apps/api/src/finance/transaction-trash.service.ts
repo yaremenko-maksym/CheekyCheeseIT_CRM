@@ -1,9 +1,13 @@
-import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
+import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm'
 import type { SessionUser, TransactionAuditLogEntryDto } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { pendingObligations, transactionAuditLog, transactions, users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
+import { isRegistryConflict } from './finance-predicates.util'
+import { OnChainClaimService } from './onchain-claim.service'
+import { consumeTxHash, findConsumedTxHash, normalizeOnChainTxHash } from './onchain-tx'
 import { assertTransactionVisible } from './transaction-visibility.util'
 
 /**
@@ -13,7 +17,15 @@ import { assertTransactionVisible } from './transaction-visibility.util'
  */
 @Injectable()
 export class TransactionTrashService {
-  constructor(private readonly db: DatabaseService) {}
+  private readonly onChainClaim: OnChainClaimService
+
+  constructor(
+    private readonly db: DatabaseService,
+    // Optional so the facade's and the specs' hand-built instances keep working.
+    @Optional() onChainClaim?: OnChainClaimService,
+  ) {
+    this.onChainClaim = onChainClaim ?? new OnChainClaimService(db)
+  }
 
   // ── Admin Delete (soft) ───────────────────────────────────────────────────
   //
@@ -77,7 +89,7 @@ export class TransactionTrashService {
       // obligation (open OR already closed) still references as its source
       // used to fail loudly at the DB (23503). Soft-delete never touches that
       // FK, so without this explicit check the protection would silently
-      // disappear — `settleByCompany` could later try to settle an obligation
+      // disappear — `settleByAdmin` could later try to settle an obligation
       // whose source row no longer "exists" from every reader's point of view.
       //
       // security-review PR #456 (MED-1): re-run INSIDE the transaction,
@@ -168,9 +180,13 @@ export class TransactionTrashService {
           updatedAt: new Date(),
         })
         .where(and(eq(transactions.id, id), isNotNull(transactions.deletedAt)))
-        .returning({ id: transactions.id })
-      if (updated.length === 0) {
+        .returning({ type: transactions.type, txHash: transactions.txHash })
+      const restored = updated[0]
+      if (!restored) {
         throw apiError('FINANCE_TRANSACTION_NOT_DELETED', HttpStatus.BAD_REQUEST)
+      }
+      if (restored.type === 'ADMIN_INCOME') {
+        await this.claimRestoredIncomeTxHash(dbtx, id, restored.txHash, currentUser)
       }
 
       // Journal INSIDE the same transaction — a restore without its record
@@ -185,6 +201,46 @@ export class TransactionTrashService {
         },
       })
     })
+  }
+
+  /**
+   * QA-LOW-3 (#1689 fix round 2): an ADMIN may release the hash of a deleted income, and another
+   * record may spend that transfer before the income comes back. The restored row claims its hash
+   * again, or the restore is refused: one transfer never has two live rows.
+   */
+  private async claimRestoredIncomeTxHash(
+    dbtx: DrizzleTx,
+    id: string,
+    storedHash: string | null,
+    currentUser: SessionUser,
+  ): Promise<void> {
+    const txHash = normalizeOnChainTxHash(storedHash)
+    if (!txHash) return
+    const owner = await findConsumedTxHash(dbtx, txHash)
+    if (owner?.referenceId === id) return
+    if (owner) throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+    try {
+      const claim = await consumeTxHash(dbtx, {
+        txHash,
+        purpose: 'ADMIN_INCOME',
+        referenceId: id,
+        consumedByUserId: currentUser.id,
+      })
+      if (claim.reclaimedAfterRelease) {
+        await this.onChainClaim.recordReclaimAfterRelease(dbtx, {
+          path: 'restoreTransactionRow',
+          txHash,
+          referenceId: id,
+          actorId: currentUser.impersonatorId ?? currentUser.id,
+        })
+      }
+    } catch (err) {
+      // Another record claimed the transfer between the read above and this insert.
+      if (isRegistryConflict(err)) {
+        throw apiError('FINANCE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+      }
+      throw err
+    }
   }
 
   // ── Audit log (read) ──────────────────────────────────────────────────────

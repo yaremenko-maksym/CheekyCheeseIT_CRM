@@ -186,7 +186,6 @@ describe('EmployeeContractsController.getPdf', () => {
       db: {
         query: {
           users: { findFirst: vi.fn().mockResolvedValue(userRow) },
-          companyAccount: { findFirst: vi.fn().mockResolvedValue(undefined) },
         },
       },
     }
@@ -258,7 +257,6 @@ describe('EmployeeContractsController.getPdf — the rendered body a MANAGER get
       db: {
         query: {
           users: { findFirst: vi.fn().mockResolvedValue(userRow) },
-          companyAccount: { findFirst: vi.fn().mockResolvedValue(undefined) },
         },
       },
     }

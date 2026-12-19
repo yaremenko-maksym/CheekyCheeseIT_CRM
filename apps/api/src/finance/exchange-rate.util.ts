@@ -13,7 +13,7 @@
  *     the real one was merely tiny.
  * Neither is written. Callers store NULL instead — see the reasoning at the
  * call sites (`TransactionsService.paySalary`,
- * `PendingSettlementService.settleByCompany`) for why a derived field's
+ * `PendingSettlementService.settleByAdmin`) for why a derived field's
  * width must not veto a payment whose amounts are both storable.
  *
  * task-drop-payout-currency: extracted out of `transactions.service.ts` so
@@ -39,7 +39,7 @@ export function isStorableExchangeRate(rate: number): boolean {
  * garbage.
  *
  * A DROP obligation is booked as `share% × income` with NO zero-filtering
- * (`bookCompanyObligations` in transactions.service.ts) — the share itself
+ * (`bookAdminObligations` in transactions.service.ts) — the share itself
  * is `min(0)`-validated (users.ts / projects.ts allow an explicit 0%
  * override), so a 0%-share drop genuinely owes 0 and its obligation must be
  * closeable like any other. `transactionAmountError` rejects `value <= 0`

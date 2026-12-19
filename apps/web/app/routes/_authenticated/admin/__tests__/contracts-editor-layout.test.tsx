@@ -414,7 +414,8 @@ describe('ContractEditorPage layout', () => {
     expect(description).toContain('Так виглядатиме договір у PDF')
     expect(description).toContain('{{...}}')
     expect(description).toContain('підставляться автоматично під час підписання')
-    expect(description).toContain('Блок «Реквізити компанії» додається в кінці.')
+    // Company-account removal S2: contracts carry no company requisites block.
+    expect(description).not.toContain('Реквізити компанії')
   })
 
   it('back-button has an accessible name', async () => {

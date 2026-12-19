@@ -28,14 +28,14 @@ describe('pay / settle body schema by role (fix round 7)', () => {
   })
 
   it('settle: a MANAGER body with no receipt reaches the service; an ADMIN one is a ZodError', () => {
-    const settleByCompanySourceTransaction = vi.fn().mockResolvedValue({})
+    const settleByAdminSourceTransaction = vi.fn().mockResolvedValue({})
     const ctrl = new PendingSettlementController({
-      settleByCompanySourceTransaction,
+      settleByAdminSourceTransaction,
     } as unknown as PendingSettlementService)
     const body = { fundingSource: 'ADMIN_PERSONAL' }
-    void ctrl.settleCompanyBySourceTransaction(ROW, body, MANAGER)
-    expect(settleByCompanySourceTransaction).toHaveBeenCalledWith(ROW, MANAGER, body)
-    expect(() => ctrl.settleCompanyBySourceTransaction(ROW, body, ADMIN)).toThrow(ZodError)
-    expect(settleByCompanySourceTransaction).toHaveBeenCalledTimes(1)
+    void ctrl.settleAdminBySourceTransaction(ROW, body, MANAGER)
+    expect(settleByAdminSourceTransaction).toHaveBeenCalledWith(ROW, MANAGER, body)
+    expect(() => ctrl.settleAdminBySourceTransaction(ROW, body, ADMIN)).toThrow(ZodError)
+    expect(settleByAdminSourceTransaction).toHaveBeenCalledTimes(1)
   })
 })

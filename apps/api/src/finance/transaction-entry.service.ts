@@ -1,12 +1,7 @@
 import { BadRequestException, ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { ExpenseCategory, ExpenseScope, SessionUser } from '@crm/shared'
-import {
-  COMPANY_ACCOUNT_LABEL,
-  receiptMandatoryError,
-  SALARY_ELIGIBLE_ROLES,
-  selfPayError,
-} from '@crm/shared'
+import { receiptMandatoryError, SALARY_ELIGIBLE_ROLES, selfPayError } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
@@ -18,10 +13,6 @@ import {
   users,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import {
-  computeCompanyAccountBalanceFromLedger,
-  lockCompanyAccount,
-} from './company-account-balance'
 import { resolveExpenseAttribution } from './expense-attribution.util'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
 import {
@@ -51,8 +42,7 @@ import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
 /**
  * Manual transaction entry: the EXPENSE, SALARY and ADMIN_TRANSFER write paths
- * with their RBAC gates, receipt checks, company-account balance gate and
- * after-create lifecycle hook. Depends on the database and the transaction
+ * with their RBAC gates, receipt checks and after-create lifecycle hook. Depends on the database and the transaction
  * lifecycle; never on TransactionsService. Each method returns the created (or
  * replayed) row id; the facade performs the viewer-scoped read-back.
  */
@@ -73,16 +63,15 @@ export class TransactionEntryService {
       receiptDocumentId?: string | null | undefined
       receiptExternalUrl?: string | null | undefined
       txDate?: string | null | undefined
-      // task-salary-company-account: optional company-account routing. Only
-      // COMPANY_ACCOUNT is meaningful (ADMIN_PERSONAL is implicit/legacy when
-      // absent). Absent → legacy expense (no balance impact, currency as given).
-      fundingSource?: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL' | undefined
+      // Company-account removal S2: only ADMIN_PERSONAL parses, and it changes nothing (the row
+      // stores NULL, the payer pays, currency as given) — same as an absent one.
+      fundingSource?: 'ADMIN_PERSONAL' | undefined
       // Manager-role plan PR 5c, AC 4 (design §4.5). Absent scope = GENERAL, absent category = OTHER.
       expenseCategory?: ExpenseCategory | undefined
       expenseScope?: ExpenseScope | undefined
       projectId?: string | undefined
       managerId?: string | undefined
-      // D-EXP: whose personal account paid; absent = the caller. Never with COMPANY_ACCOUNT.
+      // D-EXP: whose personal account paid; absent = the caller.
       payerAdminId?: string | undefined
     },
     currentUser: SessionUser,
@@ -99,14 +88,13 @@ export class TransactionEntryService {
     // MANAGER_SETTLEMENT expense naming himself. senderId = payerAdminId ?? currentUser.id
     // (payerAdminId: MANAGER only, SP-5).
     assertCashWriterRole(currentUser)
-    // GENERAL (also an absent scope), another manager's settlement and company funding are ADMIN only.
+    // GENERAL (also an absent scope) and another manager's settlement are ADMIN only.
     assertAdminOnlyCash(
       currentUser,
-      data.fundingSource === 'COMPANY_ACCOUNT' ||
-        !(
-          data.expenseScope === 'PROJECT' ||
-          (data.expenseScope === 'MANAGER_SETTLEMENT' && data.managerId === currentUser.id)
-        ),
+      !(
+        data.expenseScope === 'PROJECT' ||
+        (data.expenseScope === 'MANAGER_SETTLEMENT' && data.managerId === currentUser.id)
+      ),
     )
     // SP-5 (owner decision 2026-12-15): naming the payer is MANAGER-only; an ADMIN always pays
     // from himself (BIZ-06). Before the replay lookup, so a replay never masks the refusal.
@@ -116,11 +104,10 @@ export class TransactionEntryService {
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
-    // boundary. Effective currency = USDT for a company-account expense
-    // (USDT-only pool) → explorer-only; else the supplied currency → file/url.
+    // boundary, keyed on the supplied currency (USDT → explorer-only; else file/url).
     const expenseReceiptErr = receiptMandatoryError(
       { receiptDocumentId: data.receiptDocumentId, receiptExternalUrl: data.receiptExternalUrl },
-      data.fundingSource === 'COMPANY_ACCOUNT' ? 'USDT' : data.currency,
+      data.currency,
     )
     if (expenseReceiptErr) throw zodErrorBadRequest(expenseReceiptErr)
 
@@ -129,23 +116,10 @@ export class TransactionEntryService {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
 
-    // task-salary-company-account: company-funded expense path. Pays OUT of the
-    // shared company USDT account → always USDT, no personal sender, gated by the
-    // live company balance, funding_source persisted so the balance formula
-    // debits it. Absent fundingSource = legacy expense (unchanged: caller is
-    // sender, currency as supplied, no balance impact, funding_source NULL).
-    let currency = data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH'
-    let senderId: string | null = data.payerAdminId ?? currentUser.id
-    let senderLabel: string | null = null
-    let fundingSource: 'COMPANY_ACCOUNT' | null = null
-    const isCompanyFunded = data.fundingSource === 'COMPANY_ACCOUNT'
-
-    if (isCompanyFunded) {
-      currency = 'USDT'
-      senderId = null
-      senderLabel = COMPANY_ACCOUNT_LABEL
-      fundingSource = 'COMPANY_ACCOUNT'
-    }
+    // Company-account removal S2: an expense is paid by a person — the named payer or the caller;
+    // currency as supplied, funding_source NULL (the company-funded path is gone).
+    const currency = data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH'
+    const senderId = data.payerAdminId ?? currentUser.id
 
     const values = withPeriodMonth({
       type: 'EXPENSE' as const,
@@ -154,12 +128,12 @@ export class TransactionEntryService {
       amount: String(data.amount),
       currency,
       senderId,
-      senderLabel,
+      senderLabel: null,
       receiverLabel: data.category,
       notes: data.notes ?? null,
       receiptDocumentId: data.receiptDocumentId ?? null,
       receiptExternalUrl: data.receiptExternalUrl ?? null,
-      fundingSource,
+      fundingSource: null,
       txDate: resolveCashWriteTxDate(currentUser, data.txDate),
       createdBy: currentUser.id,
     })
@@ -176,10 +150,11 @@ export class TransactionEntryService {
       findTransactionCreateReplay(db, 'EXPENSE', data.idempotencyKey, currentUser, {
         amount: data.amount,
         currency,
-        // SR-M-1: the payer is part of the intent; `null` (company-funded) matches a stored null.
+        // SR-M-1: the payer is part of the intent.
         senderId,
         receiverLabel: data.category,
-        fundingSource,
+        // A historical company-funded row (funding COMPANY_ACCOUNT) under this key is another intent.
+        fundingSource: null,
         expenseCategory: data.expenseCategory ?? 'OTHER',
         expenseScope: data.expenseScope ?? 'GENERAL',
         projectId: data.projectId ?? null,
@@ -193,29 +168,12 @@ export class TransactionEntryService {
     const replay = await findReplay()
     if (replay) return { id: replay.id }
 
-    // MED-1 (TOCTOU): for a company-funded expense the gate-read and the debit
-    // write MUST be serialized — otherwise two concurrent expenses both read the
-    // same balance, both pass the gate, and the account goes negative. Wrap
-    // gate+write in one transaction and acquire the company-account advisory lock
-    // FIRST; the second concurrent debit blocks, re-reads the reduced balance and
-    // correctly fails. Legacy (non-company) expenses have no balance impact → no
-    // lock, but PR 5c reads the attribution on the insert's own transaction, so
-    // both paths run in one. Lock order: company-account lock, then plain reads.
+    // PR 5c reads the attribution on the insert's own transaction.
     let created: { txId: string; row: typeof values & { expenseCategory: ExpenseCategory } }
     try {
-      const result = await this.db.db.transaction(async (dbtx) => {
-        if (isCompanyFunded) {
-          await lockCompanyAccount(dbtx)
-          // A concurrent retry can arrive before the first debit commits.
-          const winner = await findReplay(dbtx)
-          if (winner) return { replayedId: winner.id }
-          const companyBalance = await computeCompanyAccountBalanceFromLedger(dbtx ?? this.db.db)
-          if (companyBalance < data.amount) {
-            throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
-          }
-        }
+      created = await this.db.db.transaction(async (dbtx) => {
         // D-EXP: a named payer is the caller or an allowed ADMIN (an ADMIN can name only himself).
-        // A plain read on the write transaction, after the company-account lock.
+        // A plain read on the write transaction.
         if (data.payerAdminId !== undefined) {
           await assertCashPartyAllowed(dbtx, currentUser.id, data.payerAdminId)
         }
@@ -238,8 +196,6 @@ export class TransactionEntryService {
         const [tx] = await dbtx.insert(transactions).values(expenseRow).returning()
         return { txId: tx!.id, row: expenseRow }
       })
-      if ('replayedId' in result) return { id: result.replayedId }
-      created = result
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
@@ -344,7 +300,7 @@ export class TransactionEntryService {
     //
     //   Writes that record something ALREADY earned must NOT grow this barrier,
     //   even when they insert brand-new rows addressed to a person by name. The
-    //   live counter-example is `bookCompanyObligations` (~:4370, the shared
+    //   live counter-example is `bookAdminObligations` (~:4370, the shared
     //   engine under payPayoutRequest / manualConfirmPayout): it inserts NEW
     //   SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT rows whose `receiverId` IS
     //   the senior or the drop — and that is their share of income the company
@@ -373,7 +329,7 @@ export class TransactionEntryService {
     // precedent — it is not one, it never reads receiver archival. Round 3: the
     // replacement said "new accrual to a NAMED person → refuse", which reads
     // like an executable test and, applied literally, catches exactly the
-    // `bookCompanyObligations` rows above. The paths that do refuse are
+    // `bookAdminObligations` rows above. The paths that do refuse are
     // createAdminIncome / declareUsdtProjectIncome / confirmPayout, and their
     // reason is adjacent rather than identical: a booking needs an ACTIVE ADMIN
     // as its party. So decide with the entitlement question above — do not
@@ -384,9 +340,8 @@ export class TransactionEntryService {
     }
 
     // task-salary-pay-flow: a manually-created salary is a NEUTRAL PENDING
-    // reminder — it does NOT pick a funding source, does NOT touch the company
-    // balance, and is NOT a debit. The funding source (company account vs admin
-    // personal) and the actual payment currency are decided LATER, at pay time
+    // reminder — it does NOT pick a funding source and is NOT a debit. The payer
+    // and the actual payment currency are decided LATER, at pay time
     // (paySalary). senderId/fundingSource stay null until then; the currency is
     // the nominal of the reminder (default USD). No advisory lock / balance gate.
     const currency: 'USDT' | 'USD' | 'EUR' | 'UAH' = (data.currency ?? 'USD') as
@@ -574,12 +529,12 @@ export class TransactionEntryService {
     // out is a departed partner handing back what they still hold, which is
     // exactly the settlement half this task must not break.
     //
-    // Unreachable today for the same four reasons spelled out on the dividend
-    // path (`CompanyAccountService.createDividend`) — an archived ADMIN cannot
+    // Unreachable today for the same four reasons spelled out on the former dividend
+    // path (removed in company-account removal S2) — an archived ADMIN cannot
     // be produced through the API. Kept as a lock on a door that does not
     // exist yet, not as dead code.
     //
-    // Read the dividend path's comment before relaxing this one: an ADMIN
+    // Read the former dividend path's comment (git history) before relaxing this one: an ADMIN
     // partner has NO `pending_obligations` row (that table's only writer
     // stamps a senior or a drop, never an admin), so their accumulated share
     // exists solely as a derived HOLDING balance. With this guard the archived

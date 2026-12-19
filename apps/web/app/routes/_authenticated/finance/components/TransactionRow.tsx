@@ -116,7 +116,7 @@ type TransactionRowProps = {
    * an auto-created PENDING row is settled manually from the transactions list.
    *
    * settle-drop-btn: also fired for DROP_PENDING_PAYOUT rows (same shape, same
-   * generic settle-company endpoint — see canSettleSeniorPayout above). The
+   * generic settle-admin endpoint — see canSettleSeniorPayout above). The
    * name stays as-is to keep the prop threaded through TransactionsTable /
    * ActiveTransactionsTable / finance index.tsx / admin dashboard unchanged.
    */
@@ -249,7 +249,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // Mirror fix (settle-drop-btn): DROP_PENDING_PAYOUT is the SAME company-IOU
     // shape (senderLabel='COMPANY', receiverId=the drop) as SENIOR_PENDING_PAYOUT
     // — the backend already routes both through the SAME generic
-    // /pending-settlements/by-source-transaction/:id/settle-company endpoint,
+    // /pending-settlements/by-source-transaction/:id/settle-admin endpoint,
     // branching on the source transaction's type (ADR D5). The RBAC condition
     // below is intentionally IDENTICAL to the senior branch — no additional
     // restriction is introduced for the drop mirror.

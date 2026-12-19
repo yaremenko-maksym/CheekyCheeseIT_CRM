@@ -91,7 +91,7 @@ export class PayoutRequestReadService {
 
     // task-settle-payout-link-lost (backlog 74/B-1). `req.transactions` above
     // is a live Drizzle relation keyed on `transactions.payoutRequestId` —
-    // but `settleByCompany` flips a cascade-booked obligation's source IOU
+    // but `settleByAdmin` flips a cascade-booked obligation's source IOU
     // row IN PLACE and resets THAT column to null on the flip (task-settle-
     // in-place ADR — deliberate, avoids bleeding a paid obligation into
     // `autoCreateForPayout`'s aggregation and the `findOne`
@@ -100,7 +100,7 @@ export class PayoutRequestReadService {
     // payout's detail view — this payout looks like it produced no senior/
     // drop obligation at all, even though the money is correct.
     // `pending_obligations.payoutRequestId` is a SEPARATE column, stamped
-    // once at booking time (bookCompanyObligations) and never touched by
+    // once at booking time (bookAdminObligations) and never touched by
     // settle, so it still resolves the obligation's CURRENT row (via
     // `sourceTransactionId` — the flip reuses the same id, task-settle-
     // in-place) regardless of whether it has since been paid off. Merge
@@ -127,7 +127,7 @@ export class PayoutRequestReadService {
     // MED-1 only narrowed `recoveredTxs` (the rows settle detaches and this
     // function re-attaches from `pending_obligations`). It never touched
     // `reqTransactions` itself — but the SAME cross-person row can reach the
-    // viewer through the live relation directly: `bookCompanyObligations`
+    // viewer through the live relation directly: `bookAdminObligations`
     // stamps the cascade-booked SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT
     // rows with THIS payout's `payoutRequestId` at creation time (still
     // PENDING_PAYMENT, settle has not run), so they are already sitting in

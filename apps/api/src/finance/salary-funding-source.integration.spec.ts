@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { paySalarySchema, type SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
@@ -23,9 +23,10 @@ import { withPeriodMonth } from './period-month.util'
  * Asserts, against REAL PostgreSQL:
  *   - createSalary creates a NEUTRAL PENDING reminder: status PENDING,
  *     funding_source NULL, sender NULL, NO balance gate (no funding at creation).
- *   - paySalary COMPANY_ACCOUNT → currency forced USDT, funding_source persisted,
- *     senderLabel «Счёт компании», txDate stamped at pay; balance gate throws
- *     when the company account is short; with funds it DEBITS the company balance.
+ *   - Company-account removal S2: paySalary COMPANY_ACCOUNT is rejected by the
+ *     schema; a stale value reaching the service, or an absent fundingSource,
+ *     books ADMIN_PERSONAL with the caller as payer and never debits the company
+ *     balance. A historical company-funded SALARY row is still listed and counted.
  *   - paySalary ADMIN_PERSONAL → PAID with the CHOSEN currency, sender = payer
  *     admin, company balance UNCHANGED; a non-ADMIN payerAdminId → BadRequest.
  *   - #222 invariant preserved: ADMIN receiver still rejected at createSalary.
@@ -271,12 +272,25 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(tx.status).toBe('PENDING')
     })
 
-    // ── AC2: paySalary COMPANY_ACCOUNT ─────────────────────────────────────────
+    // ── AC2 (S2): no company funding at pay ────────────────────────────────────
+    // Company-account removal S2: COMPANY_ACCOUNT is no longer a salary funding
+    // source. The schema rejects it (400); a stale value reaching the service is
+    // booked as the caller's personal payout and never debits the company balance.
 
-    it('paySalary COMPANY_ACCOUNT → USDT forced, sender label COMPANY code, debits balance', async () => {
+    it('paySalary COMPANY_ACCOUNT is rejected by paySalarySchema (400 at the boundary)', () => {
+      const r = paySalarySchema.safeParse({
+        fundingSource: 'COMPANY_ACCOUNT',
+        currency: 'USDT',
+        receiptExternalUrl: 'https://etherscan.io/tx/0xsalaryfundingsourcespec1',
+      })
+      expect(r.success).toBe(false)
+      expect(r.error?.issues.map((i) => i.path)).toEqual([['fundingSource']])
+    })
+
+    it('AC 1: a stale COMPANY_ACCOUNT reaching the service books ADMIN_PERSONAL, no COMPANY label, no company debit', async () => {
       await cleanup()
       await seedCompanyDeposit(1000)
-      const before = await myContribution() // +1000 deposit, 0 salary
+      const before = await myContribution()
       const pending = await svc.createSalary(
         {
           receiverId: JUNIOR.id,
@@ -287,63 +301,56 @@ describe.skipIf(!hasDatabaseUrl())(
         },
         ADMIN,
       )
-      // Pay it from the company account. A non-USDT currency is overridden to USDT.
-      // task-receipts-backend (review round 1): pay-time proof now MANDATORY
-      // (COMPANY_ACCOUNT → USDT → explorer-only).
       const paid = await svc.paySalary(
         pending.id,
         {
-          fundingSource: 'COMPANY_ACCOUNT',
+          fundingSource: 'COMPANY_ACCOUNT' as never,
           currency: 'UAH',
-          receiptExternalUrl: 'https://etherscan.io/tx/0xsalaryfundingsourcespec1',
+          receiptExternalUrl: 'https://drive.google.com/file/salaryfundingsourcespec1',
         },
         ADMIN,
       )
       expect(paid.status).toBe('PAID')
-      expect(paid.currency).toBe('USDT')
-      expect(paid.senderId).toBeNull()
+      // Not forced to USDT any more; the caller is the payer.
+      expect(paid.currency).toBe('UAH')
+      expect(paid.senderId).toBe(ADMIN.id)
       const row = await dbSvc.db.query.transactions.findFirst({
         where: eq(transactions.id, pending.id),
       })
-      expect((row as { fundingSource?: string | null }).fundingSource).toBe('COMPANY_ACCOUNT')
-      expect((row as { senderLabel?: string | null }).senderLabel).toBe('COMPANY')
-      // txDate is stamped at pay time (non-null).
+      expect((row as { fundingSource?: string | null }).fundingSource).toBe('ADMIN_PERSONAL')
+      expect((row as { senderLabel?: string | null }).senderLabel).not.toBe('COMPANY')
       expect((row as { txDate?: Date | null }).txDate).not.toBeNull()
-      // The PAID company salary is counted by the balance formula → contribution
-      // drops by exactly the salary amount.
-      expect(await myContribution()).toBe(before - 600)
+      expect(await myContribution()).toBe(before)
     })
 
-    it('paySalary COMPANY_ACCOUNT with insufficient balance → BadRequest, stays PENDING', async () => {
+    it('paySalary with an absent fundingSource books ADMIN_PERSONAL with the caller as payer, no balance gate', async () => {
       await cleanup()
-      // No deposit → ask for far more than the live balance so the gate trips.
-      const tooMuch = (await liveBalance()) + 1_000_000
+      // Far more than the live company balance: the old company gate would trip.
+      const big = (await liveBalance()) + 1_000_000
       const pending = await svc.createSalary(
         {
           receiverId: JUNIOR.id,
-          amount: tooMuch,
+          amount: big,
           salaryMonth: '2026-06',
           idempotencyKey: randomUUID(),
         },
         ADMIN,
       )
-      await expect(
-        svc.paySalary(
-          pending.id,
-          {
-            fundingSource: 'COMPANY_ACCOUNT',
-            currency: 'USDT',
-            receiptExternalUrl: 'https://etherscan.io/tx/0xsalaryfundingsourcespec2',
-          },
-          ADMIN,
-        ),
-      ).rejects.toMatchObject({
-        response: expect.objectContaining({ code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS' }),
-      })
+      const paid = await svc.paySalary(
+        pending.id,
+        {
+          currency: 'USDT',
+          receiptExternalUrl: 'https://etherscan.io/tx/0xsalaryfundingsourcespec2',
+        } as never,
+        ADMIN,
+      )
+      expect(paid.status).toBe('PAID')
+      expect(paid.senderId).toBe(ADMIN.id)
       const row = await dbSvc.db.query.transactions.findFirst({
         where: eq(transactions.id, pending.id),
       })
-      expect((row as { status?: string }).status).toBe('PENDING')
+      expect((row as { fundingSource?: string | null }).fundingSource).toBe('ADMIN_PERSONAL')
+      expect((row as { senderLabel?: string | null }).senderLabel).not.toBe('COMPANY')
     })
 
     // ── AC3: paySalary ADMIN_PERSONAL ──────────────────────────────────────────
@@ -487,14 +494,41 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
-    it('sanity: company-funded rows are queryable by funding_source filter', async () => {
+    it('AC 4: a historical COMPANY_ACCOUNT SALARY row is still listed and still counted by the balance', async () => {
+      await cleanup()
+      const balanceBefore = await liveBalance()
+      const contributionBefore = await myContribution()
+      const id = randomUUID()
+      // Seeded directly: no write path can create a company-funded salary any more.
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '250',
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          receiverId: JUNIOR.id,
+          fundingSource: 'COMPANY_ACCOUNT',
+          salaryMonth: '2026-05',
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
+      // Listed by the existing read path.
+      const listed = await svc.findAll(ADMIN, { type: 'SALARY', month: '2026-05' })
+      expect(listed.map((t) => t.id)).toContain(id)
+      // Counted: the company balance drops by exactly the historical salary.
+      expect(await liveBalance()).toBe(balanceBefore - 250)
+      expect(await myContribution()).toBe(contributionBefore - 250)
       const rows = await dbSvc.db
         .select({ id: transactions.id })
         .from(transactions)
         .where(
           and(eq(transactions.type, 'SALARY'), eq(transactions.fundingSource, 'COMPANY_ACCOUNT')),
         )
-      expect(Array.isArray(rows)).toBe(true)
+      expect(rows.map((r) => r.id)).toContain(id)
     })
   },
 )

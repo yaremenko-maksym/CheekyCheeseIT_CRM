@@ -6,6 +6,7 @@ import { teamAuditLog, teamMembers, users } from '../database/schema'
 import type * as schema from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { ProjectWithMembers } from './team-mapping.util'
+import { assertCanJoinTeam } from './team-members-write.util'
 
 /** Drizzle handle exposed by `DatabaseService.db` (non-transactional). */
 export type TeamsDb = NodePgDatabase<typeof schema>
@@ -153,4 +154,10 @@ export async function assertUserRole(
       actualRole: u.role,
     })
   }
+  // Backlog 503(b): an archived user joins no team (create, drop-team create, senior attach to a
+  // drop team). Under `genericMessage` the generic code, so the archived state is no oracle either.
+  if (u.archivedAt && genericMessage) {
+    throw apiError('TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', HttpStatus.BAD_REQUEST)
+  }
+  assertCanJoinTeam(u)
 }

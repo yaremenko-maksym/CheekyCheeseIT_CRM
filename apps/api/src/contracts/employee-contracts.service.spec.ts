@@ -40,8 +40,6 @@ function makeDb(overrides: Record<string, unknown> = {}) {
     employeeContracts: { findFirst: vi.fn() },
     // LOW-1: template lookup for custom-values cross-validation
     contractTemplates: { findFirst: vi.fn() },
-    // mark-ready renders the snapshot `sign` would write (company requisites appended)
-    companyAccount: { findFirst: vi.fn() },
   }
   // mark-ready re-reads its row `FOR UPDATE` inside the transaction; by default the locked
   // row is the pre-read one, a test overrides `lockedLimit` to make them differ.
@@ -555,26 +553,8 @@ describe('EmployeeContractsService', () => {
       expect(db.db.update).not.toHaveBeenCalled()
     })
 
-    // SO2-L / CR-L-2: a stub that only `sign` used to see (company requisites, a profile
-    // field) is refused at mark-ready, before the contract reaches the signer.
-    it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER for a stub in the company requisites', async () => {
-      const contract = makeContract({ bodyMarkdown: 'Body.' })
-      const { service, db } = makeService()
-      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
-      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
-      db.db.query.companyAccount.findFirst.mockResolvedValue({
-        requisitesMarkdown: 'IBAN [ВПИШИ: IBAN]',
-      })
-
-      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
-
-      expect((err as HttpException).getResponse()).toMatchObject({
-        code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
-        params: { source: 'requisites' },
-      })
-      expect(db.db.update).not.toHaveBeenCalled()
-    })
-
+    // SO2-L / CR-L-2: a stub that only `sign` used to see (a profile field) is refused at
+    // mark-ready, before the contract reaches the signer.
     it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER for a stub in a profile field', async () => {
       const contract = makeContract({ bodyMarkdown: 'Address {{registrationAddress}}.' })
       const { service, db } = makeService()
@@ -601,7 +581,8 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
       db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
-      db.db.query.companyAccount.findFirst.mockResolvedValue({ requisitesMarkdown: 'IBAN UA00' })
+      // OD-7: no company requisites at all — the mock has no `companyAccount` query, so a read
+      // would throw; mark-ready still passes.
       db.db.update.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({

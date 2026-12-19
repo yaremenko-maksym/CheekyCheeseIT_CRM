@@ -48,17 +48,16 @@ export const transactionTypeSchema = z.enum([
   'SENIOR_INCOME_CRYPTO',
   'DIVIDEND_TO_ADMIN',
   'DIVIDEND_TAX',
-  // task-company-account-backend. A SENIOR/DROP-submitted USDT deposit onto the
-  // shared company wallet (Etherscan-verified). PENDING until confirmations
-  // reach the threshold AND the recipient matches the company wallet, then PAID.
-  // Credits the company account balance once PAID.
+  // task-company-account-backend. Legacy: a SENIOR/DROP USDT deposit onto the
+  // former company wallet. The company account is removed; no new rows of this
+  // type are written, the value stays for historical rows.
   'COMPANY_DEPOSIT',
   // task-drop-share-override-and-receiver (Part B). The company owes the DROP
   // their share when a DROP_INCOME's receiver is an ADMIN (money landed on the
   // admin, not on the drop). Mirror of SENIOR_PENDING_PAYOUT: a visible IOU row
   // (status=PENDING_PAYMENT) paired with a pending_obligations row
   // (creditor=DROP, debtor=COMPANY), settled by ACCOUNTANT/ADMIN via
-  // settleByCompany. Kept LAST for a clean additive `ALTER TYPE ... ADD VALUE`.
+  // settleByAdmin. Kept LAST for a clean additive `ALTER TYPE ... ADD VALUE`.
   'DROP_PENDING_PAYOUT',
   // Manager-role plan PR 7a (design §4.5): an ordinary transfer that pays a manager, not a dividend.
   'MANAGER_PAYOUT',
@@ -164,20 +163,12 @@ export type ExpenseScope = z.infer<typeof expenseScopeSchema>
  */
 export const COMPANY_ACCOUNT_LABEL = 'COMPANY'
 
-// task-company-account-backend / task-salary-company-account. Where a money
-// movement is funded from:
-//   - COMPANY_ACCOUNT — paid out of (SALARY/EXPENSE) or into (ADMIN_INCOME) the
-//     shared company USDT account. Currency is forced to USDT server-side
-//     regardless of input; the company balance gate applies for outflows.
-//   - ADMIN_PERSONAL  — paid from an admin partner's personal account (Maksym or
-//     Kostya). `payerAdminId` chooses whose account; currency may be USDT/UAH.
-//     (SALARY-only — EXPENSE/ADMIN_INCOME use the enum solely for COMPANY_ACCOUNT.)
-// Optional to keep the contract backward-compatible with callers that do not
-// yet send a funding source. NOTE (task-salary-company-account): for SALARY the
-// service now defaults an ABSENT fundingSource to COMPANY_ACCOUNT (was
-// ADMIN_PERSONAL). For EXPENSE/ADMIN_INCOME absent → legacy behaviour (no
-// company routing). See company-account-spec.md.
-export const salaryFundingSourceSchema = z.enum(['COMPANY_ACCOUNT', 'ADMIN_PERSONAL'])
+// Where a SALARY payment (and a senior / drop settle) is funded from. Company-account removal S2:
+// the only value is ADMIN_PERSONAL, an admin partner's personal account (`payerAdminId` chooses
+// whose; currency may be any of the enum). The company account is no longer a funding source;
+// historical rows keep `funding_source = 'COMPANY_ACCOUNT'` in the DB and stay readable (C1). An
+// expense may send ADMIN_PERSONAL; it changes nothing there (the row stores NULL).
+export const salaryFundingSourceSchema = z.enum(['ADMIN_PERSONAL'])
 export type SalaryFundingSource = z.infer<typeof salaryFundingSourceSchema>
 
 // ---------------------------------------------------------------------------
@@ -239,11 +230,10 @@ export function accountsForSalaryMonth(origin: SalaryOrigin | null | undefined):
   return origin !== 'ADJUSTED'
 }
 
-// task-drop-share-override-and-receiver (D3). Sentinel value for the "company
-// account" receiver of an admin-declared income — distinguishes crediting the
-// shared USDT pool from crediting a specific ADMIN's personal balance. Used by
-// BOTH `createAdminIncomeSchema` (task-admin-income-unified) and
-// `createUsdtIncomeSchema` below — declared once, before its first use.
+// task-drop-share-override-and-receiver (D3). The historical "company account"
+// receiver marker of an admin-declared income. Company-account removal S2: no
+// write schema accepts it any more; the export stays for the historical-row
+// readers (S3a).
 export const COMPANY_ACCOUNT_RECEIVER = 'COMPANY_ACCOUNT'
 
 // ---------------------------------------------------------------------------
@@ -251,16 +241,12 @@ export const COMPANY_ACCOUNT_RECEIVER = 'COMPANY_ACCOUNT'
 // ---------------------------------------------------------------------------
 //
 // Escape hatch for when a payout was settled OFF the on-chain happy path:
-//   - COMPANY_ACCOUNT — the senior/drop did send USDT to the company wallet but
-//     on-chain verification is unavailable (no Etherscan key / link); ADMIN
-//     vouches for it. CREDITS the company account (same effect as a verified
-//     on-chain confirm).
-//   - ADMIN_USDT — the money was sent to an admin's PERSONAL USDT wallet
-//     instead of the company wallet. Does NOT credit the company account.
-//   - CASH — settled in fiat/cash off-platform. Does NOT credit the company
-//     account.
-// The chosen `method` is persisted on the PAYOUT row (audit) and decides
-// whether the company balance moves (see manualConfirmPayout in
-// transactions.service). RBAC: ADMIN/ACCOUNTANT only (enforced server-side).
-export const manualPayoutMethodSchema = z.enum(['CASH', 'ADMIN_USDT', 'COMPANY_ACCOUNT'])
+//   - ADMIN_USDT — the senior/drop sent USDT to the admin's personal wallet and
+//     the admin vouches for it (on-chain verification unavailable or refused).
+//   - CASH — settled in fiat/cash off-platform.
+// Both credit the sole admin with one PAYOUT_CONFIRMED row (company-account
+// removal S2, OD-6); the method is recorded in that row's sender label and the
+// audit note. There is no company wallet any more, so no method credits one.
+// RBAC: ADMIN only (enforced server-side).
+export const manualPayoutMethodSchema = z.enum(['CASH', 'ADMIN_USDT'])
 export type ManualPayoutMethod = z.infer<typeof manualPayoutMethodSchema>

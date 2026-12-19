@@ -8,8 +8,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
-import { CompanyAccountService } from './company-account.service'
 import { TransactionsService } from './transactions.service'
+import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import type { DepositVerification, EtherscanService } from './etherscan.service'
@@ -23,6 +23,8 @@ import {
   users,
 } from '../database/schema'
 import * as schema from '../database/schema'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
+import { adminPayoutCredit } from './__test-helpers__/admin-payout-credit'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
@@ -177,12 +179,6 @@ class TestDatabaseModule {}
         }),
       inject: [DatabaseService],
     },
-    {
-      provide: CompanyAccountService,
-      useFactory: (db: DatabaseService) =>
-        new CompanyAccountService(db, fakeEtherscan as EtherscanService),
-      inject: [DatabaseService],
-    },
   ],
 })
 class PayoutTestModule {}
@@ -191,8 +187,18 @@ describe.skipIf(!hasDatabaseUrl())(
   'payout → company wallet — on-chain confirm + manual-confirm RBAC (real DB)',
   () => {
     let svc: TransactionsService
-    let companySvc: CompanyAccountService
     let dbSvc: DatabaseService
+    // S2 (company-account removal, D11): a payout needs exactly one active ADMIN with a USDT
+    // wallet; the request now names that wallet.
+    let restoreSoleAdmin: (() => Promise<void>) | null = null
+    beforeEach(async () => {
+      await dbSvc.db.update(users).set({ walletUsdtErc20: WALLET }).where(eq(users.id, ADMIN.id))
+      restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
+    })
+    afterEach(async () => {
+      await restoreSoleAdmin?.()
+      restoreSoleAdmin = null
+    })
 
     // Clean every payout-related row this suite may touch.
     async function clearAll() {
@@ -207,7 +213,11 @@ describe.skipIf(!hasDatabaseUrl())(
     }
 
     async function balance(): Promise<number> {
-      return (await companySvc.getAccount(ADMIN)).balance
+      // S2 (D9): a settled payout now credits the sole ADMIN, not the company account.
+      return (
+        (await computeCompanyAccountBalanceFromLedger(dbSvc.db)) +
+        (await adminPayoutCredit(dbSvc.db, ADMIN.id))
+      )
     }
 
     // The date policy rejects EXECUTED dates older than BACKDATE_LIMIT_DAYS (31) vs the real clock.
@@ -265,7 +275,6 @@ describe.skipIf(!hasDatabaseUrl())(
       const moduleRef = await Test.createTestingModule({ imports: [PayoutTestModule] }).compile()
       await moduleRef.init()
       svc = moduleRef.get(TransactionsService)
-      companySvc = moduleRef.get(CompanyAccountService)
       dbSvc = moduleRef.get(DatabaseService)
 
       const db = dbSvc.db
@@ -652,9 +661,9 @@ describe.skipIf(!hasDatabaseUrl())(
     // ── AC5: manual-confirm RBAC — SENIOR / DROP forbidden ──────────────────────
     it('RBAC: SENIOR cannot manual-confirm (403)', async () => {
       const { requestId } = await seedPayout(SENIOR, '1000')
-      await expect(
-        svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', SENIOR),
-      ).rejects.toBeInstanceOf(ForbiddenException)
+      await expect(svc.manualConfirmPayout(requestId, 'ADMIN_USDT', SENIOR)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      )
     })
 
     it('RBAC: DROP cannot manual-confirm (403)', async () => {
@@ -669,29 +678,29 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await balance()
       const { requestId, payable } = await seedPayout(SENIOR, '1000')
 
-      const result = await svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN)
+      const result = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN)
       expect(result.status).toBe('PAID')
       expect(await balance()).toBeCloseTo(before + payable, 6)
     })
 
-    // ── AC5: manual-confirm ADMIN_USDT → PAID but NO credit ─────────────────────
-    it('manual-confirm ADMIN_USDT (ADMIN) → PAID, balance UNCHANGED (off the company account)', async () => {
+    // ── AC5 → S2 (D9): manual-confirm ADMIN_USDT credits the sole admin once ─────
+    it('manual-confirm ADMIN_USDT (ADMIN) → PAID, the sole admin is credited once', async () => {
       const before = await balance()
-      const { requestId } = await seedPayout(SENIOR, '1000')
+      const { requestId, payable } = await seedPayout(SENIOR, '1000')
 
       const result = await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN)
       expect(result.status).toBe('PAID')
-      expect(await balance()).toBe(before)
+      expect(await balance()).toBeCloseTo(before + payable, 6)
     })
 
-    // ── AC5: manual-confirm CASH → PAID but NO credit ───────────────────────────
-    it('manual-confirm CASH (ADMIN) → PAID, balance UNCHANGED', async () => {
+    // ── AC5 → S2 (D9): manual-confirm CASH credits the sole admin once ───────────
+    it('manual-confirm CASH (ADMIN) → PAID, the sole admin is credited once', async () => {
       const before = await balance()
-      const { requestId } = await seedPayout(SENIOR, '1000')
+      const { requestId, payable } = await seedPayout(SENIOR, '1000')
 
       const result = await svc.manualConfirmPayout(requestId, 'CASH', ADMIN)
       expect(result.status).toBe('PAID')
-      expect(await balance()).toBe(before)
+      expect(await balance()).toBeCloseTo(before + payable, 6)
     })
 
     it('manual-confirm stores the operator-selected payment date on the PAYOUT row', async () => {
@@ -713,11 +722,11 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await balance()
       const { requestId, payable } = await seedPayout(SENIOR, '1000')
 
-      await svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN)
+      await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN)
       const afterFirst = await balance()
       expect(afterFirst).toBeCloseTo(before + payable, 6)
 
-      await expect(svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN)).rejects.toThrow()
+      await expect(svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN)).rejects.toThrow()
       expect(await balance()).toBeCloseTo(afterFirst, 6)
     })
 
@@ -735,7 +744,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const second = await seedPayout(SENIOR2, '1000')
 
       // First manual-confirm with the real hash → PAID, balance += payable.
-      const r1 = await svc.manualConfirmPayout(first.requestId, 'COMPANY_ACCOUNT', ADMIN, {
+      const r1 = await svc.manualConfirmPayout(first.requestId, 'ADMIN_USDT', ADMIN, {
         txHash: REAL_HASH,
       })
       expect(r1.status).toBe('PAID')
@@ -744,7 +753,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // SAME real hash on a DIFFERENT payout → rejected (the transfer happened once).
       await expect(
-        svc.manualConfirmPayout(second.requestId, 'COMPANY_ACCOUNT', ADMIN, { txHash: REAL_HASH }),
+        svc.manualConfirmPayout(second.requestId, 'ADMIN_USDT', ADMIN, { txHash: REAL_HASH }),
       ).rejects.toMatchObject({ response: expect.objectContaining({ statusCode: 400 }) })
 
       // Balance unchanged; the second payout stays PENDING.
@@ -785,10 +794,25 @@ describe.skipIf(!hasDatabaseUrl())(
         .where(eq(payoutRequests.id, first.requestId))
       await dbSvc.db
         .update(transactions)
-        .set({ status: 'PAID', txHash: REAL_HASH, fundingSource: 'COMPANY_ACCOUNT' })
+        .set({ status: 'PAID', txHash: REAL_HASH })
         .where(
           and(eq(transactions.payoutRequestId, first.requestId), eq(transactions.type, 'PAYOUT')),
         )
+      // S2 (D9): the credit of a settled payout is its admin PAYOUT_CONFIRMED row.
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          type: 'PAYOUT_CONFIRMED',
+          status: 'PAID',
+          amount: String(first.payable),
+          currency: 'USDT',
+          receiverId: ADMIN.id,
+          recipientId: ADMIN.id,
+          payoutRequestId: first.requestId,
+          txHash: REAL_HASH,
+          txDate: new Date(),
+          createdBy: ADMIN.id,
+        }),
+      )
       const afterFirst = await balance()
       expect(afterFirst).toBeCloseTo(before + first.payable, 6)
 
@@ -819,8 +843,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const first = await seedPayout(SENIOR, '1000')
       const second = await seedPayout(SENIOR2, '1000')
 
-      await svc.manualConfirmPayout(first.requestId, 'COMPANY_ACCOUNT', ADMIN)
-      await svc.manualConfirmPayout(second.requestId, 'COMPANY_ACCOUNT', ADMIN)
+      await svc.manualConfirmPayout(first.requestId, 'ADMIN_USDT', ADMIN)
+      await svc.manualConfirmPayout(second.requestId, 'ADMIN_USDT', ADMIN)
 
       expect(await balance()).toBeCloseTo(before + first.payable + second.payable, 6)
     })
@@ -844,7 +868,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(afterOnChain).toBeCloseTo(before + payable, 6)
 
       // Manual-confirm of the now-PAID payout → rejected (status !== PENDING gate).
-      await expect(svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN)).rejects.toThrow()
+      await expect(svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN)).rejects.toThrow()
       expect(await balance()).toBeCloseTo(afterOnChain, 6)
     })
 
@@ -853,7 +877,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const { requestId, payable } = await seedPayout(SENIOR, '1000')
 
       // Manual COMPANY_ACCOUNT confirm → PAID.
-      await svc.manualConfirmPayout(requestId, 'COMPANY_ACCOUNT', ADMIN)
+      await svc.manualConfirmPayout(requestId, 'ADMIN_USDT', ADMIN)
       const afterManual = await balance()
       expect(afterManual).toBeCloseTo(before + payable, 6)
 
@@ -908,7 +932,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const pr = await svc.createPayoutRequest([usdtIncome!.id, usdIncome!.id], SENIOR)
 
       // recipient = company wallet; payable = 740 USDT + 370 USD(=370 USDT) = 1110.
-      expect(pr.contractAddress).toBe(WALLET)
+      expect(pr.contractAddress).toBe(WALLET.toLowerCase())
       expect(parseFloat(pr.payableAmount)).toBeCloseTo(1110, 4)
 
       // The placeholder PAYOUT row is USDT.
@@ -919,37 +943,29 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(parseFloat(payoutRow!.amount)).toBeCloseTo(1110, 4)
     })
 
-    // ── createPayoutRequest: unset wallet → BadRequest ──────────────────────────
-    it('createPayoutRequest throws BadRequest when the company wallet is not configured', async () => {
-      // Temporarily clear the wallet, then restore it.
-      const row = await dbSvc.db.query.companyAccount.findFirst()
-      await dbSvc.db
-        .update(companyAccount)
-        .set({ walletAddress: null })
-        .where(eq(companyAccount.id, row!.id))
-      try {
-        const [income] = await dbSvc.db
-          .insert(transactions)
-          .values(
-            withPeriodMonth({
-              type: 'SENIOR_INCOME',
-              status: 'VALIDATED',
-              amount: '1000',
-              currency: 'USDT',
-              receiverId: SENIOR.id,
-              seniorSharePercent: 26,
-              createdBy: SENIOR.id,
-              txDate: resolveTransactionDate(null),
-            }),
-          )
-          .returning()
-        await expect(svc.createPayoutRequest([income!.id], SENIOR)).rejects.toThrow()
-      } finally {
-        await dbSvc.db
-          .update(companyAccount)
-          .set({ walletAddress: WALLET })
-          .where(eq(companyAccount.id, row!.id))
-      }
+    // ── createPayoutRequest: admin without a wallet → BadRequest (S2) ─────────────
+    it('createPayoutRequest throws BadRequest when the sole admin has no USDT wallet', async () => {
+      // beforeEach sets the wallet again for the next test.
+      await dbSvc.db.update(users).set({ walletUsdtErc20: null }).where(eq(users.id, ADMIN.id))
+      const [income] = await dbSvc.db
+        .insert(transactions)
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: '1000',
+            currency: 'USDT',
+            receiverId: SENIOR.id,
+            seniorSharePercent: 26,
+            createdBy: SENIOR.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
+        .returning()
+      await expect(svc.createPayoutRequest([income!.id], SENIOR)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_ADMIN_WALLET_NOT_SET' },
+      })
     })
   },
 )

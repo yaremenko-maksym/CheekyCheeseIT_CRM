@@ -1,26 +1,23 @@
 import { randomUUID } from 'node:crypto'
 /**
- * TransactionEntryService — unit-level (doubles for db, lifecycle, receipt and
- * company-balance helpers).
+ * TransactionEntryService — unit-level (doubles for db, lifecycle and receipt
+ * helpers).
  *
  * The collaborator returns the created / replayed row id; the viewer-scoped
  * read-back stays on TransactionsService (covered by the specs that spy on the
  * facade's `findOne`). This file pins what is observable only at the
  * collaborator seam: the role gates, the receipt rules, the exact inserted row,
- * the company-account balance gate and its lock/executor wiring, the
+ * that no write books the company account (company-account removal S2), the
  * idempotency lookups, the after-create lifecycle call and the returned id.
  */
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_LABEL } from '@crm/shared'
 import { salaryMonthInitializations } from '../database/schema'
 import { TransactionEntryService } from './transaction-entry.service'
 
 const assertBindableMock = vi.hoisted(() => vi.fn())
-const lockMock = vi.hoisted(() => vi.fn())
-const balanceMock = vi.hoisted(() => vi.fn())
 const txDateMock = vi.hoisted(() => vi.fn())
 const expenseAttributionMock = vi.hoisted(() => vi.fn())
 const salaryAttributionMock = vi.hoisted(() => vi.fn())
@@ -28,10 +25,6 @@ const salaryAttributionMock = vi.hoisted(() => vi.fn())
 vi.mock('./receipt.util', async (orig) => ({
   ...(await orig<typeof import('./receipt.util')>()),
   assertReceiptDocumentBindable: assertBindableMock,
-}))
-vi.mock('./company-account-balance', () => ({
-  lockCompanyAccount: lockMock,
-  computeCompanyAccountBalanceFromLedger: balanceMock,
 }))
 vi.mock('./expense-attribution.util', () => ({
   resolveExpenseAttribution: expenseAttributionMock,
@@ -187,9 +180,6 @@ function make(
 
 beforeEach(() => {
   assertBindableMock.mockReset()
-  lockMock.mockReset()
-  balanceMock.mockReset()
-  balanceMock.mockResolvedValue(1000)
   txDateMock.mockReset()
   txDateMock.mockReturnValue(TX_DATE)
   expenseAttributionMock.mockReset()
@@ -235,7 +225,6 @@ describe('TransactionEntryService.createExpense', () => {
     expect(res).toEqual({ id: 'new-tx-id' })
     // PR 5c: the attribution is read on the insert's own transaction; no company lock.
     expect(h.transaction).toHaveBeenCalledTimes(1)
-    expect(lockMock).not.toHaveBeenCalled()
     expect(expenseAttributionMock).toHaveBeenCalledWith(h.dbtx, {})
     expect(txDateMock).toHaveBeenCalledWith('2026-10-01', expect.any(Date))
     const expected = {
@@ -277,7 +266,6 @@ describe('TransactionEntryService.createExpense', () => {
   it('treats ADMIN_PERSONAL funding like the legacy path', async () => {
     const h = make()
     await h.svc.createExpense({ ...base, fundingSource: 'ADMIN_PERSONAL' }, ADMIN)
-    expect(lockMock).not.toHaveBeenCalled()
     expect(h.txInserted[0]).toMatchObject({
       currency: 'EUR',
       senderId: ADMIN.id,
@@ -308,17 +296,17 @@ describe('TransactionEntryService.createExpense', () => {
     expect(assertBindableMock).not.toHaveBeenCalled()
   })
 
-  it('a company-funded expense is USDT: a file receipt is refused even if the supplied currency is EUR', async () => {
+  it('a USDT expense demands an explorer link: a file receipt is refused (the supplied currency decides)', async () => {
     const h = make()
     await expect(
       h.svc.createExpense(
         {
           idempotencyKey: randomUUID(),
           amount: 5,
-          currency: 'EUR',
+          currency: 'USDT',
           category: 'c',
           receiptDocumentId: 'doc-1',
-          fundingSource: 'COMPANY_ACCOUNT',
+          fundingSource: 'ADMIN_PERSONAL',
         },
         ADMIN,
       ),
@@ -327,90 +315,44 @@ describe('TransactionEntryService.createExpense', () => {
     expect(h.txInserted).toHaveLength(0)
   })
 
-  it('a company-funded expense debits the company account inside the locked transaction', async () => {
+  it('a non-USDT expense is not forced to USDT: EUR with a file receipt books EUR', async () => {
     const h = make()
-    const order: string[] = []
-    lockMock.mockImplementation(async () => {
-      order.push('lock')
-    })
-    balanceMock.mockImplementation(async () => {
-      order.push('balance')
-      return 50
-    })
+    await h.svc.createExpense(
+      { ...base, receiptExternalUrl: undefined, receiptDocumentId: 'doc-1' },
+      ADMIN,
+    )
+    expect(h.txInserted[0]).toMatchObject({ currency: 'EUR', receiptDocumentId: 'doc-1' })
+  })
 
-    expenseAttributionMock.mockImplementation(async () => {
-      order.push('attribution')
-      return GENERAL_ATTRIBUTION
-    })
-
-    const res = await h.svc.createExpense(
+  // AC 1 (company-account removal S2): even a stale COMPANY_ACCOUNT that slipped past Zod
+  // books the caller as a personal payer — never the company sender, label or funding.
+  it('AC 1: never writes fundingSource=COMPANY_ACCOUNT or the COMPANY sender label', async () => {
+    const h = make()
+    await h.svc.createExpense(
       {
         idempotencyKey: randomUUID(),
         amount: 50,
-        currency: 'EUR',
+        currency: 'USDT',
         category: 'Hosting',
         receiptExternalUrl: EXPLORER_URL,
-        fundingSource: 'COMPANY_ACCOUNT',
+        fundingSource: 'COMPANY_ACCOUNT' as never,
       },
       ADMIN,
     )
-
-    expect(res).toEqual({ id: 'new-tx-id' })
-    // PR 5c lock order: the company-account lock first, then the attribution reads.
-    expect(order).toEqual(['lock', 'balance', 'attribution'])
-    expect(lockMock).toHaveBeenCalledWith(h.dbtx)
-    expect(balanceMock).toHaveBeenCalledWith(h.dbtx)
-    expect(h.inserted).toHaveLength(0)
-    const expected = {
-      type: 'EXPENSE',
-      status: 'PAID',
-      amount: '50',
-      currency: 'USDT',
-      senderId: null,
-      senderLabel: COMPANY_ACCOUNT_LABEL,
-      receiverLabel: 'Hosting',
-      notes: null,
-      receiptDocumentId: null,
-      receiptExternalUrl: EXPLORER_URL,
-      fundingSource: 'COMPANY_ACCOUNT',
-      txDate: TX_DATE,
-      createdBy: ADMIN.id,
-    }
     expect(h.txInserted).toHaveLength(1)
-    expect(h.txInserted[0]).toMatchObject({ id: 'new-tx-id', ...expected })
+    expect(h.txInserted[0]).toMatchObject({
+      currency: 'USDT',
+      senderId: ADMIN.id,
+      senderLabel: null,
+      fundingSource: null,
+    })
+    expect(h.txInserted[0]?.fundingSource).not.toBe('COMPANY_ACCOUNT')
+    expect(h.txInserted[0]?.senderLabel).not.toBe('COMPANY')
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledWith(
       'new-tx-id',
-      expect.objectContaining({
-        currency: 'USDT',
-        senderId: null,
-        fundingSource: 'COMPANY_ACCOUNT',
-      }),
+      expect.objectContaining({ senderId: ADMIN.id, fundingSource: null }),
       ADMIN,
     )
-  })
-
-  it('refuses a company-funded expense above the live company balance and writes nothing', async () => {
-    const h = make()
-    balanceMock.mockResolvedValue(49.99)
-    await expect(
-      h.svc.createExpense(
-        {
-          idempotencyKey: randomUUID(),
-          amount: 50,
-          currency: 'USDT',
-          category: 'c',
-          receiptExternalUrl: EXPLORER_URL,
-          fundingSource: 'COMPANY_ACCOUNT',
-        },
-        ADMIN,
-      ),
-    ).rejects.toMatchObject({
-      response: { code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS' },
-      status: 400,
-    })
-    expect(h.txInserted).toHaveLength(0)
-    expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
-    expect(expenseAttributionMock).not.toHaveBeenCalled()
   })
 })
 

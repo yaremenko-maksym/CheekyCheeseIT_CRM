@@ -1,12 +1,13 @@
 /**
  * Characterization of the `db.transaction` body of
- * `PendingSettlementService.settleByCompany` (giant decomposition, L4 prereq).
+ * `PendingSettlementService.settleByAdmin` (giant decomposition, L4 prereq).
  *
  * The money-movement core is: claim (conditional PENDING -> PAID on
- * pending_obligations) -> amount-changed re-check -> [company debit only:
- * advisory lock + balance gate] -> in-place flip of the source IOU -> closing
- * link. The ORDER is load-bearing: a loser of a double-settle must bail at the
- * claim before any money write.
+ * pending_obligations) -> amount-changed re-check -> in-place flip of the
+ * source IOU -> closing link. S2: there is no company lock or balance gate any
+ * more; when the payer was defaulted to the sole ADMIN, that ADMIN is re-read
+ * inside the transaction BEFORE the claim. The ORDER is load-bearing: a loser of
+ * a double-settle must bail at the claim before any money write.
  *
  * The integration/realdb specs cover this against Postgres but graceful-skip
  * without DATABASE_URL, so the unit mutation gate cannot see them. This spec
@@ -34,12 +35,24 @@ type Event =
   | { kind: 'update'; table: unknown; set: Record<string, unknown>; where: unknown; ret: unknown }
   | { kind: 'lock'; dbtx: unknown }
   | { kind: 'balance'; dbtx: unknown }
+  | { kind: 'sole'; dbtx: unknown }
 
 const h = vi.hoisted(() => ({
   events: [] as unknown[],
   balance: 1_000_000,
+  /** Ids the sole-admin resolver returns, one per call; empty -> 'adm-1'. */
+  soleIds: [] as string[],
 }))
 
+// S2: the default payer is the sole active ADMIN (pre-read, then re-checked in the tx).
+vi.mock('./sole-admin', () => ({
+  resolveSoleAdmin: vi.fn(async (dbtx: unknown) => {
+    h.events.push({ kind: 'sole', dbtx })
+    return { id: h.soleIds.shift() ?? 'adm-1', walletUsdtErc20: null }
+  }),
+}))
+
+// Tripwire (S2): settle must never reach these; a 'lock' / 'balance' event is a regression.
 vi.mock('./company-account-balance', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./company-account-balance')>()
   return {
@@ -155,7 +168,7 @@ function build(opts: Opts = {}) {
         pendingObligations: { findFirst: vi.fn(async () => obligation) },
         transactions: {
           findFirst: vi.fn(async () => source),
-          // No senior batch linked: the HIGH-1 lift (isSeniorPaidIou) stays off here.
+          // No senior batch linked.
           findMany: vi.fn(async () => []),
         },
         projects: { findFirst: vi.fn(async () => null) },
@@ -207,10 +220,11 @@ const COMPANY = {
   receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
 }
 
-describe('settleByCompany — transaction body (L4 characterization)', () => {
+describe('settleByAdmin — transaction body (L4 characterization)', () => {
   beforeEach(() => {
     h.events.length = 0
     h.balance = 1_000_000
+    h.soleIds.length = 0
     vi.useFakeTimers()
     vi.setSystemTime(NOW)
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
@@ -222,37 +236,47 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
   })
 
   describe('order', () => {
-    it('company-funded senior settle: claim -> lock -> balance -> flip -> closing link, on the SAME dbtx', async () => {
+    it('COMPANY_ACCOUNT body, no payer: sole-admin pre-read -> in-tx re-check -> claim -> flip -> link; NO lock, NO balance', async () => {
       const { svc, dbtx, events } = build()
-      await svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
-      expect(kinds(events)).toEqual(['upd:obl', 'lock', 'balance', 'upd:tx', 'upd:obl'])
+      await svc.settleByAdmin(OB_ID, settlerAdmin, COMPANY)
+      expect(kinds(events)).toEqual(['sole', 'sole', 'upd:obl', 'upd:tx', 'upd:obl'])
       expect((events[1] as { dbtx: unknown }).dbtx).toBe(dbtx)
-      expect((events[2] as { dbtx: unknown }).dbtx).toBe(dbtx)
     })
 
-    it('ADMIN_PERSONAL settle: claim -> flip -> closing link, NO lock and NO balance read', async () => {
+    it('ADMIN_PERSONAL with an explicit payer: claim -> flip -> closing link, no sole-admin read', async () => {
       const { svc, events } = build()
-      await svc.settleByCompany(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      await svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       expect(kinds(events)).toEqual(['upd:obl', 'upd:tx', 'upd:obl'])
     })
 
     it('legacy DROP-debtor obligation without funding never touches the company account', async () => {
       const { svc, events } = build({ obligation: { debtorType: 'DROP' } })
-      await svc.settleByCompany(OB_ID, settlerAdmin)
-      expect(kinds(events)).toEqual(['upd:obl', 'upd:tx', 'upd:obl'])
+      await svc.settleByAdmin(OB_ID, settlerAdmin)
+      expect(kinds(events)).toEqual(['sole', 'sole', 'upd:obl', 'upd:tx', 'upd:obl'])
     })
 
-    it('legacy no-funding COMPANY obligation defaults to a company debit (lock + gate)', async () => {
+    it('legacy no-funding COMPANY obligation no longer debits the company (no lock, no gate)', async () => {
       const { svc, events } = build()
-      await svc.settleByCompany(OB_ID, settlerAdmin)
-      expect(kinds(events)).toEqual(['upd:obl', 'lock', 'balance', 'upd:tx', 'upd:obl'])
+      await svc.settleByAdmin(OB_ID, settlerAdmin)
+      expect(kinds(events)).toEqual(['sole', 'sole', 'upd:obl', 'upd:tx', 'upd:obl'])
+    })
+
+    it('the sole ADMIN changed between the pre-read and the tx: 409 before the claim, nothing written', async () => {
+      h.soleIds.push('adm-1', 'adm-2')
+      const { svc, events, invoices, inserts } = build()
+      await expect(svc.settleByAdmin(OB_ID, settlerAdmin, COMPANY)).rejects.toMatchObject({
+        response: { code: 'FINANCE_SOLE_ADMIN_REQUIRED', statusCode: 409 },
+      })
+      expect(kinds(events)).toEqual(['sole', 'sole'])
+      expect(invoices.autoCreateForSeniorPayout).not.toHaveBeenCalled()
+      expect(inserts).toHaveLength(0)
     })
   })
 
   describe('claim', () => {
     it('is a conditional PENDING -> PAID update keyed on the obligation id, returning {id, amount}', async () => {
       const { svc, events } = build()
-      await svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
+      await svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       const claim = events[0] as Extract<Event, { kind: 'update' }>
       expect(claim.table).toBe(pendingObligations)
       expect(claim.set).toStrictEqual({ status: 'PAID', updatedAt: NOW })
@@ -266,9 +290,9 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
       })
     })
 
-    it('zero claimed rows (loser of a double-settle) aborts BEFORE any lock, balance read or money write', async () => {
+    it('zero claimed rows (loser of a double-settle) aborts BEFORE any money write', async () => {
       const { svc, events, invoices, inserts } = build({ claimRows: [] })
-      await expect(svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)).rejects.toMatchObject({
+      await expect(svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)).rejects.toMatchObject({
         response: { code: 'FINANCE_OBLIGATION_ALREADY_CLOSED', statusCode: 400 },
       })
       expect(kinds(events)).toEqual(['upd:obl'])
@@ -280,7 +304,7 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
   describe('amount-changed re-check', () => {
     it('a claimed amount that differs from the pre-transaction snapshot aborts right after the claim', async () => {
       const { svc, events } = build({ claimRows: [{ id: OB_ID, amount: '561' }] })
-      await expect(svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)).rejects.toMatchObject({
+      await expect(svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)).rejects.toMatchObject({
         response: { code: 'FINANCE_OBLIGATION_AMOUNT_CHANGED', statusCode: 400 },
       })
       expect(kinds(events)).toEqual(['upd:obl'])
@@ -288,7 +312,7 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
 
     it('compares at 6 decimals: a 0.000001 drift is a change', async () => {
       const { svc, events } = build({ claimRows: [{ id: OB_ID, amount: '560.000001' }] })
-      await expect(svc.settleByCompany(OB_ID, settlerAdmin, ADMIN_PERSONAL)).rejects.toMatchObject({
+      await expect(svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)).rejects.toMatchObject({
         response: { code: 'FINANCE_OBLIGATION_AMOUNT_CHANGED' },
       })
       expect(kinds(events)).toEqual(['upd:obl'])
@@ -296,76 +320,46 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
 
     it('equal numerics in a different textual form are NOT a change', async () => {
       const { svc, events } = build({ claimRows: [{ id: OB_ID, amount: '560.000000' }] })
-      await svc.settleByCompany(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      await svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       expect(kinds(events)).toEqual(['upd:obl', 'upd:tx', 'upd:obl'])
     })
 
-    it('runs for ADMIN_PERSONAL too (not only inside the balance-gate branch)', async () => {
-      const { svc } = build({ claimRows: [{ id: OB_ID, amount: '1' }] })
-      await expect(svc.settleByCompany(OB_ID, settlerAdmin, ADMIN_PERSONAL)).rejects.toMatchObject({
+    it('runs for a defaulted payer too (after the sole-admin re-check)', async () => {
+      const { svc, events } = build({ claimRows: [{ id: OB_ID, amount: '1' }] })
+      await expect(svc.settleByAdmin(OB_ID, settlerAdmin, COMPANY)).rejects.toMatchObject({
         response: { code: 'FINANCE_OBLIGATION_AMOUNT_CHANGED' },
       })
+      expect(kinds(events)).toEqual(['sole', 'sole', 'upd:obl'])
     })
   })
 
-  describe('balance gate (company debit only)', () => {
-    it('balance exactly equal to the remainder passes (gate is strict >)', async () => {
-      h.balance = 560
-      const { svc, events } = build()
-      await svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
-      expect(kinds(events)).toEqual(['upd:obl', 'lock', 'balance', 'upd:tx', 'upd:obl'])
-    })
-
-    it('balance below the remainder refuses; nothing after the gate runs', async () => {
-      h.balance = 559.999999
-      const { svc, events, invoices } = build()
-      await expect(svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)).rejects.toMatchObject({
-        response: { code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', statusCode: 400 },
-      })
-      expect(kinds(events)).toEqual(['upd:obl', 'lock', 'balance'])
-      expect(invoices.autoCreateForSeniorPayout).not.toHaveBeenCalled()
-    })
-
-    it('gates on the REMAINDER after a partial payment, not the full obligation', async () => {
-      const prior = {
-        settledAmount: '100.000000',
-        settledCurrency: 'USDT',
-        fundingSource: 'COMPANY_ACCOUNT',
-      }
-      h.balance = 460
-      const ok = build({ source: prior })
-      await ok.svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
-      expect(kinds(ok.events)).toEqual(['upd:obl', 'lock', 'balance', 'upd:tx', 'upd:obl'])
+  describe('S2: no company balance gate', () => {
+    it('an empty company balance blocks nothing, with or without a COMPANY_ACCOUNT body', async () => {
+      h.balance = 0
+      const company = build()
+      await company.svc.settleByAdmin(OB_ID, settlerAdmin, COMPANY)
+      expect(kinds(company.events)).toEqual(['sole', 'sole', 'upd:obl', 'upd:tx', 'upd:obl'])
 
       h.events.length = 0
-      h.balance = 459.999999
-      const bad = build({ source: prior })
-      await expect(bad.svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)).rejects.toMatchObject({
-        response: { code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS' },
-      })
-    })
-
-    it('ADMIN_PERSONAL ignores the company balance entirely', async () => {
-      h.balance = 0
-      const { svc, events } = build()
-      await svc.settleByCompany(OB_ID, settlerAdmin, ADMIN_PERSONAL)
-      expect(kinds(events)).toEqual(['upd:obl', 'upd:tx', 'upd:obl'])
+      const personal = build()
+      await personal.svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      expect(kinds(personal.events)).toEqual(['upd:obl', 'upd:tx', 'upd:obl'])
     })
   })
 
   describe('in-place flip of the source IOU', () => {
-    it('senior company-funded: exact SET and WHERE', async () => {
+    it('senior, COMPANY_ACCOUNT body: exact SET and WHERE — paid personally by the sole ADMIN (S2)', async () => {
       const { svc, events } = build()
-      await svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
+      await svc.settleByAdmin(OB_ID, settlerAdmin, COMPANY)
       const flip = events[3] as Extract<Event, { kind: 'update' }>
       expect(flip.table).toBe(transactions)
       expect(normalise(flip.set)).toStrictEqual({
         type: 'SENIOR_INCOME',
         status: 'PAID',
         currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        fundingSource: 'COMPANY_ACCOUNT',
+        senderId: ADMIN_ID,
+        senderLabel: 'Admin P',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptDocumentId: null,
         receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
         payoutRequestId: null,
@@ -388,14 +382,14 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
       expect(flip.ret).toBeUndefined()
     })
 
-    it('senior ADMIN_PERSONAL: payer stamped as sender, no company marker', async () => {
+    it('senior ADMIN_PERSONAL: payer stamped as sender, ADMIN_PERSONAL marker (S2)', async () => {
       const { svc, events } = build()
-      await svc.settleByCompany(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      await svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       const flip = events[1] as Extract<Event, { kind: 'update' }>
       expect(flip.set).toMatchObject({
         senderId: ADMIN_ID,
         senderLabel: 'Admin P',
-        fundingSource: null,
+        fundingSource: 'ADMIN_PERSONAL',
       })
     })
 
@@ -404,11 +398,12 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
         source: {
           settledAmount: '100.000000',
           settledCurrency: 'USDT',
-          fundingSource: 'COMPANY_ACCOUNT',
+          fundingSource: 'ADMIN_PERSONAL',
+          senderId: ADMIN_ID,
         },
       })
-      await svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
-      const flip = events[3] as Extract<Event, { kind: 'update' }>
+      await svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      const flip = events[1] as Extract<Event, { kind: 'update' }>
       expect(compile(flip.where).params).toStrictEqual([SRC_ID, 'PENDING_PAYMENT', '100.000000'])
       expect(normalise(flip.set)['settledAmount']).toStrictEqual({
         sql: 'coalesce("transactions"."settled_amount", 0) + $1',
@@ -418,21 +413,21 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
 
     it('impersonated operator is recorded as the validator (real operator wins)', async () => {
       const { svc, events } = build()
-      await svc.settleByCompany(OB_ID, { ...settlerAdmin, impersonatorId: 'real-op' }, COMPANY)
-      expect((events[3] as Extract<Event, { kind: 'update' }>).set).toMatchObject({
+      await svc.settleByAdmin(OB_ID, { ...settlerAdmin, impersonatorId: 'real-op' }, ADMIN_PERSONAL)
+      expect((events[1] as Extract<Event, { kind: 'update' }>).set).toMatchObject({
         validatedBy: 'real-op',
       })
     })
 
     it('selected txDate is written at UTC midnight; absent -> txDate key not written', async () => {
       const a = build()
-      await a.svc.settleByCompany(OB_ID, settlerAdmin, { ...ADMIN_PERSONAL, txDate: '2026-07-15' })
+      await a.svc.settleByAdmin(OB_ID, settlerAdmin, { ...ADMIN_PERSONAL, txDate: '2026-07-15' })
       expect((a.events[1] as Extract<Event, { kind: 'update' }>).set['txDate']).toStrictEqual(
         new Date('2026-07-15T00:00:00.000Z'),
       )
       h.events.length = 0
       const b = build()
-      await b.svc.settleByCompany(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      await b.svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       expect('txDate' in (b.events[1] as Extract<Event, { kind: 'update' }>).set).toBe(false)
     })
 
@@ -446,8 +441,8 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
         },
         obligation: { creditorUserId: DROP_ID },
       })
-      await svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
-      expect(kinds(events)).toEqual(['upd:obl', 'lock', 'balance', 'upd:tx', 'upd:obl'])
+      await svc.settleByAdmin(OB_ID, settlerAdmin, COMPANY)
+      expect(kinds(events)).toEqual(['sole', 'sole', 'upd:obl', 'upd:tx', 'upd:obl'])
       const set = normalise((events[3] as Extract<Event, { kind: 'update' }>).set)
       const acc = { sql: 'coalesce("transactions"."settled_amount", 0) + $1', params: [560] }
       expect(set).toStrictEqual({
@@ -458,9 +453,9 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
         originalAmount: '560',
         originalCurrency: 'USDT',
         exchangeRate: set['exchangeRate'],
-        senderId: null,
-        senderLabel: 'COMPANY',
-        fundingSource: 'COMPANY_ACCOUNT',
+        senderId: ADMIN_ID,
+        senderLabel: 'Admin P',
+        fundingSource: 'ADMIN_PERSONAL',
         receiptDocumentId: null,
         receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
         payoutRequestId: null,
@@ -479,10 +474,10 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
 
     it('zero flipped rows aborts: no closing link, no invoice, no audit', async () => {
       const { svc, events, invoices, inserts } = build({ flipRows: [] })
-      await expect(svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)).rejects.toMatchObject({
+      await expect(svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)).rejects.toMatchObject({
         response: { code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', statusCode: 400 },
       })
-      expect(kinds(events)).toEqual(['upd:obl', 'lock', 'balance', 'upd:tx'])
+      expect(kinds(events)).toEqual(['upd:obl', 'upd:tx'])
       expect(invoices.autoCreateForSeniorPayout).not.toHaveBeenCalled()
       expect(inserts).toHaveLength(0)
     })
@@ -491,8 +486,8 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
   describe('closing link', () => {
     it('points the obligation at the SAME flipped source row, keyed on the obligation id', async () => {
       const { svc, events } = build()
-      await svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
-      const link = events[4] as Extract<Event, { kind: 'update' }>
+      await svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      const link = events[2] as Extract<Event, { kind: 'update' }>
       expect(link.table).toBe(pendingObligations)
       expect(link.set).toStrictEqual({ closingTransactionId: SRC_ID, updatedAt: NOW })
       expect(compile(link.where)).toStrictEqual({
@@ -506,7 +501,7 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
   describe('result of the committed transaction', () => {
     it('returns the flipped row and triggers the invoice only for SENIOR_INCOME', async () => {
       const s = build()
-      const res = await s.svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
+      const res = await s.svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       expect(res.created).toHaveLength(1)
       expect(res.created[0]?.id).toBe(SRC_ID)
       expect(s.invoices.autoCreateForSeniorPayout).toHaveBeenCalledWith(SRC_ID)
@@ -516,7 +511,7 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
       const d = build({
         source: { type: 'DROP_PENDING_PAYOUT', seniorSharePercent: null, dropSharePercent: 40 },
       })
-      await d.svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
+      await d.svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       expect(d.invoices.autoCreateForSeniorPayout).not.toHaveBeenCalled()
     })
 
@@ -534,7 +529,7 @@ describe('settleByCompany — transaction body (L4 characterization)', () => {
           },
         ],
       })
-      await s.svc.settleByCompany(OB_ID, settlerAdmin, COMPANY)
+      await s.svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       expect(s.inserts[0]).toMatchObject({
         action: 'PAY',
         metadata: { newDocId: null, newExtUrl: url },

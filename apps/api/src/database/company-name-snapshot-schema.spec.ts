@@ -13,7 +13,7 @@
  * `source-income-drop-link-schema.spec.ts` (PR #517, security-review round
  * 3): a column DECLARATION is Drizzle metadata, observable only by Postgres
  * itself or by compile-time introspection — no unit test exercising
- * `getDropSelfIncomes`/`bookCompanyObligations` through the mocked-row
+ * `getDropSelfIncomes`/`bookAdminObligations` through the mocked-row
  * stubs used elsewhere in this task ever reads `company_name_snapshot`'s
  * OWN name/length off the column object; it only reads/writes VALUES
  * through it, which a stub happily accepts regardless of what the DDL

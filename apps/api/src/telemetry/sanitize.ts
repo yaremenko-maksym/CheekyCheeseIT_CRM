@@ -23,6 +23,8 @@
  * — no second, drifting copy of the patterns themselves either.
  */
 
+import { RESUME_EMAIL_PATTERN } from '@crm/shared'
+
 /** `Authorization: Bearer <token>` / bare `Bearer <token>` mentions. */
 export const BEARER_PATTERN = /Bearer\s+\S+/gi
 /**
@@ -38,6 +40,12 @@ export const BEARER_PATTERN = /Bearer\s+\S+/gi
 export const COOKIE_HEADER_PATTERN = /cookie[^\n]*/gi
 /** `password=...` / `password: "..."` / `password='...'` in any casing. */
 export const PASSWORD_PATTERN = /password["':=\s]+\S+/gi
+
+/**
+ * The shared linear-time address shape, for every hit. The match also takes the character before
+ * the address; group 1 is the address alone.
+ */
+const EMAIL_PATTERN = new RegExp(RESUME_EMAIL_PATTERN.source, 'gu')
 
 const REDACTION_PATTERNS: RegExp[] = [BEARER_PATTERN, COOKIE_HEADER_PATTERN, PASSWORD_PATTERN]
 
@@ -56,13 +64,17 @@ export function stripControlChars(input: string): string {
   return input.replace(CONTROL_CHARS_PATTERN, '')
 }
 
-/** Redacts every REDACTION_PATTERNS match in `input`, replacing it with `[redacted]`. */
+/** Redacts every REDACTION_PATTERNS match and e-mail address in `input` with `[redacted]`. */
 export function sanitizeText(input: string): string {
   let result = input
   for (const pattern of REDACTION_PATTERNS) {
     result = result.replace(pattern, '[redacted]')
   }
-  return result
+  return result.replace(
+    EMAIL_PATTERN,
+    (match: string, address: string) =>
+      `${match.slice(0, match.length - address.length)}[redacted]`,
+  )
 }
 
 /** `sanitizeText` for a nullable/undefined value — passes `null`/`undefined` through unchanged. */

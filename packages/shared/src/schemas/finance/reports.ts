@@ -33,7 +33,7 @@ import {
 //                            owes THIS drop that has been booked but not yet
 //                            paid out. Σ over DROP_PENDING_PAYOUT rows where
 //                            receiverId = drop AND status = 'PENDING_PAYMENT'
-//                            of `amount` (booked by bookCompanyObligations on
+//                            of `amount` (booked by bookAdminObligations on
 //                            the admin-USDT declare path and the drop-payout
 //                            cascade — see transactions.service). Deliberately
 //                            NOT folded into `balance`: balance is money
@@ -84,7 +84,7 @@ export type DropIncomeStatus = z.infer<typeof dropIncomeStatusSchema>
 //   - 'obligation' — a company-booked IOU (DROP_PENDING_PAYOUT, PENDING_PAYMENT
 //                   → settles IN PLACE to PAYOUT_DROP, PAID) from the
 //                   admin-USDT declare path or the drop-payout cascade — see
-//                   `bookCompanyObligations` in transactions.service. `status`
+//                   `bookAdminObligations` in transactions.service. `status`
 //                   is still one of the same four values (obligation rows only
 //                   ever produce 'pending'/'paid'/'rejected' — never
 //                   'validated', which is exclusively a DROP_INCOME state).
@@ -440,7 +440,7 @@ export type SeniorSummaryDto = z.infer<typeof seniorSummarySchema>
 // a SENIOR/DROP never submits SENIOR_INCOME/DROP_INCOME themselves — the ADMIN's
 // declaration atomically books the company's OBLIGATION to them instead
 // (`SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT`, status PENDING_PAYMENT).
-// That obligation later settles IN PLACE — `settleByCompany` flips the SAME row
+// That obligation later settles IN PLACE — `settleByAdmin` flips the SAME row
 // to `SENIOR_INCOME`/PAID for a senior (already covered by the original
 // criterion) or to `PAYOUT_DROP`/PAID for a drop (a THIRD type, never covered
 // before this task — see `pending-settlement.service.ts`). A widget that only

@@ -325,6 +325,8 @@ describe('UserArchiveService.archive cascade', () => {
   it('JUNIOR: closes project memberships and audits each', async () => {
     const { svc, updates, projectAudit, teamAudit, tx } = makeService([
       [user('JUNIOR')],
+      [{ projectId: 'p1' }, { projectId: 'p2' }],
+      [{ id: 'p1' }, { id: 'p2' }],
       [
         { id: 'pm1', projectId: 'p1' },
         { id: 'pm2', projectId: 'p2' },
@@ -349,11 +351,57 @@ describe('UserArchiveService.archive cascade', () => {
     expect(teamAudit.record).not.toHaveBeenCalled()
   })
 
-  it('JUNIOR without memberships: no write', async () => {
-    const { svc, updates, projectAudit } = makeService([[user('JUNIOR')], [], [user('JUNIOR')]])
+  it('JUNIOR without memberships: no write, no project lock', async () => {
+    const { svc, updates, projectAudit, forCalls } = makeService([
+      [user('JUNIOR')],
+      [],
+      [],
+      [user('JUNIOR')],
+    ])
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(updates.map((u) => u.table)).toEqual([users])
     expect(projectAudit.record).not.toHaveBeenCalled()
+    expect(forCalls).toEqual(['update'])
+  })
+
+  // #1626: lock order projects -> project_members, the order project archive takes them.
+  it('JUNIOR: locks his projects FOR KEY SHARE by ascending id before touching project_members', async () => {
+    const { svc, updates, reads, forCalls, tx } = makeService([
+      [user('JUNIOR')],
+      [{ projectId: 'p2' }, { projectId: 'p1' }, { projectId: 'p2' }],
+      [{ id: 'p1' }, { id: 'p2' }],
+      [{ id: 'pm1', projectId: 'p1' }],
+      [user('JUNIOR')],
+    ])
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(reads[1]).toMatchObject({ fields: ['projectId'] })
+    expect(reads[2]).toEqual({
+      fields: ['id'],
+      where: '"projects"."id" in ($1, $2)',
+      params: ['p2', 'p1'],
+      order: ['"projects"."id" asc'],
+    })
+    expect(forCalls).toEqual(['update', 'key share'])
+    // The project lock (3rd select) runs before the project_members UPDATE.
+    const pmUpdate = tx.update.mock.calls.findIndex(([t]) => t === projectMembers)
+    expect(tx.select.mock.invocationCallOrder[2]!).toBeLessThan(
+      tx.update.mock.invocationCallOrder[pmUpdate]!,
+    )
+    expect(updates.map((u) => u.table)).toEqual([users, projectMembers])
+  })
+
+  it('JUNIOR: audits only the memberships still open after the lock wait', async () => {
+    // A project archive closed pm2 while this waited on p2: the re-read no longer returns it.
+    const { svc, projectAudit } = makeService([
+      [user('JUNIOR')],
+      [{ projectId: 'p1' }, { projectId: 'p2' }],
+      [{ id: 'p1' }, { id: 'p2' }],
+      [{ id: 'pm1', projectId: 'p1' }],
+      [user('JUNIOR')],
+    ])
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(projectAudit.record).toHaveBeenCalledTimes(1)
+    expect(projectAudit.record.mock.calls[0]![0]).toMatchObject({ targetId: 'p1' })
   })
 
   it('DROP: archives his DROP team, closes his other memberships, audits both', async () => {

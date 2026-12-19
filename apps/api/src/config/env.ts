@@ -24,6 +24,8 @@ export const JOB_COLLECTION_WINDOW_CEILING_MS = 2 * 60 * 60_000
 export const DEFAULT_RESUME_VERIFICATION_MAX_CONCURRENT_RUNS = 3
 export const DEFAULT_TAILORED_RESUME_MAX_CONCURRENT_RUNS = 2
 export const DEFAULT_TAILORED_RESUME_DAILY_TEAM_CAP = 50
+/** Block confirmations an on-chain admin payout needs before it counts (company-account removal S2, D4). */
+export const DEFAULT_PAYOUT_CONFIRMATION_THRESHOLD = 12
 /**
  * Shape of a real git commit SHA (short or full). Shared by GIT_COMMIT's
  * preprocess AND its regex below — one pattern, not two copies that could
@@ -341,6 +343,14 @@ const envSchema = z
       .min(1_000)
       .max(6 * 24 * 60 * 60 * 1_000)
       .optional(),
+
+    // company-account removal S2 (design note D4): block confirmations an on-chain payout to the
+    // sole admin needs before it is accepted. Read only by the on-chain payout path. Integer 1..200;
+    // blank = default (a blank coerced by `z.coerce.number()` would be 0, see JOB_MATCH_THRESHOLD).
+    PAYOUT_CONFIRMATION_THRESHOLD: z.preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+      z.coerce.number().int().min(1).max(200).default(DEFAULT_PAYOUT_CONFIRMATION_THRESHOLD),
+    ),
 
     // task-vacancies-api: Cloudflare Turnstile secret used to verify the
     // public vacancy-apply endpoint. Default is Cloudflare's documented

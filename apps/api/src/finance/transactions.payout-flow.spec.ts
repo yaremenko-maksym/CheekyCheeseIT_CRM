@@ -29,8 +29,9 @@
  * Phase 8 v2 — createPayoutRequest now:
  *   - fetches the NBU rate snapshot (stubbed NbuCurrencyService) to convert
  *     cross-currency company-shares into USDT,
- *   - reads the company wallet from dbtx.query.companyAccount (recipient),
- *   - throws BadRequest('Кошелёк компании не настроен') when it is unset.
+ *   - company-account S2 (C1): the recipient is the sole ADMIN's personal USDT
+ *     wallet from `resolveSoleAdmin` (mocked here), lowercased; no company_account read,
+ *   - throws 400 FINANCE_ADMIN_WALLET_NOT_SET when that wallet is unset.
  * The constructor is now 5-arg: (db, invoices, documents, nbu, etherscan).
  *
  * DB calls are stubbed with vitest vi.fn() — no real Postgres connection.
@@ -42,10 +43,14 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { preRead, sameRateNbu } from './__test-helpers__/same-rate-nbu'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import type { EtherscanService } from './etherscan.service'
+import { resolveSoleAdmin } from './sole-admin'
+
+vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-const COMPANY_WALLET = '0xC0FFEE0000000000000000000000000000000001'
+// Mixed case on purpose: the payout request stores it lowercased (S2 C1).
+const ADMIN_WALLET = '0xC0FFEE0000000000000000000000000000000001'
 
 // Stubbed NBU snapshot. usdtUah === usdUah (USDT pegged 1:1 to USD). Picked
 // round-ish rates so the EUR/UAH→USDT conversions in the assertions are easy to
@@ -139,9 +144,9 @@ function makePayoutRequestRow(id = 'pr-1') {
 function makeDbtxStub(
   lockedRows: unknown[],
   prRow: ReturnType<typeof makePayoutRequestRow>,
-  // Phase 8 v2 — the company wallet the recipient resolves to. null = unset
-  // (createPayoutRequest must then throw 'Кошелёк компании не настроен').
-  walletAddress: string | null = COMPANY_WALLET,
+  // S2 — the sole ADMIN's wallet the recipient resolves to. null = unset
+  // (createPayoutRequest must then throw 400 FINANCE_ADMIN_WALLET_NOT_SET).
+  walletAddress: string | null = ADMIN_WALLET,
 ) {
   // Terminal resolvers
   const forMock = vi.fn().mockResolvedValue(lockedRows) // select chain terminal
@@ -172,17 +177,14 @@ function makeDbtxStub(
     set: vi.fn().mockReturnValue({ where: updateWhereMock }),
   })
 
-  // Phase 8 v2 — dbtx.query.companyAccount.findFirst() resolves the recipient.
-  const companyAccountFindFirst = vi
-    .fn()
-    .mockResolvedValue(walletAddress ? { walletAddress, confirmationThreshold: 12 } : null)
+  // S2 — resolveSoleAdmin(dbtx) resolves the recipient (no company_account read).
+  vi.mocked(resolveSoleAdmin).mockResolvedValue({ id: 'admin-1', walletUsdtErc20: walletAddress })
 
   return {
     dbtx: {
       select: selectMock,
       insert: insertMock,
       update: updateMock,
-      query: { companyAccount: { findFirst: companyAccountFindFirst } },
     },
     mocks: {
       selectMock,
@@ -191,7 +193,6 @@ function makeDbtxStub(
       returningMock,
       updateMock,
       insertValuesResolveMock,
-      companyAccountFindFirst,
     },
   }
 }
@@ -810,8 +811,8 @@ describe('createPayoutRequest (#7)', () => {
     expect(payoutInsertArg['currency']).toBe('USDT')
   })
 
-  // ── Phase 8 v2 — recipient = company wallet; unset wallet rejected ──
-  it('uses the company wallet as recipient (contractAddress)', async () => {
+  // ── S2 — recipient = the sole ADMIN's wallet; unset wallet rejected ──
+  it("uses the sole ADMIN's wallet, lowercased, as recipient (contractAddress)", async () => {
     const tx = makeTx({ id: 'tx-1', currency: 'USDT' as const, amount: '1000' })
     const prRow = makePayoutRequestRow('pr-wallet-1')
     const { svc, mocks } = makeServiceWithTransaction([tx], prRow)
@@ -821,7 +822,7 @@ describe('createPayoutRequest (#7)', () => {
     const prInsertArg = (
       mocks.insertMock.mock.results[0]?.value as { values: ReturnType<typeof vi.fn> }
     ).values.mock.calls[0]?.[0] as Record<string, unknown>
-    expect(prInsertArg['contractAddress']).toBe(COMPANY_WALLET)
+    expect(prInsertArg['contractAddress']).toBe(ADMIN_WALLET.toLowerCase())
   })
 
   // ── backlog 144 (AC2/AC5) — the placeholder PAYOUT row must carry
@@ -891,7 +892,7 @@ describe('createPayoutRequest (#7)', () => {
     })
   })
 
-  it('throws BadRequest when the company wallet is not configured', async () => {
+  it("throws 400 FINANCE_ADMIN_WALLET_NOT_SET when the sole ADMIN's wallet is unset", async () => {
     const tx = makeTx({ id: 'tx-1', currency: 'USDT' as const, amount: '1000' })
     const prRow = makePayoutRequestRow('pr-nowallet-1')
     // walletAddress null → recipient unresolved.
@@ -919,7 +920,8 @@ describe('createPayoutRequest (#7)', () => {
     })
 
     await expect(svc.createPayoutRequest(['tx-1'], SENIOR_USER)).rejects.toMatchObject({
-      response: { code: 'FINANCE_COMPANY_WALLET_NOT_CONFIGURED', statusCode: 400 },
+      response: { code: 'FINANCE_ADMIN_WALLET_NOT_SET' },
+      status: 400,
     })
   })
 

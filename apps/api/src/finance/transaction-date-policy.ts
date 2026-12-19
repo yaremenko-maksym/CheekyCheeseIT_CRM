@@ -74,7 +74,7 @@ import { resolveTransactionDate } from './transaction-date.util'
  * `manualConfirmPayout`), `submitDeposit`, `createDividend`.
  *
  * ── THE ONE WRITER THAT DELIBERATELY DOES NOT CALL THIS (CR-M-4) ────────────
- * `PendingSettlementService.settleByCompany` is a 14th writer of
+ * `PendingSettlementService.settleByAdmin` is a 14th writer of
  * `transactions.tx_date` and does NOT route through this function, because its
  * rule is a different rule: a settlement is bounded RELATIVE TO THE ROW IT
  * SETTLES (`sourceDate <= selected <= max(kyivToday(), sourceDate)`), which

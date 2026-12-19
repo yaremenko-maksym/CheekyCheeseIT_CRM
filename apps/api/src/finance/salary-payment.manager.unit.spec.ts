@@ -665,6 +665,12 @@ describe('paySalary — MANAGER names an allowed payer (D-PAYER)', () => {
     expect(h.audit[0]?.metadata).toMatchObject({ payingManagerId: MANAGER.id })
   })
 
+  it('QA-LOW-2: the archived-payer refusal is ADMIN-actor only; a MANAGER stays on his party check', async () => {
+    const h = make({}, { ...A, archivedAt: new Date() })
+    await h.svc.paySalary('salary-1', viaAdmin, MANAGER)
+    expect(h.sets[0]).toMatchObject({ senderId: A.id })
+  })
+
   // The predicate refuses each of these (`allowedCashPartySql`); the real-DB proof is the RBAC spec.
   it.each([
     ['an archived ADMIN', { ...A, archivedAt: new Date() }],

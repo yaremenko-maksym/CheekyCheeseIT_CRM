@@ -27,7 +27,7 @@ import { test, expect } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
-  KOSTYA_ID,
+  MAKSYM_ID,
   loginViaApi,
   createDropViaAPI,
   createDropProjectViaAPI,
@@ -76,7 +76,7 @@ async function provisionDropPendingPayout(page: import('@playwright/test').Page)
   await declareUsdtIncomeViaAPI(page, {
     projectId,
     amount: 1000,
-    receiverId: KOSTYA_ID,
+    receiverId: MAKSYM_ID,
   })
 
   const txs = await listTransactionsByProjectViaAPI(page, projectId)
@@ -123,10 +123,10 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     const currencySelect = amountField.getByRole('combobox')
     await expect(currencySelect).toBeEnabled()
 
-    // Pick the ADMIN partner payer (a hand pick wins over the self default).
+    // Pick the sole ADMIN payer explicitly (S2: one ADMIN, no partner).
     // (No cascade-origin guard here: this obligation was booked by
     // declareUsdtProjectIncome, dropCascadeOrigin=false.)
-    await dialog.getByTestId(`settle-senior-account-admin-${KOSTYA_ID}`).click()
+    await dialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
     // AC2 (default, no conversion yet): still the obligation's own currency.
     await expect(amountInput).toHaveValue(dropShare.toFixed(2))
 
@@ -171,7 +171,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
       .fill('https://drive.google.com/file/dropcurrencyspec')
 
     const settleRes = page.waitForResponse(
-      (r) => r.url().includes('/settle-company') && r.request().method() === 'POST',
+      (r) => r.url().includes('/settle-admin') && r.request().method() === 'POST',
     )
     await dialog.getByTestId('settle-senior-submit').click()
     const res = await settleRes
@@ -194,7 +194,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
       }>
     }
     const recorded = body.created.find((c) => c.id === dropPendingId)
-    expect(recorded, 'the flipped PAYOUT_DROP row must be returned by settle-company').toBeTruthy()
+    expect(recorded, 'the flipped PAYOUT_DROP row must be returned by settle-admin').toBeTruthy()
     expect(recorded!.currency).toBe('UAH')
     expect(parseFloat(recorded!.amount)).toBeCloseTo(shownUah, 2)
     // AC4: obligation snapshot stamped.
@@ -241,13 +241,13 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     // the company account; this test only exercises the date default).
     // Currency stays USDT (the obligation's own — switching funding source
     // alone does not touch it), so the receipt stays explorer-only.
-    await dialog.getByTestId(`settle-senior-account-admin-${KOSTYA_ID}`).click()
+    await dialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
     await dialog
       .getByTestId('receipt-input-url-field')
       .fill('https://etherscan.io/tx/0xdropcurrencydate')
 
     const settleRes = page.waitForResponse(
-      (r) => r.url().includes('/settle-company') && r.request().method() === 'POST',
+      (r) => r.url().includes('/settle-admin') && r.request().method() === 'POST',
     )
     await dialog.getByTestId('settle-senior-submit').click()
     const res = await settleRes
@@ -283,10 +283,10 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     // BUSIEST state is what actually needs a visual check — an untouched
     // dialog never exercises the currency Select or the date-picker
     // popover, exactly the two surfaces most likely to overflow/collide at
-    // 320px. Switch to an ADMIN partner (unlocks the currency Select) and a
+    // 320px. Pick the sole ADMIN payer (currency Select enabled) and a
     // real conversion currency ONCE, before the width loop, so every
     // screenshot below shows the dialog in that state.
-    await dialog.getByTestId(`settle-senior-account-admin-${KOSTYA_ID}`).click()
+    await dialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
     const currencySelect = amountField.getByRole('combobox')
     await expect(currencySelect).toBeEnabled()
     await currencySelect.click()

@@ -66,7 +66,6 @@ describe('ZodExceptionFilter — finance routes (non-ADMIN)', () => {
     '/api/payout-requests',
     '/api/finance',
     '/api/finance/summary',
-    '/api/company-account',
     '/api/pending-settlements',
     '/api/pending-obligations',
     '/api/balances',

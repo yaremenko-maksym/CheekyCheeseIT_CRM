@@ -23,7 +23,7 @@ import { NOTIFICATION_TITLES, type WeeklySourceRow } from '@crm/shared'
 import { DatabaseService } from '../../database/database.service'
 import { dbErrorLogSuffix, safeErrorStack } from '../../database/pg-errors'
 import { NotificationsService } from '../../notifications/notifications.service'
-import { activeAdminIds } from './active-admins'
+import { activeAdminIds } from '../../common/active-admins'
 import { REPORTING_TYPES } from './reporting-types'
 
 /** Mondays at 09:00. */

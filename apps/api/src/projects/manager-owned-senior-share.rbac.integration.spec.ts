@@ -10,7 +10,7 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { HrAccessService } from '../common/hr-access.service'
@@ -22,7 +22,8 @@ import { makeNotificationsStub } from '../notifications/__test-helpers__/notific
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { PROJECT_SENIOR_SHARE_SUBJECT_TYPE } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
-import { ProjectsService } from './projects.service'
+import type { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 /**
  * Manager-role plan PR 5b, owner decision 2026-12-03 — real-backend integration spec.
@@ -147,14 +148,13 @@ class TestDatabaseModule {}
         const notifications = makeNotificationsStub()
         return {
           // UsersService is not reached on these paths.
-          projects: new ProjectsService(
-            db,
-            new ProjectAuditLogService(db),
-            null as never,
-            new HrAccessService(db),
-            new ApprovalsService(db, notifications),
+          projects: buildProjectsService(db, {
+            projectAuditLogService: new ProjectAuditLogService(db),
+            usersService: null as never,
+            hrAccess: new HrAccessService(db),
+            approvals: buildApprovalsService(db, { notifications }),
             notifications,
-          ),
+          }),
           financeSettings: new ProjectFinanceSettingsService(db),
         }
       },

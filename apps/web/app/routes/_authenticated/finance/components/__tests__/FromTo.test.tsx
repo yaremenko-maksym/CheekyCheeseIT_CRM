@@ -176,6 +176,61 @@ describe('FromTo — company code localization', () => {
   })
 })
 
+// S2 company-account removal: a new PAYOUT_CONFIRMED credit has no senderId and
+// a `PAYOUT_METHOD:<method>` marker as senderLabel; it must read as a localized
+// non-clickable label, never the raw marker.
+describe('FromTo — PAYOUT_CONFIRMED method marker', () => {
+  const cases: Array<[string, string]> = [
+    ['PAYOUT_METHOD:CRYPTO', 'Виплата в USDT'],
+    ['PAYOUT_METHOD:ADMIN_USDT', 'Виплата в USDT (підтверджено вручну)'],
+    ['PAYOUT_METHOD:CASH', 'Виплата готівкою'],
+    ['PAYOUT_METHOD:SOMETHING_ELSE', 'Виплата'],
+  ]
+  it.each(cases)('%s renders as a plain sender label', (senderLabel, expected) => {
+    expect(
+      renderSides(
+        makeTx({ type: 'PAYOUT_CONFIRMED', senderLabel, receiverId: R_ID, receiverName: 'Recv N' }),
+      ),
+    ).toEqual([A(expected), U('Recv N')])
+  })
+
+  it('PAYOUT_ADMIN shares the marker mapping', () => {
+    expect(
+      renderSides(makeTx({ type: 'PAYOUT_ADMIN', senderLabel: 'PAYOUT_METHOD:CASH' })),
+    ).toEqual([A('Виплата готівкою'), A('—')])
+  })
+
+  it('a historical row with a senderId still renders the user party', () => {
+    expect(
+      renderSides(
+        makeTx({
+          type: 'PAYOUT_CONFIRMED',
+          senderId: S_ID,
+          senderName: 'Sender N',
+          senderLabel: 'PAYOUT_METHOD:CASH',
+          receiverId: R_ID,
+          receiverName: 'Recv N',
+        }),
+      ),
+    ).toEqual([U('Sender N'), U('Recv N')])
+  })
+
+  it('a historical row with a senderId but no name keeps the raw label', () => {
+    expect(
+      renderSides(
+        makeTx({ type: 'PAYOUT_CONFIRMED', senderId: S_ID, senderLabel: 'PAYOUT_METHOD:CASH' }),
+      ),
+    ).toEqual([A('PAYOUT_METHOD:CASH'), A('—')])
+  })
+
+  it('a label without the marker prefix passes through unchanged', () => {
+    expect(renderSides(makeTx({ type: 'PAYOUT_CONFIRMED', senderLabel: 'Old label' }))).toEqual([
+      A('Old label'),
+      A('—'),
+    ])
+  })
+})
+
 describe('Party', () => {
   function renderParty(props: React.ComponentProps<typeof Party>) {
     const onParentClick = vi.fn()

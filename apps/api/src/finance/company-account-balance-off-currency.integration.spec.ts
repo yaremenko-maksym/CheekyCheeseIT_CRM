@@ -4,7 +4,6 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import {
-  computeCompanyAccountBalanceForDisplay,
   computeCompanyAccountBalanceFromLedger,
   lockCompanyAccount,
 } from './company-account-balance'
@@ -235,7 +234,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // branch must be inert against every row today's write paths can create.
       //
       //  1. A freshly booked IOU: PENDING_PAYMENT, funding_source NULL (the
-      //     column is absent from `bookCompanyObligations`' insert), no
+      //     column is absent from `bookAdminObligations`' insert), no
       //     accumulator. Not company money yet.
       //  2. A row after the settle flip: PAID, COMPANY_ACCOUNT, USDT on both
       //     the currency and the accumulator label.
@@ -328,46 +327,6 @@ describe.skipIf(!hasDatabaseUrl())(
       )
 
       await expect(computeCompanyAccountBalanceFromLedger(db)).resolves.not.toThrow()
-    })
-
-    // SEC-1 (mega-audit wave 2, review round 2) — real-DB half of the
-    // localization guarantee. company-account-balance-currency.spec.ts proves
-    // this split against a mocked db; this spec proves it against a genuine
-    // Postgres row, end-to-end through the real query path (view, enum
-    // columns, params) that the mocked version cannot exercise.
-    it('SEC-1: the DISPLAY-safe reader degrades instead of throwing on the SAME real off-currency row', async () => {
-      await withIsolatedOffCurrencyRow(
-        _pool!,
-        db,
-        {
-          id: TX_OFF_CURRENCY_EXPENSE,
-          txDate: resolveTransactionDate(null),
-          type: 'EXPENSE',
-          status: 'PAID',
-          amount: '250',
-          currency: 'UAH',
-          senderId: ADMIN_ID,
-          fundingSource: 'COMPANY_ACCOUNT',
-          createdBy: ADMIN_ID,
-        },
-        async () => {
-          // The GATE-style reader still throws (unchanged — createExpense/
-          // paySalary/settleByCompany/createDividend all call this one directly).
-          await expect(computeCompanyAccountBalanceFromLedger(db)).rejects.toThrow()
-
-          // The DISPLAY-style reader does not — it degrades instead. `balance`
-          // stays a plain, finite `number` (round 3: CompanyAccountDto.balance is
-          // z.number() in the shared schema, out of this task's zone) — the
-          // best-effort ledger sum, not a fabricated/default value. crm_qa is a
-          // shared scratch DB with unpredictable pre-existing rows, so we assert
-          // the TYPE/finiteness invariant here, not an exact figure.
-          const reading = await computeCompanyAccountBalanceForDisplay(db)
-          expect(reading.reliable).toBe(false)
-          expect(reading.offCurrencyCount).toBeGreaterThan(0)
-          expect(typeof reading.balance).toBe('number')
-          expect(Number.isFinite(reading.balance)).toBe(true)
-        },
-      )
     })
 
     // SEC-1 (mega-audit wave 2, round 5) — polls `pg_locks` until a backend is

@@ -5,10 +5,10 @@
  * and drop-projects carry a non-null `projectId` matching the originating
  * project, so that `?projectId=` filters return them correctly.
  *
- * fix/payout-credits-company-account (Variant A): the automatic 50/50
+ * the payout-credits company account fix (Variant A): the automatic 50/50
  * PAYOUT_ADMIN partner split has been REMOVED from BOTH cascade branches
- * (senior + drop). The company USDT account is credited the full `payable`
- * via the PAYOUT row's fundingSource='COMPANY_ACCOUNT' marker — the
+ * (senior + drop). The sole ADMIN is credited the full `payable`
+ * via one PAYOUT_CONFIRMED row (S2) — the
  * PAYOUT_ADMIN rows were a double-distribution of the same money on top of
  * that credit. Admin income is now a deliberate manual flow (DIVIDEND_TO_ADMIN).
  *
@@ -40,7 +40,6 @@ import {
   createPayoutRequestViaAPI,
   payPayoutRequestViaAPI,
   listTransactionsByProjectViaAPI,
-  ensureCompanyWalletViaAPI,
   onboardDropViaAPI,
 } from './fixtures'
 
@@ -55,7 +54,6 @@ test.describe('0 PAYOUT_ADMIN after payout — both cascade branches (Variant-A 
     const suffix = uniqueSuffix()
 
     await loginViaApi(page, SEED_ADMIN_EMAIL)
-    await ensureCompanyWalletViaAPI(page)
     const { projectId } = await createSeniorProjectViaAPI(page, {
       seniorEmail: SEED_EMAILS.seniorA,
       name: `No-Split Senior ${suffix}`,
@@ -89,7 +87,7 @@ test.describe('0 PAYOUT_ADMIN after payout — both cascade branches (Variant-A 
         'Senior-project payout must NOT produce PAYOUT_ADMIN rows (Variant-A split removal)',
       ).toHaveLength(0)
 
-      // Sanity: PAYOUT row was created and is PAID (company account credited).
+      // Sanity: PAYOUT row was created and is PAID (sole ADMIN credited).
       const payouts = projectTxs.filter((t) => t.type === 'PAYOUT')
       expect(payouts).toHaveLength(1)
       expect(payouts[0]!.status).toBe('PAID')
@@ -105,7 +103,6 @@ test.describe('0 PAYOUT_ADMIN after payout — both cascade branches (Variant-A 
     const dropEmail = `drop-no-split-${suffix}@cheekycheese.dev`
 
     await loginViaApi(page, SEED_ADMIN_EMAIL)
-    await ensureCompanyWalletViaAPI(page)
     const { dropId } = await createDropViaAPI(page, {
       email: dropEmail,
       displayName: `Drop No Split ${suffix}`,
@@ -125,7 +122,7 @@ test.describe('0 PAYOUT_ADMIN after payout — both cascade branches (Variant-A 
       await loginViaApi(page, SEED_EMAILS.admin)
       await validateTransactionViaAPI(page, txId)
 
-      // Validate only flips the income to VALIDATED (task-drop-payout-company-account);
+      // Validate only flips the income to VALIDATED (the DROP-payout company account task);
       // the DROP bundles it into a payout_request themselves, then pays it.
       await loginViaApi(page, dropEmail)
       const { payoutRequestId } = await createPayoutRequestViaAPI(page, [txId])

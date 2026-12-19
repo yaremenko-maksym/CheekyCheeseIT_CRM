@@ -4,9 +4,10 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { randomBytes, randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import type { SessionUser } from '@crm/shared'
-import { COMPANY_ACCOUNT_RECEIVER, MAKSYM_ID, MONEY_SCALE } from '@crm/shared'
+import { MAKSYM_ID, MONEY_SCALE } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { pendingObligations, projects, transactions, users } from '../database/schema'
@@ -242,6 +243,16 @@ describe.skipIf(!hasDatabaseUrl())('Income share snapshots per writer (real DB, 
     await clearLedger()
   })
 
+  // S2 (L-B, D11): IOU booking and settle resolve the sole active ADMIN; archive the others per test.
+  let restoreSoleAdmin: (() => Promise<void>) | undefined
+  beforeEach(async () => {
+    restoreSoleAdmin = await isolateSoleAdmin(drizzle(_pool as Pool), MAKSYM_ID)
+  })
+  afterEach(async () => {
+    await restoreSoleAdmin?.()
+    restoreSoleAdmin = undefined
+  })
+
   afterAll(async () => {
     if (dbSvc) {
       await clearLedger()
@@ -321,7 +332,7 @@ describe.skipIf(!hasDatabaseUrl())('Income share snapshots per writer (real DB, 
       {
         projectId: USDT_DROP,
         amount: 1000.01,
-        receiverId: COMPANY_ACCOUNT_RECEIVER,
+        receiverId: MAKSYM_ID, // S2: the company pool is gone; the admin receives
         idempotencyKey: randomUUID(),
         receiptExternalUrl: explorerUrl(),
       },
@@ -344,7 +355,7 @@ describe.skipIf(!hasDatabaseUrl())('Income share snapshots per writer (real DB, 
       {
         projectId: USDT_MANAGER_OWNED,
         amount: 1000,
-        receiverId: COMPANY_ACCOUNT_RECEIVER,
+        receiverId: MAKSYM_ID, // S2: the company pool is gone; the admin receives
         idempotencyKey: randomUUID(),
         receiptExternalUrl: explorerUrl(),
       },

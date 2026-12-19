@@ -8,7 +8,7 @@ import {
   SALARY_AMOUNT_DECIMAL_PLACES,
   MIN_SALARY_AMOUNT,
 } from './money'
-import { MAX_TRANSACTION_AMOUNT, COMPANY_REQUISITES_MAX } from './finance'
+import { MAX_TRANSACTION_AMOUNT } from './finance'
 import { RESUME_LIMITS } from './resume'
 import {
   ZOD_ERROR_CODES,
@@ -121,13 +121,6 @@ describe('numbers baked into ZOD_ERROR_MESSAGES/ZOD_ERROR_FALLBACK_EN pin the li
     const uk = en.replace(/,/g, ' ')
     expect(ZOD_ERROR_MESSAGES.TRANSACTION_AMOUNT_EXCEEDS_MAX.message).toContain(uk)
     expect(ZOD_ERROR_FALLBACK_EN.TRANSACTION_AMOUNT_EXCEEDS_MAX).toContain(en)
-  })
-
-  it('REQUISITES_TOO_LONG pins COMPANY_REQUISITES_MAX', () => {
-    const en = COMPANY_REQUISITES_MAX.toLocaleString('en-US')
-    const uk = en.replace(/,/g, ' ')
-    expect(ZOD_ERROR_MESSAGES.REQUISITES_TOO_LONG.message).toContain(uk)
-    expect(ZOD_ERROR_FALLBACK_EN.REQUISITES_TOO_LONG).toContain(en)
   })
 
   // fix-round 1, COPY-M-5: the "40" in RESUME_TEXT_TOO_SHORT's text is not a

@@ -16,8 +16,8 @@
  *
  * Explicit @Inject on every dependency so this REAL controller can be
  * instantiated by Nest's DI in the vitest/esbuild test env (no
- * `design:paramtypes` emission there) — same pattern as VacanciesController /
- * CompanyAccountController. Lets integration specs exercise THIS controller
+ * `design:paramtypes` emission there) — same pattern as VacanciesController.
+ * Lets integration specs exercise THIS controller
  * directly, not a sentinel copy.
  */
 import {

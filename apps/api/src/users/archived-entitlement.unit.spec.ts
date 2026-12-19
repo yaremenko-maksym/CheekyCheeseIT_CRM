@@ -87,7 +87,12 @@ function makeDb(opts: { selects: unknown[][]; updateReturns?: unknown[] }) {
   const whereSelect = vi.fn()
   for (const rows of opts.selects) whereSelect.mockResolvedValueOnce(rows)
   whereSelect.mockResolvedValue([])
-  const select = vi.fn().mockReturnValue({ from: () => ({ where: whereSelect }) })
+  // F3 (PR #1689): `updateRequisites` now reads the row `.for('no key update')` first; same rows.
+  const where = (...a: unknown[]) => {
+    const rows = whereSelect(...a) as Promise<unknown[]>
+    return Object.assign(rows, { for: () => rows })
+  }
+  const select = vi.fn().mockReturnValue({ from: () => ({ where }) })
 
   const returning = vi.fn().mockResolvedValue(opts.updateReturns ?? [])
   const whereUpdate = vi.fn().mockReturnValue({ returning })
@@ -517,6 +522,9 @@ describe('archived-entitlement — the inventory of everything that writes `user
     'users/users.service.ts::updateGoogleId': 'google_id only',
     'users/user-archive.service.ts::archiveDrop': 'archived_at only',
     'teams/teams.service.ts::archiveDropTeam': 'archived_at only, paired drop-team archive',
+    // company-account removal S2 (D11): test-only fixture, never imported by product code.
+    'finance/__test-helpers__/sole-admin-fixture.ts::isolateSoleAdmin':
+      'archived_at only — test-only isolation of the sole ADMIN, restore() undoes it',
     // task-pending-share (position 5). `pending_senior_share_percent` is NOT
     // an entitlement column (not in ENTITLEMENT_FIELD_KIND — it decides
     // nothing about what anyone is owed until `approveSeniorShareChange`

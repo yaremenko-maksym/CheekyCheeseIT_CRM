@@ -37,7 +37,7 @@ const CASH_ROUTES: [family: string, method: HttpMethod, path: string][] = [
   [
     'IOU settle',
     'POST',
-    `/api/pending-settlements/by-source-transaction/${ABSENT_ID}/settle-company`,
+    `/api/pending-settlements/by-source-transaction/${ABSENT_ID}/settle-admin`,
   ],
   // QA-MED-1 opened this read to a MANAGER; the other roles stay where they were
   ['salary parts read', 'GET', `/api/finance/salary-parts?receiverId=${ABSENT_ID}&month=2026-12`],

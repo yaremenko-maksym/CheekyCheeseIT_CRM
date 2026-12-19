@@ -308,7 +308,7 @@ export async function getTransactionViaAPI(
  *   - Caller is ADMIN (anyone else → 403).
  *   - `payoutTxId` references a row with type=PAYOUT, status=PENDING_PAYMENT.
  *   - `recipientAdminId` is an active (non-archived) ADMIN — pass
- *     `MAKSYM_ID` or `KOSTYA_ID` for the seed partners.
+ *     `MAKSYM_ID`, the sole seed ADMIN (S2).
  *
  * Returns the parsed `{ payout, confirmed }` body (matches the controller
  * response shape — `confirmed` may be `null` if the post-write lookup races
@@ -397,7 +397,7 @@ export async function confirmPayoutRawViaAPI(
  * `createPayoutRequest` inserts (and later flips to PAID in
  * `applyPayoutPaidCascade`) used to be inserted WITHOUT `projectId` — unlike
  * PAYOUT_ADMIN / SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT, which the same
- * cascade DOES stamp (see `bookCompanyObligations` in
+ * cascade DOES stamp (see `bookAdminObligations` in
  * transactions.service.ts) — so this helper's `?projectId=` filter (same one
  * `listTransactionsByProjectViaAPI` uses) never returned it, at any status,
  * before or after payment. `createPayoutRequest` now stamps `projectId` on

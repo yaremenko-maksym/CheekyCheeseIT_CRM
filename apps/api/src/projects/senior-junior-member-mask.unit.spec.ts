@@ -98,8 +98,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 // ---------------------------------------------------------------------------
 // Viewers
@@ -296,14 +295,12 @@ function buildHarness(project: ReturnType<typeof makeProjectWithMembers>) {
   // stubbing them means these tests exercise the REAL RBAC gate end-to-end
   // instead of assuming it — and they no longer know the names of two
   // private methods that have nothing to do with member masking.
-  const service = new ProjectsService(
-    db as never,
-    auditLog as never,
-    usersSvc as never,
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: auditLog as never,
+    usersService: usersSvc as never,
     hrAccess,
-    approvals as never,
-    makeNotificationsStub(),
-  )
+    approvals: approvals as never,
+  })
 
   return { service }
 }

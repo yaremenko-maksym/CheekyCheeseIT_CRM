@@ -37,7 +37,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_HASH_INVALID:
     'Invalid transaction hash — paste an Etherscan link or 0x followed by 64 hex characters',
   FINANCE_TX_HASH_ALREADY_CONSUMED:
-    'This transaction hash has already been used for a payout or a company account deposit',
+    'This transaction hash is already recorded for another payment or income — check the hash or use the transfer that belongs to this payment',
   FINANCE_TX_HASH_RELEASE_REASON_REQUIRED:
     'Give a reason for releasing the hash — it goes into the audit log',
   FINANCE_TX_HASH_NOT_CONSUMED: "This hash isn't marked as used",
@@ -45,7 +45,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT:
     'This transaction hash has already been used for another payout',
   FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET:
-    "The transaction recipient doesn't match the company wallet",
+    "The transfer's recipient doesn't match the admin's wallet on the payout request",
   FINANCE_TX_NOT_CONFIRMED_ONCHAIN:
     "The transaction isn't confirmed on-chain yet — try again later",
   FINANCE_ONCHAIN_AMOUNT_MISMATCH:
@@ -71,7 +71,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS:
     "Income from November 2026 or earlier can't be paid out together with income from December 2026 or later — split the payout",
   FINANCE_EDIT_INCOME_CASH_SETTLED:
-    "Settlements have already been made against the company's obligations for this income — the income date can't be moved across the November / December 2026 boundary",
+    "Settlements have already been made against the admin's obligations for this income — the income date can't be moved across the November / December 2026 boundary",
   FINANCE_MANAGER_CASH_OUT_OF_SCOPE:
     'This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only on your own active projects, from December 2026.',
   FINANCE_MANAGER_CASH_PARTY_NOT_SELF:
@@ -113,7 +113,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_DELETE_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN:
     "A transaction linked to a payout request can't be deleted",
   FINANCE_DELETE_SOURCE_OF_OBLIGATION_FORBIDDEN:
-    "A transaction that is the source of a company obligation can't be deleted",
+    "A transaction that is the source of an admin obligation can't be deleted",
   FINANCE_PAY_SALARY_ONLY: 'Only a salary can be paid',
   FINANCE_DERIVATIVE_ROW_NO_SHARE_SNAPSHOT:
     'One of the shares has no saved percentage — it can only be recalculated manually',
@@ -148,23 +148,31 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED:
     "This date is too far back and needs a documented reason — it can't be recorded from this screen",
   FINANCE_TX_DATE_LOCKED_ROW:
-    "This transaction's date can't be changed: its payment is confirmed on-chain, comes from the company account, or already has settlements",
+    "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements",
   FINANCE_TX_DATE_EDIT_REASON_REQUIRED:
     'This date is too far back — enter a reason in the “Reason for changing the date” field',
   FINANCE_PAYOUT_SINGLE_PROJECT_ONLY: 'A payout must cover only one project',
-  FINANCE_COMPANY_WALLET_NOT_CONFIGURED: "The company wallet isn't configured",
   FINANCE_NBU_RATE_UNAVAILABLE: 'The NBU exchange rate is unavailable — try again later',
   FINANCE_PAYOUT_REQUEST_NOT_FOUND: 'Payout request not found',
   FINANCE_PAYOUT_REQUEST_ALREADY_PAID: 'The payout request is already paid',
+  FINANCE_SOLE_ADMIN_REQUIRED: 'Exactly one active admin is required for this operation',
+  FINANCE_PAYOUT_WALLET_NOT_CURRENT:
+    "The payout request was issued to a wallet that is no longer the admin's current wallet. Ask the admin to confirm the payout manually",
+  FINANCE_PAYOUT_TX_BEFORE_REQUEST:
+    'The transfer was made before the payout request was created. If it is the right transfer, ask the admin to confirm the payout manually; otherwise enter the hash of a transfer sent after the request was created',
+  FINANCE_ADMIN_WALLET_NOT_SET:
+    'The admin has not set a USDT (ERC-20) wallet, so payouts are unavailable until it is set',
+  FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT:
+    "The admin's USDT wallet cannot be changed while a payout request is pending. Pay or confirm every pending payout request first",
   FINANCE_RECIPIENT_ADMIN_NOT_FOUND: 'Recipient admin not found',
   FINANCE_RECIPIENT_MUST_BE_ADMIN: 'The recipient must be an admin',
   FINANCE_RECIPIENT_ADMIN_ARCHIVED: 'The recipient admin is archived — choose another one',
+  FINANCE_PAYER_ADMIN_ARCHIVED: 'The paying admin is archived — choose another one',
   FINANCE_PAYOUT_NOT_PENDING_PAYMENT:
     "The payout isn't pending payment — it may already be confirmed",
   FINANCE_CONFIRM_PAYOUT_ONLY: 'Only a payout can be confirmed',
   FINANCE_PAYOUT_TRANSACTION_NOT_FOUND_FOR_REQUEST: 'No payout transaction found for this request',
   FINANCE_SENIOR_NOT_FOUND_ON_DROP_PROJECT: 'No senior found on this project',
-  FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS: 'Insufficient funds in the company account',
   FINANCE_DROP_SUMMARY_FORBIDDEN: 'Only a drop can see the drop summary',
   FINANCE_DROP_INCOMES_FORBIDDEN: 'Only a drop can see drop income',
   FINANCE_DROP_PAYMENTS_FORBIDDEN: 'Only a drop can see drop payouts',
@@ -181,31 +189,15 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SENIOR_BALANCE_FORBIDDEN: "Only an admin or the senior can see a senior's balance",
   FINANCE_TOTAL_EARNED_FORBIDDEN: 'Only an admin can see the “total earned” figure',
   FINANCE_PENDING_OBLIGATIONS_FORBIDDEN: 'Only an admin or a senior can see pending obligations',
-  FINANCE_COMPANY_ACCOUNT_ACCESS_FORBIDDEN: 'Only an admin can see the company account',
-  FINANCE_COMPANY_WALLET_CHANGE_ADMIN_ONLY: 'Only an admin can change the company wallet',
-  FINANCE_WALLET_ADDRESS_INVALID:
-    'Invalid wallet address — it should be 0x followed by 40 hex characters',
-  FINANCE_COMPANY_REQUISITES_CHANGE_ADMIN_ONLY: 'Only an admin can change the company details',
-  FINANCE_COMPANY_REQUISITES_TOO_LONG:
-    'Company details must not exceed {maxChars, number} characters',
-  FINANCE_COMPANY_DEPOSIT_FORBIDDEN: 'Only a senior or a drop can deposit to the company account',
-  FINANCE_DEPOSIT_STATUS_ACCESS_FORBIDDEN:
-    'Only the person who made the deposit or an admin can see its status',
-  FINANCE_DIVIDEND_WITHDRAW_ADMIN_ONLY: 'Only an admin can withdraw dividends',
-  FINANCE_DIVIDEND_AMOUNT_MUST_BE_POSITIVE: 'The dividend amount must be greater than zero',
-  FINANCE_DIVIDEND_RECIPIENT_MUST_BE_ADMIN: "Dividends can only be withdrawn to an admin's account",
-  FINANCE_DIVIDEND_RECEIVER_ARCHIVED: "The recipient is archived — dividends can't be paid",
   FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED:
     "A USDT obligation can't be closed in {currency} — choose USD or USDT",
   FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN: 'Only an admin or a senior can see pending obligations',
-  FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: "Only an admin can see the company's obligations",
-  FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN: 'Only an admin can close a company obligation',
-  FINANCE_OBLIGATION_NOT_COMPANY_TYPE: "This isn't a company obligation",
+  FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: 'Only an admin can see these obligations',
+  FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN: 'Only an admin can close an admin obligation',
+  FINANCE_OBLIGATION_NOT_COMPANY_TYPE: "This isn't an admin obligation",
   FINANCE_OBLIGATION_ALREADY_CLOSED: 'The obligation is already closed or cancelled',
   FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE:
     'The drop or senior who made this payout already kept this share. Nothing to pay: the obligation is closed.',
-  FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT:
-    "The drop's share from this payout didn't go through the company account — choose an admin's personal account",
   FINANCE_DROP_OBLIGATION_CORRUPTED_CURRENCY:
     "The drop's obligation isn't recorded in USDT — it can't be closed with conversion and needs a manual reconciliation",
   FINANCE_SETTLEMENT_CURRENCY_MISMATCH_MANUAL_ONLY:

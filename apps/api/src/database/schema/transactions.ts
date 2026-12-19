@@ -42,7 +42,7 @@ export const transactions = pgTable(
     /**
      * task-salary-pay-amount — OBLIGATION snapshot, written by `paySalary` at
      * the PENDING→PAID flip. task-drop-payout-currency (2026-08) extends the
-     * SAME triple to `PendingSettlementService.settleByCompany`'s DROP-only
+     * SAME triple to `PendingSettlementService.settleByAdmin`'s DROP-only
      * branch (settling a DROP_PENDING_PAYOUT obligation in a non-obligation
      * currency) — byte-for-byte the same three columns, same
      * `isStorableExchangeRate` guard, only the amount is SERVER-computed via
@@ -70,7 +70,7 @@ export const transactions = pgTable(
      *                       amounts, never accepted from the client — for
      *                       paySalary the payer settles at their own bank's
      *                       rate, which is by definition whatever those two
-     *                       amounts imply; for settleByCompany's DROP branch
+     *                       amounts imply; for settleByAdmin's DROP branch
      *                       there is no external fact at all (the amount
      *                       field is disabled), so the server derives BOTH
      *                       amounts via the NBU rate. Either way a
@@ -99,7 +99,7 @@ export const transactions = pgTable(
      *                       exchange_rate` keeps holding.
      *
      * That identity survives only because a top-up is allowed ONLY in the
-     * obligation's own currency — `settleByCompany` refuses anything else the
+     * obligation's own currency — `settleByAdmin` refuses anything else the
      * moment the accumulator is non-zero (AC8), precisely so this column can
      * never become an average of two rates that no single transfer was made
      * at. What the row no longer tells you is that there WERE two payments;
@@ -167,19 +167,19 @@ export const transactions = pgTable(
      * here even though the company pool never received that income either.
      * Which pot actually pays is decided at SETTLE time by the ADMIN's
      * funding-source choice (COMPANY_ACCOUNT vs ADMIN_PERSONAL —
-     * see settleByCompany, pending-settlement.service.ts), same as the
+     * see settleByAdmin, pending-settlement.service.ts), same as the
      * analogous senior-obligation case. This column only rules out the ONE
      * scenario where the money is PROVABLY never in the pool (the drop-
      * payout self-service cascade); it does not prove the opposite.
      *
      * WHY a dedicated column instead of `payoutRequestId IS NOT NULL`: that FK
      * is `ON DELETE SET NULL` — a future cleanup of an unrelated
-     * `payout_requests` row would silently null it, and the settleByCompany
+     * `payout_requests` row would silently null it, and the settleByAdmin
      * HIGH-1 funding-source guard (pending-settlement.service.ts) would then
      * fail OPEN (a cascade-originated row would look indistinguishable from an
      * admin-declared one and wrongly allow a COMPANY_ACCOUNT-funded settle —
      * debiting money the company never received). This column is stamped ONCE
-     * at INSERT time (bookCompanyObligations, transactions.service.ts) from
+     * at INSERT time (bookAdminObligations, transactions.service.ts) from
      * the CALLER's intent, not derived from `payoutRequestId` afterwards —
      * later FK activity on `payout_requests` can never touch it. The backfill
      * script (`2026-07-27_drop_share_pending_parity_backfill.sql`) stamps the
@@ -191,9 +191,9 @@ export const transactions = pgTable(
      * path for a DROP_PENDING_PAYOUT row that forgets to stamp this field
      * would silently inherit the PERMISSIVE default (`false`, "safe to settle
      * from the company account") rather than failing loudly. Left nullable
-     * instead: `NULL` = unknown/unset, and the settleByCompany guard below
+     * instead: `NULL` = unknown/unset, and the settleByAdmin guard below
      * treats `!== false` (i.e. `true` OR `null`) as BLOCK — only an EXPLICIT
-     * `false` (stamped by bookCompanyObligations for the admin-declared path)
+     * `false` (stamped by bookAdminObligations for the admin-declared path)
      * allows a COMPANY_ACCOUNT settle. A silently-forgotten stamp therefore
      * fails SAFE (blocks) instead of failing OPEN. Not made `NOT NULL` outright
      * (which would force every OTHER transaction type's insert call site —
@@ -243,7 +243,7 @@ export const transactions = pgTable(
      * task-settled-amount-snapshot (Task 1 of the paid-transaction-edit-cascade
      * decomposition — docs/architecture/2026-08-22-paid-transaction-edit-cascade.md,
      * AC3 "Где хранится «сколько уже выплачено»"). Three columns, written together
-     * by `PendingSettlementService.settleByCompany` at the SAME PENDING_PAYMENT →
+     * by `PendingSettlementService.settleByAdmin` at the SAME PENDING_PAYMENT →
      * PAID flip that nulls `seniorSharePercent`/`dropSharePercent` above.
      *
      * WHY THIS EXISTS. Once an edit to the source income can return an already-
@@ -255,7 +255,7 @@ export const transactions = pgTable(
      *     would need the percent to recompute a share has it erased.
      *   - `transaction_audit_log`'s `PAY` entry is best-effort, written AFTER
      *     the settle transaction commits, and its own failure is only logged
-     *     (see `settleByCompany`'s fire-and-forget audit insert) — a log that
+     *     (see `settleByAdmin`'s fire-and-forget audit insert) — a log that
      *     can silently miss a real payment is not a source for money.
      *   - `pending_obligations` stores the OBLIGATION amount, never "how much
      *     of it has been closed" — closure is modelled wholesale via `status`
@@ -278,7 +278,7 @@ export const transactions = pgTable(
      *                            assumption that it always matches the
      *                            obligation's own USDT currency: a DROP
      *                            obligation can be settled in a different
-     *                            currency — `settleByCompany` writes `amount` =
+     *                            currency — `settleByAdmin` writes `amount` =
      *                            the FACT in the payment currency (see the
      *                            DROP-only amount-conversion block below). One
      *                            number with no currency label would already be
@@ -321,14 +321,14 @@ export const transactions = pgTable(
      * WHY THIS EXISTS. Before this column, "does this income already have a
      * booked share?" could only be answered by matching project + amount +
      * time — good enough to browse, not good enough to move real money on.
-     * `createAdminIncome` never called `bookCompanyObligations` (the historical
+     * `createAdminIncome` never called `bookAdminObligations` (the historical
      * bug this task's data-fix backfills — see
      * apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_*.sql), so a
      * project can carry ADMIN_INCOME rows with zero, one, or several
      * DROP_PENDING_PAYOUT rows and no reliable way to tell which income each one
      * covers. This column makes that link explicit and queryable.
      *
-     * Stamped ONCE, by `bookCompanyObligations`, on BOTH the senior and the drop
+     * Stamped ONCE, by `bookAdminObligations`, on BOTH the senior and the drop
      * IOU it books — set to the id of the income row that caused the booking,
      * when the caller knows it. `declareUsdtProjectIncome` always does (it is
      * the ADMIN_INCOME row it just inserted, in the SAME db transaction).
@@ -367,7 +367,7 @@ export const transactions = pgTable(
      * Scoped to the drop-share row types (not senior) because those are the
      * ONLY types this backfill ever creates; a co-existing
      * SENIOR_PENDING_PAYOUT row for the SAME income (created by the SAME
-     * `bookCompanyObligations` call, same `sourceIncomeTransactionId`) is a
+     * `bookAdminObligations` call, same `sourceIncomeTransactionId`) is a
      * different `type` value and therefore outside this partial index's row
      * set — no conflict with the normal declare flow, which always books
      * both in one call. See `uq_transactions_admin_income_idempotency_key`
@@ -385,7 +385,7 @@ export const transactions = pgTable(
     ),
     /**
      * task-drop-sees-own-obligations (security-review PR #523 round 1, MED-4).
-     * Snapshot of `projects.companyName` at the moment `bookCompanyObligations`
+     * Snapshot of `projects.companyName` at the moment `bookAdminObligations`
      * books a SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT IOU row — the same
      * "snapshot at creation, never re-derived" contract `dropSharePercent` /
      * `seniorSharePercent` already use above, applied to the display name
@@ -677,11 +677,19 @@ export const transactions = pgTable(
       .where(
         sql`${t.type} IN ('DROP_PENDING_PAYOUT', 'PAYOUT_DROP') AND ${t.sourceIncomeTransactionId} IS NOT NULL`,
       ),
+    // Company-account removal S2 (round 3 H8): at most one PAYOUT_CONFIRMED credit per
+    // payout request, so two racing pay / manual-confirm paths collide here (23505) instead
+    // of double-crediting. Prod gets it ONLY from
+    // apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql, which first refuses
+    // on a pre-existing duplicate pair and then marks the index with its run-marker comment.
+    uniqueIndex('uq_transactions_payout_confirmed_per_request')
+      .on(t.payoutRequestId)
+      .where(sql`${t.type} = 'PAYOUT_CONFIRMED' AND ${t.payoutRequestId} IS NOT NULL`),
     // task-sender-receiver-invariant (backlog A-2). Nothing anywhere used to
     // forbid a row that pays a user to themselves — no DB CHECK, no Zod
     // `.refine`, no service-layer check. The system was intact only because
     // the one write path that could produce such a row (the pre-obligations
-    // legacy cascade) was deleted; `bookCompanyObligations` simply never
+    // legacy cascade) was deleted; `bookAdminObligations` simply never
     // fills `senderId` for the obligation rows it writes. A self-paying row
     // has already happened once in prod (a deleted-path artifact) and cost a
     // real investigation before an owner decision could say which of two

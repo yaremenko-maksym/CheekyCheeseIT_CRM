@@ -1,4 +1,4 @@
-import { COMPANY_ACCOUNT_LABEL, roundShareAmount } from '@crm/shared'
+import { roundShareAmount } from '@crm/shared'
 import { pendingObligations, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import {
@@ -8,14 +8,23 @@ import {
 } from './retained-share.util'
 import { resolveTransactionDate } from './transaction-date.util'
 import { incomeManagerSnapshot, type CashManagerSnapshot } from './cash-manager-snapshot.util'
+import { resolveSoleAdmin } from './sole-admin'
 
 /**
- * task-drop-share-override-and-receiver (D4). Book the company's obligations to
+ * task-drop-share-override-and-receiver (D4). Book the obligations to
  * the project's senior and/or drop after project income lands somewhere other
  * than their own balance (admin-declared USDT income, or the senior slice of a
  * drop payout). Each obligation is a visible PENDING_PAYMENT IOU row PLUS a
- * pending_obligations row (creditor=<senior|drop>, debtorType='COMPANY',
- * sourceTransactionId=IOU), later closed via settleByCompany.
+ * pending_obligations row (creditor=<senior|drop>, sourceTransactionId=IOU),
+ * later closed via settleByAdmin.
+ *
+ * Company-account removal S2 (design note D7): the debtor is the sole active
+ * ADMIN (`debtorType='ADMIN'`, `debtorUserId` = `resolveSoleAdmin(dbtx).id`),
+ * never the company. Zero or two-plus active ADMINs refuse with 409
+ * `FINANCE_SOLE_ADMIN_REQUIRED` before any write, so the caller's whole
+ * transaction rolls back. The visible pending row carries no sender, no sender
+ * label and no funding marker (the shape S3a R1 leaves on historical IOUs): a
+ * sender would debit the admin's holding before he has paid.
  *
  * Shared by BOTH the drop-payout cascade (task-drop-share-pending-parity:
  * since PR #443, BOTH the senior AND the drop IOU are booked here — the
@@ -32,7 +41,7 @@ import { incomeManagerSnapshot, type CashManagerSnapshot } from './cash-manager-
  * `db.transaction` (dbtx) so income + obligations commit atomically
  * (anti-BIZ-02: never an income row without its obligations).
  */
-export async function bookCompanyObligations(
+export async function bookAdminObligations(
   dbtx: DrizzleTx,
   params: {
     incomeAmount: number
@@ -90,19 +99,23 @@ export async function bookCompanyObligations(
   // SO-4 (PR #1594): a split payer IOU books two rows; with a source income both would carry it and
   // clash on `uq_transactions_source_income_drop_link`. No caller passes both: fail before any write.
   if (params.payerId != null && params.incomeTransactionId != null) {
-    throw new Error(
-      'bookCompanyObligations: payerId and incomeTransactionId are mutually exclusive',
-    )
+    throw new Error('bookAdminObligations: payerId and incomeTransactionId are mutually exclusive')
   }
   const { incomeAmount, projectId, companyName, createdBy, payoutRequestId, senior, drop } = params
   const incomeTransactionId = params.incomeTransactionId ?? null
-  const notePrefix = params.notePrefix ?? 'Company owes'
+  const notePrefix = params.notePrefix ?? 'Admin owes'
   // SR-H-1 (PR #1158): never leave tx_date NULL. Without a caller date, the IOU is dated with
   // the Kyiv business day of now, the same fallback every other transaction writer uses.
   const txDate = params.txDate ?? resolveTransactionDate(null)
   let seniorAmount: number | null = null
   let dropAmount: number | null = null
   let retainedAmount = 0
+
+  // The debtor (sole active ADMIN) is resolved lazily, once, before the first insert, so an income
+  // that books nothing (ADMIN senior, no drop) never needs a sole admin. The resolver's FOR SHARE
+  // lock is compatible with the callers' earlier FOR KEY SHARE / FOR SHARE locks (task file
+  // "Concurrency design"); no caller locks the admin's row FOR UPDATE before this point.
+  let debtorId: string | undefined
 
   // One IOU row + its obligation. Retained parts are booked closed (PAID / 'RETAINED', obligation
   // CANCELLED): never owed, never paid with money.
@@ -112,6 +125,7 @@ export async function bookCompanyObligations(
     retained: boolean,
     row: Omit<typeof transactions.$inferInsert, 'status' | 'fundingSource' | 'amount'>,
   ) => {
+    debtorId ??= (await resolveSoleAdmin(dbtx)).id
     const [pendingRow] = await dbtx
       .insert(transactions)
       .values({
@@ -119,19 +133,22 @@ export async function bookCompanyObligations(
         status: retained ? 'PAID' : 'PENDING_PAYMENT',
         fundingSource: retained ? RETAINED_SHARE_FUNDING_SOURCE : null,
         amount: String(amount),
+        // D7: no sender and no 'COMPANY' label; settle-by-admin stamps the payer.
+        senderId: null,
+        senderLabel: null,
       })
       .returning()
     if (pendingRow) {
       await dbtx.insert(pendingObligations).values({
         creditorUserId: creditorId,
-        debtorType: 'COMPANY',
-        debtorUserId: null,
+        debtorType: 'ADMIN',
+        debtorUserId: debtorId,
         sourceTransactionId: pendingRow.id,
         amount: String(amount),
         currency: 'USDT',
         status: retained ? 'CANCELLED' : 'PENDING',
         // task-settle-payout-link-lost (backlog 74/B-1): same payoutRequestId
-        // the source IOU row gets — this column SURVIVES settleByCompany's
+        // the source IOU row gets — this column SURVIVES settleByAdmin's
         // reset of `transactions.payoutRequestId` on the flip (see the column
         // comment in schema.ts), so a payout's detail read can still resolve
         // this obligation after it is settled.
@@ -161,14 +178,13 @@ export async function bookCompanyObligations(
     await bookShare(senior.id, seniorAmount, {
       type: 'SENIOR_PENDING_PAYOUT',
       currency: 'USDT',
-      senderLabel: COMPANY_ACCOUNT_LABEL,
       receiverId: senior.id,
       recipientId: senior.id,
       projectId,
       payoutRequestId: payoutRequestId ?? null,
       seniorSharePercent: senior.shareSnapshot.value,
       seniorSharePercentSource: senior.shareSnapshot.source,
-      notes: `${notePrefix} — senior IOU (debtor=COMPANY)`,
+      notes: `${notePrefix} — senior IOU (debtor=ADMIN)`,
       createdBy,
       sourceIncomeTransactionId: incomeTransactionId,
       companyNameSnapshot: companyName,
@@ -184,7 +200,6 @@ export async function bookCompanyObligations(
     await bookShare(drop.id, dropAmount, {
       type: 'DROP_PENDING_PAYOUT',
       currency: 'USDT',
-      senderLabel: COMPANY_ACCOUNT_LABEL,
       receiverId: drop.id,
       recipientId: drop.id,
       projectId,
@@ -199,7 +214,7 @@ export async function bookCompanyObligations(
       dropCascadeOrigin: payoutRequestId != null,
       dropSharePercent: drop.shareSnapshot.value,
       dropSharePercentSource: drop.shareSnapshot.source,
-      notes: `${notePrefix} — drop IOU (debtor=COMPANY)`,
+      notes: `${notePrefix} — drop IOU (debtor=ADMIN)`,
       createdBy,
       sourceIncomeTransactionId: incomeTransactionId,
       companyNameSnapshot: companyName,

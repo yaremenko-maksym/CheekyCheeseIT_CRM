@@ -19,10 +19,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
-import { ProjectsService } from './projects.service'
+import type { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { projectMembers } from '../database/schema'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 // The team-manager lookup of PR 3 is a real-DB query (manager-scope.integration.spec.ts); the
@@ -93,14 +93,9 @@ function makeDb(userRow: unknown) {
 }
 
 function makeService(userRow: unknown): ProjectsService {
-  return new ProjectsService(
-    makeDb(userRow),
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    makeNotificationsStub(),
-  )
+  return buildProjectsService(makeDb(userRow), {
+    approvals: {} as never,
+  })
 }
 
 describe('AC1 — addMember refuses an archived user', () => {
@@ -200,14 +195,9 @@ describe('MED-3 — createFromInterview does not seat dismissed teammates', () =
   // .unit.spec.ts).
   function makeService(db: never): ProjectsService {
     const approvals = { proposeInTx: makeProposeInTxStub() }
-    return new ProjectsService(
-      db,
-      {} as never,
-      {} as never,
-      {} as never,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+    return buildProjectsService(db, {
+      approvals: approvals as never,
+    })
   }
 
   it('seats the active teammate and skips the archived one', async () => {

@@ -54,7 +54,7 @@ export class EditCascadeService {
   /**
    * task-cascade-apply (task 3, AC3 / addendum §1.9) — take every row lock the
    * cascade will need, in the ONE order that does not invert
-   * `settleByCompany`'s:
+   * `settleByAdmin`'s:
    *
    *   1. `pending_obligations`  FOR UPDATE, ORDER BY id
    *   2. `lockCompanyAccount`   (the company-account advisory lock)
@@ -151,7 +151,7 @@ export class EditCascadeService {
     // byte-identical below; only this preamble differs, so "предпросмотр ==
     // факт" cannot drift into two query shapes (ADR AC4).
     //
-    // ORDER IS THE WHOLE POINT: `settleByCompany` takes
+    // ORDER IS THE WHOLE POINT: `settleByAdmin` takes
     // `pending_obligations` (its conditional claim) → `lockCompanyAccount` →
     // `transactions`. Any other order here is an ABBA inversion against it,
     // and Postgres resolves that by killing one side with 40P01 — a genuine
@@ -165,7 +165,7 @@ export class EditCascadeService {
 
     // L18/C8 (ADR): `sourceIncomeTransactionId` is stamped ONCE at booking
     // time and, unlike `transactions.payoutRequestId`, survives
-    // `settleByCompany`'s flip — it is what makes a derivative findable by
+    // `settleByAdmin`'s flip — it is what makes a derivative findable by
     // its source whether the derivative is still PENDING_PAYMENT or has
     // already flipped to PAID.
     const derivativeRows = await db.query.transactions.findMany({
@@ -183,7 +183,7 @@ export class EditCascadeService {
       // every row lock this snapshot needs, and `users` is not among them
       // (nothing here writes a user). So this join cannot participate in the
       // lock ordering the comment above guards, and cannot deadlock against
-      // `settleByCompany`.
+      // `settleByAdmin`.
       //
       // `columns` is an explicit allow-list, deliberately: `with: { receiver: true }`
       // would pull the whole user row — email, legal name, admin note — into a
@@ -356,7 +356,7 @@ export class EditCascadeService {
               amount: Number(obligation.amount),
               // task-cascade-apply (backlog 95, addendum §3.5): READ the
               // obligation's own currency instead of assuming it matches the
-              // source's. `bookCompanyObligations` stamps 'USDT' as a
+              // source's. `bookAdminObligations` stamps 'USDT' as a
               // literal and BIZ-18 was the only thing keeping that literal
               // in step with the source — and BIZ-18 is what task 3 lifts.
               currency: obligation.currency,

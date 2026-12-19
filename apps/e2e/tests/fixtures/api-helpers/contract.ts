@@ -161,9 +161,9 @@ export async function signContractAndAcceptTosViaAPI(page: Page, email: string):
 
 /**
  * Declare USDT project income via POST /api/finance/usdt-income.
- * Caller must be ADMIN-authenticated (`loginViaApi(page, SEED_ADMIN_EMAIL)` or
- * another seed ADMIN). `receiverId` is either an ADMIN uuid (personal credit)
- * or the `'COMPANY_ACCOUNT'` sentinel (shared pool credit).
+ * Caller must be ADMIN-authenticated (`loginViaApi(page, SEED_ADMIN_EMAIL)`).
+ * `receiverId` is the sole active ADMIN or the project's manager (S2: the
+ * company account sentinel is gone).
  *
  * task-receipts-e2e: `createUsdtIncomeSchema` now requires a mandatory,
  * explorer-only receipt (currency is always the `'USDT'` literal for this

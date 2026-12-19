@@ -57,7 +57,7 @@ export async function settleResponseFor(input: {
   } catch (err) {
     if (!isScopeRefusal(err)) throw err
     warn(
-      `settleByCompany: MANAGER read-back of the settled rows refused (${err.getStatus()}) for obligation=${obligation.id}; returning created: []`,
+      `settleByAdmin: MANAGER read-back of the settled rows refused (${err.getStatus()}) for obligation=${obligation.id}; returning created: []`,
     )
     return { obligation: masked, created: [] }
   }

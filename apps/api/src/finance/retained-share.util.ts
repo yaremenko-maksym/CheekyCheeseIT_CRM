@@ -121,42 +121,8 @@ async function resolveIouPayer(db: Db, sourceTransactionId: string) {
 }
 
 // SR-M-1 (owner decision 2026-12-06): git history before 2026-10-31 is one squashed commit, so the DROP_INCOME batch rule is provable in deployed code only from here on.
+// Its reader (isSeniorPaidIou) was removed in company-account removal S2; drop-payout-company-account.integration.spec.ts still imports it.
 export const SENIOR_PAID_LIFT_CUTOFF = new Date('2026-11-01T00:00:00Z')
-
-/**
- * Owner decision 2026-12-05 (follow-up to PR #1594, HIGH-1 of PR #443): true only on positive proof
- * that the IOU's payout request was paid by a senior who is not the IOU's creditor. A senior payer
- * kept only its own share (`createPayoutRequest` sizes `payable` from `seniorSharePercent` for every
- * non-DROP caller), so the creditor's share reached the company account inside the payable. The
- * payer kind is read from the stored batch: a DROP caller can link only `DROP_INCOME`, a senior only
- * `SENIOR_INCOME`. A DROP-paid payout stays false even when the creditor is another user (a project
- * whose drop changed), because a DROP payer kept the drop share. Fail-closed, unlike the retained
- * check: no IOU, no creditor, no payout link left, no payer recorded or no senior income linked = false.
- * SR-M-1 (owner decision 2026-12-06): a payout created before `SENIOR_PAID_LIFT_CUTOFF`, or with no
- * readable creation date, = false: an older batch cannot prove who paid.
- */
-export async function isSeniorPaidIou(
-  db: Db,
-  sourceTransactionId: string | null,
-): Promise<boolean> {
-  if (!sourceTransactionId) return false
-  const resolved = await resolveIouPayer(db, sourceTransactionId)
-  const payout = resolved?.payout
-  const creditorId = resolved?.creditorId
-  if (!payout?.seniorId || !creditorId || payerKeepsShare(payout.seniorId, creditorId)) return false
-  const createdAt: unknown = payout.createdAt
-  const createdAfterCutoff =
-    createdAt instanceof Date && createdAt.getTime() >= SENIOR_PAID_LIFT_CUTOFF.getTime()
-  if (!createdAfterCutoff) return false
-  const linked = await db.query.transactions.findMany({
-    where: eq(transactions.payoutRequestId, payout.id),
-    columns: { type: true },
-  })
-  return (
-    linked.some((row) => row.type === 'SENIOR_INCOME') &&
-    linked.every((row) => row.type !== 'DROP_INCOME')
-  )
-}
 
 /**
  * Refuses to settle a retained-share IOU (payer and creditor resolved by `resolveIouPayer`).
@@ -174,7 +140,7 @@ export async function assertNotRetainedShareIou(
     payout && payerKeepsShare(payout.seniorId, creditorId)
       ? await db.query.transactions.findFirst({
           // SO-2: the remainder is tied to its retained sibling by an equal `created_at`. Invariant
-          // this relies on: `bookCompanyObligations` inserts the retained row and its remainder in
+          // this relies on: `bookAdminObligations` inserts the retained row and its remainder in
           // the same DB transaction, and `created_at` defaults to now() = that transaction's start
           // time; an open IOU booked in any other transaction never matches. Compared in SQL: a JS
           // Date would drop the microseconds.

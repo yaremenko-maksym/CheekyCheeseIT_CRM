@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, roundShareAmount } from '@crm/shared'
 
@@ -28,6 +28,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 
 /**
  * task-cascade-apply (task 3 of the paid-transaction-edit-cascade
@@ -238,6 +239,17 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
 
   const balance = () => computeCompanyAccountBalanceFromLedger(dbSvc.db)
 
+  /**
+   * S2 (company-account removal): no settle writes the company marker any more, so a row paid from
+   * the company before S2 is produced by hand — the shape historical rows keep until S3a.
+   */
+  async function markLegacyCompanyPaid(id: string) {
+    await dbSvc.db
+      .update(transactions)
+      .set({ fundingSource: 'COMPANY_ACCOUNT', senderId: null, senderLabel: 'COMPANY' })
+      .where(eq(transactions.id, id))
+  }
+
   /** Preview + apply, the way the UI will: the token always comes from the preview. */
   async function editWithPreview(sourceId: string, newAmount: number) {
     const preview = await svc.getEditCascadePreview(sourceId, newAmount, ADMIN)
@@ -388,6 +400,16 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     )
   })
 
+  // S2 (L-B, design note D11): booking and a default-payer settle resolve the sole active ADMIN.
+  let restoreSoleAdmin: (() => Promise<void>) | undefined
+  beforeEach(async () => {
+    restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, MAKSYM_ID)
+  })
+  afterEach(async () => {
+    await restoreSoleAdmin?.()
+    restoreSoleAdmin = undefined
+  })
+
   afterAll(async () => {
     if (dbSvc) {
       await clearLedger()
@@ -445,7 +467,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 4: reverting a settled derivative leaves the company balance EXACTLY where it was', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
 
     const before = await balance()
     const source = await sourceIncome(PROJECT_SENIOR)
@@ -461,9 +483,11 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 4 (the row itself): a reverted derivative keeps its funding marker and its accumulator', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
     const settled = (await derivativeFor(SENIOR.id)).row
-    expect(settled.fundingSource).toBe('COMPANY_ACCOUNT')
+    // S2: the default payer is the sole ADMIN, from his own pot.
+    expect(settled.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(settled.senderId).toBe(ADMIN.id)
 
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2500)
@@ -471,7 +495,8 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const reverted = (await derivativeFor(SENIOR.id)).row
     // Both are what term 9 is computed FROM — erasing either makes the
     // compensation silently disappear.
-    expect(reverted.fundingSource).toBe('COMPANY_ACCOUNT')
+    expect(reverted.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(reverted.senderId).toBe(ADMIN.id)
     expect(parseFloat(reverted.settledAmount!)).toBeCloseTo(roundShareAmount(1000, SENIOR_SHARE), 6)
     expect(reverted.settledCurrency).toBe('USDT')
     // And the proof that a payment happened is untouched.
@@ -483,7 +508,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 5: the percent lands back in the LIVE column, so the NEXT preview can still recompute', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
 
     const settled = (await derivativeFor(SENIOR.id)).row
     expect(settled.seniorSharePercent).toBeNull() // the flip nulled it
@@ -512,7 +537,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await declare(PROJECT_SENIOR, 1000)
     const source = await sourceIncome(PROJECT_SENIOR)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
 
     const afterFirstSettle = (await derivativeFor(SENIOR.id)).row
     const settled1 = parseFloat(afterFirstSettle.settledAmount!)
@@ -525,44 +550,53 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const owed2 = preview2.plan!.derivatives[0]!.remainingToPay!
     const balanceBeforeTopUp2 = await balance()
     const second = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(second.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(second.obligation.id, ADMIN)
     const afterSecondSettle = (await derivativeFor(SENIOR.id)).row
     const settled2 = parseFloat(afterSecondSettle.settledAmount!)
 
     expect(settled2).toBeGreaterThan(settled1) // strictly monotonic
     expect(parseFloat(afterSecondSettle.amount)).toBeCloseTo(settled2, 6)
-    // "К доплате" as shown is what actually left the account.
-    expect(balanceBeforeTopUp2 - (await balance())).toBeCloseTo(owed2, 6)
+    // "К доплате" as shown is exactly what the top-up added to the accumulator (S2: the sole ADMIN
+    // pays it personally, so the company ledger does not move).
+    expect(settled2 - settled1).toBeCloseTo(owed2, 6)
+    expect(await balance()).toBeCloseTo(balanceBeforeTopUp2, 6)
 
     // Round 3 — again, from a row that has now been settled twice.
     const preview3 = await editWithPreview(source.id, 4500)
     const owed3 = preview3.plan!.derivatives[0]!.remainingToPay!
     const balanceBeforeTopUp3 = await balance()
     const third = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(third.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(third.obligation.id, ADMIN)
     const afterThirdSettle = (await derivativeFor(SENIOR.id)).row
     const settled3 = parseFloat(afterThirdSettle.settledAmount!)
 
     expect(settled3).toBeGreaterThan(settled2)
     expect(parseFloat(afterThirdSettle.amount)).toBeCloseTo(settled3, 6)
     expect(settled3).toBeCloseTo(roundShareAmount(4500, SENIOR_SHARE), 6)
-    expect(balanceBeforeTopUp3 - (await balance())).toBeCloseTo(owed3, 6)
+    expect(settled3 - settled2).toBeCloseTo(owed3, 6)
+    expect(await balance()).toBeCloseTo(balanceBeforeTopUp3, 6)
   })
 
   it('risk 6 (the "pay it all again" bug): a top-up debits only the remainder', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const source = await sourceIncome(PROJECT_SENIOR)
-    await settleSvc.settleByCompany((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
+    await settleSvc.settleByAdmin((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
     await editWithPreview(source.id, 2000)
 
     const before = await balance()
-    await settleSvc.settleByCompany((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
-    const debited = before - (await balance())
+    const settledBefore = parseFloat((await derivativeFor(SENIOR.id)).row.settledAmount!)
+    await settleSvc.settleByAdmin((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
+    const after = (await derivativeFor(SENIOR.id)).row
+    const debited = parseFloat(after.settledAmount!) - settledBefore
 
     // 26% of 2000 = 520, of which 260 was already paid → 260 remains. Paying
     // the full 520 again would double the senior's money and drive the
     // accumulator to 780.
     expect(debited).toBeCloseTo(260, 6)
+    expect(parseFloat(after.settledAmount!)).toBeCloseTo(520, 6)
+    // S2: the sole ADMIN paid it personally; the company ledger is untouched.
+    expect(after.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(await balance()).toBeCloseTo(before, 6)
   })
 
   // ── risk 7 — the preview↔settle race ────────────────────────────────────
@@ -573,7 +607,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const stale = await svc.getEditCascadePreview(source.id, 2500, ADMIN)
 
     // Another session closes the obligation after the preview was taken.
-    await settleSvc.settleByCompany((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
+    await settleSvc.settleByAdmin((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
 
     const beforeRows = await derivativeFor(SENIOR.id)
     const beforeSource = await sourceIncome(PROJECT_SENIOR)
@@ -606,7 +640,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 9: a revert writes CASCADE_REOPEN against the DERIVATIVE with every field filled', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
     const source = await sourceIncome(PROJECT_SENIOR)
     const preview = await editWithPreview(source.id, 2500)
     const derivativeId = preview.plan!.derivatives[0]!.id
@@ -649,7 +683,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 10: currency on a PAID row is still refused, and the ledger keeps working afterwards', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const source = await sourceIncome(PROJECT_SENIOR)
-    await settleSvc.settleByCompany((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
+    await settleSvc.settleByAdmin((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
 
     await expect(
       svc.adminUpdateTransaction(source.id, { currency: 'EUR' }, ADMIN),
@@ -736,7 +770,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 16: cutting the income below what was already paid leaves the row PAID and the balance untouched', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
     const paid = (await derivativeFor(SENIOR.id)).row
     const paidAmount = paid.amount
 
@@ -765,13 +799,15 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 17b: a company-funded row whose amount and accumulator disagree is refused, and nothing moves', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
 
     // The shape a row edited BEFORE #598 can have: the two figures drifted
     // apart and nothing noticed. Produced here by hand because no current code
     // path produces it — which is exactly why the check is a check and not an
     // assumption.
     const settledRow = (await derivativeFor(SENIOR.id)).row
+    // S2: the guard reads the company marker, so the drifted row is a legacy company-paid one.
+    await markLegacyCompanyPaid(settledRow.id)
     await dbSvc.db
       .update(transactions)
       .set({ amount: '999.000000' })
@@ -805,7 +841,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 17b (mirror): the same row with the two figures AGREEING is reverted normally', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
 
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 5000)
@@ -835,7 +871,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 18: editing the settled derivative ITSELF is refused, and the balance does not move', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
 
     const settled = (await derivativeFor(SENIOR.id)).row
     // The shape that made this reachable, asserted rather than assumed — if
@@ -845,7 +881,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     expect(settled.status).toBe('PAID')
     expect(settled.originalAmount).toBeNull() // the C2 guard cannot see it
     expect(settled.payoutRequestId).toBeNull() // guard 2 cannot see it
-    expect(settled.fundingSource).toBe('COMPANY_ACCOUNT') // …and term 7 debits it
+    expect(settled.fundingSource).toBe('ADMIN_PERSONAL') // S2: the sole ADMIN's own pot
 
     const before = await balance()
     // CR-M-1: the preview now refuses it too, and hands out no token for a row
@@ -976,25 +1012,33 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 19: a personal-account top-up on a company-paid row is refused, all in USDT', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
+    // S2: a company-paid row exists only as history now; produce one by hand.
+    await markLegacyCompanyPaid(first.row.id)
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2000) // revert; term 9 now holds the 260
 
     const reopened = await derivativeFor(SENIOR.id)
     const before = await balance()
+    const refused = {
+      response: expect.objectContaining({
+        code: 'FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH',
+        statusCode: 400,
+      }),
+    }
     await expect(
-      settleSvc.settleByCompany(reopened.obligation.id, ADMIN, {
+      settleSvc.settleByAdmin(reopened.obligation.id, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'USDT',
         receiptExternalUrl: 'https://etherscan.io/tx/0xcascadetopup',
       }),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({
-        code: 'FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH',
-        statusCode: 400,
-      }),
-    })
+    ).rejects.toMatchObject(refused)
+    // S2: the default payer (and a COMPANY_ACCOUNT body) is personal too — no route back to the
+    // company pot, so the legacy remainder fails closed.
+    await expect(settleSvc.settleByAdmin(reopened.obligation.id, ADMIN)).rejects.toMatchObject(
+      refused,
+    )
 
     // Nothing moved. Without the guard the row would have dropped out of term
     // 7 (funding_source no longer COMPANY_ACCOUNT) AND out of term 9 (status
@@ -1003,26 +1047,32 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     expect((await derivativeFor(SENIOR.id)).obligation.status).toBe('PENDING')
   })
 
-  it('risk 19 (control): the same top-up FROM the company account is allowed and debits exactly the remainder', async () => {
+  // S2: the company account no longer pays; the control is the sole ADMIN finishing his own row.
+  it('risk 19 (control, S2): the default top-up by the sole ADMIN is allowed and adds exactly the remainder', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
     const source = await sourceIncome(PROJECT_SENIOR)
     const preview = await editWithPreview(source.id, 2000)
     const owed = preview.plan!.derivatives[0]!.remainingToPay!
 
     const before = await balance()
     const reopened = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(reopened.obligation.id, ADMIN)
+    const settledBefore = parseFloat(reopened.row.settledAmount!)
+    await settleSvc.settleByAdmin(reopened.obligation.id, ADMIN)
 
-    expect(before - (await balance())).toBeCloseTo(owed, 6)
-    expect((await derivativeFor(SENIOR.id)).row.fundingSource).toBe('COMPANY_ACCOUNT')
+    const after = (await derivativeFor(SENIOR.id)).row
+    expect(parseFloat(after.settledAmount!) - settledBefore).toBeCloseTo(owed, 6)
+    expect(after.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(after.senderId).toBe(ADMIN.id)
+    expect(await balance()).toBeCloseTo(before, 6)
   })
 
-  it('risk 19b: the mirror order is refused too — a company top-up on an admin-paid row', async () => {
+  // S2: a COMPANY_ACCOUNT body on an admin-paid row now resolves to the same sole ADMIN.
+  it('risk 19b (S2): a company-account top-up on an admin-paid row settles as the same sole ADMIN', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN, {
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       currency: 'USDT',
@@ -1032,12 +1082,22 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     await editWithPreview(source.id, 2000)
 
     const reopened = await derivativeFor(SENIOR.id)
-    await expect(settleSvc.settleByCompany(reopened.obligation.id, ADMIN)).rejects.toMatchObject({
-      response: expect.objectContaining({
-        code: 'FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH',
-        statusCode: 400,
-      }),
+    const before = await balance()
+    await settleSvc.settleByAdmin(reopened.obligation.id, ADMIN, {
+      fundingSource: 'COMPANY_ACCOUNT',
+      currency: 'USDT',
+      receiptExternalUrl: 'https://etherscan.io/tx/0xcompanybodytopup',
     })
+
+    const after = await derivativeFor(SENIOR.id)
+    expect(after.obligation.status).toBe('PAID')
+    expect(after.row.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(after.row.senderId).toBe(ADMIN.id)
+    expect(parseFloat(after.row.settledAmount!)).toBeCloseTo(
+      roundShareAmount(2000, SENIOR_SHARE),
+      6,
+    )
+    expect(await balance()).toBeCloseTo(before, 6)
   })
 
   it('risk 23 (SR-M-5): a top-up by a DIFFERENT admin partner is refused, same pot or not', async () => {
@@ -1048,7 +1108,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     // would silently become admin two's.
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN, {
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       currency: 'USDT',
@@ -1056,7 +1116,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     })
     const paid = (await derivativeFor(SENIOR.id)).row
     expect(paid.senderId).toBe(ADMIN.id)
-    expect(paid.fundingSource).toBeNull() // the pot check is blind here
+    expect(paid.fundingSource).toBe('ADMIN_PERSONAL') // same pot: the pot check is blind here
 
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2000)
@@ -1066,8 +1126,13 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const reopened = await derivativeFor(SENIOR.id)
     expect(reopened.row.senderId).toBe(ADMIN.id)
 
+    // F5: an archived ADMIN cannot pay at all, so admin two must be active for this test to reach
+    // the partner comparison. `isolateSoleAdmin` archived it; an explicit payer skips the sole-ADMIN
+    // lookup, and the `beforeEach` re-isolation archives it again for the next test.
+    await dbSvc.db.update(users).set({ archivedAt: null }).where(eq(users.id, ADMIN_TWO.id))
+
     await expect(
-      settleSvc.settleByCompany(reopened.obligation.id, ADMIN_TWO, {
+      settleSvc.settleByAdmin(reopened.obligation.id, ADMIN_TWO, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_TWO.id,
         currency: 'USDT',
@@ -1087,7 +1152,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 23 (control): the SAME admin partner may finish what they started', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN, {
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       currency: 'USDT',
@@ -1098,7 +1163,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
 
     const reopened = await derivativeFor(SENIOR.id)
     await expect(
-      settleSvc.settleByCompany(reopened.obligation.id, ADMIN, {
+      settleSvc.settleByAdmin(reopened.obligation.id, ADMIN, {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN.id,
         currency: 'USDT',
@@ -1119,7 +1184,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     // that asserts a debt of 100 against 260 actually paid.
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2000) // revert: amount 520, accumulator 260
 
@@ -1134,14 +1199,14 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     expect(floored.obligation.amount).toBe('260.000000')
 
     // And the consequence that makes it worth enforcing: the row still closes.
-    await expect(settleSvc.settleByCompany(floored.obligation.id, ADMIN)).resolves.toBeDefined()
+    await expect(settleSvc.settleByAdmin(floored.obligation.id, ADMIN)).resolves.toBeDefined()
     expect((await derivativeFor(SENIOR.id)).obligation.status).toBe('PAID')
   })
 
   it('risk 24 (control): a direct edit ABOVE the accumulator is stored exactly as typed', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
     const source = await sourceIncome(PROJECT_SENIOR)
     await editWithPreview(source.id, 2000)
 
@@ -1160,7 +1225,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     // query actually finds the row (risk 22).
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
     const settled = (await derivativeFor(SENIOR.id)).row
     const deposit = await dbSvc.db.query.transactions.findFirst({
       where: and(
@@ -1218,7 +1283,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
       .spyOn(dbSvc.db, 'transaction')
       .mockImplementationOnce(async (cb: Parameters<typeof realTransaction>[0]) => {
         // The concurrent settle. Real service, real Postgres, committed.
-        await settleSvc.settleByCompany(obligation.id, ADMIN)
+        await settleSvc.settleByAdmin(obligation.id, ADMIN)
         return realTransaction(cb)
       })
 
@@ -1234,8 +1299,10 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     expect(after.row.status).toBe('PAID')
     expect(after.row.amount).toBe('260.000000')
     expect(after.row.settledAmount).toBe('260.000000')
-    // The settle's debit stands, whole and un-edited.
-    expect(beforeBalance - (await balance())).toBeCloseTo(260, 6)
+    // The settle stands, whole and un-edited (S2: the sole ADMIN paid it; the company ledger is
+    // untouched).
+    expect(after.row.fundingSource).toBe('ADMIN_PERSONAL')
+    expect(await balance()).toBeCloseTo(beforeBalance, 6)
   })
 
   it('risk 26 (SR-H-1, the second loss): the stale read cannot smuggle an edit past AC13', async () => {
@@ -1252,7 +1319,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const spy = vi
       .spyOn(dbSvc.db, 'transaction')
       .mockImplementationOnce(async (cb: Parameters<typeof realTransaction>[0]) => {
-        await settleSvc.settleByCompany(obligation.id, ADMIN)
+        await settleSvc.settleByAdmin(obligation.id, ADMIN)
         return realTransaction(cb)
       })
 
@@ -1275,7 +1342,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     // No "+"-direction money error follows (term 9 sums the accumulator, and
     // the next cascade floors by AC5), which is why this is LOW. But the
     // strengthening is one line and has a precedent on the same column in
-    // `settleByCompany`'s flip, so there is no reason to leave the hole.
+    // `settleByAdmin`'s flip, so there is no reason to leave the hole.
     await declare(PROJECT_SENIOR, 1000)
     const { obligation, row: iou } = await derivativeFor(SENIOR.id)
     expect(iou.settledAmount).toBeNull()
@@ -1286,7 +1353,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
       .mockImplementationOnce(async (cb: Parameters<typeof realTransaction>[0]) => {
         // A → B: a real settle. The row becomes PAID and picks up an
         // accumulator.
-        await settleSvc.settleByCompany(obligation.id, ADMIN)
+        await settleSvc.settleByAdmin(obligation.id, ADMIN)
         // B → A: the status goes back, the accumulator does NOT. This is the
         // shape a cascade revert leaves behind, reproduced directly so the
         // test states one thing.
@@ -1316,7 +1383,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 20: a drop obligation closed in UAH blocks the edit — its remainder is not computable', async () => {
     await declare(PROJECT_BOTH, 1000)
     const { obligation } = await derivativeFor(DROP.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN, {
+    await settleSvc.settleByAdmin(obligation.id, ADMIN, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       currency: 'UAH',
@@ -1363,7 +1430,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     // conditions of AC15, told apart.
     await declare(PROJECT_SENIOR, 1000)
     const { obligation } = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN, {
+    await settleSvc.settleByAdmin(obligation.id, ADMIN, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: ADMIN.id,
       currency: 'USD',
@@ -1404,7 +1471,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     // the cascade no longer refuses.
     await declare(PROJECT_BOTH, 1000)
     const { obligation } = await derivativeFor(DROP.id)
-    await settleSvc.settleByCompany(obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(obligation.id, ADMIN)
     expect((await derivativeFor(DROP.id)).obligation.status).toBe('PAID')
 
     const source = await sourceIncome(PROJECT_BOTH)
@@ -1422,7 +1489,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 21: edit up, then back down — the obligation closes normally instead of getting stuck', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
     const settledFigure = roundShareAmount(1000, SENIOR_SHARE) // 260
 
     const source = await sourceIncome(PROJECT_SENIOR)
@@ -1445,7 +1512,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     // negative; with the old "zero is an error" rule it would be refused —
     // either way the obligation would stay open forever, claiming a debt.
     const before = await balance()
-    await expect(settleSvc.settleByCompany(back.obligation.id, ADMIN)).resolves.toBeDefined()
+    await expect(settleSvc.settleByAdmin(back.obligation.id, ADMIN)).resolves.toBeDefined()
 
     const closed = await derivativeFor(SENIOR.id)
     expect(closed.obligation.status).toBe('PAID')
@@ -1460,7 +1527,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
   it('risk 21: editing BELOW what was paid on a reverted row floors the amount at the accumulator', async () => {
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
     const settledFigure = roundShareAmount(1000, SENIOR_SHARE) // 260
 
     const source = await sourceIncome(PROJECT_SENIOR)
@@ -1488,7 +1555,7 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     // a literal, because that is the property AC4 of the ADR actually claims.
     await declare(PROJECT_SENIOR, 1000)
     const first = await derivativeFor(SENIOR.id)
-    await settleSvc.settleByCompany(first.obligation.id, ADMIN)
+    await settleSvc.settleByAdmin(first.obligation.id, ADMIN)
     const settledFigure = roundShareAmount(1000, SENIOR_SHARE) // 260
 
     const source = await sourceIncome(PROJECT_SENIOR)

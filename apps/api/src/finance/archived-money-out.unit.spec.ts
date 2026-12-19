@@ -2,24 +2,22 @@ import { randomUUID } from 'node:crypto'
 /**
  * task-archived-user-completeness — AC3, unit-level.
  *
- * `archived-money-paths.realdb.integration.spec.ts` already drives these two
- * guards against a real Postgres and asserts nothing is booked. This file
+ * `archived-money-paths.realdb.integration.spec.ts` already drives this
+ * guard against a real Postgres and asserts nothing is booked. This file
  * exists because that suite is invisible to two things the repo relies on:
  * the mutation gate (Stryker runs the UNIT suite — integration specs are
  * excluded from discovery on any run without the `integration.spec` filter,
  * see vitest.config.mts) and the unit-only CI job. Without a unit-level
- * assertion, deleting either guard is a change every gate accepts.
+ * assertion, deleting the guard is a change every gate accepts.
  *
- * Both tests assert the REFUSAL TEXT by fragment, not by importing a constant:
+ * The tests assert the REFUSAL TEXT by fragment, not by importing a constant:
  * an assertion that compares a message with the very literal it should be
  * pinning cannot fail when that literal is emptied.
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
-import { CompanyAccountService } from './company-account.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import type { EtherscanService } from './etherscan.service'
 
 const ADMIN: SessionUser = {
   id: '11111111-0000-4000-aa00-000000000001',
@@ -50,7 +48,6 @@ function makeDb(userRow: unknown) {
   return {
     db: {
       query: {
-        // Idempotency probe in createDividend — no previous dividend.
         transactions: { findFirst: vi.fn().mockResolvedValue(undefined) },
         users: { findFirst: vi.fn().mockResolvedValue(userRow) },
       },
@@ -62,48 +59,6 @@ function makeDb(userRow: unknown) {
     },
   } as never
 }
-
-const stubEtherscan = {} as unknown as EtherscanService
-
-describe('AC3 — dividends to an archived ADMIN partner', () => {
-  it('createDividend refuses, naming dividends', async () => {
-    const svc = new CompanyAccountService(makeDb(archivedAdminRow), stubEtherscan)
-
-    await expect(
-      svc.createDividend(
-        {
-          amount: 100,
-          adminId: RECEIVER_ID,
-          idempotencyKey: '9f1c0f6e-0000-4000-aa00-000000000001',
-          receiptExternalUrl: RECEIPT,
-        },
-        ADMIN,
-      ),
-    ).rejects.toThrow(/dividends/)
-  })
-
-  it('CONTROL: an active ADMIN receiver gets past the archival guard', async () => {
-    // Proves the refusal above is caused by `archivedAt` and nothing else: the
-    // identical call with the flag cleared reaches the write stage (which this
-    // double refuses on purpose, with a different message).
-    const svc = new CompanyAccountService(
-      makeDb({ ...archivedAdminRow, archivedAt: null }),
-      stubEtherscan,
-    )
-
-    await expect(
-      svc.createDividend(
-        {
-          amount: 100,
-          adminId: RECEIVER_ID,
-          idempotencyKey: '9f1c0f6e-0000-4000-aa00-000000000002',
-          receiptExternalUrl: RECEIPT,
-        },
-        ADMIN,
-      ),
-    ).rejects.toThrow(/DB WRITE REACHED/)
-  })
-})
 
 describe('AC3 — partner transfers to an archived ADMIN', () => {
   it('createAdminTransfer refuses the RECEIVER, naming the transfer', async () => {

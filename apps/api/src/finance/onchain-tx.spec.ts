@@ -5,6 +5,7 @@ import {
   findConsumedTxHash,
   normalizeEthAddress,
   normalizeOnChainTxHash,
+  settlementConsumesTransfer,
   usdtToMinorUnits,
 } from './onchain-tx'
 import type { DrizzleTx } from '../database/types'
@@ -236,5 +237,21 @@ describe('consumeTxHash / findConsumedTxHash — registry plumbing', () => {
     findFirst.mockClear()
     await expect(findConsumedTxHash(db, '0xSIM' + 'b'.repeat(56))).resolves.toBeNull()
     expect(findFirst).not.toHaveBeenCalled()
+  })
+})
+
+describe('settlementConsumesTransfer — which settlement spends its transfer', () => {
+  it('ADMIN_INCOME always consumes (OD-HASH: personal incomes claim too after S2)', () => {
+    expect(settlementConsumesTransfer({ kind: 'ADMIN_INCOME' })).toBe(true)
+  })
+
+  it('PAYOUT consumes only with a real on-chain hash', () => {
+    expect(settlementConsumesTransfer({ kind: 'PAYOUT', hasRealTxHash: true })).toBe(true)
+    expect(settlementConsumesTransfer({ kind: 'PAYOUT', hasRealTxHash: false })).toBe(false)
+  })
+
+  it('COMPANY_DEPOSIT consumes only once credited', () => {
+    expect(settlementConsumesTransfer({ kind: 'COMPANY_DEPOSIT', credited: true })).toBe(true)
+    expect(settlementConsumesTransfer({ kind: 'COMPANY_DEPOSIT', credited: false })).toBe(false)
   })
 })

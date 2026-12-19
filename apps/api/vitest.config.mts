@@ -1,10 +1,11 @@
 import { configDefaults, defineConfig } from 'vitest/config'
 import path from 'path'
-import { existsSync, readFileSync, statSync } from 'fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { config as loadDotenv } from 'dotenv'
 
 import {
   INTEGRATION_SPEC_EXCLUDE_GLOB,
+  integrationSpecsDroppedByFilter,
   isIntegrationRun as detectIntegrationRun,
 } from './src/test/integration-run-mode'
 
@@ -210,6 +211,20 @@ if (!isIntegrationRun) {
       'Run `pnpm --filter @crm/api exec vitest run integration.spec` against crm_qa ' +
       'to execute them.',
   )
+  // Backlog 317: a path filter without `integration.spec` drops the integration specs it matches
+  // and still reports green. Name them, so "N passed" is not read as covering them.
+  const dropped = integrationSpecsDroppedByFilter(
+    process.argv,
+    (readdirSync(path.join(__dirname, 'src'), { recursive: true }) as string[])
+      .filter((file) => file.endsWith('.integration.spec.ts'))
+      .map((file) => `src/${file.split(path.sep).join('/')}`),
+  )
+  if (dropped.length > 0) {
+    console.warn(
+      `[vitest.config] your filter matches ${dropped.length} integration spec(s) this run EXCLUDES: ` +
+        `${dropped.join(', ')}. Add \`integration.spec\` to the filter to run them (against crm_qa).`,
+    )
+  }
 }
 
 // ── Timing specs (`*.timing.spec.ts`) ──────────────────────────────────────

@@ -12,16 +12,16 @@ import type { SessionUser } from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { HrAccessService } from '../common/hr-access.service'
 import { DatabaseService } from '../database/database.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectsService } from './projects.service'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { UsersService } from '../users/users.service'
 import * as schema from '../database/schema'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
 /**
  * GET /api/projects/:id/hr-contact — real-DB integration spec.
@@ -188,16 +188,14 @@ class TestDatabaseModule {}
     {
       provide: ProjectsService,
       useFactory: (db: DatabaseService, auditLog: ProjectAuditLogService, usersSvc: UsersService) =>
-        new ProjectsService(
-          db,
-          auditLog,
-          usersSvc,
-          new HrAccessService(db),
+        buildProjectsService(db, {
+          projectAuditLogService: auditLog,
+          usersService: usersSvc,
+          hrAccess: new HrAccessService(db),
           // task-project-draft-status: real ApprovalsService against the same
           // real DB — this is an integration spec, not a mock.
-          new ApprovalsService(db, makeNotificationsStub()),
-          makeNotificationsStub(),
-        ),
+          approvals: buildApprovalsService(db),
+        }),
       inject: [DatabaseService, ProjectAuditLogService, UsersService],
     },
     {

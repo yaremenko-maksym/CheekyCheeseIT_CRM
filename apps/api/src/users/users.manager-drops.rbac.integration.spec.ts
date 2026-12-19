@@ -370,12 +370,14 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // Round 5 (SO-R4-2): the drop is re-read under its row lock; an archived drop never fills a
       // drop team's slot.
-      it('an archived drop: 400 DROP_ARCHIVED, no row', async () => {
+      // Backlog 503(b): the archived-user pre-check now answers first; DROP_ARCHIVED stays the
+      // under-lock answer (team-membership.drop-slot.util.spec.ts).
+      it('an archived drop: 400 ARCHIVED_USER_CANNOT_JOIN_TEAM, no row', async () => {
         const res = await app.call(app.admin, 'POST', `/api/teams/${DTEAM_Z}/members`, {
           userId: DROP_ARC,
         })
         expect(res.status, JSON.stringify(res.body)).toBe(400)
-        expect(codeOf(res.body)).toBe('DROP_ARCHIVED')
+        expect(codeOf(res.body)).toBe('ARCHIVED_USER_CANNOT_JOIN_TEAM')
         const rows = await q(`SELECT 1 FROM team_members WHERE team_id = $1`, [DTEAM_Z])
         expect(rows.rowCount).toBe(0)
       })

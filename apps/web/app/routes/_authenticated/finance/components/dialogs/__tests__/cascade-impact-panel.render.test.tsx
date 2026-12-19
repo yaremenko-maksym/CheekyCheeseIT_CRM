@@ -172,7 +172,7 @@ describe('CascadeImpactPanel — one derivative, both layouts', () => {
 
   it('PR-41. UX-1 — a SETTLED senior share still names its receiver', () => {
     // THE case this screen exists for: an already-paid share about to be
-    // reverted. `settleByCompany` flips the row IN PLACE, so the snapshot
+    // reverted. `settleByAdmin` flips the row IN PLACE, so the snapshot
     // carries its CURRENT type — `SENIOR_INCOME`, not `SENIOR_PENDING_PAYOUT`.
     // Matching only the pending type meant the single most consequential row
     // on the screen — the one whose money is coming back — showed no name.

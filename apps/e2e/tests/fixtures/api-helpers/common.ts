@@ -101,6 +101,7 @@ export const VALID_USDT_WALLET = '0x' + '0'.repeat(40)
  * changes.
  */
 export const MAKSYM_ID = 'a8f4d3b1-c2e5-4a1f-9b3d-8c7e6f5a4b21'
+// S2: Kostya is the seed MANAGER, no longer an ADMIN partner or cash party.
 export const KOSTYA_ID = 'b9e5c4d2-d3f6-4b2e-ac4e-9d8f7a6b5c32'
 
 /**

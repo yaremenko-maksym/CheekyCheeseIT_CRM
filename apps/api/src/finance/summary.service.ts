@@ -105,7 +105,7 @@ export class SummaryService {
     const paid = allTxs.filter((tx) => tx.status === 'PAID')
 
     // task-drop-share-override-and-receiver (C4). A settlement SENIOR_INCOME (the
-    // row settleByCompany inserts to close a senior IOU) is a slice of money whose
+    // row settleByAdmin inserts to close a senior IOU) is a slice of money whose
     // GROSS was already counted in totalIncome — as the linked DROP_INCOME (drop
     // payout) or the admin-USDT ADMIN_INCOME. Counting the settlement slice too
     // double-counts, REGARDLESS of funding: the previous fix only excluded

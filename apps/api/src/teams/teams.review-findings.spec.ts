@@ -33,6 +33,7 @@ import type { SessionUser } from '@crm/shared'
 import { TeamAuditLogService } from './team-audit-log.service'
 import { TeamsService } from './teams.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -257,6 +258,7 @@ function makeCreateDb(userRoles: Record<string, string>) {
 
   const txFn = vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
     const fakeTx = {
+      select: makeJoinLock().select,
       insert: vi.fn().mockReturnValue({
         values: vi.fn().mockReturnValue({
           returning: vi.fn().mockResolvedValue([{ id: TEAM_ID, name: 'T', type: 'SENIOR' }]),
@@ -316,16 +318,19 @@ describe('TeamsService.create — HIGH-2: ADMIN-only (HR removed from create gat
     ;(dbSvc.db as unknown as { transaction: unknown }).transaction = vi
       .fn()
       .mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
-        cb({ insert: vi.fn().mockReturnValue({ values }) }),
+        cb({ select: makeJoinLock().select, insert: vi.fn().mockReturnValue({ values }) }),
       )
     const service = makeCreateService(dbSvc)
 
     await service.create('My Team', SENIOR_ID, [HR_ID], adminUser)
 
-    const memberRows = inserted.filter(
-      (row): row is { teamId: string; userId: string } =>
-        typeof row === 'object' && row !== null && 'teamId' in row,
-    )
+    // Members arrive as one multi-row insert (`addTeamMembers`, backlog 408).
+    const memberRows = inserted
+      .flat()
+      .filter(
+        (row): row is { teamId: string; userId: string } =>
+          typeof row === 'object' && row !== null && 'teamId' in row,
+      )
     expect(memberRows).toEqual([
       { teamId: TEAM_ID, userId: SENIOR_ID },
       { teamId: TEAM_ID, userId: HR_ID },
@@ -461,8 +466,6 @@ function makeAddMemberDb(opts: {
         teams: { findFirst: findFirstFn },
         users: { findFirst: findFirstFn },
         teamMembers: { findFirst: findFirstFn },
-        // fetchAllProjects is called when target user is JUNIOR
-        projects: { findMany: vi.fn().mockResolvedValue([]) },
       },
       insert: insertFn,
       // task-notification-types-producers (позиция 6): членство и уведомление о
@@ -470,6 +473,7 @@ function makeAddMemberDb(opts: {
       // построителей, что и вне транзакции.
       transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
         cb({
+          select: makeJoinLock().select,
           insert: insertFn,
           update: vi.fn().mockReturnValue({
             set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
@@ -481,7 +485,8 @@ function makeAddMemberDb(opts: {
       }),
       select: vi.fn().mockReturnValue({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([]),
+          // a JUNIOR target: the active `project_members` lookup ends in `.limit(1)` (backlog 406)
+          where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }),
           innerJoin: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([]),
           }),

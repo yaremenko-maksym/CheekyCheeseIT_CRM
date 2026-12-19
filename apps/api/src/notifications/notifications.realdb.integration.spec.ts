@@ -11,7 +11,7 @@ import type { RenderableNotification } from '@crm/shared'
 const UK = createI18n('uk')
 
 import { NotificationsService } from './notifications.service'
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
 import {
@@ -489,7 +489,9 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
      * рабочими кнопками.
      */
     it('повторное предложение доли: старое уведомление гаснет, новое активно (QA-H-1)', async () => {
-      const approvalsService = new ApprovalsService({ db } as unknown as DatabaseService, service)
+      const approvalsService = buildApprovalsService({ db } as unknown as DatabaseService, {
+        notifications: service,
+      })
       const proposeShare = () =>
         approvalsService.propose({
           subjectType: 'USER_SENIOR_SHARE',

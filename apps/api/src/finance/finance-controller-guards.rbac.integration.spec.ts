@@ -57,8 +57,11 @@ import { withPeriodMonth } from './period-month.util'
  *     PATCH /transactions/drop-income/:id ownership-gated       → non-DROP 403, non-owner 403
  *     DELETE /transactions/:id            ADMIN only
  *   #2 PendingSettlementController
- *     GET  /pending-settlements/company   ADMIN only → SENIOR/JUNIOR 403
+ *     GET  /pending-settlements/admin     ADMIN only → SENIOR/JUNIOR/HR/DROP/MANAGER 403
  *     GET  /pending-settlements/senior    ADMIN/SENIOR → JUNIOR/HR/DROP 403
+ *     POST /pending-settlements/by-source-transaction/:id/settle-admin
+ *                                         ADMIN/MANAGER → SENIOR/JUNIOR/HR/DROP 403
+ *     the pre-rename GET and POST paths (route word `company`) → 404 (no alias)
  *
  * Run against a scratch DB (NEVER the live crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa \
@@ -105,8 +108,15 @@ const DROP: SessionUser = {
   displayName: 'FCG Drop',
   role: 'DROP',
 }
+const MANAGER: SessionUser = {
+  ...ADMIN,
+  id: 'fc550000-0000-4000-aa00-000000000007',
+  email: 'fcg-manager@test.spec',
+  displayName: 'FCG Manager',
+  role: 'MANAGER',
+}
 
-const ALL = [ADMIN, SENIOR, JUNIOR, HR, DROP]
+const ALL = [ADMIN, SENIOR, JUNIOR, HR, DROP, MANAGER]
 const TEST_USER_IDS = ALL.map((u) => u.id)
 
 const fakeNbu: Pick<NbuCurrencyService, 'getRates'> = {
@@ -516,16 +526,16 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // ── #2 PendingSettlementController @Roles guards ────────────────────────────
     describe('#2 PendingSettlementController @Roles guards', () => {
-      for (const persona of [SENIOR, JUNIOR, HR, DROP]) {
-        it(`GET /pending-settlements/company — ${persona.role} → 403 (ADMIN only)`, async () => {
-          // SENIOR is allowed on /senior but NOT /company → 403.
-          expect(await get(persona, '/api/pending-settlements/company')).toBe(403)
+      for (const persona of [SENIOR, JUNIOR, HR, DROP, MANAGER]) {
+        it(`GET /pending-settlements/admin — ${persona.role} → 403 (ADMIN only)`, async () => {
+          // SENIOR is allowed on /senior but NOT /admin → 403.
+          expect(await get(persona, '/api/pending-settlements/admin')).toBe(403)
         })
       }
 
       for (const persona of [ADMIN]) {
-        it(`GET /pending-settlements/company — ${persona.role} passes the guard (not 403)`, async () => {
-          expect(await get(persona, '/api/pending-settlements/company')).not.toBe(403)
+        it(`GET /pending-settlements/admin — ${persona.role} passes the guard (not 403)`, async () => {
+          expect(await get(persona, '/api/pending-settlements/admin')).not.toBe(403)
         })
       }
 
@@ -540,6 +550,64 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(await get(persona, '/api/pending-settlements/senior')).not.toBe(403)
         })
       }
+
+      // company-account removal S2 (D6): the settle-by-admin route. A nonexistent source id and a
+      // well-formed body prove only that @Roles('ADMIN', 'MANAGER') is wired on the renamed path.
+      const MISSING_SOURCE_ID = 'fc550000-0000-4000-aa00-0000000000ff'
+      const SETTLE_ADMIN_URL = `/api/pending-settlements/by-source-transaction/${MISSING_SOURCE_ID}/settle-admin`
+      const SETTLE_BODY = {
+        fundingSource: 'ADMIN_PERSONAL',
+        currency: 'USD',
+        receiptExternalUrl: 'https://drive.google.com/file/fcg-settle-admin-receipt',
+      }
+      async function settleAdmin(user: SessionUser) {
+        const res = await app.inject({
+          method: 'POST',
+          url: SETTLE_ADMIN_URL,
+          cookies: { jwt: tokenFor(user) },
+          payload: SETTLE_BODY,
+        })
+        return { status: res.statusCode, code: (JSON.parse(res.payload) as { code?: string }).code }
+      }
+
+      for (const persona of [SENIOR, JUNIOR, HR, DROP]) {
+        it(`POST …/settle-admin — ${persona.role} → 403 at the guard (ADMIN/MANAGER only)`, async () => {
+          expect(await settleAdmin(persona)).toEqual({
+            status: 403,
+            code: 'FORBIDDEN_INSUFFICIENT_ROLE',
+          })
+        })
+      }
+
+      it('POST …/settle-admin — ADMIN passes the guard: the service 404s on the missing obligation', async () => {
+        // The body code pins this 404 to the service lookup, not Fastify's unmatched-route 404.
+        expect(await settleAdmin(ADMIN)).toEqual({
+          status: 404,
+          code: 'FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION',
+        })
+      })
+
+      it('POST …/settle-admin — MANAGER passes the guard: the service scope check refuses the missing row', async () => {
+        // A 403 from the SERVICE (out of scope), not the guard's FORBIDDEN_INSUFFICIENT_ROLE.
+        expect(await settleAdmin(MANAGER)).toEqual({
+          status: 403,
+          code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
+        })
+      })
+
+      it('the pre-rename paths are gone (no alias) — ADMIN → 404', async () => {
+        // Split so neither the S2 rename grep nor the S3b case-insensitive debtor-literal grep
+        // counts this deliberate reference to the removed route word.
+        const OLD = ['comp', 'any'].join('')
+        expect(await get(ADMIN, `/api/pending-settlements/${OLD}`)).toBe(404)
+        expect(
+          await post(
+            ADMIN,
+            `/api/pending-settlements/by-source-transaction/${MISSING_SOURCE_ID}/settle-${OLD}`,
+            SETTLE_BODY,
+          ),
+        ).toBe(404)
+      })
     })
   },
 )

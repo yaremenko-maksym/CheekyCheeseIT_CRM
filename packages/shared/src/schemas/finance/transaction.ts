@@ -47,7 +47,7 @@ export const transactionSchema = z.object({
    * is `amount` and not "this payment". The identity
    * `amount = originalAmount × exchangeRate` therefore still holds, and holds
    * only because a top-up is refused in any currency but the obligation's
-   * (`settleByCompany`, AC8) — otherwise the rate would be an average no single
+   * (`settleByAdmin`, AC8) — otherwise the rate would be an average no single
    * transfer was ever made at. The authoritative copy of all this lives on
    * `transactions.originalAmount` in `apps/api/src/database/schema.ts`; this is
    * the wire-contract restatement of it, and the two are meant to agree.
@@ -136,7 +136,7 @@ export const transactionSchema = z.object({
    * (pre-marker-column legacy row, or a future insert path that forgot to
    * set it) — treated as cascade-equivalent (block) by the server, same as
    * `true`. Exposed so `SettleSeniorPayoutDialog` can read the SAME signal
-   * `settleByCompany`'s HIGH-1/MED-B guard authoritatively uses, instead of
+   * `settleByAdmin`'s HIGH-1/MED-B guard authoritatively uses, instead of
    * re-deriving a (weaker, FK-dependent) approximation from
    * `payoutRequestId`. `undefined` on transaction types other than
    * DROP_PENDING_PAYOUT/PAYOUT_DROP (the column exists on every row, but is

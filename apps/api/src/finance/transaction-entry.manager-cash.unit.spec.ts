@@ -143,22 +143,38 @@ describe('TransactionEntryService.createExpense — MANAGER (PR 7b)', () => {
       'a MANAGER_SETTLEMENT with no manager',
       { ...expense, expenseScope: 'MANAGER_SETTLEMENT' as const },
     ],
-    ['company funding on a PROJECT', { ...project, fundingSource: 'COMPANY_ACCOUNT' as const }],
-    [
-      'company funding on his own MANAGER_SETTLEMENT',
-      {
-        ...expense,
-        expenseScope: 'MANAGER_SETTLEMENT' as const,
-        managerId: MANAGER.id,
-        fundingSource: 'COMPANY_ACCOUNT' as const,
-      },
-    ],
   ])('refuses %s before any read (ADMIN only)', async (_label, data) => {
     const h = make()
     await expect(h.svc.createExpense(data, MANAGER)).rejects.toMatchObject(ADMIN_ONLY)
     expect(expenseAttributionMock).not.toHaveBeenCalled()
     expect(h.rows()).toHaveLength(0)
   })
+
+  // S2 (company-account removal): Zod refuses COMPANY_ACCOUNT over HTTP; a stale value that
+  // reaches the service no longer selects a company path, so his own expense books personally.
+  it.each([
+    ['his own PROJECT', project, projectAttribution(MANAGER.id)],
+    [
+      'his own MANAGER_SETTLEMENT',
+      { ...expense, expenseScope: 'MANAGER_SETTLEMENT' as const, managerId: MANAGER.id },
+      settlementAttribution(MANAGER.id),
+    ],
+  ])(
+    'a stale company funding on %s books him as the payer, never the company',
+    async (_l, data, attribution) => {
+      const h = make()
+      expenseAttributionMock.mockResolvedValue(attribution)
+      await expect(
+        h.svc.createExpense({ ...data, fundingSource: 'COMPANY_ACCOUNT' as never }, MANAGER),
+      ).resolves.toEqual({ id: 'tx-1' })
+      expect(h.rows()).toHaveLength(1)
+      expect(h.rows()[0]).toMatchObject({
+        senderId: MANAGER.id,
+        senderLabel: null,
+        fundingSource: null,
+      })
+    },
+  )
 
   it.each([
     ['another manager', projectAttribution('manager-2'), { archivedAt: null }],

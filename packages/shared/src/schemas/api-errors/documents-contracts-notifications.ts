@@ -79,6 +79,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'TEAM_NOT_FOUND',
   'TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN',
   'TEAM_ALREADY_ARCHIVED',
+  'ARCHIVED_USER_CANNOT_JOIN_TEAM',
   'TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE',
   'TEAM_NOT_ARCHIVED',
   'TEAM_ADMIN_CANNOT_BE_MEMBER',
@@ -164,6 +165,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   TEAM_NOT_FOUND: [],
   TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN: [],
   TEAM_ALREADY_ARCHIVED: [],
+  ARCHIVED_USER_CANNOT_JOIN_TEAM: [],
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: [],
   TEAM_NOT_ARCHIVED: [],
   TEAM_ADMIN_CANNOT_BE_MEMBER: [],
@@ -350,7 +352,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: /* i18n */ {
     id: 'api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER',
     message:
-      '{source, select, requisites {У реквізитах компанії} profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання',
+      '{source, select, profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання',
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
@@ -379,6 +381,10 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   TEAM_ALREADY_ARCHIVED: /* i18n */ {
     id: 'api-error.TEAM_ALREADY_ARCHIVED',
     message: 'Команду вже заархівовано',
+  },
+  ARCHIVED_USER_CANNOT_JOIN_TEAM: /* i18n */ {
+    id: 'api-error.ARCHIVED_USER_CANNOT_JOIN_TEAM',
+    message: 'Користувача заархівовано — додати до команди не можна',
   },
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: /* i18n */ {
     id: 'api-error.TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE',
@@ -567,7 +573,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_UNFILLED_PLACEHOLDER:
     "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
   CONTRACT_BODY_UNFILLED_PLACEHOLDER:
-    "{source, select, requisites {The company details still contain} profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
+    "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
   ADMIN_DOES_NOT_SIGN_CONTRACTS:
     "An administrator doesn't sign a contract — there's nothing to sign",
@@ -577,6 +583,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN:
     "Only an administrator can change the senior's share at the team level",
   TEAM_ALREADY_ARCHIVED: 'The team is already archived',
+  ARCHIVED_USER_CANNOT_JOIN_TEAM: "The user is archived — they can't be added to the team",
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: "The team has no active senior, so it can't be archived",
   TEAM_NOT_ARCHIVED: "The team isn't archived",
   TEAM_ADMIN_CANNOT_BE_MEMBER: "An administrator can't be a team member",

@@ -15,7 +15,7 @@
  *   ordinary create-payout POST.
  *
  * The gate mirrors the one neighbouring path that already got this right —
- * `pending-settlement.service.ts` `settleByCompany`:
+ * `pending-settlement.service.ts` `settleByAdmin`:
  *   - refuse ONLY a genuine feed outage: `stale && rateDate === undefined`.
  *     A weekend/holiday rate is `stale: true` WITH a real `rateDate` (an actual
  *     NBU publication from the nearest prior business day) — exact and final,
@@ -33,8 +33,12 @@ import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import type { EtherscanService } from './etherscan.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
+import { resolveSoleAdmin } from './sole-admin'
 
-const COMPANY_WALLET = '0xC0FFEE0000000000000000000000000000000001'
+// Company-account S2: createPayoutRequest resolves the recipient through the sole ADMIN.
+vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+
+const ADMIN_WALLET = '0xC0FFEE0000000000000000000000000000000001'
 
 const SENIOR_USER: SessionUser = {
   id: 'senior-1',
@@ -103,7 +107,7 @@ const PR_ROW = {
   seniorId: SENIOR_USER.id,
   incomeAmount: '1000',
   payableAmount: '740',
-  contractAddress: COMPANY_WALLET,
+  contractAddress: ADMIN_WALLET,
   status: 'PENDING' as const,
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -112,7 +116,7 @@ const PR_ROW = {
 /**
  * Service whose `db.transaction()` runs the callback against a stubbed `dbtx`
  * wired for createPayoutRequest: SELECT … FOR UPDATE → the income rows,
- * companyAccount → the wallet, INSERT payout_requests → PR_ROW, then the
+ * resolveSoleAdmin → the wallet, INSERT payout_requests → PR_ROW, then the
  * UPDATE + placeholder-PAYOUT INSERT.
  *
  * `prValues` captures what the payout_request was actually written with, so the
@@ -136,12 +140,8 @@ function makeService(lockedRows: unknown[], nbu: 'live' | 'weekend' | 'outage') 
     update: vi.fn().mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
     }),
-    query: {
-      companyAccount: {
-        findFirst: vi.fn().mockResolvedValue({ walletAddress: COMPANY_WALLET }),
-      },
-    },
   }
+  vi.mocked(resolveSoleAdmin).mockResolvedValue({ id: 'admin-1', walletUsdtErc20: ADMIN_WALLET })
 
   const db = {
     db: {

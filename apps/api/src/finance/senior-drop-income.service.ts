@@ -58,7 +58,7 @@ export class SeniorDropIncomeService {
       // (double click / network retry) with the SAME key returns the EXISTING
       // SENIOR_INCOME row instead of creating a second one — the second income
       // used to book a second company obligation for the same piece of work
-      // once it reached payout validation (bookCompanyObligations).
+      // once it reached payout validation (bookAdminObligations).
       idempotencyKey: string
       receiptDocumentId?: string | null | undefined
       receiptExternalUrl?: string | null | undefined

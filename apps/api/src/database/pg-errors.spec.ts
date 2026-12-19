@@ -94,7 +94,7 @@ describe('isDeadlock', () => {
 
 // `uniqueViolationConstraint` / `isUniqueViolation` had no unit spec before
 // this file either (only exercised via `*.integration.spec.ts` real-DB
-// collisions in transactions.service / company-account.service / users.service
+// collisions in transactions.service / users.service
 // call sites) — added alongside `isDeadlock` since both walkers share the
 // exact same shape and the mutation gate treats "changed lines" per-run, not
 // per-function; a future change to either walker now has a unit double to

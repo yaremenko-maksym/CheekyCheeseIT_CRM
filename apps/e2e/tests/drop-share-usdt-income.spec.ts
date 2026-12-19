@@ -13,7 +13,7 @@
  *
  *   1. ADMIN opens the finance «Новая транзакция» dialog (ADMIN_INCOME is
  *      the default/only admin-income type), selects a USDT-payment
- *      drop-project, picks an ADMIN receiver (another ADMIN partner, or the
+ *      drop-project, picks the ADMIN receiver (since S2 the sole ADMIN, the
  *      declaring ADMIN himself), submits.
  *   2. The backend atomically books the gross ADMIN_INCOME row + TWO
  *      obligations: SENIOR_PENDING_PAYOUT (company owes the project's
@@ -52,7 +52,6 @@ import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
   MAKSYM_ID,
-  KOSTYA_ID,
   loginViaApi,
   createDropViaAPI,
   cleanupDropViaAPI,
@@ -116,7 +115,7 @@ async function provisionUsdtDropProject(page: import('@playwright/test').Page): 
 }
 
 test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () => {
-  test('ADMIN declares USDT income via UI (receiver = ADMIN partner) → both obligations booked → senior + drop settle via UI flip the SAME row in place (no second transaction, no repeat settle)', async ({
+  test('ADMIN declares USDT income via UI (receiver = the sole ADMIN) → both obligations booked → senior + drop settle via UI flip the SAME row in place (no second transaction, no repeat settle)', async ({
     page,
   }) => {
     const uk = await loadMessages('uk')
@@ -145,9 +144,9 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await page.getByRole('option', { name: projectName, exact: true }).click()
 
       await dialog.getByTestId('admin-income-receiver-trigger').click()
-      // Kostya — the OTHER seed ADMIN (flat list, no group headers), distinct
-      // from the declaring ADMIN (Maksym) so the personal-credit branch is exercised.
-      await page.getByRole('option', { name: 'Kostya', exact: true }).click()
+      // Maksym — the sole active ADMIN (S2: the seed Kostya is a MANAGER and no
+      // longer a cash party, so the "other ADMIN partner" receiver is gone).
+      await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
 
       await dialog.getByPlaceholder('0.00').fill('1000')
 
@@ -164,7 +163,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       expect(res.status()).toBeLessThan(300)
       const incomeTx = (await res.json()) as { id: string; receiverId: string; status: string }
       expect(incomeTx.status).toBe('PAID')
-      expect(incomeTx.receiverId).toBe(KOSTYA_ID)
+      expect(incomeTx.receiverId).toBe(MAKSYM_ID)
 
       // Dialog closes on success (onSuccess → onClose + resetForm).
       await expect(dialog).not.toBeVisible()
@@ -200,15 +199,15 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await expect(dropRow).toContainText(assertInCatalog(uk, 'Очікуваний розрахунок із дропом'))
 
       // ── Settle the SENIOR obligation via the existing UI action ─────────
-      // Fund from Kostya's ADMIN_PERSONAL account — the only funding source
-      // since S1 removed the company account; picked over the self default.
+      // Fund from the sole ADMIN's ADMIN_PERSONAL account — the only funding
+      // source since S1 removed the company account.
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)
       await expect(settleSeniorBtn).toBeVisible()
       await settleSeniorBtn.click()
 
       const settleDialog = page.getByTestId('settle-senior-dialog')
       await expect(settleDialog).toBeVisible()
-      await settleDialog.getByTestId(`settle-senior-account-admin-${KOSTYA_ID}`).click()
+      await settleDialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
       // task-receipts-e2e: SettleSeniorPayoutDialog now requires a mandatory
       // receipt too (design-spec §3.3); currency defaults/stays USDT after
       // picking the ADMIN_PERSONAL account → explorer-only.
@@ -262,7 +261,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await expect(
         settleDropDialog.getByText(assertInCatalog(uk, 'Розрахунок із дропом')),
       ).toBeVisible()
-      await settleDropDialog.getByTestId(`settle-senior-account-admin-${KOSTYA_ID}`).click()
+      await settleDropDialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
       await settleDropDialog
         .getByTestId('receipt-input-url-field')
         .fill('https://etherscan.io/tx/0xsettledrop123')
@@ -301,7 +300,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await expect(
         settleObligationBySourceTransactionViaAPI(page, seniorPending!.id, {
           fundingSource: 'ADMIN_PERSONAL',
-          payerAdminId: KOSTYA_ID,
+          payerAdminId: MAKSYM_ID,
           currency: 'USDT',
           receiptExternalUrl: 'https://etherscan.io/tx/0xsettleretry0001',
         }),
@@ -309,7 +308,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await expect(
         settleObligationBySourceTransactionViaAPI(page, dropPending!.id, {
           fundingSource: 'ADMIN_PERSONAL',
-          payerAdminId: KOSTYA_ID,
+          payerAdminId: MAKSYM_ID,
           currency: 'USDT',
           receiptExternalUrl: 'https://etherscan.io/tx/0xsettleretry0002',
         }),
@@ -331,7 +330,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
     // S1 (company account removed): the «Рахунок компанії» receiver and the
     // company-funded settle are gone. This branch now covers the declaring
     // ADMIN (Maksym) as both the receiver and the payer — the self-credit
-    // path the Kostya test above does not reach.
+    // path, asserting the settle request body and the payer of record.
     const uk = await loadMessages('uk')
     const { dropId, dropEmail, projectId, projectName, seniorId } =
       await provisionUsdtDropProject(page)
@@ -388,7 +387,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // admin account is still clicked explicitly; the request body is the proof of
       // the funding choice (the list DTO does not expose fundingSource).
       const isSettleCall = (r: { url(): string; method(): string }): boolean =>
-        r.url().includes('/settle-company') && r.method() === 'POST'
+        r.url().includes('/settle-admin') && r.method() === 'POST'
 
       await page.goto('/finance')
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)

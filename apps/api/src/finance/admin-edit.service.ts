@@ -171,7 +171,7 @@ export class AdminEditService {
     //
     //  - CURRENCY: one PAID company-shaped row in a currency other than USDT
     //    makes `assertNoOffCurrencyCompanyRows` throw, and FOUR money gates
-    //    hang off it (createExpense / paySalary / settleByCompany /
+    //    hang off it (createExpense / paySalary / settleByAdmin /
     //    createDividend). Every payout in the system stops until the row is
     //    fixed. A currency mistake is corrected by a reversing entry plus a
     //    new row, never in place (ADR AC5 §3).
@@ -356,7 +356,7 @@ export class AdminEditService {
         let paymentFact: CascadePlan['sourcePaymentFact'] = null
         // task-cascade-apply (task 3, AC2/AC3/AC4-AC7). Runs before anything is
         // written and takes every row lock the rest of this callback needs, in
-        // the one order that does not invert `settleByCompany`'s, and it refuses
+        // the one order that does not invert `settleByAdmin`'s, and it refuses
         // BEFORE anything is written. The manager share re-snapshot below (PR 7a,
         // SPEC-L-5) locks the income's IOU obligations, then the IOU rows, then the
         // source row: on this path the same rows `lockCascadeRows` already holds, so
@@ -399,7 +399,7 @@ export class AdminEditService {
         // task-fix-obligation-amount-divergence (backlog 181, L3 in
         // docs/architecture/2026-08-22-paid-transaction-edit-cascade.md).
         // `pending_obligations.amount` is a SEPARATE stored copy of the exact
-        // same number `transactions.amount` gets below — bookCompanyObligations
+        // same number `transactions.amount` gets below — bookAdminObligations
         // inserts both rows with the identical share at booking time
         // (transactions.service.ts, senior/drop IOU branches). Nothing kept
         // them in sync afterwards: the settle-time money gate reads FROM
@@ -418,7 +418,7 @@ export class AdminEditService {
         //
         // security-review round on PR #598 (MED-2, lock-order inversion):
         // this UPDATE runs BEFORE the `transactions` one below — deliberately
-        // matching the lock order `settleByCompany` already takes (its own
+        // matching the lock order `settleByAdmin` already takes (its own
         // conditional claim UPDATEs `pending_obligations` first, THEN flips
         // `transactions`, pending-settlement.service.ts). Doing it the other
         // way round here (transactions → pending_obligations) would be an
@@ -449,7 +449,7 @@ export class AdminEditService {
         // replaces is re-read under the row lock, never taken from `tx` (read before this
         // transaction opened): a concurrent ADMIN row edit is serialized and is the audit
         // `before`. The lock sits here, after the `pending_obligations` UPDATE above and right
-        // before the `transactions` UPDATE: the order `settleByCompany` and the cascade take.
+        // before the `transactions` UPDATE: the order `settleByAdmin` and the cascade take.
         // SO2-5: taken only when the re-snapshot applies; a type it ignores needs no lock.
         // PR 7a (AC 6): before that lock, the income's IOUs are locked (obligation, then row: the
         // same order) so they take the new snapshot and period with it; one closed by real money
@@ -547,7 +547,7 @@ export class AdminEditService {
           //
           // `isCascadeEdit`, `amountChanged` and `requestedFloored` all come
           // from `tx`, read BEFORE this transaction opened, and on the non-cascade
-          // path nothing here takes a lock (`settleByCompany` takes all of
+          // path nothing here takes a lock (`settleByAdmin` takes all of
           // them). A settle landing in that window used to be overwritten
           // blind, and it cost twice: term 7 would debit the figure just
           // written while a different one actually left the account — an error
@@ -589,7 +589,7 @@ export class AdminEditService {
               // NULL on a row that has never settled, and `NULL = NULL` is
               // NULL — which would match nothing and break every ordinary
               // edit. Same statement, same column, same reason as
-              // `settleByCompany`'s flip (pending-settlement.service.ts).
+              // `settleByAdmin`'s flip (pending-settlement.service.ts).
               sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${tx.settledAmount}::numeric`,
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),

@@ -23,6 +23,33 @@ const PAYOUT_TO_COMPANY_ACCOUNT = COMPANY_ACCOUNT_FUNDING_SOURCE
  * journal helpers for reclaim / divergence / unclaimed credits. Depends on the
  * database only, never on TransactionsService.
  */
+/** A PAYOUT ledger row as a claim referent (request-linked stub or request-less row). */
+function describePayoutRow(row: {
+  status: string
+  fundingSource: string | null
+  currency: string
+}): {
+  exists: boolean
+  settled: boolean
+  status: string | null
+  fundingSource: string | null
+  currency: string | null
+  creditsCompanyAccount: boolean
+} {
+  const settled = row.status === 'PAID'
+  return {
+    exists: true,
+    settled,
+    status: row.status,
+    fundingSource: row.fundingSource,
+    currency: row.currency,
+    // A payout credits the pool only through the COMPANY_ACCOUNT marker;
+    // CASH / ADMIN_USDT settlements are `settled` but not crediting.
+    creditsCompanyAccount:
+      settled && row.fundingSource === PAYOUT_TO_COMPANY_ACCOUNT && row.currency === 'USDT',
+  }
+}
+
 @Injectable()
 export class OnChainClaimService {
   private readonly logger = new Logger(OnChainClaimService.name)
@@ -60,8 +87,7 @@ export class OnChainClaimService {
     staleClaim: boolean
   }> {
     const rowConsumesTransfer =
-      tx.type === 'ADMIN_INCOME' &&
-      settlementConsumesTransfer({ kind: 'ADMIN_INCOME', fundingSource: tx.fundingSource })
+      tx.type === 'ADMIN_INCOME' && settlementConsumesTransfer({ kind: 'ADMIN_INCOME' })
     if (!rowConsumesTransfer) {
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
@@ -302,7 +328,16 @@ export class OnChainClaimService {
           where: eq(payoutRequests.id, referenceId),
           columns: { status: true, txHash: true },
         })
-        if (!request) return missing
+        if (!request) {
+          // OD-HASH: `confirmPayout` on a request-less PAYOUT claims with the PAYOUT row's own id,
+          // so such a claim is described from that row, not reported as missing.
+          const own = await dbtx.query.transactions.findFirst({
+            where: and(eq(transactions.id, referenceId), eq(transactions.type, 'PAYOUT')),
+            columns: { status: true, fundingSource: true, currency: true },
+          })
+          if (!own) return missing
+          return describePayoutRow(own)
+        }
         return {
           exists: true,
           settled: request.status === 'PAID',
@@ -317,18 +352,7 @@ export class OnChainClaimService {
         }
       }
 
-      const settled = row.status === 'PAID'
-      return {
-        exists: true,
-        settled,
-        status: row.status,
-        fundingSource: row.fundingSource,
-        currency: row.currency,
-        // A payout credits the pool only through the COMPANY_ACCOUNT marker;
-        // CASH / ADMIN_USDT settlements are `settled` but not crediting.
-        creditsCompanyAccount:
-          settled && row.fundingSource === PAYOUT_TO_COMPANY_ACCOUNT && row.currency === 'USDT',
-      }
+      return describePayoutRow(row)
     }
 
     const row = await dbtx.query.transactions.findFirst({
@@ -342,11 +366,9 @@ export class OnChainClaimService {
       settled &&
       row.currency === 'USDT' &&
       (row.type === 'COMPANY_DEPOSIT' ||
-        (row.type === 'ADMIN_INCOME' &&
-          settlementConsumesTransfer({
-            kind: 'ADMIN_INCOME',
-            fundingSource: row.fundingSource,
-          })))
+        // OD-HASH: every ADMIN_INCOME claims its transfer now, but only a historical pool-funded
+        // one ever credited the company balance, so the balance predicate stays the marker.
+        (row.type === 'ADMIN_INCOME' && row.fundingSource === PAYOUT_TO_COMPANY_ACCOUNT))
 
     return {
       exists: true,
