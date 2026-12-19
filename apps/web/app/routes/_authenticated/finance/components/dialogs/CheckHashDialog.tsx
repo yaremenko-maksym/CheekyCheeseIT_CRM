@@ -4,7 +4,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ReleaseOnChainHashDto } from '@crm/shared'
+import type { Locale, ReleaseOnChainHashDto } from '@crm/shared'
 import { extractOnChainTxHash, formatDate, ZOD_ERROR_MESSAGES } from '@crm/shared'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
@@ -32,11 +32,16 @@ import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES } from '../../constants'
 const typeLabels: Partial<Record<string, MessageDescriptor>> = TYPE_LABEL_MESSAGES
 const statusLabels: Partial<Record<string, MessageDescriptor>> = STATUS_LABEL_MESSAGES
 
+/** An instant as a day of the reader's local calendar. */
+const formatDay = (instant: string, locale: Locale) =>
+  // Stryker disable next-line StringLiteral: an unknown style falls back to the Intl defaults, which render the same 05.03.2026 today (see `shortYYYY` in format.ts)
+  formatDate(instant, locale, 'shortYYYY')
+
 function FreeHash({ hash }: { hash: OnChainHashFree }) {
   const { t } = useLingui()
   const locale = useLocale()
   const reason = hash.releasedReason
-  const date = hash.releasedAt && formatDate(hash.releasedAt, locale, 'shortYYYY')
+  const date = hash.releasedAt && formatDay(hash.releasedAt, locale)
   return (
     <div className="text-sm text-muted-foreground">
       <p>{t`Цей хеш вільний`}</p>
@@ -61,7 +66,7 @@ function ClaimedHash({ claim }: { claim: OnChainHashClaimed }) {
       <span className="inline-flex items-center rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive whitespace-nowrap">
         {t`Видалено`}
       </span>{' '}
-      {referent.deletedAt && formatDate(referent.deletedAt, locale, 'shortYYYY')}
+      {referent.deletedAt && formatDay(referent.deletedAt, locale)}
     </>
   )
   return (
@@ -76,7 +81,7 @@ function ClaimedHash({ claim }: { claim: OnChainHashClaimed }) {
           </>
         )}
         <dt className="text-muted-foreground">{t`Хеш використано`}</dt>
-        <dd>{formatDate(claim.consumedAt, locale, 'shortYYYY')}</dd>
+        <dd>{formatDay(claim.consumedAt, locale)}</dd>
       </dl>
       <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-400">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
@@ -99,6 +104,7 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
   const { t, i18n } = useLingui()
   const [text, setText] = useState('')
   const [malformed, setMalformed] = useState(false)
+  // Stryker disable next-line StringLiteral: the field first shows after a lookup, and every lookup clears it, so this value is never seen
   const [reason, setReason] = useState('')
 
   const lookup = useMutation({ mutationFn: (hash: string) => financeApi.inspectOnChainHash(hash) })
@@ -144,14 +150,8 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
   const showReasonHint = reason.length > 0 && reasonTooShort
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) {
-          handleClose()
-        }
-      }}
-    >
+    // Without a trigger the dialog only ever asks to close.
+    <Dialog open={open} onOpenChange={handleClose}>
       <CrmDialogContent maxWidth="sm:max-w-md">
         <CrmDialogHeader>
           <DialogTitle className="text-base">

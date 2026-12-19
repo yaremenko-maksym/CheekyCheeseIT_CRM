@@ -123,6 +123,7 @@ describe('/finance — «Перевірити хеш» visibility', () => {
     renderPage('ADMIN')
     const button = await screen.findByTestId(CHECK_HASH)
     expect(button).toHaveAccessibleName('Перевірити хеш')
+    expect(button).toHaveTextContent('Перевірити хеш')
     expect(
       button.compareDocumentPosition(screen.getByTestId(CREATE)) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()

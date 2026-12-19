@@ -128,6 +128,7 @@ describe('CheckHashDialog — lookup field', () => {
     expect(input()).toHaveValue('')
     expect(input()).toHaveAttribute('aria-invalid', 'false')
     expect(input()).not.toHaveAttribute('aria-describedby')
+    expect(input()).toHaveAttribute('spellcheck', 'false')
     expect(find()).toHaveTextContent('Знайти')
     expect(find()).toBeEnabled()
     expect(result()).toBeEmptyDOMElement()
@@ -262,7 +263,7 @@ describe('CheckHashDialog — result', () => {
 
   it('a deleted record: the badge with the deletion date instead of the state', async () => {
     await lookUp(claim(DELETED))
-    expect(row('Статус')).toHaveTextContent(/^Видалено\s*07\.04\.2026$/)
+    expect(row('Статус')).toHaveTextContent(/^Видалено 07\.04\.2026$/)
     expect(result()).not.toHaveTextContent('Оплачено')
     expect(within(result()).getByText(WARN_DELETED)).toBeInTheDocument()
     expect(screen.queryByText(WARN_LIVE)).not.toBeInTheDocument()
