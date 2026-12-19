@@ -107,6 +107,18 @@ describe('expense manager', () => {
 })
 
 describe('receipt', () => {
+  it('a USDT link outside the explorers is named as such, not as a malformed hash', () => {
+    const receipt: ReceiptState = {
+      ...FILE_RECEIPT,
+      mode: 'url',
+      documentId: null,
+      externalUrl: 'https://example.com/tx/0xabc',
+    }
+    const { receipt: message } = validate({ effectiveCurrency: 'USDT', receipt })
+    expect(message).toBeTruthy()
+    expect(message).not.toMatch(/Некоректний хеш/)
+  })
+
   it('is mandatory when the type carries one, and the message is translated (not a raw zod key)', () => {
     const empty: ReceiptState = { ...FILE_RECEIPT, documentId: null }
     const msg = validate({ receipt: empty }).receipt

@@ -62,17 +62,13 @@ export function useCreateTransactionValidator({
     // function the backend refine calls, so the client/server error text and
     // rules never drift (design-spec §3.1).
     if (showReceipt) {
-      const receiptError = receiptMandatoryError(
-        { receiptDocumentId, receiptExternalUrl },
-        effectiveCurrency,
-      )
+      const receiptError =
+        receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, effectiveCurrency) ??
+        txLinkError(receiptExternalUrl)
       // fix-round 1 (CR-M-1): `receiptMandatoryError` now returns a
       // `zod.<CODE>` key, not prose — translate it through the catalog
-      // before showing it (falls back to the raw key only if the code were
-      // ever unrecognized, which cannot happen for a real return value).
+      // before showing it. `txLinkError` returns a text, which is shown as it is.
       if (receiptError) errors.receipt = translateZodMessage(receiptError) ?? receiptError
-      const linkError = txLinkError(receiptExternalUrl)
-      if (linkError) errors.receipt = linkError
     }
     // task-admin-income-unified (§2, was task-drop-share-override-and-receiver
     // Surface B). ADMIN now ALWAYS picks an explicit receiver for ADMIN_INCOME
