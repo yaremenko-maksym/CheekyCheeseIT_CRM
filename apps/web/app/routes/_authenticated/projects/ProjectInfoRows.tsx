@@ -151,7 +151,9 @@ export function ProjectShareInfo({
             </Badge>
           </TooltipTrigger>
           <TooltipContent>
-            <Trans>Встановлено для цього проєкту; глобальна частка сеньйора: {fallback}%</Trans>
+            <Trans>
+              Встановлено для цього проєкту; частка сеньйора за замовчуванням: {fallback}%
+            </Trans>
           </TooltipContent>
         </Tooltip>
       ) : (
@@ -273,7 +275,7 @@ export function ProjectDropShareInfo({
             </Badge>
           </TooltipTrigger>
           <TooltipContent>
-            <Trans>Встановлено для цього проєкту; глобальна частка дропа: {fallback}%</Trans>
+            <Trans>Встановлено для цього проєкту; частка дропа за замовчуванням: {fallback}%</Trans>
           </TooltipContent>
         </Tooltip>
       ) : (

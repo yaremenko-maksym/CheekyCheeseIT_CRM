@@ -397,9 +397,7 @@ describe('UserDialog — step 3 confirm (Task 5)', () => {
     // harness (`useMutation`'s pass-through resolves synchronously), so this
     // is the only reachable branch of the isMarkingReady ternary; pinning it
     // exactly is what distinguishes it from an empty StringLiteral mutant.
-    expect(screen.getByTestId('wizard-mark-ready-btn')).toHaveTextContent(
-      'Позначити готовим до підписання',
-    )
+    expect(screen.getByTestId('wizard-mark-ready-btn')).toHaveTextContent('Готовий до підписання')
   })
 
   it('«Назад» from step 3 goes back to step 2', async () => {

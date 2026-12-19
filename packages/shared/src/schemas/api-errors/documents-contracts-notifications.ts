@@ -244,7 +244,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE: /* i18n */ {
     id: 'api-error.DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE',
-    message: 'Спершу перемістіть документ у кошик, а потім видаліть остаточно',
+    message: 'Спершу перенесіть документ в архів, а потім видаліть остаточно',
   },
   DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN: /* i18n */ {
     id: 'api-error.DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN',
@@ -285,23 +285,23 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   CONTRACT_TEMPLATE_INVALID_ROLE: /* i18n */ {
     id: 'api-error.CONTRACT_TEMPLATE_INVALID_ROLE',
-    message: 'Некоректна роль шаблону контракту',
+    message: 'Некоректна роль шаблону договору',
   },
   CONTRACT_TEMPLATE_NOT_FOUND: /* i18n */ {
     id: 'api-error.CONTRACT_TEMPLATE_NOT_FOUND',
-    message: 'Шаблон контракту не знайдено',
+    message: 'Шаблон договору не знайдено',
   },
   CONTRACT_TEMPLATE_ADMIN_NONE: /* i18n */ {
     id: 'api-error.CONTRACT_TEMPLATE_ADMIN_NONE',
-    message: 'Для адміністратора немає шаблону контракту',
+    message: 'Для адміністратора немає шаблону договору',
   },
   CONTRACT_TEMPLATE_ADMIN_PUBLISH_FORBIDDEN: /* i18n */ {
     id: 'api-error.CONTRACT_TEMPLATE_ADMIN_PUBLISH_FORBIDDEN',
-    message: 'Опублікувати шаблон контракту адміністратора не можна',
+    message: 'Опублікувати шаблон договору адміністратора не можна',
   },
   CONTRACT_TEMPLATE_DUPLICATE_ACTIVE: /* i18n */ {
     id: 'api-error.CONTRACT_TEMPLATE_DUPLICATE_ACTIVE',
-    message: 'Активний шаблон контракту для цієї ролі вже існує',
+    message: 'Активний шаблон договору для цієї ролі вже існує',
   },
   CONTRACT_VIEW_SELF_ONLY: /* i18n */ {
     id: 'api-error.CONTRACT_VIEW_SELF_ONLY',
@@ -440,7 +440,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   TEAM_CANNOT_REMOVE_SENIOR: /* i18n */ {
     id: 'api-error.TEAM_CANNOT_REMOVE_SENIOR',
-    message: 'Прибрати сеньйора з команди не можна — видаліть саму команду',
+    message: 'Прибрати сеньйора з команди не можна — заархівуйте саму команду',
   },
   TEAM_ACCOUNTANT_REQUIRED_MINIMUM_ONE: /* i18n */ {
     id: 'api-error.TEAM_ACCOUNTANT_REQUIRED_MINIMUM_ONE',
@@ -453,12 +453,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   TEAM_UNEXPECTED_USER_ROLE: /* i18n */ {
     id: 'api-error.TEAM_UNEXPECTED_USER_ROLE',
     message:
-      'Потрібен {expectedRole, select, ADMIN {адміністратор} SENIOR {сеньйор} JUNIOR {джуніор} HR {HR} ACCOUNTANT {бухгалтер} DROP {дроп} other {співробітник}}, ' +
-      'а вибраний користувач — {actualRole, select, ADMIN {адміністратор} SENIOR {сеньйор} JUNIOR {джуніор} HR {HR} ACCOUNTANT {бухгалтер} DROP {дроп} other {співробітник}}',
+      'Потрібен {expectedRole, select, ADMIN {адміністратор} SENIOR {сеньйор} JUNIOR {джуніор} HR {HR} ACCOUNTANT {бухгалтер} DROP {дроп} MANAGER {менеджер} other {співробітник}}, ' +
+      'а вибраний користувач — {actualRole, select, ADMIN {адміністратор} SENIOR {сеньйор} JUNIOR {джуніор} HR {HR} ACCOUNTANT {бухгалтер} DROP {дроп} MANAGER {менеджер} other {співробітник}}',
   },
   TEAM_DROP_TEAMS_ONLY: /* i18n */ {
     id: 'api-error.TEAM_DROP_TEAMS_ONLY',
-    message: 'Ця дія доступна лише для команд-дропів',
+    message: 'Ця дія доступна лише для команд дропа',
   },
   LEGEND_ACCESS_DENIED: /* i18n */ {
     id: 'api-error.LEGEND_ACCESS_DENIED',
@@ -539,7 +539,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   DOCUMENT_RESTORE_ADMIN_ONLY: 'Only an administrator can restore a document',
   DOCUMENT_HARD_DELETE_ADMIN_ONLY: 'Only an administrator can permanently delete a document',
   DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE:
-    'Move the document to trash first, then delete it permanently',
+    'Archive the document first, then delete it permanently',
   DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN:
     "You can't upload {category, select, RESUME {resumes} SCAN {scans} RECEIPT {receipts} LOGO {logos} other {documents of this type}}",
   DOCUMENT_UPLOAD_SELF_ONLY: 'You can only upload your own documents',
@@ -571,9 +571,9 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
   CONTRACT_UNFILLED_PLACEHOLDER:
-    "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
+    "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark “[ВПИШИ: …]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
   CONTRACT_BODY_UNFILLED_PLACEHOLDER:
-    "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
+    "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark “[ВПИШИ: …]” (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
   ADMIN_DOES_NOT_SIGN_CONTRACTS:
     "An administrator doesn't sign a contract — there's nothing to sign",
@@ -597,12 +597,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   TEAM_DROP_ON_OTHER_DROP_TEAM: 'This drop is already on another drop team',
   TEAM_USER_ALREADY_MEMBER: 'The user is already a team member',
   TEAM_MEMBER_NOT_FOUND: 'Team member not found',
-  TEAM_CANNOT_REMOVE_SENIOR: "The senior can't be removed from a team — delete the team instead",
+  TEAM_CANNOT_REMOVE_SENIOR: "The senior can't be removed from a team — archive the team instead",
   TEAM_ACCOUNTANT_REQUIRED_MINIMUM_ONE: 'This section is not available for your role',
   TEAM_USER_NOT_FOUND_OR_WRONG_ROLE: "The specified user wasn't found or has the wrong role",
   TEAM_UNEXPECTED_USER_ROLE:
-    'This action needs {expectedRole, select, ADMIN {an administrator} SENIOR {a senior} JUNIOR {a junior} HR {an HR} ACCOUNTANT {an accountant} DROP {a drop} other {an employee}}, ' +
-    'but the selected user is {actualRole, select, ADMIN {an administrator} SENIOR {a senior} JUNIOR {a junior} HR {an HR} ACCOUNTANT {an accountant} DROP {a drop} other {an employee}}',
+    'This action needs {expectedRole, select, ADMIN {an administrator} SENIOR {a senior} JUNIOR {a junior} HR {an HR} ACCOUNTANT {an accountant} DROP {a drop} MANAGER {a manager} other {an employee}}, ' +
+    'but the selected user is {actualRole, select, ADMIN {an administrator} SENIOR {a senior} JUNIOR {a junior} HR {an HR} ACCOUNTANT {an accountant} DROP {a drop} MANAGER {a manager} other {an employee}}',
   TEAM_DROP_TEAMS_ONLY: 'This action is only available for drop teams',
   LEGEND_ACCESS_DENIED: "You don't have access to this project's legend",
   LEGEND_EDIT_ACCESS_DENIED: "You can't edit this project's legend",

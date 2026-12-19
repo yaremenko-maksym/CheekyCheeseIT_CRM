@@ -75,7 +75,7 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
     // The interview list is gated behind choosing a senior.
     await user.selectOptions(screen.getByLabelText(/Сеньйор|Senior/i), 'senior-1')
     await user.click(await screen.findByText('Acme Ltd'))
-    await user.click(screen.getByRole('button', { name: /Прив'язати|Link/i }))
+    await user.click(screen.getByRole('button', { name: /Прив’язати|Link/i }))
     await waitFor(() => expect(mutate).toHaveBeenCalled())
   }
 
@@ -119,7 +119,7 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
 
     // COPY-M-2: a status-level reason never mentions linking, so the existing msgid becomes the
     // alert TITLE and the reason is the description — both visible, no new msgid.
-    expect(await screen.findByText("Не вдалося прив'язати запис")).toBeInTheDocument()
+    expect(await screen.findByText('Не вдалося прив’язати запис')).toBeInTheDocument()
     // The reason for a 5xx is the status-level line — which, on its own, never mentions linking.
     expect(
       screen.getByText(
@@ -158,7 +158,7 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
 
     await failWith({})
 
-    expect(await screen.findByText("Не вдалося прив'язати запис")).toBeInTheDocument()
+    expect(await screen.findByText('Не вдалося прив’язати запис')).toBeInTheDocument()
   })
 
   /**

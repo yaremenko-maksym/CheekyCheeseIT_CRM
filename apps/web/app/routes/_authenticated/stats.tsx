@@ -145,7 +145,7 @@ export function StatsPage() {
                     icon={<TrendingUp className="h-5 w-5" />}
                     color="green"
                     {...(extra?.incomeTrend !== null && extra?.incomeTrend !== undefined
-                      ? { trend: { value: extra.incomeTrend, label: t`vs попер. місяць` } }
+                      ? { trend: { value: extra.incomeTrend, label: t`проти попер. місяця` } }
                       : {})}
                   />
                   <StatCard
@@ -164,7 +164,7 @@ export function StatsPage() {
                   />
                   <StatCard
                     title={t`Чистий баланс`}
-                    hint={t`Чистий залишок: дохід мінус витрати та зарплати. Додатне значення = компанія в плюсі.`}
+                    hint={t`Чистий баланс: дохід мінус витрати та зарплати. Додатне значення = компанія в плюсі.`}
                     value={`$${summary.netBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                     icon={<Wallet className="h-5 w-5" />}
                     color={summary.netBalance >= 0 ? 'blue' : 'red'}
@@ -176,7 +176,7 @@ export function StatsPage() {
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard
                       title={t`Дохід за останній місяць`}
-                      hint={t`Виручка за ${formatMonthLabel(extra.lastMonth.month, locale)}. Включає доходи всіх сеньйорів і адмінів.`}
+                      hint={t`Дохід за ${formatMonthLabel(extra.lastMonth.month, locale)}. Включає доходи всіх сеньйорів і адмінів.`}
                       value={`$${extra.lastMonth.income.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                       icon={<BarChart3 className="h-5 w-5" />}
                       color="green"
@@ -194,7 +194,7 @@ export function StatsPage() {
                     />
                     <StatCard
                       title={t`Середній дохід / міс.`}
-                      hint={t`Середньомісячна виручка за весь час роботи компанії.`}
+                      hint={t`Середньомісячний дохід за весь час роботи компанії.`}
                       value={`$${extra.avgMonthlyIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                       icon={<Clock className="h-5 w-5" />}
                       color="blue"
@@ -202,7 +202,7 @@ export function StatsPage() {
                     />
                     <StatCard
                       title={t`Найкращий місяць`}
-                      hint={t`Місяць із найбільшою виручкою за весь час.`}
+                      hint={t`Місяць із найбільшим доходом за весь час.`}
                       value={`$${extra.bestMonth.income.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                       icon={<TrendingUp className="h-5 w-5" />}
                       color="yellow"

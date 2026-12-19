@@ -41,8 +41,8 @@ export function WizardStep3({
             </Trans>
           ) : (
             <Trans>
-              Контракт не створено (немає активного шаблону для ролі). Його можна додати пізніше
-              через профіль користувача.
+              Контракт не створено (немає активного шаблону договору для ролі). Його можна додати
+              пізніше через профіль користувача.
             </Trans>
           )}
         </p>
@@ -65,7 +65,7 @@ export function WizardStep3({
             data-testid="wizard-mark-ready-btn"
             data-track="contract-sign-prep"
           >
-            {isMarkingReady ? t`Позначаємо…` : t`Позначити готовим до підписання`}
+            {isMarkingReady ? t`Позначаємо…` : t`Готовий до підписання`}
           </Button>
         </div>
       </div>

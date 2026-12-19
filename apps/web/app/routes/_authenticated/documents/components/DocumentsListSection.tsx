@@ -118,7 +118,10 @@ export function DocumentsListSection({
         <Trans>Ще немає чеків</Trans>
       </p>
       <p className="mt-1 max-w-md text-xs text-muted-foreground">
-        <Trans>Чеки додаються в розділі «Фінанси» під час створення транзакції.</Trans>
+        <Trans>
+          Чеки додаються в розділі «Фінанси» під час створення транзакції або пізніше, у самій
+          транзакції.
+        </Trans>
       </p>
       <Link
         to="/finance"

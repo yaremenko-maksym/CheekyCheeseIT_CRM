@@ -57,7 +57,7 @@ const OLENA = 'aaaaaaaa-0000-4000-8000-000000000001'
 const PETRO = 'aaaaaaaa-0000-4000-8000-000000000002'
 const HR: QueueScopeSignature = { actorId: 'actor', role: 'HR', teamId: TEAM }
 const ADMIN: QueueScopeSignature = { actorId: 'admin', role: 'ADMIN', teamId: null }
-const CONFLICT_TEXT = 'Дані змінилися. Оновіть картку й повторіть.'
+const CONFLICT_TEXT = 'Дані змінилися, картка оновлюється сама. Перевірте її й повторіть.'
 
 const cardHook = vi.mocked(useJobQueueCard)
 const toastFn = vi.mocked(toast as unknown as ReturnType<typeof vi.fn>)

@@ -158,7 +158,7 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
           {is403 ? (
             <Trans>Якщо він потрібен для роботи, напишіть адміністратору</Trans>
           ) : (
-            <Trans>Можливо, користувача архівовано — перевірте фільтр «В архіві» у списку</Trans>
+            <Trans>Можливо, користувача архівовано — перевірте фільтр «Архів» у списку</Trans>
           )}
         </p>
       </div>

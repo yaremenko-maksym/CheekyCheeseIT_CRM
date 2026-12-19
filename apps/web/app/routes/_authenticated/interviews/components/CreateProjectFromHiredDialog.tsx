@@ -184,7 +184,7 @@ export function CreateProjectFromHiredDialog({
             <Trans>Створити проєкт — {seniorName}</Trans>
           </DialogTitle>
           <DialogDescription className="sr-only">
-            <Trans>Заповніть дані нового проєкту та додайте учасників.</Trans>
+            <Trans>Заповніть дані нового проєкту та доберіть склад.</Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="pb-2">

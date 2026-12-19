@@ -84,7 +84,7 @@ import { sourceLabel } from './JobQueueRow'
 import { ownSubmission, ownTaken, submittedElsewhere } from './MatchedSeniors'
 
 /** §5.6: the one conflict text, used everywhere; it never says who changed what, or where. */
-export const CONFLICT_NOTE = msg`Дані змінилися. Оновіть картку й повторіть.`
+export const CONFLICT_NOTE = msg`Дані змінилися, картка оновлюється сама. Перевірте її й повторіть.`
 
 /**
  * QA-MED-2 / UX-L-3 / QA-LOW-2: every toast of the queue actions gets 44 px targets on mobile, on

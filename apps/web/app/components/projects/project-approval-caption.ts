@@ -46,8 +46,9 @@ export type ProjectApprovalCaptionInput = Pick<
   | 'dropApprovalPending'
 >
 
-const SENIOR_FALLBACK: MessageDescriptor = msg`сеньйора`
-const DROP_FALLBACK: MessageDescriptor = msg`дропа`
+// own context: the bare lowercase words are the genitive in other strings
+const SENIOR_FALLBACK: MessageDescriptor = msg({ message: 'сеньйор', context: 'who confirms' })
+const DROP_FALLBACK: MessageDescriptor = msg({ message: 'дроп', context: 'who confirms' })
 const BOTH_PENDING: MessageDescriptor = msg`Підтверджують: {drop}, {senior}`
 const SENIOR_PENDING: MessageDescriptor = msg`Підтверджує {senior}`
 const DROP_PENDING: MessageDescriptor = msg`Підтверджує {drop}`

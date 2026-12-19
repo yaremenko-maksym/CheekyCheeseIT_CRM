@@ -30,7 +30,8 @@ export function useSourceHealthLabels() {
       case 'PAUSED':
         return t`Призупинено`
       case 'BLOCKED':
-        return t`Заблоковано`
+        // own context: the bare «Заблоковано» is the finance status ("Locked") in English
+        return t({ message: 'Заблоковано', context: 'job source health' })
       case null:
         return t`Немає даних`
     }

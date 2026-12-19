@@ -170,21 +170,21 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
       'Домен',
       'Сеньйор',
       'Дроп (опційно)',
-      'Якщо обрано — надходження за проєктом підуть через дропа (частка 5% за замовчуванням).',
+      'Якщо обрано — надходження за проєктом підуть через дропа. Діє частка з профілю дропа (5%, якщо її не змінювали).',
       'Ставка',
       'Дата початку',
       'Стек технологій',
       'Склад команди',
       'Бенефіти',
       'Тип оплати',
-      'Перегляд ЗП',
-      'Корп. техніка',
-      'Загальні примітки',
+      'Перегляд зарплати',
+      'Корпоративна техніка',
+      'Загальні нотатки',
       'Скасувати',
       'Створити',
       '— виберіть сеньйора —',
       '— не обрано —',
-      'Змінювати може лише адмін.',
+      'Змінювати може лише адміністратор.',
     ]) {
       expect(screen.getByText(text)).toBeInTheDocument()
     }
@@ -314,7 +314,7 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
   it('enables the payment type select and hides the hint for privileged viewers', () => {
     mount({ canEditPaymentType: true })
     expect(screen.getByTestId('project-payment-type-trigger')).not.toBeDisabled()
-    expect(screen.queryByText('Змінювати може лише адмін.')).toBeNull()
+    expect(screen.queryByText('Змінювати може лише адміністратор.')).toBeNull()
   })
 
   it('shows the payment type placeholder when no type is selected', () => {

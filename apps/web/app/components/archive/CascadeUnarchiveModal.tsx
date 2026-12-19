@@ -77,9 +77,7 @@ export function CascadeUnarchiveModal({
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
-            <Trans>
-              HR команди після відновлення залишаються відв’язаними — додайте їх заново.
-            </Trans>
+            <Trans>HR команди лишаються в її складі — додавати їх заново не потрібно.</Trans>
           </p>
         </div>
         <DialogFooter>

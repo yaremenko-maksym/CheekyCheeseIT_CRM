@@ -391,12 +391,12 @@ describe('StatsPage — economic data', () => {
     )
   })
 
-  it('primary income trend label ("vs попер. місяць"), shown when incomeTrend is a real number', () => {
+  it('primary income trend label ("проти попер. місяця"), shown when incomeTrend is a real number', () => {
     setup('ADMIN')
     // incomeTrend = (6000-4000)/4000*100 = +50%. All four fragments
     // (icon aside) are text-node siblings of the SAME div, so RTL matches
     // the combined normalized text of that div.
-    expect(screen.getByText('+50.0% vs попер. місяць')).toBeInTheDocument()
+    expect(screen.getByText('+50.0% проти попер. місяця')).toBeInTheDocument()
   })
 
   it('expenses hint tooltip', async () => {
@@ -419,7 +419,7 @@ describe('StatsPage — economic data', () => {
     setup('ADMIN')
     await hoverHint('Чистий баланс')
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Чистий залишок: дохід мінус витрати та зарплати. Додатне значення = компанія в плюсі.',
+      'Чистий баланс: дохід мінус витрати та зарплати. Додатне значення = компанія в плюсі.',
     )
   })
 
@@ -466,7 +466,7 @@ describe('StatsPage — economic data', () => {
     expect(screen.getByText('за 2 місяці')).toBeInTheDocument()
     await hoverHint('Середній дохід / міс.')
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Середньомісячна виручка за весь час роботи компанії.',
+      'Середньомісячний дохід за весь час роботи компанії.',
     )
   })
 
@@ -475,7 +475,7 @@ describe('StatsPage — economic data', () => {
     expect(screen.getByText('Найкращий місяць')).toBeInTheDocument()
     await hoverHint('Найкращий місяць')
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Місяць із найбільшою виручкою за весь час.',
+      'Місяць із найбільшим доходом за весь час.',
     )
   })
 })
@@ -498,7 +498,7 @@ describe('StatsPage — income-compliance «Контроль приходов»'
       // sr-done (expected===submitted) is the 'complete' status — exact
       // badge text + green classes.
       const doneRow = screen.getByTestId('compliance-row-sr-done')
-      const doneBadge = within(doneRow).getByText('Усі отримано')
+      const doneBadge = within(doneRow).getByText('Усе отримано')
       expect(doneBadge.className).toContain('bg-green-500/10')
       expect(doneBadge.className).toContain('text-green-500')
     },

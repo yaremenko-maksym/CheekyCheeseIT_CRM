@@ -68,8 +68,6 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
       // Stryker disable next-line StringLiteral: `other` is unreachable inside the SENIOR|DROP guard above — see the ObjectLiteral disable comment two lines up (a multi-line object literal needs its own per-line disable; "next-line" does not cascade past the opening `{`)
       other: 'співробітника',
     })
-    // Stryker disable next-line ObjectLiteral,StringLiteral: same literal-options requirement and the same unreachable `other` as roleGenitive above
-    const pairWord = select(impact.role, { SENIOR: 'сеньйор', DROP: 'дроп', other: 'співробітник' })
     const totalAffected = (impact.hrAccountantsOnTeam ?? 0) + (impact.juniorsAffected ?? 0)
     return (
       <>
@@ -106,14 +104,11 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
                 many="їхні профілі залишаються активними, оплату вони отримують як і раніше"
                 other="їхні профілі залишаються активними, оплату вони отримують як і раніше"
               />
-              . Після відновлення HR доведеться додати в команду заново.
+              . HR лишаються у складі команди.
             </Trans>{' '}
           </>
         )}
-        <Trans>
-          Відновлення можливе — пара «{pairWord}+команда» повернеться, але проєкти відновлювати
-          окремо.
-        </Trans>
+        <Trans>Профіль можна відновити з архіву, але проєкти відновлюються окремо.</Trans>
       </>
     )
   }

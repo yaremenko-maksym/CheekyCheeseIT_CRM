@@ -75,7 +75,7 @@ type DropPaymentStatus = 'pending' | 'confirmed' | 'failed'
 // block (урок #707, same reasoning as `TYPE_LABEL_MESSAGES` in constants.ts).
 const INCOME_STATUS_MESSAGES = {
   pending: msg`Очікує`,
-  validated: msg`Валідовано`,
+  validated: msg`Підтверджено`,
   paid: msg`Оплачено`,
   rejected: msg`Відхилено`,
 } satisfies Record<DropIncomeStatus, MessageDescriptor>

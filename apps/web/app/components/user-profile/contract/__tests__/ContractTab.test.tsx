@@ -441,7 +441,7 @@ describe('ContractTab — template link and signed preview gates', () => {
       <ContractTab userId="u" targetRole="JUNIOR" canEdit={true} canManageTemplates={false} />,
     )
     expect(screen.getByTestId('contract-tab-no-template')).toHaveTextContent(
-      'Попросіть адміністратора створити шаблон контракту для цієї ролі',
+      'Попросіть адміністратора створити шаблон договору для цієї ролі',
     )
     expect(screen.queryByText(/Створіть шаблон контракту/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('contract-tab-template-link')).not.toBeInTheDocument()
@@ -454,7 +454,7 @@ describe('ContractTab — template link and signed preview gates', () => {
       <ContractTab userId="u" targetRole="JUNIOR" canEdit={true} canManageTemplates={true} />,
     )
     expect(screen.getByTestId('contract-tab-no-template')).toHaveTextContent(
-      'Створіть шаблон контракту для цієї ролі, щоб сформувати контракт',
+      'Створіть шаблон договору для цієї ролі, щоб сформувати контракт',
     )
     expect(screen.queryByText(/Попросіть адміністратора/)).not.toBeInTheDocument()
     expect(screen.getByTestId('contract-tab-template-link')).toBeInTheDocument()

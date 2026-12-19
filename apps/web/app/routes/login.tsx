@@ -73,7 +73,7 @@ export const ERROR_MESSAGES = {
   // (UsersService.acceptPersonalEmailInvite) — "already used" always means
   // "already works as a login method", so the next action is the ordinary
   // Google button below, not a dead end.
-  invite_used: msg`Запрошення вже використано — особисту адресу підтверджено. Увійдіть через Google кнопкою нижче.`,
+  invite_used: msg`Запрошення вже використано — особистий email підтверджено. Увійдіть через Google кнопкою нижче.`,
   // COPY-M-3: the most common real path to this code is a resend, which
   // OVERWRITES the old token hash (issuePersonalEmailInviteTx) — the old
   // link the person may still have open genuinely stops matching anything,
@@ -344,7 +344,7 @@ function LoginPage() {
                 "теперь вы можете" was three words of nothing. */}
             <span>
               <Trans>
-                Особисту адресу підтверджено. Увійдіть через Google — виберіть цю адресу.
+                Особистий email підтверджено. Увійдіть через Google — виберіть цю адресу.
               </Trans>
             </span>
           </m.div>

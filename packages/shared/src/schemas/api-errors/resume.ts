@@ -321,7 +321,7 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   RESUME_RENDER_MISSING_GLYPHS: /* i18n */ {
     id: 'api-error.RESUME_RENDER_MISSING_GLYPHS',
     message:
-      'У шаблоні резюме є символи, які не відображаються доступними шрифтами: {glyphs}. Замініть їх або додайте шрифт із цими гліфами.',
+      'У шаблоні резюме є символи, які не відображаються доступними шрифтами: {glyphs}. Виберіть інший шаблон або зверніться до адміністратора.',
   },
   RESUME_RENDER_STORAGE_FAILED: /* i18n */ {
     id: 'api-error.RESUME_RENDER_STORAGE_FAILED',
@@ -355,7 +355,7 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   TAILORED_RESUME_NOT_ELIGIBLE: /* i18n */ {
     id: 'api-error.TAILORED_RESUME_NOT_ELIGIBLE',
     message:
-      'Резюме під вакансію не можна згенерувати: {eligibility, select, NO_VERIFIED_RESUME {у сеньйора немає підтвердженого резюме} NON_ENGLISH {резюме має бути англійською} NON_LATIN_NAME {імʼя сеньйора має бути латиницею} POSTING_PENDING {текст вакансії ще завантажується} other {умови не виконано}}.',
+      'Резюме під вакансію не можна згенерувати: {eligibility, select, NO_VERIFIED_RESUME {у сеньйора немає підтвердженого резюме} NON_ENGLISH {резюме має бути англійською} NON_LATIN_NAME {ім’я сеньйора має бути латиницею} POSTING_PENDING {текст вакансії ще завантажується} other {умови не виконано}}.',
   },
 }
 
@@ -430,7 +430,7 @@ export const RESUME_ERROR_FALLBACK_EN: Record<ResumeErrorCode, string> = {
   RESUME_RENDER_BLANK_PAGE:
     'The resume template built a blank page. It probably holds a character the available fonts cannot draw. Check the layout or contact an administrator.',
   RESUME_RENDER_MISSING_GLYPHS:
-    'The resume template holds characters the available fonts cannot draw: {glyphs}. Replace them or add a font with these glyphs.',
+    'The resume template holds characters the available fonts cannot draw: {glyphs}. Choose another template or contact an administrator.',
   RESUME_RENDER_STORAGE_FAILED: 'The PDF was built but not saved to storage. Try later.',
   RESUME_DOCX_CONTENT_TOO_LARGE:
     'The text inside the DOCX is larger than {mb} MB, which does not look like a resume.',

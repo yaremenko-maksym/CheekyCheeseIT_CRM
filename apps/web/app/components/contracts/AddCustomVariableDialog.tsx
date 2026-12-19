@@ -69,7 +69,7 @@ export function AddCustomVariableDialog({
     let valid = true
 
     if (!KEY_REGEX.test(key.trim())) {
-      setKeyError(t`Лише латиниця, починається з букви, макс. 50 символів`)
+      setKeyError(t`Латинські літери, цифри та «_», перша — літера, макс. 50 символів`)
       valid = false
     } else if (systemKeys.has(key.trim())) {
       setKeyError(t`Ключ зарезервовано системою`)
@@ -119,7 +119,8 @@ export function AddCustomVariableDialog({
           </DialogTitle>
           <DialogDescription>
             <Trans>
-              Додайте кастомну змінну. Співробітник заповнить її значення під час підписання.
+              Додайте кастомну змінну. Її значення адміністратор заповнить у профілі співробітника,
+              на вкладці «Контракт».
             </Trans>
           </DialogDescription>
         </DialogHeader>

@@ -1505,7 +1505,7 @@ describe('EmployeeContractsService', () => {
       const service = makeLabelService({ locale: 'en' })
       const result = await service.getContractVariables('user-uuid', mockViewer, 'uk')
       const v = result.variables.find((x) => x.key === 'employeeName')
-      expect(v?.label).toBe('ПІБ співробітника для контракту (юридичне ім’я)')
+      expect(v?.label).toBe('Юридичне ПІБ співробітника для контракту')
     })
 
     it('admin viewer=en + employee.locale=uk → en label (the reverse pairing)', async () => {
@@ -1519,7 +1519,7 @@ describe('EmployeeContractsService', () => {
       const service = makeLabelService({ locale: 'en' })
       const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'employeeName')
-      expect(v?.label).toBe('ПІБ співробітника для контракту (юридичне ім’я)')
+      expect(v?.label).toBe('Юридичне ПІБ співробітника для контракту')
     })
   })
 

@@ -378,12 +378,12 @@ export function RecordingDetailDialog({
       },
       {
         onSuccess: () => {
-          toast.success(t`Запис відв'язано`)
+          toast.success(t`Запис відв’язано`)
           setUnlinkOpen(false)
           onOpenChange(false)
           onRemovedFromInterview?.()
         },
-        onError: () => toast.error(t`Не вдалося відв'язати запис`),
+        onError: () => toast.error(t`Не вдалося відв’язати запис`),
       },
     )
   }
@@ -593,10 +593,10 @@ export function RecordingDetailDialog({
           {user?.role === 'ADMIN' && detail?.interviewId && (
             <CrmDialogFooter>
               <Button variant="outline" onClick={() => setUnlinkOpen(true)}>
-                <Trans>Відв'язати</Trans>
+                <Trans>Відв’язати</Trans>
               </Button>
               <Button variant="outline" onClick={() => setRelinkOpen(true)}>
-                <Trans>Переприв'язати</Trans>
+                <Trans>Переприв’язати</Trans>
               </Button>
             </CrmDialogFooter>
           )}
@@ -621,11 +621,11 @@ export function RecordingDetailDialog({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              <Trans>Відв'язати запис?</Trans>
+              <Trans>Відв’язати запис?</Trans>
             </AlertDialogTitle>
             <AlertDialogDescription>
               <Trans>
-                Запис зникне з цієї співбесіди та повернеться до списку неприв'язаних записів.
+                Запис зникне з цієї співбесіди та повернеться до списку неприв’язаних записів.
               </Trans>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -638,7 +638,7 @@ export function RecordingDetailDialog({
               <Trans>Скасувати</Trans>
             </Button>
             <Button variant="destructive" onClick={unlink} disabled={unlinkMutation.isPending}>
-              {unlinkMutation.isPending ? t`Відв'язування…` : t`Відв'язати`}
+              {unlinkMutation.isPending ? t`Відв’язування…` : t`Відв’язати`}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

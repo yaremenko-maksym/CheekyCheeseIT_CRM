@@ -85,9 +85,9 @@ function MeetingRecorderIntegrationsPage() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
       setResetConnection(null)
-      toast.success(t`Прив'язку скинуто. Налаштуйте новий секрет.`)
+      toast.success(t`Прив’язку скинуто. Налаштуйте новий секрет.`)
     },
-    onError: () => toast.error(t`Не вдалося скинути прив'язку`),
+    onError: () => toast.error(t`Не вдалося скинути прив’язку`),
   })
 
   function formatDate(value: string | null) {
@@ -241,7 +241,7 @@ function MeetingRecorderIntegrationsPage() {
                             : t`Створити media token`}
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setResetConnection(connection)}>
-                          <Trans>Скинути прив'язку</Trans>
+                          <Trans>Скинути прив’язку</Trans>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -389,8 +389,9 @@ function MeetingRecorderIntegrationsPage() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               <Trans>
-                Поточний token розширення буде відкликано одразу. Активні або повторні media upload
-                запити з ним перестануть проходити, доки новий token не буде збережено в розширенні.
+                Поточний token розширення буде відкликано одразу. Активні або повторні запити на
+                завантаження медіа з ним перестануть проходити, доки новий token не буде збережено в
+                розширенні.
               </Trans>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -427,7 +428,7 @@ function MeetingRecorderIntegrationsPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              <Trans>Скинути прив'язку?</Trans>
+              <Trans>Скинути прив’язку?</Trans>
             </AlertDialogTitle>
             <AlertDialogDescription>
               <Trans>
@@ -449,7 +450,7 @@ function MeetingRecorderIntegrationsPage() {
               disabled={resetMutation.isPending}
               onClick={() => resetConnection && resetMutation.mutate(resetConnection.id)}
             >
-              {resetMutation.isPending ? t`Скидання…` : t`Скинути прив'язку`}
+              {resetMutation.isPending ? t`Скидання…` : t`Скинути прив’язку`}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -532,7 +533,7 @@ function CreateConnectionDialog({
             <Trans>Додати підключення</Trans>
           </DialogTitle>
           <DialogDescription>
-            <Trans>Створіть підключення та одразу задайте write-only signing secret.</Trans>
+            <Trans>Створіть підключення та одразу задайте секрет підпису (лише для запису).</Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="space-y-4 pb-4">

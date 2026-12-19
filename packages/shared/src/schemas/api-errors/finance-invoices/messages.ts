@@ -33,7 +33,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_REJECTION_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_REJECTION_REASON_REQUIRED',
-      message: 'Вкажіть причину відхилення',
+      message: 'Вкажіть причину відмови',
     },
     FINANCE_ROW_AMOUNT_MISMATCH: /* i18n */ {
       id: 'api-error.FINANCE_ROW_AMOUNT_MISMATCH',
@@ -242,11 +242,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED',
-      message: 'Стороною платежу може бути лише ви або активний партнер (ADMIN).',
+      message: 'Стороною платежу може бути лише ви або активний партнер.',
     },
     FINANCE_EXPENSE_PAYER_MUST_BE_SELF: /* i18n */ {
       id: 'api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF',
-      message: 'Партнер (ADMIN) записує лише витрати, оплачені з власного рахунку.',
+      message: 'Партнер записує лише витрати, оплачені з власного рахунку.',
     },
     FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER',
@@ -558,7 +558,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_INCOME_COMPLIANCE_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_INCOME_COMPLIANCE_FORBIDDEN',
-      message: 'Огляд відповідності доходів бачить лише адміністратор',
+      message: 'Контроль доходів бачить лише адміністратор',
     },
     FINANCE_SALARY_MONTH_GAP_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_SALARY_MONTH_GAP_FORBIDDEN',

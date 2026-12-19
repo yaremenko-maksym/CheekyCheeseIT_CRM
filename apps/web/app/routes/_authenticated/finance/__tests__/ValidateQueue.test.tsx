@@ -333,7 +333,7 @@ describe('ValidateDialog — info-card labels and dialog/alert text (mutation-ga
     fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
     expect(screen.getByText('Підтвердити валідацію?')).toBeInTheDocument()
     expect(
-      screen.getByText(/Транзакцію буде підтверджено і переведено у статус «Валідовано»\./),
+      screen.getByText(/Транзакцію буде підтверджено і переведено у статус «Підтверджено»\./),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Після підтвердження черга перейде/)).not.toBeInTheDocument()
     expect(screen.getByTestId('validate-confirm-cancel')).toHaveTextContent('Скасувати')

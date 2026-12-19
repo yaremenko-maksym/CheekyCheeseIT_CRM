@@ -172,14 +172,6 @@ export function LanguageSection({ current }: { current: Locale }) {
             className="w-fit"
           />
         </div>
-        {/* Temporary migration-progress hint (copy-review COPY-M-2, PR #696
-            fix-round 1; text shortened in fix-round 2, COPY-L-4 — "interface"
-            already named in the card title two lines up) — see "## Допущения"
-            in the PR body: removed once the module-by-module i18n migration
-            reaches stage 6. */}
-        <p className="text-xs text-muted-foreground">
-          <Trans>Переклад ще триває — частина екранів поки що російською.</Trans>
-        </p>
       </CardContent>
     </Card>
   )
