@@ -12,6 +12,7 @@ import { userEmails, userEmailInvites } from '../database/schema'
 import { REDACTED_TOKEN, type AuditLogService } from './audit-log.service'
 import { hashInviteToken } from './invite-token.util'
 import type { UsersAccessService } from './users-access.service'
+import { joinJuniorProject } from './junior-project.util'
 import { UsersService } from './users.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
@@ -27,6 +28,8 @@ vi.mock('../resumes/verification/recheck-flag', () => ({
 }))
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// Proven in junior-project.util.unit.spec.ts and, on a real DB, in the creation race spec.
+vi.mock('./junior-project.util')
 
 type DrizzleDb = { db: NodePgDatabase<typeof schema> }
 
@@ -631,9 +634,10 @@ describe('UsersService.createUser — JUNIOR', () => {
       projectId: 'proj-1',
     })
 
-    const insertMock = db.db.insert as ReturnType<typeof vi.fn>
-    // insert called three times: users + user_emails WORK row (§4.4) + projectMembers
-    expect(insertMock).toHaveBeenCalledTimes(3)
+    const actor = { id: 'actor-test-id', role: 'ADMIN' }
+    expect(vi.mocked(joinJuniorProject).mock.calls).toEqual([
+      [expect.anything(), junior.id, 'proj-1', actor],
+    ])
   })
 
   it('creates a JUNIOR with null projectId — no project assignment', async () => {
