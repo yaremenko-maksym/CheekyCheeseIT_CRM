@@ -828,6 +828,14 @@ describe('triage requests refuse unknown keys (R11-M-8)', () => {
     expect(revokeJobQueueTeamTriageSubscriptionSchema.safeParse({ ...ok, extra: 1 }).success).toBe(
       false,
     )
+    for (const bad of [
+      { ...ok, subscriptionId: 'not-a-uuid' },
+      { ...ok, subscriptionId: undefined },
+      { ...ok, expectedSubscriptionVersion: undefined },
+      { ...ok, reason: undefined },
+    ]) {
+      expect(revokeJobQueueTeamTriageSubscriptionSchema.safeParse(bad).success).toBe(false)
+    }
   })
 })
 
