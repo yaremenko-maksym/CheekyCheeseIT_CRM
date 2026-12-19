@@ -311,7 +311,6 @@ const STATUS_MESSAGES: Readonly<Record<number, MessageDescriptor>> = {
 }
 
 const SERVER_ERROR_MESSAGE = msg`Помилка на нашій стороні. Ми вже знаємо про проблему — спробуйте трохи пізніше.`
-const GENERIC_HTTP_FALLBACK = msg`Не вдалося виконати запит. Спробуйте ще раз.`
 const NETWORK_ERROR_MESSAGE = msg`Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз.`
 // COPY-L-core-22: было ДВА разных текста последнего рубежа
 // (getApiErrorMessage's default param 'Произошла ошибка' vs
@@ -323,7 +322,7 @@ function messageForStatus(status: number): string {
   const known = STATUS_MESSAGES[status]
   if (known !== undefined) return i18n._(known)
   if (status >= 500) return i18n._(SERVER_ERROR_MESSAGE)
-  return i18n._(GENERIC_HTTP_FALLBACK)
+  return i18n._(UNKNOWN_ERROR_FALLBACK)
 }
 
 /** True for anything axios itself threw (HTTP error OR network/timeout/cancel). */
@@ -348,7 +347,7 @@ function isAxiosErrorShape(err: unknown): boolean {
  * `russian-language.md`'s successor rule — CRM product language is uk/en).
  * We don't invent a specific reason we don't actually know (task
  * fix/api-error-messages §3) — codes without a known canned message get the
- * honest, generic `GENERIC_HTTP_FALLBACK` / `SERVER_ERROR_MESSAGE`, never a
+ * honest, generic `UNKNOWN_ERROR_FALLBACK` / `SERVER_ERROR_MESSAGE`, never a
  * guessed cause.
  *
  * This is the single place that computes the user-facing text — called from

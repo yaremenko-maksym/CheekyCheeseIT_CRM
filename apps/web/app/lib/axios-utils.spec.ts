@@ -367,6 +367,19 @@ describe('getUserFacingErrorMessage', () => {
     expect(getUserFacingErrorMessage(err)).toBe('Перевірте заповнені поля')
   })
 
+  it('shows a localized text for an invalid salary month', () => {
+    const err = {
+      response: {
+        status: 400,
+        data: {
+          message: 'Validation failed',
+          errors: [{ path: 'salaryMonth', code: 'SALARY_MONTH_FORMAT', message: 'x' }],
+        },
+      },
+    }
+    expect(getUserFacingErrorMessage(err)).toBe('Місяць має бути у форматі YYYY-MM')
+  })
+
   // Every status this task explicitly names: 415 unsupported format, 413
   // too large, 401/403 no access, 409 stale conflict, 429 rate limit, 5xx
   // our side. 409/429 (task-i18n-stage3a Task 3, Step 4 — mutation gate
@@ -399,7 +412,8 @@ describe('getUserFacingErrorMessage', () => {
   it('never invents a specific cause for an unmapped 4xx status — generic honest fallback', () => {
     const err = { response: { status: 418, data: {} }, message: "I'm a teapot" }
     const result = getUserFacingErrorMessage(err)
-    expect(result).toBe('Не вдалося виконати запит. Спробуйте ще раз.')
+    // Shown under titles that already start with «Не вдалося …», so it must not repeat that.
+    expect(result).toBe('Сталася помилка. Спробуйте ще раз.')
   })
 
   it('reports "no connection to the server" for a network error (no response at all)', () => {

@@ -156,6 +156,7 @@ export const ZOD_ERROR_CODES = [
   'RESUME_HEADER_TELEGRAM_FORMAT',
   'LINK_FORMAT',
   'TEXT_TOO_LONG',
+  'SALARY_MONTH_FORMAT',
 ] as const
 export type ZodErrorCode = (typeof ZOD_ERROR_CODES)[number]
 
@@ -396,6 +397,10 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     id: 'zod-error.TEXT_TOO_LONG',
     message: 'Один із текстів задовгий — скоротіть його',
   },
+  SALARY_MONTH_FORMAT: /* i18n */ {
+    id: 'zod-error.SALARY_MONTH_FORMAT',
+    message: 'Місяць має бути у форматі YYYY-MM',
+  },
   TELEGRAM_CHANNEL_FORMAT: /* i18n */ {
     id: 'zod-error.TELEGRAM_CHANNEL_FORMAT',
     message: 'Канал у Telegram: 5–32 символи — латиниця, цифри або _',
@@ -589,6 +594,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
     'Enter the handle with @ (5–32 characters after it: Latin letters, digits or _, starting with a letter)',
   LINK_FORMAT: 'Enter a full link that starts with https://',
   TEXT_TOO_LONG: 'One of the texts is too long — shorten it',
+  SALARY_MONTH_FORMAT: 'The month must be in YYYY-MM format',
   TELEGRAM_CHANNEL_FORMAT: 'Telegram channel: 5–32 characters — Latin letters, digits or _',
   SHARE_PERCENT_RANGE_1_100: 'Enter a value from 1 to 100',
   SHARE_PERCENT_RANGE_0_100: 'Enter a value from 0 to 100',
