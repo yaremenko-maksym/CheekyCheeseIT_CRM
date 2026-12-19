@@ -171,19 +171,22 @@ describe('boundedFetchText', () => {
       vi.stubGlobal('fetch', f)
       const p1 = boundedFetchText('https://api.example.test/x', {
         allowedHosts: hosts,
-        minGapMs: 1000,
+        minGapMs: 2000,
         random: () => 0,
       })
       await vi.advanceTimersByTimeAsync(0)
       await p1
       const p2 = boundedFetchText('https://api.example.test/x', {
         allowedHosts: hosts,
-        minGapMs: 1000,
+        minGapMs: 2000,
         random: () => 0,
       })
       await vi.advanceTimersByTimeAsync(0)
       expect(f).toHaveBeenCalledTimes(1)
-      await vi.advanceTimersByTimeAsync(1000)
+      // 2000 differs from the 1000 ms default, so falling back to the default fails here.
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(f).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
       await p2
       expect(f).toHaveBeenCalledTimes(2)
     } finally {

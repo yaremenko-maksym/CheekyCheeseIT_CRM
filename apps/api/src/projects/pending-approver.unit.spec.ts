@@ -16,8 +16,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 import { markProjectEditDirty } from '../job-sourcing/dirty-producers'
@@ -136,14 +135,11 @@ function buildService(projectRows: ReturnType<typeof draftProject>[]) {
       return map
     }),
   }
-  const service = new ProjectsService(
-    db as never,
-    auditLog as never,
-    {} as never,
+  const service = buildProjectsService(db as never, {
+    projectAuditLogService: auditLog as never,
     hrAccess,
-    approvals as never,
-    makeNotificationsStub(),
-  )
+    approvals: approvals as never,
+  })
   return { service, approvals }
 }
 
@@ -214,14 +210,11 @@ describe('ProjectsService — seniorApprovalPending/dropApprovalPending on findA
           ]),
       ),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      {} as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
 
     const result = await service.findAll(sessionFor(ADMIN_ID, 'ADMIN'), { archived: false })
 
@@ -273,14 +266,11 @@ describe('ProjectsService — seniorApprovalPending/dropApprovalPending on findA
         async () => new Map([[PROJECT_ID, new Set([SENIOR_ID, null as any])]]),
       ),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      {} as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
 
     const result = await service.findAll(sessionFor(ADMIN_ID, 'ADMIN'), { archived: false })
 
@@ -313,14 +303,11 @@ describe('ProjectsService — seniorApprovalPending/dropApprovalPending on findA
       getStatus: vi.fn(async () => 'NONE' as const),
       getPendingApproverIds: vi.fn(async () => new Map<string, Set<string>>()),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      {} as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
 
     const result = await service.findOne(PROJECT_ID, sessionFor(ADMIN_ID, 'ADMIN'))
 
@@ -360,14 +347,11 @@ describe('ProjectsService — seniorApprovalPending/dropApprovalPending on findA
         async () => new Map([[PROJECT_ID, new Set([SENIOR_ID, DROP_ID])]]),
       ),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      {} as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
 
     const result = await service.findOne(PROJECT_ID, sessionFor(DROP_VIEWER_ID, 'DROP'))
 
@@ -436,14 +420,11 @@ describe('ProjectsService.create — seniorApprovalPending/dropApprovalPending c
       proposeInTx: makeProposeInTxStub(),
       getPendingApproverIds: vi.fn(async () => new Map<string, Set<string>>()),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      {} as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
 
     const result = await service.create(
       {
@@ -498,14 +479,11 @@ describe('ProjectsService.update — seniorApprovalPending/dropApprovalPending o
         return map
       }),
     }
-    const service = new ProjectsService(
-      db as never,
-      auditLog as never,
-      {} as never,
+    const service = buildProjectsService(db as never, {
+      projectAuditLogService: auditLog as never,
       hrAccess,
-      approvals as never,
-      makeNotificationsStub(),
-    )
+      approvals: approvals as never,
+    })
     return { service, approvals }
   }
 

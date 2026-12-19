@@ -3,11 +3,13 @@ import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { lockUserRowFirst } from '../common/lock-order'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import type { ResolvedSeniorShare } from '../finance/senior-share-resolver'
 import { NotificationsService } from '../notifications/notifications.service'
 import {
   PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
@@ -28,6 +30,12 @@ type NotifyPendingShareInput = {
   approverUserId: string
   proposedPercent: number | null
   previousPercent: number | null
+  /**
+   * S5 H1 (item 193): the share that applies after approval and where it comes from
+   * (PROJECT→TEAM→default, `resolveSeniorShare`). `undefined` when the team overrides failed
+   * to load (backlog 187): the notification then keeps the old rendering.
+   */
+  effectiveAfterApproval: ResolvedSeniorShare | undefined
   /**
    * task-notification-types-producers (позиция 6). Название снимается В МОМЕНТ
    * предложения и передаётся сюда вызывающим, у которого строка проекта уже на
@@ -102,6 +110,8 @@ export class ProjectShareChangeService {
           projectName: input.projectName,
           previousPercent: input.previousPercent,
           proposedPercent: input.proposedPercent,
+          effectivePercentAfterApproval: input.effectiveAfterApproval?.value,
+          effectiveIsDefault: input.effectiveAfterApproval?.source === 'USER_DEFAULT',
           approvalId: input.approvalId,
         },
         // Ключа НЕТ намеренно: повторное предложение обязано спросить заново —
@@ -133,6 +143,8 @@ export class ProjectShareChangeService {
     // То же самое и по той же причине — название проекта для подписи
     // уведомления (позиция 6).
     projectName: string | null,
+    // See `NotifyPendingShareInput.effectiveAfterApproval`.
+    effectiveAfterApproval: ResolvedSeniorShare | undefined,
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
@@ -159,6 +171,7 @@ export class ProjectShareChangeService {
           approverUserId,
           proposedPercent: proposedValue,
           previousPercent: previousValue,
+          effectiveAfterApproval,
           projectName,
           approvalId: approval.id,
         })
@@ -181,7 +194,12 @@ export class ProjectShareChangeService {
       // `UsersService.approveSeniorShareChange`'s identical comment.
       // task-648-fix-round-2 (COPY-M-13): wording matches
       // `ImpersonationBanner`'s «Вы вошли как …» — see the users-half twin.
-      throw apiError('SHARE_APPROVE_IMPERSONATION_FORBIDDEN', HttpStatus.FORBIDDEN)
+      return denyUnderImpersonation(this.db, {
+        code: 'SHARE_APPROVE_IMPERSONATION_FORBIDDEN',
+        actorId: currentUser.impersonatorId,
+        targetId: currentUser.id,
+        path: 'POST /projects/:id/senior-share/approve',
+      })
     }
     await this.assertNotManagersOwnShare(id, currentUser, true)
     await withDeadlockRetry(() =>
@@ -253,7 +271,12 @@ export class ProjectShareChangeService {
   async rejectSeniorShareChange(id: string, reason: string, currentUser: SessionUser) {
     if (currentUser.impersonatorId) {
       // task-648-fix-round-1 (COPY-H-1): same reasoning as approve above.
-      throw apiError('SHARE_REJECT_IMPERSONATION_FORBIDDEN', HttpStatus.FORBIDDEN)
+      return denyUnderImpersonation(this.db, {
+        code: 'SHARE_REJECT_IMPERSONATION_FORBIDDEN',
+        actorId: currentUser.impersonatorId,
+        targetId: currentUser.id,
+        path: 'POST /projects/:id/senior-share/reject',
+      })
     }
     await this.assertNotManagersOwnShare(id, currentUser)
     await withDeadlockRetry(() =>

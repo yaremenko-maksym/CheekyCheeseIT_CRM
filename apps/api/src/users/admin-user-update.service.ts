@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { payoutRequests, userEmails, users, type User } from '../database/schema'
@@ -212,6 +213,11 @@ export class AdminUserUpdateService {
     // critical comms field — atomicity matters here.
     const updated = await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
+        // PR #1690 (SR-L-4): the HRs of the new list, locked before the senior's row. An archive of one
+        // of them has then committed or waits, so the `assertTeamStaffRoles` read of the reconcile is
+        // binding. Only locked here: that read refuses the added HRs alone, not an existing member.
+        if (effectiveRole === 'SENIOR' && data.hrIds?.length)
+          await lockUserRowsFirst(tx, data.hrIds)
         // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
         const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
         // Round 6 (SO-R5-6): the role read under the lock is the one every check above used.

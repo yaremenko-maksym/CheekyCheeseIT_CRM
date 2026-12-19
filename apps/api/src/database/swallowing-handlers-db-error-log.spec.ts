@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MeetingRecorderRetentionCronService } from '../integrations/meeting-recorder/meeting-recorder-retention.cron'
 import { ResumeExtractionCronService } from '../resumes/resume-extraction.cron'
 import { JobSourcingCronService } from '../job-sourcing/job-sourcing.cron'
+import { JobQueueActionRetentionCronService } from '../job-sourcing/job-queue-action-retention.cron'
 import { SalaryCronService } from '../finance/salary-cron.service'
 import { TelemetryRetentionCronService } from '../telemetry/telemetry-retention.cron'
 import { DocumentAccessLogRetentionCronService } from '../documents/document-access-log-retention.cron'
@@ -77,6 +78,14 @@ const CASES: Case[] = [
       } as never)
       svc.tuning.random = () => 0
       return () => svc.handleDailyCollection()
+    },
+  },
+  {
+    name: 'JobQueueActionRetentionCronService.handleRetention',
+    arrange: (failure) => {
+      const svc = new JobQueueActionRetentionCronService({} as never)
+      vi.spyOn(svc, 'purgeExpiredActions').mockRejectedValue(failure)
+      return () => svc.handleRetention()
     },
   },
   {

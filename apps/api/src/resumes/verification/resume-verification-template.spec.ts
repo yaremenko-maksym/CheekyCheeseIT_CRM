@@ -325,10 +325,16 @@ describe('the sweep of a staged run (FX-2): the result it started from comes bac
 })
 
 describe('a look change on VERIFIED starts a template run (Task 16)', () => {
-  const LAYOUT = { ...DEFAULT_RESUME_LAYOUT, sectionOrder: [...RESUME_SECTION_ORDER] }
+  // Not the default look (density 'normal', template 'classic'): a start that lost the row's look
+  // would stage the default.
+  const LAYOUT = {
+    ...DEFAULT_RESUME_LAYOUT,
+    sectionOrder: [...RESUME_SECTION_ORDER],
+    density: 'compact' as const,
+  }
   const ROW = {
     id: 'r-1',
-    templateName: 'classic',
+    templateName: 'technical',
     layout: LAYOUT,
     stagedPdfS3Key: null,
     verificationStatus: 'VERIFIED',
@@ -384,7 +390,7 @@ describe('a look change on VERIFIED starts a template run (Task 16)', () => {
     const { svc, log } = service([[{ id: 'r-1' }]])
     const relaxed = { ...LAYOUT, density: 'relaxed' as const }
     await svc.setLayout(ROW, relaxed, 'viewer-1')
-    expect(log[0]?.set).toMatchObject({ stagedLayout: relaxed, stagedTemplateName: 'classic' })
+    expect(log[0]?.set).toMatchObject({ stagedLayout: relaxed, stagedTemplateName: 'technical' })
     expect(runner.run).toHaveBeenCalledTimes(1)
   })
 

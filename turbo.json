@@ -53,7 +53,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["//#i18n:compile", "^build"],
-      "outputs": ["dist/**", ".output/**", ".vinxi/**", "app/routeTree.gen.ts"]
+      "outputs": ["dist/**", "app/routeTree.gen.ts"]
     },
     "dev": {
       "dependsOn": ["//#i18n:compile", "^build"],

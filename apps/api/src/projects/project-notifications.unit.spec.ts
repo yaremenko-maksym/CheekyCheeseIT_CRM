@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
+import type { ResolvedSeniorShare } from '../finance/senior-share-resolver'
 import { ProjectsService } from './projects.service'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { makePassThroughEmitInTx } from '../notifications/__test-helpers__/notifications-stub'
@@ -67,6 +68,7 @@ function makeNotificationsSpy() {
 
 function buildCreateHarness(dropId?: string) {
   const { notifications, created } = makeNotificationsSpy()
+  const proposeInTx = makeProposeInTxStub()
   const userRows: Record<string, unknown> = {
     [SENIOR_ID]: { id: SENIOR_ID, role: 'SENIOR', archivedAt: null },
     [DROP_ID]: { id: DROP_ID, role: 'DROP', archivedAt: null },
@@ -114,10 +116,15 @@ function buildCreateHarness(dropId?: string) {
     { record: vi.fn(async () => undefined) } as never,
     {} as never,
     hrAccess,
-    { proposeInTx: makeProposeInTxStub() } as never,
+    { proposeInTx } as never,
     notifications,
   )
-  return { service, created, dto: dropId ? { ...MINIMAL_DTO, dropId } : MINIMAL_DTO }
+  return {
+    service,
+    created,
+    proposeInTx,
+    dto: dropId ? { ...MINIMAL_DTO, dropId } : MINIMAL_DTO,
+  }
 }
 
 /**
@@ -164,6 +171,20 @@ describe('«ждёт решения: новый проект»', () => {
     const h = buildCreateHarness()
     await h.service.create(h.dto, { ...ADMIN, id: SENIOR_ID } as SessionUser)
     expect(h.created).toHaveLength(0)
+  })
+
+  // Backlog 177 (3): the proposal's author is the real operator, not the impersonated user.
+  it.each([
+    ['impersonated', { ...ADMIN, id: 'impersonated-1', impersonatorId: ADMIN.id }],
+    ['direct', ADMIN],
+  ])('records the operator as the proposal author: %s', async (_, actor) => {
+    userLookupCall = 0
+    const h = buildCreateHarness()
+    await h.service.create(h.dto, actor as SessionUser)
+    expect(h.proposeInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ proposedByUserId: ADMIN.id }),
+    )
   })
 })
 
@@ -386,6 +407,7 @@ describe('«ждёт решения: новая доля» — проектна�
     proposedPercent: number | null
     previousPercent: number | null
     projectName: string | null
+    effectiveAfterApproval: ResolvedSeniorShare | undefined
   }) {
     const { notifications, created } = makeNotificationsSpy()
     const service = new ProjectsService(
@@ -413,6 +435,7 @@ describe('«ждёт решения: новая доля» — проектна�
       proposedPercent: 30,
       previousPercent: 26,
       projectName: 'Acme',
+      effectiveAfterApproval: { value: 30, source: 'PROJECT' },
     })
 
     expect(created).toHaveLength(1)
@@ -427,9 +450,33 @@ describe('«ждёт решения: новая доля» — проектна�
         projectName: 'Acme',
         previousPercent: 26,
         proposedPercent: 30,
+        effectivePercentAfterApproval: 30,
+        effectiveIsDefault: false,
       },
     })
   })
+
+  it.each([
+    [{ value: 26, source: 'USER_DEFAULT' as const }, 26, true],
+    [{ value: 35, source: 'TEAM' as const }, 35, false],
+    [undefined, undefined, false],
+  ])(
+    'a cleared override carries the percent and whether it is the default: %j',
+    async (effectiveAfterApproval, percent, isDefault) => {
+      const created = await callSeam({
+        subjectId: 'proj-1',
+        approverUserId: SENIOR_ID,
+        proposedPercent: null,
+        previousPercent: 30,
+        projectName: 'Acme',
+        effectiveAfterApproval,
+      })
+      expect(created[0]?.['data']).toMatchObject({ effectiveIsDefault: isDefault })
+      expect(
+        (created[0]?.['data'] as Record<string, unknown>)['effectivePercentAfterApproval'],
+      ).toBe(percent)
+    },
+  )
 
   it('заголовок цифр не несёт — они только в данных (§10)', async () => {
     const created = await callSeam({
@@ -438,6 +485,7 @@ describe('«ждёт решения: новая доля» — проектна�
       proposedPercent: 30,
       previousPercent: 26,
       projectName: 'Acme',
+      effectiveAfterApproval: { value: 30, source: 'PROJECT' },
     })
     expect(String(created[0]?.['title'])).not.toMatch(/\d/)
   })
@@ -449,6 +497,7 @@ describe('«ждёт решения: новая доля» — проектна�
       proposedPercent: null,
       previousPercent: 26,
       projectName: null,
+      effectiveAfterApproval: { value: 26, source: 'USER_DEFAULT' },
     })
     expect(created[0]?.['dedupeKey']).toBeUndefined()
   })

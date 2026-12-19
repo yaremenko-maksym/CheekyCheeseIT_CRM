@@ -4,7 +4,8 @@ import { eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { ApprovalsService } from '../approvals/approvals.service'
+import type { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { DatabaseService } from '../database/database.service'
 import {
   approvals,
@@ -16,7 +17,6 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { PendingService } from './pending.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
 /**
  * task-pending-screen (position 7c). `PendingService.getPending` against a
@@ -148,7 +148,7 @@ describe.skipIf(!hasDatabaseUrl())('PendingService.getPending — against real P
       pool,
       db,
     })
-    approvalsSvc = new ApprovalsService(dbSvc, makeNotificationsStub())
+    approvalsSvc = buildApprovalsService(dbSvc)
     pendingSvc = new PendingService(dbSvc, approvalsSvc)
 
     await dbSvc.db.delete(users).where(inArray(users.id, TEST_USER_IDS))

@@ -318,9 +318,7 @@ export function ProjectCreateDialog({
                 <AmountCurrencyInput
                   amount={String(rate ?? '')}
                   currency={currency as Currency}
-                  onAmountChange={(v) =>
-                    createForm.setFieldValue('rate', Number(v) as unknown as number)
-                  }
+                  onAmountChange={(v) => createForm.setFieldValue('rate', Number(v))}
                   onCurrencyChange={(v) =>
                     createForm.setFieldValue('currency', v as 'USDT' | 'USD' | 'EUR' | 'UAH')
                   }

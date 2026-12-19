@@ -30,6 +30,11 @@
  *
  * Guard logic:
  *   - If DATABASE_URL ends with `/crm_db` → throw an explicit error
+ *   - If DATABASE_URL is set → `assertNotLiveDb` (assert-not-live-db.ts) must
+ *     also pass: it asks `pg` itself which database the URL resolves to, so a
+ *     socket URL carrying `?db=crm_db` (which `pg` connects to while the path
+ *     says something else) is refused, and so is a URL `pg` cannot parse
+ *     (backlog 237). The path check above stays: both signals are load-bearing.
  *   - If DATABASE_URL is unset → warn and return (each spec's own
  *     `describe.skipIf(!hasDatabaseUrl())` reports this as SKIPPED, not
  *     passed — see src/test/require-real-db.ts)
@@ -88,6 +93,7 @@ import { config as loadDotenv } from 'dotenv'
 import { Pool } from 'pg'
 
 import { extractDbName } from '../database/seed-db-guard'
+import { assertNotLiveDb } from './assert-not-live-db'
 
 /** Postgres major version pinned for docker-compose (version-pins.md). */
 const EXPECTED_PG_MAJOR = 16
@@ -153,6 +159,10 @@ export async function setup(): Promise<void> {
     )
     return
   }
+
+  // Backlog 237: the path check above is not what `pg` connects to for every URL shape — the
+  // sibling guard asks `pg` too and fails closed on a URL it cannot parse. Before any socket opens.
+  assertNotLiveDb(dbUrl, 'integration-db-guard')
 
   // ── Real connectivity + instance-identity check ───────────────────────────
   // Everything above this point was string-parsing of DATABASE_URL — it never

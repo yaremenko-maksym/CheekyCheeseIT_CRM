@@ -260,14 +260,15 @@ describe('AC3: NbuCurrencyService.getRates — stale detection & logging', () =>
   // that would silently overwrite the shared "current" rate with a
   // months-old one, handed to every OTHER caller on the next genuine outage.
   it('MED (round 3): a HISTORICAL date request does NOT poison the shared cache — a later "today" outage still serves the last GENUINE today rate, not the historical one', async () => {
-    // Establish a known-good "today" cache entry first.
+    // Establish a known-good "today" cache entry first. Its rates must differ from
+    // HARDCODED_FALLBACK (41.50 / 44.80), which an empty cache would serve.
     mockNbuResponse([
-      { cc: 'USD', rate: 41.5 },
-      { cc: 'EUR', rate: 44.8 },
+      { cc: 'USD', rate: 42.3 },
+      { cc: 'EUR', rate: 45.6 },
     ])
     const todayResult = await svc.getRates()
     expect(todayResult.stale).toBe(false)
-    expect(parseFloat(todayResult.usdUah)).toBeCloseTo(41.5, 4)
+    expect(parseFloat(todayResult.usdUah)).toBeCloseTo(42.3, 4)
 
     // A HISTORICAL request succeeds with WILDLY different rates (e.g. March).
     // @ts-expect-error — test stub
@@ -286,12 +287,12 @@ describe('AC3: NbuCurrencyService.getRates — stale detection & logging', () =>
     expect(parseFloat(historicalResult.usdUah)).toBeCloseTo(38.0, 4)
 
     // … but a SUBSEQUENT total-outage "today" call must NOT see 38.0 — the
-    // cache must still hold the ORIGINAL today rate (41.5), proving the
+    // cache must still hold the ORIGINAL today rate (42.3), proving the
     // historical fetch above never touched `lastKnownGood`.
     mockNbuNetworkError()
     const fallbackResult = await svc.getRates()
     expect(fallbackResult.stale).toBe(true)
-    expect(parseFloat(fallbackResult.usdUah)).toBeCloseTo(41.5, 4)
+    expect(parseFloat(fallbackResult.usdUah)).toBeCloseTo(42.3, 4)
   })
 
   it('MED (round 3): a "today" request DOES refresh the shared cache (contrast case)', async () => {
@@ -321,10 +322,10 @@ describe('AC3: NbuCurrencyService.getRates — stale detection & logging', () =>
   // ALSO stay out of the shared cache, not just the exact-date path.
   it('MED (round 3): a historical prev-day FALLBACK also does not poison the shared cache', async () => {
     mockNbuResponse([
-      { cc: 'USD', rate: 41.5 },
-      { cc: 'EUR', rate: 44.8 },
+      { cc: 'USD', rate: 42.3 },
+      { cc: 'EUR', rate: 45.6 },
     ])
-    await svc.getRates() // seed the cache with a genuine today rate
+    await svc.getRates() // seed the cache with a genuine today rate, not the hardcoded 41.50 / 44.80
 
     // Historical exact-date request: NBU has no record for 01.03 on any of its
     // services → falls back to the day before, which succeeds with a DIFFERENT
@@ -351,7 +352,7 @@ describe('AC3: NbuCurrencyService.getRates — stale detection & logging', () =>
 
     mockNbuNetworkError()
     const fallbackResult = await svc.getRates()
-    expect(parseFloat(fallbackResult.usdUah)).toBeCloseTo(41.5, 4) // still the ORIGINAL today rate
+    expect(parseFloat(fallbackResult.usdUah)).toBeCloseTo(42.3, 4) // still the ORIGINAL today rate
   })
 
   it('MED: prev-day fallback result is cached — next failure uses cache not hardcoded', async () => {

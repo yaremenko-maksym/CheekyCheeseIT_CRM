@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { BACKDATE_LIMIT_DAYS } from '@crm/shared'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import {
@@ -180,16 +179,20 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
   })
 
   // SO-1: inside the backdate window but before the cutoff month, the handover is refused before
-  // any insert. Runs only while 2026-11-30 is still inside the window; the unit spec pins the clock.
-  it.skipIf(kyivDay(-BACKDATE_LIMIT_DAYS) > '2026-11-30')(
-    'SO-1: a handover dated before December 2026 is refused (period closed to a MANAGER)',
-    async () => {
-      const n = await managerTransfers()
+  // any insert. Pin ONLY Date (pg timers and DB now() stay real) so 2026-11-30 is inside the window
+  // (BACKDATE_LIMIT_DAYS) on whatever day this runs.
+  it('SO-1: a handover dated before December 2026 is refused (period closed to a MANAGER)', async () => {
+    const n = await managerTransfers()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-15T12:00:00.000Z'))
       const res = await transfer(app.manager, app.admin.id, { txDate: '2026-11-30' })
       await expectHandoverRefused(res, 403, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
-      expect(await managerTransfers()).toBe(n)
-    },
-  )
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await managerTransfers()).toBe(n)
+  })
 
   it('item 6a: an ADMIN transfer to a MANAGER is booked PAID at once (no handover)', async () => {
     const res = await transfer(app.admin, app.manager.id)

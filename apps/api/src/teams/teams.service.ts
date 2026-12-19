@@ -15,7 +15,8 @@ import { resolveManagerAssignment } from '../common/manager-assign'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
-import { mapTeam } from './team-mapping.util'
+import { indexTeamProjects, mapTeam } from './team-mapping.util'
+import { addTeamMembers, lockJoinedTeam, lockJoiningUsers } from './team-members-write.util'
 import {
   assertUserRole as assertUserRoleRead,
   fetchAllProjects as fetchAllProjectsRead,
@@ -27,6 +28,7 @@ import {
   addTeamMember,
   assertManagerStillMayAdd,
   assertSeniorOnNoActiveTeam,
+  assertTeamHasNoActiveSenior,
   removeTeamMember,
 } from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
@@ -115,6 +117,7 @@ export class TeamsService {
     // Wrap team + members INSERT in a transaction so a partial failure (team
     // inserted but members not) cannot leave an orphaned team row.
     const team = await this.db.db.transaction(async (tx) => {
+      await lockJoiningUsers(tx, [seniorId, ...hrIds])
       const [inserted] = await tx
         .insert(teams)
         .values({ name, managerId })
@@ -122,9 +125,10 @@ export class TeamsService {
       if (!inserted) throw new Error('Failed to create team')
 
       const memberIds = [seniorId, ...hrIds]
-      for (const userId of memberIds) {
-        await tx.insert(teamMembers).values({ teamId: inserted.id, userId })
-      }
+      await addTeamMembers(
+        tx,
+        memberIds.map((userId) => ({ teamId: inserted.id, userId })),
+      )
       await markSeniorDirty(tx, seniorId, 'senior.team')
 
       return inserted
@@ -150,6 +154,8 @@ export class TeamsService {
       this.fetchAllProjects(),
     ])
 
+    // Backlog 370: projects grouped by senior once, not scanned per team.
+    const index = indexTeamProjects(allProjects, currentUser)
     let filtered = allTeams
     if (currentUser.role === 'HR') {
       // HR sees every team they are an active HR member of, DROP-type included
@@ -186,7 +192,7 @@ export class TeamsService {
           // stale row could shadow the CURRENT senior and wrongly deny access.
           const senior = t.members.find((m) => m.user?.role === 'SENIOR' && m.leftAt === null)
           if (senior) {
-            const seniorProjects = allProjects.filter((p) => p.seniorId === senior.userId)
+            const seniorProjects = index.bySenior.get(senior.userId) ?? []
             return seniorProjects.some((p) =>
               p.members.some((m) => m.userId === currentUser.id && m.leftAt === null),
             )
@@ -204,7 +210,7 @@ export class TeamsService {
       filtered = []
     }
 
-    return filtered.map((t) => mapTeam(t, allProjects, currentUser))
+    return filtered.map((t) => mapTeam(t, allProjects, currentUser, index))
   }
 
   async findOne(id: string, currentUser: SessionUser) {
@@ -371,7 +377,6 @@ export class TeamsService {
       db: this.db.db,
       teamAuditLogService: this.teamAuditLogService,
       notifications: this.notifications,
-      fetchAllProjects: () => this.fetchAllProjects(),
     }
   }
 
@@ -426,6 +431,7 @@ export class TeamsService {
       .where(eq(users.id, dropId))
       .then((rows) => rows[0])
     if (!dropUser) throw apiError('DROP_NOT_FOUND', HttpStatus.BAD_REQUEST)
+    await lockJoiningUsers(handle, [dropId, ...hrIds])
 
     const inserted = await handle
       .insert(teams)
@@ -440,9 +446,10 @@ export class TeamsService {
     if (!team) throw new Error('Failed to create drop team')
 
     const memberIds = [dropId, ...hrIds]
-    for (const userId of memberIds) {
-      await handle.insert(teamMembers).values({ teamId: team.id, userId })
-    }
+    await addTeamMembers(
+      handle,
+      memberIds.map((userId) => ({ teamId: team.id, userId })),
+    )
     return team
   }
 
@@ -732,7 +739,7 @@ export class TeamsService {
         )
       }
 
-      await tx.insert(teamMembers).values({ teamId, userId: newSeniorId })
+      await addTeamMembers(tx, [{ teamId, userId: newSeniorId }])
       const updated = await tx
         .update(teams)
         .set({ updatedAt: now })
@@ -785,22 +792,12 @@ export class TeamsService {
     if (team.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
 
     await this.assertUserRole(seniorId, 'SENIOR', tx, true)
-
-    const existingSenior = await handle
-      .select()
-      .from(teamMembers)
-      .innerJoin(users, eq(users.id, teamMembers.userId))
-      .where(
-        and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
-      )
-      .then((rows) => rows[0])
-    if (existingSenior) {
-      throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
-    }
-
+    await lockJoiningUsers(handle, [seniorId])
+    await lockJoinedTeam(handle, teamId, 'no key update')
+    await assertTeamHasNoActiveSenior(handle, teamId)
     await assertSeniorOnNoActiveTeam(handle, seniorId)
 
-    await handle.insert(teamMembers).values({ teamId, userId: seniorId })
+    await addTeamMembers(handle, [{ teamId, userId: seniorId }])
     await markSeniorDirty(handle, seniorId, 'senior.team')
   }
 }

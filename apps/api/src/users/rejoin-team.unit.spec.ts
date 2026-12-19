@@ -57,6 +57,8 @@ interface HarnessOpts {
   failMemberInsertAt?: number
   /** role per staff id for the team-staff probe; `null` => archived/unknown (absent from result) */
   staff?: Record<string, string | null>
+  /** `archivedAt` of the joining users' rows, read under the lock (#1690, SR-L-1) */
+  lockedArchivedAt?: Date
 }
 
 /** Default probe role: `hr-*` are HR; anything else is unknown. */
@@ -70,11 +72,18 @@ function makeHarness(opts: HarnessOpts = {}) {
   let memberInserts = 0
 
   const makeHandle = (on: 'tx' | 'db') => ({
-    select: (fields?: unknown) => ({
+    select: (fields?: object) => ({
       from: (t: never) => ({
         where: (cond: SQL) => {
           const c = compile(cond)
           const table = getTableName(t)
+          if (fields && 'archivedAt' in fields) {
+            const lock = async (strength: string) => {
+              log.push({ op: 'lock', on, table, strength, params: c.params })
+              return [{ archivedAt: opts.lockedArchivedAt ?? null }]
+            }
+            return { orderBy: () => ({ for: lock }) }
+          }
           if (fields && table === 'users') {
             // SR-M-1 team-staff role probe: answered out-of-band so the positional log is untouched.
             probes.push({ on, where: c.sql, params: c.params, logLen: log.length })
@@ -210,6 +219,31 @@ describe('UsersService.rejoinTeam — caller gates', () => {
     expect(h.wasFormerMemberOfTeam).not.toHaveBeenCalled()
     expect(h.addSeniorToDropTeam).not.toHaveBeenCalled()
   })
+
+  // Backlog 503(b): an archived senior joins no team, in either mode; only the users select ran.
+  const modes: Array<[string, Input]> = [
+    ['CREATE_NEW', { teamMode: 'CREATE_NEW', hrIds: ['hr-1'] }],
+    ['JOIN_DROP_TEAM', { teamMode: 'JOIN_DROP_TEAM', dropTeamId: 'drop-1' }],
+  ]
+  it.each(modes)(
+    '400 ARCHIVED_USER_CANNOT_JOIN_TEAM for an archived senior (%s)',
+    async (_m, data) => {
+      const h = makeHarness({ user: makeUser({ archivedAt: new Date('2026-12-01') }) })
+      await expect(rejoin(h, data)).rejects.toMatchObject(
+        code('ARCHIVED_USER_CANNOT_JOIN_TEAM', 400),
+      )
+      expect(h.log).toEqual([USER_SELECT])
+      expect(h.db.transaction).not.toHaveBeenCalled()
+      expect(h.addSeniorToDropTeam).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a live senior (archivedAt null) still rejoins via CREATE_NEW', async () => {
+    const h = makeHarness({ user: makeUser({ archivedAt: null }) })
+    await expect(rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1'] })).resolves.toEqual({
+      teamId: NEW_TEAM_ID,
+    })
+  })
 })
 
 describe('UsersService.rejoinTeam — JOIN_DROP_TEAM', () => {
@@ -300,24 +334,25 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
       USER_SELECT,
       MEMBERSHIP_SELECT,
       { op: 'tx-begin' },
+      // #1690 (SR-L-1): the joining users' rows are locked before any write
+      {
+        op: 'lock',
+        on: 'tx',
+        table: 'users',
+        strength: 'key share',
+        params: [SENIOR_ID, 'hr-1', 'hr-2'],
+      },
       { op: 'insert', on: 'tx', table: 'teams', values: { name: 'Команда Ivan Petrenko' } },
+      // backlog 408: one multi-row insert, senior first, then hrIds in order
       {
         op: 'insert',
         on: 'tx',
         table: 'team_members',
-        values: { teamId: NEW_TEAM_ID, userId: SENIOR_ID },
-      },
-      {
-        op: 'insert',
-        on: 'tx',
-        table: 'team_members',
-        values: { teamId: NEW_TEAM_ID, userId: 'hr-1' },
-      },
-      {
-        op: 'insert',
-        on: 'tx',
-        table: 'team_members',
-        values: { teamId: NEW_TEAM_ID, userId: 'hr-2' },
+        values: [
+          { teamId: NEW_TEAM_ID, userId: SENIOR_ID },
+          { teamId: NEW_TEAM_ID, userId: 'hr-1' },
+          { teamId: NEW_TEAM_ID, userId: 'hr-2' },
+        ],
       },
       { op: 'tx-end' },
     ])
@@ -325,6 +360,17 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
     // the drop-team collaborators are never touched on CREATE_NEW
     expect(h.wasFormerMemberOfTeam).not.toHaveBeenCalled()
     expect(h.addSeniorToDropTeam).not.toHaveBeenCalled()
+  })
+
+  it('a repeated HR id is inserted once (no second active row of one pair)', async () => {
+    const h = makeHarness()
+    await rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1', 'hr-2', 'hr-1'] })
+    const memberInsert = h.log.find((e) => e.op === 'insert' && e.table === 'team_members')
+    expect(memberInsert?.values).toEqual([
+      { teamId: NEW_TEAM_ID, userId: SENIOR_ID },
+      { teamId: NEW_TEAM_ID, userId: 'hr-1' },
+      { teamId: NEW_TEAM_ID, userId: 'hr-2' },
+    ])
   })
 
   it('team name uses the caller displayName of the loaded user row', async () => {
@@ -341,17 +387,29 @@ describe('UsersService.rejoinTeam — CREATE_NEW', () => {
     )
     expect(h.log.filter((e) => e.table === 'team_members' && e.op === 'insert')).toEqual([])
     // tx-end is never logged: the callback rejected inside the transaction
-    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'insert'])
+    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock', 'insert'])
   })
 
-  it('a failing member insert rejects the whole call and stops further inserts (tx rollback is the db’s job)', async () => {
-    const h = makeHarness({ failMemberInsertAt: 1 })
+  it('a joining user archived before the lock → 400 ARCHIVED_USER_CANNOT_JOIN_TEAM, nothing written', async () => {
+    const h = makeHarness({ lockedArchivedAt: new Date() })
+    await expect(rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1'] })).rejects.toMatchObject(
+      code('ARCHIVED_USER_CANNOT_JOIN_TEAM', 400),
+    )
+    expect(ops(h.log)).toEqual(['select', 'select', 'tx-begin', 'lock'])
+  })
+
+  it('a failing member insert rejects the whole call (tx rollback is the db’s job)', async () => {
+    const h = makeHarness({ failMemberInsertAt: 0 })
     await expect(rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['hr-1', 'hr-2'] })).rejects.toThrow(
       'member insert failed',
     )
     const memberRows = h.log.filter((e) => e.op === 'insert' && e.table === 'team_members')
-    // senior ok, hr-1 failed => hr-2 never attempted; no tx-end
-    expect(memberRows.map((e) => (e.values as Row).userId)).toEqual([SENIOR_ID, 'hr-1'])
+    // one multi-row insert carried every member; it failed, so no tx-end
+    expect(memberRows.flatMap((e) => (e.values as Row[]).map((v) => v.userId))).toEqual([
+      SENIOR_ID,
+      'hr-1',
+      'hr-2',
+    ])
     expect(ops(h.log)).not.toContain('tx-end')
   })
 })

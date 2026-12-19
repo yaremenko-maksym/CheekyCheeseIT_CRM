@@ -4,8 +4,6 @@ build/
 .turbo/
 *.log
 .next/
-.output/
-.vinxi/
 .agents
 .codex
 

@@ -8,6 +8,7 @@ import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useRevealUserCredential, useUserCredentials } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
+import { stripProtocol } from '@/lib/strip-protocol'
 
 /**
  * task-junior-ut-round2 §6 — project credentials of a JUNIOR, shown in that
@@ -21,10 +22,6 @@ import { getAxiosStatus } from '@/lib/axios-utils'
 interface ProfileCredentialsSectionProps {
   /** UUID of the JUNIOR whose project credentials are shown. */
   userId: string
-}
-
-function stripProtocol(url: string): string {
-  return url.replace(/^https?:\/\//i, '')
 }
 
 export function ProfileCredentialsSection({ userId }: ProfileCredentialsSectionProps) {

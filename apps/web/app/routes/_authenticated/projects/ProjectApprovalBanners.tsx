@@ -66,7 +66,12 @@ export function PendingShareApprovalBanner({
       // task-648-fix-round-1 (COPY-M-3): names the ACTUAL confirmed value —
       // see the identical comment on useApproveSeniorShareChange (base-share
       // twin of this mutation) for the full reasoning.
-      toast.success(t`Частка в проєкті тепер ${data.effectiveSeniorSharePercent}%`)
+      // `null` = the team overrides failed to load: the approval succeeded, the number is unknown.
+      toast.success(
+        typeof data.effectiveSeniorSharePercent === 'number'
+          ? t`Частка в проєкті тепер ${data.effectiveSeniorSharePercent}%`
+          : t`Пропозицію щодо частки підтверджено`,
+      )
       invalidate()
     },
     onError: (err: unknown) => {

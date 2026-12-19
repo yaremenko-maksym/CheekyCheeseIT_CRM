@@ -2482,6 +2482,11 @@ msgid "api-error.ARCHIVED_USER_CANNOT_JOIN_PROJECT"
 msgstr "Користувача заархівовано — додати до проєкту не можна"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.ARCHIVED_USER_CANNOT_JOIN_TEAM"
+msgstr "Користувача заархівовано — додати до команди не можна"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.AVATAR_DOCUMENT_DELETED"
 msgstr "Документ аватара видалено"
@@ -2559,7 +2564,7 @@ msgstr "Контракт не готовий до підпису"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.CONTRACT_SIGN_IMPERSONATION"
-msgstr "Ви увійшли як інший співробітник — підписати його контракт може лише він сам"
+msgstr "Ви увійшли як інший співробітник — підписати його контракт може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3729,7 +3734,7 @@ msgstr "PDF змінено після першого підпису — звер
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.INVOICE_SIGN_IMPERSONATION"
-msgstr "Ви увійшли як інший співробітник — підписати його рахунок може лише він сам"
+msgstr "Ви увійшли як інший співробітник — підписати його рахунок може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4039,7 +4044,7 @@ msgstr "Сповіщення не знайдено"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.NOTIFICATION_PREFERENCES_IMPERSONATION"
-msgstr "Ви увійшли як інший співробітник — налаштування сповіщень лише для перегляду"
+msgstr "Ви увійшли як інший співробітник — налаштування сповіщень лише для перегляду. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4079,7 +4084,7 @@ msgstr "Проєкт уже заархівовано"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.PROJECT_DECISION_IMPERSONATION"
-msgstr "Ви увійшли як інший співробітник — рішення щодо проєкту приймає лише він сам"
+msgstr "Ви увійшли як інший співробітник — рішення щодо проєкту приймає лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4404,7 +4409,7 @@ msgstr "Індивідуальну частку сеньйора за проєк
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.SHARE_APPROVE_IMPERSONATION_FORBIDDEN"
-msgstr "Ви увійшли як інший співробітник — підтвердити його частку може лише він сам"
+msgstr "Ви увійшли як інший співробітник — підтвердити його частку може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4424,12 +4429,12 @@ msgstr "Не вдалося змінити частку. Спробуйте ще
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.SHARE_DECISION_IMPERSONATION"
-msgstr "Ви увійшли як інший співробітник — підтвердити чи відхилити частку може лише він сам"
+msgstr "Ви увійшли як інший співробітник — підтвердити чи відхилити частку може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.SHARE_REJECT_IMPERSONATION_FORBIDDEN"
-msgstr "Ви увійшли як інший співробітник — відхилити його частку може лише він сам"
+msgstr "Ви увійшли як інший співробітник — відхилити його частку може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -4584,7 +4589,7 @@ msgstr "Telegram-канал можна вказати лише сеньйору"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.TOS_ACCEPT_IMPERSONATION"
-msgstr "Ви увійшли як інший співробітник — прийняти умови використання може лише він сам"
+msgstr "Ви увійшли як інший співробітник — прийняти умови використання може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -7488,6 +7493,11 @@ msgstr "Власник"
 #: apps/web/app/lib/nav-model.ts
 msgid "Команда"
 msgstr "Команда"
+
+#: apps/web/app/hooks/use-user-profile.ts
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Пропозицію щодо частки підтверджено"
+msgstr "Пропозицію щодо частки підтверджено"
 
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
@@ -10594,6 +10604,11 @@ msgstr "{money} · {counterpartyName}"
 #: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.INVOICE_SIGNED.title"
 msgstr "Рахунок підписано"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.percentDefaultSuffix"
+msgstr "(за замовчуванням)"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts

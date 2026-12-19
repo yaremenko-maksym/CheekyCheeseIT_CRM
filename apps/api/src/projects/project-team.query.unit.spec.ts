@@ -6,8 +6,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { HrAccessService } from '../common/hr-access.service'
-import { ProjectsService } from './projects.service'
-import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { buildProjectsService } from './__test-helpers__/build-projects-service'
 
 const SENIOR = {
   id: 'sen1',
@@ -26,25 +25,21 @@ function harness(opts: { membership: { teamId: string } | null; rows: unknown[] 
     }),
   }))
   const db = { db: { query: { teamMembers: { findFirst } }, select } }
-  const service = new ProjectsService(
-    db as never,
-    {} as never,
-    {} as never,
-    new HrAccessService(db as never),
-    {} as never,
-    makeNotificationsStub(),
-  )
+  const service = buildProjectsService(db as never, {
+    hrAccess: new HrAccessService(db as never),
+    approvals: {} as never,
+  })
   const compute = (project: unknown, role: string) =>
     (
       (service as unknown as { read: object }).read as unknown as {
         computeEffectiveTeam: (
           p: unknown,
-          r: string,
+          viewer: { id: string; role: string },
         ) => Promise<{
           hrs: { id: string }[]
         }>
       }
-    ).computeEffectiveTeam(project, role)
+    ).computeEffectiveTeam(project, { id: 'viewer', role })
   return { compute, findFirst, select, service }
 }
 
