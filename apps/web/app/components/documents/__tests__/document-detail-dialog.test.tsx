@@ -444,7 +444,15 @@ describe('DocumentDetailDialog — virtual contract name (PR2)', () => {
     expect(await dialogText()).toContain('Employment contract (awaiting signature)')
   })
 
-  it('title attribute carries the full name (line-clamp-1 cuts it on 320/375)', async () => {
+  it('the title wraps on a phone, where there is no hover to read a cut name from', async () => {
+    renderDialog(makeDoc({ originalName: 'Скан.pdf', nameKind: null }))
+    await dialogText()
+    const title = screen.getByTestId('document-detail-title')
+    expect(title).toHaveClass('sm:line-clamp-1', 'max-sm:break-words')
+    expect(title).not.toHaveClass('line-clamp-1')
+  })
+
+  it('title attribute carries the full name (line-clamp-1 can cut it from 640 px up)', async () => {
     await loadCatalog('en')
     renderDialog(contractDoc({ nameKind: 'CONTRACT_TO_SIGN', contractNumber: null }))
     await dialogText()

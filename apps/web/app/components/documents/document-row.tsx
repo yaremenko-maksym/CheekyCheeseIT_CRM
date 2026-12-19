@@ -107,7 +107,7 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
       data-testid="document-row"
       data-doc-id={doc.id}
       className={cn(
-        'flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 transition hover:bg-muted/40',
+        'flex items-center gap-3 max-sm:flex-wrap rounded-lg border border-border bg-card px-4 py-3 transition hover:bg-muted/40',
         isDeleted && 'opacity-50',
       )}
     >
@@ -116,8 +116,9 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
         <Icon className="h-4 w-4" />
       </div>
 
-      {/* Filename + meta */}
-      <div className="min-w-0 flex-1">
+      {/* Filename + meta. On a phone it takes the rest of the first line (the icon and its gap are
+          3rem), so the badges and the actions wrap to a second line instead of covering it. */}
+      <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-3rem)]">
         <button
           type="button"
           onClick={() => onOpen?.(doc)}
@@ -170,7 +171,7 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
       </div>
 
       {/* Actions */}
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1 max-sm:ml-auto">
         <Button
           size="sm"
           variant="ghost"
