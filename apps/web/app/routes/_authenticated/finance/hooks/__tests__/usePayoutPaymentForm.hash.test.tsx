@@ -20,6 +20,7 @@ vi.mock('../../api', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+import { toast } from 'sonner'
 import { usePayoutPaymentForm } from '../usePayoutPaymentForm'
 
 const HASH = `0x${'ab'.repeat(32)}`
@@ -85,6 +86,17 @@ describe('the simulated payment in dev', () => {
     })
     expect(result.current.submitDisabled).toBe(true)
   })
+})
+
+it('a manual confirmation succeeds in a form that has no close callback', async () => {
+  const { result } = renderForm()
+  act(() => {
+    result.current.submitManual()
+  })
+  await waitFor(() => expect(result.current.manualMutation.isIdle).toBe(false))
+  await waitFor(() => expect(result.current.manualMutation.isPending).toBe(false))
+  expect(result.current.manualMutation.error).toBeNull()
+  expect(toast.error).not.toHaveBeenCalled()
 })
 
 describe('the next payout starts clean', () => {

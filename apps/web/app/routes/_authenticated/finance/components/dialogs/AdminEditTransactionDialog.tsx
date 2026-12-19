@@ -67,7 +67,7 @@ export function AdminEditTransactionDialog({
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
   // A changed link only: the API keeps a stored one that is sent back as it was.
   const linkRefused =
-    receipt.externalUrl !== (tx?.receiptExternalUrl ?? '') && !!txLinkError(receipt.externalUrl)
+    receipt.externalUrl !== tx?.receiptExternalUrl && !!txLinkError(receipt.externalUrl)
   // Stryker disable next-line StringLiteral: unobservable — the mount effect below sets this from `tx` before any render can read it (same shape as the `debouncedAmount` suppression a few lines down), AND the field that displays it is itself gated on `tx?.type === 'EXPENSE'`, so a `tx == null` mount never renders it either way
   const [category, setCategory] = useState('')
   const [salaryMonth, setSalaryMonth] = useState('')

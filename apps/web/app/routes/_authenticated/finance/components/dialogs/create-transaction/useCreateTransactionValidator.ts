@@ -71,7 +71,7 @@ export function useCreateTransactionValidator({
       // before showing it (falls back to the raw key only if the code were
       // ever unrecognized, which cannot happen for a real return value).
       if (receiptError) errors.receipt = translateZodMessage(receiptError) ?? receiptError
-      const linkError = txLinkError(receiptExternalUrl ?? '')
+      const linkError = txLinkError(receiptExternalUrl)
       if (linkError) errors.receipt = linkError
     }
     // task-admin-income-unified (§2, was task-drop-share-override-and-receiver

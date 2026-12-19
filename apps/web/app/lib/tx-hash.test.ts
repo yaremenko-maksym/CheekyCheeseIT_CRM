@@ -37,6 +37,7 @@ describe('txHashError', () => {
 
 describe('txLinkError', () => {
   it.each([
+    ['no link', null],
     ['nothing', ''],
     ['only spaces', '   '],
     ['a transaction link', `https://etherscan.io/tx/${HASH}`],

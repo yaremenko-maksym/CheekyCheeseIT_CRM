@@ -546,6 +546,7 @@ export function ReceiptInput({
             aria-describedby={shownError ? errorId : undefined}
             placeholder={explorerOnly ? 'https://etherscan.io/tx/0x...' : 'https://...'}
             className={cn(
+              // Stryker disable next-line StringLiteral: size classes only; happy-dom computes no layout.
               'h-9 text-sm',
               shownError && 'border-destructive ring-1 ring-destructive/40',
             )}

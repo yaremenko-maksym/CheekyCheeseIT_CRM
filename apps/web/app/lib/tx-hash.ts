@@ -16,7 +16,8 @@ export function txHashError(value: string): string | null {
  * A receipt link: refused only when it was meant to carry a transaction hash and does not.
  * Mirrors `looksLikeMalformedTxHash` of the API, so the form refuses what the server refuses.
  */
-export function txLinkError(value: string): string | null {
+export function txLinkError(value: string | null): string | null {
+  if (!value) return null
   const link = value.trim()
   if (extractOnChainTxHash(link)) return null
   const meantAsHash =

@@ -190,6 +190,7 @@ export function usePayoutPaymentForm(
   const resetPayMutation = payMutation.reset
   const resetManualMutation = manualMutation.reset
   useEffect(() => {
+    // Stryker disable next-line AssignmentOperator: equivalent — openings are only compared for equality, so counting down tells them apart as well.
     openingRef.current += 1
     resetPayMutation()
     resetManualMutation()

@@ -53,7 +53,7 @@ export function EditSeniorIncomeDialog({
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
   // A changed link only: the API keeps a stored one that is sent back as it was.
   const linkRefused =
-    receipt.externalUrl !== (tx?.receiptExternalUrl ?? '') && !!txLinkError(receipt.externalUrl)
+    receipt.externalUrl !== tx?.receiptExternalUrl && !!txLinkError(receipt.externalUrl)
   const [notes, setNotes] = useState('')
 
   useEffect(() => {
