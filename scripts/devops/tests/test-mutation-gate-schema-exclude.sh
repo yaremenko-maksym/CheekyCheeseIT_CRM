@@ -62,14 +62,16 @@ const bad = PACKAGES.filter((p) => p.name !== '@crm/api').filter((p) => isExclud
 console.log(bad.length === 0 ? 'OTHERS_MUTATED' : 'LEAK')
 process.exit(bad.length === 0 ? 0 : 1)"
 
-# Backlog 238: src/test/** stays excluded wholesale, EXCEPT one narrow, named re-include for the
-# live-db guard — in BOTH the --changed filter and the --full pattern list. Neighbours stay out.
-assert_green "(c) --changed: assert-not-live-db.ts is mutated; other src/test/** files stay excluded (backlog 238)" \
+# Backlog 238 and 334: src/test/** stays excluded wholesale, EXCEPT two narrow, named re-includes, the
+# live-db guard and the fixtures' personal-data scan — in BOTH the --changed filter and the --full pattern list. Neighbours stay out.
+assert_green "(c) --changed: the two named files are mutated; other src/test/** files stay excluded (backlog 238, 334)" \
   --contains 'REINCLUDE_OK' \
   -- node --input-type=module -e "
 import { PACKAGES, isExcludedFromMutation } from '$GUARD'
 const api = PACKAGES.find((p) => p.name === '@crm/api')
 const ok = !isExcludedFromMutation(api, 'src/test/assert-not-live-db.ts') &&
+  !isExcludedFromMutation(api, 'src/test/fixture-privacy-scan.ts') &&
+  isExcludedFromMutation(api, 'src/test/fixture-provenance.ts') &&
   isExcludedFromMutation(api, 'src/test/build-lock.ts') &&
   isExcludedFromMutation(api, 'src/test/fake-collection-context.ts') &&
   isExcludedFromMutation(api, 'src/test/sub/assert-not-live-db.ts') &&
@@ -77,14 +79,14 @@ const ok = !isExcludedFromMutation(api, 'src/test/assert-not-live-db.ts') &&
 console.log(ok ? 'REINCLUDE_OK' : 'REINCLUDE_BROKEN')
 process.exit(ok ? 0 : 1)"
 
-assert_green "(c) --full: planFull() re-adds assert-not-live-db.ts AFTER the src/test/** negation" \
+assert_green "(c) --full: planFull() re-adds both named files AFTER the src/test/** negation" \
   --contains 'FULL_REINCLUDE_OK' \
   -- node --input-type=module -e "
 import { planFull } from '$GUARD'
 const p = planFull().plan.find((e) => e.pkg.name === '@crm/api').patterns
 const neg = p.indexOf('!src/test/**')
-const add = p.indexOf('src/test/assert-not-live-db.ts')
-const ok = neg >= 0 && add > neg
+const adds = ['src/test/assert-not-live-db.ts', 'src/test/fixture-privacy-scan.ts'].map((f) => p.indexOf(f))
+const ok = neg >= 0 && adds.every((add) => add > neg)
 console.log(ok ? 'FULL_REINCLUDE_OK' : 'FULL_REINCLUDE_MISSING')
 process.exit(ok ? 0 : 1)"
 

@@ -424,7 +424,9 @@ const PACKAGES = [
     // behaviour with its own unit spec, and a diff confined to it used to exit 0 on "nothing to
     // mutate". A NARROW, NAMED re-include — never a wildcard; test-mutation-gate-schema-exclude.sh
     // pins it. Read by isExcludedFromMutation() (--changed) and planFull() (--full).
-    reinclude: ['src/test/assert-not-live-db.ts'],
+    // Backlog 334: the same for the fixtures' personal-data scan. A loosened scan finds nothing, which
+    // reads as clean.
+    reinclude: ['src/test/assert-not-live-db.ts', 'src/test/fixture-privacy-scan.ts'],
   },
   {
     name: '@crm/web',
