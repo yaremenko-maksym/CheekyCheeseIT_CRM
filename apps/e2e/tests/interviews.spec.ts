@@ -199,8 +199,9 @@ test.describe('Interviews (Kanban) page', () => {
       await expect(cardOf('Beta Startup')).toBeVisible()
       await expect(cardOf('Beta Startup').getByText(mark)).toHaveCount(0)
 
-      const sheet = await openInterviewSheet(page, 'Acme Corp')
-      await expect(sheet.getByText(mark)).toBeVisible()
+      // The mark moves the centre of the card onto its links, so click the company name.
+      await cardOf('Acme Corp').getByText('Acme Corp', { exact: true }).click({ force: true })
+      await expect(page.getByTestId('interview-detail-sheet').getByText(mark)).toBeVisible()
     })
   })
 
