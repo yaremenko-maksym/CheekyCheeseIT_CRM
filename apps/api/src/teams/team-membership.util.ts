@@ -18,6 +18,7 @@ import {
   reactivateTeamMember,
 } from './team-members-write.util'
 import type { TeamsDb } from './team-membership-read.util'
+import type { TeamWithMembers } from './team-mapping.util'
 import { buildTeamMemberAddedNotifications } from './team-notifications.util'
 
 /**
@@ -145,7 +146,6 @@ export async function addTeamMember(
     addedUserId: userId,
     addedUserRole: user.role,
     addedUserName: user.displayName,
-    members: team.members,
     currentUser,
   }
 
@@ -168,7 +168,8 @@ export async function addTeamMember(
   // PR #1690 (SR-L-1): every path locks the added user's row first and repeats the archived refusal
   // under that lock: the first two guards on their own FOR UPDATE read, the rest `lockJoiningUsers`.
   const onDropTeam = team.type === 'DROP'
-  const guardAdd = async (tx: DrizzleTx): Promise<void> => {
+  /** Returns the active members as the transaction sees them under the team lock. */
+  const guardAdd = async (tx: DrizzleTx): Promise<TeamWithMembers['members']> => {
     if (user.role === 'DROP' && onDropTeam) {
       await assertDropTeamSlot(tx, teamId, userId, currentUser)
     } else if (currentUser.role === 'MANAGER') {
@@ -185,10 +186,22 @@ export async function addTeamMember(
         await lockJoinedTeam(tx, teamId)
       }
     }
+    // SR-H-1 and CR-L-1 of #1716: read after the team lock, which an edit of the HR list holds
+    // FOR UPDATE until it commits. An HR whom that edit removed, while this add waited or before
+    // its retry, is refused as in `loadWritableTeam`, and nobody who left is told.
+    const members = await tx.query.teamMembers.findMany({
+      where: and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt)),
+      with: { user: true },
+    })
+    if (currentUser.role === 'HR' && !isHrOfTeam({ members }, currentUser.id)) {
+      throw new ForbiddenException()
+    }
+    return members
   }
-  const notify = async (tx: DrizzleTx): Promise<void> => {
+  const notify = async (tx: DrizzleTx, members: TeamWithMembers['members']): Promise<void> => {
     await deps.notifications.emitInTx(tx, async (sp) => {
-      await deps.notifications.createManyInTx(sp, buildTeamMemberAddedNotifications(notifyInput))
+      const rows = buildTeamMemberAddedNotifications({ ...notifyInput, members })
+      await deps.notifications.createManyInTx(sp, rows)
     })
   }
 
@@ -200,12 +213,12 @@ export async function addTeamMember(
   // row, the edit and the archive of a recipient lock them the other way round.
   await withDeadlockRetry(() =>
     deps.db.transaction(async (tx) => {
-      await guardAdd(tx)
+      const members = await guardAdd(tx)
       if (existing) await reactivateTeamMember(tx, existing.id)
       else await addTeamMembers(tx, [{ teamId, userId }])
       // SR-R10-M-1: the advisory lock (dirty mark) after the notification insert, which locks each
       // recipient's user row. Rows first, then the lock, as `enqueueDerivedDirty` documents.
-      await notify(tx)
+      await notify(tx, members)
       await markSeniorDirty(tx, userId, 'senior.team')
     }),
   )

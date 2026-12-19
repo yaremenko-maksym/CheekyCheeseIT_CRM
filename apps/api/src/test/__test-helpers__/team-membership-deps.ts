@@ -52,6 +52,8 @@ export function makeDeps(opts: {
   projectRows?: unknown[]
   /** Rows of each `tx.select` in order (the in-transaction drop-team guard). */
   txRows?: unknown[][]
+  /** The members an add reads again under the team lock: the active ones of `team` by default. */
+  lockedMembers?: unknown[]
 }) {
   const activeWhere: SQL[] = []
   const joins: Array<{ table: unknown; on: SQL }> = []
@@ -123,8 +125,13 @@ export function makeDeps(opts: {
       }
     },
   }))
+  const members = (opts.team as { members?: Array<{ leftAt: Date | null }> } | undefined)?.members
+  const txMembersFind: Mock = vi
+    .fn()
+    .mockResolvedValue(opts.lockedMembers ?? (members ?? []).filter((m) => m.leftAt === null))
   const tx = {
     marker: 'tx',
+    query: { teamMembers: { findMany: txMembersFind } },
     select: txSelect,
     update: (table: unknown) => ({
       set: (set: unknown) => ({
@@ -175,6 +182,7 @@ export function makeDeps(opts: {
     activeWhere,
     joins,
     txSelects,
+    txMembersFind,
   }
 }
 

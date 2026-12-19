@@ -642,6 +642,45 @@ describe('addTeamMember', () => {
     // r5 4.6 S5: the roster dirty row is enqueued on the SAME transaction handle as the insert.
     expect(vi.mocked(markSeniorDirty).mock.calls.at(-1)).toEqual([m.tx, 'u7', 'senior.team'])
   })
+
+  // SR-H-1 and CR-L-1 of #1716: an edit of the HR list may commit while the add waits for the team
+  // row, or before its retry.
+  describe('the members read again under the team lock', () => {
+    const before = team([
+      { userId: 'hr-1', role: 'HR' },
+      { userId: 'hr-2', role: 'HR' },
+    ])
+    const hr2 = [before.members[1]]
+    const user = { role: 'JUNIOR', displayName: 'U' }
+
+    it.each([
+      ['a fresh member', undefined],
+      ['a reactivated member', { id: 'row-u1', userId: 'u1', leftAt: LEFT }],
+    ])('an HR who is no longer one of them: 403, nothing written (%s)', async (_name, existing) => {
+      const m = makeDeps({ team: before, user, existing, lockedMembers: hr2 })
+      await expect(addTeamMember(m.deps, 'T1', 'u1', hr)).rejects.toBeInstanceOf(ForbiddenException)
+      expect([m.inserts, m.updates]).toEqual([[], []])
+      expect(m.emitInTx).not.toHaveBeenCalled()
+      // Read after the last row lock, the team's.
+      expect(m.txSelects.at(-1)).toMatchObject({ table: teams, lock: 'key share' })
+      expect(m.tx.select.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+        m.txMembersFind.mock.invocationCallOrder[0]!,
+      )
+      const arg = m.txMembersFind.mock.calls[0]![0] as { where: SQL; with: unknown }
+      expect(render(arg.where)).toMatchObject({
+        sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null)',
+        params: ['T1'],
+      })
+      expect(arg.with).toEqual({ user: true })
+    })
+
+    it('an ADMIN needs no row, and only who is still a member is told', async () => {
+      const m = makeDeps({ team: before, user, lockedMembers: hr2 })
+      await addTeamMember(m.deps, 'T1', 'u1', admin)
+      const told = m.createManyInTx.mock.calls[0]![1] as Array<{ userId: string }>
+      expect(told.map((n) => n.userId)).toEqual(['u1', 'hr-2'])
+    })
+  })
 })
 
 describe('removeTeamMember', () => {

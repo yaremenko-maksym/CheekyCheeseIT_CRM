@@ -52,7 +52,14 @@ function makeHarness(opts: {
   const updated: unknown[] = []
   const joinLock = makeJoinLock()
   joinLock.roles[opts.addedUser.id] = opts.addedUser.role
+  const members = opts.members.map((m) => ({
+    id: m.id,
+    userId: m.userId,
+    leftAt: m.leftAt,
+    user: m.role === null ? undefined : { id: m.userId, role: m.role },
+  }))
   const txHandle = {
+    query: { teamMembers: { findMany: async () => members } },
     select: joinLock.select,
     insert: () => ({
       values: async (v: unknown) => {
@@ -75,12 +82,7 @@ function makeHarness(opts: {
           findFirst: async () => ({
             id: 'team-1',
             name: 'Alpha',
-            members: opts.members.map((m) => ({
-              id: m.id,
-              userId: m.userId,
-              leftAt: m.leftAt,
-              user: m.role === null ? undefined : { id: m.userId, role: m.role },
-            })),
+            members,
           }),
         },
         users: {

@@ -26,6 +26,7 @@ import { isDeadlock } from '../database/pg-errors'
 import * as schema from '../database/schema'
 import {
   jobDirtyWork,
+  notificationEmails,
   notifications,
   teamAuditLog,
   teamMembers,
@@ -54,6 +55,7 @@ const TEAM_ID = '17122000-0000-4000-cc00-000000000001'
 
 const ADMIN = { id: ADMIN_ID, role: 'ADMIN' } as SessionUser
 const MANAGER = { id: MANAGER_ID, role: 'MANAGER' } as SessionUser
+const OTHER_HR = { id: OTHER_HR_ID, role: 'HR' } as SessionUser
 
 type Client = {
   pool: Pool
@@ -182,13 +184,49 @@ async function told(): Promise<string[]> {
   return rows.map((r) => `${r.type} ${r.userId.slice(-1)}`).sort()
 }
 
+/** Active membership rows of the added HR. */
+async function joined(): Promise<number> {
+  const rows = await other.svc.db
+    .select({ id: teamMembers.id })
+    .from(teamMembers)
+    .where(
+      and(
+        eq(teamMembers.teamId, TEAM_ID),
+        eq(teamMembers.userId, ADDED_ID),
+        isNull(teamMembers.leftAt),
+      ),
+    )
+  return rows.length
+}
+
+/** Outbox rows of the notifications above (they go with the notification, ON DELETE CASCADE). */
+async function mails(): Promise<number> {
+  const rows = await other.svc.db
+    .select({ id: notificationEmails.id })
+    .from(notificationEmails)
+    .innerJoin(notifications, eq(notifications.id, notificationEmails.notificationId))
+    .where(inArray(notifications.userId, USER_IDS))
+  return rows.length
+}
+
+/** An ADMIN edit of the senior: the HR list, and a new e-mail when the case needs his row locked. */
+const editSenior = (hrIds: string[], email?: string) => () =>
+  usersService(other).adminUpdateUser(
+    SENIOR_ID,
+    { hrIds, ...(email && { email }) },
+    ADMIN_ID,
+    ADMIN,
+  )
+const NEW_EMAIL = 'i17122-new@test.spec'
+const TEAM_ROW_LOCK = /from "teams".*for (no key )?update/is
+const TEAM_AUDIT_INSERT = /insert into "team_audit_log"/i
+
 const BOTH_DONE = [{ status: 'fulfilled' }, { status: 'fulfilled' }]
-/** The added HR, and every other active member the team screen names to him: the senior and both HRs. */
-const EVERYONE_TOLD = [
+/** The added HR, the senior, and `hr`: the one of the two HRs who neither left nor acts. */
+const toldWith = (hr: 4 | 5) => [
   'TEAM_MEMBER_ADDED 6',
   'TEAM_NEW_MEMBER 3',
-  'TEAM_NEW_MEMBER 4',
-  'TEAM_NEW_MEMBER 5',
+  `TEAM_NEW_MEMBER ${hr}`,
 ]
 
 describe.skipIf(!hasDatabaseUrl())('a deadlock loses no notification (real DB)', () => {
@@ -237,43 +275,51 @@ describe.skipIf(!hasDatabaseUrl())('a deadlock loses no notification (real DB)',
   })
 
   it('SR-L-2: an edit of the e-mail and the HR list of the senior, and a member add', async () => {
-    const results = await race(
-      () =>
-        usersService(other).adminUpdateUser(
-          SENIOR_ID,
-          { email: 'i17122-new@test.spec', hrIds: [HR_ID] },
-          ADMIN_ID,
-          ADMIN,
-        ),
-      /from "teams".*for (no key )?update/is,
-      ADMIN,
-    )
+    const results = await race(editSenior([HR_ID], NEW_EMAIL), TEAM_ROW_LOCK, ADMIN)
 
     expect(results).toMatchObject(BOTH_DONE)
-    expect(await told()).toEqual(EVERYONE_TOLD)
+    expect(await told()).toEqual(toldWith(4)) // CR-L-1 of #1716: the edit removed HR 5
     expect(add.deadlocks).toBe(1)
   })
 
   it('SR-L-3: the archive of an HR of the team, and a member add by a MANAGER', async () => {
     const results = await race(
       () => usersService(other).archive(HR_ID, ADMIN_ID, ADMIN),
-      /insert into "team_audit_log"/i,
+      TEAM_AUDIT_INSERT,
       MANAGER,
     )
 
     expect(results).toMatchObject(BOTH_DONE)
-    expect(await told()).toEqual(EVERYONE_TOLD)
+    expect(await told()).toEqual(toldWith(5)) // CR-L-1 of #1716: the archive removed HR 4
     expect(add.deadlocks).toBe(1)
-    const added = await other.svc.db
-      .select({ id: teamMembers.id })
-      .from(teamMembers)
-      .where(
-        and(
-          eq(teamMembers.teamId, TEAM_ID),
-          eq(teamMembers.userId, ADDED_ID),
-          isNull(teamMembers.leftAt),
-        ),
-      )
-    expect(added).toHaveLength(1)
+    expect(await joined()).toBe(1)
+  })
+
+  // SR-H-1 of #1716: whether the HR who acts is on the team is read again under the team lock.
+  it.each([
+    ['is the deadlock victim', NEW_EMAIL, TEAM_ROW_LOCK, 1],
+    ['only waits for the edit', undefined, TEAM_AUDIT_INSERT, 0],
+  ])(
+    'SR-H-1: an HR whom the edit removes from the team adds nobody: the add %s',
+    async (_name, email, teamStatement, deadlocks) => {
+      const [edit, added] = await race(editSenior([HR_ID], email), teamStatement, OTHER_HR)
+
+      expect(edit).toMatchObject({ status: 'fulfilled' })
+      expect(added).toMatchObject({ status: 'rejected', reason: { status: 403 } })
+      expect(await joined()).toBe(0)
+      expect(await told()).toEqual([])
+      expect(await mails()).toBe(0)
+      expect(add.deadlocks).toBe(deadlocks)
+    },
+  )
+
+  it('SR-H-1: an HR who stays on the team adds the member on the retry', async () => {
+    const results = await race(editSenior([HR_ID, OTHER_HR_ID], NEW_EMAIL), TEAM_ROW_LOCK, OTHER_HR)
+
+    expect(results).toMatchObject(BOTH_DONE)
+    expect(await joined()).toBe(1)
+    expect(await told()).toEqual(toldWith(4))
+    expect(await mails()).toBe(3)
+    expect(add.deadlocks).toBe(1)
   })
 })
