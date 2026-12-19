@@ -1,5 +1,6 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useEffect, useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy, MoreHorizontal, Plus } from 'lucide-react'
@@ -467,52 +468,39 @@ function CreateConnectionDialog({
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const [name, setName] = useState('')
-  const [secret, setSecret] = useState('')
-  const [nameError, setNameError] = useState<string | null>(null)
-  const [secretError, setSecretError] = useState<string | null>(null)
-  const [isCreating, setIsCreating] = useState(false)
+  const form = useForm({
+    defaultValues: { name: '', secret: '' },
+    // Every submit checks both fields again, also while one of them still shows an error.
+    canSubmitWhenInvalid: true,
+    onSubmit: async ({ value }) => {
+      const { name } = createMeetingRecorderConnectionSchema.parse({ name: value.name })
+      // Keep write-only credentials out of TanStack mutation state: paused mutations are
+      // otherwise eligible for persistence. Clear the controlled input before awaiting I/O.
+      const signingSecret = meetingRecorderSigningSecretSchema.parse(value.secret)
+      form.setFieldValue('secret', '')
+      try {
+        const created = await meetingRecorderApi.createConnection({ name })
+        let secretSaved = true
+        try {
+          await meetingRecorderApi.setConnectionSecret(created.id, { secret: signingSecret })
+        } catch {
+          secretSaved = false
+        }
+
+        await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
+        closeDialog()
+        if (secretSaved) toast.success(t`Підключення створено`)
+        else toast.error(t`Підключення створено, але секрет не вдалося зберегти`)
+      } catch {
+        toast.error(t`Не вдалося створити підключення`)
+      }
+    },
+  })
+  const isCreating = useStore(form.store, (state) => state.isSubmitting)
 
   function closeDialog() {
-    setName('')
-    setSecret('')
-    setNameError(null)
-    setSecretError(null)
+    form.reset()
     onOpenChange(false)
-  }
-
-  async function submit() {
-    const parsedName = createMeetingRecorderConnectionSchema.safeParse({ name })
-    const parsedSecret = meetingRecorderSigningSecretSchema.safeParse(secret)
-    setNameError(parsedName.success ? null : t`Введіть назву підключення`)
-    setSecretError(
-      parsedSecret.success ? null : t`Секрет має починатися з whsec_ і містити 24–64 байти Base64`,
-    )
-    if (!parsedName.success || !parsedSecret.success || isCreating) return
-
-    // Keep write-only credentials out of TanStack mutation state: paused mutations are
-    // otherwise eligible for persistence. Clear the controlled input before awaiting I/O.
-    const signingSecret = parsedSecret.data
-    setSecret('')
-    setIsCreating(true)
-    try {
-      const created = await meetingRecorderApi.createConnection({ name: parsedName.data.name })
-      let secretSaved = true
-      try {
-        await meetingRecorderApi.setConnectionSecret(created.id, { secret: signingSecret })
-      } catch {
-        secretSaved = false
-      }
-
-      await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
-      closeDialog()
-      if (secretSaved) toast.success(t`Підключення створено`)
-      else toast.error(t`Підключення створено, але секрет не вдалося зберегти`)
-    } catch {
-      toast.error(t`Не вдалося створити підключення`)
-    } finally {
-      setIsCreating(false)
-    }
   }
 
   return (
@@ -536,51 +524,75 @@ function CreateConnectionDialog({
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="space-y-4 pb-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="meeting-recorder-name">
-              <Trans>Назва</Trans>
-            </Label>
-            <Input
-              id="meeting-recorder-name"
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value)
-                setNameError(null)
-              }}
-              aria-invalid={!!nameError}
-              aria-describedby={nameError ? 'meeting-recorder-name-error' : undefined}
-            />
-            {nameError && (
-              <p id="meeting-recorder-name-error" className="text-xs text-destructive">
-                {nameError}
-              </p>
-            )}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="meeting-recorder-secret">
-              <Trans>Signing secret</Trans>
-            </Label>
-            <Input
-              id="meeting-recorder-secret"
-              type="password"
-              autoComplete="new-password"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              value={secret}
-              onChange={(event) => {
-                setSecret(event.target.value)
-                setSecretError(null)
-              }}
-              aria-invalid={!!secretError}
-              aria-describedby={secretError ? 'meeting-recorder-secret-error' : undefined}
-            />
-            {secretError && (
-              <p id="meeting-recorder-secret-error" className="text-xs text-destructive">
-                {secretError}
-              </p>
-            )}
-          </div>
+          <form.Field
+            name="name"
+            validators={{
+              onSubmit: ({ value }) =>
+                createMeetingRecorderConnectionSchema.safeParse({ name: value }).success
+                  ? undefined
+                  : t`Введіть назву підключення`,
+            }}
+          >
+            {(field) => {
+              const error = field.state.meta.errors[0]
+              return (
+                <div className="space-y-1.5">
+                  <Label htmlFor="meeting-recorder-name">
+                    <Trans>Назва</Trans>
+                  </Label>
+                  <Input
+                    id="meeting-recorder-name"
+                    value={field.state.value}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    aria-invalid={!!error}
+                    aria-describedby={error ? 'meeting-recorder-name-error' : undefined}
+                  />
+                  {error && (
+                    <p id="meeting-recorder-name-error" className="text-xs text-destructive">
+                      {error}
+                    </p>
+                  )}
+                </div>
+              )
+            }}
+          </form.Field>
+          <form.Field
+            name="secret"
+            validators={{
+              onSubmit: ({ value }) =>
+                meetingRecorderSigningSecretSchema.safeParse(value).success
+                  ? undefined
+                  : t`Секрет має починатися з whsec_ і містити 24–64 байти Base64`,
+            }}
+          >
+            {(field) => {
+              const error = field.state.meta.errors[0]
+              return (
+                <div className="space-y-1.5">
+                  <Label htmlFor="meeting-recorder-secret">
+                    <Trans>Signing secret</Trans>
+                  </Label>
+                  <Input
+                    id="meeting-recorder-secret"
+                    type="password"
+                    autoComplete="new-password"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={field.state.value}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    aria-invalid={!!error}
+                    aria-describedby={error ? 'meeting-recorder-secret-error' : undefined}
+                  />
+                  {error && (
+                    <p id="meeting-recorder-secret-error" className="text-xs text-destructive">
+                      {error}
+                    </p>
+                  )}
+                </div>
+              )
+            }}
+          </form.Field>
         </CrmDialogBody>
         <CrmDialogFooter>
           <Button
@@ -591,7 +603,7 @@ function CreateConnectionDialog({
           >
             <Trans>Скасувати</Trans>
           </Button>
-          <Button onClick={submit} disabled={isCreating}>
+          <Button onClick={() => void form.handleSubmit()} disabled={isCreating}>
             {isCreating ? t`Створення…` : t`Створити`}
           </Button>
         </CrmDialogFooter>
@@ -609,14 +621,6 @@ function RenameConnectionDialog({
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const [name, setName] = useState('')
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    setName(connection?.name ?? '')
-    setError(null)
-  }, [connection])
-
   const renameMutation = useMutation({
     mutationFn: ({ id, nextName }: { id: string; nextName: string }) =>
       meetingRecorderApi.updateConnection(id, { name: nextName }),
@@ -628,15 +632,25 @@ function RenameConnectionDialog({
     onError: () => toast.error(t`Не вдалося перейменувати підключення`),
   })
 
+  const form = useForm({
+    defaultValues: { name: connection?.name ?? '' },
+    onSubmit: ({ value }) => {
+      if (!connection) return
+      const { name } = createMeetingRecorderConnectionSchema.parse(value)
+      renameMutation.mutate({ id: connection.id, nextName: name })
+    },
+  })
+
+  // The dialog stays mounted, so every opened or closed connection starts from its own name.
+  useEffect(() => {
+    form.reset()
+  }, [connection, form])
+
   return (
     <Dialog
       open={connection !== null}
       onOpenChange={(open) => {
-        if (!open && !renameMutation.isPending) {
-          setName('')
-          setError(null)
-          onOpenChange(null)
-        }
+        if (!open && !renameMutation.isPending) onOpenChange(null)
       }}
     >
       <CrmDialogContent>
@@ -649,24 +663,38 @@ function RenameConnectionDialog({
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="space-y-1.5 pb-4">
-          <Label htmlFor="meeting-recorder-rename">
-            <Trans>Назва</Trans>
-          </Label>
-          <Input
-            id="meeting-recorder-rename"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-              setError(null)
+          <form.Field
+            name="name"
+            validators={{
+              onSubmit: ({ value }) =>
+                createMeetingRecorderConnectionSchema.safeParse({ name: value }).success
+                  ? undefined
+                  : t`Введіть назву підключення`,
             }}
-            aria-invalid={!!error}
-            aria-describedby={error ? 'meeting-recorder-rename-error' : undefined}
-          />
-          {error && (
-            <p id="meeting-recorder-rename-error" className="text-xs text-destructive">
-              {error}
-            </p>
-          )}
+          >
+            {(field) => {
+              const error = field.state.meta.errors[0]
+              return (
+                <>
+                  <Label htmlFor="meeting-recorder-rename">
+                    <Trans>Назва</Trans>
+                  </Label>
+                  <Input
+                    id="meeting-recorder-rename"
+                    value={field.state.value}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    aria-invalid={!!error}
+                    aria-describedby={error ? 'meeting-recorder-rename-error' : undefined}
+                  />
+                  {error && (
+                    <p id="meeting-recorder-rename-error" className="text-xs text-destructive">
+                      {error}
+                    </p>
+                  )}
+                </>
+              )
+            }}
+          </form.Field>
         </CrmDialogBody>
         <CrmDialogFooter>
           <Button
@@ -679,15 +707,7 @@ function RenameConnectionDialog({
           </Button>
           <Button
             disabled={renameMutation.isPending || !connection}
-            onClick={() => {
-              if (!connection) return
-              const parsed = createMeetingRecorderConnectionSchema.safeParse({ name })
-              if (!parsed.success) {
-                setError(t`Введіть назву підключення`)
-                return
-              }
-              renameMutation.mutate({ id: connection.id, nextName: parsed.data.name })
-            }}
+            onClick={() => void form.handleSubmit()}
           >
             {renameMutation.isPending ? t`Збереження…` : t`Зберегти`}
           </Button>
@@ -706,38 +726,28 @@ function SecretConnectionDialog({
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const [secret, setSecret] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
+  const form = useForm({
+    defaultValues: { secret: '' },
+    onSubmit: async ({ value }) => {
+      if (!connection) return
+      // As in the create dialog: the secret leaves the form before any I/O.
+      const signingSecret = meetingRecorderSigningSecretSchema.parse(value.secret)
+      form.setFieldValue('secret', '')
+      try {
+        await meetingRecorderApi.setConnectionSecret(connection.id, { secret: signingSecret })
+        await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
+        closeDialog()
+        toast.success(t`Signing secret оновлено`)
+      } catch {
+        toast.error(t`Не вдалося оновити signing secret`)
+      }
+    },
+  })
+  const isSaving = useStore(form.store, (state) => state.isSubmitting)
 
   function closeDialog() {
-    setSecret('')
-    setError(null)
+    form.reset()
     onOpenChange(null)
-  }
-
-  async function submitSecret() {
-    if (!connection || isSaving) return
-    const parsed = meetingRecorderSigningSecretSchema.safeParse(secret)
-    if (!parsed.success) {
-      setError(t`Секрет має починатися з whsec_ і містити 24–64 байти Base64`)
-      return
-    }
-
-    const connectionId = connection.id
-    const signingSecret = parsed.data
-    setSecret('')
-    setIsSaving(true)
-    try {
-      await meetingRecorderApi.setConnectionSecret(connectionId, { secret: signingSecret })
-      await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
-      closeDialog()
-      toast.success(t`Signing secret оновлено`)
-    } catch {
-      toast.error(t`Не вдалося оновити signing secret`)
-    } finally {
-      setIsSaving(false)
-    }
   }
 
   return (
@@ -759,29 +769,46 @@ function SecretConnectionDialog({
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="space-y-1.5 pb-4">
-          <Label htmlFor="meeting-recorder-replace-secret">
-            <Trans>Новий signing secret</Trans>
-          </Label>
-          <Input
-            id="meeting-recorder-replace-secret"
-            type="password"
-            autoComplete="new-password"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            value={secret}
-            onChange={(event) => {
-              setSecret(event.target.value)
-              setError(null)
+          <form.Field
+            name="secret"
+            validators={{
+              onSubmit: ({ value }) =>
+                meetingRecorderSigningSecretSchema.safeParse(value).success
+                  ? undefined
+                  : t`Секрет має починатися з whsec_ і містити 24–64 байти Base64`,
             }}
-            aria-invalid={!!error}
-            aria-describedby={error ? 'meeting-recorder-replace-secret-error' : undefined}
-          />
-          {error && (
-            <p id="meeting-recorder-replace-secret-error" className="text-xs text-destructive">
-              {error}
-            </p>
-          )}
+          >
+            {(field) => {
+              const error = field.state.meta.errors[0]
+              return (
+                <>
+                  <Label htmlFor="meeting-recorder-replace-secret">
+                    <Trans>Новий signing secret</Trans>
+                  </Label>
+                  <Input
+                    id="meeting-recorder-replace-secret"
+                    type="password"
+                    autoComplete="new-password"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={field.state.value}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    aria-invalid={!!error}
+                    aria-describedby={error ? 'meeting-recorder-replace-secret-error' : undefined}
+                  />
+                  {error && (
+                    <p
+                      id="meeting-recorder-replace-secret-error"
+                      className="text-xs text-destructive"
+                    >
+                      {error}
+                    </p>
+                  )}
+                </>
+              )
+            }}
+          </form.Field>
         </CrmDialogBody>
         <CrmDialogFooter>
           <Button
@@ -792,7 +819,7 @@ function SecretConnectionDialog({
           >
             <Trans>Скасувати</Trans>
           </Button>
-          <Button disabled={isSaving || !connection} onClick={submitSecret}>
+          <Button disabled={isSaving || !connection} onClick={() => void form.handleSubmit()}>
             {isSaving ? t`Збереження…` : t`Зберегти`}
           </Button>
         </CrmDialogFooter>

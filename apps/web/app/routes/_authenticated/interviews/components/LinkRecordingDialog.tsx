@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { interviewSchema, type InterviewDto } from '@crm/shared'
@@ -41,13 +42,40 @@ export function LinkRecordingDialog({
   onLinked,
 }: LinkRecordingDialogProps) {
   const { t, i18n } = useLingui()
-  const [seniorId, setSeniorId] = useState('')
-  const [search, setSearch] = useState('')
-  const [selectedInterviewId, setSelectedInterviewId] = useState('')
   const [mutationError, setMutationError] = useState<string | null>(null)
   const linkedSuccessfullyRef = useRef(false)
   const { data: seniors = [], isLoading: seniorsLoading } = useBoardSeniors(open)
   const linkMutation = useLinkInterviewRecording()
+
+  const form = useForm({
+    defaultValues: { seniorId: '', search: '', interviewId: '' },
+    onSubmit: ({ value: { interviewId } }) => {
+      setMutationError(null)
+      linkMutation.mutate(
+        { recordingId, interviewId, previousInterviewId },
+        {
+          onSuccess: () => {
+            linkedSuccessfullyRef.current = true
+            toast.success(t`Запис прив’язано`)
+            onLinked?.(interviewId)
+            onOpenChange(false)
+          },
+          onError: (error) => {
+            // COPY-M-1: `getApiErrorMessage` falls back to its own argument only when the error
+            // has NO `message` key, so a ZodError rendered its raw message and `new Error('')`
+            // rendered nothing at all (a silent failure). `getUserFacingErrorMessage` always
+            // returns user-facing text, and axios rejections have already been through it.
+            setMutationError(getUserFacingErrorMessage(error))
+          },
+        },
+      )
+    },
+  })
+  const {
+    seniorId,
+    search,
+    interviewId: selectedInterviewId,
+  } = useStore(form.store, (state) => state.values)
 
   const interviewsQuery = useQuery({
     queryKey: ['interviews', seniorId],
@@ -60,13 +88,11 @@ export function LinkRecordingDialog({
 
   useEffect(() => {
     if (!open) {
-      setSeniorId('')
-      setSearch('')
-      setSelectedInterviewId('')
+      form.reset()
       setMutationError(null)
       linkedSuccessfullyRef.current = false
     }
-  }, [open])
+  }, [open, form])
 
   const filteredInterviews = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -81,33 +107,6 @@ export function LinkRecordingDialog({
   const selectedInterview: InterviewDto | undefined = interviewsQuery.data?.find(
     (interview) => interview.id === selectedInterviewId,
   )
-
-  function submit() {
-    if (!selectedInterviewId) return
-    setMutationError(null)
-    linkMutation.mutate(
-      {
-        recordingId,
-        interviewId: selectedInterviewId,
-        previousInterviewId,
-      },
-      {
-        onSuccess: () => {
-          linkedSuccessfullyRef.current = true
-          toast.success(t`Запис прив’язано`)
-          onLinked?.(selectedInterviewId)
-          onOpenChange(false)
-        },
-        onError: (error) => {
-          // COPY-M-1: `getApiErrorMessage` falls back to its own argument only when the error
-          // has NO `message` key, so a ZodError rendered its raw message and `new Error('')`
-          // rendered nothing at all (a silent failure). `getUserFacingErrorMessage` always
-          // returns user-facing text, and axios rejections have already been through it.
-          setMutationError(getUserFacingErrorMessage(error))
-        },
-      },
-    )
-  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -153,9 +152,9 @@ export function LinkRecordingDialog({
                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={seniorId}
                 onChange={(event) => {
-                  setSeniorId(event.target.value)
-                  setSearch('')
-                  setSelectedInterviewId('')
+                  form.setFieldValue('seniorId', event.target.value)
+                  form.setFieldValue('search', '')
+                  form.setFieldValue('interviewId', '')
                   setMutationError(null)
                 }}
               >
@@ -180,7 +179,7 @@ export function LinkRecordingDialog({
                   type="search"
                   enterKeyHint="search"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => form.setFieldValue('search', event.target.value)}
                   placeholder={t`Компанія або стадія`}
                 />
               </div>
@@ -226,7 +225,7 @@ export function LinkRecordingDialog({
                             : 'border-border bg-background hover:bg-muted/20'
                         }`}
                         onClick={() => {
-                          setSelectedInterviewId(interview.id)
+                          form.setFieldValue('interviewId', interview.id)
                           setMutationError(null)
                         }}
                         disabled={linkMutation.isPending && selected}
@@ -262,7 +261,10 @@ export function LinkRecordingDialog({
           <Button variant="outline" data-testid="cancel-button" onClick={() => onOpenChange(false)}>
             <Trans>Скасувати</Trans>
           </Button>
-          <Button onClick={submit} disabled={!selectedInterviewId || linkMutation.isPending}>
+          <Button
+            onClick={() => void form.handleSubmit()}
+            disabled={!selectedInterviewId || linkMutation.isPending}
+          >
             {linkMutation.isPending ? t`Прив’язування…` : t`Прив’язати`}
           </Button>
         </CrmDialogFooter>
