@@ -27,6 +27,8 @@ const { viewer, board, guard } = vi.hoisted(() => ({
     seniorId: undefined as string | undefined,
     seniors: null as unknown[] | null,
     seniorsFail: false,
+    interviews: 'ok' as 'ok' | 'pending' | 'fail',
+    teamLoading: false,
   },
   guard: { roles: [] as string[] },
 }))
@@ -46,7 +48,7 @@ vi.mock('@/hooks/use-role-guard', () => ({
 }))
 
 vi.mock('@/hooks/use-active-team', () => ({
-  useActiveTeam: () => ({ isTeamless: false, isLoading: false }),
+  useActiveTeam: () => ({ isTeamless: false, isLoading: board.teamLoading }),
 }))
 
 vi.mock('@tanstack/react-router', async (orig) => {
@@ -141,6 +143,10 @@ vi.mock('@/lib/axios', () => ({
         return Promise.reject(new Error('seniors are down'))
       if (url === '/interviews/seniors')
         return board.seniors ? Promise.resolve({ data: board.seniors }) : new Promise(() => {})
+      if (url.startsWith('/interviews?') && board.interviews === 'pending')
+        return new Promise(() => {})
+      if (url.startsWith('/interviews?') && board.interviews === 'fail')
+        return Promise.reject(new Error('interviews are down'))
       const seniorId = new URLSearchParams(url.split('?')[1]).get('seniorId')
       if (url.startsWith('/interviews?') && seniorId)
         return Promise.resolve({ data: [makeInterview(seniorId)] })
@@ -186,6 +192,8 @@ beforeEach(async () => {
   viewer.signedOut = false
   board.seniors = SENIORS
   board.seniorsFail = false
+  board.interviews = 'ok'
+  board.teamLoading = false
   vi.mocked(api.get).mockClear()
 })
 
@@ -417,5 +425,106 @@ describe('/interviews — the board waits for the seniors list it is built from'
     renderBoard('MANAGER')
     expect(boardOnScreen()).toBe(true)
     expect(api.get).not.toHaveBeenCalledWith('/interviews/seniors')
+  })
+})
+
+describe('/interviews — the board waits for the interviews themselves', () => {
+  const EVERYONE = ['ADMIN', 'HR', 'MANAGER', 'SENIOR'] as const
+  // `GET /interviews` answers a SENIOR with his own board, so his mocked card is the shared one
+  const cardOf = (role: (typeof EVERYONE)[number]) => (role === 'SENIOR' ? 'Shared Co' : 'Own Co')
+  const keyOf = (role: (typeof EVERYONE)[number]) => [
+    'interviews',
+    role === 'SENIOR' ? 'viewer-1' : OWN,
+  ]
+  const boardOnScreen = () => screen.queryByTestId('column-SUBMITTED') !== null
+  const interviewCalls = () =>
+    vi.mocked(api.get).mock.calls.filter(([url]) => url.startsWith('/interviews?')).length
+
+  it.each(EVERYONE)('%s sees a skeleton, never empty columns, while they load', async (role) => {
+    board.interviews = 'pending'
+    renderBoard(role)
+    await waitFor(() => expect(interviewCalls()).toBe(1))
+    await waitFor(() => expect(skeletonOnScreen()).toBe(true))
+    expect(boardOnScreen()).toBe(false)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('offline interviews (request paused, not sent) are still a skeleton', async () => {
+    onlineManager.setOnline(false)
+    try {
+      renderBoard('SENIOR')
+      await expectRoutePendingPhases()
+      expect(boardOnScreen()).toBe(false)
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it.each(EVERYONE)(
+    '%s gets the error when they fail, and the retry opens the board',
+    async (role) => {
+      board.interviews = 'fail'
+      renderBoard(role)
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Не вдалося завантажити співбесіди.',
+      )
+      expect(boardOnScreen()).toBe(false)
+      expect(skeletonOnScreen()).toBe(false)
+
+      board.interviews = 'ok'
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Повторити' }))
+      expect(await screen.findByRole('button', { name: cardOf(role) })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).toBeNull()
+    },
+  )
+
+  it.each(EVERYONE)('%s keeps the cards when a background refetch fails', async (role) => {
+    const { qc } = renderBoard(role)
+    await screen.findByRole('button', { name: cardOf(role) })
+
+    board.interviews = 'fail'
+    await qc.refetchQueries({ queryKey: keyOf(role) })
+    expect(qc.getQueryState(keyOf(role))).toMatchObject({ status: 'error' })
+    expect(screen.getByRole('button', { name: cardOf(role) })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(skeletonOnScreen()).toBe(false)
+  })
+
+  it('a SENIOR whose team is not known yet waits: the API refuses a board without a team', async () => {
+    board.interviews = 'fail'
+    board.teamLoading = true
+    const { qc, rerender } = renderBoard('SENIOR')
+    await waitFor(() =>
+      expect(qc.getQueryState(keyOf('SENIOR'))).toMatchObject({ status: 'error' }),
+    )
+    await waitFor(() => expect(skeletonOnScreen()).toBe(true))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(boardOnScreen()).toBe(false)
+
+    board.teamLoading = false
+    const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+      .component
+    rerender(
+      <QueryClientProvider client={qc}>
+        <Page />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+
+  it.each(['ADMIN', 'HR', 'MANAGER'] as const)(
+    '%s, who has no team of their own, does not wait for one to see the error',
+    async (role) => {
+      board.interviews = 'fail'
+      board.teamLoading = true
+      renderBoard(role)
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+    },
+  )
+
+  it('a SENIOR sees the cards without waiting for the team', async () => {
+    board.teamLoading = true
+    renderBoard('SENIOR')
+    expect(await screen.findByRole('button', { name: 'Shared Co' })).toBeInTheDocument()
   })
 })
