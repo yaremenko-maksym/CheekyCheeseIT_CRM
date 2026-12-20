@@ -3,7 +3,7 @@
  * written, not on the allow-list. Real query client, real predicates from `__root.tsx`, real
  * library and persister; only `idb-keyval` (IndexedDB) is replaced.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import {
   persistQueryClientRestore,
@@ -105,4 +105,23 @@ describe('persisted query cache: store contents', () => {
       expect(queryClient.getQueryCache().getAll()).toEqual([])
     },
   )
+})
+
+describe('CACHE_BUSTER', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it.each([
+    ['b-abc123', 'b-abc123:2'],
+    [undefined, `${import.meta.env.MODE}:2`],
+  ])('build version %s gives the buster %s', async (version, expected) => {
+    vi.stubEnv('VITE_BUILD_VERSION', version)
+    vi.resetModules()
+
+    const root = await import('../routes/__root')
+
+    expect(root.CACHE_BUSTER).toBe(expected)
+  })
 })
