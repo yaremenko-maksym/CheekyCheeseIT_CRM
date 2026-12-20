@@ -331,14 +331,11 @@ export const pt: Dictionary = {
       MONTH: 'por mês',
       YEAR: 'por ano',
     },
-    breadcrumbHome: 'Início',
-    breadcrumbCareers: 'Vagas',
     titleSuffix: 'CheekyCheeseIT Careers',
     relatedHeading: 'Vagas semelhantes',
     apply: {
       heading: 'Candidatar-se a esta vaga',
       subheading: 'Leva cerca de 3 minutos. Campos com * são obrigatórios.',
-      requiredNote: 'obrigatório',
       fullNameLabel: 'Nome completo',
       emailLabel: 'Email',
       telegramLabel: 'Telegram',
@@ -385,12 +382,5 @@ export const pt: Dictionary = {
       apiErrorNetwork:
         'Não conseguimos conectar ao servidor e talvez sua candidatura não tenha sido enviada. Verifique sua conexão e tente novamente.',
     },
-  },
-  notFoundPage: {
-    seoTitle: 'Página não encontrada — CheekyCheeseIT',
-    seoDescription: 'A página que você procura não existe ou foi movida.',
-    h1: 'Página não encontrada',
-    body: 'A página que você procura não existe ou foi movida.',
-    backHome: 'Voltar ao início',
   },
 }

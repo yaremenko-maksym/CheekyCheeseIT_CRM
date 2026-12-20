@@ -246,14 +246,11 @@ export interface Dictionary {
     employmentTypeLabels: Record<'FULL_TIME' | 'PART_TIME' | 'CONTRACT', string>
     /** task-vacancy-salary-range — period suffix for the salary range tag; numbers/currency are NOT translated. */
     salaryPeriodLabels: Record<'HOUR' | 'DAY' | 'WEEK' | 'MONTH' | 'YEAR', string>
-    breadcrumbHome: string
-    breadcrumbCareers: string
     titleSuffix: string
     relatedHeading: string
     apply: {
       heading: string
       subheading: string
-      requiredNote: string
       fullNameLabel: string
       emailLabel: string
       telegramLabel: string
@@ -302,12 +299,5 @@ export interface Dictionary {
       apiErrorUnavailable: string
       apiErrorNetwork: string
     }
-  }
-  notFoundPage: {
-    seoTitle: string
-    seoDescription: string
-    h1: string
-    body: string
-    backHome: string
   }
 }

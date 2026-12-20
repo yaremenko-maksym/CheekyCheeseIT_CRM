@@ -333,14 +333,11 @@ export const ru: Dictionary = {
       MONTH: 'в месяц',
       YEAR: 'в год',
     },
-    breadcrumbHome: 'Главная',
-    breadcrumbCareers: 'Вакансии',
     titleSuffix: 'CheekyCheeseIT Careers',
     relatedHeading: 'Похожие вакансии',
     apply: {
       heading: 'Откликнуться на вакансию',
       subheading: 'Займёт около 3 минут. Поля со * обязательны.',
-      requiredNote: 'обязательно',
       fullNameLabel: 'Имя и фамилия',
       emailLabel: 'Email',
       telegramLabel: 'Telegram',
@@ -388,12 +385,5 @@ export const ru: Dictionary = {
       apiErrorNetwork:
         'Не удалось связаться с сервером, поэтому отклик мог не отправиться. Проверьте соединение и попробуйте снова.',
     },
-  },
-  notFoundPage: {
-    seoTitle: 'Страница не найдена — CheekyCheeseIT',
-    seoDescription: 'Страница, которую вы ищете, не существует или была перемещена.',
-    h1: 'Страница не найдена',
-    body: 'Страница, которую вы ищете, не существует или была перемещена.',
-    backHome: 'На главную',
   },
 }

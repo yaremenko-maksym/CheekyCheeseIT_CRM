@@ -114,10 +114,6 @@ export const PROSE_KEYS: ReadonlySet<string> = new Set([
   'vacancy.apply.apiErrorRateLimited',
   'vacancy.apply.apiErrorUnavailable',
   'vacancy.apply.apiErrorNetwork',
-
-  // 404
-  'notFoundPage.seoDescription',
-  'notFoundPage.body',
 ])
 
 /**

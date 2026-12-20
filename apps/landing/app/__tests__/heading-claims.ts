@@ -235,14 +235,11 @@ export const CLAIMLESS_HEADING_KEYS: ReadonlySet<string> = new Set([
   'vacancy.salaryPeriodLabels.WEEK',
   'vacancy.salaryPeriodLabels.MONTH',
   'vacancy.salaryPeriodLabels.YEAR',
-  'vacancy.breadcrumbHome',
-  'vacancy.breadcrumbCareers',
   'vacancy.titleSuffix',
   'vacancy.relatedHeading',
 
   // Vacancy apply form chrome
   'vacancy.apply.heading',
-  'vacancy.apply.requiredNote',
   'vacancy.apply.fullNameLabel',
   'vacancy.apply.emailLabel',
   'vacancy.apply.telegramLabel',
@@ -266,11 +263,6 @@ export const CLAIMLESS_HEADING_KEYS: ReadonlySet<string> = new Set([
   'vacancy.apply.successThanks',
   'vacancy.apply.successBodyBefore',
   'vacancy.apply.successBrowseMore',
-
-  // 404
-  'notFoundPage.seoTitle',
-  'notFoundPage.h1',
-  'notFoundPage.backHome',
 ])
 
 /**
@@ -324,8 +316,4 @@ export const CLAIMLESS_PROSE_KEYS: ReadonlySet<string> = new Set([
   'vacancy.apply.apiErrorRateLimited',
   'vacancy.apply.apiErrorUnavailable',
   'vacancy.apply.apiErrorNetwork',
-
-  // 404
-  'notFoundPage.seoDescription',
-  'notFoundPage.body',
 ])

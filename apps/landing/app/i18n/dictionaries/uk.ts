@@ -331,14 +331,11 @@ export const uk: Dictionary = {
       MONTH: 'на місяць',
       YEAR: 'на рік',
     },
-    breadcrumbHome: 'Головна',
-    breadcrumbCareers: 'Вакансії',
     titleSuffix: 'CheekyCheeseIT Careers',
     relatedHeading: 'Схожі вакансії',
     apply: {
       heading: 'Відгукнутися на вакансію',
       subheading: "Займе близько 3 хвилин. Поля з * обов'язкові.",
-      requiredNote: "обов'язково",
       fullNameLabel: "Ім'я та прізвище",
       emailLabel: 'Email',
       telegramLabel: 'Telegram',
@@ -385,12 +382,5 @@ export const uk: Dictionary = {
       apiErrorNetwork:
         "Не вдалося зв'язатися із сервером, тож відгук міг не надіслатися. Перевірте з'єднання та спробуйте ще раз.",
     },
-  },
-  notFoundPage: {
-    seoTitle: 'Сторінку не знайдено — CheekyCheeseIT',
-    seoDescription: 'Сторінка, яку ви шукаєте, не існує або була переміщена.',
-    h1: 'Сторінку не знайдено',
-    body: 'Сторінка, яку ви шукаєте, не існує або була переміщена.',
-    backHome: 'На головну',
   },
 }

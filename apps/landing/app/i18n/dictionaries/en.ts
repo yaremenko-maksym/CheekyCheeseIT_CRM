@@ -353,14 +353,11 @@ export const en: Dictionary = {
       MONTH: 'per month',
       YEAR: 'per year',
     },
-    breadcrumbHome: 'Home',
-    breadcrumbCareers: 'Careers',
     titleSuffix: 'CheekyCheeseIT Careers',
     relatedHeading: 'Similar roles',
     apply: {
       heading: 'Apply for this role',
       subheading: 'Takes about 3 minutes. Fields marked * are required.',
-      requiredNote: 'required',
       fullNameLabel: 'Full name',
       emailLabel: 'Email',
       telegramLabel: 'Telegram',
@@ -407,12 +404,5 @@ export const en: Dictionary = {
       apiErrorNetwork:
         'We could not reach the server, so your application may not have been sent. Please check your connection and try again.',
     },
-  },
-  notFoundPage: {
-    seoTitle: 'Page not found — CheekyCheeseIT',
-    seoDescription: "The page you're looking for doesn't exist or has moved.",
-    h1: 'Page not found',
-    body: "The page you're looking for doesn't exist or has moved.",
-    backHome: 'Back home',
   },
 }
