@@ -359,7 +359,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
       victim: HR1_ID,
       join: () =>
         joiner.svc.db.transaction((tx) =>
-          teamsService().createDropTeam(DROP_ID, [HR2_ID, HR1_ID], null, tx),
+          teamsService().createDropTeam(DROP_ID, [HR2_ID, HR1_ID], tx),
         ),
     },
     {

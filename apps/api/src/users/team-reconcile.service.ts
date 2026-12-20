@@ -24,56 +24,6 @@ export class TeamReconcileService {
   ) {}
 
   /**
-   * Update `teams.telegram_channel` for the team owned by `seniorId` and write
-   * a `team_updated` audit row inside the SAME transaction. No-op if the value
-   * hasn't actually changed (avoids spurious audit entries for re-saves).
-   */
-  async updateSeniorTeamTelegramChannelTx(
-    tx: DrizzleTx,
-    seniorId: string,
-    value: string | null,
-    actorId: string | null,
-    actor: WriteActor,
-  ): Promise<void> {
-    // Review rounds 2-3 on PR #1559 (SO-3, SO-R2-5): his regular team first; a drop-team-only
-    // senior writes to his drop team, as on main, instead of a silent success.
-    const teamId = await seniorEditTeamId(tx, seniorId)
-    if (!teamId) return
-
-    // Round 6 (SO-R5-5): read under a row lock, so the owner check holds until the write. The user
-    // row is updated earlier in the same transaction, so the order (user, then team) holds.
-    const team = await tx
-      .select()
-      .from(teams)
-      .where(eq(teams.id, teamId))
-      .for('update')
-      .then((rows) => rows[0])
-    if (!team) return
-    // Round 4 (SR-R4-M-1): a MANAGER writes only the channel of a live team of his. Checked before
-    // the no-change return, so the answer never tells him whether he guessed another team's value.
-    assertManagerOwnsTeam(team, actor)
-
-    const previous = team.telegramChannel ?? null
-    const next = value ?? null
-    if (previous === next) return
-
-    await tx
-      .update(teams)
-      .set({ telegramChannel: next, updatedAt: new Date() })
-      .where(eq(teams.id, teamId))
-
-    await this.teamAuditLogService.record(
-      {
-        actorId,
-        targetId: teamId,
-        action: 'team_updated',
-        changes: { telegramChannel: { before: previous, after: next } },
-      },
-      tx,
-    )
-  }
-
-  /**
    * Transactional variant of reconcileSeniorTeam. All membership writes and
    * audit log entries use the supplied `tx` so adminUpdateUser's outer
    * transaction can commit them atomically with the user UPDATE.
@@ -92,7 +42,7 @@ export class TeamReconcileService {
     actor: WriteActor,
   ): Promise<void> {
     // Resolve the senior's team via team_members (teams has no seniorId column). He can also sit on
-    // a drop team: the same lookup as the telegram write (review round 3 on PR #1559, SO-R2-3).
+    // a drop team: his regular team comes first (review rounds 2-3 on PR #1559, SO-3, SO-R2-3).
     const teamId = await seniorEditTeamId(tx, seniorId)
     if (!teamId) return
     // Round 6 (SO-R5-5) and round 7 (SO-R6-E3): the team row is locked before the membership writes,
@@ -102,7 +52,7 @@ export class TeamReconcileService {
       .from(teams)
       .where(eq(teams.id, teamId))
       .for('update')
-    // Round 5 (SO-R4-9): the MANAGER team scope of the telegram write, here too. Defence in depth: a
+    // Round 5 (SO-R4-9): a MANAGER writes only a live team of his. Defence in depth: a
     // MANAGER cannot send `hrIds` today (`MANAGER_EDITABLE_USER_FIELDS`). A team gone is refused.
     if (actor.role === 'MANAGER') {
       if (!team) throw apiError('MANAGER_TEAM_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)

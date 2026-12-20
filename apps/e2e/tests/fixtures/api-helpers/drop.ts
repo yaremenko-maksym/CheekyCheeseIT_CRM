@@ -21,7 +21,6 @@ export async function createDropViaAPI(
     displayName: string
     hrEmails?: string[]
     dropSharePercent?: number
-    telegramChannel?: string | null
     /**
      * Legal full name for the MSA contract — `createDropSchema` made this
      * mandatory (see superRefine "ФИО обязательно для контракта",
@@ -50,7 +49,6 @@ export async function createDropViaAPI(
     legalFullName,
     hrIds,
     ...(opts.dropSharePercent !== undefined && { dropSharePercent: opts.dropSharePercent }),
-    ...(opts.telegramChannel !== undefined && { telegramChannel: opts.telegramChannel }),
   }
 
   const res = await page.request.post(`${REAL_API_BASE}/api/users/drops`, {

@@ -261,8 +261,6 @@ export const TEAMS = [
     // senior-team fixtures carry the default 'SENIOR' value so legacy specs
     // remain a no-op regression.
     type: 'SENIOR' as const,
-    telegram: null,
-    telegramChannel: null,
     notes: null,
     createdAt: '2024-01-10T00:00:00.000Z',
     updatedAt: '2024-01-10T00:00:00.000Z',
@@ -289,8 +287,6 @@ export const DROP_TEAM = {
   id: 'drop-team-1-id',
   name: 'Drop Team Alpha',
   type: 'DROP' as const,
-  telegram: null,
-  telegramChannel: 'drop_team_channel',
   notes: null,
   createdAt: '2024-02-01T00:00:00.000Z',
   updatedAt: '2024-02-01T00:00:00.000Z',

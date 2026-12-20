@@ -54,7 +54,7 @@ function harness(team: { managerId: string | null; archivedAt?: Date | null }) {
 describe('TeamsService.update — MANAGER (design §5)', () => {
   it('his live team: the update runs, no managerId is written, nothing audited', async () => {
     const h = harness({ managerId: MGR })
-    await h.svc.update('t1', 'Renamed', undefined, undefined, who(MGR, 'MANAGER'))
+    await h.svc.update('t1', 'Renamed', undefined, who(MGR, 'MANAGER'))
     expect(h.set).toHaveBeenCalledOnce()
     const values = h.set.mock.calls[0]![0]
     expect(values['name']).toBe('Renamed')
@@ -66,9 +66,9 @@ describe('TeamsService.update — MANAGER (design §5)', () => {
     '%s is refused 403 before the lookup',
     async (role) => {
       const h = harness({ managerId: MGR })
-      await expect(
-        h.svc.update('t1', 'X', undefined, undefined, who(MGR, role)),
-      ).rejects.toMatchObject({ status: 403 })
+      await expect(h.svc.update('t1', 'X', undefined, who(MGR, role))).rejects.toMatchObject({
+        status: 403,
+      })
       expect(h.set).not.toHaveBeenCalled()
     },
   )
@@ -77,17 +77,9 @@ describe('TeamsService.update — MANAGER (design §5)', () => {
 describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
   it('ADMIN sets a new manager: written and audited with before/after, the real operator as actor', async () => {
     const h = harness({ managerId: MGR })
-    await h.svc.update(
-      't1',
-      'Team',
-      undefined,
-      undefined,
-      who('admin-1', 'ADMIN', 'owner-1'),
-      undefined,
-      {
-        managerId: NEW_MGR,
-      },
-    )
+    await h.svc.update('t1', 'Team', undefined, who('admin-1', 'ADMIN', 'owner-1'), {
+      managerId: NEW_MGR,
+    })
     expect(h.set.mock.calls[0]![0]['managerId']).toBe(NEW_MGR)
     expect(h.record).toHaveBeenCalledWith({
       actorId: 'owner-1',
@@ -99,7 +91,7 @@ describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
 
   it('ADMIN clears the manager: null written and audited, actor is the ADMIN himself', async () => {
     const h = harness({ managerId: MGR })
-    await h.svc.update('t1', 'Team', undefined, undefined, who('admin-1', 'ADMIN'), undefined, {
+    await h.svc.update('t1', 'Team', undefined, who('admin-1', 'ADMIN'), {
       managerId: null,
     })
     expect(h.set.mock.calls[0]![0]['managerId']).toBeNull()
@@ -113,7 +105,7 @@ describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
 
   it('ADMIN re-sending the same manager writes it but audits nothing', async () => {
     const h = harness({ managerId: MGR })
-    await h.svc.update('t1', 'Team', undefined, undefined, who('admin-1', 'ADMIN'), undefined, {
+    await h.svc.update('t1', 'Team', undefined, who('admin-1', 'ADMIN'), {
       managerId: MGR,
     })
     expect(h.set.mock.calls[0]![0]['managerId']).toBe(MGR)
@@ -123,7 +115,7 @@ describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
   it('a MANAGER sending managerId is refused 403 and nothing is written', async () => {
     const h = harness({ managerId: MGR })
     await expect(
-      h.svc.update('t1', 'Team', undefined, undefined, who(MGR, 'MANAGER'), undefined, {
+      h.svc.update('t1', 'Team', undefined, who(MGR, 'MANAGER'), {
         managerId: NEW_MGR,
       }),
     ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_ASSIGN_ADMIN_ONLY' } })
@@ -132,7 +124,7 @@ describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
 })
 
 describe('TeamsService writes — response allow-list (#1578 SR-H-1)', () => {
-  it('lists every team column except the ADMIN-only manager share override', () => {
+  it('lists every team column except the ADMIN-only manager share override and the removed telegram fields', () => {
     expect(Object.keys(TEAM_RESPONSE_COLUMNS).sort()).toEqual(
       [
         'archivedAt',
@@ -142,8 +134,6 @@ describe('TeamsService writes — response allow-list (#1578 SR-H-1)', () => {
         'name',
         'notes',
         'seniorSharePercentOverride',
-        'telegram',
-        'telegramChannel',
         'type',
         'updatedAt',
       ].sort(),
@@ -153,7 +143,7 @@ describe('TeamsService writes — response allow-list (#1578 SR-H-1)', () => {
 
   it('update returns through the allow-list, never the whole row', async () => {
     const h = harness({ managerId: MGR })
-    await h.svc.update('t1', 'Renamed', undefined, undefined, who(MGR, 'MANAGER'))
+    await h.svc.update('t1', 'Renamed', undefined, who(MGR, 'MANAGER'))
     expect(h.returning).toHaveBeenCalledWith(TEAM_RESPONSE_COLUMNS)
   })
 })

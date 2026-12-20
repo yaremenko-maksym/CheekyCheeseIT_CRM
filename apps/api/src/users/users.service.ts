@@ -237,8 +237,6 @@ export class UsersService {
       findById: (...a) => this.findById(...a),
       proposeSeniorShareChangeInTx: (...a) => this.seniorShare.proposeSeniorShareChangeInTx(...a),
       reconcileSeniorTeamTx: (...a) => this.teamReconcile.reconcileSeniorTeamTx(...a),
-      updateSeniorTeamTelegramChannelTx: (...a) =>
-        this.teamReconcile.updateSeniorTeamTelegramChannelTx(...a),
     }))
   }
 

@@ -319,14 +319,6 @@ describe('UserDialog — role SENIOR: share field, USDT-only requisites, team se
     // <Plural> one="# команда доступна." — exact for count=1.
     expect(screen.getByText('1 команда доступна.')).toBeInTheDocument()
   })
-
-  it('the team Telegram channel field: label + hint (CREATE_NEW is the default team mode)', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-    await selectRole(user, 'Сеньйор')
-    expect(screen.getByText('Telegram-канал команди')).toBeInTheDocument()
-    expect(screen.getByText('Необов’язково. Канал для спілкування команди.')).toBeInTheDocument()
-  })
 })
 
 describe('UserDialog — role DROP: share field replaces salary', () => {
@@ -339,13 +331,11 @@ describe('UserDialog — role DROP: share field replaces salary', () => {
     expect(screen.queryByText('Місячна зарплата')).not.toBeInTheDocument()
   })
 
-  it('Section «Команда дропа»: its own Telegram-channel field label + hint (a SEPARATE call site from SENIOR\'s "Команда")', async () => {
+  it('Section «Команда дропа»: its heading (a SEPARATE call site from SENIOR\'s "Команда")', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
     await selectRole(user, 'Дроп')
     expect(screen.getByText('Команда дропа')).toBeInTheDocument()
-    expect(screen.getByText('Telegram-канал команди')).toBeInTheDocument()
-    expect(screen.getByText('Необов’язково. Канал для спілкування команди.')).toBeInTheDocument()
   })
 })
 

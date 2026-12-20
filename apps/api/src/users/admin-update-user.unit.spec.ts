@@ -220,14 +220,11 @@ function makeHarness(opts: HarnessOpts = {}) {
   const reconcileSeniorTeamTx = vi.fn(async (...args: unknown[]) => {
     log.push({ op: 'reconcile', args })
   })
-  const updateSeniorTeamTelegramChannelTx = vi.fn(async (...args: unknown[]) => {
-    log.push({ op: 'telegram', args })
-  })
 
   const service = Object.assign(Object.create(UsersService.prototype) as UsersService, {
     db: { db },
     _seniorShare: { proposeSeniorShareChangeInTx },
-    _teamReconcile: { reconcileSeniorTeamTx, updateSeniorTeamTelegramChannelTx },
+    _teamReconcile: { reconcileSeniorTeamTx },
   })
   return {
     service,
@@ -237,7 +234,6 @@ function makeHarness(opts: HarnessOpts = {}) {
     db,
     proposeSeniorShareChangeInTx,
     reconcileSeniorTeamTx,
-    updateSeniorTeamTelegramChannelTx,
   }
 }
 
@@ -477,64 +473,12 @@ describe('UsersService.adminUpdateUser — role-escalation guard (only on an ACT
     expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW, displayName: 'D' })
   })
 
-  it('the guards run before the telegram-channel / email / avatar checks', async () => {
+  it('the guards run before the email / avatar checks', async () => {
     const h = makeHarness()
-    await expect(
-      edit(h, { role: 'ADMIN', teamTelegramChannel: '@x', email: 'new@cc.com' }, 'admin-1'),
-    ).rejects.toMatchObject(code('ADMIN_ROLE_ASSIGNMENT_FORBIDDEN', 403))
-    expect(ops(h.log)).toEqual(['select'])
-  })
-})
-
-describe('UsersService.adminUpdateUser — teamTelegramChannel is SENIOR-only', () => {
-  it('non-SENIOR effective role + channel -> 400 TELEGRAM_CHANNEL_SENIOR_ONLY, before email checks', async () => {
-    const h = makeHarness()
-    await expect(
-      edit(h, { teamTelegramChannel: '@team', email: 'new@cc.com' }, 'admin-1'),
-    ).rejects.toMatchObject(code('TELEGRAM_CHANNEL_SENIOR_ONLY', 400))
-    expect(ops(h.log)).toEqual(['select'])
-  })
-
-  it('a null channel on a non-SENIOR is still rejected (presence, not truthiness)', async () => {
-    const h = makeHarness()
-    await expect(edit(h, { teamTelegramChannel: null }, 'admin-1')).rejects.toMatchObject(
-      code('TELEGRAM_CHANNEL_SENIOR_ONLY', 400),
+    await expect(edit(h, { role: 'ADMIN', email: 'new@cc.com' }, 'admin-1')).rejects.toMatchObject(
+      code('ADMIN_ROLE_ASSIGNMENT_FORBIDDEN', 403),
     )
-  })
-
-  it('effective role comes from the BODY: JUNIOR promoted to SENIOR in the same PATCH may set it', async () => {
-    const h = makeHarness({ updated: [makeUser({ role: 'SENIOR' })] })
-    await expect(
-      edit(
-        h,
-        { role: 'SENIOR', teamTelegramChannel: '@team', technicalRoles: ['BACKEND_ENGINEER'] },
-        'admin-1',
-      ),
-    ).resolves.toBeDefined()
-  })
-
-  it('a SENIOR demoted to JUNIOR in the same PATCH may NOT set it', async () => {
-    const h = makeHarness({ existing: makeUser({ role: 'SENIOR' }) })
-    await expect(
-      edit(h, { role: 'JUNIOR', teamTelegramChannel: '@team' }, 'admin-1'),
-    ).rejects.toMatchObject(code('TELEGRAM_CHANNEL_SENIOR_ONLY', 400))
-  })
-
-  it('a SENIOR with no role in the body may set it', async () => {
-    const h = makeHarness({
-      existing: makeUser({ role: 'SENIOR' }),
-      updated: [makeUser({ role: 'SENIOR' })],
-    })
-    await expect(edit(h, { teamTelegramChannel: '@team' }, 'admin-1')).resolves.toBeDefined()
-  })
-
-  it('the propagation is gated on the role of the ROW THE UPDATE RETURNED, not on the pre-write check', async () => {
-    const h = makeHarness({
-      existing: makeUser({ role: 'SENIOR' }),
-      updated: [makeUser({ role: 'JUNIOR' })],
-    })
-    await edit(h, { teamTelegramChannel: '@team' }, 'admin-1')
-    expect(h.updateSeniorTeamTelegramChannelTx).not.toHaveBeenCalled()
+    expect(ops(h.log)).toEqual(['select'])
   })
 })
 
@@ -697,9 +641,9 @@ describe('UsersService.adminUpdateUser — WORK-row sync (upsertWorkEmail) on an
       existing: makeUser({ role: 'SENIOR' }),
       updated: [makeUser({ role: 'SENIOR' })],
     })
-    await edit(h, { email: 'new@cc.com', hrIds: ['hr-1'], teamTelegramChannel: '@t' }, 'admin-1')
+    await edit(h, { email: 'new@cc.com', hrIds: ['hr-1'] }, 'admin-1')
     const seq = h.log
-      .filter((e) => e.on === 'tx' || ['reconcile', 'telegram'].includes(e.op as string))
+      .filter((e) => e.on === 'tx' || e.op === 'reconcile')
       .map((e) => `${e.op}:${e.table ?? ''}`)
     expect(seq).toEqual([
       'lock:users',
@@ -708,7 +652,6 @@ describe('UsersService.adminUpdateUser — WORK-row sync (upsertWorkEmail) on an
       'findFirst:user_emails',
       'insert:user_emails',
       'reconcile:',
-      'telegram:',
     ])
   })
 })
@@ -937,12 +880,12 @@ describe('UsersService.adminUpdateUser — exact users SET per field group', () 
     expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW, displayName: 'x' })
   })
 
-  it('hrIds / accountantId / teamTelegramChannel are never part of the users SET', async () => {
+  it('hrIds / accountantId are never part of the users SET', async () => {
     const h = makeHarness({
       existing: makeUser({ role: 'SENIOR' }),
       updated: [makeUser({ role: 'SENIOR' })],
     })
-    await edit(h, { hrIds: ['h'], accountantId: 'acc', teamTelegramChannel: '@t' }, 'a')
+    await edit(h, { hrIds: ['h'], accountantId: 'acc' }, 'a')
     expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW })
   })
 })
@@ -1056,7 +999,7 @@ describe('UsersService.adminUpdateUser — updateUserRow choke point (archived r
       existing: makeUser({ role: 'SENIOR' }),
       updated: [makeUser({ role: 'SENIOR' })],
     })
-    await edit(h, { email: 'n@cc.com', hrIds: ['h'], teamTelegramChannel: '@t' }, 'a')
+    await edit(h, { email: 'n@cc.com', hrIds: ['h'] }, 'a')
     expect(h.db.transaction).toHaveBeenCalledTimes(1)
     const writes = h.log.filter((e) => e.op === 'update' || e.op === 'insert')
     expect(writes.length).toBeGreaterThan(0)
@@ -1148,7 +1091,7 @@ describe('UsersService.adminUpdateUser — base-share change (pending-share flow
   })
 })
 
-describe('UsersService.adminUpdateUser — SENIOR team composition + team telegram channel', () => {
+describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
   const senior = (extra: Row = {}) => ({
     existing: makeUser({ role: 'SENIOR', ...extra }),
     updated: [makeUser({ role: 'SENIOR', ...extra })],
@@ -1164,7 +1107,6 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'admin-1',
       ADMIN_ACTOR,
     )
-    expect(h.updateSeniorTeamTelegramChannelTx).not.toHaveBeenCalled()
   })
 
   it('empty hrIds still reconciles (clears the team HRs)', async () => {
@@ -1185,11 +1127,10 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
     expect(h.reconcileSeniorTeamTx).not.toHaveBeenCalled()
   })
 
-  it('non-SENIOR returned role: no reconcile, no channel propagation', async () => {
+  it('non-SENIOR returned role: no reconcile', async () => {
     const h = makeHarness()
     await edit(h, { hrIds: ['h'], accountantId: 'a' }, 'admin-1')
     expect(h.reconcileSeniorTeamTx).not.toHaveBeenCalled()
-    expect(h.updateSeniorTeamTelegramChannelTx).not.toHaveBeenCalled()
   })
 
   it('decision uses the RETURNED row role (u.role), not the request', async () => {
@@ -1210,31 +1151,9 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
     expect(demoted.reconcileSeniorTeamTx).not.toHaveBeenCalled()
   })
 
-  it('teamTelegramChannel: propagated (string, then explicit null) with returned id + actorId', async () => {
+  it('reconcile runs after the users write, inside the transaction', async () => {
     const h = makeHarness(senior())
-    await edit(h, { teamTelegramChannel: '@team' }, 'admin-1')
-    expect(h.updateSeniorTeamTelegramChannelTx).toHaveBeenCalledWith(
-      h.tx,
-      'target-1',
-      '@team',
-      'admin-1',
-      ADMIN_ACTOR, // round 4 (SR-R4-M-1): the actor reaches the team scope check
-    )
-    expect(h.reconcileSeniorTeamTx).not.toHaveBeenCalled()
-    const h2 = makeHarness(senior())
-    await edit(h2, { teamTelegramChannel: null }, 'admin-1')
-    expect(h2.updateSeniorTeamTelegramChannelTx).toHaveBeenCalledWith(
-      h2.tx,
-      'target-1',
-      null,
-      'admin-1',
-      ADMIN_ACTOR, // round 4 (SR-R4-M-1): the actor reaches the team scope check
-    )
-  })
-
-  it('reconcile runs before the channel propagation, both after the users write', async () => {
-    const h = makeHarness(senior())
-    await edit(h, { hrIds: ['h'], accountantId: 'acc', teamTelegramChannel: '@t' }, 'admin-1')
+    await edit(h, { hrIds: ['h'], accountantId: 'acc' }, 'admin-1')
     expect(ops(h.log)).toEqual([
       'select',
       'tx-begin',
@@ -1242,7 +1161,6 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'lock',
       'update',
       'reconcile',
-      'telegram',
       'tx-end',
     ])
   })
@@ -1357,9 +1275,8 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
 
   it('actorId is forwarded as null when omitted (system caller)', async () => {
     const h = makeHarness(senior())
-    await edit(h, { hrIds: ['h'], teamTelegramChannel: '@t' })
+    await edit(h, { hrIds: ['h'] })
     expect(h.reconcileSeniorTeamTx.mock.calls[0]![3]).toBeNull()
-    expect(h.updateSeniorTeamTelegramChannelTx.mock.calls[0]![3]).toBeNull()
   })
 })
 
@@ -1417,11 +1334,11 @@ describe('UsersService.adminUpdateUser — lock order', () => {
     vi.mocked(markUserEditDirty).mockImplementationOnce(async (...args: unknown[]) => {
       h.log.push({ op: 'dirty', args })
     })
-    await edit(h, { hrIds: ['hr-1'], teamTelegramChannel: '@t' }, 'admin-1')
+    await edit(h, { hrIds: ['hr-1'] }, 'admin-1')
     const order = ops(h.log).filter((op) =>
-      ['update', 'reconcile', 'telegram', 'dirty', 'tx-end'].includes(op as string),
+      ['update', 'reconcile', 'dirty', 'tx-end'].includes(op as string),
     )
-    expect(order).toEqual(['update', 'reconcile', 'telegram', 'dirty', 'tx-end'])
+    expect(order).toEqual(['update', 'reconcile', 'dirty', 'tx-end'])
     expect(h.log.find((e) => e.op === 'dirty')!.args).toEqual([
       h.tx,
       'target-1',

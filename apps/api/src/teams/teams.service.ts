@@ -45,9 +45,7 @@ export const TEAM_RESPONSE_COLUMNS = {
   id: teams.id,
   name: teams.name,
   type: teams.type,
-  telegram: teams.telegram,
   managerId: teams.managerId,
-  telegramChannel: teams.telegramChannel,
   notes: teams.notes,
   seniorSharePercentOverride: teams.seniorSharePercentOverride,
   archivedAt: teams.archivedAt,
@@ -56,7 +54,10 @@ export const TEAM_RESPONSE_COLUMNS = {
 }
 
 /** A team row as `TEAM_RESPONSE_COLUMNS` returns it. */
-export type TeamResponse = Omit<typeof teams.$inferSelect, 'managerSharePercentOverride'>
+export type TeamResponse = Omit<
+  typeof teams.$inferSelect,
+  'managerSharePercentOverride' | 'telegram' | 'telegramChannel'
+>
 
 @Injectable()
 export class TeamsService {
@@ -231,10 +232,8 @@ export class TeamsService {
   async update(
     id: string,
     name: string,
-    telegram: string | null | undefined,
     notes: string | null | undefined,
     currentUser: SessionUser,
-    telegramChannel?: string | null | undefined,
     extra?: {
       // task-team-senior-share-override. Optional team-level override for
       // the SENIOR's share percent. Integer 0-100 or null (clear). Defined
@@ -290,7 +289,7 @@ export class TeamsService {
     // team-update RBAC. The override is snapshotted into
     // transactions.senior_share_percent at income-creation time, so it has
     // direct financial impact. Mirrors the project-level override guard in
-    // ProjectsService (~:610-618). HR may update name/notes/telegram but
+    // ProjectsService (~:610-618). HR may update name/notes but
     // CANNOT change the financial override.
     if (overrideChanged && currentUser.role !== 'ADMIN') {
       throw apiError('TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN', HttpStatus.FORBIDDEN)
@@ -300,8 +299,6 @@ export class TeamsService {
       .update(teams)
       .set({
         name,
-        ...(telegram !== undefined ? { telegram } : {}),
-        ...(telegramChannel !== undefined ? { telegramChannel } : {}),
         ...(notes !== undefined ? { notes } : {}),
         ...(incomingOverride !== undefined ? { seniorSharePercentOverride: incomingOverride } : {}),
         ...(managerId !== undefined ? { managerId } : {}),
@@ -408,15 +405,11 @@ export class TeamsService {
    *  - `dropId.role === 'DROP'`
    *  - `hrIds.length >= 1` and every hrId has `role === 'HR'`
    *
-   * Telegram channel is stored on `teams.telegram_channel` (column already
-   * exists from 0007). No standalone `telegram` field on the drop-team —
-   * spec keeps that for senior-team comms only. `managerId` is the creating
-   * MANAGER (manager-role plan PR 3), null for an ADMIN.
+   * `managerId` is the creating MANAGER (manager-role plan PR 3), null for an ADMIN.
    */
   async createDropTeam(
     dropId: string,
     hrIds: string[],
-    telegramChannel: string | null,
     tx?: DrizzleTx,
     managerId: string | null = null,
   ): Promise<TeamResponse> {
@@ -440,7 +433,6 @@ export class TeamsService {
       .values({
         name: `Команда ${dropUser.displayName}`,
         type: 'DROP',
-        telegramChannel: telegramChannel ?? null,
         managerId,
       })
       .returning(TEAM_RESPONSE_COLUMNS)

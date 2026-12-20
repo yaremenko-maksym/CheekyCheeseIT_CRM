@@ -70,8 +70,6 @@ const project = (id: string, name: string, companyName: string): ProjectDto =>
 interface Overrides {
   defaults?: Partial<{
     dropTeamId: string
-    teamTelegramChannel: string
-    teamTelegramChannelDrop: string
   }>
   role?: string
   teamMode?: string
@@ -95,8 +93,6 @@ function Harness({ o = {}, spies }: { o?: Overrides; spies: Spies }) {
       role: o.role ?? 'SENIOR',
       teamMode: o.teamMode ?? 'CREATE_NEW',
       dropTeamId: '',
-      teamTelegramChannel: '',
-      teamTelegramChannelDrop: '',
       projectId: '',
       ...o.defaults,
     },
@@ -132,7 +128,7 @@ function Harness({ o = {}, spies }: { o?: Overrides; spies: Spies }) {
         data-testid="act-clear-drop"
         onClick={() => form.setFieldValue('dropTeamId', '')}
       />
-      {(['dropTeamId', 'teamTelegramChannel', 'teamTelegramChannelDrop'] as const).map((name) => (
+      {(['dropTeamId'] as const).map((name) => (
         <button
           key={name}
           type="button"
@@ -160,12 +156,6 @@ function values() {
   return JSON.parse(screen.getByTestId('values').textContent ?? '{}') as Record<string, unknown>
 }
 
-function typeChannel(testId: string, value: string) {
-  const el = screen.getByTestId(testId)
-  fireEvent.change(el, { target: { value } })
-  fireEvent.blur(el)
-}
-
 beforeEach(async () => {
   await loadCatalog('uk')
 })
@@ -186,15 +176,13 @@ describe('TeamSection — role gating', () => {
 })
 
 describe('TeamSection — DROP (create)', () => {
-  it('renders the drop-team heading, the HR picker (no accountant picker) and the channel field', () => {
+  it('renders the drop-team heading, and the HR picker (no accountant picker)', () => {
     setup({ role: 'DROP' })
     expect(screen.getByRole('heading', { name: 'Команда дропа' })).toBeInTheDocument()
     expect(screen.getByTestId('user-dialog-hr-multiselect')).toBeInTheDocument()
     expect(screen.queryByText('Бухгалтер')).not.toBeInTheDocument()
-    expect(screen.getByTestId('user-dialog-drop-team-telegram-channel')).toBeInTheDocument()
     // No senior-only controls on the drop flow.
     expect(screen.queryByTestId('user-dialog-team-mode')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('user-dialog-team-telegram-channel')).not.toBeInTheDocument()
   })
 
   it('HR is marked required and shows the inline hrError', () => {
@@ -224,52 +212,6 @@ describe('TeamSection — DROP (create)', () => {
     setup({ role: 'DROP', selectedHrIds: ['hr-a'] })
     expect(screen.getByTestId('user-dialog-hr-remove-hr-a')).toBeInTheDocument()
   })
-
-  it('channel: invalid handle on blur shows the format error and no hint', () => {
-    setup({ role: 'DROP' })
-    typeChannel('user-dialog-drop-team-telegram-channel', 'ab')
-    expect(
-      screen.getByText('Канал у Telegram: 5–32 символи — латиниця, цифри або _'),
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByText('Необов’язково. Канал для спілкування команди.'),
-    ).not.toBeInTheDocument()
-  })
-
-  it.each(['team_channel', '@team_channel', '  @team_channel  '])(
-    'channel: valid handle %j raises no error and keeps the hint',
-    (handle) => {
-      setup({ role: 'DROP' })
-      typeChannel('user-dialog-drop-team-telegram-channel', handle)
-      expect(
-        screen.queryByText('Канал у Telegram: 5–32 символи — латиниця, цифри або _'),
-      ).not.toBeInTheDocument()
-      expect(screen.getByText('Необов’язково. Канал для спілкування команди.')).toBeInTheDocument()
-    },
-  )
-
-  it('channel: blank / whitespace-only value is optional (no error)', () => {
-    setup({ role: 'DROP' })
-    typeChannel('user-dialog-drop-team-telegram-channel', 'abcde')
-    typeChannel('user-dialog-drop-team-telegram-channel', '   ')
-    expect(
-      screen.queryByText('Канал у Telegram: 5–32 символи — латиниця, цифри або _'),
-    ).not.toBeInTheDocument()
-  })
-
-  it('channel: untouched-but-blurred pristine field raises no error', () => {
-    setup({ role: 'DROP' })
-    fireEvent.blur(screen.getByTestId('user-dialog-drop-team-telegram-channel'))
-    expect(
-      screen.queryByText('Канал у Telegram: 5–32 символи — латиниця, цифри або _'),
-    ).not.toBeInTheDocument()
-  })
-
-  it('channel input writes the teamTelegramChannelDrop form value', () => {
-    setup({ role: 'DROP' })
-    typeChannel('user-dialog-drop-team-telegram-channel', 'team_channel')
-    expect(values().teamTelegramChannelDrop).toBe('team_channel')
-  })
 })
 
 describe('TeamSection — SENIOR', () => {
@@ -281,11 +223,10 @@ describe('TeamSection — SENIOR', () => {
     expect(screen.getByTestId('user-dialog-team-mode-join-drop')).toBeInTheDocument()
   })
 
-  it('edit: no team-mode picker, legacy HR / channel controls', () => {
+  it('edit: no team-mode picker, legacy HR control', () => {
     setup({ isCreate: false })
     expect(screen.queryByTestId('user-dialog-team-mode')).not.toBeInTheDocument()
     expect(screen.getByTestId('user-dialog-hr-multiselect')).toBeInTheDocument()
-    expect(screen.getByTestId('user-dialog-team-telegram-channel')).toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-drop-team-trigger')).not.toBeInTheDocument()
   })
 
@@ -294,12 +235,11 @@ describe('TeamSection — SENIOR', () => {
     expect(screen.queryByText('*')).not.toBeInTheDocument()
   })
 
-  it('create + CREATE_NEW: HR is required and shows hrError; channel field present', () => {
+  it('create + CREATE_NEW: HR is required and shows hrError', () => {
     setup({ hrError: 'Оберіть мінімум одного HR' })
     expect(screen.getByText('Оберіть мінімум одного HR')).toBeInTheDocument()
     // team-mode field + HR field are both required in create
     expect(screen.getAllByText('*')).toHaveLength(2)
-    expect(screen.getByTestId('user-dialog-team-telegram-channel')).toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-drop-team-trigger')).not.toBeInTheDocument()
   })
 
@@ -312,24 +252,6 @@ describe('TeamSection — SENIOR', () => {
   it('CREATE_NEW: a single HR is locked', () => {
     setup({ hrUsers: [HR_A], selectedHrIds: ['hr-a'] })
     expect(screen.queryByTestId('user-dialog-hr-remove-hr-a')).not.toBeInTheDocument()
-  })
-
-  it('CREATE_NEW: channel validator rejects a bad handle, accepts a good one, optional when blank', () => {
-    setup()
-    const err = 'Канал у Telegram: 5–32 символи — латиниця, цифри або _'
-    fireEvent.blur(screen.getByTestId('user-dialog-team-telegram-channel'))
-    expect(screen.queryByText(err)).not.toBeInTheDocument()
-    typeChannel('user-dialog-team-telegram-channel', 'ab')
-    expect(screen.getByText(err)).toBeInTheDocument()
-    expect(
-      screen.queryByText('Необов’язково. Канал для спілкування команди.'),
-    ).not.toBeInTheDocument()
-    typeChannel('user-dialog-team-telegram-channel', '@good_channel')
-    expect(screen.queryByText(err)).not.toBeInTheDocument()
-    expect(screen.getByText('Необов’язково. Канал для спілкування команди.')).toBeInTheDocument()
-    typeChannel('user-dialog-team-telegram-channel', '   ')
-    expect(screen.queryByText(err)).not.toBeInTheDocument()
-    expect(values().teamTelegramChannel).toBe('   ')
   })
 
   it('JOIN radio is disabled and says so when there are no vacant drop-teams', () => {
@@ -356,14 +278,13 @@ describe('TeamSection — SENIOR', () => {
     expect(screen.getByText('3 команди доступні.')).toBeInTheDocument()
   })
 
-  it('picking JOIN_DROP_TEAM swaps HR/channel for the drop-team picker', async () => {
+  it('picking JOIN_DROP_TEAM swaps HR for the drop-team picker', async () => {
     const user = userEvent.setup()
     setup({ vacantDropTeams: [dropTeam('t1', 'Alpha', true, ['H1'])] })
     await user.click(screen.getByTestId('user-dialog-team-mode-join-drop'))
     await waitFor(() => expect(values().teamMode).toBe('JOIN_DROP_TEAM'))
     expect(screen.getByTestId('user-dialog-drop-team-trigger')).toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-hr-multiselect')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('user-dialog-team-telegram-channel')).not.toBeInTheDocument()
     await user.click(screen.getByTestId('user-dialog-team-mode-create-new'))
     await waitFor(() => expect(values().teamMode).toBe('CREATE_NEW'))
     expect(screen.getByTestId('user-dialog-hr-multiselect')).toBeInTheDocument()
@@ -467,56 +388,7 @@ describe('TeamSection — JUNIOR', () => {
   })
 })
 
-const CHANNEL_ERR = 'Канал у Telegram: 5–32 символи — латиниця, цифри або _'
 const DROP_TEAM_ERR = 'Оберіть команду дропа'
-
-describe.each([
-  ['DROP', { role: 'DROP' }, 'user-dialog-drop-team-telegram-channel', 'teamTelegramChannelDrop'],
-  ['SENIOR', {}, 'user-dialog-team-telegram-channel', 'teamTelegramChannel'],
-] as const)('TeamSection — %s team channel field', (_label, base, testId, fieldName) => {
-  it.each(['abcde!', '!abcde', 'ab', 'a'.repeat(33)])('rejects %j', (handle) => {
-    setup({ ...base })
-    typeChannel(testId, handle)
-    expect(screen.getByText(CHANNEL_ERR)).toBeInTheDocument()
-  })
-
-  it.each(['team_channel', '@team_channel', 'ABCDE', '12345', 'a_b_c'])('accepts %j', (handle) => {
-    setup({ ...base })
-    typeChannel(testId, handle)
-    expect(screen.queryByText(CHANNEL_ERR)).not.toBeInTheDocument()
-  })
-
-  it('input carries its layout class; error border only while an error shows', () => {
-    setup({ ...base })
-    const input = screen.getByTestId(testId)
-    expect(input).toHaveClass('pl-16')
-    expect(input).not.toHaveClass('border-destructive')
-    typeChannel(testId, 'ab')
-    expect(input).toHaveClass('pl-16', 'border-destructive')
-  })
-
-  it('a pristine pre-filled invalid value raises no error on blur (dirty guard)', () => {
-    setup({ ...base, defaults: { [fieldName]: 'ab' } })
-    fireEvent.blur(screen.getByTestId(testId))
-    expect(screen.queryByText(CHANNEL_ERR)).not.toBeInTheDocument()
-  })
-
-  it('a pristine blur leaves no stale error behind once the field is later edited', () => {
-    setup({ ...base, defaults: { [fieldName]: 'ab' } })
-    const input = screen.getByTestId(testId)
-    fireEvent.blur(input)
-    fireEvent.change(input, { target: { value: 'abc' } })
-    expect(screen.queryByText(CHANNEL_ERR)).not.toBeInTheDocument()
-  })
-
-  it('the error is shown only while the field is touched (and dirty)', () => {
-    setup({ ...base })
-    typeChannel(testId, 'ab')
-    expect(screen.getByText(CHANNEL_ERR)).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId(`act-untouch-${fieldName}`))
-    expect(screen.queryByText(CHANNEL_ERR)).not.toBeInTheDocument()
-  })
-})
 
 describe('TeamSection — JOIN_DROP_TEAM picker', () => {
   const teams = [dropTeam('t1', 'Alpha', true, ['Hanna'])]

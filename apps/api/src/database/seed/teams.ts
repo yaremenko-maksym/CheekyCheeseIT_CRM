@@ -29,7 +29,6 @@ export async function seedTeams({ db }: SeedCtx): Promise<void> {
     .values({
       name: 'Team Kovalenko',
       type: 'SENIOR',
-      telegram: '@team_kovalenko',
       notes: 'AI/ML та EdTech проекти',
       createdAt: d(2025, 6, 5),
       updatedAt: d(2025, 6, 5),
@@ -50,7 +49,6 @@ export async function seedTeams({ db }: SeedCtx): Promise<void> {
     .values({
       name: 'Team Marchenko',
       type: 'SENIOR',
-      telegram: '@team_marchenko',
       notes: 'Фінтех та SaaS',
       createdAt: d(2025, 7, 1),
       updatedAt: d(2025, 7, 1),
@@ -70,7 +68,6 @@ export async function seedTeams({ db }: SeedCtx): Promise<void> {
     .values({
       name: 'Team Kravchenko',
       type: 'SENIOR',
-      telegram: '@team_kravchenko',
       notes: 'E-Commerce та мобайл',
       createdAt: d(2025, 8, 15),
       updatedAt: d(2025, 8, 15),
@@ -88,7 +85,6 @@ export async function seedTeams({ db }: SeedCtx): Promise<void> {
     .values({
       name: 'Team Ponomarenko',
       type: 'SENIOR',
-      telegram: '@team_ponomarenko',
       notes: 'DevOps та Cloud-проекти',
       createdAt: d(2025, 10, 1),
       updatedAt: d(2025, 10, 1),

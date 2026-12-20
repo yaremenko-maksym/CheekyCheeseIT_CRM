@@ -97,7 +97,7 @@ describe('managerCreateDropSchema', () => {
     hrIds: [crypto.randomUUID()],
   }
 
-  it('accepts a drop without requisites and strips any it is sent', () => {
+  it('accepts a drop without requisites and strips any it is sent, the removed team channel too', () => {
     expect(
       managerCreateDropSchema.parse({
         ...drop,
@@ -116,7 +116,6 @@ describe('managerCreateDropSchema', () => {
       ...drop,
       dropSharePercent: 7,
       registrationAddress: 'Kyiv',
-      telegramChannel: '@drop_team',
     })
   })
 

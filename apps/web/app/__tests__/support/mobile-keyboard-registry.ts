@@ -222,8 +222,6 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'testid:user-dialog-bank-recipient': 'PERSON_NAME_NO_AUTOFILL',
   'testid:user-dialog-bank-iban': 'BANK_ID',
   'testid:user-dialog-bank-rnokpp': 'INTEGER_TEXT',
-  'testid:user-dialog-drop-team-telegram-channel': 'HANDLE',
-  'testid:user-dialog-team-telegram-channel': 'HANDLE',
 
   // ---- routes/_authenticated/legend.tsx (default persona template — fictional) ----
   'app/routes/_authenticated/legend.tsx#id:persona-fullName': 'PERSON_NAME_NO_AUTOFILL',
@@ -246,10 +244,6 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx#2':
     'PERSON_NAME_NO_AUTOFILL',
   'app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx#3': 'HANDLE',
-
-  // ---- routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx ----
-  'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#id:edit-telegram':
-    'URL', // validated as an https://t.me/... link, not a handle
 
   // ---- routes/_authenticated/finance/components/ReceiptInput.tsx ----
   'testid:receipt-input-url-field': 'URL',

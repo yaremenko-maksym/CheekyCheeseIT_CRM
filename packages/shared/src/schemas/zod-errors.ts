@@ -90,11 +90,6 @@ export const ZOD_ERROR_CODES = [
   'EMAIL_REQUIRED',
   'DISPLAY_NAME_MIN',
   'PHONE_INVALID',
-  // UserDialog.tsx drop-team Telegram CHANNEL field (fix-round 2, COPY-H-3) —
-  // a SEPARATE code from `TELEGRAM_FORMAT` above (personal Telegram nick):
-  // "channel" vs "nick" is a different noun, so reusing `TELEGRAM_FORMAT`'s
-  // text here would say the wrong thing, not just the right thing twice.
-  'TELEGRAM_CHANNEL_FORMAT',
   // UserDialog.tsx / team/index.tsx hand-rolled share-percent `onBlur`
   // validators (fix-round 3, COPY-M-13) — the last Russian inline-error
   // literals in forms this PR otherwise migrated; two codes because
@@ -144,10 +139,6 @@ export const ZOD_ERROR_CODES = [
   'DOCUMENT_BODY_REQUIRED',
   // documents.ts
   'CONTRACT_DOCUMENT_PROJECT_REQUIRED',
-  // teams.ts — `updateTeamSchema.telegram`'s link-format refine.
-  // `teamTelegramChannelSchema` reuses `TELEGRAM_CHANNEL_FORMAT` (Task 4)
-  // instead of a new code — same regex, same field shape, same rule.
-  'TEAM_TELEGRAM_LINK_FORMAT',
   // admin-actions.ts
   'SALARY_OR_SHARE_REQUIRED',
   // job-sourcing.ts — the 90-day ceiling of a triage grant or subscription (backlog 426)
@@ -408,10 +399,6 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     id: 'zod-error.SALARY_MONTH_FORMAT',
     message: 'Місяць має бути у форматі YYYY-MM',
   },
-  TELEGRAM_CHANNEL_FORMAT: /* i18n */ {
-    id: 'zod-error.TELEGRAM_CHANNEL_FORMAT',
-    message: 'Канал у Telegram: 5–32 символи — латиниця, цифри або _',
-  },
   SHARE_PERCENT_RANGE_1_100: /* i18n */ {
     id: 'zod-error.SHARE_PERCENT_RANGE_1_100',
     message: 'Вкажіть від 1 до 100',
@@ -532,10 +519,6 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     // first.
     message: 'Виберіть проєкт — без нього контракт завантажити не можна',
   },
-  TEAM_TELEGRAM_LINK_FORMAT: /* i18n */ {
-    id: 'zod-error.TEAM_TELEGRAM_LINK_FORMAT',
-    message: 'Посилання має починатися з https://t.me/',
-  },
   SALARY_OR_SHARE_REQUIRED: /* i18n */ {
     id: 'zod-error.SALARY_OR_SHARE_REQUIRED',
     message: 'Вкажіть зарплату або частку сеньйора — хоча б одне з двох',
@@ -611,7 +594,6 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   COMPANY_NAME_REQUIRED: 'Enter the company name',
   TEXT_TOO_LONG: 'One of the texts is too long — shorten it',
   SALARY_MONTH_FORMAT: 'The month must be in YYYY-MM format',
-  TELEGRAM_CHANNEL_FORMAT: 'Telegram channel: 5–32 characters — Latin letters, digits or _',
   SHARE_PERCENT_RANGE_1_100: 'Enter a value from 1 to 100',
   SHARE_PERCENT_RANGE_0_100: 'Enter a value from 0 to 100',
   AT_LEAST_ONE_APPROVER: 'Select at least one approver',
@@ -639,7 +621,6 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   VARIABLE_LABEL_REQUIRED: 'Enter a display name for the variable',
   DOCUMENT_BODY_REQUIRED: 'The document text cannot be empty',
   CONTRACT_DOCUMENT_PROJECT_REQUIRED: "Choose a project — a contract can't be uploaded without one",
-  TEAM_TELEGRAM_LINK_FORMAT: 'The link must start with https://t.me/',
   SALARY_OR_SHARE_REQUIRED: "Enter the salary or the senior's share — at least one of the two",
   TRIAGE_EXPIRY_BEYOND_CEILING: 'Access lasts no more than 90 days — choose an earlier date',
 }

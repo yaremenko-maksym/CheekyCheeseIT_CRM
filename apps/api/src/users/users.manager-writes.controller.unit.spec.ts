@@ -200,7 +200,6 @@ describe('UsersController drops — MANAGER (PR 3 p2a)', () => {
         legalFullName: 'Шевченко Тарас Григорович',
         registrationAddress: null,
         hrIds: [HR],
-        telegramChannel: null,
       },
       MANAGER,
     )

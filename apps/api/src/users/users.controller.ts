@@ -319,7 +319,6 @@ export class UsersController {
         legalFullName: dto.legalFullName ?? null,
         registrationAddress: dto.registrationAddress ?? null,
         hrIds: dto.hrIds,
-        telegramChannel: dto.telegramChannel ?? null,
       },
       currentUser,
     )
@@ -343,7 +342,6 @@ export class UsersController {
         legalFullName: dto.legalFullName ?? null,
         registrationAddress: dto.registrationAddress ?? null,
         hrIds: dto.hrIds,
-        telegramChannel: dto.telegramChannel ?? null,
       },
       currentUser,
     )

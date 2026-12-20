@@ -1853,11 +1853,6 @@ msgstr "Importance: {0}"
 msgid "Профіль співробітника"
 msgstr "Employee profile"
 
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
-msgid "Необов’язково. Канал для спілкування команди."
-msgstr "Optional. A channel for the team to talk in."
-
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджують: {drop}, {senior}"
 msgstr "Awaiting: {drop}, {senior}"
@@ -4641,11 +4636,6 @@ msgstr "The specified user wasn't found or has the wrong role"
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.TECHNICAL_ROLES_SENIOR_ONLY"
 msgstr "Technical roles can only be set for a senior"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
-msgid "api-error.TELEGRAM_CHANNEL_SENIOR_ONLY"
-msgstr "A Telegram channel can only be set for a senior"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
@@ -9027,6 +9017,10 @@ msgstr "Clear image"
 msgid "Авто (за способом виплати)"
 msgstr "Auto (by payout method)"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Редагування назви та нотаток команди."
+msgstr "Edit the team's name and notes."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Розрахунок за курсом НБУ"
 msgstr "Calculated at the NBU rate"
@@ -9918,10 +9912,6 @@ msgstr "text sits under the wrong job"
 #: apps/web/app/lib/nav-model.ts
 msgid "Чекають рішення"
 msgstr "Awaiting decision"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Посилання має починатися з https://t.me/"
-msgstr "The link must start with https://t.me/"
 
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 msgid "Ваші правки в тексті контракту буде замінено актуальним шаблоном"
@@ -11184,10 +11174,6 @@ msgstr "Vacancy"
 msgid "Не вдалося завантажити файл"
 msgstr "Could not upload the file"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Редагування назви, Telegram-посилання та нотаток команди."
-msgstr "Edit the team's name, Telegram link and notes."
-
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "Шапка резюме"
 msgstr "Resume header"
@@ -11569,10 +11555,6 @@ msgstr "Insert"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Формат роботи"
 msgstr "Work format"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Посилання на Telegram-чат команди"
-msgstr "Link to the team's Telegram chat"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Частка прибутку з проєктів від {month}, мінус розрахунки менеджера."
@@ -13556,11 +13538,6 @@ msgstr "+ Register"
 msgid "Скидання…"
 msgstr "Resetting…"
 
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
-msgid "Telegram-канал команди"
-msgstr "Team Telegram channel"
-
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Транскрипт ще обробляється."
 msgstr "The transcript is still being processed."
@@ -14764,10 +14741,6 @@ msgstr "Overview"
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Нова команда сеньйора. Оберіть склад нижче."
 msgstr "A new team led by this senior. Pick its members below."
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
-msgid "Telegram-чат"
-msgstr "Telegram chat"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "готово"
@@ -16058,16 +16031,6 @@ msgstr "Enter a value from 0 to 100"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.SHARE_PERCENT_RANGE_1_100"
 msgstr "Enter a value from 1 to 100"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/zod-errors.ts
-msgid "zod-error.TEAM_TELEGRAM_LINK_FORMAT"
-msgstr "The link must start with https://t.me/"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/zod-errors.ts
-msgid "zod-error.TELEGRAM_CHANNEL_FORMAT"
-msgstr "Telegram channel: 5–32 characters — Latin letters, digits or _"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
