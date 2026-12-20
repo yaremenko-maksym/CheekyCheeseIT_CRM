@@ -161,8 +161,10 @@ export function formatMoney(
   currency: 'USDT' | 'USD' | 'EUR' | 'UAH',
   locale: Locale,
 ): string {
-  // `parseFloat`, not `Number`: an empty string is not an amount, and `Number('')` is 0.
-  const n = parseFloat(String(amount))
+  // `Number`, not `parseFloat`: '12abc' is not 12. But a blank string is not an amount, and
+  // `Number('')` is 0.
+  const raw = String(amount).trim()
+  const n = raw === '' ? Number.NaN : Number(raw)
   if (!Number.isFinite(n)) return `${amount} ${currency}`
   const body = new Intl.NumberFormat(INTL_TAG[locale], {
     minimumFractionDigits: 2,

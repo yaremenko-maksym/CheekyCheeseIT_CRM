@@ -36,7 +36,7 @@ describe('Toaster', () => {
       })
       const close = await screen.findByRole('button', { name })
       // a transparent 44 px hit area around the 20 px circle, not a 44 px circle
-      expect(close).toHaveClass('max-sm:before:absolute', 'max-sm:before:-inset-3')
+      expect(close).toHaveClass('max-sm:before:absolute', 'max-sm:before:-inset-[13px]')
       // the circle sits inside the toast; the content moves right to clear it
       expect(close).toHaveClass('max-sm:transform-none!', 'max-sm:top-1.5!', 'max-sm:left-1.5!')
       expect(screen.getByRole('listitem')).toHaveClass('max-sm:pl-10!')

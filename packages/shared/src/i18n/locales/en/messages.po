@@ -15330,7 +15330,7 @@ msgstr " (admin)"
 msgid "Усе заповнено — можна надсилати"
 msgstr "Everything is filled in — ready to submit"
 
-#. placeholder {0}: formatAmount(thisMonthEarned, 'USD')
+#. placeholder {0}: formatMoney(thisMonthEarned, 'USD', locale)
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "+{0} цього місяця"
 msgstr "+{0} this month"

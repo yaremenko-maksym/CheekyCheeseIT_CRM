@@ -6,6 +6,7 @@ import {
   CancelPendingShareButton,
   pendingShareAudience,
 } from '@/components/pending-share/cancel-pending-share'
+import { seniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { cn } from '@/lib/utils'
 
 /**
@@ -73,7 +74,8 @@ export function InfoRow({
  * Single source of truth for "effective SENIOR share %" display logic —
  * shows the per-project override (with the «Override» badge + tooltip),
  * the team's share (with the "team share" marker) or the senior's global
- * default (with the "default" marker), as the API resolved it. Used in both
+ * default (with the "default" marker), as the API resolved it. No marker when
+ * the source is not known (`seniorShareInForce`). Used in both
  * the read-only Project info card and the project finance section, so the
  * two stay in lockstep.
  *
@@ -117,11 +119,8 @@ export function ProjectShareInfo({
   viewerId?: string | null | undefined
 }) {
   const { t } = useLingui()
-  const overrideRaw = project.seniorSharePercentOverride
-  const hasOverride = overrideRaw !== null && overrideRaw !== undefined
   const fallback = project.seniorSharePercentDefault ?? 40
-  // Backlog 156: the API resolves project -> team -> default, and 0 for a manager-owned project.
-  const effective = project.effectiveSeniorSharePercent ?? (hasOverride ? overrideRaw : fallback)
+  const { percent: effective, source } = seniorShareInForce(project)
   const pending = project.pendingSeniorShare ?? null
   const audience = pendingShareAudience(viewerId, pending)
   return (
@@ -146,7 +145,7 @@ export function ProjectShareInfo({
         </span>
       )}
       <span className="font-medium tabular-nums">{effective}%</span>
-      {hasOverride ? (
+      {source === 'PROJECT' ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Badge
@@ -162,11 +161,9 @@ export function ProjectShareInfo({
           </TooltipContent>
         </Tooltip>
       ) : (
-        project.effectiveSeniorShareSource !== null && (
+        source !== null && (
           <span className="text-xs text-muted-foreground">
-            {project.effectiveSeniorShareSource === 'TEAM'
-              ? t`(частка команди)`
-              : t`(за замовчуванням)`}
+            {source === 'TEAM' ? t`(частка команди)` : t`(за замовчуванням)`}
           </span>
         )
       )}

@@ -27,24 +27,3 @@ const ROLE_LABELS: Record<Role, string> = {
 export function formatRole(role: Role): string {
   return ROLE_LABELS[role]
 }
-
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  USDT: 'USDT',
-  USD: '$',
-  EUR: '€',
-}
-
-/**
- * Formats a numeric amount with currency symbol.
- * Unknown currencies fall back to the currency code.
- */
-export function formatAmount(amount: number, currency: string): string {
-  const symbol = CURRENCY_SYMBOLS[currency] ?? currency
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount)
-
-  // Prefix for fiat symbols, suffix for crypto codes
-  return symbol.length <= 1 ? `${symbol}${formatted}` : `${formatted} ${symbol}`
-}

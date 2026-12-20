@@ -353,6 +353,18 @@ describe('ProjectRow — senior share (backlog 156)', () => {
     renderProjectRow(makeProject({ seniorSharePercentOverride: 31 }), { viewerRole: 'SENIOR' })
     expect(await screen.findByText(/31\s*%/)).toBeInTheDocument()
   })
+
+  it.each(['ADMIN', 'MANAGER', 'HR', 'JUNIOR', 'DROP'] as const)(
+    'shows no share to %s: only the senior sees it in the list',
+    async (viewerRole) => {
+      const project = makeProject({
+        effectiveSeniorSharePercent: 33,
+        effectiveSeniorShareSource: 'TEAM',
+      })
+      renderProjectRow(project, { viewerRole })
+      expect(await screen.findByTestId(`project-row-${project.id}`)).not.toHaveTextContent('%')
+    },
+  )
 })
 
 describe('ProjectRow — status badge (design spec §7/§8)', () => {
@@ -403,6 +415,19 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
     expect(row.className).toContain('ring-amber-500/20')
   })
 
+  it('QA-L-2: the «+N» counter after the first junior stays in one piece', async () => {
+    renderProjectRow(
+      makeProject({
+        members: [
+          makeJunior(),
+          makeJunior({ id: '00000000-0000-0000-0000-0000000000d2', displayName: 'Junior Two' }),
+        ],
+      }),
+    )
+    const counter = await screen.findByText(/^\s*\+1$/)
+    expect(counter).toHaveClass('whitespace-nowrap', 'shrink-0')
+  })
+
   it('UX-H-1 / SPEC-M-1 (PR #646 fix-round 1): DRAFT with a long approver name — caption is width-capped by max-w-full at every width (no lg: override)', async () => {
     // The finding SPEC-M-1 flagged: the one overflow E2E test only ever grew
     // companyName, never the approver name, so this half of AC4 ("длинные
@@ -432,7 +457,9 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
     const caption = await screen.findByText(`Підтверджує ${longSeniorName}`)
     expect(caption.className).toContain('max-w-full')
     expect(caption.className).not.toContain('lg:max-w-40')
-    expect(caption.className).toContain('truncate')
+    // QA-L-3: the name wraps at every width; `project-status-filter-ui.spec.ts` measures it.
+    expect(caption.className).not.toContain('truncate')
+    expect(caption.className).toContain('break-words')
     expect(caption).toHaveAttribute('title', `Підтверджує ${longSeniorName}`)
 
     // COPY-H-5 follow-up (PR #646 fix-round 4, mutation-gate closure). The

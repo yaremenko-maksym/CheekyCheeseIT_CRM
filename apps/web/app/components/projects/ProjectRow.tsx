@@ -12,6 +12,7 @@ import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { ProjectApprovalActions } from './ProjectApprovalActions'
 import { projectStatusBadge } from './ProjectStatusBadge'
 import { resolveProjectApprovalCaption } from './project-approval-caption'
+import { seniorShareInForce } from './senior-share-in-force'
 
 export type ProjectRowProps = {
   project: ProjectDto
@@ -121,12 +122,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
   const canAct =
     isPending && ((viewerIsSenior && seniorStillPending) || (viewerIsDrop && dropStillPending))
   // §2b: effective share % for SENIOR viewer.
-  const seniorSharePct =
-    viewerRole === 'SENIOR'
-      ? (project.effectiveSeniorSharePercent ??
-        project.seniorSharePercentOverride ??
-        project.seniorSharePercentDefault)
-      : null
+  const seniorSharePct = viewerRole === 'SENIOR' ? seniorShareInForce(project).percent : null
   const statusBadge = projectStatusBadge(project)
   const StatusIcon = statusBadge.icon
   const activeMembers = project.members.filter((m) => m.leftAt === null)
@@ -317,7 +313,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                     {firstJunior.displayName}
                   </Link>
                   {remainingJuniors > 0 && (
-                    <span className="text-muted-foreground/70 font-normal">
+                    <span className="text-muted-foreground/70 shrink-0 whitespace-nowrap font-normal">
                       {' '}
                       +{remainingJuniors}
                     </span>
@@ -556,9 +552,10 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                 // measured, not for this both-pending one, which nobody
                 // had measured there before.
                 //
-                // Fix: no line-clamp cap at all. `lg:whitespace-normal` +
-                // `lg:break-words` let the box wrap onto AS MANY lines as
-                // the content needs at the current width — verified live
+                // Fix: no line-clamp cap at all, and no `truncate` at any
+                // width (QA-L-3: below `lg:` it still cut a long name at 320
+                // and 375). `break-words` lets the box wrap onto AS MANY lines
+                // as the content needs at the current width — verified live
                 // to render the FULL string, uncut, at every one of
                 // 1024/1056/1100/1176/1249/1280 (3-4 lines at the
                 // narrowest, 1 line by 1280 once the column is wide
@@ -571,7 +568,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                 // needing a second breakpoint to say so.
                 <p
                   data-testid={`project-row-${project.id}-status-caption`}
-                  className="max-w-full truncate text-[11px] text-amber-300/80 lg:whitespace-normal lg:break-words"
+                  className="max-w-full break-words text-[11px] text-amber-300/80"
                   title={approvalCaption ?? undefined}
                 >
                   {approvalCaption}

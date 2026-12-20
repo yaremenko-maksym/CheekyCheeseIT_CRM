@@ -77,6 +77,26 @@ describe('ProjectShareInfo', () => {
     expect(share).not.toHaveTextContent('(')
   })
 
+  it('claims no source when the team shares failed to load, override or not', () => {
+    const share = renderShare({
+      seniorSharePercentOverride: 30,
+      effectiveSeniorSharePercent: null,
+      effectiveSeniorShareSource: null,
+    })
+    expect(share).toHaveTextContent(/^30%$/)
+    expect(screen.queryByTestId('project-senior-share-override-badge')).toBeNull()
+  })
+
+  it('a manager-owned project with an old override shows 0% and no project badge', () => {
+    const share = renderShare({
+      seniorSharePercentOverride: 30,
+      effectiveSeniorSharePercent: 0,
+      effectiveSeniorShareSource: null,
+    })
+    expect(share).toHaveTextContent(/^0%$/)
+    expect(screen.queryByTestId('project-senior-share-override-badge')).toBeNull()
+  })
+
   it('resolves the share itself for an older API answer without the resolved fields', () => {
     expect(renderShare({})).toHaveTextContent(/^40%\s*\(за замовчуванням\)$/)
   })
