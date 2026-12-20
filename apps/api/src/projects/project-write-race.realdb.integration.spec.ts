@@ -13,6 +13,9 @@
  *    the project overwrote the money fields (drop share, rate) set after that.
  * 5. The senior-share proposal of `update` is a second transaction, and `cancelSeniorShareChange` read
  *    the project before its own: both still changed the proposal of the MANAGER who has it now.
+ * 6. That proposal opened for a share that had become the active one in the meantime (X -> X).
+ * 7. `create` wrote `project_finance_settings` after its COMMIT: a save of the finance settings in
+ *    between got a stale copy over it, or the create answered 500 on the unique index.
  *
  * INTERLEAVING, no sleeps: the first transaction parks after its whole callback, before COMMIT. The
  * second write starts, and the spec waits until its backend is blocked on a lock or the call has
@@ -26,7 +29,7 @@ import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { SessionUser, UpdateProjectDto } from '@crm/shared'
+import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/shared'
 
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
@@ -37,6 +40,7 @@ import {
   jobDirtyWork,
   notifications,
   projectAuditLog,
+  projectFinanceSettings,
   projectMembers,
   projects,
   teamMembers,
@@ -44,6 +48,7 @@ import {
   users,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { ProjectFinanceSettingsService } from '../finance/project-finance-settings.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
@@ -204,11 +209,17 @@ const editProject = (patch: Partial<typeof projects.$inferInsert>) =>
 
 async function wipe(): Promise<void> {
   const db = first.svc.db
-  await db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, [...USER_IDS, ...PROJECT_IDS]))
+  // A project made by `create` has an id of its own: found by its senior.
+  const made = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(inArray(projects.seniorId, USER_IDS))
+  const projectIds = [...new Set([...PROJECT_IDS, ...made.map((p) => p.id)])]
+  await db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, [...USER_IDS, ...projectIds]))
   await db.delete(notifications).where(inArray(notifications.userId, USER_IDS))
-  await db.delete(projectMembers).where(inArray(projectMembers.projectId, PROJECT_IDS))
-  await db.delete(approvals).where(inArray(approvals.subjectId, PROJECT_IDS))
-  await db.delete(projects).where(inArray(projects.id, PROJECT_IDS))
+  await db.delete(projectMembers).where(inArray(projectMembers.projectId, projectIds))
+  await db.delete(approvals).where(inArray(approvals.subjectId, projectIds))
+  await db.delete(projects).where(inArray(projects.id, projectIds))
   await db.delete(teamMembers).where(inArray(teamMembers.teamId, TEAM_IDS))
   await db.delete(teams).where(inArray(teams.id, TEAM_IDS))
   await db.delete(users).where(inArray(users.id, USER_IDS))
@@ -568,7 +579,7 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
   })
 
   describe('the senior-share proposal of an update', () => {
-    const propose = (percent: number, actor: SessionUser) =>
+    const propose = (percent: number | null, actor: SessionUser) =>
       edit(second, { rate: 500, seniorSharePercentOverride: percent }, actor)
 
     it('the project goes to another MANAGER who proposes first: 403, his proposal stays', async () => {
@@ -627,6 +638,51 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       expect(asked).toEqual([
         { data: expect.objectContaining({ previousPercent: 33, proposedPercent: 35 }) },
       ])
+    })
+
+    it.each([
+      ['a new share', null, 35],
+      ['no override', 30, null],
+    ])(
+      '%s became the active one while the proposal waits: none opens, nobody is told',
+      async (_l, active, requested) => {
+        await editProject({ seniorSharePercentOverride: active })()
+        let raced: ReturnType<typeof race> | undefined
+        second.afterCommitOnce = () =>
+          new Promise<void>((proceed) => {
+            raced = race(editProject({ seniorSharePercentOverride: requested }), () => {
+              proceed()
+              return call
+            })
+          })
+        const call = propose(requested, MANAGER)
+        await call
+        expect(await raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+        expect(await proposals()).toEqual([])
+        expect(await told()).toEqual([])
+        // The rest of the PATCH was committed before.
+        expect(await projectRow()).toMatchObject({
+          seniorSharePercentOverride: requested,
+          pendingSeniorSharePercentOverride: null,
+          rate: 500,
+        })
+      },
+    )
+
+    it('the share became the active one: an open proposal of another share stays', async () => {
+      await edit(first, { seniorSharePercentOverride: 20 }, ADMIN)
+      second.afterCommitOnce = editProject({ seniorSharePercentOverride: 35 })
+      await propose(35, MANAGER)
+      expect(await proposals()).toEqual([{ by: ADMIN_ID, status: 'PENDING', live: true }])
+      expect(await told()).toEqual(['4'])
+      expect(await projectRow()).toMatchObject({ pendingSeniorSharePercentOverride: 20 })
+    })
+
+    it('clearing an override that is still active is a proposal (control)', async () => {
+      await editProject({ seniorSharePercentOverride: 30 })()
+      await propose(null, ADMIN)
+      expect(await proposals()).toEqual([{ by: ADMIN_ID, status: 'PENDING', live: true }])
+      expect(await told()).toEqual(['4'])
     })
   })
 
@@ -694,6 +750,65 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       expect(await proposals()).toEqual([{ by: ADMIN_ID, status: 'PENDING', live: true }])
       expect(await told()).toEqual(['4'])
       expect(await projectRow()).toMatchObject({ pendingSeniorSharePercentOverride: 20 })
+    })
+  })
+
+  describe('create against a save of the finance settings (FS-1)', () => {
+    const NEW_PROJECT: CreateProjectDto = {
+      name: 'I17162 new',
+      companyName: 'I17162 new',
+      domain: 'Other',
+      startDate: '2026-01-01',
+      seniorId: FOREIGN_SENIOR_ID,
+      rate: 1000,
+      currency: 'USD',
+      seniorSharePercentOverride: 35,
+    }
+    const create = () => service(second).create(NEW_PROJECT, ADMIN)
+    /** The new project, the only one of its senior: its share, the copy of it, the other setting. */
+    const stored = () =>
+      first.svc.db
+        .select({
+          id: projects.id,
+          share: projects.seniorSharePercentOverride,
+          mirror: projectFinanceSettings.seniorSharePercentOverride,
+          salary: projectFinanceSettings.juniorSalaryOverride,
+        })
+        .from(projects)
+        .leftJoin(projectFinanceSettings, eq(projectFinanceSettings.projectId, projects.id))
+        .where(eq(projects.seniorId, FOREIGN_SENIOR_ID))
+    const save = async () =>
+      new ProjectFinanceSettingsService(first.svc).upsertProjectFinanceSettings(
+        (await stored())[0]!.id,
+        { seniorSharePercentOverride: 25, juniorSalaryOverride: 500 },
+        ADMIN,
+      )
+    const SAVED = [expect.objectContaining({ share: 25, mirror: 25, salary: '500.00' })]
+
+    it('a save right after the COMMIT stays: the settings are committed with the project', async () => {
+      let committed: unknown
+      second.afterCommitOnce = async () => {
+        committed = await stored()
+        await save()
+      }
+      await create()
+      expect(await stored()).toEqual(SAVED)
+      expect(committed).toEqual([expect.objectContaining({ share: 35, mirror: 35, salary: null })])
+    })
+
+    it('a save that inserts the settings row first: the create still answers', async () => {
+      let raced: ReturnType<typeof race> | undefined
+      second.afterCommitOnce = () =>
+        new Promise<void>((proceed) => {
+          raced = race(save, () => {
+            proceed()
+            return call
+          })
+        })
+      const call = create()
+      await expect(call).resolves.toMatchObject({ name: NEW_PROJECT.name })
+      await raced
+      expect(await stored()).toEqual(SAVED)
     })
   })
 

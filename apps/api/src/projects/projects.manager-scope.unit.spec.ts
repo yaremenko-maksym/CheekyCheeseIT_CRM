@@ -9,6 +9,7 @@ import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { isExclusivelyMine, resolveTeamManagerId } from '../common/manager-scope'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
+import { projectFinanceSettings } from '../database/schema'
 import { ProjectAccessService } from './project-access.service'
 import type { ProjectWithRelations } from './project-map.util'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
@@ -227,13 +228,7 @@ function buildProjects(
           findFirst: async () => ({ ...listedProject('proj-new', null), status: 'DRAFT' }),
         },
         teamMembers: { findFirst: async () => null, findMany: async () => [] },
-        projectFinanceSettings: { findFirst: async () => undefined },
       },
-      insert: () => ({
-        values: async (values: Record<string, unknown>) => {
-          capturedMirror = values
-        },
-      }),
       select: () => ({
         from: () => ({
           where: () => Promise.resolve([]),
@@ -257,8 +252,13 @@ function buildProjects(
                 }),
               }),
             }),
-            insert: () => ({
+            query: { projectFinanceSettings: { findFirst: async () => undefined } },
+            insert: (table: unknown) => ({
               values: (values: Record<string, unknown>) => {
+                if (table === projectFinanceSettings) {
+                  capturedMirror = values
+                  return undefined
+                }
                 capturedValues = values
                 return { returning: async () => [{ id: 'proj-new', ...values }] }
               },

@@ -31,8 +31,8 @@ type Actor = Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>
 const ADMIN: Actor = { id: 'admin-1', role: 'ADMIN' }
 const MANAGER: Actor = { id: 'manager-1', role: 'MANAGER' }
 
-const propose = (svc: ProjectShareChangeService, actor = ADMIN) =>
-  svc.proposeSeniorShareChange('proj-1', 'senior-1', 30, actor, 'Acme', undefined)
+const propose = (svc: ProjectShareChangeService, actor = ADMIN, value: number | null = 30) =>
+  svc.proposeSeniorShareChange('proj-1', 'senior-1', value, actor, 'Acme', undefined)
 
 describe('ProjectShareChangeService.proposeSeniorShareChange — inside the attempt', () => {
   it('asks the project senior, and only them, to confirm', async () => {
@@ -77,14 +77,26 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked p
       steps.push('approval')
       return [{ id: 'approval-1' }]
     })
+    /** How each transaction ended: Postgres rolls back only the one whose callback throws. */
+    const ends: string[] = []
+    const transaction = async (fn: (t: unknown) => Promise<unknown>) => {
+      try {
+        const result = await fn(tx)
+        ends.push('commit')
+        return result
+      } catch (err) {
+        ends.push('rollback')
+        throw err
+      }
+    }
     const svc = new ProjectShareChangeService(
-      { db: { transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) } } as never,
+      { db: { transaction } } as never,
       { proposeInTx } as never,
       {} as never,
       {} as never,
       {} as never,
     )
-    return { svc, steps, proposeInTx }
+    return { svc, steps, ends, proposeInTx }
   }
 
   it.each([
@@ -116,6 +128,38 @@ describe('ProjectShareChangeService.proposeSeniorShareChange — on the locked p
     await expect(propose(h.svc, actor)).rejects.toBe(WRITTEN)
     expect(h.steps).toEqual(['approval', 'lock no key update', 'write'])
     expect(h.proposeInTx.mock.calls[0]![1]).toMatchObject({ proposedByUserId: by })
+  })
+
+  // G2-1: the edit of `update()` committed before, so the share may have become the active one.
+  it.each([
+    ['the share', 30, { seniorSharePercentOverride: 30 }],
+    ['no override', null, { seniorSharePercentOverride: null }],
+    [
+      'the share of a project now manager-owned',
+      30,
+      { seniorSharePercentOverride: 30, managerId: 'senior-1' },
+    ],
+  ])(
+    '%s is already active: nothing opens, the approval row is rolled back',
+    async (_l, value, now) => {
+      const h = harness({ ...HIS, ...now })
+      await expect(propose(h.svc, ADMIN, value)).resolves.toBeUndefined()
+      expect(h.steps).toEqual(['approval', 'lock no key update'])
+      expect(h.ends).toEqual(['rollback'])
+    },
+  )
+
+  it('already active on the project of another manager: still refused', async () => {
+    const h = harness({ ...HIS, managerId: 'manager-2', seniorSharePercentOverride: 30 })
+    await expect(propose(h.svc, MANAGER)).rejects.toMatchObject({ status: 403 })
+  })
+
+  it.each([
+    ['clearing an active override', null, 30],
+    ['another share', 30, 31],
+  ])('%s is a change: written', async (_l, value, active) => {
+    const h = harness({ ...HIS, seniorSharePercentOverride: active })
+    await expect(propose(h.svc, ADMIN, value)).rejects.toBe(WRITTEN)
   })
 })
 
