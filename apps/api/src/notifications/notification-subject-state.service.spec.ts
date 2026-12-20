@@ -323,6 +323,38 @@ describe('resolveOne — арность входа/выхода один-к-од
     expect(state).toBe('approvalSuperseded')
   })
 
+  it.each([
+    ['PENDING', null, 'active'],
+    ['APPROVED', null, 'approvalDecided'],
+    ['REJECTED', null, 'approvalDecided'],
+    ['CANCELLED', null, 'approvalSuperseded'],
+    ['PENDING', new Date('2026-01-01'), 'approvalSuperseded'],
+  ] as const)(
+    "the recipient's own approval %s, superseded at %s, is %s",
+    async (status, supersededAt, expected) => {
+      const approvalId = '3fa85f64-5717-4562-b3fc-2c963f66afa6'
+      const svc = makeService({
+        projects: [{ id: 'p-1', archivedAt: null }],
+        approvals: [{ id: approvalId, status, approverUserId: 'u-1', supersededAt }],
+      })
+      const state = await svc.resolveOne('u-1', {
+        userId: 'u-1',
+        type: 'PROJECT_CONFIRM_REQUIRED',
+        subjectType: 'PROJECT',
+        subjectId: 'p-1',
+        approvalId,
+      })
+      expect(state).toBe(expected)
+    },
+  )
+
+  it('refuses a subject kind it does not know instead of reading it as missing', async () => {
+    const svc = makeService({})
+    await expect(
+      svc.resolveOne('u-1', ref({ subjectType: 'INVOICE' as never, subjectId: 'i-1' })),
+    ).rejects.toThrow('loadSubjectStates: unknown subject kind INVOICE')
+  })
+
   it('объект отсутствует вовсе — missing', async () => {
     const svc = makeService({ projects: [] })
     const state = await svc.resolveOne(

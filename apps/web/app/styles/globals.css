@@ -97,6 +97,8 @@
 
 /* Dark mode — CheekyCheeseIT brand identity (default via .dark on <html>) */
 .dark {
+  color-scheme: dark; /* native scrollbars and form controls */
+
   /* ── Backgrounds (3 blacks) ── */
   --background: oklch(0.08 0 0); /* deepest canvas */
   --card: oklch(0.12 0 0); /* raised card */

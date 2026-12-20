@@ -102,8 +102,8 @@ function RootDocument() {
 }
 
 /**
- * fix-round 1 (CR-M-1, task-i18n-stage3a Task 2): `formatAmount`/
- * `formatAmountUsd` (and every other `i18n.locale`-reading helper called
+ * fix-round 1 (CR-M-1, task-i18n-stage3a Task 2): `formatAmount`
+ * (and every other `i18n.locale`-reading helper called
  * OUTSIDE `useLingui()`/`<Trans>`) read the singleton at call time — a
  * component that never itself subscribes to `i18n` (no `useLingui()`, no
  * `<Trans>` in its own render) does not re-render when

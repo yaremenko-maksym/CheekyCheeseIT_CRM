@@ -137,10 +137,12 @@ function metaLinesFor(
     }
     return [[lead, rel]]
   }
-  // CONTRACT_TO_SIGN (§6.3) and the AC6 unknown-kind default branch (§6.5)
-  // both render давность only — no "от кого" (see use-pending-items.ts's
-  // `proposedBy` doc: nobody "proposes" a contract the same way).
-  return [[rel]]
+  // CONTRACT_TO_SIGN (§6.3) renders давность only — no "от кого" (see
+  // use-pending-items.ts's `proposedBy` doc: nobody "proposes" a contract the
+  // same way).
+  if (item.kind === 'CONTRACT_TO_SIGN') return [[rel]]
+  // Backlog 199: a kind this bundle does not know yet. A reload brings one that does.
+  return [[rel], [{ text: i18n._(msg`Оновіть сторінку, щоб побачити подробиці.`) }]]
 }
 
 function OpenLink({ item, primary }: { item: PendingItemOrUnknown; primary?: boolean }) {

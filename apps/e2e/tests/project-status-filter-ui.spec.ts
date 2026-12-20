@@ -643,6 +643,47 @@ test.describe('Project status filter — AC5 (responsive)', () => {
     }
   })
 
+  test('below 1024px the row shows the whole company, project and senior names, and the junior label (backlog 162)', async ({
+    page,
+  }) => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const { projectId } = await createSeniorProjectViaAPI(page, {
+      seniorEmail: SEED_EMAILS.seniorA,
+      name: `Cross-border settlement platform ${uniqueSuffix()}`,
+      companyName: 'A Very Long International Client Company Name That Could Overflow LLC',
+      skipApproval: true,
+    })
+
+    try {
+      await page.goto('/projects?status=PENDING')
+      const row = page.getByTestId(`project-row-${projectId}`)
+      const senior = row.getByTestId(`project-row-${projectId}-senior-link`)
+      const texts = [
+        row.getByRole('link', { name: /A Very Long International/ }),
+        row.getByText(/^Cross-border settlement platform/),
+        senior,
+        row.getByText('Немає джуніора'),
+      ]
+      for (const width of [320, 375, 768, 834]) {
+        await page.setViewportSize({ width, height: 900 })
+        for (const text of texts) {
+          await expect(text).toBeVisible()
+          const cut = await text.evaluate(
+            (el) => el.scrollWidth - el.clientWidth + (el.scrollHeight - el.clientHeight),
+          )
+          expect(cut, `${await text.textContent()} is cut at ${width}px`).toBe(0)
+          const right = await text.evaluate((el) => el.getBoundingClientRect().right)
+          expect(right, `${await text.textContent()} leaves the row at ${width}px`).toBeLessThan(
+            width,
+          )
+        }
+        expect(await senior.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44)
+      }
+    } finally {
+      await deleteProjectViaAPI(page, projectId)
+    }
+  })
+
   /**
    * CR-H-2 = COPY-H-4 (PR #646 fix-round 3). copy-reviewer's own attached
    * screenshot: at 320/375 the "Синьор"/"Джун" micro-labels above each
@@ -1144,6 +1185,65 @@ test.describe('Project status filter — AC5 (responsive)', () => {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       if (projectId) await deleteProjectViaAPI(page, projectId)
       await cleanupDropViaAPI(page, dropId)
+    }
+  })
+
+  test('QA-L-2 + QA-L-3: a long approver name wraps in the caption, and the «+1» junior counter stays on one line, at 320/375/768/1280', async ({
+    page,
+  }) => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const { projectId } = await createSeniorProjectViaAPI(page, {
+      seniorEmail: SEED_EMAILS.seniorA,
+      name: `QA-L-3 ${uniqueSuffix()}`,
+      companyName: 'QA-L-3 Co',
+      skipApproval: true,
+    })
+    const seniorName = 'Олександра-Вікторія Костянтинівна Заболотна-Мартиненко'
+    try {
+      // Only the senior's name and two juniors are put in; the rest is the real answer.
+      await page.route(/\/api\/projects(\?.*)?$/, async (route) => {
+        const response = await route.fetch()
+        const projects = (await response.json()) as Array<{
+          id: string
+          seniorName: string
+          members: Array<Record<string, unknown>>
+        }>
+        const project = projects.find((p) => p.id === projectId)
+        if (project) {
+          const junior = (n: number) => ({
+            ...project.members[0],
+            id: `00000000-0000-4000-8000-00000000000${n}`,
+            userId: `00000000-0000-4000-8000-0000000000a${n}`,
+            role: 'JUNIOR',
+            leftAt: null,
+            displayName: 'Lena Hrytsenko',
+          })
+          project.seniorName = seniorName
+          project.members = [...project.members, junior(1), junior(2)]
+        }
+        await route.fulfill({ response, json: projects })
+      })
+
+      await page.goto('/projects?status=PENDING')
+      const caption = page.getByTestId(`project-row-${projectId}-status-caption`)
+      const counter = page.getByTestId(`project-row-${projectId}`).getByText(/^\s*\+1$/)
+
+      for (const width of [320, 375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(caption).toContainText(seniorName)
+        await expect(counter).toBeVisible()
+        const lines = await counter.evaluate((node) => {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const rects = [...range.getClientRects()].filter((rect) => rect.width > 0)
+          return new Set(rects.map((rect) => Math.round(rect.top))).size
+        })
+        expect.soft(lines, `lines of the junior counter at ${width}px`).toBe(1)
+        const cut = await caption.evaluate((node) => node.scrollWidth - node.clientWidth)
+        expect.soft(cut, `px of the caption cut off at ${width}px`).toBeLessThanOrEqual(1)
+      }
+    } finally {
+      await deleteProjectViaAPI(page, projectId)
     }
   })
 

@@ -701,6 +701,22 @@ describe('PendingItemRow — AC6: unknown kind never crashes', () => {
     expect(screen.getByTestId('pending-item-open-subj-1')).not.toHaveClass('bg-primary')
   })
 
+  it.each([
+    ['uk', 'Оновіть сторінку, щоб побачити подробиці.'],
+    ['en', 'Refresh the page to see the details.'],
+  ] as const)('%s: an unknown kind says what to do next (backlog 199)', async (locale, hint) => {
+    await loadCatalog(locale)
+    const weirdItem = { ...item({ actions: ['open'] }), kind: 'UNKNOWN' } as unknown as PendingItem
+    render(<PendingItemRow item={weirdItem} zone="mine" onActed={vi.fn()} />)
+    expect(screen.getByText(hint)).toBeInTheDocument()
+  })
+
+  it('a contract row carries no refresh hint', () => {
+    const contract = item({ kind: 'CONTRACT_TO_SIGN', titleKind: 'CONTRACT', actions: ['open'] })
+    render(<PendingItemRow item={contract} zone="mine" onActed={vi.fn()} />)
+    expect(screen.queryByText('Оновіть сторінку, щоб побачити подробиці.')).not.toBeInTheDocument()
+  })
+
   it('unknown kind with no actions renders no action at all (does not guess)', () => {
     const weirdItem = {
       ...item({ actions: [] }),

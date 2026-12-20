@@ -40,30 +40,6 @@ import { i18n } from '@/lib/i18n'
  * already does.
  */
 export function formatAmount(value: string | number, currency: string): string {
-  const num = typeof value === 'string' ? parseFloat(value) : value
-  if (!Number.isFinite(num)) return `${value} ${currency}`
   const locale = resolveLocale([i18n.locale])
-  return formatMoney(num, currency as Parameters<typeof formatMoney>[1], locale)
-}
-
-/**
- * Variant of `formatAmount` that prepends a `$`. Output shape:
- * `$3,500.00 USDT` (en) / `$3 500,00 USDT` (uk).
- *
- * Introduced for Phase 4-B round 2 — the FinanceTab pending-company-income
- * list and the pending-cash card on /finance both surface drop incomes in
- * this shape. We keep the original `formatAmount` untouched so existing
- * invoice / notification surfaces don't change. Non-finite inputs fall back
- * to a raw `"${value} ${currency}"` for parity with `formatAmount`.
- *
- * task-i18n-stage3a (Task 2) — same locale-singleton reasoning as
- * `formatAmount` above; this variant currently has zero callers (verified
- * `git grep -n 'formatAmountUsd('`), so there is no external signature to
- * preserve either way.
- */
-export function formatAmountUsd(value: string | number, currency: string): string {
-  const num = typeof value === 'string' ? parseFloat(value) : value
-  if (!Number.isFinite(num)) return `${value} ${currency}`
-  const locale = resolveLocale([i18n.locale])
-  return `$${formatMoney(num, currency as Parameters<typeof formatMoney>[1], locale)}`
+  return formatMoney(value, currency as Parameters<typeof formatMoney>[1], locale)
 }

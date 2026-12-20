@@ -42,9 +42,8 @@ export function PendingShareApprovalBanner({
   pending,
 }: {
   projectId: string
-  /** task-648-fix-round-1 (COPY-M-6): the ACTIVE override/default, shown
-   * alongside the proposed value — same fallback `ProjectShareInfo` already
-   * uses (`seniorSharePercentOverride ?? seniorSharePercentDefault`), so the
+  /** task-648-fix-round-1 (COPY-M-6): the share in force, shown alongside the
+   * proposed value. From `seniorShareInForce`, like `ProjectShareInfo`, so the
    * number here always agrees with the badge on the same page. */
   currentPercent: number
   pending: NonNullable<ProjectDetailDto['pendingSeniorShare']>
@@ -311,7 +310,7 @@ export function ProjectHeaderApprovalNote({
       // above) so below `lg` the reason is unconstrained and always claims
       // the full row.
       <p
-        className="line-clamp-none basis-full self-center text-xs text-destructive/90 lg:basis-auto lg:line-clamp-2 lg:max-w-prose"
+        className="line-clamp-none basis-full self-center text-xs text-destructive/90 wrap-anywhere lg:basis-auto lg:line-clamp-2 lg:max-w-prose"
         title={project.rejectionReason ?? undefined}
         data-testid="project-header-rejection-reason"
       >
