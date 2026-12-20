@@ -20,6 +20,32 @@ paths:
 
 > Rationale references here mean `docs/architecture/rules-rationale/agent-isolation.md`.
 
+### Which predicate watches which rule
+
+A rule without observability is not a rule, so each rule of `agent-isolation.md` has an answer:
+
+- 1, 3 — `pre:agent:dispatch-isolation` (matcher `Agent|Task`) refuses at dispatch, including an absolute
+  `/tmp/rev<PR>` path in the prompt. It does not match `delegate_task`; the checks that cover it are in the rule.
+- 2 — the same hook passes read-only types silently (smoke-test case).
+- 4 — `pre:bash:cross-agent-blast`, predicates `FOREIGN-WORKTREE`, `SHARED-BRANCH-REF` (forcing a branch another
+  tree has checked out), `SHARED-CWD-CHECKOUT` (an agent moving the HEAD of a tree it shares, such as its
+  dispatcher's) and `JUNCTION-FOREIGN` (a Windows directory link to a tree not yours).
+- 5 — same hook, `BROADCAST-KILL`.
+- 6 — same hook, `WORKTREE-REMOVE` / `WORKTREE-PRUNE` / `WORKTREE-OPAQUE` (path not literal, ownership
+  unverifiable) / `WORKTREE-UNRECORDED` (in the shared scratchpad, no record ties it to you) /
+  `WORKTREE-JUNCTION` (your tree still holds a link pointing out of it).
+- 7, 8 — no mechanic: the harness gives no hook for "an agent reads the wrong directory". Only the mandatory
+  `Worktree:` report line makes these two observable.
+- 9 — no hook: a screenshot taken by agent A does not appear in agent B's directory. On #646 a relative
+  Playwright MCP name landed in the root of another agent's worktree, and the MCP accepted only paths under the
+  parent session's allowed roots. The repo pins no `--output-dir` for that server, so its output directory is the
+  tool's default and the rule cannot move it.
+- 10 — no hook: the orchestrator serialises visual agents.
+
+What the harness does **not** stop on its own: `cd <foreign worktree> && ls`, `git worktree remove` of a foreign
+worktree, `pkill -f <pattern>`. `pre:bash:cross-agent-blast` closes those three. (Command-by-command table:
+rationale file.)
+
 ### Checking the gates
 
 ```bash
