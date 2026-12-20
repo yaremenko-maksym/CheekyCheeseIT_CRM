@@ -3889,7 +3889,7 @@ msgstr "Collection failed: no source completed. Try again later."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
 msgid "api-error.JOB_SOURCING_SENIOR_REQUIRED"
-msgstr "Choose a senior to see vacancies for"
+msgstr "Choose a senior to see their vacancies"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts

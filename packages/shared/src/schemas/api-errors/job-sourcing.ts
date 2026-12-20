@@ -221,6 +221,6 @@ export const JOB_SOURCING_ERROR_FALLBACK_EN: Record<JobSourcingErrorCode, string
   JOB_SOURCING_COLLECTION_FAILED: 'Collection failed: no source completed. Try again later.',
   JOB_QUEUE_PARSE_UNAVAILABLE:
     'Reading the vacancy text is unavailable right now. Try again or fill in the fields by hand.',
-  JOB_SOURCING_SENIOR_REQUIRED: 'Choose a senior to see vacancies for',
+  JOB_SOURCING_SENIOR_REQUIRED: 'Choose a senior to see their vacancies',
   JOB_EXCLUSION_VALUE_EMPTY: 'A stop-list entry needs at least one letter or digit',
 }
