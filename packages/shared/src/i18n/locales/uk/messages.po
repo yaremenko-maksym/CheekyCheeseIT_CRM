@@ -503,10 +503,6 @@ msgstr "Без змін адаптера чи конфігурації з наш
 msgid "Зміна реквізитів"
 msgstr "Зміна реквізитів"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Профіль можна відновити з архіву, команда залишиться в архіві, а проєкти відновлюються окремо."
-msgstr "Профіль можна відновити з архіву, команда залишиться в архіві, а проєкти відновлюються окремо."
-
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "PDF-документ. За потреби скористайтеся кнопкою «Завантажити для перегляду» нижче, щоб переглянути контракт у зовнішній програмі"
 msgstr "PDF-документ. За потреби скористайтеся кнопкою «Завантажити для перегляду» нижче, щоб переглянути контракт у зовнішній програмі"
@@ -6300,6 +6296,11 @@ msgstr "Пишіть лише латиницею — резюме англійс
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "Виплата в USDT (підтверджено вручну)"
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Команду дропа відновити не можна — після відновлення профілю створіть нову."
+msgstr "Команду дропа відновити не можна — після відновлення профілю створіть нову."
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
 msgstr "Потрібне посилання https:// без логіна й пароля."
@@ -11197,11 +11198,6 @@ msgstr "Підписано"
 msgid "Верстка резюме не зібралася. Змініть оформлення або зверніться до адміністратора."
 msgstr "Верстка резюме не зібралася. Змініть оформлення або зверніться до адміністратора."
 
-#. placeholder {0}: formatMonthLabel(extra.lastMonth.month, locale)
-#: apps/web/app/routes/_authenticated/stats.tsx
-msgid "Дохід за {0}. Включає доходи всіх сеньйорів і адмінів."
-msgstr "Дохід за {0}. Включає доходи всіх сеньйорів і адмінів."
-
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Адреса для отримання виплат у мережі Ethereum"
 msgstr "Адреса для отримання виплат у мережі Ethereum"
@@ -13938,6 +13934,10 @@ msgstr "Перевірте правильність посилання або QR
 msgid "Сплачено {0}"
 msgstr "Сплачено {0}"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Профіль можна відновити з архіву, а проєкти відновлюються окремо."
+msgstr "Профіль можна відновити з архіву, а проєкти відновлюються окремо."
+
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Керування — з налаштувань проєктів."
 msgstr "Керування — з налаштувань проєктів."
@@ -14505,6 +14505,11 @@ msgstr "Перевірка зупинилася"
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Хобі"
 msgstr "Хобі"
+
+#. placeholder {0}: formatMonthLabel(extra.lastMonth.month, locale)
+#: apps/web/app/routes/_authenticated/stats.tsx
+msgid "Дохід за {0}: усі сеньйори й адміни разом."
+msgstr "Дохід за {0}: усі сеньйори й адміни разом."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "джерело просило зачекати (429)"

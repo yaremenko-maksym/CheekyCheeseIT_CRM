@@ -503,10 +503,6 @@ msgstr "No adapter or config change on our side"
 msgid "Зміна реквізитів"
 msgstr "Change payout details"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Профіль можна відновити з архіву, команда залишиться в архіві, а проєкти відновлюються окремо."
-msgstr "The profile can be restored from the archive; the team stays archived, and projects are restored separately."
-
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "PDF-документ. За потреби скористайтеся кнопкою «Завантажити для перегляду» нижче, щоб переглянути контракт у зовнішній програмі"
 msgstr "PDF document. If needed, use the “Download to view” button below to open the contract in an external app"
@@ -6300,6 +6296,11 @@ msgstr "Use Latin letters only — the resume is in English"
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "USDT payout (confirmed manually)"
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Команду дропа відновити не можна — після відновлення профілю створіть нову."
+msgstr "The drop's team can't be restored — create a new one after you restore the profile."
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
 msgstr "Use an https:// link without a login or password."
@@ -11197,11 +11198,6 @@ msgstr "Signed"
 msgid "Верстка резюме не зібралася. Змініть оформлення або зверніться до адміністратора."
 msgstr "Could not build the resume PDF. Change the formatting or contact an admin."
 
-#. placeholder {0}: formatMonthLabel(extra.lastMonth.month, locale)
-#: apps/web/app/routes/_authenticated/stats.tsx
-msgid "Дохід за {0}. Включає доходи всіх сеньйорів і адмінів."
-msgstr "Income for {0}. Includes income from all seniors and admins."
-
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Адреса для отримання виплат у мережі Ethereum"
 msgstr "Address for receiving payouts on the Ethereum network"
@@ -13938,6 +13934,10 @@ msgstr "Check that the link or QR code is correct. If the document exists, it ma
 msgid "Сплачено {0}"
 msgstr "Paid {0}"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Профіль можна відновити з архіву, а проєкти відновлюються окремо."
+msgstr "The profile can be restored from the archive; projects are restored separately."
+
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Керування — з налаштувань проєктів."
 msgstr "Managed from project settings."
@@ -14505,6 +14505,11 @@ msgstr "The check stopped"
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Хобі"
 msgstr "Hobbies"
+
+#. placeholder {0}: formatMonthLabel(extra.lastMonth.month, locale)
+#: apps/web/app/routes/_authenticated/stats.tsx
+msgid "Дохід за {0}: усі сеньйори й адміни разом."
+msgstr "Income for {0}: all seniors and admins together."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "джерело просило зачекати (429)"

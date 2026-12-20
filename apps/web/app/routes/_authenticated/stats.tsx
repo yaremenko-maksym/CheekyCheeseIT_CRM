@@ -176,7 +176,7 @@ export function StatsPage() {
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard
                       title={t`Дохід за останній місяць`}
-                      hint={t`Дохід за ${formatMonthLabel(extra.lastMonth.month, locale)}. Включає доходи всіх сеньйорів і адмінів.`}
+                      hint={t`Дохід за ${formatMonthLabel(extra.lastMonth.month, locale)}: усі сеньйори й адміни разом.`}
                       value={`$${extra.lastMonth.income.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                       icon={<BarChart3 className="h-5 w-5" />}
                       color="green"
