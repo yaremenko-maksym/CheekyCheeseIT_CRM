@@ -24,6 +24,7 @@ import type { InterviewDto, InterviewStage } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { trackFeatureClick } from '@/lib/telemetry'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
@@ -158,7 +159,9 @@ function InterviewsPage() {
   // the SAME team-scope function that gates GET /interviews, so a drop-team
   // HR sees exactly the boards they can actually open (see the hook's own
   // docblock for the divergence this replaces).
-  const { data: seniors = [] } = useBoardSeniors(isAdmin || isHR || isManager)
+  const asksSeniors = isAdmin || isHR || isManager
+  const seniorsQuery = useBoardSeniors(asksSeniors)
+  const { data: seniors = [] } = seniorsQuery
 
   const effectiveSeniorId = isSenior ? (user?.id ?? '') : (search.seniorId ?? seniors[0]?.id ?? '')
   // manager-role plan PR 3b: a MANAGER writes only on a board whose senior is
@@ -169,12 +172,24 @@ function InterviewsPage() {
   const canDrag = isAdmin || isHR || managerCanWrite
   const canMove = isAdmin || isHR || isSenior || managerCanWrite
 
-  const { data: interviewsList = [], isLoading } = useQuery<InterviewDto[]>({
+  const asksInterviews = !!effectiveSeniorId && !isJunior
+  const interviewsQuery = useQuery<InterviewDto[]>({
     queryKey: ['interviews', effectiveSeniorId],
     queryFn: () =>
       api.get<InterviewDto[]>(`/interviews?seniorId=${effectiveSeniorId}`).then((r) => r.data),
-    enabled: !!effectiveSeniorId && !isJunior,
+    enabled: asksInterviews,
   })
+  // Stryker disable next-line ArrayDeclaration: an entry without a stage lands in no column
+  const { data: interviewsList = [] } = interviewsQuery
+  const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
+
+  // The seniors list first, then the interviews: without an answer columns would read a false 0.
+  // `isPending`, not `isLoading`: an offline request is paused, not in flight, and has no answer either.
+  const boardUnknown = asksSeniors && !effectiveSeniorId
+  const boardQuery = boardUnknown ? seniorsQuery : interviewsQuery
+  const boardPending = (boardUnknown || asksInterviews) && boardQuery.isPending
+  // The API refuses a SENIOR without a team, who has his own screen below: wait for the team first.
+  const maybeTeamless = isSenior && isTeamLoading && boardQuery.isLoadingError
 
   const byStage = useMemo(() => {
     const map: Record<string, InterviewDto[]> = {}
@@ -297,8 +312,7 @@ function InterviewsPage() {
 
   // Drop role - phase 1 (AC7): teamless SENIOR empty state. Hook order
   // is stable — `useActiveTeam` always runs; the gate just toggles render.
-  const { pending: routePending, showSkeleton } = useRoutePending(isLoading)
-  const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
+  const { pending: routePending, showSkeleton } = useRoutePending(boardPending || maybeTeamless)
   const [rejoinDialogOpen, setRejoinDialogOpen] = useState(false)
 
   if (isJunior) {
@@ -402,6 +416,24 @@ function InterviewsPage() {
                 ))}
               </div>
             ))}
+          </div>
+        ) : boardQuery.isLoadingError ? (
+          <div className="flex-1 px-6">
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span>
+                  <Trans>Не вдалося завантажити співбесіди.</Trans>
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="min-h-11 lg:min-h-0"
+                  onClick={() => void boardQuery.refetch()}
+                >
+                  <Trans>Повторити</Trans>
+                </Button>
+              </AlertDescription>
+            </Alert>
           </div>
         ) : (
           <DndContext
