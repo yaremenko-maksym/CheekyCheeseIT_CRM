@@ -150,6 +150,7 @@ function CrmLayout() {
   if (onOnboardingRoute) {
     // The router commits the next page before it resolves the location: a page entered from the
     // wizard must not mount in this ungated branch (backlog 194).
+    // Stryker disable next-line OptionalChaining: this layout is itself a match, so the list is never empty; `?.` only satisfies the type of `at(-1)`
     if (!committedPage?.startsWith('/_authenticated/onboarding')) return <ShellLoading />
     // Edge case: if the admin is impersonating a user who hasn't completed
     // onboarding, the impersonation banner must still be accessible so the

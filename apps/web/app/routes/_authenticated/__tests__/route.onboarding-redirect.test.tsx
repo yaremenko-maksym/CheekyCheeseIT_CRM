@@ -133,6 +133,7 @@ function crmAt(path: string): CrmTestRouter {
         page('/project', MyProject),
         page('/job-queue', () => <div>job queue</div>),
         page('/onboarding', () => <div>onboarding wizard</div>),
+        page('/onboarding/contract', () => <div>contract step</div>),
       ]),
       // outside the layout, as in the app
       route({ getParentRoute: () => root, path: '/login', component: () => <div>login</div> }),
@@ -449,6 +450,21 @@ describe('_authenticated: the onboarding gate decides before a page mounts (back
     expect(loaded).not.toContain('/project')
     expect(askedByPages()).toEqual([])
     expect(asked('/onboarding/status')).toBe(1)
+  })
+
+  it('a page below /onboarding is part of the wizard and stays open', async () => {
+    answerStatus(() => answer(notOnboarded))
+    const { crm } = renderCrmAt('/onboarding/contract')
+    await waitFor(() => expect(queryClient.getQueryData(['onboarding-status'])).toBeDefined())
+    await act(() => new Promise((settle) => setTimeout(settle, 50))) // no redirect left in flight
+    expect(screen.getByText('contract step')).toBeInTheDocument()
+    expect(crm.state.location.pathname).toBe('/onboarding/contract')
+
+    // the same with the status known before the page loads
+    await act(() => crm.navigate({ to: '/onboarding' }))
+    await act(() => crm.navigate({ to: '/onboarding/contract' }))
+    expect(await screen.findByText('contract step')).toBeInTheDocument()
+    expect(crm.state.location.pathname).toBe('/onboarding/contract')
   })
 
   it('leaving /onboarding before the status is in does not mount the page either', async () => {
