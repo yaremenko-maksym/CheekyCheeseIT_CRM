@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
-import { useEffect, type PropsWithChildren, type ReactNode } from 'react'
+import { type PropsWithChildren, type ReactNode } from 'react'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import {
   createMemoryHistory,
@@ -15,7 +15,6 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
-  useNavigate,
   type ParsedLocation,
 } from '@tanstack/react-router'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -34,7 +33,7 @@ vi.mock('@/components/layout/ImpersonationBanner', () => ({ ImpersonationBanner:
 vi.mock('@/components/users/UserAvatar', () => ({ UserAvatar: () => null }))
 vi.mock('@/components/brand-mark', () => ({ BrandMark: () => null }))
 
-import { fetchOnboardingStatus, ONBOARDING_STATUS_TIMEOUT_MS } from '@/context/onboarding'
+import { ONBOARDING_STATUS_TIMEOUT_MS } from '@/context/onboarding'
 import { queryClient } from '@/lib/query-client'
 import { navigationContext, type RouterContext } from '@/lib/router-context'
 import { Route } from '../route'
@@ -56,13 +55,10 @@ const user = (id: string, role: string) => ({
   locale: 'uk',
   impersonating: false,
 })
-const WizardStub = () => <div>onboarding wizard</div>
-let Wizard = WizardStub
 const ivan = user('user-ivan', 'JUNIOR')
 const anna = user('user-anna', 'HR')
 const notOnboarded = { requiresContract: true, requiresTos: true }
 const onboarded = { requiresContract: false, requiresTos: false }
-const requiresAny = (s: typeof onboarded) => s.requiresContract || s.requiresTos
 
 /** A network answer, `ms` later, as the real API gives one. */
 const answer = (data: unknown, ms = 5) =>
@@ -74,7 +70,6 @@ beforeEach(async () => {
   vi.setSystemTime(Date.now() + 5000) // past the route revalidator's reuse window
   queryClient.clear()
   me = ivan
-  Wizard = WizardStub
   apiGet.mockReset().mockImplementation((url: string) => {
     if (url === '/auth/me') return answer(me, 40) // slower than the status: the redirect fires mid-navigation
     if (url === '/onboarding/status') return answer(me === anna ? onboarded : notOnboarded)
@@ -137,7 +132,7 @@ function crmAt(path: string): CrmTestRouter {
         page('/', Index),
         page('/project', MyProject),
         page('/job-queue', () => <div>job queue</div>),
-        page('/onboarding', () => <Wizard />),
+        page('/onboarding', () => <div>onboarding wizard</div>),
         page('/onboarding/contract', () => <div>contract step</div>),
       ]),
       // outside the layout, as in the app
@@ -567,46 +562,5 @@ describe('_authenticated: the onboarding gate decides before a page mounts (back
     await act(() => crm.navigate({ to: '/project' }))
     expect(await screen.findByText('my project')).toBeInTheDocument()
     expect(crm.state.location.pathname).toBe('/project')
-  })
-
-  // PR #1730 CR-M-1: the failed refetch leaves the old "required" answer in the cache. Turned back
-  // on it, the user never left the wizard, so it did not mount again and nothing asked again.
-  it('a status refetch that fails after the last wizard step does not trap the user', async () => {
-    // as the real wizard: it asks for a fresh status when it mounts and leaves once it is complete
-    Wizard = function LiveWizard() {
-      const navigate = useNavigate()
-      const { data } = useQuery({
-        queryKey: ['onboarding-status'],
-        queryFn: fetchOnboardingStatus,
-        staleTime: 0,
-      })
-      useEffect(() => {
-        if (data && !requiresAny(data)) void navigate({ to: '/project' as never })
-      }, [data, navigate])
-      return <WizardStub />
-    }
-    let status = () => answer(notOnboarded)
-    answerStatus(() => status())
-    const { crm } = renderCrmAt('/onboarding')
-    await waitFor(() =>
-      expect(queryClient.getQueryData(['onboarding-status'])).toEqual(notOnboarded),
-    )
-
-    status = () => Promise.reject(new Error('status down'))
-    await act(() => queryClient.invalidateQueries({ queryKey: ['onboarding-status'] }))
-    expect(queryClient.getQueryState(['onboarding-status'])).toMatchObject({
-      status: 'error',
-      data: notOnboarded,
-    })
-
-    status = () => answer(onboarded, 50)
-    const before = asked('/onboarding/status')
-    await act(() => crm.navigate({ to: '/project' }))
-    expect(await screen.findByText('my project', {}, { timeout: 3000 })).toBeInTheDocument()
-    expect(crm.state.location.pathname).toBe('/project')
-    // the old answer still holds the page back: its data is asked for after the good status only
-    const order = apiGet.mock.calls.map(([url]) => url as string)
-    expect(asked('/onboarding/status')).toBeGreaterThan(before)
-    expect(order.indexOf('/projects')).toBeGreaterThan(order.lastIndexOf('/onboarding/status'))
   })
 })

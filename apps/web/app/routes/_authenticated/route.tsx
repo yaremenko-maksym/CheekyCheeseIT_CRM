@@ -43,11 +43,7 @@ const requiresOnboarding = (status: OnboardingStatusDto | undefined) =>
 async function enterCrm(pathname: string) {
   await revalidateSession(pathname)
   if (pathname.startsWith('/onboarding')) return
-  // An answer marked out of date does not turn him back: when the refetch after the last wizard step
-  // fails, the old "required" would keep him on a wizard that never asks again (PR #1730 CR-M-1).
-  // The layout still holds the page on it and sends him to a wizard that mounts anew and asks.
-  const status = queryClient.getQueryState<OnboardingStatusDto>(['onboarding-status'])
-  if (!status?.isInvalidated && requiresOnboarding(status?.data)) {
+  if (requiresOnboarding(queryClient.getQueryData<OnboardingStatusDto>(['onboarding-status']))) {
     throw redirect({ to: '/onboarding' })
   }
 }

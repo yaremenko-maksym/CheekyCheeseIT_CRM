@@ -1024,7 +1024,7 @@ msgstr "The earlier balance is unavailable."
 msgid "Симулювати помилку"
 msgstr "Simulate failure"
 
-#. placeholder {0}: Math.min(currentStepIndex + 1, steps.length)
+#. placeholder {0}: currentStepIndex + 1
 #. placeholder {1}: steps.length
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Крок {0} із {1}"
