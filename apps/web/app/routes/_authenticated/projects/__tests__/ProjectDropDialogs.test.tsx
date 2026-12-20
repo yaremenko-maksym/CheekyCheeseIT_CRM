@@ -138,6 +138,14 @@ describe('ProjectDropDialogs — detach confirm', () => {
     expect(screen.getByText('Скасувати')).toBeTruthy()
   })
 
+  // The recording dialog has the same Ukrainian word, but says "Unlink" in English.
+  it('says Detach in English, in the title and on the button', async () => {
+    await loadCatalog('en')
+    setup({ detachDropConfirmOpen: true })
+    expect(screen.getByText('Detach the drop?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Detach' })).toBeInTheDocument()
+  })
+
   it('falls back to the role label when the drop name is masked/absent', () => {
     setup({ detachDropConfirmOpen: true, currentDropDisplayName: undefined })
     expect(screen.getByText('Дроп')).toBeTruthy()

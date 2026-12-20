@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { JobSourcingService } from './job-sourcing.service'
@@ -27,7 +26,7 @@ import { JobSourceRegistry } from './registry/job-source-registry'
  * before the first read, the method reaches the stub and the error text changes — so each test
  * asserts the SENIOR sentence verbatim rather than merely "it rejected". "It rejected" would be
  * satisfied by the stub itself, by `assertCanAccessSenior`'s own trailing `ForbiddenException`, and
- * by the `BadRequestException` for a missing senior id. Asserting the sentence pins WHICH guard
+ * by the 400 for a missing senior id. Asserting the sentence pins WHICH guard
  * spoke, and `expect(select).not.toHaveBeenCalled()` pins that it spoke BEFORE any row was read —
  * which is also what denies a SENIOR the 403-vs-404 existence oracle over somebody else's
  * exclusion ids.
@@ -190,7 +189,7 @@ describe('JobSourcingService — the queue is closed to a SENIOR in the service 
         (e: unknown) => e,
       )
 
-      expect(err).toBeInstanceOf(BadRequestException)
+      expect(err).toMatchObject({ status: 400, response: { code: 'JOB_SOURCING_SENIOR_REQUIRED' } })
       expect((err as Error).message).not.toBe(SENIOR_REFUSAL)
     })
   })

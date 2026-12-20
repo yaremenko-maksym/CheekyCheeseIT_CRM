@@ -9,7 +9,7 @@ import { useLingui, Trans } from '@lingui/react/macro'
 import type { InterviewDto, InterviewStage } from '@crm/shared'
 import { updateInterviewSchema, IT_DOMAINS } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorCode } from '@/lib/axios-utils'
+import { getApiErrorCode, getUserFacingErrorMessage, translateZodIssue } from '@/lib/axios-utils'
 import { reportClientError, sanitizeErrorForReport } from '@/lib/telemetry/errors'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -83,6 +83,20 @@ export function InterviewDetailSheet({
   const closeAfterSave = useRef(false)
   const recordingsHeadingRef = useRef<HTMLHeadingElement>(null)
 
+  /**
+   * The card may be gone or moved by now, so its board is refetched (that key only: the prefix would
+   * also hit the board selector). A deleted card closes the sheet, unless that loses typed text.
+   */
+  function onRefused(error: unknown) {
+    void queryClient.invalidateQueries({ queryKey: ['interviews', interview.seniorId] })
+    refreshBoardSeniorsOnNotExclusive(queryClient, error)
+    toast.error(getUserFacingErrorMessage(error))
+    if (getApiErrorCode(error) === 'INTERVIEW_NOT_FOUND') {
+      setConfirmDelete(false)
+      if (!form.state.isDirty) onClose()
+    }
+  }
+
   const updateMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) =>
       api.patch<InterviewDto>(`/interviews/${interview.id}`, data).then((r) => r.data),
@@ -95,7 +109,7 @@ export function InterviewDetailSheet({
         onClose()
       }
     },
-    onError: (error) => refreshBoardSeniorsOnNotExclusive(queryClient, error),
+    onError: onRefused,
   })
 
   const moveMutation = useMutation({
@@ -111,7 +125,7 @@ export function InterviewDetailSheet({
         void queryClient.invalidateQueries({ queryKey: ['projects'] })
       }
     },
-    onError: (error) => refreshBoardSeniorsOnNotExclusive(queryClient, error),
+    onError: onRefused,
   })
 
   async function handleMoveWithSave(stage: InterviewStage, position: number) {
@@ -133,7 +147,7 @@ export function InterviewDetailSheet({
         .then(
           () => true,
           (error: unknown) => {
-            refreshBoardSeniorsOnNotExclusive(queryClient, error)
+            onRefused(error)
             if (getApiErrorCode(error) !== 'MANAGER_USER_NOT_EXCLUSIVE') {
               const { message, stack } = sanitizeErrorForReport(error)
               reportClientError(`Pre-move save failed: ${message}`, { stack })
@@ -152,7 +166,7 @@ export function InterviewDetailSheet({
       queryClient.invalidateQueries({ queryKey: ['interviews'] })
       onDeleted()
     },
-    onError: (error) => refreshBoardSeniorsOnNotExclusive(queryClient, error),
+    onError: onRefused,
   })
 
   const isTerminal = TERMINAL_STAGES.includes(interview.stage)
@@ -210,7 +224,7 @@ export function InterviewDetailSheet({
         validators={{
           onBlur: ({ value }) => {
             const r = schema.safeParse(value)
-            return r.success ? undefined : r.error.issues[0]?.message
+            return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
         }}
       >
@@ -320,10 +334,7 @@ export function InterviewDetailSheet({
                   name="vacancyUrl"
                   label={t`Посилання на вакансію`}
                   placeholder="https://..."
-                  schema={z
-                    .string()
-                    .url(t`Введіть коректний URL (https://...)`)
-                    .or(z.literal(''))}
+                  schema={z.string().url('zod.LINK_FORMAT').or(z.literal(''))}
                   inputType="url"
                 />
               </fieldset>
@@ -476,7 +487,10 @@ export function InterviewDetailSheet({
                   {(isDirty) => (
                     <Button
                       className="flex-1"
-                      onClick={() => void form.handleSubmit()}
+                      onClick={() => {
+                        closeAfterSave.current = false
+                        void form.handleSubmit()
+                      }}
                       disabled={updateMutation.isPending || !isDirty}
                     >
                       {updateMutation.isPending ? t`Збереження…` : t`Зберегти`}

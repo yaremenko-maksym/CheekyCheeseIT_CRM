@@ -6,6 +6,7 @@ import {
   apiErrorEnvelopeSchema,
   ZOD_ERROR_CODES,
   ZOD_ERROR_MESSAGES,
+  zodIssueCode,
   type ApiErrorCode,
   type ZodErrorCode,
 } from '@crm/shared'
@@ -53,80 +54,6 @@ export function stripQueryString(url: string | undefined): string {
 }
 
 /**
- * Nest's own STANDARD, generic HTTP reason phrase — what `response.data.message`
- * holds when nobody wrote an actual explanation. Two sources, both in this
- * exact wording:
- *
- * - Any `@nestjs/common` `HttpException` subclass constructed with no
- *   explicit message (`new ForbiddenException()`) defaults its message to its
- *   OWN reason phrase — `exceptions/*.exception.js`'s constructor defaults.
- * - Any exception `@nestjs/core`'s `BaseExceptionFilter` did not recognise as
- *   an `HttpException` at all (a genuinely unhandled bug) becomes exactly
- *   `'Internal server error'` — `MESSAGES.UNKNOWN_EXCEPTION_MESSAGE`.
- *
- * Compared case-insensitively: the two sources disagree on casing for the
- * same 500 ('Internal Server Error' vs 'Internal server error').
- *
- * EXPORTED (task-mutation-gate follow-up, PR #613, backlog 121) so the spec
- * can iterate the LIVE set — a set this size (~19 one-word-different string
- * literals) is exactly the shape where a handful of sampled test cases
- * leaves most entries provably untested. The mutation gate found FIVE
- * ('unauthorized' / 'method not allowed' / 'not acceptable' / 'request
- * timeout' / 'http version not supported') still readable as a literal `""`
- * with every existing test green, because that first iterating test read
- * BOTH the phrase it sent AND the phrase it checked against from this same
- * live export — a mutated literal travels with the import, so the loop only
- * proved the code agrees with itself (fixed in test/pr613-phrase-set-pinning).
- * Closing that gap needed a SECOND list in the spec — typed out by hand,
- * not derived from this export — that a mutation HERE cannot also corrupt.
- * That second list (`KNOWN_GENERIC_HTTP_REASON_PHRASES` in the spec) is
- * deliberate duplication, not slack to trim: duplication is what makes a
- * corrupted literal visible. The live-set loop stays too, for what it is
- * actually good for — catching a phrase added here later with no matching
- * row in the hand-copied list.
- */
-export const GENERIC_HTTP_REASON_PHRASES = new Set([
-  'bad request',
-  'unauthorized',
-  'forbidden',
-  'not found',
-  'method not allowed',
-  'not acceptable',
-  'request timeout',
-  'conflict',
-  'gone',
-  'precondition failed',
-  'payload too large',
-  'unsupported media type',
-  'misdirected',
-  'unprocessable entity',
-  'internal server error',
-  'not implemented',
-  'bad gateway',
-  'service unavailable',
-  'gateway timeout',
-  'http version not supported',
-])
-
-/**
- * True when `message` is NOTHING MORE than one of Nest's own generic reason
- * phrases (see `GENERIC_HTTP_REASON_PHRASES`) — text that LOOKS like a
- * backend explanation (`response.data.message` is populated) but adds
- * nothing a status code doesn't already say.
- *
- * Backlog finding 110, found live in the cascade-preview panel: a raw 500/403
- * with no custom message reached the money screen as English ("Internal
- * server error", "Forbidden") because `extractBackendMessage` trusted ANY
- * populated `data.message` as a real explanation. A genuine business message
- * — `'Некорректная сумма'`, `'Зарплата уже создана'`, the 409 cascade-stale
- * text — never matches this set (it is not one of the ~19 fixed English
- * phrases above) and passes through completely unaffected.
- */
-function isGenericHttpReasonPhrase(message: string): boolean {
-  return GENERIC_HTTP_REASON_PHRASES.has(message.trim().toLowerCase())
-}
-
-/**
  * Parses `err.response.data` against `apiErrorEnvelopeSchema` — the shape
  * `apiError()` (`apps/api/src/common/api-error.ts`) builds for the eight
  * codes in the registry (`packages/shared/src/schemas/api-errors/`).
@@ -134,7 +61,7 @@ function isGenericHttpReasonPhrase(message: string): boolean {
  * `code` field, or a `code` outside the registry) is the EXPECTED shape for
  * every endpoint not yet migrated to `apiError()` — that is not a parse
  * failure to report, just "no envelope here", so callers fall through to
- * the prose-based paths below.
+ * the validation shapes and status texts below.
  */
 export function parseApiErrorEnvelope(err: unknown) {
   if (err === null || typeof err !== 'object') return undefined
@@ -210,11 +137,10 @@ export function translateApiError(
 /**
  * task-i18n-stage4-task4. Runtime narrowing for a string read off the wire
  * (or off a shared validator's return value) against the registry's
- * compile-time union — mirrors `ZOD_ERROR_CODES`'s role in
- * `zod-exception.filter.ts` (server) exactly, just on the client.
+ * compile-time union.
  */
-function isZodErrorCode(value: string): value is ZodErrorCode {
-  return (ZOD_ERROR_CODES as readonly string[]).includes(value)
+function isZodErrorCode(value: unknown): value is ZodErrorCode {
+  return (ZOD_ERROR_CODES as readonly unknown[]).includes(value)
 }
 
 /**
@@ -256,8 +182,7 @@ export function translateZodCode(code: ZodErrorCode): string {
 /**
  * Translates a RAW Zod issue message for direct display, covering both
  * shapes that message can arrive in:
- *  - read off a FAILED backend response body (`extractBackendMessage`'s
- *    Priority 1, below);
+ *  - read off a FAILED backend response body;
  *  - returned DIRECTLY by a `@crm/shared` validator called CLIENT-SIDE for
  *    live, pre-submit validation — e.g. `transactionAmountError` in
  *    `PaySalaryDialog` — same `'zod.<CODE>'` convention, no HTTP round-trip
@@ -288,44 +213,39 @@ export function translateZodMessage(message: string | null | undefined): string 
 }
 
 /**
- * Extracts a message the BACKEND explicitly put in the response body, or
- * `undefined` if the body carried nothing usable — nothing usable now also
- * covers Nest's own generic reason phrase (finding 110, see
- * `isGenericHttpReasonPhrase`), which explains nothing beyond the status
- * code and is English besides. Shared by `getApiErrorMessage` (below — falls
- * through to axios's own generic `.message` when this returns nothing) and
- * `getUserFacingErrorMessage` (falls through to a status-code-derived
- * Russian message instead — see its doc for why raw `.message` is never
- * shown to the user). Fixed HERE rather than in either caller, or in a
- * component: both functions — and every screen that calls them, including
- * ones written after this fix — inherit the correction for free.
+ * The localized text for an issue of a CLIENT-SIDE check, for a field error or a toast. Unlike
+ * `translateZodMessage` it never lets Zod's own English text through: an issue without a code
+ * gets the same text as it would from the API (`extractBackendMessage`).
+ */
+export function translateZodIssue(issue: Parameters<typeof zodIssueCode>[0] | undefined): string {
+  return translateZodError((issue && zodIssueCode(issue)) ?? 'VALIDATION_FAILED_FORM')
+}
+
+/**
+ * The localized text for what the BACKEND said, or `undefined` when it said
+ * nothing this bundle can translate. Raw server prose is never returned
+ * (backlog 413, owner decision): a body without a known code gets the caller's
+ * own fallback or the status text. A server text a user needs therefore has to
+ * carry a code from `@crm/shared`'s registries.
  *
  * Priority (highest first):
- * 1. `response.data.errors[]` — ZodExceptionFilter shape:
- *    `{ statusCode, message: "Validation failed", errors: [{ path, message }] }`
- *    path is already a dot-joined string from the filter, but we also accept
- *    array paths defensively. Multiple errors joined with "; ".
- * 1.5. `response.data.code` (fix-round 2, SR-M-4/COPY-H-4) — a `zodErrorBadRequest`
- *    direct-throw envelope's TOP-LEVEL code (`{ statusCode, code, message }`,
- *    no `errors[]` wrapper): translated through the SAME `ZOD_ERROR_MESSAGES`
- *    registry as the `errors[]` branch above, one code at a time.
- * 2. `response.data.message` — NestJS exception string or string[], UNLESS it
- *    is nothing more than one of Nest's own generic reason phrases (checked
- *    against the message text alone, not cross-referenced with the status —
- *    the phrase itself is already unambiguous, whatever status it rides on).
+ * 1. The API error envelope (`apiError()`), translated by `code`.
+ * 2. `response.data.errors[]` — the `ZodExceptionFilter` shape
+ *    `{ statusCode, message, errors: [{ path, code?, message }] }`. An issue
+ *    with a known code gives its own text; every other issue gives the general
+ *    "check the fields" text. Repeats are dropped, the rest joined with "; ".
+ * 3. `response.data.code` from the Zod registry — a `zodErrorBadRequest` body
+ *    (`apps/api/src/common/zod-error-exception.ts`), which has no `errors[]`
+ *    and whose code is not in `API_ERROR_CODES`.
  *
- * EXPORTED (COPY-M-2/COPY-M-3, PR #613 round 2) for one more reuse besides the
- * two above: a screen that needs to show a REAL backend explanation verbatim
- * but wants its OWN fallback for the "backend said nothing usable" case,
- * instead of the general per-status table `getUserFacingErrorMessage` falls
- * back to (see `cascade-preview.ts`'s `cascadeStaleMessage` /
- * `cascadePreviewErrorMessage`). Exporting this one function, rather than
- * copying its body, keeps the "what counts as a real backend message" rule in
- * exactly one place — the same reasoning `needsCascadePreview`'s own doc
- * gives for not inlining that rule twice.
+ * Exported for screens with their OWN fallback voice (`cascade-preview.ts`,
+ * `use-archive.ts`).
  */
 export function extractBackendMessage(err: unknown): string | undefined {
   if (err === null || typeof err !== 'object') return undefined
+
+  const envelope = parseApiErrorEnvelope(err)
+  if (envelope) return translateApiError(envelope.code, envelope.params)
 
   const response = (err as Record<string, unknown>)['response']
   if (response === null || typeof response !== 'object') return undefined
@@ -333,117 +253,29 @@ export function extractBackendMessage(err: unknown): string | undefined {
   if (data === null || typeof data !== 'object') return undefined
   const d = data as Record<string, unknown>
 
-  // Priority 1: ZodExceptionFilter errors array → field-level details.
-  // Filter emits, per issue: `{ path, code, params?, message }` for a
-  // MIGRATED schema's issue (task-i18n-stage4-task4 — `code` translated
-  // through the catalog, `message` the English fallback for a client
-  // without one) or `{ path, message }` for a not-yet-migrated one (as
-  // before this task). path is already dot-joined on the server, but accept
-  // arrays defensively.
-  if (Array.isArray(d['errors']) && d['errors'].length > 0) {
+  if (Array.isArray(d['errors'])) {
     const parts = (d['errors'] as unknown[])
       .filter((e): e is Record<string, unknown> => e !== null && typeof e === 'object')
-      .map((e) => {
-        // fix-round 1 (COPY-M-9): a MIGRATED issue (`code` present) already
-        // names its field in the translated text itself — prepending the raw
-        // API field name (`walletUsdtErc20: …`) on top is both redundant and,
-        // unlike the translated text, untranslated. The `path:` prefix is
-        // kept ONLY for a legacy issue (`message` with no `code`), where the
-        // field name is the only positional context the reader has.
-        const rawCode = e['code']
-        // fix-round 3 (SR-L-2): this ONE directive silences all THREE
-        // ConditionalExpression mutants Stryker generates on this line —
-        // Stryker groups by line+mutator, it cannot suppress one and not
-        // the others. Reasoning per mutant (confirmed by actually running
-        // the gate with the directive removed, not just reasoned about):
-        //   - whole-condition forced-true (every issue treated as a valid
-        //     code): genuinely observable — KILLED, this round, by "falls
-        //     back to the message field when code is present but unknown"
-        //     below, which throws through `translateZodError`'s registry
-        //     lookup on a code with no entry. Suppressed only as an
-        //     unavoidable side effect of sharing the line with the
-        //     survivor below — coverage stays real, Stryker just no
-        //     longer re-verifies it every run.
-        //   - whole-condition forced-false (branch body never runs): also
-        //     KILLED, same test — falls through to the path-prefixed raw
-        //     message instead of the translated text. Same caveat.
-        //   - left-operand-only forced-true (`typeof rawCode === 'string'`
-        //     replaced by `true`, `isZodErrorCode(rawCode)` still runs):
-        //     genuinely unobservable. `isZodErrorCode` is `.includes()` —
-        //     SameValueZero comparison against `ZOD_ERROR_CODES` — which
-        //     safely returns `false` for ANY non-string input (never
-        //     throws, never coerces), exactly like the `typeof` guard it's
-        //     paired with would have short-circuited to. No assertion can
-        //     tell "checked the type first" from "skipped the check, let
-        //     `.includes()` reject it anyway" apart.
-        // Stryker disable next-line ConditionalExpression: left-operand-only forced-true is unobservable — isZodErrorCode's .includes() rejects any non-string anyway; the sibling whole-condition mutants this line also silences are killed by the 'NOT_A_REAL_CODE' fallback tests above
-        if (typeof rawCode === 'string' && isZodErrorCode(rawCode)) {
-          return translateZodError(rawCode)
-        }
-        const rawPath = e['path']
-        const pathStr = Array.isArray(rawPath)
-          ? rawPath.map((p) => String(p)).join('.')
-          : typeof rawPath === 'string'
-            ? rawPath
-            : ''
-        const msgStr = typeof e['message'] === 'string' ? e['message'] : ''
-        return pathStr ? `${pathStr}: ${msgStr}` : msgStr
-      })
-      .filter(Boolean)
-    if (parts.length > 0) return parts.join('; ')
+      .map(({ code }) => translateZodError(isZodErrorCode(code) ? code : 'VALIDATION_FAILED_FORM'))
+    if (parts.length > 0) return [...new Set(parts)].join('; ')
   }
 
-  // Priority 1.5 (fix-round 2, SR-M-4/COPY-H-4): a direct-throw envelope
-  // built by `zodErrorBadRequest` (`apps/api/src/common/zod-error-exception.ts`)
-  // — `{ statusCode, code: 'RECEIPT_REQUIRED', message: <english fallback> }`
-  // at the TOP level, not wrapped inside `errors[]`. These calls happen
-  // BEFORE Zod's own `.parse()` boundary (a server-method defense-in-depth
-  // re-check, not a schema issue), so `ZodExceptionFilter` never builds its
-  // usual per-issue array for them, AND `apiErrorEnvelopeSchema`'s `code`
-  // enum (`API_ERROR_CODES`, a DIFFERENT registry from `ZOD_ERROR_CODES`)
-  // never matches `code`, so `parseApiErrorEnvelope` in the caller can't
-  // catch this body either — without this branch, Priority 2 below would
-  // return the envelope's raw English `message` fallback verbatim, in
-  // Ukrainian/English UI. Same `code`-over-`errors[]` shape as the branch
-  // above, just for a code that isn't wrapped in an array.
-  const rawTopCode = d['code']
-  // fix-round 3 (SR-L-2): same reasoning as the `errors[]` branch's
-  // identical guard above — this ONE directive silences all THREE
-  // ConditionalExpression mutants Stryker generates on this line (whole-
-  // condition forced-true/forced-false, both KILLED this round by "falls
-  // through to response.data.message when the top-level code is not one
-  // of ours" below; left-operand-only forced-true, genuinely unobservable
-  // — `isZodErrorCode`'s `.includes()` safely returns `false` for any
-  // non-string value, so skipping the `typeof` check changes nothing).
-  // Stryker disable next-line ConditionalExpression: left-operand-only forced-true is unobservable — isZodErrorCode's .includes() rejects any non-string anyway; the two whole-condition mutants this line also silences are killed by the top-level 'NOT_A_REAL_CODE' fallback test above
-  if (typeof rawTopCode === 'string' && isZodErrorCode(rawTopCode)) {
-    return translateZodError(rawTopCode)
-  }
-
-  // Priority 2: standard NestJS message field (string or string[]).
-  const msg = d['message']
-  if (typeof msg === 'string' && msg.length > 0) {
-    return isGenericHttpReasonPhrase(msg) ? undefined : msg
-  }
-  if (Array.isArray(msg) && msg.length > 0) {
-    return msg.map((m) => (typeof m === 'string' ? m : String(m))).join('. ')
-  }
-
-  return undefined
+  const topCode = d['code']
+  return isZodErrorCode(topCode) ? translateZodError(topCode) : undefined
 }
 
 /**
  * Extracts a user-friendly error message from an unknown error value.
  *
  * Priority (highest first):
- * 1-2. `extractBackendMessage` (see above — errors[] then response.data.message).
- * 3. `err.message` — generic Axios message (e.g. "Request failed with status code 400").
- * 4. `fallback` string.
+ * 1. `extractBackendMessage` (see above — the translated text of a known code).
+ * 2. `err.message` — already the localized text for any request made through
+ *    `api` (see the interceptor note below).
+ * 3. `fallback` string.
  *
  * @example
  *   getApiErrorMessage(err)
- *   // "Зарплата для этого сотрудника за выбранный месяц уже создана"
- *   // "salaryMonth: Format YYYY-MM"
+ *   // "Проєкт уже заархівовано"
  */
 export function getApiErrorMessage(
   err: unknown,
@@ -452,21 +284,10 @@ export function getApiErrorMessage(
   if (err === null || err === undefined) return fallback
   if (typeof err !== 'object') return fallback
 
-  // Priority 0 (task-i18n-stage2-task5): a response body matching the API
-  // error envelope translates by `code`, through the Lingui catalog — this
-  // runs BEFORE `extractBackendMessage`'s own priority 1-2 (which would
-  // otherwise return the envelope's English `message` fallback verbatim,
-  // untranslated). Every endpoint not yet migrated to `apiError()` has no
-  // envelope here and falls through unaffected.
-  const envelope = parseApiErrorEnvelope(err)
-  if (envelope) {
-    return translateApiError(envelope.code, envelope.params)
-  }
-
   const backendMessage = extractBackendMessage(err)
   if (backendMessage !== undefined) return backendMessage
 
-  // Priority 3: generic axios .message (e.g. "Network Error"). Note: once
+  // Generic axios .message (e.g. "Network Error"). Note: once
   // `api.interceptors.response` (axios.ts) runs, this is ALREADY the
   // humanized text from `getUserFacingErrorMessage` below — this branch only
   // sees the raw technical string for errors that never went through that
@@ -499,7 +320,6 @@ const STATUS_MESSAGES: Readonly<Record<number, MessageDescriptor>> = {
 }
 
 const SERVER_ERROR_MESSAGE = msg`Помилка на нашій стороні. Ми вже знаємо про проблему — спробуйте трохи пізніше.`
-const GENERIC_HTTP_FALLBACK = msg`Не вдалося виконати запит. Спробуйте ще раз.`
 const NETWORK_ERROR_MESSAGE = msg`Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз.`
 // COPY-L-core-22: было ДВА разных текста последнего рубежа
 // (getApiErrorMessage's default param 'Произошла ошибка' vs
@@ -511,7 +331,7 @@ function messageForStatus(status: number): string {
   const known = STATUS_MESSAGES[status]
   if (known !== undefined) return i18n._(known)
   if (status >= 500) return i18n._(SERVER_ERROR_MESSAGE)
-  return i18n._(GENERIC_HTTP_FALLBACK)
+  return i18n._(UNKNOWN_ERROR_FALLBACK)
 }
 
 /** True for anything axios itself threw (HTTP error OR network/timeout/cancel). */
@@ -526,8 +346,7 @@ function isAxiosErrorShape(err: unknown): boolean {
 /**
  * Resolves the message to SHOW THE USER for an API/network failure.
  *
- * Priority: backend-supplied message (validation details, business rules —
- * `extractBackendMessage`) → our own translated text for the HTTP status code
+ * Priority: the translated text of a known code (`extractBackendMessage`) → our own translated text for the HTTP status code
  * → "no connection to the server" when the request never got a response at
  * all (offline, DNS, CORS, timeout) → a generic fallback for anything else.
  *
@@ -537,7 +356,7 @@ function isAxiosErrorShape(err: unknown): boolean {
  * `russian-language.md`'s successor rule — CRM product language is uk/en).
  * We don't invent a specific reason we don't actually know (task
  * fix/api-error-messages §3) — codes without a known canned message get the
- * honest, generic `GENERIC_HTTP_FALLBACK` / `SERVER_ERROR_MESSAGE`, never a
+ * honest, generic `UNKNOWN_ERROR_FALLBACK` / `SERVER_ERROR_MESSAGE`, never a
  * guessed cause.
  *
  * This is the single place that computes the user-facing text — called from
@@ -552,20 +371,6 @@ function isAxiosErrorShape(err: unknown): boolean {
  *   // "Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз."
  */
 export function getUserFacingErrorMessage(err: unknown): string {
-  // Priority 0 (task-i18n-stage2-task5): same envelope-by-code translation
-  // as `getApiErrorMessage` above — this function feeds `err.message` via
-  // the global axios interceptor (`axios.ts`), so every `toast.error(e.message)`
-  // call site in the app reads it, not just callers of `getApiErrorMessage`
-  // directly. Without this, the eight-code envelope's English fallback
-  // (`apiError()`'s `message` field) would surface verbatim in toasts for
-  // the seven endpoints already migrated — English text where the rest of
-  // the app is Ukrainian, the exact regression `russian-language.md`'s
-  // successor rule (CRM product language is uk/en) exists to prevent.
-  const envelope = parseApiErrorEnvelope(err)
-  if (envelope) {
-    return translateApiError(envelope.code, envelope.params)
-  }
-
   const backendMessage = extractBackendMessage(err)
   if (backendMessage !== undefined) return backendMessage
 

@@ -9,7 +9,7 @@ import { hrCreateSeniorSchema, updateProfileSchema } from '@crm/shared'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, translateZodCode, translateZodMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -133,11 +133,7 @@ export function HrCreateSeniorDialog({
         // is a migrated code, same pattern as every other submit-toast in
         // UserDialog.tsx — was a fixed Russian literal regardless of which
         // field actually failed.
-        const first = result.error.issues[0]
-        toast.error(
-          // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see UserDialog.tsx's own field validators for the same invariant
-          translateZodMessage(first?.message) ?? translateZodCode('VALIDATION_FAILED_FORM'),
-        )
+        toast.error(translateZodIssue(result.error.issues[0]))
         return
       }
       mutation.mutate(result.data)
@@ -172,8 +168,7 @@ export function HrCreateSeniorDialog({
               validators={{
                 onBlur: ({ value }) => {
                   const r = hrCreateSeniorSchema.shape.email.safeParse(value.trim())
-                  // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse (same invariant as the submit handler below)
-                  return r.success ? undefined : translateZodMessage(r.error.issues[0]?.message)
+                  return r.success ? undefined : translateZodIssue(r.error.issues[0])
                 },
               }}
             >
@@ -206,8 +201,7 @@ export function HrCreateSeniorDialog({
               validators={{
                 onBlur: ({ value }) => {
                   const r = hrCreateSeniorSchema.shape.displayName.safeParse(value.trim())
-                  // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse (same invariant as the submit handler below)
-                  return r.success ? undefined : translateZodMessage(r.error.issues[0]?.message)
+                  return r.success ? undefined : translateZodIssue(r.error.issues[0])
                 },
               }}
             >
@@ -259,8 +253,7 @@ export function HrCreateSeniorDialog({
                 onBlur: ({ value }) => {
                   if (!value.trim()) return undefined
                   const r = telegramFieldSchema.safeParse(value.trim())
-                  // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse (same invariant as the submit handler below)
-                  return r.success ? undefined : translateZodMessage(r.error.issues[0]?.message)
+                  return r.success ? undefined : translateZodIssue(r.error.issues[0])
                 },
               }}
             >
@@ -294,8 +287,7 @@ export function HrCreateSeniorDialog({
                   const v = enteredPhone(value as string)
                   if (!v) return undefined
                   const r = phoneFieldSchema.safeParse(v)
-                  // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse (same invariant as the submit handler below)
-                  if (!r.success) return translateZodMessage(r.error.issues[0]?.message)
+                  if (!r.success) return translateZodIssue(r.error.issues[0])
                   if (!isValidPhoneNumber(v)) return translateZodCode('PHONE_INVALID')
                   return undefined
                 },

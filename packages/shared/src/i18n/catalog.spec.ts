@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createI18n } from './catalog'
 import type { Locale } from './locales'
@@ -53,5 +55,23 @@ describe('createI18n', () => {
     // produce a usable, empty `I18n` instance — the distinction that matters
     // for a caller: "no catalog" is a bug to surface, not a state to render.
     expect(() => createI18n('fr' as Locale)).toThrow()
+  })
+
+  it('tells the user what to do when an interview is gone', () => {
+    expect(createI18n('uk')._('api-error.INTERVIEW_NOT_FOUND')).toContain('Оновіть сторінку')
+    expect(createI18n('en')._('api-error.INTERVIEW_NOT_FOUND')).toContain('Refresh the page')
+  })
+})
+
+// A straight quote between two letters is never ICU quoting there, so it is always a mistyped apostrophe.
+describe('uk catalog apostrophe', () => {
+  const po = readFileSync(join(__dirname, 'locales/uk/messages.po'), 'utf8')
+  const texts = po.split('\n').filter((line) => /^(msgid|msgstr|")/.test(line))
+
+  it('writes the apostrophe inside a word as ’ (U+2019)', () => {
+    expect(texts.length).toBeGreaterThan(1000)
+    expect(
+      texts.filter((line) => /\p{Script=Cyrillic}['ʼ‘`´]\p{Script=Cyrillic}/u.test(line)),
+    ).toEqual([])
   })
 })
