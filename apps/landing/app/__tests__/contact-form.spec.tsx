@@ -56,7 +56,7 @@ describe('ContactForm', () => {
 
     expect(await screen.findByText('Please enter your name.')).toBeTruthy()
     expect(screen.getByText('Enter a valid email.')).toBeTruthy()
-    expect(screen.getByText('Tell us a bit more (at least 10 characters).')).toBeTruthy()
+    expect(screen.getByText('Your message must be 10 to 2000 characters long.')).toBeTruthy()
     expect(submitSpy).not.toHaveBeenCalled()
   })
 
@@ -93,7 +93,7 @@ describe('ContactForm', () => {
     await user.type(screen.getByLabelText(/^Email/), 'ada@example.com')
     await user.click(screen.getByRole('button', { name: 'Send message' }))
 
-    await screen.findByText('Tell us a bit more (at least 10 characters).')
+    await screen.findByText('Your message must be 10 to 2000 characters long.')
     expect(screen.getByLabelText(/What are you building\?/)).toHaveFocus()
   })
 

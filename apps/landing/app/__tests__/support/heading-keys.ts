@@ -101,6 +101,7 @@ export const PROSE_KEYS: ReadonlySet<string> = new Set([
   'vacancy.apply.errorEmail',
   'vacancy.apply.errorLinkedin',
   'vacancy.apply.errorGithub',
+  'vacancy.apply.errorCoverLetter',
   'vacancy.apply.errorFile',
   'vacancy.apply.cvInvalidType',
   'vacancy.apply.cvTooLarge',
@@ -110,12 +111,9 @@ export const PROSE_KEYS: ReadonlySet<string> = new Set([
   'vacancy.apply.apiErrorValidation',
   'vacancy.apply.apiErrorTooLarge',
   'vacancy.apply.apiErrorUnsupportedMedia',
-  'vacancy.apply.apiErrorDuplicate',
+  'vacancy.apply.apiErrorRateLimited',
+  'vacancy.apply.apiErrorUnavailable',
   'vacancy.apply.apiErrorNetwork',
-
-  // 404
-  'notFoundPage.seoDescription',
-  'notFoundPage.body',
 ])
 
 /**

@@ -1,9 +1,10 @@
 /**
  * landing/contact-and-hiring.spec.ts — task-landing-contact-and-hiring-strip.md
  * AC1 (no mailto: in CTAs), AC3-4 (honeypot mimics success through the REAL
- * `/api/public/contact` endpoint — Turnstile/Resend are never reached on
- * that path, so this exercises real HTTP without needing a live Turnstile
- * widget or a real Resend key), AC6 (hiring strip show/hide/persist/re-show).
+ * `/api/public/contact` endpoint — the API reaches neither Turnstile nor
+ * Resend on that path, so this exercises real HTTP without a real key; the
+ * form itself sends nothing without a token, so the widget is a stub), AC6
+ * (hiring strip show/hide/persist/re-show).
  *
  * Opt-in `landing` project (same pattern as `responsive.spec.ts`/
  * `motion-v3.spec.ts`). Requires an externally started `apps/landing` dev
@@ -21,6 +22,7 @@
  * convention as the rest of this project's `landing` shard).
  */
 import { test, expect, type Page } from '@playwright/test'
+import { passTurnstile, waitForTurnstileToken } from './turnstile-stub'
 
 async function gotoStable(page: Page, path: string) {
   await page.goto(path)
@@ -111,7 +113,7 @@ test.describe('Contact form', () => {
 
     await expect(page.getByText('Please enter your name.')).toBeVisible()
     await expect(page.getByText('Enter a valid email.')).toBeVisible()
-    await expect(page.getByText('Tell us a bit more (at least 10 characters).')).toBeVisible()
+    await expect(page.getByText('Your message must be 10 to 2000 characters long.')).toBeVisible()
     expect(requestFired).toBe(false)
   })
 
@@ -131,6 +133,7 @@ test.describe('Contact form', () => {
   test('honeypot filled → real /api/public/contact call still returns success (201), form shows the success screen', async ({
     page,
   }) => {
+    await passTurnstile(page)
     await gotoStable(page, '/')
 
     // No `exact: true` — the visible `*` marker is `aria-hidden`, so the
@@ -156,6 +159,7 @@ test.describe('Contact form', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }))
     })
 
+    await waitForTurnstileToken(page)
     const [response] = await Promise.all([
       page.waitForResponse('**/api/public/contact'),
       page.getByRole('button', { name: 'Send message' }).click(),
@@ -178,7 +182,7 @@ test.describe('AC6 — hiring strip', () => {
     await mockVacancyCount(page, 4)
     await gotoStable(page, '/')
 
-    const link = page.getByRole('link', { name: /We're hiring — 4 open positions/ })
+    const link = page.getByRole('link', { name: /We're hiring — 4 open roles/ })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute('href', /\/careers\/?$/)
 
@@ -188,7 +192,7 @@ test.describe('AC6 — hiring strip', () => {
     // Reload with the SAME mocked count — stays dismissed (task AC6:
     // "закрытие запоминается").
     await gotoStable(page, '/')
-    await expect(page.getByRole('link', { name: /We're hiring — 4 open positions/ })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /We're hiring — 4 open roles/ })).toHaveCount(0)
   })
 
   test('count changes after a dismissal — the strip reappears with the new number', async ({
@@ -202,12 +206,12 @@ test.describe('AC6 — hiring strip', () => {
     // Same browser context (localStorage persists) — a DIFFERENT count now.
     await mockVacancyCount(page, 7)
     await gotoStable(page, '/')
-    await expect(page.getByRole('link', { name: /We're hiring — 7 open positions/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /We're hiring — 7 open roles/ })).toBeVisible()
   })
 
   test('also renders on /careers/ (not home-only)', async ({ page }) => {
     await mockVacancyCount(page, 2)
     await gotoStable(page, '/careers/')
-    await expect(page.getByRole('link', { name: /We're hiring — 2 open positions/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /We're hiring — 2 open roles/ })).toBeVisible()
   })
 })

@@ -66,10 +66,13 @@ export function CareersPageContent({
             </p>
             {/* owner decision 2026-07-24: natural, non-spammy SEO copy in the
                 existing lead block (no new visual section) — "remote IT jobs" /
-                "senior engineering roles" for title-bearing search queries. */}
-            <p className="mt-4 max-w-[52ch] text-[clamp(1.05rem,1.6vw,1.3rem)] leading-[1.55] text-pretty text-muted-foreground">
-              {t.careers.p2}
-            </p>
+                "senior engineering roles" for title-bearing search queries.
+                Only above a list: the text points to "the open roles below". */}
+            {vacancies.length > 0 && (
+              <p className="mt-4 max-w-[52ch] text-[clamp(1.05rem,1.6vw,1.3rem)] leading-[1.55] text-pretty text-muted-foreground">
+                {t.careers.p2}
+              </p>
+            )}
           </div>
         </section>
 
