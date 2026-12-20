@@ -163,13 +163,14 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
           can vary by breakpoint at all — grid-template-columns cannot be
           responsive as a plain inline style). Grid auto-placement (default
           `grid-auto-flow: row`) puts the status column on its own row with
-          no explicit row-start needed: at `<lg` it is 4 columns wide
-          (col-span-4) but the FIRST row already holds exactly 4 same-width
-          items (project/senior/junior/rate), so it doesn't fit and wraps —
-          at `lg:` it is back to col-span-1, fits in the row's 5th slot. */}
-      <div className="grid items-center gap-3 px-3 py-3 min-h-19 grid-cols-[3fr_1.4fr_1.4fr_1.2fr] lg:grid-cols-[3fr_1.4fr_1.4fr_1.2fr_1fr]">
+          no explicit row-start needed.
+
+          Backlog 162: below `lg:` the row is a card of two columns. The
+          project, the rate and the status each take a full line; the senior
+          and the junior share one. Names wrap there, they are never cut. */}
+      <div className="grid items-center gap-3 px-3 py-3 min-h-19 grid-cols-2 lg:grid-cols-[3fr_1.4fr_1.4fr_1.2fr_1fr]">
         {/* Project info column — logo + name + company */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
           <ProjectLogo
             documentId={project.logoDocumentId}
             externalUrl={project.logoExternalUrl}
@@ -202,14 +203,17 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                 params={{ projectId: project.id }}
                 aria-label={t`Відкрити проєкт ${project.companyName}`}
                 className={cn(
-                  'text-sm font-semibold truncate cursor-pointer hover:underline leading-tight',
+                  // Stryker disable next-line StringLiteral: text size and wrapping only; happy-dom computes no layout; the E2E spec measures the row at every width.
+                  'text-sm font-semibold wrap-anywhere lg:truncate cursor-pointer hover:underline leading-tight',
                   "before:absolute before:inset-0 before:content-[''] before:z-[1]",
                 )}
               >
                 {project.companyName}
               </Link>
             </div>
-            <p className="mt-0.5 text-xs text-muted-foreground truncate">{project.name}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground wrap-anywhere lg:truncate">
+              {project.name}
+            </p>
           </div>
         </div>
 
@@ -257,7 +261,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                   params={{ userId: project.seniorId }}
                   onClick={(e) => e.stopPropagation()}
                   data-testid={`project-row-${project.id}-senior-link`}
-                  className="relative z-[2] block text-xs font-medium truncate hover:underline hover:text-primary underline-offset-2"
+                  className="relative z-[2] flex min-h-11 items-center text-xs font-medium wrap-anywhere hover:underline lg:block lg:min-h-0 lg:truncate hover:text-primary underline-offset-2"
                 >
                   {project.seniorName}
                 </Link>
@@ -298,13 +302,13 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                 {/* `<div>` (not `<p>`) used as the truncate parent because we
                     nest an inline `<a>` for the junior name. Keeps `+N` suffix
                     next to the name when present. */}
-                <div className="text-xs font-medium truncate">
+                <div className="text-xs font-medium wrap-anywhere max-lg:flex max-lg:items-center max-lg:gap-1 lg:truncate">
                   <Link
                     to="/profile/$userId"
                     params={{ userId: firstJunior.userId }}
                     onClick={(e) => e.stopPropagation()}
                     data-testid={`project-row-${project.id}-junior-link`}
-                    className="relative z-[2] hover:underline hover:text-primary underline-offset-2"
+                    className="relative z-[2] hover:underline hover:text-primary underline-offset-2 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
                   >
                     {firstJunior.displayName}
                   </Link>
@@ -320,9 +324,11 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
           ) : (
             <>
               {/* Empty avatar slot keeps the text-block X-position consistent
-                  with the «with-junior» branch so all columns share a baseline grid. */}
+                  with the «with-junior» branch so all columns share a baseline grid.
+                  Below `sm:` there is no room for it: the word «джуніора» alone is wider
+                  than what the slot leaves. */}
               <div
-                className="h-7 w-7 shrink-0 rounded-full border border-dashed border-destructive/30"
+                className="max-sm:hidden h-7 w-7 shrink-0 rounded-full border border-dashed border-destructive/30"
                 aria-hidden
               />
               <div className="min-w-0">
@@ -335,7 +341,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                 <p className="sr-only text-[10px] uppercase tracking-wide text-muted-foreground/70 font-semibold lg:not-sr-only">
                   {t`Джуніор`}
                 </p>
-                <p className="text-xs font-medium text-destructive/80 flex items-center gap-1.5 truncate">
+                <p className="text-xs font-medium text-destructive/80 flex items-center gap-1.5 lg:truncate">
                   <span
                     className="h-1.5 w-1.5 rounded-full bg-destructive/50 shrink-0"
                     aria-hidden
@@ -352,7 +358,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
             Render an em-dash placeholder so the column still occupies its grid cell. */}
         <div
           data-testid={`project-row-${project.id}-rate-column`}
-          className="flex flex-col items-end justify-center text-right"
+          className="col-span-2 flex items-baseline justify-between gap-2 lg:col-span-1 lg:flex-col lg:items-end lg:justify-center lg:gap-0 lg:text-right"
         >
           <p className="text-sm font-semibold tabular-nums">
             {project.rate != null ? (
@@ -385,7 +391,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
             same-purpose caption in TransactionRow.tsx. */}
         <div
           data-testid={`project-row-${project.id}-status-column`}
-          // COPY-H-3 = QA-H-1: `col-span-4 lg:col-span-1` is the actual
+          // COPY-H-3 = QA-H-1: `col-span-2 lg:col-span-1` is the actual
           // overlap fix (see the grid container's own comment above) — this
           // block moves to its own full-width row below `lg:`. The
           // orientation flip (row below `lg:`, column at `lg:`+) is not
@@ -423,7 +429,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
           // (`element.style.flexWrap = 'nowrap'` on the broken instance
           // before writing this fix) that nowrap alone drops the badge back
           // to 117.578px with zero other changes.
-          className="col-span-4 flex min-w-0 max-w-full flex-row flex-wrap items-center justify-start gap-2 lg:col-span-1 lg:flex-col lg:flex-nowrap lg:items-end lg:justify-center lg:gap-1"
+          className="col-span-2 flex min-w-0 max-w-full flex-row flex-wrap items-center justify-start gap-2 lg:col-span-1 lg:flex-col lg:flex-nowrap lg:items-end lg:justify-center lg:gap-1"
         >
           {isArchived ? (
             <Badge

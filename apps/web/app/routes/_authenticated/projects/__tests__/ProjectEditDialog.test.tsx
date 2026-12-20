@@ -341,36 +341,15 @@ describe('ProjectEditDialog — SECURITY: field-scoped RBAC in the PATCH body', 
     setField('paymentType', 'USDT')
     setField('seniorSharePercentOverride', 45)
     setField('dropSharePercentOverride', 12)
-    const body = await save()
-    const keys = Object.keys(body)
-    expect(keys).not.toContain('paymentType')
-    expect(keys).not.toContain('seniorSharePercentOverride')
-    expect(keys).not.toContain('dropSharePercentOverride')
-    // the non-financial payload is still sent
-    expect(body.name).toBe('Alpha')
-    expect(body.rate).toBe(40)
+    setField('name', 'Alpha 2')
+    // the non-financial change is still sent, and nothing else
+    expect(await save()).toStrictEqual({ name: 'Alpha 2' })
   })
 
-  it('canEditOverride=false: financial keys are ABSENT with unchanged values too', async () => {
-    setup({ canEditOverride: false, viewerRole: 'SENIOR' })
-    const keys = Object.keys(await save())
-    expect(keys).not.toContain('paymentType')
-    expect(keys).not.toContain('seniorSharePercentOverride')
-    expect(keys).not.toContain('dropSharePercentOverride')
-  })
-
-  it('canEditOverride=true: paymentType is always sent; unchanged overrides are omitted', async () => {
+  it('canEditOverride=true: only the changed paymentType is sent', async () => {
     setup()
-    const body = await save()
-    expect(body.paymentType).toBe('GIG_CONTRACT')
-    const keys = Object.keys(body)
-    expect(keys).not.toContain('seniorSharePercentOverride')
-    expect(keys).not.toContain('dropSharePercentOverride')
-  })
-
-  it('canEditOverride=true: paymentType is sent even for a legacy project defaulted to FOP', async () => {
-    setup({ project: makeProject({ paymentType: null }) })
-    expect((await save()).paymentType).toBe('FOP')
+    setField('paymentType', 'USDT')
+    expect(await save()).toStrictEqual({ paymentType: 'USDT' })
   })
 
   it('canEditOverride=true: a changed senior override is sent, the unchanged drop override is not', async () => {
@@ -404,9 +383,8 @@ describe('ProjectEditDialog — SECURITY: field-scoped RBAC in the PATCH body', 
     })
     setField('seniorSharePercentOverride', undefined)
     setField('dropSharePercentOverride', undefined)
-    const keys = Object.keys(await save())
-    expect(keys).not.toContain('seniorSharePercentOverride')
-    expect(keys).not.toContain('dropSharePercentOverride')
+    setField('name', 'Alpha 2')
+    expect(await save()).toStrictEqual({ name: 'Alpha 2' })
   })
 
   it('sends the override when the project had none and the user sets one (0 is a real change)', async () => {
@@ -448,33 +426,109 @@ describe('ProjectEditDialog — payload trimming', () => {
     expect((await save()).rate).toBe(55)
     vi.mocked(api.patch).mockClear()
     setField('rate', '')
-    await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
-    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1))
-    const body = vi.mocked(api.patch).mock.calls[0]?.[1] as Record<string, unknown>
-    expect(body.rate).toBeUndefined()
+    setField('name', 'Alpha 2')
+    expect(await save()).toStrictEqual({ name: 'Alpha 2' })
   })
 
-  it('sends a stored logo document id and external url as-is', async () => {
-    setup({ project: makeProject({ logoDocumentId: 'doc-9', logoExternalUrl: null }) })
-    const body = await save()
-    expect(body.logoDocumentId).toBe('doc-9')
-    expect(body.logoExternalUrl).toBeNull()
-  })
-
-  it('sends a stored external logo url as-is', async () => {
+  it('sends a changed domain', async () => {
     setup()
-    const body = await save()
-    expect(body.logoExternalUrl).toBe('https://img.example/logo.png')
-    expect(body.logoDocumentId).toBeNull()
+    setField('domain', 'AI')
+    expect(await save()).toStrictEqual({ domain: 'AI' })
   })
 
-  it('passes domain / currency / logo fields through; null logos stay null', async () => {
-    setup({ project: makeProject({ logoExternalUrl: null }) })
-    const body = await save()
-    expect(body.domain).toBe('FinTech')
-    expect(body.currency).toBe('EUR')
-    expect(body.logoDocumentId).toBeNull()
-    expect(body.logoExternalUrl).toBeNull()
+  it('replacing a logo link with an uploaded file sends both logo columns', async () => {
+    setup()
+    setField('logoDocumentId', 'doc-9')
+    setField('logoExternalUrl', null)
+    expect(await save()).toStrictEqual({ logoDocumentId: 'doc-9', logoExternalUrl: null })
+  })
+})
+
+/**
+ * QA-M-1 (PR #1724 round 1): the form is filled from the project in memory, so a save that sends
+ * every field writes old data over a change somebody else made in the meantime.
+ */
+describe('ProjectEditDialog — a save writes only what the user changed', () => {
+  it('a save without changes sends nothing and closes', async () => {
+    const { props } = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('a save without changes sends nothing for a legacy project whose fields show defaults', async () => {
+    const { props } = setup({
+      project: makeProject({ domain: 'Legacy-Domain', paymentType: null, rate: null }),
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('an untouched save after somebody else changed the project sends nothing', async () => {
+    const { rerender, props } = setup()
+    const newer = makeProject({ rate: 60, currency: 'USD', paymentType: 'USDT', benefits: 'Car' })
+    rerender(tree({ ...props, project: newer }))
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('a change of one field keeps the newer rate of somebody else, whether or not it arrived here', async () => {
+    const { rerender, props } = setup()
+    setField('notesGeneral', 'My note')
+    expect(await save()).toStrictEqual({ notesGeneral: 'My note' })
+
+    vi.mocked(api.patch).mockClear()
+    rerender(tree({ ...props, project: makeProject({ rate: 60 }) }))
+    expect(await save()).toStrictEqual({ notesGeneral: 'My note' })
+  })
+
+  it('newer data fills the untouched fields and keeps the touched ones', () => {
+    const { rerender, props } = setup()
+    setField('name', 'Typing…')
+    rerender(
+      tree({
+        ...props,
+        project: makeProject({ name: 'Server name', rate: 60, currency: 'USD', teamSize: '9' }),
+      }),
+    )
+    expect(shownValues()).toMatchObject({
+      name: 'Typing…',
+      rate: 60,
+      currency: 'USD',
+      teamSize: '9',
+    })
+  })
+
+  it('a field that took newer data can be changed back to the first value', async () => {
+    const { rerender, props } = setup()
+    rerender(tree({ ...props, project: makeProject({ teamSize: '9' }) }))
+    setField('teamSize', '5')
+    expect(await save()).toStrictEqual({ teamSize: '5' })
+  })
+
+  it.each([
+    ['rate', '55', { rate: 55, currency: 'EUR' }],
+    ['currency', 'USDT', { rate: 40, currency: 'USDT' }],
+  ])(
+    'rate and currency are one amount: a changed %s sends both as shown',
+    async (field, value, body) => {
+      const { rerender, props } = setup()
+      setField(field, value)
+      rerender(tree({ ...props, project: makeProject({ rate: 60, currency: 'USD' }) }))
+      expect(shownValues()).toMatchObject({ [field]: value })
+      expect(await save()).toStrictEqual(body)
+    },
+  )
+
+  it('a changed logo is one value: a newer link does not slip in beside the uploaded file', () => {
+    const { rerender, props } = setup({ project: makeProject({ logoExternalUrl: null }) })
+    setField('logoDocumentId', 'doc-9')
+    rerender(
+      tree({ ...props, project: makeProject({ logoExternalUrl: 'https://img.example/new.png' }) }),
+    )
+    expect(shownValues()).toMatchObject({ logoDocumentId: 'doc-9', logoExternalUrl: null })
   })
 })
 
@@ -482,6 +536,7 @@ describe('ProjectEditDialog — mutation lifecycle', () => {
   it('closes the dialog and invalidates the projects queries on success', async () => {
     const spy = vi.spyOn(qc, 'invalidateQueries')
     const { props } = setup()
+    setField('name', 'Alpha 2')
     await save()
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
     expect(spy).toHaveBeenCalledWith({ queryKey: ['projects'] })
@@ -491,6 +546,7 @@ describe('ProjectEditDialog — mutation lifecycle', () => {
     vi.mocked(api.patch).mockRejectedValue(new Error('boom'))
     const spy = vi.spyOn(qc, 'invalidateQueries')
     const { props } = setup()
+    setField('name', 'Alpha 2')
     await save()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Зберегти' })).toBeTruthy())
     expect(props.onClose).not.toHaveBeenCalled()
@@ -505,6 +561,7 @@ describe('ProjectEditDialog — mutation lifecycle', () => {
       }),
     )
     setup()
+    setField('name', 'Alpha 2')
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
     const pending = await screen.findByRole('button', { name: 'Збереження…' })
     expect((pending as HTMLButtonElement).disabled).toBe(true)

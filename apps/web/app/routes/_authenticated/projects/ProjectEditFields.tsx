@@ -96,8 +96,11 @@ export function ProjectEditFields({
     return (
       <div className="space-y-3">
         <div className="space-y-1.5">
-          <Label>{t`Логотип компанії`}</Label>
+          <Label asChild>
+            <span id="edit-project-logo-label">{t`Логотип компанії`}</span>
+          </Label>
           <ImageUploadField
+            labelledBy="edit-project-logo-label"
             value={{
               documentId: (form.state.values as { logoDocumentId: string | null }).logoDocumentId,
               externalUrl: (form.state.values as { logoExternalUrl: string | null })
@@ -129,8 +132,12 @@ export function ProjectEditFields({
             const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
             return (
               <div className="space-y-1.5">
-                <Label className={cn(err && 'text-destructive')}>{t`Назва проєкту`}</Label>
+                <Label
+                  htmlFor="edit-project-name"
+                  className={cn(err && 'text-destructive')}
+                >{t`Назва проєкту`}</Label>
                 <Input
+                  id="edit-project-name"
                   value={field.state.value}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                     field.handleChange(e.target.value)
@@ -159,8 +166,12 @@ export function ProjectEditFields({
             const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
             return (
               <div className="space-y-1.5">
-                <Label className={cn(err && 'text-destructive')}>{t`Компанія`}</Label>
+                <Label
+                  htmlFor="edit-project-companyName"
+                  className={cn(err && 'text-destructive')}
+                >{t`Компанія`}</Label>
                 <Input
+                  id="edit-project-companyName"
                   value={field.state.value}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                     field.handleChange(e.target.value)
@@ -178,8 +189,9 @@ export function ProjectEditFields({
         <form.Field name="domain">
           {(field: AnyField) => (
             <div className="space-y-1.5">
-              <Label>{t`Домен`}</Label>
+              <Label htmlFor="edit-project-domain">{t`Домен`}</Label>
               <select
+                id="edit-project-domain"
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                 value={field.state.value}
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
@@ -218,13 +230,16 @@ export function ProjectEditFields({
                 <form.Field key="paymentType" name="paymentType">
                   {(field: AnyField) => (
                     <div className="space-y-1.5">
-                      <Label>{i18n._(EDIT_FIELD_LABEL_MESSAGES.paymentType)}</Label>
+                      <Label htmlFor="edit-project-paymentType">
+                        {i18n._(EDIT_FIELD_LABEL_MESSAGES.paymentType)}
+                      </Label>
                       <Select
                         value={field.state.value as string}
                         onValueChange={(v) => field.handleChange(v)}
                         disabled={!canEditOverride}
                       >
                         <SelectTrigger
+                          id="edit-project-paymentType"
                           className="h-9 text-sm"
                           data-testid="project-payment-type-trigger"
                         >
@@ -341,8 +356,12 @@ export function ProjectEditFields({
               const sliderValue = hasOverride ? (raw as number) : defaultSharePercent
               return (
                 <div className="space-y-2" data-testid="project-edit-senior-share-section">
-                  <Label className={cn(err && 'text-destructive')}>{t`Частка сеньйора (%)`}</Label>
+                  <Label
+                    htmlFor="edit-project-seniorShare"
+                    className={cn(err && 'text-destructive')}
+                  >{t`Частка сеньйора (%)`}</Label>
                   <ShareSlider
+                    inputId="edit-project-seniorShare"
                     value={sliderValue}
                     min={0}
                     max={100}
@@ -447,8 +466,12 @@ export function ProjectEditFields({
               const sliderValue = hasOverride ? (raw as number) : defaultDropSharePercent
               return (
                 <div className="space-y-2" data-testid="project-edit-drop-share-section">
-                  <Label className={cn(err && 'text-destructive')}>{t`Частка дропа (%)`}</Label>
+                  <Label
+                    htmlFor="edit-project-dropShare"
+                    className={cn(err && 'text-destructive')}
+                  >{t`Частка дропа (%)`}</Label>
                   <ShareSlider
+                    inputId="edit-project-dropShare"
                     value={sliderValue}
                     min={0}
                     max={100}

@@ -107,8 +107,11 @@ export function ProjectCreateDialog({
         <CrmDialogBody>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label>{t`Логотип компанії`}</Label>
+              <Label asChild>
+                <span id="create-project-logo-label">{t`Логотип компанії`}</span>
+              </Label>
               <ImageUploadField
+                labelledBy="create-project-logo-label"
                 value={{
                   documentId: (createForm.state.values as { logoDocumentId: string | null })
                     .logoDocumentId,
@@ -139,8 +142,12 @@ export function ProjectCreateDialog({
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
                   <div className="space-y-1.5">
-                    <Label className={cn(err && 'text-destructive')}>{t`Назва проєкту`}</Label>
+                    <Label
+                      htmlFor="create-project-name"
+                      className={cn(err && 'text-destructive')}
+                    >{t`Назва проєкту`}</Label>
                     <Input
+                      id="create-project-name"
                       value={field.state.value}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                         field.handleChange(e.target.value)
@@ -169,8 +176,12 @@ export function ProjectCreateDialog({
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
                   <div className="space-y-1.5">
-                    <Label className={cn(err && 'text-destructive')}>{t`Компанія`}</Label>
+                    <Label
+                      htmlFor="create-project-companyName"
+                      className={cn(err && 'text-destructive')}
+                    >{t`Компанія`}</Label>
                     <Input
+                      id="create-project-companyName"
                       value={field.state.value}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                         field.handleChange(e.target.value)
@@ -188,8 +199,9 @@ export function ProjectCreateDialog({
             <createForm.Field name="domain">
               {(field: AnyField) => (
                 <div className="space-y-1.5">
-                  <Label>{t`Домен`}</Label>
+                  <Label htmlFor="create-project-domain">{t`Домен`}</Label>
                   <select
+                    id="create-project-domain"
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                     value={field.state.value}
                     onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
@@ -219,8 +231,12 @@ export function ProjectCreateDialog({
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
                   <div className="space-y-1.5">
-                    <Label className={cn(err && 'text-destructive')}>{t`Сеньйор`}</Label>
+                    <Label
+                      htmlFor="create-project-senior"
+                      className={cn(err && 'text-destructive')}
+                    >{t`Сеньйор`}</Label>
                     <select
+                      id="create-project-senior"
                       className={cn(
                         'w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring',
                         err ? 'border-destructive' : 'border-input',
@@ -251,8 +267,9 @@ export function ProjectCreateDialog({
               <createForm.Field name="dropId">
                 {(field: AnyField) => (
                   <div className="space-y-1.5">
-                    <Label>{t`Дроп (опційно)`}</Label>
+                    <Label htmlFor="create-project-drop">{t`Дроп (опційно)`}</Label>
                     <select
+                      id="create-project-drop"
                       data-testid="create-project-drop-select"
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                       value={field.state.value}
@@ -283,11 +300,12 @@ export function ProjectCreateDialog({
               {(dropId: string) =>
                 dropId.trim() ? (
                   <div className="space-y-1.5" data-testid="create-project-senior-share-section">
-                    <Label>{t`Частка сеньйора (%)`}</Label>
+                    <Label htmlFor="create-project-seniorShare">{t`Частка сеньйора (%)`}</Label>
                     {canEditSeniorShare ? (
                       <createForm.Field name="seniorSharePercentOverride">
                         {(field: AnyField) => (
                           <ShareSlider
+                            inputId="create-project-seniorShare"
                             value={field.state.value as number}
                             min={0}
                             max={100}
@@ -336,8 +354,9 @@ export function ProjectCreateDialog({
             <createForm.Field name="startDate">
               {(field: AnyField) => (
                 <div className="space-y-1.5">
-                  <Label>{t`Дата початку`}</Label>
+                  <Label htmlFor="create-project-startDate">{t`Дата початку`}</Label>
                   <Input
+                    id="create-project-startDate"
                     type="date"
                     value={field.state.value}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
@@ -376,13 +395,14 @@ export function ProjectCreateDialog({
                     <createForm.Field key="paymentType" name="paymentType">
                       {(field: AnyField) => (
                         <div className="space-y-1.5">
-                          <Label>{t`Тип оплати`}</Label>
+                          <Label htmlFor="create-project-paymentType">{t`Тип оплати`}</Label>
                           <Select
                             value={field.state.value as string}
                             onValueChange={(v) => field.handleChange(v)}
                             disabled={!canEditPaymentType}
                           >
                             <SelectTrigger
+                              id="create-project-paymentType"
                               className="h-9 text-sm"
                               data-testid="project-payment-type-trigger"
                             >

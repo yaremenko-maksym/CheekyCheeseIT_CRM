@@ -334,11 +334,52 @@ test.describe('Projects page', () => {
         (req) => req.url().includes('/projects/') && req.method() === 'PATCH',
       )
       await dialog.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
-      expect(JSON.parse((await patchReq).postData() ?? '{}')).toMatchObject({
+      // Only what was typed: a field left alone must not overwrite a newer value (QA-M-1).
+      expect(JSON.parse((await patchReq).postData() ?? '{}')).toEqual({
         techStack: 'React, Go',
-        teamSize: '3-4 developers',
         notesGeneral: 'Moved to React',
       })
+    })
+
+    test('long links and unbroken text wrap inside the details card', async ({ asAdmin: page }) => {
+      const link = `https://example.com/${'a'.repeat(160)}`
+      await page.route(`${API_GLOB}/projects/${PROJECTS[0]!.id}`, (r) =>
+        r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ...PROJECTS[0],
+            techStack: 'b'.repeat(200),
+            teamSize: 'c'.repeat(100),
+            benefits: link,
+            salaryReview: 'd'.repeat(200),
+            corpTech: 'e'.repeat(200),
+            notesGeneral: `Docs: ${link}`,
+          }),
+        }),
+      )
+      for (const width of [320, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto(`/projects/${PROJECTS[0]!.id}`)
+        for (const start of ['bbb', 'ccc', link, 'ddd', 'eee', 'Docs: ']) {
+          const value = page.getByText(new RegExp(`^${start.slice(0, 24)}`))
+          await expect(value).toBeVisible()
+          const { right, cardRight } = await value.evaluate((el) => {
+            // The text itself, not its box: text that does not wrap leaves the box.
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            const card = el.closest('[data-slot="card"], .rounded-lg, .rounded-xl')
+            if (!card) throw new Error('the value is in no card')
+            return {
+              right: range.getBoundingClientRect().right,
+              cardRight: card.getBoundingClientRect().right,
+            }
+          })
+          expect(right, `${start.slice(0, 24)} leaves the card at ${width}px`).toBeLessThanOrEqual(
+            cardRight,
+          )
+        }
+      }
     })
 
     test('metadata fields respect character limits (varchar constraints)', async ({

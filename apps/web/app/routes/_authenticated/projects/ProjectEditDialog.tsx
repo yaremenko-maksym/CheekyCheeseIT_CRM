@@ -3,7 +3,6 @@ import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectDto, ProjectDetailDto, UpdateProjectDto } from '@crm/shared'
-import { IT_DOMAINS, type ItDomain } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,21 +15,12 @@ import {
   DialogDescription,
 } from '@/components/ui/crm-dialog'
 import { ProjectEditFields } from './ProjectEditFields'
-
-/**
- * Defensive coercion: if a project row has a `domain` value that is not
- * a member of the current `IT_DOMAINS` enum (legacy seed data, or
- * external/manual writes that bypass the API validator), fall back to
- * `'Other'`. This prevents the edit dialog from silently submitting the
- * stale value and hitting a 400 «Invalid option: domain» from
- * `updateProjectSchema.parse(...)` on the server.
- *
- * The DB-level fix is migration 0012, which rewrites legacy literals
- * in-place; this is the runtime safety net for any future drift.
- */
-function coerceDomain(value: string | null | undefined): ItDomain {
-  return (IT_DOMAINS as readonly string[]).includes(value ?? '') ? (value as ItDomain) : 'Other'
-}
+import {
+  changedFields,
+  toFormValues,
+  untouchedKeys,
+  type ProjectFormValues,
+} from './project-edit-values'
 
 interface ProjectEditDialogProps {
   project: ProjectDetailDto
@@ -51,14 +41,15 @@ interface ProjectEditDialogProps {
  * when `canEditOverride`) is unchanged from the page — the backend remains the
  * real enforcement.
  *
- * The former imperative `openEdit()` reset of the 16 fields is reproduced as a
- * reset-on-open (keyed on `open` only, NOT on `project`: a background refetch
- * while the dialog is open must not clobber the user's in-progress edits, same
- * as before). The reset runs in a layout effect (before paint, and before the
- * dialog content mounts since Radix Portal defers it), so locally-initialised
- * children (e.g. ImageUploadField) see the fresh values and there is no flash of
- * stale values. NOTE: this ordering is not currently guarded by a test — swapping
- * `useLayoutEffect` for `useEffect` leaves the suite green.
+ * Opening fills every field. The reset runs in a layout effect (before paint, and
+ * before the dialog content mounts since Radix Portal defers it), so
+ * locally-initialised children (e.g. ImageUploadField) see the fresh values and
+ * there is no flash of stale values. NOTE: this ordering is not currently guarded
+ * by a test — swapping `useLayoutEffect` for `useEffect` leaves the suite green.
+ *
+ * Newer project data that arrives while the dialog is open fills only the fields
+ * the user has not touched, and a save sends only the fields the user changed:
+ * the form must not write old data over somebody else's change (QA-M-1, PR #1724).
  */
 export function ProjectEditDialog({
   project,
@@ -72,76 +63,15 @@ export function ProjectEditDialog({
   const { t } = useLingui()
   const qc = useQueryClient()
 
+  // The project data the untouched fields show; a save is compared with it.
+  const baseline = useRef(toFormValues(project))
+
   const editForm = useForm({
-    defaultValues: {
-      name: project.name ?? '',
-      companyName: project.companyName ?? '',
-      domain: coerceDomain(project.domain),
-      logoDocumentId: project.logoDocumentId ?? (null as string | null),
-      logoExternalUrl: project.logoExternalUrl ?? (null as string | null),
-      rate: (project.rate ?? '') as unknown as number,
-      currency: (project.currency ?? 'USDT') as 'USDT' | 'USD' | 'EUR' | 'UAH',
-      seniorSharePercentOverride: project.seniorSharePercentOverride ?? null,
-      // task-drop-share-override-and-receiver (Surface A). Same null-default
-      // convention as seniorSharePercentOverride above.
-      dropSharePercentOverride: project.dropSharePercentOverride ?? null,
-      techStack: project.techStack ?? '',
-      teamSize: project.teamSize ?? '',
-      benefits: project.benefits ?? '',
-      // task-drop-share-override-and-receiver (Surface C). paymentType is now a
-      // 3-value enum Select — default to the backend's own default ('FOP') so a
-      // legacy/never-set project still shows a valid, disabled-for-non-editors
-      // selection instead of an empty Select.
-      paymentType: project.paymentType ?? 'FOP',
-      salaryReview: project.salaryReview ?? '',
-      corpTech: project.corpTech ?? '',
-      notesGeneral: project.notesGeneral ?? '',
-    },
-    onSubmit: async ({ value }) => {
-      // Round-3 (PR #39 round 2): ShareSlider всегда виден (для не-HR), нет
-      // toggle/Сбросить. Implicit reset: если слайдер === default — фронт всё
-      // равно шлёт значение, а backend пишет null. Поэтому передаём поле
-      // когда оно НА САМОМ ДЕЛЕ изменилось vs. серверный snapshot AND
-      // пользователь может его редактировать. HR/SENIOR/JUNIOR ничего не
-      // отправляют (canEditOverride=false).
-      const overrideChanged =
-        canEditOverride &&
-        // Stryker disable next-line OptionalChaining: `project` is a required prop and never undefined here (the page renders this component only once the project has loaded), so `project?.` and `project.` are indistinguishable
-        (value.seniorSharePercentOverride ?? null) !== (project?.seniorSharePercentOverride ?? null)
-      // task-drop-share-override-and-receiver (Surface A). Same "only send when
-      // actually changed AND caller is allowed to edit" convention as senior.
-      const dropOverrideChanged =
-        canEditOverride &&
-        // Stryker disable next-line OptionalChaining: `project` is a required prop and never undefined here (the page renders this component only once the project has loaded), so `project?.` and `project.` are indistinguishable
-        (value.dropSharePercentOverride ?? null) !== (project?.dropSharePercentOverride ?? null)
-      editMutation.mutate({
-        name: value.name.trim() || undefined,
-        companyName: value.companyName.trim() || undefined,
-        domain: value.domain || undefined,
-        logoDocumentId: value.logoDocumentId ?? null,
-        logoExternalUrl: value.logoExternalUrl ?? null,
-        rate: Number(value.rate) || undefined,
-        currency: value.currency || undefined,
-        ...(overrideChanged
-          ? { seniorSharePercentOverride: value.seniorSharePercentOverride ?? null }
-          : {}),
-        ...(dropOverrideChanged
-          ? { dropSharePercentOverride: value.dropSharePercentOverride ?? null }
-          : {}),
-        techStack: value.techStack.trim() || null,
-        teamSize: value.teamSize.trim() || null,
-        benefits: value.benefits.trim() || null,
-        // task-drop-share-override-and-receiver (Surface C). Field-scoped RBAC —
-        // backend throws ForbiddenException for non-ADMIN if this key
-        // is present AT ALL (even unchanged/null), mirroring
-        // seniorSharePercentOverride/dropSharePercentOverride above. Only ADMIN
-        // (canEditOverride) ever includes it; HR's disabled Select
-        // never reaches the wire.
-        ...(canEditOverride ? { paymentType: value.paymentType } : {}),
-        salaryReview: value.salaryReview.trim() || null,
-        corpTech: value.corpTech.trim() || null,
-        notesGeneral: value.notesGeneral.trim() || null,
-      })
+    defaultValues: toFormValues(project),
+    onSubmit: ({ value }) => {
+      const data = changedFields(value, baseline.current, canEditOverride)
+      if (Object.keys(data).length === 0) onClose()
+      else editMutation.mutate(data)
     },
   })
 
@@ -155,31 +85,18 @@ export function ProjectEditDialog({
     },
   })
 
-  // Reset-on-open: replaces the page's imperative `openEdit()` field reset.
-  // Reads the LATEST project through a ref so the effect keys on `open` only.
-  const projectRef = useRef(project)
-  projectRef.current = project
+  const wasOpen = useRef(false)
   useLayoutEffect(() => {
+    const opening = open && !wasOpen.current
+    wasOpen.current = open
     if (!open) return
-    const current = projectRef.current
-    editForm.setFieldValue('name', current.name)
-    editForm.setFieldValue('companyName', current.companyName)
-    editForm.setFieldValue('domain', coerceDomain(current.domain))
-    editForm.setFieldValue('logoDocumentId', current.logoDocumentId ?? null)
-    editForm.setFieldValue('logoExternalUrl', current.logoExternalUrl ?? null)
-    editForm.setFieldValue('rate', current.rate as unknown as number)
-    editForm.setFieldValue('currency', current.currency as 'USDT' | 'USD' | 'EUR' | 'UAH')
-    editForm.setFieldValue('seniorSharePercentOverride', current.seniorSharePercentOverride ?? null)
-    editForm.setFieldValue('dropSharePercentOverride', current.dropSharePercentOverride ?? null)
-    editForm.setFieldValue('techStack', current.techStack ?? '')
-    editForm.setFieldValue('teamSize', current.teamSize ?? '')
-    editForm.setFieldValue('benefits', current.benefits ?? '')
-    editForm.setFieldValue('paymentType', current.paymentType ?? 'FOP')
-    editForm.setFieldValue('salaryReview', current.salaryReview ?? '')
-    editForm.setFieldValue('corpTech', current.corpTech ?? '')
-    editForm.setFieldValue('notesGeneral', current.notesGeneral ?? '')
-    // Deliberately keyed on `open` only (see doc comment above the component).
-  }, [open])
+    const fresh = toFormValues(project)
+    const keys = opening
+      ? (Object.keys(fresh) as (keyof ProjectFormValues)[])
+      : untouchedKeys(editForm.state.values, baseline.current)
+    for (const key of keys) editForm.setFieldValue(key, fresh[key])
+    baseline.current = fresh
+  }, [open, project, editForm])
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>

@@ -814,3 +814,26 @@ describe.each([
     expect(input).toHaveClass('border-destructive')
   })
 })
+
+describe('ProjectEditFields — every label names its control (QA-L-1)', () => {
+  it('ties the labels of both modes to the controls', () => {
+    render(<Harness onSubmit={vi.fn()} canEditOverride={true} dropId="drop-1" viewerRole="ADMIN" />)
+    expect(screen.getByRole('group', { name: 'Логотип компанії' })).toBe(
+      screen.getByTestId('edit-project-logo'),
+    )
+    expect(screen.getByLabelText('Назва проєкту')).toHaveValue('AI Platform')
+    expect(screen.getByLabelText('Компанія')).toHaveValue('TechCorp')
+    expect(screen.getByLabelText('Домен')).toHaveValue('Other')
+    expect(screen.getByLabelText('Тип оплати')).toBe(
+      screen.getByTestId('project-payment-type-trigger'),
+    )
+    expect(screen.getByLabelText('Ставка')).toHaveValue('5000')
+    expect(screen.getByRole('combobox', { name: 'Валюта' })).toHaveTextContent('USDT')
+    expect(screen.getByLabelText('Частка сеньйора (%)')).toBe(
+      screen.getByTestId('project-edit-senior-share-override'),
+    )
+    expect(screen.getByLabelText('Частка дропа (%)')).toBe(
+      screen.getByTestId('project-edit-drop-share-override'),
+    )
+  })
+})

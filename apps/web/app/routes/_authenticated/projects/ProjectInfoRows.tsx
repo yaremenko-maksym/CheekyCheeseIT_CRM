@@ -59,7 +59,7 @@ export function InfoRow({
       </span>
       <div
         className={cn(
-          'min-w-0 flex flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 break-words',
+          'min-w-0 flex flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 wrap-anywhere',
           stackOnMobile && 'w-full sm:w-auto',
         )}
       >

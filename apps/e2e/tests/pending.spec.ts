@@ -63,12 +63,13 @@ const test = base.extend<{ senior: { id: string; email: string; displayName: str
     })
     if (!res.ok()) throw new Error(`create SENIOR: HTTP ${res.status()} — ${await res.text()}`)
     const { id } = (await res.json()) as { id: string }
-    await onboardDropViaAPI(page, { dropId: id, dropEmail: email })
-
-    await provide({ id, email, displayName })
-
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-    await page.request.delete(`${REAL_API}/users/${id}`)
+    try {
+      await onboardDropViaAPI(page, { dropId: id, dropEmail: email })
+      await provide({ id, email, displayName })
+    } finally {
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await page.request.delete(`${REAL_API}/users/${id}`)
+    }
   },
 })
 

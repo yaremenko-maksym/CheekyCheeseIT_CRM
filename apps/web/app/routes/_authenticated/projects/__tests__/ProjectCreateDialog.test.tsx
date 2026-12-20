@@ -494,3 +494,32 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     expect(form().state.values[name]).toBe('typed')
   })
 })
+
+describe('ProjectCreateDialog — every label names its control (QA-L-1)', () => {
+  it('ties each label to its control', () => {
+    mount({ dropUsers: DROPS })
+    setValue('dropId', DROP_ID)
+    expect(screen.getByRole('group', { name: 'Логотип компанії' })).toBe(
+      screen.getByTestId('create-project-logo'),
+    )
+    setValue('name', 'My project')
+    setValue('companyName', 'My company')
+    setValue('startDate', '2026-12-20')
+    expect(screen.getByLabelText('Назва проєкту')).toHaveValue('My project')
+    expect(screen.getByLabelText('Компанія')).toHaveValue('My company')
+    expect(screen.getByLabelText('Домен').tagName).toBe('SELECT')
+    expect(screen.getByLabelText('Сеньйор')).toBe(seniorSelect())
+    expect(screen.getByLabelText('Дроп (опційно)')).toBe(
+      screen.getByTestId('create-project-drop-select'),
+    )
+    expect(screen.getByLabelText('Частка сеньйора (%)')).toBe(
+      screen.getByTestId('create-project-senior-share'),
+    )
+    expect(screen.getByLabelText('Ставка')).toBe(screen.getByTestId('amount-currency-amount-input'))
+    expect(screen.getByRole('combobox', { name: 'Валюта' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Дата початку')).toHaveValue('2026-12-20')
+    expect(screen.getByLabelText('Тип оплати')).toBe(
+      screen.getByTestId('project-payment-type-trigger'),
+    )
+  })
+})

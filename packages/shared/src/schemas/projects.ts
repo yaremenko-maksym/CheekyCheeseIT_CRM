@@ -519,7 +519,7 @@ export const PROJECT_TEXT_MAX = {
   salaryReview: 255,
   corpTech: 255,
   notesGeneral: 1000,
-}
+} as const
 
 export const createProjectSchema = z
   .object({

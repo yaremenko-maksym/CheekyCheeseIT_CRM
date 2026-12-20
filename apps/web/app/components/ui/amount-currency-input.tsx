@@ -108,6 +108,8 @@ export function AmountCurrencyInput({
   // currently inherit too.
   // QA-M-1: the error describes the amount input, so a blocked submit can focus it (`focusFirstInvalid`).
   const errorId = useId()
+  const amountId = useId()
+  const currencyId = useId()
   const resolvedLabel = label ?? i18n._(msg`Сума`)
   const resolvedCurrencyLabel = currencyLabel ?? i18n._(msg`Валюта`)
   const needsRate = currency === 'EUR' || currency === 'UAH' || currency === 'USD'
@@ -139,8 +141,11 @@ export function AmountCurrencyInput({
     <div className="space-y-2">
       <div className="grid grid-cols-[1fr_110px] gap-3">
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">{resolvedLabel}</Label>
+          <Label htmlFor={amountId} className="text-xs text-muted-foreground">
+            {resolvedLabel}
+          </Label>
           <Input
+            id={amountId}
             value={amount}
             onChange={(e) => onAmountChange(normalizeDecimalInput(e.target.value))}
             onKeyDown={(e) => e.key === '-' && e.preventDefault()}
@@ -155,13 +160,15 @@ export function AmountCurrencyInput({
           />
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">{resolvedCurrencyLabel}</Label>
+          <Label htmlFor={currencyId} className="text-xs text-muted-foreground">
+            {resolvedCurrencyLabel}
+          </Label>
           <Select
             value={currency}
             onValueChange={(v) => onCurrencyChange(v as Currency)}
             disabled={(disabled ?? false) || (disableCurrency ?? false)}
           >
-            <SelectTrigger className="h-9 text-sm">
+            <SelectTrigger id={currencyId} className="h-9 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

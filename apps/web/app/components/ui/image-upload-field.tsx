@@ -48,6 +48,8 @@ export interface ImageUploadFieldProps {
   urlPlaceholder?: string | undefined
   /** Test id propagated to the root for E2E selectors. */
   testId?: string | undefined
+  /** `id` of the caller's label: it names the whole group of controls. */
+  labelledBy?: string | undefined
   disabled?: boolean | undefined
 }
 
@@ -67,6 +69,7 @@ export function ImageUploadField({
   error,
   urlPlaceholder = 'https://example.com/logo.svg',
   testId,
+  labelledBy,
   disabled,
 }: ImageUploadFieldProps) {
   const { t } = useLingui()
@@ -161,7 +164,7 @@ export function ImageUploadField({
   const showPreview = mode === 'file' && value.documentId
 
   return (
-    <div className="space-y-1.5" data-testid={testId}>
+    <div className="space-y-1.5" role="group" aria-labelledby={labelledBy} data-testid={testId}>
       <div className="flex rounded-lg border overflow-hidden text-xs">
         <button
           type="button"
