@@ -446,9 +446,9 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     "Free-text journal entry field on the default persona template page — same as ProjectLegendSection's legend-entry-input.",
 
   // ---- routes/_authenticated/projects/components/ProjectCreateDialog.tsx ----
-  'app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx#1':
+  'app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx#id:create-project-name':
     'Название проекта — free-text project name, no taxonomy class applies.',
-  'app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx#2':
+  'app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx#id:create-project-companyName':
     'Компания — free-text client company name.',
   'app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx#4':
     'Dynamic labels[fieldName] (techStack/teamSize/benefits/salaryReview/corpTech) — content type varies per field, all free text by design.',
@@ -456,10 +456,10 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Общие заметки — free-text general notes textarea.',
 
   // ---- routes/_authenticated/projects/ProjectEditFields.tsx ----
-  'app/routes/_authenticated/projects/ProjectEditFields.tsx#1':
-    'Название проекта (edit form) — same free-text project name as ProjectCreateDialog.tsx#1.',
-  'app/routes/_authenticated/projects/ProjectEditFields.tsx#2':
-    'Компания (edit form) — same free-text company name as ProjectCreateDialog.tsx#2.',
+  'app/routes/_authenticated/projects/ProjectEditFields.tsx#id:edit-project-name':
+    'Название проекта (edit form) — same free-text project name as in ProjectCreateDialog.tsx.',
+  'app/routes/_authenticated/projects/ProjectEditFields.tsx#id:edit-project-companyName':
+    'Компания (edit form) — same free-text company name as in ProjectCreateDialog.tsx.',
   'app/routes/_authenticated/projects/ProjectEditFields.tsx#3':
     'Dynamic labels[fieldName] (edit form) — same as ProjectCreateDialog.tsx#4.',
   'app/routes/_authenticated/projects/ProjectEditFields.tsx#id:edit-project-notesGeneral':
