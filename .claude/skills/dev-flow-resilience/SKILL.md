@@ -179,7 +179,7 @@ grep '\[P0\]' .claude/agents/memory/coder/lessons.md
 | An AutoTest skip without a recorded reason | Skip + reason (reason code) in the task file / PR body |
 | Appending a lesson without a priority tag | `[P0                                                                           | P1                                                                            | P2] [<task-id>] (#tag) <lesson>` mandatory |
 | An intent marker on every Edit | Only before an operation > 30 sec / a milestone / a risky moment |
-| `pkill -f vite` for cleanup | `lsof -ti :PORT                                                                | xargs -r kill -TERM` (by port, not by pattern name) — for macOS compatibility |
+| `pkill -f vite` for cleanup | `lsof -ti :PORT                                                                | xargs -r kill -TERM` (by port, not by pattern name) — for macOS compatibility; Windows Git Bash: `netstat -ano`, then `taskkill //PID <PID> //F`. First the ownership check of `agent-isolation.md` rule 5 |
 | `git checkout BRANCH` without a pre-flight worktree check | `git worktree list --porcelain` → if there is a worktree → `cd` into it |
 | GNU `timeout`/`mktemp` without a macOS shim | `_timeout` with a perl fallback / `/tmp/<prefix>-$$-$RANDOM.<ext>` |
 

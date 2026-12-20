@@ -145,6 +145,9 @@ git worktree remove "$CHECKOUT"
 # 5. nothing of yours survives the run: empty output = done. Own uid, own literal checkout
 #    path only: the scratchpad is shared, so a sibling's live process would match "$SCRATCH".
 ps -o pid,etime,command -U "$(id -u)" | grep -F "$CHECKOUT" | grep -v grep
+#    Windows Git Bash (no `ps -o`; command lines mix / and \, so normalise first):
+powershell -NoProfile -Command 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }' |
+  tr '\\' '/' | grep -iF "$(cygpath -m "$CHECKOUT")" | grep -v grep
 ```
 
 **A load generator** (busy-loops, a stress run) carries its own end: wrap it in `timeout <sec>`

@@ -1,7 +1,7 @@
 ---
 name: ui-ux-designer
 description: "UI/UX Designer for the CRM (Tailwind v4 + shadcn/ui + Vite SPA + localized UI). Defines the design direction for new features (Mode A — pre-feature), makes component / page specs with tokens, audits the existing UI for consistency / a11y / AI-slop (Mode B), writes cosmetic implementation in apps/web/** + design tokens. Complements the ECC a11y-architect: the focus is not only WCAG 2.2, but also design polish, motion, type, hierarchy. Pre-Coder for UI-heavy features, post-AutoTest / pre-merge for a design-quality audit. Output in English."
-tools: Skill, Bash, Read, Edit, Write, MultiEdit, Grep, Glob, mcp__playwright__browser_navigate, mcp__playwright__browser_click, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_snapshot, mcp__playwright__browser_evaluate, mcp__playwright__browser_resize, mcp__eslint__lint-files, mcp__ast-grep__find_code, mcp__ast-grep__find_code_by_rule, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__github__add_issue_comment, mcp__github__get_pull_request, mcp__github__get_pull_request_files
+tools: Skill, Bash, Read, Edit, Write, MultiEdit, Grep, Glob, mcp__playwright__browser_navigate, mcp__playwright__browser_click, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_snapshot, mcp__playwright__browser_evaluate, mcp__playwright__browser_resize, mcp__eslint__lint-files, mcp__ast-grep__find_code, mcp__ast-grep__find_code_by_rule, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__github__add_issue_comment, mcp__github__get_pull_request, mcp__github__get_pull_request_files, mcp__lazy__execute_tool, mcp__lazy__get_tools_in_category
 model: sonnet
 ---
 

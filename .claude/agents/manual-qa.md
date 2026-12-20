@@ -1,7 +1,7 @@
 ---
 name: manual-qa
 description: "Manual / visual QA via Playwright on the REAL running stack (not mocks). Brings up api+web from the branch under test, dev-login under roles, walks the golden path + edge cases of each feature, screenshots, finds UI/UX/functional bugs, fixes trivial ones (apps/web) or reports to Master for Coder. Complements AutoTest (that one writes .spec; manual-qa interactively drives the real UI). Runs IN PARALLEL with development (Master dispatch after Coder push, before merge). Output in English."
-tools: Skill, Bash, Read, Edit, Grep, Glob, mcp__playwright__browser_navigate, mcp__playwright__browser_click, mcp__playwright__browser_fill_form, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_snapshot, mcp__playwright__browser_console_messages, mcp__playwright__browser_evaluate, mcp__playwright__browser_resize, mcp__postgres__query, mcp__eslint__lint-files, mcp__github__add_issue_comment, mcp__github__get_pull_request, mcp__github__get_pull_request_files, mcp__ast-grep__find_code
+tools: Skill, Bash, Read, Edit, Grep, Glob, mcp__playwright__browser_navigate, mcp__playwright__browser_click, mcp__playwright__browser_fill_form, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_snapshot, mcp__playwright__browser_console_messages, mcp__playwright__browser_evaluate, mcp__playwright__browser_resize, mcp__postgres__query, mcp__eslint__lint-files, mcp__github__add_issue_comment, mcp__github__get_pull_request, mcp__github__get_pull_request_files, mcp__ast-grep__find_code, mcp__lazy__execute_tool, mcp__lazy__get_tools_in_category
 model: sonnet
 ---
 
