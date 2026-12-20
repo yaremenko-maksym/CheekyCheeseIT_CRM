@@ -57,6 +57,9 @@ const EXCEPT = {
   // record a salary for, else only the parts of his own list.
   'FinanceSummaryController.getSalaryParts':
     'PR 7b grant (scoped read) — manager-cash-salary.rbac.integration.spec.ts',
+  // Owner 2026-12-20: whom he may pay a salary, id + displayName + role only.
+  'FinanceSummaryController.listSalaryRecipients':
+    'salary recipients grant — manager-any-employee-salary.rbac.integration.spec.ts',
   // Manager-role plan PR 9a: his own partner account (summary + by id), a foreign id is 403.
   'FinanceSummaryController.getSummary':
     'PR 9 grant (his own partner account) — partner-accounts.rbac.integration.spec.ts',
