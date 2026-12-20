@@ -174,12 +174,14 @@ describe('ZodExceptionFilter — migrated vs non-migrated issues (task-i18n-stag
   })
 
   it('adds TEXT_TOO_LONG to an uncoded too-long text and keeps the original message', () => {
-    const { error } = z.object({ notes: z.string().max(3) }).safeParse({ notes: 'four' })
+    const { error } = z
+      .object({ card: z.object({ notes: z.string().max(3) }) })
+      .safeParse({ card: { notes: 'four' } })
     const host = makeHost('/api/interviews', 'HR')
     filter.catch(error!, host)
     const { body } = capture(host)
     expect((body as Record<string, unknown>)['errors']).toEqual([
-      { path: 'notes', code: 'TEXT_TOO_LONG', message: error!.issues[0]!.message },
+      { path: 'card.notes', code: 'TEXT_TOO_LONG', message: error!.issues[0]!.message },
     ])
   })
 
