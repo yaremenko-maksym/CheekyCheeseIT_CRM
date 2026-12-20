@@ -365,6 +365,7 @@ export function ProjectCreateDialog({
                       onCurrencyChange={(v) => createForm.setFieldValue('currency', v)}
                       label={t`Ставка`}
                       placeholder="5000"
+                      wholeNumber
                       error={field.state.meta.errors[0]}
                       errorTestId="create-project-rate-error"
                     />

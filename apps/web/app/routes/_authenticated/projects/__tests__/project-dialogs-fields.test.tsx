@@ -169,23 +169,35 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
   const sent = (count = 1) => waitFor(() => expect(send).toHaveBeenCalledTimes(count))
 
   // B-M-21: `Number('45.')` dropped the point while the user typed, so 455 was stored.
-  it.each(['45.5', '45.', '0', '2147483648', '99999999999'])(
-    'a rate typed as %s is refused with a message and stays as typed',
-    async (typed) => {
+  // CR-M-4, QA-L-30: `1,000` was stored as 1 and `-5` as 5, both without a message.
+  const REFUSED = '45.5|45,5|45.|1,000|1.000|1 000|-5|0|2147483648|99999999999'.split('|')
+  it.each(REFUSED.flatMap((text) => [['typed', text] as const, ['pasted', text] as const]))(
+    'a rate %s as "%s" is refused with a message and stays as entered',
+    async (how, text) => {
       await open()
       await user.clear(rateBox())
-      await user.type(rateBox(), typed)
+      await (how === 'typed' ? user.type(rateBox(), text) : user.paste(text))
+      expect(rateBox()).toHaveValue(text)
       await submit()
       const message = await screen.findByText('Введіть ціле число від 1 до 2 147 483 647')
       expect(message).toHaveAttribute(
         'data-testid',
         `${dialog === 'hired' ? 'hired-create' : dialog}-project-rate-error`,
       )
-      expect(rateBox()).toHaveValue(typed)
+      expect(rateBox()).toHaveValue(text)
       expect(send).not.toHaveBeenCalled()
       await waitFor(() => expect(rateBox()).toHaveFocus())
     },
   )
+
+  it.each(['typed', 'pasted'])('a rate %s as "1000" is sent as 1000', async (how) => {
+    await open()
+    await user.clear(rateBox())
+    await (how === 'typed' ? user.type(rateBox(), '1000') : user.paste('1000'))
+    await submit()
+    await sent()
+    expect(body().rate).toBe(1000)
+  })
 
   it('a wrong name does not keep the first save from checking the rate', async () => {
     await open()

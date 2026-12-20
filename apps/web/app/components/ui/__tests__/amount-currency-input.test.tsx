@@ -36,7 +36,13 @@ vi.mock('@/lib/axios', () => ({
  * updates would make `userEvent.type` fire each keystroke against a DOM
  * value that keeps resetting to "" — not a real reproduction of the bug.
  */
-function AmountHarness({ onAmountChange }: { onAmountChange: (v: string) => void }) {
+function AmountHarness({
+  onAmountChange,
+  wholeNumber,
+}: {
+  onAmountChange: (v: string) => void
+  wholeNumber: boolean
+}) {
   const [amount, setAmount] = useState('')
   return (
     <AmountCurrencyInput
@@ -47,15 +53,16 @@ function AmountHarness({ onAmountChange }: { onAmountChange: (v: string) => void
         onAmountChange(v)
       }}
       onCurrencyChange={() => {}}
+      wholeNumber={wholeNumber}
     />
   )
 }
 
-function renderInput(onAmountChange: (v: string) => void) {
+function renderInput(onAmountChange: (v: string) => void, wholeNumber = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
-      <AmountHarness onAmountChange={onAmountChange} />
+      <AmountHarness onAmountChange={onAmountChange} wholeNumber={wholeNumber} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
@@ -165,6 +172,46 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     // 10 EUR * (45.0 / 41.5) = 10.84 USD; uk locale renders it "10,84".
     const converted = await screen.findByText(/≈/)
     expect(converted).toHaveTextContent('≈ 10,84 USD')
+  })
+})
+
+describe('AmountCurrencyInput — wholeNumber', () => {
+  it.each([
+    [true, '-5', '-5'],
+    [true, '1,000', '1,000'],
+    [false, '-5', '5'],
+    [false, '1,5', '1.5'],
+  ])(
+    'wholeNumber=%s: the typed text %s reaches the caller as %s',
+    async (wholeNumber, typed, got) => {
+      const onAmountChange = vi.fn()
+      renderInput(onAmountChange, wholeNumber)
+      await userEvent.setup().type(screen.getByTestId('amount-currency-amount-input'), typed)
+      expect(onAmountChange).toHaveBeenLastCalledWith(got)
+    },
+  )
+
+  it.each([
+    ['1.000', 0],
+    ['10', 1],
+  ])('converts digits only: %s gives %i conversion', async (amount, hints) => {
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '41.5', usdtUah: '41.5', eurUah: '45.0', date: '20260101' },
+    })
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AmountCurrencyInput
+          amount={amount}
+          currency="EUR"
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+          wholeNumber
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    await screen.findByText('1 EUR = 1.0843 USD')
+    expect(screen.queryAllByText(/≈/)).toHaveLength(hints)
   })
 })
 

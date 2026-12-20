@@ -171,21 +171,35 @@ describe('CreateProjectFromHiredDialog — logo and refusals', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('a refused member is named as such, the others are added and the created project is not repeated', async () => {
-    const onClose = vi.fn()
-    renderDialog(onClose)
-    await screen.findByRole('option', { name: 'Olena HR' })
-    fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
-    fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
-    vi.mocked(api.post)
-      .mockResolvedValueOnce({ data: { id: 'project-1' } })
-      .mockRejectedValueOnce({})
-    submit()
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(toast.error).toHaveBeenCalledTimes(1)
-    expect(toast.error).toHaveBeenCalledWith('Не вдалося додати до складу — спробуйте ще раз')
-    expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' })
-  })
+  // QA-L-32: for a 500 only the general text of the server error was shown.
+  it.each([
+    ['without a body', {}],
+    ['with the status 500', { message: 'Помилка на нашій стороні.', response: { status: 500 } }],
+    [
+      'with a known code',
+      { response: { status: 403, data: { code: 'PROJECT_MEMBER_ROLE_RESTRICTED' } } },
+    ],
+  ])(
+    'a member refused %s is named, the others are added, the project is created once',
+    async (_, refusal) => {
+      const onClose = vi.fn()
+      renderDialog(onClose)
+      await screen.findByRole('option', { name: 'Olena HR' })
+      fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
+      fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
+      vi.mocked(api.post)
+        .mockResolvedValueOnce({ data: { id: 'project-1' } })
+        .mockRejectedValueOnce(refusal)
+      submit()
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(toast.error).toHaveBeenCalledWith(
+        'Проєкт створено, але не вдалося додати до складу: Olena HR. Спробуйте ще раз на сторінці проєкту.',
+      )
+      expect(vi.mocked(api.post).mock.calls.filter(([url]) => url === '/projects')).toHaveLength(1)
+      expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' })
+    },
+  )
 })
 
 describe('CreateProjectFromHiredDialog — fields', () => {

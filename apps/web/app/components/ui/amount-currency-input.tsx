@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { api } from '@/lib/axios'
-import { cn, normalizeDecimalInput } from '@/lib/utils'
+import { cn, normalizeDecimalInput, parseWholeNumber } from '@/lib/utils'
 
 export const CURRENCIES = ['USDT', 'USD', 'EUR', 'UAH'] as const
 export type Currency = (typeof CURRENCIES)[number]
@@ -59,6 +59,7 @@ export function AmountCurrencyInput({
   disabled,
   disableCurrency,
   disableAmount,
+  wholeNumber,
   error,
   errorTestId,
 }: {
@@ -87,6 +88,11 @@ export function AmountCurrencyInput({
    * currency `<Select>`.
    */
   disableAmount?: boolean
+  /**
+   * The amount takes digits only. The typed text reaches the caller unchanged, so that the caller
+   * can refuse it (`parseWholeNumber`): `1,000` must not turn into 1, nor `-5` into 5.
+   */
+  wholeNumber?: boolean
   /** Inline validation message rendered under the amount input. */
   error?: string | undefined
   /** data-testid for the error <p> (caller-supplied for E2E). */
@@ -131,7 +137,7 @@ export function AmountCurrencyInput({
     enabled: needsRate,
   })
 
-  const amountNum = typeof amount === 'string' ? parseFloat(amount) : amount
+  const amountNum = (wholeNumber ? parseWholeNumber : parseFloat)(String(amount))
   const convertedUsd =
     rates && !isNaN(amountNum) && amountNum > 0
       ? toUsd(amountNum, currency, rates).toFixed(2)
@@ -147,8 +153,10 @@ export function AmountCurrencyInput({
           <Input
             id={amountId}
             value={amount}
-            onChange={(e) => onAmountChange(normalizeDecimalInput(e.target.value))}
-            onKeyDown={(e) => e.key === '-' && e.preventDefault()}
+            onChange={(e) =>
+              onAmountChange(wholeNumber ? e.target.value : normalizeDecimalInput(e.target.value))
+            }
+            onKeyDown={(e) => !wholeNumber && e.key === '-' && e.preventDefault()}
             placeholder={placeholder}
             type="text"
             inputMode="decimal"

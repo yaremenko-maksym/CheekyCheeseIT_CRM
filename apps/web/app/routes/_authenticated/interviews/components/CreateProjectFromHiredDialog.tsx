@@ -185,8 +185,11 @@ export function CreateProjectFromHiredDialog({
       for (const member of membersToAdd) {
         try {
           await api.post(`/projects/${project.id}/members`, { userId: member.id })
-        } catch (err) {
-          toast.error(getApiErrorMessage(err, t`Не вдалося додати до складу — спробуйте ще раз`))
+        } catch {
+          const memberName = member.displayName
+          toast.error(
+            t`Проєкт створено, але не вдалося додати до складу: ${memberName}. Спробуйте ще раз на сторінці проєкту.`,
+          )
         }
       }
 
@@ -349,6 +352,7 @@ export function CreateProjectFromHiredDialog({
                       onCurrencyChange={(v) => form.setFieldValue('currency', v)}
                       label={t`Ставка`}
                       placeholder="5000"
+                      wholeNumber
                       error={field.state.meta.errors[0]}
                       errorTestId="hired-create-project-rate-error"
                     />

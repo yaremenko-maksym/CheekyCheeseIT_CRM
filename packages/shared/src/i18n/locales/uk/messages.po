@@ -2071,6 +2071,10 @@ msgstr "Скопіювати {label}"
 msgid "Скільки дроп залишає собі з кожної виплати"
 msgstr "Скільки дроп залишає собі з кожної виплати"
 
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Проєкт створено, але не вдалося додати до складу: {memberName}. Спробуйте ще раз на сторінці проєкту."
+msgstr "Проєкт створено, але не вдалося додати до складу: {memberName}. Спробуйте ще раз на сторінці проєкту."
+
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Видалити не можна: рахунок видаляється разом із транзакцією"
 msgstr "Видалити не можна: рахунок видаляється разом із транзакцією"
@@ -6403,7 +6407,6 @@ msgstr "Контракт не створено (немає активного ш
 msgid "Тут з’являться події за вашими проєктами, грошима та документами"
 msgstr "Тут з’являться події за вашими проєктами, грошима та документами"
 
-#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Не вдалося додати до складу — спробуйте ще раз"

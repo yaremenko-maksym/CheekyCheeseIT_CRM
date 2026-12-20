@@ -1,9 +1,9 @@
 import { createProjectSchema } from '@crm/shared'
 import { translateZodIssue } from '@/lib/axios-utils'
-import { parseStrictAmount } from '@/lib/utils'
+import { parseWholeNumber } from '@/lib/utils'
 
 const parseRateText = (text: string) =>
-  createProjectSchema.shape.rate.safeParse(parseStrictAmount(text))
+  createProjectSchema.shape.rate.safeParse(parseWholeNumber(text))
 
 /** The typed rate as a number the API takes, or `undefined`. The forms keep the typed text: `Number('45.')` made 455 of 45.5. */
 export const parseRate = (text: string): number | undefined => parseRateText(text).data

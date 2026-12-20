@@ -2071,6 +2071,10 @@ msgstr "Copy {label}"
 msgid "Скільки дроп залишає собі з кожної виплати"
 msgstr "How much the drop keeps from each payout"
 
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Проєкт створено, але не вдалося додати до складу: {memberName}. Спробуйте ще раз на сторінці проєкту."
+msgstr "The project was created, but {memberName} could not be added. Try again on the project page."
+
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Видалити не можна: рахунок видаляється разом із транзакцією"
 msgstr "Can’t delete: an invoice is deleted together with its transaction"
@@ -6403,7 +6407,6 @@ msgstr "The contract was not created (no active template for the role). It can b
 msgid "Тут з’являться події за вашими проєктами, грошима та документами"
 msgstr "Events about your projects, money and documents will appear here"
 
-#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Не вдалося додати до складу — спробуйте ще раз"

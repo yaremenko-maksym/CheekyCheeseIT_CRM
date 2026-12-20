@@ -338,6 +338,7 @@ export function ProjectEditFields({
                   onCurrencyChange={(v) => form.setFieldValue('currency', v)}
                   label={t`Ставка`}
                   placeholder="5000"
+                  wholeNumber
                   error={field.state.meta.errors[0]}
                   errorTestId="edit-project-rate-error"
                 />
