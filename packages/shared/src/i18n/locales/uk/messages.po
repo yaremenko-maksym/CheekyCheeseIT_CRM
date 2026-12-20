@@ -203,6 +203,10 @@ msgstr "Запитувані дані не знайдено."
 msgid "Нова версія умов"
 msgstr "Нова версія умов"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
+msgid "(частка команди)"
+msgstr "(частка команди)"
+
 #. placeholder {0}: totals.completeReceivers
 #. placeholder {0}: totals.laggingReceivers
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
@@ -720,7 +724,6 @@ msgstr "Запуски"
 msgid "{0} із {1}"
 msgstr "{0} із {1}"
 
-#: apps/web/app/components/projects/ProjectRow.tsx
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 msgid "Очікує рішення"
 msgstr "Очікує рішення"
@@ -1020,7 +1023,7 @@ msgstr "Попередній баланс недоступний."
 msgid "Симулювати помилку"
 msgstr "Симулювати помилку"
 
-#. placeholder {0}: Math.min(currentStepIndex + 1, steps.length)
+#. placeholder {0}: currentStepIndex + 1
 #. placeholder {1}: steps.length
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Крок {0} із {1}"
@@ -1212,6 +1215,7 @@ msgid "Призупинено"
 msgstr "Призупинено"
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/index.tsx
 msgid "Не вдалося завантажити співбесіди."
 msgstr "Не вдалося завантажити співбесіди."
 
@@ -5330,6 +5334,7 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
+#: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
@@ -6822,6 +6827,7 @@ msgstr "Для дат давніших за {days, plural, one {# день} few 
 #: apps/web/app/components/documents/document-labels.ts
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Рахунок"
 msgstr "Рахунок"
 
@@ -6901,7 +6907,6 @@ msgstr "Ім’я та прізвище"
 msgid "Файл резюме"
 msgstr "Файл резюме"
 
-#: apps/web/app/components/projects/ProjectRow.tsx
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Відхилений"
@@ -7365,6 +7370,10 @@ msgstr "Початок"
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Зберегти запис"
 msgstr "Зберегти запис"
+
+#: apps/web/app/components/ui/sonner.tsx
+msgid "Закрити сповіщення"
+msgstr "Закрити сповіщення"
 
 #: apps/web/app/components/ui/command.tsx
 msgid "Командне меню"
@@ -13504,7 +13513,6 @@ msgid "Мова інтерфейсу"
 msgstr "Мова інтерфейсу"
 
 #: apps/web/app/components/documents/document-labels.ts
-#: apps/web/app/components/projects/ProjectRow.tsx
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
 #: apps/web/app/components/users/UserRow.tsx
@@ -15321,7 +15329,7 @@ msgstr " (адмін)"
 msgid "Усе заповнено — можна надсилати"
 msgstr "Усе заповнено — можна надсилати"
 
-#. placeholder {0}: formatAmount(thisMonthEarned, 'USD')
+#. placeholder {0}: formatMoney(thisMonthEarned, 'USD', locale)
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "+{0} цього місяця"
 msgstr "+{0} цього місяця"
@@ -15693,6 +15701,10 @@ msgstr "Не вдалося створити команду — спробуйт
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Ставку не призначено"
 msgstr "Ставку не призначено"
+
+#: apps/web/app/components/pending/PendingItemRow.tsx
+msgid "Оновіть сторінку, щоб побачити подробиці."
+msgstr "Оновіть сторінку, щоб побачити подробиці."
 
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "Ліміт джерела: залишилось {remaining} з {limit}"

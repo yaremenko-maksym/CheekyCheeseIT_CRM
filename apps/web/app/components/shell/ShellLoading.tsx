@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { ByDevice } from '@/hooks/use-device-class'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -29,14 +29,16 @@ export function PageSkeleton(props: ComponentProps<'div'>) {
  * Drawn while the session loads (OD-4, shell-v2 «Shell states»): the v2 chrome of the device class
  * with the loaded shell's exact geometry (shared classes from `shell-ids`), so nothing moves when the
  * session resolves and `AppShell` takes over. The user is not known yet, so the chrome holds skeletons.
+ * The onboarding gate draws it for a known user too: `banners` stand where `TopBar` pins them.
  */
-export function ShellLoading() {
+export function ShellLoading({ banners }: { banners?: ReactNode }) {
   const collapsed = readCollapsed()
   const topBar = (variant: 'mobile' | 'wide') => (
     <div className="shrink-0">
       <div data-testid="loading-top-bar" className={TOP_BAR_CLASS[variant]}>
         <Skeleton className="ml-auto h-8 w-8 rounded-full" />
       </div>
+      {banners}
     </div>
   )
 

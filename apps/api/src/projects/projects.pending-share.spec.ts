@@ -480,6 +480,23 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
     })
   })
 
+  it('a PATCH that renames the company too: the notification carries the new name', async () => {
+    const h = buildHarness({ pendingSeniorSharePercentOverride: null })
+    const { shareChange } = h.service as unknown as {
+      shareChange: { notifyPendingSeniorShareProposed: (tx: unknown, i: unknown) => void }
+    }
+    const spy = vi.spyOn(shareChange, 'notifyPendingSeniorShareProposed')
+    await h.service.update(
+      'proj-1',
+      { companyName: 'Acme Renamed', seniorSharePercentOverride: 30 },
+      adminUser,
+    )
+    expect(spy).toHaveBeenCalledWith(
+      h.txHandle,
+      expect.objectContaining({ projectName: 'Acme Renamed' }),
+    )
+  })
+
   // Item 193: clearing the override falls back to the TEAM level (33), not the senior's default.
   it('sends the team override as the effective percent when update() proposes clearing the override', async () => {
     const h = buildHarness(

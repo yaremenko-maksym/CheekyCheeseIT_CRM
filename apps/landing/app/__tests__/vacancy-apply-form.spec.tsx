@@ -6,7 +6,7 @@
  * network/widget itself (those are covered by manual verification + the
  * backend's own integration specs).
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -97,8 +97,7 @@ describe('VacancyApplyForm', () => {
   it('ошибка сервера — submit провал показывает error-баннер, данные формы сохраняются', async () => {
     vi.spyOn(api, 'submitApplication').mockResolvedValue({
       ok: false,
-      errorKind: 'duplicate',
-      message: "You've already applied to this role recently.",
+      errorKind: 'rate-limited',
     })
     const user = userEvent.setup()
     await renderForm()
@@ -111,20 +110,16 @@ describe('VacancyApplyForm', () => {
     await user.click(screen.getByRole('button', { name: 'Submit application' }))
 
     const banner = await screen.findByRole('alert')
-    expect(banner).toHaveTextContent("You've already applied to this role recently.")
+    expect(banner).toHaveTextContent('Too many attempts in the last hour.')
     // Form data is preserved, NOT cleared, on error.
     expect(screen.getByLabelText(/Full name/)).toHaveValue('Ada Lovelace')
     expect(screen.getByLabelText(/Email/)).toHaveValue('ada@example.com')
   })
 
-  it('review round 1 MED-1 — locale="ru" + server-error resolves the LOCALIZED banner from errorKind, not the English api.ts message', async () => {
+  it('locale="ru" — the server-error banner comes from the RU dictionary', async () => {
     vi.spyOn(api, 'submitApplication').mockResolvedValue({
       ok: false,
-      errorKind: 'duplicate',
-      // Deliberately English (mirrors what `lib/api.ts`'s ERROR_COPY always
-      // sets) — the component must NOT surface this string; it must resolve
-      // the RU dictionary's `apiErrorDuplicate` from `errorKind` instead.
-      message: "You've already applied to this role recently.",
+      errorKind: 'rate-limited',
     })
     const user = userEvent.setup()
     await renderForm('ru')
@@ -137,8 +132,49 @@ describe('VacancyApplyForm', () => {
     await user.click(screen.getByRole('button', { name: 'Отправить отклик' }))
 
     const banner = await screen.findByRole('alert')
-    expect(banner).toHaveTextContent('Вы уже откликались на эту вакансию недавно.')
-    expect(banner.textContent).not.toContain("You've already applied")
+    expect(banner).toHaveTextContent('Слишком много попыток за последний час.')
+  })
+
+  it.each([
+    ['validation', 'check your details'],
+    ['too-large', '5 MB'],
+    ['unsupported-media', 'valid PDF'],
+    ['turnstile', 'not a robot'],
+    ['closed', "This role isn't open anymore"],
+    ['unavailable', 'an error on our side'],
+    ['network', 'We could not reach the server'],
+  ] as const)('names the cause of a failed submit: %s', async (errorKind, text) => {
+    vi.spyOn(api, 'submitApplication').mockResolvedValue({ ok: false, errorKind })
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.type(screen.getByLabelText(/Full name/), 'Ada Lovelace')
+    await user.type(screen.getByLabelText(/Email/), 'ada@example.com')
+    await user.upload(screen.getByLabelText(/CV/), makePdfFile())
+    await user.click(screen.getByRole('button', { name: 'Submit application' }))
+
+    expect((await screen.findByRole('alert')).textContent?.replace(/[“”"]/g, '')).toContain(text)
+  })
+
+  it('a cover letter over the limit is named at its field and is not sent', async () => {
+    const submitSpy = vi.spyOn(api, 'submitApplication')
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.type(screen.getByLabelText(/Full name/), 'Ada Lovelace')
+    await user.type(screen.getByLabelText(/Email/), 'ada@example.com')
+    await user.upload(screen.getByLabelText(/CV/), makePdfFile())
+    const cover = screen.getByLabelText(/Cover letter/)
+    fireEvent.change(cover, { target: { value: 'x'.repeat(2001) } })
+    await user.click(screen.getByRole('button', { name: 'Submit application' }))
+
+    const error = await screen.findByText(getDictionary('en').vacancy.apply.errorCoverLetter)
+    expect(cover).toHaveAttribute('aria-invalid', 'true')
+    expect(cover).toHaveAttribute('aria-describedby', error.id)
+    expect(submitSpy).not.toHaveBeenCalled()
+
+    fireEvent.change(cover, { target: { value: 'short' } })
+    expect(screen.queryByText(/at most 2000 characters/)).toBeNull()
   })
 
   it('невалидный LinkedIn URL — блокирует submit с понятной ошибкой', async () => {

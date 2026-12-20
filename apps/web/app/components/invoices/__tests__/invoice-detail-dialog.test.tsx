@@ -225,6 +225,23 @@ describe('InvoiceDetailDialog', () => {
     expect(iframe.src).toContain('about:blank')
   })
 
+  it('titles the dialog «Рахунок»; the payment type stays in the badge only (backlog 220)', async () => {
+    renderDialog({ invoice: pendingInvoice })
+    expect(await screen.findByTestId('invoice-detail-title')).toHaveTextContent(/^Рахунок$/)
+  })
+
+  it('QA-L-5: the header text gives way and wraps, so the type badge keeps clear of the close button', async () => {
+    renderDialog({ invoice: pendingInvoice })
+    const title = await screen.findByTestId('invoice-detail-title')
+    // eslint-disable-next-line testing-library/no-node-access -- the text column has no role or testid
+    const text = title.parentElement!
+    expect(text).toHaveClass('min-w-0')
+    // eslint-disable-next-line testing-library/no-node-access -- nor does the description
+    expect(text.querySelector('p')).toHaveClass('flex-wrap')
+    // eslint-disable-next-line testing-library/no-node-access -- nor does the type badge
+    expect(text.nextElementSibling).toHaveClass('shrink-0')
+  })
+
   it('renders both signature rows with COMPANY signed and COUNTERPARTY pending', async () => {
     renderDialog({ invoice: pendingInvoice })
     expect(await screen.findByText('Maksym Y.')).toBeInTheDocument()

@@ -339,6 +339,34 @@ describe('ProjectRow — rate/date column + sr-only role labels (mutation-gate c
  */
 const DROP_ID = '00000000-0000-0000-0000-0000000000e1'
 
+describe('ProjectRow — senior share (backlog 156)', () => {
+  it('shows the share the API resolved, not the senior default, when the team sets it', async () => {
+    renderProjectRow(
+      makeProject({ effectiveSeniorSharePercent: 33, effectiveSeniorShareSource: 'TEAM' }),
+      { viewerRole: 'SENIOR' },
+    )
+    expect(await screen.findByText(/33\s*%/)).toBeInTheDocument()
+    expect(screen.queryByText(/26\s*%/)).not.toBeInTheDocument()
+  })
+
+  it('falls back to the override, then the default, for an older API answer', async () => {
+    renderProjectRow(makeProject({ seniorSharePercentOverride: 31 }), { viewerRole: 'SENIOR' })
+    expect(await screen.findByText(/31\s*%/)).toBeInTheDocument()
+  })
+
+  it.each(['ADMIN', 'MANAGER', 'HR', 'JUNIOR', 'DROP'] as const)(
+    'shows no share to %s: only the senior sees it in the list',
+    async (viewerRole) => {
+      const project = makeProject({
+        effectiveSeniorSharePercent: 33,
+        effectiveSeniorShareSource: 'TEAM',
+      })
+      renderProjectRow(project, { viewerRole })
+      expect(await screen.findByTestId(`project-row-${project.id}`)).not.toHaveTextContent('%')
+    },
+  )
+})
+
 describe('ProjectRow — status badge (design spec §7/§8)', () => {
   it('mutation-gate (COPY-H-3 overlap-test testids): senior-column and rate-column carry the templated project id, not an empty string — these two testids exist ONLY for the E2E overlap spec, invisible to the mutation gate per mutation-gate-integration-specs.md, so this unit double is what actually kills a StringLiteral mutant on either line', async () => {
     const project = makeProject({ status: 'ACTIVE' })
@@ -372,6 +400,7 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
 
     const badge = await screen.findByTestId(`project-row-${project.id}-status-pending`)
     expect(badge).toHaveTextContent('Очікує рішення')
+    expect(badge.innerHTML).toContain('lucide-clock')
     // .tagName check (not just getByText) — kills the `pendingCaption && <p>`
     // -> `pendingCaption || <p>` mutant, which getByText alone cannot see
     // (both render the same visible text, just not wrapped in a <p>).
@@ -384,6 +413,19 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
     expect(row.className).not.toContain('opacity-60')
     expect(row.className).toContain('ring-1')
     expect(row.className).toContain('ring-amber-500/20')
+  })
+
+  it('QA-L-2: the «+N» counter after the first junior stays in one piece', async () => {
+    renderProjectRow(
+      makeProject({
+        members: [
+          makeJunior(),
+          makeJunior({ id: '00000000-0000-0000-0000-0000000000d2', displayName: 'Junior Two' }),
+        ],
+      }),
+    )
+    const counter = await screen.findByText(/^\s*\+1$/)
+    expect(counter).toHaveClass('whitespace-nowrap', 'shrink-0')
   })
 
   it('UX-H-1 / SPEC-M-1 (PR #646 fix-round 1): DRAFT with a long approver name — caption is width-capped by max-w-full at every width (no lg: override)', async () => {
@@ -415,7 +457,9 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
     const caption = await screen.findByText(`Підтверджує ${longSeniorName}`)
     expect(caption.className).toContain('max-w-full')
     expect(caption.className).not.toContain('lg:max-w-40')
-    expect(caption.className).toContain('truncate')
+    // QA-L-3: the name wraps at every width; `project-status-filter-ui.spec.ts` measures it.
+    expect(caption.className).not.toContain('truncate')
+    expect(caption.className).toContain('break-words')
     expect(caption).toHaveAttribute('title', `Підтверджує ${longSeniorName}`)
 
     // COPY-H-5 follow-up (PR #646 fix-round 4, mutation-gate closure). The
@@ -528,6 +572,7 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
 
     const badge = await screen.findByTestId(`project-row-${project.id}-status-rejected`)
     expect(badge).toHaveTextContent('Відхилений')
+    expect(badge.innerHTML).toContain('lucide-circle-x')
     const reason = screen.getByText('«нет бюджета на Q3»')
     expect(reason).toHaveAttribute('title', 'нет бюджета на Q3')
     const dot = screen.getByTestId(`project-row-${project.id}-status-dot`)

@@ -39,19 +39,9 @@
  * accepted embedded credentials). "Mirror them" is therefore no longer the
  * instruction. The instruction is the DIRECTION: narrowing the schema must
  * narrow this guard too; widening the schema must NOT widen this one silently.
- * NOTHING MECHANICAL ENFORCES THAT DIRECTION TODAY — the three guards are kept in
- * step BY HAND, by whoever edits one of them. A shared corpus with an absolute
- * verdict per guard was built for exactly this and then taken back out of the PR
- * (it needed build configuration to sit outside the mutation gate's globs and
- * outside this package's public API); it is deferred to a follow-up. An earlier
- * revision of this comment named that corpus as the thing that fails when the
- * guards drift, which was a gate that existed nowhere — worse than admitting the
- * absence, because the next person stops looking.
- *
- * What stands in for it meanwhile is the per-layer measurement in the docblock
- * below, plus a named test per rejection class in
- * `__tests__/open-original.test.ts`. This file's test imports nothing from
- * `@crm/shared`.
+ * `packages/shared/src/__fixtures__/external-url-corpus.ts` pins this: it states each
+ * guard's verdict for every URL, and the tests of the three guards (the column CHECK
+ * included) run it. Add a new input there.
  */
 
 /**

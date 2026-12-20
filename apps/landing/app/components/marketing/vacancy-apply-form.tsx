@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { CvDropzone } from '@/components/marketing/cv-dropzone'
 import { submitApplication, type SubmitApplicationErrorKind } from '@/lib/api'
+import { useSubmitAnswer } from '@/lib/use-submit-answer'
 import { useThrottledUploadPercent } from '@/lib/use-throttled-upload-percent'
 import { useTurnstile } from '@/lib/use-turnstile'
 import { cn } from '@/lib/utils'
@@ -27,23 +28,29 @@ import { careersRoutePath } from '@/i18n/routes'
  * HIGH-1b) is the caller's already-resolved `Dictionary` (see `nav.tsx`
  * module doc for the code-splitting rationale).
  *
- * Server-error banner (review round 1, MED-1 fix) — `submitApplication`
- * (`lib/api.ts`) always sets an English `message` on failure (its own
- * `ERROR_COPY`), so this component resolves the LOCALIZED banner text
- * itself from `result.errorKind` via `API_ERROR_MESSAGES` below, and never
- * reads `result.message` — otherwise the `??` fallback in `handleSubmit`
- * never fires (the left side is always defined) and every 5 translated
- * `apiError*` strings in the dictionary are dead code.
+ * Server-error banner: `submitApplication` (`lib/api.ts`) returns only an
+ * `errorKind`; the text comes from the page's dictionary (`apiErrorMessage`).
  */
-const API_ERROR_MESSAGE_KEYS: Record<
-  SubmitApplicationErrorKind,
-  keyof Dictionary['vacancy']['apply']
-> = {
-  validation: 'apiErrorValidation',
-  'too-large': 'apiErrorTooLarge',
-  'unsupported-media': 'apiErrorUnsupportedMedia',
-  duplicate: 'apiErrorDuplicate',
-  network: 'apiErrorNetwork',
+function apiErrorMessage(kind: SubmitApplicationErrorKind | undefined, dict: Dictionary): string {
+  const t = dict.vacancy.apply
+  switch (kind) {
+    case 'too-large':
+      return t.apiErrorTooLarge
+    case 'unsupported-media':
+      return t.apiErrorUnsupportedMedia
+    case 'rate-limited':
+      return t.apiErrorRateLimited
+    case 'turnstile':
+      return dict.home.contactForm.apiErrorTurnstile
+    case 'closed':
+      return dict.vacancy.notFoundBody
+    case 'unavailable':
+      return t.apiErrorUnavailable
+    case 'network':
+      return t.apiErrorNetwork
+    default:
+      return t.apiErrorValidation
+  }
 }
 
 type FormStatus = 'idle' | 'submitting' | 'success' | 'error'
@@ -58,11 +65,20 @@ const clientFieldsSchema = z.object({
   coverLetter: z.string().max(2000).optional(),
 })
 
+/**
+ * Multipart sends every line break as CRLF, so the API counts it as two
+ * characters. The form checks and sends this string, so both count the same.
+ */
+function asMultipartText(text: string): string {
+  return text.trim().replace(/\r\n|\r|\n/g, '\r\n')
+}
+
 interface FieldErrors {
   fullName?: string
   email?: string
   linkedinUrl?: string
   githubUrl?: string
+  coverLetter?: string
 }
 
 export function VacancyApplyForm({
@@ -110,6 +126,7 @@ export function VacancyApplyForm({
     token: turnstileToken,
     reset: resetTurnstile,
   } = useTurnstile()
+  const { answerRef, showAnswer } = useSubmitAnswer()
 
   const nameId = useId()
   const emailId = useId()
@@ -121,11 +138,17 @@ export function VacancyApplyForm({
   const emailErrorId = useId()
   const linkedinErrorId = useId()
   const githubErrorId = useId()
+  const coverErrorId = useId()
 
   if (status === 'success') {
     const firstName = fullName.trim().split(' ')[0]
     return (
-      <Card className="px-6 pt-5 pb-3 text-center md:px-6" role="status">
+      <Card
+        ref={answerRef}
+        tabIndex={-1}
+        className="scroll-mt-[82px] px-6 pt-5 pb-3 text-center focus:outline-none md:px-6"
+        role="status"
+      >
         <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-primary/16 text-primary shadow-[0_0_40px_-8px_var(--marketing-glow)]">
           <Check aria-hidden="true" className="size-[30px]" />
         </div>
@@ -145,6 +168,8 @@ export function VacancyApplyForm({
     )
   }
 
+  const sentCoverLetter = asMultipartText(coverLetter)
+
   const validateFields = (): FieldErrors => {
     const errors: FieldErrors = {}
     const result = clientFieldsSchema.safeParse({
@@ -153,7 +178,7 @@ export function VacancyApplyForm({
       telegram: telegram || undefined,
       linkedinUrl: linkedinUrl || undefined,
       githubUrl: githubUrl || undefined,
-      coverLetter: coverLetter || undefined,
+      coverLetter: sentCoverLetter || undefined,
     })
     if (!result.success) {
       for (const issue of result.error.issues) {
@@ -162,14 +187,24 @@ export function VacancyApplyForm({
         else if (path === 'email') errors.email = t.errorEmail
         else if (path === 'linkedinUrl') errors.linkedinUrl = t.errorLinkedin
         else if (path === 'githubUrl') errors.githubUrl = t.errorGithub
+        else if (path === 'coverLetter') errors.coverLetter = t.errorCoverLetter
       }
     }
     return errors
   }
 
+  const fail = (kind: SubmitApplicationErrorKind | undefined) => {
+    setStatus('error')
+    setBannerMessage(apiErrorMessage(kind, dict))
+    showAnswer()
+    resetTurnstile()
+  }
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (status === 'submitting') return
+    setStatus('idle')
+    setBannerMessage(null)
 
     const errors = validateFields()
     const missingFile = !file
@@ -180,7 +215,14 @@ export function VacancyApplyForm({
     }
 
     setFieldErrors({})
-    setBannerMessage(null)
+
+    // Without a token the API refuses the request (blocked script, expired or
+    // used token): name the cause instead of sending it.
+    if (!turnstileToken) {
+      fail('turnstile')
+      return
+    }
+
     resetUploadPercent()
     setStatus('submitting')
 
@@ -190,26 +232,20 @@ export function VacancyApplyForm({
     if (telegram) formData.set('telegram', telegram.trim())
     if (linkedinUrl) formData.set('linkedinUrl', linkedinUrl.trim())
     if (githubUrl) formData.set('githubUrl', githubUrl.trim())
-    if (coverLetter) formData.set('coverLetter', coverLetter.trim())
-    formData.set('turnstileToken', turnstileToken ?? '')
+    if (sentCoverLetter) formData.set('coverLetter', sentCoverLetter)
+    formData.set('turnstileToken', turnstileToken)
     formData.set('website', website) // honeypot — empty unless a bot filled it
     formData.set('resume', file as File)
 
     const result = await submitApplication(slug, formData, reportUploadPercent)
     if (result.ok) {
       setStatus('success')
+      showAnswer()
       return
     }
 
-    setStatus('error')
     resetUploadPercent()
-    // Resolve from `errorKind` against the LOCALIZED dictionary, not
-    // `result.message` (always English — see module doc MED-1 fix).
-    const messageKey = result.errorKind
-      ? API_ERROR_MESSAGE_KEYS[result.errorKind]
-      : 'apiErrorValidation'
-    setBannerMessage(t[messageKey])
-    resetTurnstile()
+    fail(result.errorKind)
   }
 
   return (
@@ -217,14 +253,14 @@ export function VacancyApplyForm({
       <h2 className="mb-1.5 text-[1.3rem] font-semibold tracking-[-0.015em] text-foreground">
         {t.heading}
       </h2>
-      <p className="mb-[22px] text-[0.9rem] text-muted-foreground">
-        {t.subheading} <span className="text-primary">*</span>
-      </p>
+      <p className="mb-[22px] text-[0.9rem] text-muted-foreground">{t.subheading}</p>
 
       {status === 'error' && bannerMessage && (
         <div
+          ref={answerRef}
+          tabIndex={-1}
           role="alert"
-          className="mb-5 flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/12 p-3.5 text-[0.92rem] text-destructive"
+          className="mb-5 flex scroll-mt-[82px] items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/12 p-3.5 text-[0.92rem] text-destructive focus:outline-none"
         >
           <span>{bannerMessage}</span>
         </div>
@@ -311,6 +347,7 @@ export function VacancyApplyForm({
               id={telegramId}
               name="telegram"
               placeholder={t.telegramPlaceholder}
+              maxLength={120}
               autoCapitalize="off"
               autoCorrect="off"
               value={telegram}
@@ -390,8 +427,18 @@ export function VacancyApplyForm({
             name="cover"
             placeholder={t.coverPlaceholder}
             value={coverLetter}
-            onChange={(e) => setCoverLetter(e.target.value)}
+            aria-invalid={fieldErrors.coverLetter ? true : undefined}
+            aria-describedby={fieldErrors.coverLetter ? coverErrorId : undefined}
+            onChange={(e) => {
+              setCoverLetter(e.target.value)
+              clearFieldError('coverLetter')
+            }}
           />
+          {fieldErrors.coverLetter && (
+            <div id={coverErrorId} className="mt-1.5 text-[0.8rem] text-destructive">
+              {fieldErrors.coverLetter}
+            </div>
+          )}
         </div>
 
         <CvDropzone

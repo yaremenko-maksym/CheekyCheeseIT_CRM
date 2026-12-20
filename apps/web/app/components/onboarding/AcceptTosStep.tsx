@@ -6,6 +6,7 @@ import { AlertTriangle, Loader2, ScrollText } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { API_ERROR_MESSAGES, type TosVersionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
+import { confirmOnboardingStep } from '@/context/onboarding'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
@@ -18,12 +19,8 @@ import { ScrollArea } from '@/components/ui/scroll-area'
  */
 const IMPERSONATION_EXPLANATION_ID = 'accept-tos-explain-impersonating'
 
-interface AcceptTosStepProps {
-  /** Called on success instead of navigating — wizard parent decides next step. */
-  onSuccess: () => void
-}
-
-export function AcceptTosStep({ onSuccess }: AcceptTosStepProps) {
+/** The wizard moves on by the status, see `confirmOnboardingStep`. */
+export function AcceptTosStep() {
   const { t, i18n } = useLingui()
   const { user } = useAuth()
   const [accepted, setAccepted] = useState(false)
@@ -45,9 +42,7 @@ export function AcceptTosStep({ onSuccess }: AcceptTosStepProps) {
     },
     onSuccess: async () => {
       toast.success(t`Умови використання прийнято`)
-      // Invalidate onboarding-status so gate in route.tsx sees updated state
-      await queryClient.invalidateQueries({ queryKey: ['onboarding-status'] })
-      onSuccess()
+      await confirmOnboardingStep(queryClient, { requiresTos: false })
     },
     onError: (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося прийняти Умови використання`))

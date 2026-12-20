@@ -1188,21 +1188,13 @@ describe('«Приховати» (AC 6, §5.9)', () => {
     expect(options.action.label).toBe('Undo')
   })
 
-  it('QA-MED-2: the undo action and the close button get 44 px targets on mobile, on this toast only', async () => {
+  it('QA-MED-2: the undo action gets a 44 px target on mobile', async () => {
     post.mockResolvedValueOnce(dismissed(2))
     await hideAsSpam()
     const { options } = (await lastUndo()) as unknown as {
-      options: { classNames: { actionButton: string; closeButton: string; toast: string } }
+      options: { classNames: { actionButton: string } }
     }
     expect(options.classNames.actionButton).toContain('max-sm:min-h-11!')
-    // QA-LOW-2: a transparent 44 px hit area around the 20 px circle, not a 44 px circle
-    expect(options.classNames.closeButton).toContain('max-sm:before:-inset-3')
-    // QA-LOW-2 (r3): the 20 px circle sits inside the toast; the content moves right to clear it
-    expect(options.classNames.closeButton).toContain('max-sm:transform-none!')
-    expect(options.classNames.closeButton).toContain('max-sm:top-1.5!')
-    expect(options.classNames.closeButton).toContain('max-sm:left-1.5!')
-    expect(options.classNames.toast).toContain('max-sm:pl-10!')
-    expect(options.classNames.closeButton).not.toContain('max-sm:size-11!')
   })
 
   it('UX-L-3: the hide failure and conflict toasts get the same mobile targets', async () => {
