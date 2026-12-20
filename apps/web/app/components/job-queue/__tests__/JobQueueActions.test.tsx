@@ -182,6 +182,7 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
       expectedOpportunityRevision: 3,
     })
     expect(sent(SUBMIT)[0]).not.toHaveProperty('expectedVersion')
+    expect(sent(SUBMIT)[0]).not.toHaveProperty('expectedSubmissionId')
     expect(sent(SUBMIT)[0]).not.toHaveProperty('confirmPossibleDuplicate')
     // QA-MED-1 / UX-L-2: unavailable but not `disabled`, so a browser keeps the focus on it
     await waitFor(() => expect(submitButton()).toHaveAttribute('aria-disabled', 'true'))
@@ -231,11 +232,12 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
     },
   )
 
-  it('a released own submission is re-submitted with its version', async () => {
+  it('a released own submission is re-submitted with its version and id', async () => {
+    const released = submission({ state: 'RELEASED', version: 4 })
     setCard(
       cardFixture({
         seniors: {
-          items: [senior({ submission: submission({ state: 'RELEASED', version: 4 }) })],
+          items: [senior({ submission: released })],
           totalCount: 1,
           nextCursor: null,
         },
@@ -244,7 +246,11 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
     renderCard()
     fireEvent.click(submitButton())
     await waitFor(() => expect(sent(SUBMIT)).toHaveLength(1))
-    expect(sent(SUBMIT)[0]).toMatchObject({ expectedVersion: 4, expectedOpportunityRevision: 3 })
+    expect(sent(SUBMIT)[0]).toMatchObject({
+      expectedVersion: 4,
+      expectedSubmissionId: released.id,
+      expectedOpportunityRevision: 3,
+    })
   })
 
   it('a 409 conflict refreshes the card and shows the one note, naming nobody; the same action retries', async () => {

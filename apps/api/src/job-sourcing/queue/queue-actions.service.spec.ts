@@ -713,6 +713,13 @@ describe('submit — an existing row (owner decision A3)', () => {
     expect(h.hits).not.toContain('log')
   })
 
+  it('CR-L-2: the named version of another row is the generic conflict', async () => {
+    const h = harness({ existing: [own('RELEASED')] })
+    const body = submitBody({ expectedVersion: 2, expectedSubmissionId: NEW_SUB })
+    await expectStale(h.svc.submit(HR, OPP, body))
+    noWrites(h.hits)
+  })
+
   it('an own CANCELLED row at a stale version is the generic conflict', async () => {
     const h = harness({ existing: [own('RELEASED')] })
     await expectStale(h.svc.submit(HR, OPP, submitBody({ expectedVersion: 1 })))
@@ -900,6 +907,7 @@ describe('submit — a retry', () => {
       { expectedOpportunityRevision: 5 },
       { expectedVersion: 1 },
       { confirmPossibleDuplicate: true },
+      { expectedSubmissionId: SUB },
     ]) {
       const h = harness({ earlier: earlier() })
       await expectCode(

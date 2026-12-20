@@ -115,7 +115,7 @@ export function getNextStage(stage: InterviewStage): InterviewStage | null {
 
 /** Backlog 468: HR submitted the vacancy again while its senior kept the card in the archive. */
 export function isResubmitted(interview: InterviewDto): boolean {
-  return interview.stage === 'ARCHIVED' && Boolean(interview.resubmittedAt)
+  return interview.stage === 'ARCHIVED' && interview.resubmitted === true
 }
 
 export function getPrevStage(stage: InterviewStage): InterviewStage | null {

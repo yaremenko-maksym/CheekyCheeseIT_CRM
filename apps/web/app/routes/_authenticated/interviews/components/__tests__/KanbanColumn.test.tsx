@@ -111,14 +111,12 @@ describe('KanbanColumn — vacancy/call URL scheme allow-list (SR-M-1)', () => {
 })
 
 describe('the re-submitted mark (backlog 468)', () => {
-  const AT = '2026-12-19T10:00:00.000Z'
-
   it.each([
     ['uk', 'Подано повторно'],
     ['en', 'Re-submitted'],
   ] as const)('%s: an archived card HR submitted again carries it', async (locale, text) => {
     await loadCatalog(locale)
-    const marked: InterviewDto = { ...card(null, null), stage: 'ARCHIVED', resubmittedAt: AT }
+    const marked: InterviewDto = { ...card(null, null), stage: 'ARCHIVED', resubmitted: true }
     render(
       <>
         <KanbanColumn stage="ARCHIVED" interviews={[marked]} onCardClick={() => {}} />
@@ -131,11 +129,11 @@ describe('the re-submitted mark (backlog 468)', () => {
   })
 
   it.each([
-    ['an archived card without it', { stage: 'ARCHIVED', resubmittedAt: null }],
+    ['an archived card without it', { stage: 'ARCHIVED', resubmitted: false }],
     ['an answer of the old API', { stage: 'ARCHIVED' }],
     [
       'a card dragged out of the archive, before the refetch',
-      { stage: 'SUBMITTED', resubmittedAt: AT },
+      { stage: 'SUBMITTED', resubmitted: true },
     ],
   ] as const)('no mark on %s', async (_name, over) => {
     await loadCatalog('uk')

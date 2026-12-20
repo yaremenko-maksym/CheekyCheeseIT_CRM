@@ -232,6 +232,8 @@ export class JobQueueActionsService {
         request.expectedOpportunityRevision,
         request.expectedVersion ?? null,
         request.confirmPossibleDuplicate,
+        // Only when sent: a retry of a request without it must still match the digest it logged.
+        ...(request.expectedSubmissionId === undefined ? [] : [request.expectedSubmissionId]),
       ])
       const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       if (earlier !== null) {
@@ -247,6 +249,7 @@ export class JobQueueActionsService {
         await this.existingSubmission(tx, opportunity, seniorId),
         scope,
         request.expectedVersion,
+        request.expectedSubmissionId,
       )
       if (decision.kind === 'ELSEWHERE') throw submittedElsewhere()
       if (decision.kind === 'STALE') throw versionConflict()

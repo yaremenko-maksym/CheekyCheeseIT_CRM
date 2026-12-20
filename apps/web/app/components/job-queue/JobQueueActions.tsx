@@ -999,7 +999,9 @@ export function SeniorAction({
         opportunityId: card.opportunityId,
         seniorId: senior.seniorId,
         expectedOpportunityRevision: card.revision,
-        ...(released ? { expectedVersion: released.version } : {}),
+        ...(released
+          ? { expectedVersion: released.version, expectedSubmissionId: released.id }
+          : {}),
         ...(confirmPossibleDuplicate ? { confirmPossibleDuplicate: true } : {}),
       })
       .then(

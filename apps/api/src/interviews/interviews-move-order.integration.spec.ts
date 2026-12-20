@@ -434,10 +434,10 @@ describe.skipIf(!hasDatabaseUrl())(
       const resubmittedAt = new Date('2026-12-19T10:00:00.000Z')
       await dbSvc.db.update(interviews).set({ resubmittedAt }).where(eq(interviews.id, CARD_Y_ID))
       const reordered = await service.move(CARD_Y_ID, { stage: 'ARCHIVED', position: 0 }, ADMIN)
-      expect(reordered.resubmittedAt).toBe(resubmittedAt.toISOString())
+      expect(reordered.resubmitted).toBe(true)
 
       const left = await service.move(CARD_Y_ID, { stage: 'HR_SCREEN', position: 0 }, ADMIN)
-      expect(left.resubmittedAt).toBeNull()
+      expect(left.resubmitted).toBe(false)
       const [restored] = await dbSvc.db
         .select({ archivedBy: interviews.archivedBy, resubmittedAt: interviews.resubmittedAt })
         .from(interviews)

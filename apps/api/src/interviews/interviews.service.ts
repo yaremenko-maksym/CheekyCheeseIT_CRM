@@ -132,7 +132,7 @@ export class InterviewsService {
       vacancyUrl: i.vacancyUrl ?? null,
       callUrl: i.callUrl ?? null,
       scheduledAt: i.scheduledAt ? i.scheduledAt.toISOString() : null,
-      resubmittedAt: i.resubmittedAt ? i.resubmittedAt.toISOString() : null,
+      resubmitted: Boolean(i.resubmittedAt),
       stage: i.stage,
       notesDomain: (i.notesDomain ?? null) as ItDomain | null,
       notesTechStack: i.notesTechStack ?? null,

@@ -332,11 +332,12 @@ describe('InterviewsService.move — archived_by (backlog 468)', () => {
       archivedBy: ADMIN.id,
     })
 
-    // The DTO carries the re-submitted mark as an ISO string, and null without one.
-    expect(unmarked.resubmittedAt).toBeNull()
+    // The DTO says only that the card was submitted again, never when.
+    expect(unmarked.resubmitted).toBe(false)
     Object.assign(card, { resubmittedAt: new Date('2026-12-19T10:00:00Z') })
     const marked = await service.move(cardId, { stage: 'ARCHIVED', position: 0 }, ADMIN)
-    expect(marked.resubmittedAt).toBe('2026-12-19T10:00:00.000Z')
+    expect(marked.resubmitted).toBe(true)
+    expect(marked).not.toHaveProperty('resubmittedAt')
   })
 })
 

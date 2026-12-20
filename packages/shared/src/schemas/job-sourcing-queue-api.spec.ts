@@ -416,13 +416,21 @@ describe('request shapes', () => {
         ...body,
         teamId: U1,
         expectedVersion: 2,
+        expectedSubmissionId: U3,
         confirmPossibleDuplicate: true,
       }),
-    ).toEqual({ ...body, teamId: U1, expectedVersion: 2, confirmPossibleDuplicate: true })
+    ).toEqual({
+      ...body,
+      teamId: U1,
+      expectedVersion: 2,
+      expectedSubmissionId: U3,
+      confirmPossibleDuplicate: true,
+    })
     for (const bad of [
       { ...body, idempotencyKey: 'retry-1' },
       { ...body, expectedOpportunityRevision: 0 },
       { ...body, expectedVersion: 0 },
+      { ...body, expectedSubmissionId: 'row-1' },
       { ...body, seniorId: undefined },
       { ...body, confirmPossibleDuplicate: 'yes' },
     ]) {

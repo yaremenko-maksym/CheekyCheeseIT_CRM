@@ -8,6 +8,8 @@ import {
   openCrmAppSession,
   sqlstateOfRejection,
 } from '../../database/__test-helpers__/crm-app-session'
+import { InterviewAccessPolicyService } from '../../interviews/interview-access-policy.service'
+import { InterviewsService } from '../../interviews/interviews.service'
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import {
   loadRoster,
@@ -183,6 +185,7 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       'senQa2',
       'senQa3',
       'senQa4',
+      'senQa5',
     ]) {
       await mkUser(s, 'SENIOR')
     }
@@ -219,6 +222,7 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       'senQa2',
       'senQa3',
       'senQa4',
+      'senQa5',
     ]) {
       await join('teamA', s)
       await join('teamB', s)
@@ -885,6 +889,33 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       })
     })
 
+    it('CR-L-2: a row another team made since, at the same version, is not the one named', async () => {
+      const { opp, a, released } = await cancelledByTeamA('senQa5')
+      // Team B takes the opportunity over and cancels: a NEW row, again at version 2.
+      const b = await actions.submit(SESSION.hrB, opp, submitBody('senQa5'))
+      const releasedB = await actions.cancelSubmission(SESSION.hrB, opp, b.submission.id, {
+        idempotencyKey: randomUUID(),
+        expectedVersion: 1,
+      })
+      expect(b.submission.id).not.toBe(a.submission.id)
+      const expectedVersion = released.submission.version
+      expect(releasedB.submission.version).toBe(expectedVersion)
+
+      const naming = (expectedSubmissionId: string) =>
+        submitBody('senQa5', { expectedVersion, expectedSubmissionId })
+      await expectStale(actions.submit(SESSION.admin, opp, naming(a.submission.id)))
+      expect((await submissionRows(opp))[0]).toMatchObject({
+        id: b.submission.id,
+        team_id: id('teamB'),
+        state: 'RELEASED',
+      })
+
+      const body = naming(b.submission.id)
+      const admin = await actions.submit(SESSION.admin, opp, body)
+      expect(admin.submission).toMatchObject({ state: 'TAKEN', version: 1 })
+      expect(await actions.submit(SESSION.admin, opp, body)).toEqual(admin)
+    })
+
     it('two ADMIN submissions at once: exactly one wins', async () => {
       const { opp, released } = await cancelledByTeamA('senQa4')
       const expectedVersion = released.submission.version
@@ -1331,6 +1362,17 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
         expect.objectContaining({ id: card.id, stage: 'ARCHIVED' }),
       ])
       expect(await markOf(card.id)).toBeInstanceOf(Date)
+      // QA-L-4: the board of an HR of the OTHER team shows the mark and not the time behind it.
+      const board = await new InterviewsService(
+        session.databaseService,
+        {} as never,
+        new InterviewAccessPolicyService(session.databaseService),
+      ).findBySenior(id('senCard'), SESSION.hrB)
+      const seen = board.find((i) => i.id === card.id)
+      expect(seen?.resubmitted).toBe(true)
+      const at = ((await markOf(card.id)) as Date).toISOString()
+      expect(JSON.stringify(seen)).not.toContain('resubmittedAt')
+      expect(JSON.stringify(seen)).not.toContain(at)
       expect(await actions.submit(SESSION.hrA, opp, body)).toEqual(again)
 
       // The cancel takes the mark off, and its own answer never speaks of the card.

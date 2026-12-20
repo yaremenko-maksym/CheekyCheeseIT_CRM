@@ -37,6 +37,10 @@ export const scopeTeamId = (scope: WriteScope): string | null =>
  * the A3 rule, and the tests pin the two inputs side by side. One exception, for STUDIO only: its
  * read spans teams, so the ADMIN already holds that row's version and naming it (and no other)
  * replaces the row, as naming none does (QA-M-1).
+ *
+ * A version alone does not name a row: after a takeover and a cancel, another team's row can be at
+ * the version an old tab read. `expectedSubmissionId` settles it; a tab opened before that field
+ * existed sends none and is judged by the version (CR-L-2).
  */
 export type SubmitDecision =
   | { readonly kind: 'INSERT' }
@@ -49,20 +53,23 @@ export function decideSubmit(
   existing: ExistingSubmission | null,
   scope: WriteScope,
   expectedVersion: number | undefined,
+  expectedSubmissionId?: string,
 ): SubmitDecision {
   if (existing === null) {
     return expectedVersion === undefined ? { kind: 'INSERT' } : { kind: 'STALE' }
   }
+  const named =
+    expectedVersion === existing.version &&
+    (expectedSubmissionId === undefined || expectedSubmissionId === existing.id)
   if (existing.teamId !== scopeTeamId(scope)) {
     if (existing.state === 'TAKEN') return { kind: 'ELSEWHERE' }
     // QA-M-1: only STUDIO's own read spans teams (`scopedTeamRowPredicate`), so its card showed the
     // ADMIN this row and its version, and naming that version tells them nothing new.
-    const named = scope.kind === 'STUDIO' && expectedVersion === existing.version
-    return expectedVersion === undefined || named
+    return expectedVersion === undefined || (scope.kind === 'STUDIO' && named)
       ? { kind: 'REPLACE', id: existing.id }
       : { kind: 'STALE' }
   }
-  if (existing.state === 'TAKEN' || existing.version !== expectedVersion) return { kind: 'STALE' }
+  if (existing.state === 'TAKEN' || !named) return { kind: 'STALE' }
   return { kind: 'UPDATE', id: existing.id, version: existing.version }
 }
 

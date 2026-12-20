@@ -186,8 +186,8 @@ test.describe('Interviews (Kanban) page', () => {
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify([
-            { ...INTERVIEWS[0], stage: 'ARCHIVED', resubmittedAt: '2026-12-19T10:00:00.000Z' },
-            { ...INTERVIEWS[1], stage: 'ARCHIVED', resubmittedAt: null },
+            { ...INTERVIEWS[0], stage: 'ARCHIVED', resubmitted: true },
+            { ...INTERVIEWS[1], stage: 'ARCHIVED', resubmitted: false },
           ]),
         }),
       )

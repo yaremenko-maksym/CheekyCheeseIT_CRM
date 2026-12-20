@@ -27,6 +27,11 @@ export const jobQueueSubmitRequestSchema = z
     expectedOpportunityRevision: intColumnPositiveSchema,
     /** The submission's version when re-submitting a cancelled one; absent for a first one. */
     expectedVersion: intColumnPositiveSchema.optional(),
+    /**
+     * The id of the submission that `expectedVersion` was read from: two rows can share a version.
+     * Optional, because a tab opened before this field existed sends the version alone.
+     */
+    expectedSubmissionId: z.string().uuid().optional(),
     /** Required `true` once the server answered `JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED`. */
     confirmPossibleDuplicate: z.boolean().default(false),
   })

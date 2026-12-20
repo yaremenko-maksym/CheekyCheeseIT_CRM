@@ -13,6 +13,7 @@ import {
 const TEAM_A = '10000000-0000-4000-8000-00000000000a'
 const TEAM_B = '10000000-0000-4000-8000-00000000000b'
 const ROW = '20000000-0000-4000-8000-000000000001'
+const OTHER_ROW = '20000000-0000-4000-8000-000000000002'
 const SENIOR = '30000000-0000-4000-8000-000000000001'
 
 const teamScope = (teamId: string): WriteScope => ({
@@ -108,6 +109,22 @@ describe('decideSubmit', () => {
       it('still answers ELSEWHERE on the live row, at its version too', () => {
         expect(decideSubmit(row(), STUDIO, 3)).toEqual({ kind: 'ELSEWHERE' })
       })
+      it('CR-L-2: the same version of ANOTHER row is stale, of the same row it replaces', () => {
+        expect(decideSubmit(cancelled, STUDIO, 3, OTHER_ROW)).toEqual({ kind: 'STALE' })
+        expect(decideSubmit(cancelled, STUDIO, 3, ROW)).toEqual({ kind: 'REPLACE', id: ROW })
+        expect(decideSubmit(cancelled, STUDIO, 2, ROW)).toEqual({ kind: 'STALE' })
+      })
+    })
+    it('CR-L-2: the id settles the own scope too, and tells a team nothing about a foreign row', () => {
+      const cancelled = row({ state: 'RELEASED' })
+      expect(decideSubmit(cancelled, teamScope(TEAM_A), 3, OTHER_ROW)).toEqual({ kind: 'STALE' })
+      expect(decideSubmit(cancelled, teamScope(TEAM_A), 3, ROW)).toEqual({
+        kind: 'UPDATE',
+        id: ROW,
+        version: 3,
+      })
+      expect(decideSubmit(cancelled, teamScope(TEAM_B), 3, ROW)).toEqual({ kind: 'STALE' })
+      expect(decideSubmit(null, teamScope(TEAM_B), 3, ROW)).toEqual({ kind: 'STALE' })
     })
     it('a team never replaces a cancelled STUDIO row at its version: that is the A3 oracle', () => {
       const studioRow = row({ teamId: null, state: 'RELEASED' })

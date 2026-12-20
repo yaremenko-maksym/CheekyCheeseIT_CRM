@@ -44,10 +44,11 @@ export const interviewSchema = z.object({
   scheduledAt: z.string().datetime().nullish(),
   stage: interviewStageSchema,
   /**
-   * Backlog 468: when HR submitted the vacancy again while this card stayed in the archive its
-   * senior put it in; null without such a submission. `.nullish()` for the same deploy window.
+   * Backlog 468: HR submitted the vacancy again while this card stayed in the archive its senior
+   * put it in. Only yes or no: the board is also read by an HR of another team, from whom the queue
+   * hides that submission, so its time stays on the server. Optional for the same deploy window.
    */
-  resubmittedAt: z.string().datetime().nullish(),
+  resubmitted: z.boolean().optional(),
   notesDomain: itDomainSchema.nullable(),
   notesTechStack: z.string().nullable(),
   notesTeamSize: z.string().nullable(),

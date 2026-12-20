@@ -113,14 +113,12 @@ describe('InterviewDetailSheet — canViewRecordings', () => {
 })
 
 describe('InterviewDetailSheet — the re-submitted mark (backlog 468)', () => {
-  const resubmittedAt = '2026-12-19T10:00:00.000Z'
-
   it.each([
-    ['ARCHIVED', resubmittedAt, true],
-    ['ARCHIVED', null, false],
-    ['SUBMITTED', resubmittedAt, false],
-  ] as const)('stage %s, mark %s: shown = %s', async (stage, at, shown) => {
-    renderSheet(undefined, undefined, { stage, resubmittedAt: at })
+    ['ARCHIVED', true, true],
+    ['ARCHIVED', false, false],
+    ['SUBMITTED', true, false],
+  ] as const)('stage %s, mark %s: shown = %s', async (stage, resubmitted, shown) => {
+    renderSheet(undefined, undefined, { stage, resubmitted })
     expect(await screen.findByDisplayValue('Acme')).toBeInTheDocument()
     expect(screen.queryAllByText('Подано повторно')).toHaveLength(shown ? 1 : 0)
   })
