@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { ShareSlider } from '@/components/ui/share-slider'
+import { translateZodCode } from '@/lib/axios-utils'
 
 // TanStack Form render props require many generics — same suppression as the
 // UserDialog sections (the form instance is owned by the team page root).
@@ -59,7 +60,14 @@ export function EditTeamDialog({
           }}
         >
           <CrmDialogBody className="space-y-4">
-            <form.Field name="name">
+            <form.Field
+              name="name"
+              validators={{
+                // The code is named after credentials, its text is the plain "enter a name".
+                onChange: ({ value }: { value: string }) =>
+                  value.trim() ? undefined : translateZodCode('CREDENTIAL_LABEL_REQUIRED'),
+              }}
+            >
               {(field) => (
                 <div className="grid gap-1.5">
                   <Label htmlFor="edit-name">
@@ -70,9 +78,13 @@ export function EditTeamDialog({
                     value={field.state.value}
                     onChange={(e) => field.handleChange(e.target.value)}
                     placeholder={t`Назва команди`}
+                    aria-invalid={field.state.meta.errors[0] ? true : undefined}
+                    aria-describedby={field.state.meta.errors[0] ? 'edit-name-error' : undefined}
                   />
                   {field.state.meta.errors[0] && (
-                    <p className="text-xs text-destructive">{field.state.meta.errors[0]}</p>
+                    <p id="edit-name-error" className="text-xs text-destructive">
+                      {field.state.meta.errors[0]}
+                    </p>
                   )}
                 </div>
               )}

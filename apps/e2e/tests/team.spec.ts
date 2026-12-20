@@ -90,15 +90,27 @@ test.describe('Team page', () => {
       expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({ name: 'Beta Team' })
     })
 
-    test('validation: empty name shows error on blur', async ({ asAdmin: page }) => {
+    test('an empty name shows the message at the field and sends nothing', async ({
+      asAdmin: page,
+    }) => {
+      const pageErrors: string[] = []
+      page.on('pageerror', (err) => pageErrors.push(err.message))
+      let patches = 0
+      page.on('request', (req) => {
+        if (req.url().includes('/teams/') && req.method() === 'PATCH') patches += 1
+      })
       await page.goto(`/team/${TEAMS[0]!.id}`)
       await page.getByTestId('team-edit-button').click()
       const nameInput = page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))
       await nameInput.clear()
-      await nameInput.blur()
-      // Detail-page edit form doesn't (yet) surface "обязательное поле" text —
-      // assert the input acquired the destructive border styling instead.
-      await expect(nameInput).toHaveValue('')
+      await page.getByRole('button', { name: new RegExp(assertInCatalog(uk, 'Зберегти')) }).click()
+
+      await expect(
+        page.getByRole('dialog').getByText('Вкажіть назву', { exact: true }),
+      ).toBeVisible()
+      await expect(nameInput).toHaveAttribute('aria-invalid', 'true')
+      expect(patches).toBe(0)
+      expect(pageErrors).toEqual([])
     })
 
     test('cancel closes dialog without PATCH', async ({ asAdmin: page }) => {
@@ -522,13 +534,17 @@ test.describe('Team page', () => {
         return r.fallback()
       })
 
+      const pageErrors: string[] = []
+      page.on('pageerror', (err) => pageErrors.push(err.message))
       await page.goto(`/team/${TEAMS[0]!.id}`)
       await page.getByTestId('team-edit-button').click()
       const nameInput = page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))
       await nameInput.fill('New Name')
       await page.getByRole('button', { name: new RegExp(assertInCatalog(uk, 'Зберегти')) }).click()
-      // Page h1 still visible — no crash
+      await expect(page.locator('[data-sonner-toast][data-type="error"]')).toBeVisible()
+      // Page h1 still visible — no crash, and the failed save leaves no uncaught error.
       await expect(page.locator('main').locator('h1')).toBeVisible()
+      expect(pageErrors).toEqual([])
     })
   })
 

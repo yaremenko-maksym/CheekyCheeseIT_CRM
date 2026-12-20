@@ -155,10 +155,11 @@ function TeamDetailPage() {
           ? String(team.seniorSharePercentOverride)
           : '',
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: ({ value }) => {
       const raw = value.seniorSharePercentOverride.trim()
       const parsedOverride = raw === '' ? null : Number(raw)
-      await updateMutation.mutateAsync({
+      // `mutate`, not `mutateAsync`: onError shows the toast, and nobody here catches a rejection.
+      updateMutation.mutate({
         name: value.name,
         notes: value.notes,
         seniorSharePercentOverride: parsedOverride,

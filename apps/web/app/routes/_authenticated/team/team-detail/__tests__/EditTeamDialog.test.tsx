@@ -1,6 +1,6 @@
 /* Node access: an empty error paragraph has no text/role to query, so absence is asserted by selector. */
 /* eslint-disable testing-library/no-node-access */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useForm } from '@tanstack/react-form'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -37,8 +37,7 @@ function Harness({
   const form = useForm({
     defaultValues: { ...DEFAULTS, ...defaults },
     onSubmit: ({ value }) => spies.onSubmit(value),
-    // The name field has no validator of its own: a form-level validator is the
-    // only way an error can reach it, and the dialog must still surface it.
+    // An error of the form itself must show under the field like the field's own error.
     validators: {
       onChange: ({ value }) =>
         value.name === 'bad' ? { fields: { name: 'Name is not allowed' } } : undefined,
@@ -51,6 +50,12 @@ function Harness({
         onOpenChange={spies.onOpenChange}
         form={form}
         isPending={isPending}
+      />
+      {/* What the page's edit button does before it opens the dialog. */}
+      <button
+        type="button"
+        data-testid="seed-name"
+        onClick={() => form.setFieldValue('name', 'Alpha')}
       />
       <form.Subscribe selector={(s) => s.values}>
         {(v) => <output data-testid="values">{JSON.stringify(v)}</output>}
@@ -136,6 +141,71 @@ describe('EditTeamDialog field edits', () => {
     fireEvent.change(name, { target: { value: 'good' } })
     expect(screen.queryByText('Name is not allowed')).toBeNull()
     expect(document.querySelectorAll('p.text-destructive')).toHaveLength(0)
+  })
+})
+
+describe('EditTeamDialog empty name', () => {
+  const nameInput = () => screen.getByLabelText(/Назва|Name/) as HTMLInputElement
+  const submit = async () => {
+    await act(async () => {
+      fireEvent.submit(nameInput().closest('form')!)
+    })
+  }
+
+  it.each([
+    ['uk', '', 'Вкажіть назву'],
+    ['uk', '   ', 'Вкажіть назву'],
+    ['en', '', 'Enter a name'],
+  ] as const)(
+    '%s: a save with the name "%s" shows "%s" and submits nothing',
+    async (locale, name, text) => {
+      await loadCatalog(locale)
+      const spies = renderDialog({ defaults: { name } })
+      expect(screen.queryByText(text)).toBeNull()
+      expect(nameInput().getAttribute('aria-invalid')).toBeNull()
+      expect(nameInput().getAttribute('aria-describedby')).toBeNull()
+
+      await submit()
+
+      const error = screen.getByText(text)
+      expect(error.className).toContain('text-destructive')
+      expect(nameInput().getAttribute('aria-invalid')).toBe('true')
+      expect(nameInput().getAttribute('aria-describedby')).toBe(error.id)
+      expect(error.id).not.toBe('')
+      expect(spies.onSubmit).not.toHaveBeenCalled()
+    },
+  )
+
+  it('the message goes away with the first character and the save goes through', async () => {
+    const spies = renderDialog({ defaults: { name: '' } })
+    await submit()
+    fireEvent.change(nameInput(), { target: { value: 'B' } })
+    expect(screen.queryByText('Вкажіть назву')).toBeNull()
+
+    await submit()
+
+    await waitFor(() => expect(spies.onSubmit).toHaveBeenCalledTimes(1))
+    expect(spies.onSubmit).toHaveBeenCalledWith({ ...DEFAULTS, name: 'B' })
+  })
+
+  it('a cancelled empty name does not block the next opening', async () => {
+    const spies = { onOpenChange: vi.fn(), onSubmit: vi.fn() }
+    const ui = (open: boolean) => (
+      <I18nTestProvider>
+        <Harness open={open} spies={spies} />
+      </I18nTestProvider>
+    )
+    const { rerender } = render(ui(true))
+    fireEvent.change(nameInput(), { target: { value: '' } })
+    expect(screen.getByText('Вкажіть назву')).toBeTruthy()
+    rerender(ui(false))
+    fireEvent.click(screen.getByTestId('seed-name'))
+    rerender(ui(true))
+
+    expect(nameInput().value).toBe('Alpha')
+    expect(screen.queryByText('Вкажіть назву')).toBeNull()
+    await submit()
+    await waitFor(() => expect(spies.onSubmit).toHaveBeenCalledWith(DEFAULTS))
   })
 })
 
