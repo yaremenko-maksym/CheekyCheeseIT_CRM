@@ -161,8 +161,9 @@ export function CreateProjectFromHiredDialog({
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: async ({ value }) => {
-      const project = await createMutation
-        .mutateAsync({
+      let project: ProjectDto
+      try {
+        project = await createMutation.mutateAsync({
           name: value.name.trim(),
           companyName: value.companyName.trim(),
           domain: value.domain,
@@ -173,10 +174,10 @@ export function CreateProjectFromHiredDialog({
           currency: value.currency,
           startDate: new Date(value.startDate).toISOString(),
         })
+      } catch {
         // `onError` above has told the user; the dialog stays open.
-        // Stryker disable next-line ArrowFunction: `undefined` and `null` stop the save in the same way on the next line
-        .catch(() => null)
-      if (!project) return
+        return
+      }
 
       // The project exists now, so a refused member must not keep the dialog open: the next press
       // of the button would create the project a second time.

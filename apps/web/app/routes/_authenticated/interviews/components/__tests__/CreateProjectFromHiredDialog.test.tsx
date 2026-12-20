@@ -201,9 +201,12 @@ describe('CreateProjectFromHiredDialog — fields', () => {
     fireEvent.change(rate, { target: { value: '4200' } })
     fireEvent.change(screen.getByLabelText('Назва проєкту'), { target: { value: ' Proj ' } })
     fireEvent.change(screen.getByLabelText('Компанія'), { target: { value: ' Acme 2 ' } })
+    expect(screen.getByLabelText('Валюта')).toHaveTextContent('USDT')
+    expect(screen.getByText('1 USDT = 1 USD')).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Валюта'))
     fireEvent.click(within(screen.getByRole('listbox')).getByText('EUR'))
     expect(screen.getByLabelText('Валюта')).toHaveTextContent('EUR')
+    expect(screen.queryByText('1 USDT = 1 USD')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
