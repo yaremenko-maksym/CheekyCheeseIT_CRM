@@ -178,6 +178,11 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       // competes with another case for a shared senior's card.
       'senCard',
       'senCard2',
+      // QA-M-1: an ADMIN submitting again after a team's cancel.
+      'senQa1',
+      'senQa2',
+      'senQa3',
+      'senQa4',
     ]) {
       await mkUser(s, 'SENIOR')
     }
@@ -210,6 +215,10 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       'senShared7',
       'senCard',
       'senCard2',
+      'senQa1',
+      'senQa2',
+      'senQa3',
+      'senQa4',
     ]) {
       await join('teamA', s)
       await join('teamB', s)
@@ -806,6 +815,117 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       expect(replay).toEqual(a)
       expect(JSON.stringify(replay)).not.toContain(b.submission.id)
       expect((await submissionRows(opp))[0].id).toBe(b.submission.id)
+    })
+  })
+
+  describe('QA-M-1: an ADMIN submits again after a team cancelled', () => {
+    /** HR of team A submits and cancels; the ADMIN's STUDIO read then shows that row at version 2. */
+    async function cancelledByTeamA(senior: string) {
+      const opp = await mkOpp()
+      await lead(opp, senior)
+      const a = await actions.submit(SESSION.hrA, opp, submitBody(senior))
+      const released = await actions.cancelSubmission(SESSION.hrA, opp, a.submission.id, {
+        idempotencyKey: randomUUID(),
+        expectedVersion: 1,
+      })
+      return { opp, a, released }
+    }
+
+    it('the ADMIN names the version the queue showed and gets a STUDIO row, version 1', async () => {
+      const { opp, a, released } = await cancelledByTeamA('senQa1')
+      expect(released.submission.version).toBe(2)
+      const admin = await actions.submit(
+        SESSION.admin,
+        opp,
+        submitBody('senQa1', { expectedVersion: released.submission.version }),
+      )
+      expect(admin.submission).toMatchObject({ state: 'TAKEN', version: 1 })
+      expect(admin.submission.id).not.toBe(a.submission.id)
+      const rows = await submissionRows(opp)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ team_id: null, state: 'TAKEN', assignee_id: id('admin') })
+      expect((await actionRows(opp)).map((r) => [r.kind, r.team_id])).toEqual([
+        ['TAKEN', id('teamA')],
+        ['RELEASED', id('teamA')],
+        ['TAKEN', null],
+      ])
+    })
+
+    it('a card the senior archived stays archived, and the answer says so', async () => {
+      const { opp, released } = await cancelledByTeamA('senQa2')
+      const stages = async () =>
+        (
+          await q(`SELECT stage::text AS stage FROM interviews WHERE job_opportunity_id = $1`, [
+            opp,
+          ])
+        ).rows
+      // The cancel archived the card in HR's name; the note is for a card the senior archived.
+      await q(`UPDATE interviews SET archived_by = senior_id WHERE job_opportunity_id = $1`, [opp])
+      expect(await stages()).toEqual([{ stage: 'ARCHIVED' }])
+      const body = submitBody('senQa2', { expectedVersion: released.submission.version })
+      const admin = await actions.submit(SESSION.admin, opp, body)
+      expect(admin.seniorCardArchived).toBe(true)
+      expect(await stages()).toEqual([{ stage: 'ARCHIVED' }])
+      expect(await actions.submit(SESSION.admin, opp, body)).toEqual(admin)
+    })
+
+    it('a version that is really stale is still the generic conflict, and writes nothing', async () => {
+      const { opp, a, released } = await cancelledByTeamA('senQa3')
+      for (const expectedVersion of [1, released.submission.version + 1]) {
+        await expectStale(
+          actions.submit(SESSION.admin, opp, submitBody('senQa3', { expectedVersion })),
+        )
+      }
+      const rows = await submissionRows(opp)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({
+        id: a.submission.id,
+        team_id: id('teamA'),
+        state: 'RELEASED',
+      })
+    })
+
+    it('two ADMIN submissions at once: exactly one wins', async () => {
+      const { opp, released } = await cancelledByTeamA('senQa4')
+      const expectedVersion = released.submission.version
+      const results = await Promise.allSettled([
+        actions.submit(SESSION.admin, opp, submitBody('senQa4', { expectedVersion })),
+        actions.submit(SESSION.admin, opp, submitBody('senQa4', { expectedVersion })),
+      ])
+      expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+      const failure = (results.find((r) => r.status === 'rejected') as PromiseRejectedResult)
+        .reason as HttpException
+      expect(failure.getStatus()).toBe(409)
+      expect(JSON.stringify(failure.getResponse())).toContain('JOB_QUEUE_VERSION_CONFLICT')
+      expect(await submissionRows(opp)).toHaveLength(1)
+    })
+
+    it('an HR of another team gets what no row gives, at the cancelled version too', async () => {
+      const { opp, released } = await cancelledByTeamA('senShared')
+      const untouched = await mkOpp()
+      await lead(untouched, 'senShared')
+      const version = released.submission.version
+      for (const expectedVersion of [version, version + 1]) {
+        const withRow = await refusal(
+          actions.submit(SESSION.hrB, opp, submitBody('senShared', { expectedVersion })),
+        )
+        const noRow = await refusal(
+          actions.submit(SESSION.hrB, untouched, submitBody('senShared', { expectedVersion })),
+        )
+        expect(withRow).toEqual(noRow)
+      }
+      expect(await submissionRows(opp)).toHaveLength(1)
+      // The ADMIN's takeover then shows B only the bare marker, as a team's would.
+      await actions.submit(
+        SESSION.admin,
+        opp,
+        submitBody('senShared', { expectedVersion: version }),
+      )
+      const r = await refusal(actions.submit(SESSION.hrB, opp, submitBody('senShared')))
+      expect(JSON.parse(r.raw).submittedElsewhere).toBe(true)
+      for (const field of ['"id"', 'submittedAt', 'cancelledAt', '"version"', 'submittedByName']) {
+        expect(r.raw).not.toContain(field)
+      }
     })
   })
 

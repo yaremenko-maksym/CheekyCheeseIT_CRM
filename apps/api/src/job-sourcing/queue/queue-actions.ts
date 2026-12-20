@@ -32,9 +32,11 @@ export const scopeTeamId = (scope: WriteScope): string | null =>
  *   STALE    the generic version conflict;
  *   ELSEWHERE another scope's LIVE row: the bare `{ submittedElsewhere: true }`, nothing else.
  *
- * A foreign cancelled row answers exactly as no row does on EVERY input: `expectedVersion` present
- * is STALE for both, absent writes a first submission for both. That is the A3 rule, and the tests
- * pin the two inputs side by side.
+ * A foreign cancelled row answers a TEAM actor exactly as no row does on EVERY input:
+ * `expectedVersion` present is STALE for both, absent writes a first submission for both. That is
+ * the A3 rule, and the tests pin the two inputs side by side. One exception, for STUDIO only: its
+ * read spans teams, so the ADMIN already holds that row's version and naming it (and no other)
+ * replaces the row, as naming none does (QA-M-1).
  */
 export type SubmitDecision =
   | { readonly kind: 'INSERT' }
@@ -53,7 +55,12 @@ export function decideSubmit(
   }
   if (existing.teamId !== scopeTeamId(scope)) {
     if (existing.state === 'TAKEN') return { kind: 'ELSEWHERE' }
-    return expectedVersion === undefined ? { kind: 'REPLACE', id: existing.id } : { kind: 'STALE' }
+    // QA-M-1: only STUDIO's own read spans teams (`scopedTeamRowPredicate`), so its card showed the
+    // ADMIN this row and its version, and naming that version tells them nothing new.
+    const named = scope.kind === 'STUDIO' && expectedVersion === existing.version
+    return expectedVersion === undefined || named
+      ? { kind: 'REPLACE', id: existing.id }
+      : { kind: 'STALE' }
   }
   if (existing.state === 'TAKEN' || existing.version !== expectedVersion) return { kind: 'STALE' }
   return { kind: 'UPDATE', id: existing.id, version: existing.version }

@@ -93,6 +93,30 @@ describe('decideSubmit', () => {
       })
       expect(decideSubmit(null, teamScope(TEAM_B), 3)).toEqual({ kind: 'STALE' })
     })
+    describe('STUDIO over a team cancelled row (QA-M-1)', () => {
+      // STUDIO's own read spans teams (`scopedTeamRowPredicate`), so the ADMIN was shown this row
+      // and its version and sends it: it is theirs to name, unlike a team's.
+      const cancelled = row({ state: 'RELEASED' })
+      it('replaces it at the version the ADMIN read, and at none', () => {
+        expect(decideSubmit(cancelled, STUDIO, 3)).toEqual({ kind: 'REPLACE', id: ROW })
+        expect(decideSubmit(cancelled, STUDIO, undefined)).toEqual({ kind: 'REPLACE', id: ROW })
+      })
+      it('is stale at any other version', () => {
+        expect(decideSubmit(cancelled, STUDIO, 2)).toEqual({ kind: 'STALE' })
+        expect(decideSubmit(cancelled, STUDIO, 4)).toEqual({ kind: 'STALE' })
+      })
+      it('still answers ELSEWHERE on the live row, at its version too', () => {
+        expect(decideSubmit(row(), STUDIO, 3)).toEqual({ kind: 'ELSEWHERE' })
+      })
+    })
+    it('a team never replaces a cancelled STUDIO row at its version: that is the A3 oracle', () => {
+      const studioRow = row({ teamId: null, state: 'RELEASED' })
+      expect(decideSubmit(studioRow, teamScope(TEAM_A), 3)).toEqual({ kind: 'STALE' })
+      expect(decideSubmit(studioRow, teamScope(TEAM_A), undefined)).toEqual({
+        kind: 'REPLACE',
+        id: ROW,
+      })
+    })
     it('a team row is foreign to STUDIO and a STUDIO row is foreign to a team', () => {
       expect(decideSubmit(row(), STUDIO, undefined)).toEqual({ kind: 'ELSEWHERE' })
       expect(decideSubmit(row({ teamId: null }), teamScope(TEAM_A), undefined)).toEqual({
