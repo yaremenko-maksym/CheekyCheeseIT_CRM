@@ -315,9 +315,7 @@ export class JobSourcingService {
       // Code review round 3: this used to read "seniorId обязателен", which is
       // an API-shape complaint aimed at a developer. The people who actually
       // hit it are an ADMIN or HR whose board has no senior selected yet.
-      throw new BadRequestException(
-        'Выберите синьора, для которого подбираются вакансии — на канбане пока не выбран ни один',
-      )
+      throw apiError('JOB_SOURCING_SENIOR_REQUIRED', HttpStatus.BAD_REQUEST)
     }
 
     if (user.role === 'ADMIN') return requestedSeniorId
@@ -406,7 +404,7 @@ export class JobSourcingService {
     this.assertSourcingRole(user)
     const normalizedValue = normalizeCompanyName(dto.value)
     if (normalizedValue.length === 0) {
-      throw new BadRequestException('Значение исключения не содержит букв или цифр')
+      throw apiError('JOB_EXCLUSION_VALUE_EMPTY', HttpStatus.BAD_REQUEST)
     }
 
     let seniorId: string | null = null

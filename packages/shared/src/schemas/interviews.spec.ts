@@ -306,6 +306,14 @@ describe('interview scheduledAt — the meeting-recorder auto-match window key',
     expect(
       interviewSchema.safeParse({ ...response, scheduledAt: '2026-10-07T12:00:00.000Z' }).success,
     ).toBe(true)
+    // Backlog 468: the re-submitted mark tolerates the same absence, and is kept when it is there.
+    expect(interviewSchema.parse({ ...response, resubmitted: true })).toMatchObject({
+      resubmitted: true,
+    })
+    const at = '2026-12-19T10:00:00.000Z'
+    expect(interviewSchema.safeParse({ ...response, resubmitted: at }).success).toBe(false)
+    // An unknown key is stripped, not refused: an old bundle reads an answer that carries the mark.
+    expect(interviewSchema.parse({ ...response, notYetKnown: 1 })).toEqual(response)
   })
 })
 
@@ -335,7 +343,9 @@ describe('interview URL fields — http(s) scheme allow-list', () => {
     // `http://` later in the string must not satisfy the allow-list.
     const r = updateInterviewSchema.safeParse({ vacancyUrl: 'javascript://x.io/%0Ahttp://y.io' })
     expect(r.success).toBe(false)
-    expect(r.error?.issues[0]?.message).toBe('URL must use http or https scheme')
+    expect(r.error?.issues[0]?.message).toBe('zod.LINK_FORMAT')
+    const noScheme = updateInterviewSchema.safeParse({ callUrl: 'x.io/a' })
+    expect(noScheme.error?.issues[0]?.message).toBe('zod.LINK_FORMAT')
     expect(updateInterviewSchema.safeParse({ vacancyUrl: 'HTTPS://x.io' }).success).toBe(true)
   })
 })

@@ -355,7 +355,7 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   TAILORED_RESUME_NOT_ELIGIBLE: /* i18n */ {
     id: 'api-error.TAILORED_RESUME_NOT_ELIGIBLE',
     message:
-      'Резюме під вакансію не можна згенерувати: {eligibility, select, NO_VERIFIED_RESUME {у сеньйора немає підтвердженого резюме} NON_ENGLISH {резюме має бути англійською} NON_LATIN_NAME {імʼя сеньйора має бути латиницею} POSTING_PENDING {текст вакансії ще завантажується} other {умови не виконано}}.',
+      'Резюме під вакансію не можна згенерувати: {eligibility, select, NO_VERIFIED_RESUME {у сеньйора немає підтвердженого резюме} NON_ENGLISH {резюме має бути англійською} NON_LATIN_NAME {ім’я сеньйора має бути латиницею} POSTING_PENDING {текст вакансії ще завантажується} other {умови не виконано}}.',
   },
 }
 

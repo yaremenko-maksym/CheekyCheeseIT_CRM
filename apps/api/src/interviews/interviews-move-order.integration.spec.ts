@@ -430,12 +430,19 @@ describe.skipIf(!hasDatabaseUrl())(
         .where(eq(interviews.id, CARD_Y_ID))
       expect(archived?.archivedBy).toBe(SENIOR.id)
 
-      await service.move(CARD_Y_ID, { stage: 'HR_SCREEN', position: 0 }, ADMIN)
+      // The re-submitted mark survives a reorder inside ARCHIVED and goes when the card leaves it.
+      const resubmittedAt = new Date('2026-12-19T10:00:00.000Z')
+      await dbSvc.db.update(interviews).set({ resubmittedAt }).where(eq(interviews.id, CARD_Y_ID))
+      const reordered = await service.move(CARD_Y_ID, { stage: 'ARCHIVED', position: 0 }, ADMIN)
+      expect(reordered.resubmitted).toBe(true)
+
+      const left = await service.move(CARD_Y_ID, { stage: 'HR_SCREEN', position: 0 }, ADMIN)
+      expect(left.resubmitted).toBe(false)
       const [restored] = await dbSvc.db
-        .select({ archivedBy: interviews.archivedBy })
+        .select({ archivedBy: interviews.archivedBy, resubmittedAt: interviews.resubmittedAt })
         .from(interviews)
         .where(eq(interviews.id, CARD_Y_ID))
-      expect(restored?.archivedBy).toBeNull()
+      expect(restored).toEqual({ archivedBy: null, resubmittedAt: null })
     })
   },
 )

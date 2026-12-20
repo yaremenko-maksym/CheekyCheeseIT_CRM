@@ -5,8 +5,8 @@ import { currencySchema, itDomainSchema } from './projects'
 // would execute on click when rendered into an `href`. Allow-list http(s) only.
 const httpUrlSchema = z
   .string()
-  .url()
-  .refine((v) => /^https?:\/\//i.test(v), { message: 'URL must use http or https scheme' })
+  .url('zod.LINK_FORMAT')
+  .refine((v) => /^https?:\/\//i.test(v), { message: 'zod.LINK_FORMAT' })
 
 export const interviewStageSchema = z.enum([
   /**
@@ -43,6 +43,12 @@ export const interviewSchema = z.object({
    */
   scheduledAt: z.string().datetime().nullish(),
   stage: interviewStageSchema,
+  /**
+   * Backlog 468: HR submitted the vacancy again while this card stayed in the archive its senior
+   * put it in. Only yes or no: the board is also read by an HR of another team, from whom the queue
+   * hides that submission, so its time stays on the server. Optional for the same deploy window.
+   */
+  resubmitted: z.boolean().optional(),
   notesDomain: itDomainSchema.nullable(),
   notesTechStack: z.string().nullable(),
   notesTeamSize: z.string().nullable(),
@@ -65,7 +71,7 @@ export const interviewScheduledAtSchema = z.string().datetime({ offset: true })
 
 export const createInterviewSchema = z.object({
   seniorId: z.string().uuid(),
-  companyName: z.string().min(1).max(255),
+  companyName: z.string().min(1, 'zod.COMPANY_NAME_REQUIRED').max(255),
   vacancyUrl: httpUrlSchema.nullable().optional(),
   callUrl: httpUrlSchema.nullable().optional(),
   scheduledAt: interviewScheduledAtSchema.nullable().optional(),
@@ -79,7 +85,7 @@ export const createInterviewSchema = z.object({
 // `.parse()`, so a stray `stage` in an update payload is silently dropped, never
 // written. Pinned by interviews-rbac.integration.spec.ts (PATCH stage → ignored).
 export const updateInterviewSchema = z.object({
-  companyName: z.string().min(1).max(255).optional(),
+  companyName: z.string().min(1, 'zod.COMPANY_NAME_REQUIRED').max(255).optional(),
   vacancyUrl: httpUrlSchema.nullable().optional(),
   callUrl: httpUrlSchema.nullable().optional(),
   scheduledAt: interviewScheduledAtSchema.nullable().optional(),

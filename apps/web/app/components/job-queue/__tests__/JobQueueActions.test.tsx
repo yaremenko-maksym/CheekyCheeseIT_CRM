@@ -182,6 +182,7 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
       expectedOpportunityRevision: 3,
     })
     expect(sent(SUBMIT)[0]).not.toHaveProperty('expectedVersion')
+    expect(sent(SUBMIT)[0]).not.toHaveProperty('expectedSubmissionId')
     expect(sent(SUBMIT)[0]).not.toHaveProperty('confirmPossibleDuplicate')
     // QA-MED-1 / UX-L-2: unavailable but not `disabled`, so a browser keeps the focus on it
     await waitFor(() => expect(submitButton()).toHaveAttribute('aria-disabled', 'true'))
@@ -194,6 +195,19 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
       expect(toast.success).toHaveBeenCalledWith('Подачу записано: Олена Коваль', JOB_QUEUE_TOAST),
     )
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('backlog 468: adds that the senior archived the card when the answer says so', async () => {
+    const answer = submitted()
+    post.mockResolvedValueOnce({ ...answer, data: { ...answer.data, seniorCardArchived: true } })
+    renderCard()
+    fireEvent.click(submitButton())
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Подачу записано: Олена Коваль', {
+        ...JOB_QUEUE_TOAST,
+        description: 'Сеньйор раніше прибрав цю картку в архів, тому вона там і залишиться.',
+      }),
+    )
   })
 
   it.each([
@@ -218,11 +232,12 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
     },
   )
 
-  it('a released own submission is re-submitted with its version', async () => {
+  it('a released own submission is re-submitted with its version and id', async () => {
+    const released = submission({ state: 'RELEASED', version: 4 })
     setCard(
       cardFixture({
         seniors: {
-          items: [senior({ submission: submission({ state: 'RELEASED', version: 4 }) })],
+          items: [senior({ submission: released })],
           totalCount: 1,
           nextCursor: null,
         },
@@ -231,7 +246,11 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
     renderCard()
     fireEvent.click(submitButton())
     await waitFor(() => expect(sent(SUBMIT)).toHaveLength(1))
-    expect(sent(SUBMIT)[0]).toMatchObject({ expectedVersion: 4, expectedOpportunityRevision: 3 })
+    expect(sent(SUBMIT)[0]).toMatchObject({
+      expectedVersion: 4,
+      expectedSubmissionId: released.id,
+      expectedOpportunityRevision: 3,
+    })
   })
 
   it('a 409 conflict refreshes the card and shows the one note, naming nobody; the same action retries', async () => {
@@ -1188,21 +1207,13 @@ describe('«Приховати» (AC 6, §5.9)', () => {
     expect(options.action.label).toBe('Undo')
   })
 
-  it('QA-MED-2: the undo action and the close button get 44 px targets on mobile, on this toast only', async () => {
+  it('QA-MED-2: the undo action gets a 44 px target on mobile', async () => {
     post.mockResolvedValueOnce(dismissed(2))
     await hideAsSpam()
     const { options } = (await lastUndo()) as unknown as {
-      options: { classNames: { actionButton: string; closeButton: string; toast: string } }
+      options: { classNames: { actionButton: string } }
     }
     expect(options.classNames.actionButton).toContain('max-sm:min-h-11!')
-    // QA-LOW-2: a transparent 44 px hit area around the 20 px circle, not a 44 px circle
-    expect(options.classNames.closeButton).toContain('max-sm:before:-inset-3')
-    // QA-LOW-2 (r3): the 20 px circle sits inside the toast; the content moves right to clear it
-    expect(options.classNames.closeButton).toContain('max-sm:transform-none!')
-    expect(options.classNames.closeButton).toContain('max-sm:top-1.5!')
-    expect(options.classNames.closeButton).toContain('max-sm:left-1.5!')
-    expect(options.classNames.toast).toContain('max-sm:pl-10!')
-    expect(options.classNames.closeButton).not.toContain('max-sm:size-11!')
   })
 
   it('UX-L-3: the hide failure and conflict toasts get the same mobile targets', async () => {

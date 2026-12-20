@@ -46,6 +46,24 @@ bash scripts/check-lessons-cap.sh || true
 . "$(dirname "$0")/../scripts/devops/lib/ensure-node.sh"
 
 
+# Backlog 384: CI re-extracts the Lingui catalogs and fails on a difference, so a
+# text edit without `pnpm i18n:extract` passed this hook and failed there. About ten
+# seconds. Compared with HEAD, because only a committed catalog is pushed.
+check_catalogs() {
+  pnpm i18n:extract
+  git diff --quiet HEAD -- packages/shared/src/i18n/locales || {
+    echo "pre-push: the translation catalogs are stale. They are extracted now: commit the updated .po catalogs (packages/shared/src/i18n/locales) and push again." >&2
+    exit 1
+  }
+}
+
+# Backlog 384: `routeTree.gen.ts` is gitignored and written by the web build. Without
+# it (every fresh worktree) the web typecheck fails with TS2307 and TS7053, which name
+# the routes and not the cause.
+ensure_route_tree() {
+  [ -f apps/web/app/routeTree.gen.ts ] || pnpm build --filter=@crm/web
+}
+
 # run_full_suite (code review 5112543557, CR-M-1): this body used to be
 # duplicated byte-for-byte at every call site below (PREPUSH_FULL=1,
 # merge-base unresolvable, and now the dependency/build-config case a diff
@@ -53,6 +71,8 @@ bash scripts/check-lessons-cap.sh || true
 # could drift out of sync with each other.
 run_full_suite() {
   ensure_node
+  check_catalogs
+  ensure_route_tree
   pnpm typecheck
   # Run packages sequentially so each vitest worker gets full CPU budget.
   # Parallel fork-pools (shared + api + web) competed for CPU under load,
@@ -116,6 +136,18 @@ fi
 # Product code is in the diff, so turbo is about to run: pin the runtime first
 # (ensure_node, defined above -- switches to the project's Node 22 or refuses).
 ensure_node
+
+# The files that `lingui.config.ts` extracts from, and the catalogs themselves.
+if printf '%s\n' "$changed" |
+  grep -E '^((apps/web/app|apps/api/src|packages/shared/src)/.*\.tsx?|packages/shared/src/i18n/locales/.*\.po)$' |
+  grep -qvE '(\.spec\.ts|\.test\.tsx?)$|/__tests__/'; then
+  check_catalogs
+fi
+
+# The packages whose "...[$base]" typecheck includes @crm/web.
+if printf '%s\n' "$changed" | grep -qE '^(apps/web|packages/shared)/'; then
+  ensure_route_tree
+fi
 
 # Two separate invocations, not one `turbo run typecheck test`: @crm/e2e's
 # own "test" script is `playwright test` (apps/e2e/package.json) -- a real

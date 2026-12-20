@@ -1,6 +1,7 @@
 import { test, expect, INTERVIEWS, USERS, mockAuthAs, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { Page } from '@playwright/test'
+import type { MockUser } from './fixtures/mock-data'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -175,6 +176,33 @@ test.describe('Interviews (Kanban) page', () => {
       await expect(page.getByText(assertInCatalog(uk, 'Найнято')).first()).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'Відмова')).first()).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'Архів')).first()).toBeVisible()
+    })
+
+    test('backlog 468: an archived card HR submitted again shows the mark, on the board and in the sheet', async ({
+      asSenior: page,
+    }) => {
+      const mark = assertInCatalog(uk, 'Подано повторно')
+      await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (r) =>
+        r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            { ...INTERVIEWS[0], stage: 'ARCHIVED', resubmitted: true },
+            { ...INTERVIEWS[1], stage: 'ARCHIVED', resubmitted: false },
+          ]),
+        }),
+      )
+      await page.goto('/interviews')
+      await waitForBoardReady(page)
+      const cardOf = (company: string) =>
+        page.getByRole('button').filter({ hasText: company }).first()
+      await expect(cardOf('Acme Corp').getByText(mark)).toBeVisible()
+      await expect(cardOf('Beta Startup')).toBeVisible()
+      await expect(cardOf('Beta Startup').getByText(mark)).toHaveCount(0)
+
+      // The mark moves the centre of the card onto its links, so click the company name.
+      await cardOf('Acme Corp').getByText('Acme Corp', { exact: true }).click({ force: true })
+      await expect(page.getByTestId('interview-detail-sheet').getByText(mark)).toBeVisible()
     })
   })
 
@@ -593,6 +621,62 @@ test.describe('Interviews (Kanban) page', () => {
       await page.goto('/interviews')
       await expect(page.getByText(assertInCatalog(uk, 'HR-скринінг')).first()).toBeVisible()
     })
+
+    for (const role of ['ADMIN', 'HR', 'MANAGER'] as const) {
+      test(`${role}: no board before the seniors list answers; a failed list has a retry`, async ({
+        page,
+      }) => {
+        // `USERS` has no manager, so its type has no such role either
+        await mockAuthAs(page, { ...USERS.hr, role } as unknown as MockUser)
+        let answer = () => {}
+        const held = new Promise<void>((resolve) => (answer = resolve))
+        let down = true
+        await page.route(new RegExp(`${API_RE}/interviews/seniors(\\?.*)?$`), async (r) => {
+          await held
+          return down ? r.fulfill({ status: 500, body: '{"message":"error"}' }) : r.fallback()
+        })
+        const board = page.getByText(assertInCatalog(uk, 'HR-скринінг'))
+
+        await page.goto('/interviews')
+        await expect(page.locator('.animate-pulse').first()).toBeVisible()
+        await expect(board).toHaveCount(0)
+
+        answer()
+        const error = page
+          .getByRole('alert')
+          .filter({ hasText: assertInCatalog(uk, 'Не вдалося завантажити співбесіди.') })
+        await expect(error).toBeVisible()
+        await expect(board).toHaveCount(0)
+
+        down = false
+        await error.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
+        await waitForBoardReady(page)
+        await expect(error).toHaveCount(0)
+      })
+    }
+
+    for (const role of ['senior', 'hr'] as const) {
+      test(`${role}: interviews that failed to load show an error with a retry, not zeros`, async ({
+        page,
+      }) => {
+        await mockAuthAs(page, USERS[role])
+        let down = true
+        await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (r) =>
+          down ? r.fulfill({ status: 500, body: '{"message":"error"}' }) : r.fallback(),
+        )
+        await page.goto('/interviews')
+        const error = page
+          .getByRole('alert')
+          .filter({ hasText: assertInCatalog(uk, 'Не вдалося завантажити співбесіди.') })
+        await expect(error).toBeVisible()
+        await expect(page.getByText(assertInCatalog(uk, 'HR-скринінг'))).toHaveCount(0)
+
+        down = false
+        await error.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
+        await waitForBoardReady(page)
+        await expect(error).toHaveCount(0)
+      })
+    }
 
     test('HR has senior selector visible', async ({ asHr: page }) => {
       await page.goto('/interviews')

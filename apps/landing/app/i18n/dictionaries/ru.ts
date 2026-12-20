@@ -30,10 +30,10 @@ export const ru: Dictionary = {
     // review round 1 MED-1 — CLDR one/few/many (1 / 2-4 / 0,5-20,25+; ru
     // "teen exception": 11-14 → many, NOT few — see lib/plural.ts).
     text: {
-      one: 'Мы нанимаем — {count} открытая позиция',
-      few: 'Мы нанимаем — {count} открытые позиции',
-      many: 'Мы нанимаем — {count} открытых позиций',
-      other: 'Мы нанимаем — {count} открытых позиций',
+      one: 'Мы нанимаем — {count} открытая вакансия',
+      few: 'Мы нанимаем — {count} открытые вакансии',
+      many: 'Мы нанимаем — {count} открытых вакансий',
+      other: 'Мы нанимаем — {count} открытых вакансий',
     },
     close: 'Закрыть',
   },
@@ -43,7 +43,7 @@ export const ru: Dictionary = {
     careers: 'Вакансии',
     contact: 'Контакты',
     startProject: 'Начать проект',
-    toggleMenu: 'Открыть меню',
+    toggleMenu: 'Открыть или закрыть меню',
     primaryNav: 'Основная навигация',
     primaryMobileNav: 'Основная навигация (мобильная)',
     brandHome: 'CheekyCheeseIT — на главную',
@@ -246,7 +246,7 @@ export const ru: Dictionary = {
       nameLabel: 'Имя',
       namePlaceholder: 'Ada Lovelace',
       companyLabel: 'Компания',
-      companyPlaceholder: 'Acme Inc. (необязательно)',
+      companyPlaceholder: 'Acme (необязательно)',
       emailLabel: 'Email',
       emailPlaceholder: 'you@company.com',
       messageLabel: 'Что вы строите?',
@@ -257,7 +257,7 @@ export const ru: Dictionary = {
       orEmailUs: 'или напишите нам напрямую на',
       errorName: 'Пожалуйста, введите имя.',
       errorEmail: 'Введите корректный email.',
-      errorMessage: 'Расскажите чуть подробнее (минимум 10 символов).',
+      errorMessage: 'Сообщение должно содержать от 10 до 2000 символов.',
       successHeading: 'Сообщение получено',
       successBody: 'Спасибо — мы получили его и ответим в течение одного рабочего дня.',
       apiErrorValidation:
@@ -269,7 +269,7 @@ export const ru: Dictionary = {
         'Вы недавно уже отправляли сообщения — попробуйте чуть позже или напишите нам напрямую.',
       apiErrorUnavailable: 'Форма временно недоступна — напишите нам напрямую.',
       apiErrorNetwork:
-        'Не удалось отправить сообщение. Проверьте введённые данные и попробуйте снова.',
+        'Не удалось связаться с сервером, поэтому сообщение могло не отправиться. Проверьте соединение и попробуйте снова.',
     },
   },
   careers: {
@@ -279,10 +279,10 @@ export const ru: Dictionary = {
     eyebrow: 'Вакансии',
     h1: 'Сложные задачи и senior-коллеги',
     p1: 'Нанимаем медленно и держим команды небольшими, поэтому каждая вакансия здесь закрывает настоящую потребность. Удалённо, с реальной ответственностью: вы отвечаете за результат, а не за очередь тикетов.',
-    p2: 'Ниже — открытые удалённые вакансии. Каждая senior-роль здесь — это живое место в работающей продуктовой команде, а не заявка «когда-нибудь».',
+    p2: 'Ниже — открытые удалённые вакансии. Каждая из них — реальное место в работающей продуктовой команде, а не вакансия «на будущее».',
     emptyTitle: 'Сейчас открытых вакансий нет',
     emptyBody:
-      'Мы нанимаем волнами и сейчас между ними. Всё равно пришлите резюме — мы храним каждый сильный профиль и напишем, как только появится подходящая роль.',
+      'Мы нанимаем волнами и сейчас между ними. Всё равно пришлите резюме — мы храним каждый сильный профиль и напишем, как только появится подходящая вакансия.',
   },
   vacancyCard: {
     viewRole: 'Смотреть вакансию',
@@ -333,14 +333,11 @@ export const ru: Dictionary = {
       MONTH: 'в месяц',
       YEAR: 'в год',
     },
-    breadcrumbHome: 'Главная',
-    breadcrumbCareers: 'Вакансии',
     titleSuffix: 'CheekyCheeseIT Careers',
     relatedHeading: 'Похожие вакансии',
     apply: {
       heading: 'Откликнуться на вакансию',
       subheading: 'Займёт около 3 минут. Поля со * обязательны.',
-      requiredNote: 'обязательно',
       fullNameLabel: 'Имя и фамилия',
       emailLabel: 'Email',
       telegramLabel: 'Telegram',
@@ -350,8 +347,8 @@ export const ru: Dictionary = {
       namePlaceholder: 'Ada Lovelace',
       emailPlaceholder: 'you@domain.com',
       telegramPlaceholder: '@handle',
-      linkedinPlaceholder: 'linkedin.com/in/…',
-      githubPlaceholder: 'github.com/…',
+      linkedinPlaceholder: 'https://…',
+      githubPlaceholder: 'https://github.com/…',
       coverPlaceholder:
         'Расскажите о сложной задаче, которую вы решали, и что хотели бы строить у нас.',
       cvLabel: 'Резюме (CV)',
@@ -363,6 +360,8 @@ export const ru: Dictionary = {
       errorEmail: 'Введите корректный email.',
       errorLinkedin: 'Введите корректную ссылку на LinkedIn (https://…).',
       errorGithub: 'Введите корректную ссылку на GitHub (https://…).',
+      errorCoverLetter:
+        'Сопроводительное письмо может содержать не более 2000 символов. Каждый перенос строки считается за два.',
       errorFile: 'Пожалуйста, прикрепите резюме (PDF).',
       cvInvalidType: 'Резюме должно быть в формате PDF.',
       cvTooLarge: 'Файл больше 5 МБ.',
@@ -372,24 +371,19 @@ export const ru: Dictionary = {
       protectedBy: 'Защищено невидимой капчей — без головоломок.',
       successHeading: 'Отклик получен',
       successThanks: 'Спасибо',
-      successBodyBefore: '— мы получили ваш отклик на позицию',
+      successBodyBefore: '— мы получили ваш отклик на вакансию',
       successBodyAfter:
         '. Рассматриваем каждый отклик и ответим в течение нескольких рабочих дней.',
       successBrowseMore: 'Смотреть другие вакансии',
       apiErrorValidation:
         'Не удалось отправить отклик. Проверьте введённые данные и попробуйте снова.',
       apiErrorTooLarge: 'Файл резюме больше 5 МБ. Сожмите его и попробуйте снова.',
-      apiErrorUnsupportedMedia: 'Резюме должно быть в формате PDF.',
-      apiErrorDuplicate: 'Вы уже откликались на эту вакансию недавно.',
+      apiErrorUnsupportedMedia: 'Резюме должно быть корректным PDF-файлом.',
+      apiErrorRateLimited: 'Слишком много попыток за последний час. Попробуйте позже.',
+      apiErrorUnavailable:
+        'Не удалось сохранить отклик из-за ошибки на нашей стороне. Попробуйте позже.',
       apiErrorNetwork:
-        'Не удалось отправить отклик. Проверьте введённые данные и попробуйте снова.',
+        'Не удалось связаться с сервером, поэтому отклик мог не отправиться. Проверьте соединение и попробуйте снова.',
     },
-  },
-  notFoundPage: {
-    seoTitle: 'Страница не найдена — CheekyCheeseIT',
-    seoDescription: 'Страница, которую вы ищете, не существует или была перемещена.',
-    h1: 'Страница не найдена',
-    body: 'Страница, которую вы ищете, не существует или была перемещена.',
-    backHome: 'На главную',
   },
 }

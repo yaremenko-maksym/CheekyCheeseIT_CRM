@@ -21,7 +21,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
-import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
+import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { CreateWizardStepper } from './CreateWizardStepper'
 import { WizardStep2 } from './user-dialog/WizardStep2'
@@ -186,11 +186,7 @@ export function UserDialog(props: UserDialogProps) {
           payload,
         )
         if (!result.success) {
-          const first = result.error.issues[0]
-          toast.error(
-            // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see this file's other field validators for the same invariant
-            translateZodMessage(first?.message) ?? translateZodCode('VALIDATION_FAILED_FORM'),
-          )
+          toast.error(translateZodIssue(result.error.issues[0]))
           return
         }
         createDropMutation.mutate(result.data)
@@ -208,11 +204,7 @@ export function UserDialog(props: UserDialogProps) {
           })
           const updateResult = adminUpdateUserSchema.safeParse(updatePayload)
           if (!updateResult.success) {
-            const first = updateResult.error.issues[0]
-            toast.error(
-              // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see this file's other field validators for the same invariant
-              translateZodMessage(first?.message) ?? translateZodCode('VALIDATION_FAILED_FORM'),
-            )
+            toast.error(translateZodIssue(updateResult.error.issues[0]))
             return
           }
           wizardUpdateMutation.mutate(updateResult.data)
@@ -247,11 +239,7 @@ export function UserDialog(props: UserDialogProps) {
         if (!result.success) {
           // Surface the first issue inline + as a single toast — the form
           // fields keep their own per-field error indicators below.
-          const first = result.error.issues[0]
-          toast.error(
-            // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see this file's other field validators for the same invariant
-            translateZodMessage(first?.message) ?? translateZodCode('VALIDATION_FAILED_FORM'),
-          )
+          toast.error(translateZodIssue(result.error.issues[0]))
           return
         }
         setCreatedRow({
@@ -270,11 +258,7 @@ export function UserDialog(props: UserDialogProps) {
         })
         const result = adminUpdateUserSchema.safeParse(payload)
         if (!result.success) {
-          const first = result.error.issues[0]
-          toast.error(
-            // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see this file's other field validators for the same invariant
-            translateZodMessage(first?.message) ?? translateZodCode('VALIDATION_FAILED_FORM'),
-          )
+          toast.error(translateZodIssue(result.error.issues[0]))
           return
         }
         // The manager share has its own ADMIN-only endpoint; only a changed value is sent. A

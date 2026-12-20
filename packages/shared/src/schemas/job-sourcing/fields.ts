@@ -17,15 +17,9 @@ const EXTERNAL_HTTPS_URL_PATTERN = /^https:\/\/[^/?#@]+([/?#]\S*)?$/i
  *   * `isSafeExternalUrl` — the last barrier before `window.open`, in
  *     `apps/web/app/components/job-sourcing/open-original.ts`.
  *
- * THIS COMMENT IS ALL THAT HOLDS THE THREE TOGETHER — they are kept in step by
- * hand. A shared corpus (one list of URLs, an absolute verdict per guard, run
- * against all three) was written for this and then taken back out of the PR,
- * because placing it outside the mutation gate's globs and outside this package's
- * public API needed build configuration; it is deferred to a follow-up PR. An
- * earlier revision of this comment named that corpus as the mechanism, which
- * promised a gate that exists nowhere. Until it lands, each guard is pinned only
- * by its own named tests — change one predicate and you must go and read the
- * other two.
+ * `src/__fixtures__/external-url-corpus.ts` holds the three together: it states each
+ * guard's verdict for every URL, and the tests of all three run it. Add a new input
+ * there.
  *
  * Enforced here, and not only at ingest, because this is the value the browser
  * hands to `window.open`: a `javascript:` URL smuggled in through a feed would

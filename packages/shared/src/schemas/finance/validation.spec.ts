@@ -39,10 +39,10 @@ describe('receiptFields.receiptExternalUrl — https-only write-side rule', () =
     expect(field.safeParse(undefined).success).toBe(true)
   })
 
-  it('rejects an http link with the exact message', () => {
-    const r = field.safeParse('http://example.com/r/1')
+  it.each(['http://example.com/r/1', 'example.com/r/1'])('rejects %s with a code', (link) => {
+    const r = field.safeParse(link)
     expect(r.success).toBe(false)
-    expect(r.error?.issues[0]?.message).toBe('Receipt URL must use https scheme')
+    expect(r.error?.issues[0]?.message).toBe('zod.LINK_FORMAT')
   })
 
   it('rejects an http link that merely CONTAINS an https url later (the scheme must be at the start)', () => {
@@ -53,7 +53,7 @@ describe('receiptFields.receiptExternalUrl — https-only write-side rule', () =
 describe('receiptXorMessage', () => {
   it('is the exact message + path the XOR refine reports', () => {
     expect(receiptXorMessage).toEqual({
-      message: 'Receipt must be either a document upload OR an external URL — not both',
+      message: 'zod.RECEIPT_BOTH_NOT_ALLOWED',
       path: ['receiptExternalUrl'],
     })
   })

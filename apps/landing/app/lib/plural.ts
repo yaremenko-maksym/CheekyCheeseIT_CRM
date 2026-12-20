@@ -5,7 +5,7 @@ import type { Locale } from '@/i18n/locale'
  * CLDR-correct plural form selection via `Intl.PluralRules` (native, no
  * library) — review round 1 MED-1: a single `{count}`-substituted string
  * (the previous implementation) is grammatically wrong for ru/uk, which have
- * THREE forms (`one`/`few`/`many` — e.g. "3 открытые позиции" is wrong for
+ * THREE forms (`one`/`few`/`many` — e.g. "3 открытые вакансии" is wrong for
  * both count=1 and count=5) and mostly right but incidental for en/es/pt
  * (TWO forms — `one`/`other`).
  *

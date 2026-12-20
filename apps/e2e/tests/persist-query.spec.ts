@@ -6,8 +6,9 @@
  *   /interviews must NOT redirect to /login. The isRestoring-aware auth
  *   guard holds isLoading=true during PersistQueryClientProvider's restore window.
  *
- * AC2 (persist write): after a persisted (non-excluded) query resolves, the
- *   IndexedDB key 'crm-query-cache' is written by the persister.
+ * AC2 (persist write): after a query on the allow-list (`PERSISTED_KEY_PREFIXES`,
+ *   `__root.tsx`) resolves, its key is in the IndexedDB entry 'crm-query-cache'. The
+ *   entry alone proves nothing: the persister also writes one that holds no queries.
  *
  * Logout-clear (AC3) is covered deterministically by:
  *   - apps/web/app/lib/use-logout.spec.ts (unit: idbDel('crm-query-cache') + clear)
@@ -30,33 +31,33 @@ async function setupMocks(page: Page): Promise<void> {
 }
 
 /**
- * Check whether the IDB persist key exists in idb-keyval's store
- * (default db 'keyval-store' / object store 'keyval').
+ * First segment of every query key saved in the persisted cache (idb-keyval's default db
+ * 'keyval-store' / object store 'keyval', one JSON string).
  */
-async function idbKeyExists(page: Page, key: string): Promise<boolean> {
-  return page.evaluate(async (k: string) => {
-    return new Promise<boolean>((resolve) => {
-      const openReq = indexedDB.open('keyval-store')
-      openReq.onsuccess = () => {
-        const db = openReq.result
-        if (!db.objectStoreNames.contains('keyval')) {
-          db.close()
-          resolve(false)
-          return
+async function persistedKeys(page: Page): Promise<string[]> {
+  return page.evaluate(
+    (key) =>
+      new Promise<string[]>((resolve, reject) => {
+        const open = indexedDB.open('keyval-store')
+        // A read before the app's first write creates the database: without this store in it,
+        // idb-keyval could never write.
+        open.onupgradeneeded = () => open.result.createObjectStore('keyval')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const db = open.result
+          const get = db.transaction('keyval', 'readonly').objectStore('keyval').get(key)
+          get.onerror = () => reject(get.error)
+          get.onsuccess = () => {
+            db.close()
+            const saved = JSON.parse(typeof get.result === 'string' ? get.result : '{}') as {
+              clientState?: { queries?: { queryKey: unknown[] }[] }
+            }
+            resolve((saved.clientState?.queries ?? []).map((q) => String(q.queryKey[0])))
+          }
         }
-        const getReq = db.transaction('keyval', 'readonly').objectStore('keyval').get(k)
-        getReq.onsuccess = () => {
-          db.close()
-          resolve(getReq.result !== undefined)
-        }
-        getReq.onerror = () => {
-          db.close()
-          resolve(false)
-        }
-      }
-      openReq.onerror = () => resolve(false)
-    })
-  }, key)
+      }),
+    IDB_KEY,
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -106,26 +107,16 @@ test.describe('PersistQueryClient — isRestoring race regression (AC1)', () => 
 // ---------------------------------------------------------------------------
 
 test.describe('PersistQueryClient — IDB persistence (AC2)', () => {
-  test('cache key crm-query-cache is written to IndexedDB after a persisted query resolves', async ({
-    page,
-  }) => {
+  test('an allow-listed query is in IndexedDB after it resolves', async ({ page }) => {
     await setupMocks(page)
+    await page.route(`${API_GLOB}/tos/versions`, (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+    )
 
-    await page.goto('/interviews')
-    await page.waitForLoadState('domcontentloaded')
+    // A screen whose query is on the allow-list; /interviews and the layout load none.
+    await page.goto('/admin/tos')
 
-    // Layout rendered → auth resolved + persisted (non-excluded) queries settled.
-    await expect(page.locator('[data-testid="header-user-menu-trigger"]')).toBeVisible({
-      timeout: 10_000,
-    })
-
-    // Give the persister time to flush (throttleTime: 1000 ms in persister.ts).
-    await page.waitForTimeout(1500)
-
-    const keyExists = await idbKeyExists(page, IDB_KEY)
-    expect(
-      keyExists,
-      `Expected IDB key '${IDB_KEY}' to be written by the persister after a persisted query resolves`,
-    ).toBe(true)
+    // The persister flushes at most once a second, so poll the store.
+    await expect.poll(() => persistedKeys(page)).toContain('tos-versions-all')
   })
 })

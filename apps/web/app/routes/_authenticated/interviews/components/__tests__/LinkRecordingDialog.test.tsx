@@ -12,11 +12,13 @@
  * The mutation hook is mocked because the subject here is the dialog's error wiring, not the
  * network layer: the test drives the real `onError` callback the component passes to `mutate`.
  */
+import type { ComponentProps } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ZodError } from 'zod'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { toast } from 'sonner'
 import { LinkRecordingDialog } from '../LinkRecordingDialog'
 
 const INTERVIEW = {
@@ -25,22 +27,34 @@ const INTERVIEW = {
   stage: 'TECH_INTERVIEW',
 }
 
+const OTHER_INTERVIEW = {
+  id: '44444444-4444-4444-8444-444444444444',
+  companyName: 'Beta Inc',
+  stage: 'TECH_INTERVIEW',
+}
+
 const mutate = vi.fn()
+let isPending = false
 
 vi.mock('@/lib/meeting-recorder-api', () => ({
-  useLinkInterviewRecording: () => ({ mutate }),
+  useLinkInterviewRecording: () => ({ mutate, isPending }),
 }))
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn() } }))
 
 vi.mock('../../use-board-seniors', () => ({
   useBoardSeniors: () => ({
-    data: [{ id: 'senior-1', displayName: 'Senior One' }],
+    data: [
+      { id: 'senior-1', displayName: 'Senior One' },
+      { id: 'senior-2', displayName: 'Senior Two' },
+    ],
     isLoading: false,
   }),
 }))
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
-  return { ...actual, useQuery: () => ({ data: [INTERVIEW], isLoading: false }) }
+  return { ...actual, useQuery: () => ({ data: [INTERVIEW, OTHER_INTERVIEW], isLoading: false }) }
 })
 
 function renderDialog() {
@@ -75,7 +89,7 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
     // The interview list is gated behind choosing a senior.
     await user.selectOptions(screen.getByLabelText(/Сеньйор|Senior/i), 'senior-1')
     await user.click(await screen.findByText('Acme Ltd'))
-    await user.click(screen.getByRole('button', { name: /Прив'язати|Link/i }))
+    await user.click(screen.getByRole('button', { name: /Прив’язати|Link/i }))
     await waitFor(() => expect(mutate).toHaveBeenCalled())
   }
 
@@ -119,7 +133,7 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
 
     // COPY-M-2: a status-level reason never mentions linking, so the existing msgid becomes the
     // alert TITLE and the reason is the description — both visible, no new msgid.
-    expect(await screen.findByText("Не вдалося прив'язати запис")).toBeInTheDocument()
+    expect(await screen.findByText('Не вдалося прив’язати запис')).toBeInTheDocument()
     // The reason for a 5xx is the status-level line — which, on its own, never mentions linking.
     expect(
       screen.getByText(
@@ -158,7 +172,7 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
 
     await failWith({})
 
-    expect(await screen.findByText("Не вдалося прив'язати запис")).toBeInTheDocument()
+    expect(await screen.findByText('Не вдалося прив’язати запис')).toBeInTheDocument()
   })
 
   /**
@@ -179,5 +193,130 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
 
     expect(await screen.findByText('Недостатньо прав для цієї дії.')).toBeInTheDocument()
     expect(screen.queryByText(/Request failed with status code/)).not.toBeInTheDocument()
+  })
+})
+
+describe('LinkRecordingDialog — choosing and linking', () => {
+  type Props = ComponentProps<typeof LinkRecordingDialog>
+  const RECORDING_ID = '7e000000-0000-4000-a000-000000000002'
+
+  const dialog = (props: Partial<Props> = {}) => (
+    <LinkRecordingDialog
+      open
+      onOpenChange={() => {}}
+      recordingId={RECORDING_ID}
+      recordingTitle="Vision check recording"
+      {...props}
+    />
+  )
+  const senior = () => screen.getByLabelText('Сеньйор')
+  const search = () => screen.getByLabelText('Пошук співбесіди')
+  const submit = () => screen.getByRole('button', { name: 'Прив’язати' })
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    isPending = false
+    await loadCatalog('uk')
+  })
+
+  it('offers the search only after a senior, and the button only after an interview', async () => {
+    const user = userEvent.setup()
+    render(dialog(), { wrapper: I18nTestProvider })
+    expect(senior()).toHaveValue('')
+    expect(screen.queryByLabelText('Пошук співбесіди')).not.toBeInTheDocument()
+    expect(submit()).toBeDisabled()
+
+    await user.selectOptions(senior(), 'senior-1')
+    expect(submit()).toBeDisabled()
+    await user.type(search(), 'beta')
+    expect(search()).toHaveValue('beta')
+    expect(screen.queryByRole('radio', { name: /Acme Ltd/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /Beta Inc/ }))
+    expect(submit()).toBeEnabled()
+  })
+
+  it('another senior clears the search and the chosen interview', async () => {
+    const user = userEvent.setup()
+    render(dialog(), { wrapper: I18nTestProvider })
+    await user.selectOptions(senior(), 'senior-1')
+    await user.type(search(), 'beta')
+    await user.click(screen.getByRole('radio', { name: /Beta Inc/ }))
+
+    await user.selectOptions(senior(), 'senior-2')
+    expect(search()).toHaveValue('')
+    expect(screen.getByRole('radio', { name: /Beta Inc/ })).not.toBeChecked()
+    expect(submit()).toBeDisabled()
+  })
+
+  it('a closed dialog opens again without the earlier choice', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(dialog(), { wrapper: I18nTestProvider })
+    await user.selectOptions(senior(), 'senior-1')
+    await user.click(screen.getByRole('radio', { name: /Acme Ltd/ }))
+
+    rerender(dialog({ open: false }))
+    rerender(dialog())
+    expect(senior()).toHaveValue('')
+    expect(submit()).toBeDisabled()
+  })
+
+  it('says that it is linking and cannot be sent twice', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(dialog(), { wrapper: I18nTestProvider })
+    await user.selectOptions(senior(), 'senior-1')
+    await user.click(screen.getByRole('radio', { name: /Acme Ltd/ }))
+    isPending = true
+    rerender(dialog())
+    expect(screen.getByRole('button', { name: 'Прив’язування…' })).toBeDisabled()
+  })
+
+  it('sends the choice, then reports, closes and leaves the focus to its parent', async () => {
+    const onLinked = vi.fn()
+    const onOpenChange = vi.fn()
+    const user = userEvent.setup()
+    const page = (shown: boolean) => (
+      <>
+        <button type="button">opener</button>
+        {shown && dialog({ previousInterviewId: OTHER_INTERVIEW.id, onLinked, onOpenChange })}
+      </>
+    )
+    const { rerender } = render(page(false), { wrapper: I18nTestProvider })
+    await user.click(screen.getByRole('button', { name: 'opener' }))
+    rerender(page(true))
+    await user.selectOptions(senior(), 'senior-1')
+    await user.click(screen.getByRole('radio', { name: /Acme Ltd/ }))
+    await user.click(submit())
+
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1))
+    const [variables, options] = mutate.mock.calls[0] as [unknown, { onSuccess: () => void }]
+    expect(variables).toEqual({
+      recordingId: RECORDING_ID,
+      interviewId: INTERVIEW.id,
+      previousInterviewId: OTHER_INTERVIEW.id,
+    })
+    act(() => options.onSuccess())
+    expect(toast.success).toHaveBeenCalledWith('Запис прив’язано')
+    expect(onLinked).toHaveBeenCalledWith(INTERVIEW.id)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    // The parent takes the dialog away at once; the opener must not get the focus back.
+    rerender(page(false))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(screen.getByRole('button', { name: 'opener' })).not.toHaveFocus()
+  })
+
+  it('a link without `onLinked` still closes the dialog', async () => {
+    const onOpenChange = vi.fn()
+    const user = userEvent.setup()
+    render(dialog({ onOpenChange }), { wrapper: I18nTestProvider })
+    await user.selectOptions(senior(), 'senior-1')
+    await user.click(screen.getByRole('radio', { name: /Acme Ltd/ }))
+    await user.click(submit())
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1))
+    const [, options] = mutate.mock.calls[0] as [unknown, { onSuccess: () => void }]
+    act(() => options.onSuccess())
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 })

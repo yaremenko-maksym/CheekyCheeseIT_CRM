@@ -145,6 +145,10 @@ export const ZOD_ERROR_CODES = [
   'RESUME_HEADER_NAME_FORMAT',
   'RESUME_HEADER_NAME_LATIN',
   'RESUME_HEADER_TELEGRAM_FORMAT',
+  'LINK_FORMAT',
+  'TEXT_TOO_LONG',
+  'COMPANY_NAME_REQUIRED',
+  'SALARY_MONTH_FORMAT',
 ] as const
 export type ZodErrorCode = (typeof ZOD_ERROR_CODES)[number]
 
@@ -377,6 +381,22 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     message:
       'Введіть нік з @ (5–32 символи після нього: латинські літери, цифри або _, першою — літера)',
   },
+  LINK_FORMAT: /* i18n */ {
+    id: 'zod-error.LINK_FORMAT',
+    message: 'Введіть повне посилання, яке починається з https://',
+  },
+  COMPANY_NAME_REQUIRED: /* i18n */ {
+    id: 'zod-error.COMPANY_NAME_REQUIRED',
+    message: 'Вкажіть назву компанії',
+  },
+  TEXT_TOO_LONG: /* i18n */ {
+    id: 'zod-error.TEXT_TOO_LONG',
+    message: 'Один із текстів задовгий — скоротіть його',
+  },
+  SALARY_MONTH_FORMAT: /* i18n */ {
+    id: 'zod-error.SALARY_MONTH_FORMAT',
+    message: 'Місяць має бути у форматі YYYY-MM',
+  },
   SHARE_PERCENT_RANGE_1_100: /* i18n */ {
     id: 'zod-error.SHARE_PERCENT_RANGE_1_100',
     message: 'Вкажіть від 1 до 100',
@@ -560,6 +580,10 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   RESUME_HEADER_NAME_LATIN: 'Write the name in Latin letters, e.g. Ivan Petrenko',
   RESUME_HEADER_TELEGRAM_FORMAT:
     'Enter the handle with @ (5–32 characters after it: Latin letters, digits or _, starting with a letter)',
+  LINK_FORMAT: 'Enter a full link that starts with https://',
+  COMPANY_NAME_REQUIRED: 'Enter the company name',
+  TEXT_TOO_LONG: 'One of the texts is too long — shorten it',
+  SALARY_MONTH_FORMAT: 'The month must be in YYYY-MM format',
   SHARE_PERCENT_RANGE_1_100: 'Enter a value from 1 to 100',
   SHARE_PERCENT_RANGE_0_100: 'Enter a value from 0 to 100',
   AT_LEAST_ONE_APPROVER: 'Select at least one approver',
@@ -598,8 +622,8 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
  * `?? message` never fires for them. `.includes()` on the `ZOD_ERROR_CODES`
  * array does a SameValueZero string comparison and cannot be fooled by
  * prototype-chain lookups the way bracket indexing can. Mirrors the same
- * pattern (and the same reasoning) as `zod-exception.filter.ts`'s and
- * `axios-utils.ts`'s own `isZodErrorCode` guards.
+ * pattern (and the same reasoning) as `axios-utils.ts`'s own `isZodErrorCode`
+ * guard.
  */
 function isZodErrorCode(value: string): value is ZodErrorCode {
   return (ZOD_ERROR_CODES as readonly string[]).includes(value)
@@ -620,4 +644,20 @@ export function zodErrorFallbackText(message: string): string {
   if (!message.startsWith('zod.')) return message
   const code = message.slice('zod.'.length)
   return isZodErrorCode(code) ? ZOD_ERROR_FALLBACK_EN[code] : message
+}
+
+/**
+ * The registry code that says what is wrong with a Zod issue, or `null` when there is none. A
+ * coded `'zod.<CODE>'` message names it. A text limit has no message of its own in the schemas,
+ * so it is recognised by its shape. Both readers of an issue use this: `ZodExceptionFilter` on
+ * the API and `translateZodIssue` in the web forms.
+ */
+export function zodIssueCode(issue: {
+  message: string
+  code?: string | undefined
+  origin?: string | undefined
+}): ZodErrorCode | null {
+  const code = issue.message.replace(/^zod\./, '')
+  if (code !== issue.message && isZodErrorCode(code)) return code
+  return issue.code === 'too_big' && issue.origin === 'string' ? 'TEXT_TOO_LONG' : null
 }

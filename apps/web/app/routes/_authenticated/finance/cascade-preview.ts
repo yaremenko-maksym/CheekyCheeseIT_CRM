@@ -21,12 +21,7 @@ import {
   type CascadeLedgerFactReason,
   type CurrencyEnum,
 } from '@crm/shared'
-import {
-  extractBackendMessage,
-  getAxiosStatus,
-  parseApiErrorEnvelope,
-  translateApiError,
-} from '@/lib/axios-utils'
+import { extractBackendMessage, getAxiosStatus } from '@/lib/axios-utils'
 
 /**
  * Does editing `tx`'s amount to `parsedAmount` need a cascade preview at all —
@@ -121,11 +116,10 @@ export function canSaveCascadeEdit(preview: CascadeEditPreviewResponse | undefin
  * Reads the response body directly — via `extractBackendMessage`, reused
  * rather than duplicated — instead of trusting `err.message`, which is the
  * one place left that still holds what the SERVER actually said, if it said
- * anything. Latent today: the cascade save's own 409 handler always sends
- * `"Данные изменились с момента предпросмотра"`, so `CASCADE_STALE_FALLBACK`
- * is never actually reached in production. Guarded anyway, for the day a
- * bodiless 409 reaches this handler (a proxy timeout, a future refactor that
- * forgets the message) — and fixed HERE, in the cascade module, not in
+ * anything. Latent today: the cascade save's own 409 handler always sends a
+ * code, so `CASCADE_STALE_FALLBACK` is never actually reached in production.
+ * Guarded anyway, for the day a codeless 409 reaches this handler (a proxy
+ * timeout, a future refactor that forgets the code) — and fixed HERE, in the cascade module, not in
  * `axios-utils.ts`'s general table: that table is shared by every screen in
  * the CRM, and "reload the page" is the right advice on all of them except
  * this one.
@@ -186,7 +180,7 @@ export const CASCADE_PREVIEW_LEAD_IN_MESSAGE: MessageDescriptor = msg`Перег
  * COPY-M-3 (copy-review, MED, PR #613 round 2). Same shape of defect as
  * COPY-M-2, in the neighbouring banner. This used to be
  * `getUserFacingErrorMessage(previewQuery.error)` — correct in that a real
- * backend explanation still comes through it verbatim, wrong in its
+ * backend explanation still comes through it, wrong in its
  * FALLBACK: full sentences with a closing period, sometimes two of them,
  * first person plural ("Мы уже знаем о проблеме") — a different register
  * from the rest of this screen. `constants.ts`, above
@@ -197,7 +191,7 @@ export const CASCADE_PREVIEW_LEAD_IN_MESSAGE: MessageDescriptor = msg`Перег
  * (`cascade-preview-error`) — the rule was written before this route existed
  * to reach it.
  *
- * A genuine backend message still wins first, verbatim, via
+ * A coded backend explanation still wins first, via
  * `extractBackendMessage` (reused, not duplicated) — only the STATUS-DERIVED
  * generic tail is replaced, and only here; `axios-utils.ts`'s table is
  * untouched and still correct for every other screen in the CRM.
@@ -238,9 +232,8 @@ export function cascadePreviewErrorMessage(err: unknown): string {
  * COPY-M-10 (copy-review, MED, PR #613 round 3), "introduced last round":
  * before this, that line read `getApiErrorMessage(mutation.error)` — the
  * project's GENERAL resolver (`axios-utils.ts`), used by every screen in the
- * CRM. A genuine backend message still agreed either way (both read
- * `response.data.message` first, verbatim, via the same
- * `extractBackendMessage`), but the FALLBACK — for a 403/5xx/network failure
+ * CRM. A coded backend explanation still agreed either way (both read it
+ * first, via the same `extractBackendMessage`), but the FALLBACK — for a 403/5xx/network failure
  * the server said nothing usable about — did not: full sentences, closing
  * periods, first person plural, landing one paragraph below a plan written
  * in this screen's own one-clause, no-period register
@@ -269,12 +262,6 @@ const CASCADE_SAVE_FORBIDDEN_MESSAGE = msg`Не вдалося зберегти 
 const CASCADE_SAVE_SERVER_ERROR_MESSAGE = msg`Не вдалося зберегти — помилка на нашому боці, спробуйте пізніше`
 
 export function cascadeSaveErrorMessage(err: unknown): string {
-  // CR-M-6: an API error envelope translates by `code` (same step as
-  // `getApiErrorMessage`'s priority 0); otherwise its English fallback
-  // `message` would reach a uk user verbatim.
-  const envelope = parseApiErrorEnvelope(err)
-  if (envelope) return translateApiError(envelope.code, envelope.params)
-
   const backendMessage = extractBackendMessage(err)
   if (backendMessage !== undefined) return backendMessage
 

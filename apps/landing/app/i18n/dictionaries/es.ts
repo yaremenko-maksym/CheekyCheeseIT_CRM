@@ -30,10 +30,10 @@ export const es: Dictionary = {
     // review round 1 MED-1 — CLDR es only ever selects one/other (1 / rest);
     // `few`/`many` unused but filled for key-set parity (lib/plural.ts).
     text: {
-      one: 'Estamos contratando — 1 posición abierta',
-      few: 'Estamos contratando — {count} posiciones abiertas',
-      many: 'Estamos contratando — {count} posiciones abiertas',
-      other: 'Estamos contratando — {count} posiciones abiertas',
+      one: 'Estamos contratando — 1 vacante abierta',
+      few: 'Estamos contratando — {count} vacantes abiertas',
+      many: 'Estamos contratando — {count} vacantes abiertas',
+      other: 'Estamos contratando — {count} vacantes abiertas',
     },
     close: 'Cerrar',
   },
@@ -43,7 +43,7 @@ export const es: Dictionary = {
     careers: 'Empleo',
     contact: 'Contacto',
     startProject: 'Iniciar un proyecto',
-    toggleMenu: 'Abrir menú',
+    toggleMenu: 'Abrir o cerrar menú',
     primaryNav: 'Navegación principal',
     primaryMobileNav: 'Navegación principal (móvil)',
     brandHome: 'CheekyCheeseIT — inicio',
@@ -249,7 +249,7 @@ export const es: Dictionary = {
     careersEyebrow: 'Empleo',
     careersH2: 'Responsabilidad desde la primera semana',
     careersP:
-      'Contratamos a gente que ya ha entregado cosas difíciles en AI, EdTech o comercio. En remoto, y con equipos lo bastante pequeños como para que nada de lo que hagas se pierda en un backlog — si te suena, hablemos.',
+      'Contratamos a gente que ya ha entregado cosas difíciles en AI, EdTech o e-commerce. En remoto, y con equipos lo bastante pequeños como para que nada de lo que hagas se pierda en un backlog — si te suena, hablemos.',
     viewAllRoles: 'Ver todas las vacantes',
     contactH2: '¿Un problema difícil sin dueño?',
     contactP:
@@ -271,7 +271,7 @@ export const es: Dictionary = {
       orEmailUs: 'o escríbenos directamente a',
       errorName: 'Por favor, ingresa tu nombre.',
       errorEmail: 'Ingresa un email válido.',
-      errorMessage: 'Cuéntanos un poco más (al menos 10 caracteres).',
+      errorMessage: 'Tu mensaje debe tener entre 10 y 2000 caracteres.',
       successHeading: 'Mensaje recibido',
       successBody: 'Gracias — lo hemos recibido y responderemos en un día hábil.',
       apiErrorValidation:
@@ -284,7 +284,7 @@ export const es: Dictionary = {
       apiErrorUnavailable:
         'El formulario no está disponible temporalmente — escríbenos directamente.',
       apiErrorNetwork:
-        'Algo salió mal al enviar tu mensaje. Revisa tus datos e inténtalo de nuevo.',
+        'No pudimos conectar con el servidor y es posible que tu mensaje no se haya enviado. Revisa tu conexión e inténtalo de nuevo.',
     },
   },
   careers: {
@@ -294,7 +294,7 @@ export const es: Dictionary = {
     eyebrow: 'Empleo',
     h1: 'Problemas difíciles, colegas senior',
     p1: 'Contratamos despacio y mantenemos los equipos pequeños, así que cada vacante aquí cubre una necesidad real. En remoto, y la responsabilidad es de verdad: respondes por el resultado, no por una cola de tickets.',
-    p2: 'Abajo están las vacantes remotas abiertas. Cada puesto senior es un asiento real en un equipo de producto activo, no una requisición para algún día.',
+    p2: 'Abajo están las vacantes remotas abiertas. Cada una es un puesto de verdad en un equipo de producto en marcha, no un "ya veremos".',
     emptyTitle: 'No hay vacantes abiertas por ahora',
     emptyBody:
       'Contratamos por oleadas y ahora estamos entre ellas. Envía tu CV de todos modos — guardamos cada perfil sólido y te contactamos en cuanto encaje algo.',
@@ -345,14 +345,11 @@ export const es: Dictionary = {
       MONTH: 'por mes',
       YEAR: 'por año',
     },
-    breadcrumbHome: 'Inicio',
-    breadcrumbCareers: 'Empleo',
     titleSuffix: 'CheekyCheeseIT Careers',
     relatedHeading: 'Puestos similares',
     apply: {
       heading: 'Postularte a esta vacante',
       subheading: 'Toma unos 3 minutos. Los campos con * son obligatorios.',
-      requiredNote: 'obligatorio',
       fullNameLabel: 'Nombre completo',
       emailLabel: 'Email',
       telegramLabel: 'Telegram',
@@ -362,8 +359,8 @@ export const es: Dictionary = {
       namePlaceholder: 'Ada Lovelace',
       emailPlaceholder: 'you@domain.com',
       telegramPlaceholder: '@handle',
-      linkedinPlaceholder: 'linkedin.com/in/…',
-      githubPlaceholder: 'github.com/…',
+      linkedinPlaceholder: 'https://…',
+      githubPlaceholder: 'https://github.com/…',
       coverPlaceholder:
         'Cuéntanos sobre algo difícil que hayas entregado y qué te gustaría construir aquí.',
       cvLabel: 'CV / Currículum',
@@ -375,6 +372,8 @@ export const es: Dictionary = {
       errorEmail: 'Ingresa un email válido.',
       errorLinkedin: 'Ingresa una URL de LinkedIn válida (https://…).',
       errorGithub: 'Ingresa una URL de GitHub válida (https://…).',
+      errorCoverLetter:
+        'Tu carta de presentación puede tener como máximo 2000 caracteres. Cada salto de línea cuenta como dos.',
       errorFile: 'Por favor adjunta tu CV (PDF).',
       cvInvalidType: 'El CV debe ser un archivo PDF.',
       cvTooLarge: 'El archivo supera los 5 MB.',
@@ -391,16 +390,11 @@ export const es: Dictionary = {
         'Algo salió mal al enviar tu postulación. Revisa tus datos e inténtalo de nuevo.',
       apiErrorTooLarge: 'Tu archivo de CV supera los 5 MB. Comprímelo e inténtalo de nuevo.',
       apiErrorUnsupportedMedia: 'Tu CV debe ser un archivo PDF válido.',
-      apiErrorDuplicate: 'Ya te postulaste a esta vacante recientemente.',
+      apiErrorRateLimited: 'Demasiados intentos en la última hora. Inténtalo más tarde.',
+      apiErrorUnavailable:
+        'No pudimos guardar tu postulación por un error de nuestro lado. Inténtalo más tarde.',
       apiErrorNetwork:
-        'Algo salió mal al enviar tu postulación. Revisa tus datos e inténtalo de nuevo.',
+        'No pudimos conectar con el servidor y es posible que tu postulación no se haya enviado. Revisa tu conexión e inténtalo de nuevo.',
     },
-  },
-  notFoundPage: {
-    seoTitle: 'Página no encontrada — CheekyCheeseIT',
-    seoDescription: 'La página que buscas no existe o fue movida.',
-    h1: 'Página no encontrada',
-    body: 'La página que buscas no existe o fue movida.',
-    backHome: 'Volver al inicio',
   },
 }

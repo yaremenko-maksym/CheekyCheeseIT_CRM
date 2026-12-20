@@ -1,7 +1,7 @@
-import axios from 'axios'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ProjectDto } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { getApiErrorCode } from '@/lib/axios-utils'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 
 /**
@@ -72,7 +72,7 @@ export function useRejectProjectDraft() {
 }
 
 /**
- * SR-M-4 (PR #646 fix-round 1): NARROWED to 409 only — this used to also
+ * SR-M-4 (PR #646 fix-round 1): never a 404 — this used to also
  * treat 404 as harmless, which was wrong. `ApprovalsService.
  * loadLiveRowForUpdate` scopes its query to `approverUserId = <caller>`, so
  * a 404 ("Согласование не найдено или уже погашено") fires for TWO
@@ -89,14 +89,14 @@ export function useRejectProjectDraft() {
  * case for never again hiding the illegitimate one — the safer default per
  * security review.
  *
- * 409 (`ConflictException`, "Согласование уже получило ответ") stays
- * harmless: it can ONLY mean the viewer's own row is no longer PENDING
- * (they responded), never "never had a row" — most commonly because the
- * project has TWO invited approvers (senior + drop) and the viewer already
- * acted while the project itself stayed DRAFT waiting on the other one
- * (partial agreement, business spec §4.1), so a since-stale list still
- * showed it as "needs your decision".
+ * A 409 with the code `APPROVAL_ALREADY_DECIDED` stays harmless: it can ONLY
+ * mean the viewer's own row is no longer PENDING (they responded), never
+ * "never had a row" — most commonly because the project has TWO invited
+ * approvers (senior + drop) and the viewer already acted while the project
+ * itself stayed DRAFT waiting on the other one (partial agreement, business
+ * spec §4.1), so a since-stale list still showed it as "needs your decision".
+ * Any other 409 is a real refusal and shows its own message.
  */
 export function isAlreadyRespondedError(err: unknown): boolean {
-  return axios.isAxiosError(err) && err.response?.status === 409
+  return getApiErrorCode(err) === 'APPROVAL_ALREADY_DECIDED'
 }

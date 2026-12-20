@@ -306,3 +306,13 @@ describe('task-project-draft-status — projectStatusSchema / rejectProjectSchem
     expect(rejectProjectSchema.parse({ reason: atBound })).toEqual({ reason: atBound })
   })
 })
+
+describe('logoExternalUrl — the link a user types', () => {
+  it.each([
+    ['create', createProjectSchema.shape.logoExternalUrl],
+    ['update', updateProjectSchema.shape.logoExternalUrl],
+  ])('%s refuses a text that is not a link with a code', (_name, field) => {
+    expect(field.safeParse('logo.png').error?.issues[0]?.message).toBe('zod.LINK_FORMAT')
+    expect(field.safeParse('https://a.test/l.png').success).toBe(true)
+  })
+})

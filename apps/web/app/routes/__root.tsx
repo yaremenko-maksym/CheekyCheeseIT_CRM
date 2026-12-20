@@ -16,21 +16,22 @@ import '../styles/globals.css'
 // so stale serialised query shapes don't break a new deploy. VITE_BUILD_VERSION
 // is injected per-build via vite `define` (see vite.config.ts); falls back to
 // MODE under vitest (define absent there).
-const CACHE_BUSTER = import.meta.env.VITE_BUILD_VERSION ?? import.meta.env.MODE
+// The `:2` suffix is the version of WHAT we persist. Bump it when a key leaves
+// the allow-list below: an image built without VITE_BUILD_VERSION gets an empty
+// string, so two such builds would otherwise share a buster and keep the old copy.
+export const CACHE_BUSTER = `${import.meta.env.VITE_BUILD_VERSION ?? import.meta.env.MODE}:2`
 
 // Allow-list of query-key prefixes that MAY be persisted to IndexedDB (security
 // review PR #140). Opt-in / safe-by-default: only non-PII reference data.
 // NEVER persist: auth, user-profile, payment credentials (wallet / IBAN /
 // RNOKPP / salary), transaction / balance data, PII lists (email / phone /
-// telegram), or any team-member data (teamMemberSchema carries email+phone).
-// Removed (security audit): 'teams', 'team', 'user-team' — teamMemberSchema
-// carries PII fields (email, phone, telegram); persisting these writes contact
-// data to IndexedDB across browser sessions. Projects/contracts/ToS are
-// non-PII reference data and remain safe to persist.
+// telegram), free-text notes, or any team-member data.
+// Removed because the payload carries such data:
+// - 'teams', 'team', 'user-team' — member email, phone, telegram.
+// - 'projects', 'user-projects' — member e-mails, rate, shares, notes.
+// - 'interviews' — people's names, call links, salary/payment and other notes.
+// What stays is contract-template and ToS text with its version metadata.
 export const PERSISTED_KEY_PREFIXES = new Set<string>([
-  'projects',
-  'user-projects',
-  'interviews',
   'contract-templates-all',
   'contract-template',
   'tos-current',
@@ -102,8 +103,8 @@ function RootDocument() {
 }
 
 /**
- * fix-round 1 (CR-M-1, task-i18n-stage3a Task 2): `formatAmount`/
- * `formatAmountUsd` (and every other `i18n.locale`-reading helper called
+ * fix-round 1 (CR-M-1, task-i18n-stage3a Task 2): `formatAmount`
+ * (and every other `i18n.locale`-reading helper called
  * OUTSIDE `useLingui()`/`<Trans>`) read the singleton at call time — a
  * component that never itself subscribes to `i18n` (no `useLingui()`, no
  * `<Trans>` in its own render) does not re-render when

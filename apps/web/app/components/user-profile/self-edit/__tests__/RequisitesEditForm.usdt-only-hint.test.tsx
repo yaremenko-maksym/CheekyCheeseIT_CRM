@@ -142,4 +142,16 @@ describe('RequisitesEditForm — USDT tab + form-level text', () => {
     )
     expect(screen.getByPlaceholderText('ПриватБанк')).toBeInTheDocument()
   })
+
+  it('a too long wallet label is refused in the user language', () => {
+    render(<RequisitesEditForm user={makeUser('JUNIOR')} />, { wrapper: I18nTestProvider })
+    fireEvent.change(screen.getByLabelText('Гаманець USDT (ERC-20)'), {
+      target: { value: `0x${'a'.repeat(40)}` },
+    })
+    fireEvent.change(screen.getByPlaceholderText('наприклад: основний'), {
+      target: { value: 'a'.repeat(101) },
+    })
+    fireEvent.submit(screen.getByRole('form', { name: 'Спосіб виплати' }))
+    expect(screen.getByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
+  })
 })

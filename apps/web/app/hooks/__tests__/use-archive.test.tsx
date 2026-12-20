@@ -72,14 +72,27 @@ describe('useArchiveEntity — success toast per entity type', () => {
 })
 
 describe('useArchiveEntity — error toast', () => {
-  it('shows the backend message when present', async () => {
+  it('shows the translated text of a coded backend error', async () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({
-      response: { data: { message: 'Не можна архівувати активний проєкт' } },
+      response: {
+        data: { statusCode: 400, code: 'PROJECT_ALREADY_ARCHIVED', message: 'English fallback' },
+      },
     })
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не можна архівувати активний проєкт'),
+      expect(toast.error).toHaveBeenCalledWith('Проєкт уже заархівовано'),
+    )
+  })
+
+  it('never shows the raw text of a codeless backend error', async () => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({
+      response: { data: { message: 'Raw server text' } },
+    })
+    renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
     )
   })
 
@@ -169,13 +182,16 @@ describe('useUnarchiveEntity — error toast', () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
-  it('shows the backend message when present (non-409)', async () => {
+  it('shows the translated text of a coded backend error (non-409)', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({
-      response: { status: 400, data: { message: 'Проєкт вже активний' } },
+      response: {
+        status: 400,
+        data: { statusCode: 400, code: 'PROJECT_NOT_ARCHIVED', message: 'English fallback' },
+      },
     })
     renderProbe(() => useUnarchiveEntity('project', 'e-1'), {})
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Проєкт вже активний'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Проєкт не заархівовано'))
   })
 
   it('falls back to the generic message when the backend sends none', async () => {

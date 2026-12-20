@@ -307,23 +307,14 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
   })
 
   /**
-   * QA-H-3 (PR #646 fix-round 4, HIGH — manual-qa repro). `stripSensitiveFields`
-   * (SR-M-1, persister.ts) keeps `rejectionReason` out of IndexedDB — but a
-   * query WRITTEN that way is an ordinary successful snapshot as far as
-   * TanStack Query's own `staleTime` (60s, query-client.ts) is concerned.
-   * Reloading within that window used to restore the REDACTED snapshot and
-   * never refetch (nothing marks it as needing one) — an ADMIN silently lost
-   * the rejection reason with no loading state, no error, nothing to notice.
-   * Confirmed by manual-qa via network log (0 requests to /api/projects in
-   * the window) and timing (reason returns only after >60s).
-   *
-   * This test does NOT need to wait out that 60s window — the fix makes the
-   * marked query unconditionally stale on restore, independent of elapsed
-   * time (persister.ts's own `meta.strippedAt` → `dataUpdatedAt = 0`), so a
-   * reload seconds after the first view already exercises the exact same
-   * code path the original 60s repro did.
+   * QA-H-3 (PR #646 fix-round 4, HIGH — manual-qa repro). The `/projects` list
+   * used to be restored from IndexedDB without `rejectionReason`
+   * (`stripSensitiveFields`, persister.ts) and still counted as fresh, so a
+   * reload within `staleTime` hid the reason from ADMIN. `projects` is no
+   * longer on the persist allow-list (__root.tsx): a reload requests the list
+   * again and the reason comes back with it.
    */
-  test('QA-H-3: ADMIN reloading /projects?status=REJECTED still sees the rejection reason — a persisted (redacted) snapshot must trigger an immediate background refetch, not stay silently redacted', async ({
+  test('QA-H-3: ADMIN reloading /projects?status=REJECTED still sees the rejection reason', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -343,21 +334,13 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       await expect(row).toBeVisible()
       await expect(row.getByText('«нет бюджета на Q3»')).toBeVisible()
 
-      // Give the persister's throttled write (1000ms, persister.ts) time to
-      // actually flush the (now-redacted) snapshot to IndexedDB before
-      // reloading — the same wait persist-query.spec.ts uses for the
-      // identical "let the write settle" concern.
+      // Longer than the persister's write throttle (1000ms, persister.ts): if
+      // the list is ever persisted again, its snapshot is in IndexedDB before
+      // the reload, as in the original repro.
       await page.waitForTimeout(1500)
 
       await page.reload()
 
-      // Before the fix: the restored snapshot's dataUpdatedAt was the
-      // ORIGINAL (recent) fetch time — well inside the 1-minute staleTime —
-      // so useQuery never refetched on this mount and the redacted
-      // (reason-less) snapshot rendered indefinitely. After the fix:
-      // meta.strippedAt (persister.ts) forces dataUpdatedAt=0 on restore
-      // for exactly this query, so it is unconditionally stale and
-      // refetches in the background on this very mount.
       const reloadedRow = page.getByTestId(`project-row-${projectId}`)
       await expect(reloadedRow).toBeVisible()
       await expect(reloadedRow.getByText('«нет бюджета на Q3»')).toBeVisible({ timeout: 10_000 })
@@ -640,6 +623,47 @@ test.describe('Project status filter — AC5 (responsive)', () => {
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)
+    }
+  })
+
+  test('below 1024px the row shows the whole company, project and senior names, and the junior label (backlog 162)', async ({
+    page,
+  }) => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const { projectId } = await createSeniorProjectViaAPI(page, {
+      seniorEmail: SEED_EMAILS.seniorA,
+      name: `Cross-border settlement platform ${uniqueSuffix()}`,
+      companyName: 'A Very Long International Client Company Name That Could Overflow LLC',
+      skipApproval: true,
+    })
+
+    try {
+      await page.goto('/projects?status=PENDING')
+      const row = page.getByTestId(`project-row-${projectId}`)
+      const senior = row.getByTestId(`project-row-${projectId}-senior-link`)
+      const texts = [
+        row.getByRole('link', { name: /A Very Long International/ }),
+        row.getByText(/^Cross-border settlement platform/),
+        senior,
+        row.getByText('Немає джуніора'),
+      ]
+      for (const width of [320, 375, 768, 834]) {
+        await page.setViewportSize({ width, height: 900 })
+        for (const text of texts) {
+          await expect(text).toBeVisible()
+          const cut = await text.evaluate(
+            (el) => el.scrollWidth - el.clientWidth + (el.scrollHeight - el.clientHeight),
+          )
+          expect(cut, `${await text.textContent()} is cut at ${width}px`).toBe(0)
+          const right = await text.evaluate((el) => el.getBoundingClientRect().right)
+          expect(right, `${await text.textContent()} leaves the row at ${width}px`).toBeLessThan(
+            width,
+          )
+        }
+        expect(await senior.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44)
+      }
+    } finally {
+      await deleteProjectViaAPI(page, projectId)
     }
   })
 
@@ -1144,6 +1168,65 @@ test.describe('Project status filter — AC5 (responsive)', () => {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       if (projectId) await deleteProjectViaAPI(page, projectId)
       await cleanupDropViaAPI(page, dropId)
+    }
+  })
+
+  test('QA-L-2 + QA-L-3: a long approver name wraps in the caption, and the «+1» junior counter stays on one line, at 320/375/768/1280', async ({
+    page,
+  }) => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const { projectId } = await createSeniorProjectViaAPI(page, {
+      seniorEmail: SEED_EMAILS.seniorA,
+      name: `QA-L-3 ${uniqueSuffix()}`,
+      companyName: 'QA-L-3 Co',
+      skipApproval: true,
+    })
+    const seniorName = 'Олександра-Вікторія Костянтинівна Заболотна-Мартиненко'
+    try {
+      // Only the senior's name and two juniors are put in; the rest is the real answer.
+      await page.route(/\/api\/projects(\?.*)?$/, async (route) => {
+        const response = await route.fetch()
+        const projects = (await response.json()) as Array<{
+          id: string
+          seniorName: string
+          members: Array<Record<string, unknown>>
+        }>
+        const project = projects.find((p) => p.id === projectId)
+        if (project) {
+          const junior = (n: number) => ({
+            ...project.members[0],
+            id: `00000000-0000-4000-8000-00000000000${n}`,
+            userId: `00000000-0000-4000-8000-0000000000a${n}`,
+            role: 'JUNIOR',
+            leftAt: null,
+            displayName: 'Lena Hrytsenko',
+          })
+          project.seniorName = seniorName
+          project.members = [...project.members, junior(1), junior(2)]
+        }
+        await route.fulfill({ response, json: projects })
+      })
+
+      await page.goto('/projects?status=PENDING')
+      const caption = page.getByTestId(`project-row-${projectId}-status-caption`)
+      const counter = page.getByTestId(`project-row-${projectId}`).getByText(/^\s*\+1$/)
+
+      for (const width of [320, 375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(caption).toContainText(seniorName)
+        await expect(counter).toBeVisible()
+        const lines = await counter.evaluate((node) => {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const rects = [...range.getClientRects()].filter((rect) => rect.width > 0)
+          return new Set(rects.map((rect) => Math.round(rect.top))).size
+        })
+        expect.soft(lines, `lines of the junior counter at ${width}px`).toBe(1)
+        const cut = await caption.evaluate((node) => node.scrollWidth - node.clientWidth)
+        expect.soft(cut, `px of the caption cut off at ${width}px`).toBeLessThanOrEqual(1)
+      }
+    } finally {
+      await deleteProjectViaAPI(page, projectId)
     }
   })
 

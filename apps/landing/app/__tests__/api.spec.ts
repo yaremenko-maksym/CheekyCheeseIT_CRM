@@ -9,7 +9,12 @@
  * roles" empty state instead.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchVacancies, fetchVacancyHreflangExcludes, submitContact } from '@/lib/api'
+import {
+  fetchVacancies,
+  fetchVacancyHreflangExcludes,
+  submitApplication,
+  submitContact,
+} from '@/lib/api'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -199,6 +204,11 @@ describe('submitContact', () => {
     await expect(submitContact(PAYLOAD)).resolves.toEqual({ ok: false, errorKind: 'unavailable' })
   })
 
+  it('maps any other 5xx to errorKind "unavailable": the message was fine, the server was not', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 500 })))
+    await expect(submitContact(PAYLOAD)).resolves.toEqual({ ok: false, errorKind: 'unavailable' })
+  })
+
   it('maps 400 (Zod field validation) to errorKind "validation"', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 400 })))
     await expect(submitContact(PAYLOAD)).resolves.toEqual({ ok: false, errorKind: 'validation' })
@@ -215,5 +225,60 @@ describe('submitContact', () => {
   it('maps a network error (fetch throws) to errorKind "network"', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
     await expect(submitContact(PAYLOAD)).resolves.toEqual({ ok: false, errorKind: 'network' })
+  })
+})
+
+describe('submitApplication', () => {
+  function stubXhr(
+    finish: (xhr: { onload?: () => void; onerror?: () => void }) => void,
+    rest = {},
+  ) {
+    vi.stubGlobal(
+      'XMLHttpRequest',
+      class {
+        upload = {}
+        responseText = ''
+        onload?: () => void
+        onerror?: () => void
+        constructor() {
+          Object.assign(this, rest)
+        }
+        open() {}
+        send() {
+          finish(this)
+        }
+      },
+    )
+  }
+
+  const turnstile = '{"statusCode":400,"code":"APPLICATION_TURNSTILE_FAILED"}'
+
+  it.each([
+    [400, '{"statusCode":400,"message":"Validation failed"}', 'validation'],
+    [400, turnstile, 'turnstile'],
+    [404, '', 'closed'],
+    [410, '', 'closed'],
+    [413, '', 'too-large'],
+    [415, '', 'unsupported-media'],
+    [429, '', 'rate-limited'],
+    [500, '', 'unavailable'],
+    [503, '', 'unavailable'],
+  ])('maps %i %s to errorKind "%s"', async (status, responseText, errorKind) => {
+    stubXhr((xhr) => xhr.onload?.(), { status, responseText })
+    await expect(submitApplication('role', new FormData(), () => {})).resolves.toEqual({
+      ok: false,
+      errorKind,
+    })
+  })
+
+  it('resolves ok on 2xx and "network" when the request never got an answer', async () => {
+    stubXhr((xhr) => xhr.onload?.(), { status: 201 })
+    await expect(submitApplication('role', new FormData(), () => {})).resolves.toEqual({ ok: true })
+
+    stubXhr((xhr) => xhr.onerror?.())
+    await expect(submitApplication('role', new FormData(), () => {})).resolves.toEqual({
+      ok: false,
+      errorKind: 'network',
+    })
   })
 })

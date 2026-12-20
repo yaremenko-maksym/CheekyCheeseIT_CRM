@@ -1,10 +1,12 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { z } from 'zod'
 import { useLingui, Trans } from '@lingui/react/macro'
 import type { CreateInterviewDto, InterviewDto } from '@crm/shared'
 import { createInterviewSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { getUserFacingErrorMessage, translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { refreshBoardSeniorsOnNotExclusive } from '../use-board-seniors'
 import { Button } from '@/components/ui/button'
@@ -44,7 +46,10 @@ export function CreateInterviewDialog({
   const createMutation = useMutation({
     mutationFn: (data: CreateInterviewDto) =>
       api.post<InterviewDto>('/interviews', data).then((r) => r.data),
-    onError: (error) => refreshBoardSeniorsOnNotExclusive(queryClient, error),
+    onError: (error) => {
+      refreshBoardSeniorsOnNotExclusive(queryClient, error)
+      toast.error(getUserFacingErrorMessage(error))
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['interviews'] })
       form.reset()
@@ -52,10 +57,7 @@ export function CreateInterviewDialog({
     },
   })
 
-  const urlSchema = z
-    .string()
-    .url(t`Введіть коректний URL (https://...)`)
-    .or(z.literal(''))
+  const urlSchema = z.string().url('zod.LINK_FORMAT').or(z.literal(''))
 
   const form = useForm({
     defaultValues: {
@@ -120,7 +122,7 @@ export function CreateInterviewDialog({
               validators={{
                 onBlur: ({ value }) => {
                   const r = createInterviewSchema.shape.companyName.safeParse(value.trim())
-                  return r.success ? undefined : r.error.issues[0]?.message
+                  return r.success ? undefined : translateZodIssue(r.error.issues[0])
                 },
               }}
             >
@@ -153,7 +155,7 @@ export function CreateInterviewDialog({
               validators={{
                 onBlur: ({ value }) => {
                   const r = urlSchema.safeParse(value)
-                  return r.success ? undefined : r.error.issues[0]?.message
+                  return r.success ? undefined : translateZodIssue(r.error.issues[0])
                 },
               }}
             >
@@ -190,7 +192,7 @@ export function CreateInterviewDialog({
               validators={{
                 onBlur: ({ value }) => {
                   const r = urlSchema.safeParse(value)
-                  return r.success ? undefined : r.error.issues[0]?.message
+                  return r.success ? undefined : translateZodIssue(r.error.issues[0])
                 },
               }}
             >

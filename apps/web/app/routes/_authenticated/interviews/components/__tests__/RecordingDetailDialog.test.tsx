@@ -6,11 +6,19 @@
  * of `KB`/`MB`. The shared formatter itself is covered by
  * `app/lib/format-bytes.test.ts`; this test guards the dialog's wiring.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { toast } from 'sonner'
 import { RecordingDetailDialog } from '../RecordingDetailDialog'
+
+const mutate = vi.fn()
+let isPending = false
+let role: 'ADMIN' | 'HR' = 'HR'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 vi.mock('@/lib/meeting-recorder-api', () => ({
   meetingRecorderApi: {
@@ -36,19 +44,20 @@ vi.mock('@/lib/meeting-recorder-api', () => ({
       provider: null,
       meetingUrl: null,
       title: 'Test recording',
+      interviewId: '33333333-3333-4333-8333-333333333333',
     },
     isLoading: false,
   }),
-  useLinkInterviewRecording: () => ({ mutate: vi.fn(), isPending: false }),
+  useLinkInterviewRecording: () => ({ mutate, isPending }),
 }))
 vi.mock('../../use-board-seniors', () => ({
   useBoardSeniors: () => ({ data: [], isLoading: false }),
 }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: null }),
+  useAuth: () => ({ user: { role } }),
 }))
 
-function renderDialog() {
+function renderDialog(onOpenChange: (open: boolean) => void = () => {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
@@ -56,7 +65,7 @@ function renderDialog() {
         recordingId="7e000000-0000-4000-a000-000000000002"
         open
         currentInterviewId="33333333-3333-4333-8333-333333333333"
-        onOpenChange={() => {}}
+        onOpenChange={onOpenChange}
       />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
@@ -76,5 +85,61 @@ describe('RecordingDetailDialog — locale-aware byte sizes', () => {
     // No hard-coded English unit should leak through.
     expect(screen.queryByText(/KB\b/)).not.toBeInTheDocument()
     expect(screen.queryByText(/MB\b/)).not.toBeInTheDocument()
+  })
+})
+
+describe('RecordingDetailDialog — unlinking a recording', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    isPending = false
+    role = 'ADMIN'
+  })
+
+  async function confirmUnlink(open: string, confirm: string) {
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: open }))
+    const alert = await screen.findByRole('alertdialog')
+    await user.click(within(alert).getByRole('button', { name: confirm }))
+    return alert
+  }
+
+  it('asks first, then reports the result and closes', async () => {
+    await loadCatalog('uk')
+    const onOpenChange = vi.fn()
+    renderDialog(onOpenChange)
+    await confirmUnlink('Відв’язати', 'Відв’язати')
+    expect(mutate).toHaveBeenCalledTimes(1)
+    const [variables, options] = mutate.mock.calls[0] as [
+      unknown,
+      { onSuccess: () => void; onError: () => void },
+    ]
+    expect(variables).toEqual({
+      recordingId: '7e000000-0000-4000-a000-000000000002',
+      interviewId: null,
+      previousInterviewId: '33333333-3333-4333-8333-333333333333',
+    })
+
+    act(() => options.onError())
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося відв’язати запис')
+    expect(onOpenChange).not.toHaveBeenCalled()
+    act(() => options.onSuccess())
+    expect(toast.success).toHaveBeenCalledWith('Запис відв’язано')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('uses the same English word in the dialog and in its confirmation', async () => {
+    await loadCatalog('en')
+    renderDialog()
+    await confirmUnlink('Unlink', 'Unlink')
+    expect(mutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that it is unlinking and cannot be confirmed twice', async () => {
+    isPending = true
+    await loadCatalog('uk')
+    renderDialog()
+    const alert = await confirmUnlink('Відв’язати', 'Відв’язування…')
+    expect(within(alert).getByRole('button', { name: 'Відв’язування…' })).toBeDisabled()
+    expect(mutate).not.toHaveBeenCalled()
   })
 })

@@ -17,12 +17,12 @@ describe('selectPluralForm', () => {
     const text = getDictionary('ru').hiringStrip.text
 
     it.each([
-      [1, 'Мы нанимаем — 1 открытая позиция'],
-      [2, 'Мы нанимаем — 2 открытые позиции'],
-      [4, 'Мы нанимаем — 4 открытые позиции'],
-      [5, 'Мы нанимаем — 5 открытых позиций'],
-      [11, 'Мы нанимаем — 11 открытых позиций'], // teen exception → many, NOT few
-      [21, 'Мы нанимаем — 21 открытая позиция'], // ends in 1, not 11 → one
+      [1, 'Мы нанимаем — 1 открытая вакансия'],
+      [2, 'Мы нанимаем — 2 открытые вакансии'],
+      [4, 'Мы нанимаем — 4 открытые вакансии'],
+      [5, 'Мы нанимаем — 5 открытых вакансий'],
+      [11, 'Мы нанимаем — 11 открытых вакансий'], // teen exception → many, NOT few
+      [21, 'Мы нанимаем — 21 открытая вакансия'], // ends in 1, not 11 → one
     ])('count=%i → %s', (count, expected) => {
       expect(selectPluralForm(text, 'ru', count)).toBe(expected)
     })
@@ -32,12 +32,12 @@ describe('selectPluralForm', () => {
     const text = getDictionary('uk').hiringStrip.text
 
     it.each([
-      [1, 'Ми наймаємо — 1 відкрита позиція'],
-      [2, 'Ми наймаємо — 2 відкриті позиції'],
-      [4, 'Ми наймаємо — 4 відкриті позиції'],
-      [5, 'Ми наймаємо — 5 відкритих позицій'],
-      [11, 'Ми наймаємо — 11 відкритих позицій'],
-      [21, 'Ми наймаємо — 21 відкрита позиція'],
+      [1, 'Ми наймаємо — 1 відкрита вакансія'],
+      [2, 'Ми наймаємо — 2 відкриті вакансії'],
+      [4, 'Ми наймаємо — 4 відкриті вакансії'],
+      [5, 'Ми наймаємо — 5 відкритих вакансій'],
+      [11, 'Ми наймаємо — 11 відкритих вакансій'],
+      [21, 'Ми наймаємо — 21 відкрита вакансія'],
     ])('count=%i → %s', (count, expected) => {
       expect(selectPluralForm(text, 'uk', count)).toBe(expected)
     })
@@ -47,8 +47,8 @@ describe('selectPluralForm', () => {
     const text = getDictionary('en').hiringStrip.text
 
     it.each([
-      [1, "We're hiring — 1 open position"],
-      [5, "We're hiring — 5 open positions"],
+      [1, "We're hiring — 1 open role"],
+      [5, "We're hiring — 5 open roles"],
     ])('count=%i → %s', (count, expected) => {
       expect(selectPluralForm(text, 'en', count)).toBe(expected)
     })
@@ -58,8 +58,8 @@ describe('selectPluralForm', () => {
     const text = getDictionary('es').hiringStrip.text
 
     it.each([
-      [1, 'Estamos contratando — 1 posición abierta'],
-      [5, 'Estamos contratando — 5 posiciones abiertas'],
+      [1, 'Estamos contratando — 1 vacante abierta'],
+      [5, 'Estamos contratando — 5 vacantes abiertas'],
     ])('count=%i → %s', (count, expected) => {
       expect(selectPluralForm(text, 'es', count)).toBe(expected)
     })
@@ -69,8 +69,8 @@ describe('selectPluralForm', () => {
     const text = getDictionary('pt').hiringStrip.text
 
     it.each([
-      [1, 'Estamos contratando — 1 posição aberta'],
-      [5, 'Estamos contratando — 5 posições abertas'],
+      [1, 'Estamos contratando — 1 vaga aberta'],
+      [5, 'Estamos contratando — 5 vagas abertas'],
     ])('count=%i → %s', (count, expected) => {
       expect(selectPluralForm(text, 'pt', count)).toBe(expected)
     })

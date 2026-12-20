@@ -75,14 +75,11 @@ function revisionIdColumn(): AnyPgColumn {
  *   * this CHECK, which is shape-only: no URL parser, no length cap, and
  *     `[:space:]` is locale-dependent for non-ASCII characters.
  *
- * NOTHING PINS THEM TOGETHER MECHANICALLY — they are kept in step by hand, each
- * covered only by its own named tests. A shared corpus run against all three
- * (this CHECK included, against a live server) was built and then taken back out
- * of the PR, because placing it outside the mutation gate's globs needed build
- * configuration; it is a follow-up. An earlier revision of this comment named
- * that corpus, and an integration spec that would run it, as the mechanism: both
- * promises were empty. A pre-R11-H-4 version quoted the zod schema as
- * `^https://\S+$`, which accepted credentials; do not reintroduce that shape.
+ * `packages/shared/src/__fixtures__/external-url-corpus.ts` pins them together: it
+ * states each guard's verdict for every URL, and the tests of all three run it, this
+ * CHECK against a live server (`job-opportunities.integration.spec.ts`). Add a new
+ * input there. A pre-R11-H-4 version quoted the zod schema as `^https://\S+$`, which
+ * accepted credentials; do not reintroduce that shape.
  *
  * WHITESPACE IN THE AUTHORITY — `.url()` splits it two ways, and the distinction
  * matters because it is why the zod schema omits a whitespace operand that this
