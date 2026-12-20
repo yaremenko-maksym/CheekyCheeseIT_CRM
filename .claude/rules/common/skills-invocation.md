@@ -15,7 +15,7 @@ is an explicit failure (better than a silent skip).
 
 In the final report — state which skills you invoked. Master checks.
 
-**Two sources of a trigger, equally mandatory:** the mapping below, and for a skill not in it, the skill's own `description`. A skill is in the mapping when its trigger is mandatory for a role or its `description` does not show the trigger; those rows mirror `when_to_use` and `description` in `SKILL.md`, so change a trigger in BOTH places. A `description` over `skillListingMaxDescChars` (300) is silently cut. The listing shows only a skill's name → read its trigger in `.claude/skills/README.md`.
+**The mapping below is the source of truth for triggers**: it alone states trigger, skill and which agents it binds. `when_to_use` in each `SKILL.md` and the listing `description` mirror it — change a trigger in BOTH places. A `description` over `skillListingMaxDescChars` (300) is silently cut, so the listing cannot carry a full trigger.
 
 Each entry reads `trigger → skill · agents it applies to`.
 
@@ -38,12 +38,20 @@ Each entry reads `trigger → skill · agents it applies to`.
 - Implementation plan execution → `superpowers:executing-plans` · Master, Coder
 - Multi-task dispatch → `superpowers:dispatching-parallel-agents` · Master
 - Branch ready to merge (a PR is being prepared) → `superpowers:finishing-a-development-branch` · Coder, Master
+- A fork unsolvable from the task file (before `.blocked.md` / an owner question) → `decision-frontier` · All
+- A bug resists / E2E flakes / a regression / "it's slow" → `diagnosing-bugs` · All
+- Designing a module interface / choosing a seam / "no seam for a test" → `codebase-design` · Coder, Architect, code-reviewer
+- Safely split a giant file/module (>800 lines, god file) — the seam is already chosen → `decomposing-large-code` · Coder, Architect
+- A merge/rebase with a conflict is underway; a stack on a squashed base → `resolving-merge-conflicts` · Coder, Master, DevOps
 - A design question is not settled on paper (how it looks / how it behaves) → `prototype` · Coder, ui-ux-designer
+- The answer lies OUTSIDE the repository (a library / someone's API / a spec / a law) → `external-research` · All
+- You write or clean a rule / an agent prompt / a SKILL.md / CLAUDE.md → `writing-for-agents` · Architect, Master
 - UI work: WCAG 2.2 AA — ARIA / focus / contrast / target size → `accessibility` · ui-ux-designer, Coder
 - UI polish pass (radius / tabular-nums / motion / hit areas) → `make-interfaces-feel-better` · ui-ux-designer (Mode D), Coder
 - Visual audit (Mode B / C), AI-slop detection → `design-system` · ui-ux-designer
 - Pre-feature design direction (Mode A) → `frontend-design-direction` · ui-ux-designer
 - Driving Claude Design for a UI task / handoff artifact (design-gate Tier 1/2) → `claude-design-workflow` · Master, ui-ux-designer
+- Read-only breadth-first audit of ≥3 independent modules → `codebase-audit` · Master
 - You write or edit a Playwright `.spec.ts` (strict mode / Radix / retries / testids) → `playwright-patterns` · Coder, AutoTest
 - You formulate a Verdict / post a review → `code-review-discipline` · code-reviewer, security-reviewer
 - Long-running op / MCP call > 5s / silent termination / cross-session wait → `dev-flow-resilience` · Coder, Reviewer, Master
