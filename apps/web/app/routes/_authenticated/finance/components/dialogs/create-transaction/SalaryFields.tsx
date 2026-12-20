@@ -23,6 +23,7 @@ export function SalaryFields({
   onRetrySalaryTargets,
   salaryMonth,
   setSalaryMonth,
+  minMonth,
 }: {
   receiverId: string
   setReceiverId: (v: string) => void
@@ -33,6 +34,7 @@ export function SalaryFields({
   onRetrySalaryTargets: () => void
   salaryMonth: string
   setSalaryMonth: (v: string) => void
+  minMonth: string | undefined
 }) {
   const { t } = useLingui()
   return (
@@ -97,6 +99,7 @@ export function SalaryFields({
             aria-labelledby="create-transaction-salary-month-label"
             value={salaryMonth}
             onChange={setSalaryMonth}
+            minMonth={minMonth}
             data-testid="create-transaction-salary-month"
           />
         </div>

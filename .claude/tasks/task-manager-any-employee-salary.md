@@ -86,8 +86,10 @@ Added during implementation:
   updates one `transactions` row.
 - Guaranteed without a lock on the receiver:
   - **Pay**: the claim is one conditional `UPDATE` whose `WHERE` holds `managerPayableSalaryScope`, the
-    payer check and the source-field snapshot. A change committed before the claim makes it match no
-    row. Two payments of one row: the second waits for the row and then matches nothing.
+    payer check and the source-field snapshot (the copied note too, whether the request omits it or
+    sends null). A change committed before the claim makes it match no row. A note the payer types
+    replaces the old one (existing behaviour, not changed here). Two payments of one row: the second
+    waits for the row and then matches nothing.
   - **Create**: `assertManagerSalaryReceiver` runs again inside the write transaction. A change
     committed before that read refuses the create and rolls the month marker back.
   - An archive or a role change that commits after the read or the claim gives the same state as

@@ -381,6 +381,23 @@ describe('CreateTransactionDialog — MANAGER salary month (QA-LOW-1)', () => {
     fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
     expectMonth('Листопад', '2026')
   })
+
+  // QA-LOW-2: a month the API refuses to him cannot be picked; an ADMIN may pick any.
+  it.each([
+    ['MANAGER', true],
+    ['ADMIN', false],
+  ])('%s: the months before December 2026 are disabled: %s', async (role, disabled) => {
+    currentRole = role
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2027-01-10T10:00:00Z')) // opens on December 2026 for both
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    expectMonth('Грудень', '2026')
+    fireEvent.click(screen.getByTestId('create-transaction-salary-month-select'))
+    const november = await screen.findByTestId('salary-month-option-11')
+    expect(november.hasAttribute('data-disabled')).toBe(disabled)
+    expect(screen.getByTestId('salary-month-option-12')).not.toHaveAttribute('data-disabled')
+  })
 })
 
 describe('CreateTransactionDialog — other non-admin roles stay narrow (PR 7b control)', () => {

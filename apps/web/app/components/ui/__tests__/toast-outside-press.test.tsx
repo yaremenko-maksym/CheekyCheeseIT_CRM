@@ -5,7 +5,7 @@
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { toast } from 'sonner'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { CrmDialogContent } from '../crm-dialog'
 import { Dialog, DialogContent, DialogTitle } from '../dialog'
@@ -52,6 +52,8 @@ beforeAll(() => loadCatalog('uk'), 60_000)
 afterEach(() => {
   toast.dismiss()
 })
+// sonner unmounts a dismissed toast on a 200 ms timer; let it fire before jsdom is torn down.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 300)))
 
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 

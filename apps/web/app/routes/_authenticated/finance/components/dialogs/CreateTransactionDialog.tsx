@@ -34,6 +34,7 @@ import {
   type CreateKeyType,
   computeObligationPreviews,
   defaultSalaryMonthFor,
+  MANAGER_FIRST_WRITABLE_MONTH,
   getRate,
   needsConversion,
   type Currency,
@@ -585,6 +586,7 @@ export function CreateTransactionDialog({
               onRetrySalaryTargets={() => void salaryRecipients.refetch()}
               salaryMonth={salaryMonth}
               setSalaryMonth={setSalaryMonth}
+              minMonth={isManager ? MANAGER_FIRST_WRITABLE_MONTH : undefined}
             />
           )}
 

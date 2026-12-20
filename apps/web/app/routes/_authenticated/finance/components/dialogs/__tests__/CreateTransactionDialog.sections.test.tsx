@@ -137,6 +137,7 @@ describe('SalaryFields', () => {
       onRetrySalaryTargets: vi.fn(),
       salaryMonth: '2025-03',
       setSalaryMonth: vi.fn(),
+      minMonth: undefined,
       ...over,
     }
     ui(<SalaryFields {...props} />)

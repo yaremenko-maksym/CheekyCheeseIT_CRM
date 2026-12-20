@@ -83,7 +83,7 @@ function FinancePage() {
   const { t, i18n } = useLingui()
   const locale = useLocale()
   // Manager-role plan PR 7a (item 9): a MANAGER reads the list the API scopes to him
-  // (`managerMoneyScope`), parties stripped; he gets no create or row action.
+  // (`managerReadScope`), parties masked; he creates entries and gets the row actions he may take.
   const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'DROP', 'JUNIOR', 'MANAGER'])
   const { user } = useAuth()
   // Deep-link status filter (?status=PENDING).
