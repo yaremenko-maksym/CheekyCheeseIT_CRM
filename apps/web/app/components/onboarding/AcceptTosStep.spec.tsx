@@ -77,7 +77,7 @@ describe('AcceptTosStep', () => {
   })
 
   it('renders the accept button and checkbox once ToS loads', async () => {
-    render(<AcceptTosStep onSuccess={vi.fn()} />, { wrapper })
+    render(<AcceptTosStep />, { wrapper })
 
     await waitFor(() => expect(screen.getByTestId('accept-tos-button')).toBeInTheDocument())
     expect(screen.getByTestId('accept-tos-checkbox')).toBeInTheDocument()
@@ -89,7 +89,7 @@ describe('AcceptTosStep', () => {
     })
 
     it('disables the accept button and shows the explanation; no request is sent', async () => {
-      render(<AcceptTosStep onSuccess={vi.fn()} />, { wrapper })
+      render(<AcceptTosStep />, { wrapper })
 
       const button = await screen.findByTestId('accept-tos-button')
       expect(button).toBeDisabled()
@@ -116,7 +116,7 @@ describe('AcceptTosStep', () => {
 
   describe('without impersonation', () => {
     it('renders no impersonation banner and gates the button only by the checkbox', async () => {
-      render(<AcceptTosStep onSuccess={vi.fn()} />, { wrapper })
+      render(<AcceptTosStep />, { wrapper })
 
       await screen.findByTestId('accept-tos-button')
       expect(screen.queryByTestId('accept-tos-impersonating-banner')).not.toBeInTheDocument()
@@ -131,7 +131,7 @@ describe('AcceptTosStep', () => {
     it('handles a null user without throwing (optional-chaining safety, backlog 212)', async () => {
       userIsNull = true
 
-      expect(() => render(<AcceptTosStep onSuccess={vi.fn()} />, { wrapper })).not.toThrow()
+      expect(() => render(<AcceptTosStep />, { wrapper })).not.toThrow()
       await screen.findByTestId('accept-tos-button')
       // No impersonation is possible without a session user.
       expect(screen.queryByTestId('accept-tos-impersonating-banner')).not.toBeInTheDocument()
@@ -147,7 +147,7 @@ describe('AcceptTosStep', () => {
    */
   describe('aria-disabled — one-gate-at-a-time isolation (backlog 212)', () => {
     it('disabled while unconfirmed, even without impersonation (isolates !accepted)', async () => {
-      render(<AcceptTosStep onSuccess={vi.fn()} />, { wrapper })
+      render(<AcceptTosStep />, { wrapper })
 
       const button = await screen.findByTestId('accept-tos-button')
       // Checkbox left unchecked.
@@ -156,7 +156,7 @@ describe('AcceptTosStep', () => {
     })
 
     it('enabled once accepted and not impersonating (aria-disabled reflects the enabled state)', async () => {
-      render(<AcceptTosStep onSuccess={vi.fn()} />, { wrapper })
+      render(<AcceptTosStep />, { wrapper })
 
       const button = await screen.findByTestId('accept-tos-button')
       const checkbox = screen.getByTestId('accept-tos-checkbox')
