@@ -142,7 +142,7 @@ describe('/interviews — the job-sourcing entry point is gone (task-sources-07c
     renderPage()
 
     await screen.findByTestId('interviews-page')
-    expect(screen.getByText('Неприв’язані записи')).toBeInTheDocument()
+    expect(screen.getByText("Неприв'язані записи")).toBeInTheDocument()
   })
 
   it('does not expose the unmatched-recordings entry point to non-admin users', async () => {
@@ -154,7 +154,7 @@ describe('/interviews — the job-sourcing entry point is gone (task-sources-07c
     renderPage()
 
     await screen.findByTestId('interviews-page')
-    expect(screen.queryByText('Неприв’язані записи')).not.toBeInTheDocument()
+    expect(screen.queryByText("Неприв'язані записи")).not.toBeInTheDocument()
   })
 
   // task-sources-07c AC3/AC5: the entry point is deleted for EVERY role, not hidden

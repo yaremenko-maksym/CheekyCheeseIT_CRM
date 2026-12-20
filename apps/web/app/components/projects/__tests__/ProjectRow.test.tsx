@@ -448,7 +448,7 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
     ).toBeInTheDocument()
   })
 
-  it('COPY-M-1: DRAFT drop-project, BOTH still pending, dropName is null (old cached DTO) — falls back to generic "дропа", still drop-first', async () => {
+  it('COPY-M-1: DRAFT drop-project, BOTH still pending, dropName is null (old cached DTO) — falls back to generic "дроп", still drop-first', async () => {
     const project = makeProject({
       status: 'DRAFT',
       dropId: DROP_ID,
@@ -459,7 +459,7 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
     renderProjectRow(project)
 
     await screen.findByTestId(`project-row-${project.id}-status-pending`)
-    expect(screen.getByText(`Підтверджують: дропа, ${project.seniorName}`)).toBeInTheDocument()
+    expect(screen.getByText(`Підтверджують: дроп, ${project.seniorName}`)).toBeInTheDocument()
   })
 
   it('SPEC-M-2 (PR #646 fix-round 1): DRAFT drop-project, drop ALREADY approved — caption names only the senior, not "и дропа"', async () => {
@@ -494,7 +494,7 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('COPY-M-2 (fix-round 2): DRAFT drop-project, senior ALREADY approved, dropName masked to null (e.g. SENIOR viewer) — caption falls back to generic "дропа"', async () => {
+  it('COPY-M-2 (fix-round 2): DRAFT drop-project, senior ALREADY approved, dropName masked to null (e.g. SENIOR viewer) — caption falls back to generic "дроп"', async () => {
     const project = makeProject({
       status: 'DRAFT',
       dropId: DROP_ID,
@@ -505,7 +505,7 @@ describe('ProjectRow — status badge (design spec §7/§8)', () => {
     renderProjectRow(project)
 
     await screen.findByTestId(`project-row-${project.id}-status-pending`)
-    expect(screen.getByText('Підтверджує дропа')).toBeInTheDocument()
+    expect(screen.getByText('Підтверджує дроп')).toBeInTheDocument()
   })
 
   it('DRAFT drop-project, approval fields absent (old cached DTO, pre SPEC-M-2): defaults to "both still pending", drop-first order (COPY-M-1)', async () => {
@@ -722,7 +722,7 @@ describe('ProjectRow — Confirm/Reject actions gate (canAct, §Что сдел�
     expect(caption.tagName).toBe('P')
     // The generic third-party caption ("от дропа") must NOT also be present
     // — the first-person one replaces it, not sits alongside it.
-    expect(screen.queryByText('Підтверджує дропа')).not.toBeInTheDocument()
+    expect(screen.queryByText('Підтверджує дроп')).not.toBeInTheDocument()
   })
 
   it('COPY-H-2: drop already confirmed (their own dropApprovalPending is false), senior still owes a decision — no actions for the drop, first-person caption instead', async () => {

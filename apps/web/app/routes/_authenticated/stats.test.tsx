@@ -442,7 +442,7 @@ describe('StatsPage — economic data', () => {
     expect(within(lastMonthCard as HTMLElement).getByText(juneLabel)).toBeInTheDocument()
     await hoverHint('Дохід за останній місяць')
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      `Виручка за ${juneLabel}. Включає доходи всіх сеньйорів і адмінів.`,
+      `Дохід за ${juneLabel}. Включає доходи всіх сеньйорів і адмінів.`,
     )
   })
 

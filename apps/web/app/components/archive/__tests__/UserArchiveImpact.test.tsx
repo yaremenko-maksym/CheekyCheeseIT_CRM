@@ -77,7 +77,9 @@ describe('UserArchiveImpact', () => {
     render(<UserArchiveImpact entityName="Олена" impact={cases[1]![1]} />, {
       wrapper: I18nTestProvider,
     })
-    expect(screen.getByTestId('archive-warning-senior')).toHaveTextContent('Відновлення можливе')
+    expect(screen.getByTestId('archive-warning-senior')).toHaveTextContent(
+      'Відновлення можливе — профіль повернеться, але проєкти відновлювати окремо.',
+    )
   })
 
   it('SENIOR/DROP without a team: exact text, distinct from the with-team branch (mutation-gate round)', async () => {
@@ -130,8 +132,8 @@ describe('UserArchiveImpact', () => {
         'Вхід у CRM для цього акаунта буде закрито. ' +
         'У команді 1 HR, на проєктах — 3 джуніори: їхні профілі залишаються активними, ' +
         'оплату вони отримують як і раніше. ' +
-        'Після відновлення HR доведеться додати в команду заново. ' +
-        'Відновлення можливе — пара «сеньйор+команда» повернеться, але проєкти відновлювати окремо.',
+        'HR лишаються у складі команди. ' +
+        'Профіль можна відновити з архіву, але проєкти відновлюються окремо.',
     )
   })
 
@@ -201,12 +203,12 @@ describe('UserArchiveImpact', () => {
     expect(text).not.toContain('У команді')
     expect(text).not.toContain('оплату вони отримують')
     expect(text).not.toContain('профіль залишається активним')
-    expect(text).not.toContain('Після відновлення HR')
+    expect(text).not.toContain('HR лишаються')
     expect(text).toBe(
       'Олена та команда «Alpha» — пов’язана пара, архівувати окремо не можна. ' +
         'В архів підуть: профіль сеньйора, команда і всі її проєкти (2 проєкти: P1, P2). ' +
         'Вхід у CRM для цього акаунта буде закрито. ' +
-        'Відновлення можливе — пара «сеньйор+команда» повернеться, але проєкти відновлювати окремо.',
+        'Профіль можна відновити з архіву, але проєкти відновлюються окремо.',
     )
 
     // Also covers undefined / omitted fields defaulting to 0

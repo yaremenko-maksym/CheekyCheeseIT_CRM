@@ -241,7 +241,9 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
     fireEvent.click(submitButton())
     const note = await screen.findByTestId('job-queue-conflict')
     expect(note).toHaveTextContent(CONFLICT_TEXT)
-    expect(note).toHaveTextContent(/^Дані змінилися\. Оновіть картку й повторіть\.$/)
+    expect(note).toHaveTextContent(
+      /^Дані змінилися, картка оновлюється сама\. Перевірте її й повторіть\.$/,
+    )
     expect(note).toHaveAttribute('role', 'alert')
     expect(invalidate).toHaveBeenCalledWith({ queryKey: jobQueueScopeKey(HR) })
     expect(toast.error).not.toHaveBeenCalled()
@@ -1867,7 +1869,9 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     await fill(user, dialog)
     await user.click(assign(dialog))
     const note = await within(dialog).findByTestId('job-queue-conflict')
-    expect(note).toHaveTextContent(/^Дані змінилися\. Оновіть картку й повторіть\.$/)
+    expect(note).toHaveTextContent(
+      /^Дані змінилися, картка оновлюється сама\. Перевірте її й повторіть\.$/,
+    )
     expect(note).toHaveAttribute('role', 'alert')
     expect(invalidate).toHaveBeenCalledWith({ queryKey: jobQueueScopeKey(ADMIN) })
     expect(toast.error).not.toHaveBeenCalled()

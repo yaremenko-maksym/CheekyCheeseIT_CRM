@@ -413,7 +413,7 @@ describe('MatchedSeniors', () => {
       /^Подано · 2 год(ини)? тому$/,
     )
     expect(screen.getByTestId(`job-queue-senior-submitted-${S2}`)).toHaveTextContent(
-      /^Подано: Ірина · 2 год(ини)? тому$/,
+      /^Хто подав: Ірина · 2 год(ини)? тому$/,
     )
   })
 

@@ -94,7 +94,7 @@ export function LinkRecordingDialog({
       {
         onSuccess: () => {
           linkedSuccessfullyRef.current = true
-          toast.success(t`Запис прив’язано`)
+          toast.success(t`Запис прив'язано`)
           onLinked?.(selectedInterviewId)
           onOpenChange(false)
         },
@@ -119,11 +119,11 @@ export function LinkRecordingDialog({
       >
         <CrmDialogHeader>
           <DialogTitle>
-            <Trans>Прив’язати запис до співбесіди</Trans>
+            <Trans>Прив'язати запис до співбесіди</Trans>
           </DialogTitle>
           <DialogDescription>
             <Trans>
-              Оберіть сеньйора, знайдіть потрібну співбесіду та підтвердьте прив’язування запису «
+              Оберіть сеньйора, знайдіть потрібну співбесіду та підтвердьте прив'язування запису «
               {recordingTitle}».
             </Trans>
           </DialogDescription>
@@ -135,7 +135,7 @@ export function LinkRecordingDialog({
               {/* COPY-M-2: the reason is often a status-level line that never mentions linking,
                   so it is the DESCRIPTION and the link-specific copy is the title. */}
               <AlertTitle>
-                <Trans>Не вдалося прив’язати запис</Trans>
+                <Trans>Не вдалося прив'язати запис</Trans>
               </AlertTitle>
               <AlertDescription>{mutationError}</AlertDescription>
             </Alert>
@@ -248,7 +248,7 @@ export function LinkRecordingDialog({
           {selectedInterview && (
             <div className="rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
               <p className="text-xs text-muted-foreground">
-                <Trans>Буде прив’язано до</Trans>
+                <Trans>Буде прив'язано до</Trans>
               </p>
               <p className="mt-1 font-medium break-words">
                 {selectedInterview.companyName} ·{' '}
@@ -263,7 +263,7 @@ export function LinkRecordingDialog({
             <Trans>Скасувати</Trans>
           </Button>
           <Button onClick={submit} disabled={!selectedInterviewId || linkMutation.isPending}>
-            {linkMutation.isPending ? t`Прив’язування…` : t`Прив’язати`}
+            {linkMutation.isPending ? t`Прив'язування…` : t`Прив'язати`}
           </Button>
         </CrmDialogFooter>
       </CrmDialogContent>

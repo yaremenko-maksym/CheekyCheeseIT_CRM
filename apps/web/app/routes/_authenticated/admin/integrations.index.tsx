@@ -85,9 +85,9 @@ function MeetingRecorderIntegrationsPage() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
       setResetConnection(null)
-      toast.success(t`Прив’язку скинуто. Налаштуйте новий секрет.`)
+      toast.success(t`Прив'язку скинуто. Налаштуйте новий секрет.`)
     },
-    onError: () => toast.error(t`Не вдалося скинути прив’язку`),
+    onError: () => toast.error(t`Не вдалося скинути прив'язку`),
   })
 
   function formatDate(value: string | null) {
@@ -241,7 +241,7 @@ function MeetingRecorderIntegrationsPage() {
                             : t`Створити media token`}
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setResetConnection(connection)}>
-                          <Trans>Скинути прив’язку</Trans>
+                          <Trans>Скинути прив'язку</Trans>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -428,7 +428,7 @@ function MeetingRecorderIntegrationsPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              <Trans>Скинути прив’язку?</Trans>
+              <Trans>Скинути прив'язку?</Trans>
             </AlertDialogTitle>
             <AlertDialogDescription>
               <Trans>
@@ -450,7 +450,7 @@ function MeetingRecorderIntegrationsPage() {
               disabled={resetMutation.isPending}
               onClick={() => resetConnection && resetMutation.mutate(resetConnection.id)}
             >
-              {resetMutation.isPending ? t`Скидання…` : t`Скинути прив’язку`}
+              {resetMutation.isPending ? t`Скидання…` : t`Скинути прив'язку`}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -384,7 +384,7 @@ function InterviewsPage() {
             <Button size="sm" variant="outline" asChild>
               <Link to="/interviews/unmatched">
                 <Unlink2 className="mr-1.5 h-4 w-4" />
-                <Trans>Неприв’язані записи</Trans>
+                <Trans>Неприв'язані записи</Trans>
               </Link>
             </Button>
           )}
