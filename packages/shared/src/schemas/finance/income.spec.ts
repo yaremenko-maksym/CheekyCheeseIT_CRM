@@ -154,7 +154,7 @@ describe('salaryMonth is exactly YYYY-MM (createSalary + adminUpdateTransaction)
       ]) {
         const r = field.safeParse(bad)
         expect(r.success).toBe(false)
-        expect(r.error?.issues[0]?.message).toBe('Format YYYY-MM')
+        expect(r.error?.issues[0]?.message).toBe('zod.SALARY_MONTH_FORMAT')
       }
     })
   }

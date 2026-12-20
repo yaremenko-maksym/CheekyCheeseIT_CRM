@@ -263,7 +263,7 @@ export type CreateExpenseDto = z.infer<typeof createExpenseSchema>
 // (gap query / report / backfill) pass their own message.
 export const salaryMonthField = (message: string) =>
   z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, message)
-export const salaryMonthSchema = salaryMonthField('Format YYYY-MM')
+export const salaryMonthSchema = salaryMonthField('zod.SALARY_MONTH_FORMAT')
 
 export const createSalarySchema = z.object({
   receiverId: z.string().uuid(),

@@ -165,7 +165,7 @@ export function ProjectApprovalActions({
         onActed?.()
       },
       onError: (err) => {
-        // SR-M-4: 409 ("already responded") stays a silent self-correction;
+        // SR-M-4: "already responded" stays a silent self-correction;
         // anything else — including a 404, which can mean the caller was
         // never actually an invited approver — is a REAL error and must be
         // visible, not just a vanished element with no explanation.
@@ -198,7 +198,7 @@ export function ProjectApprovalActions({
           onActed?.()
         },
         onError: (err) => {
-          // SR-M-4: same 409-only self-correction as handleApprove above —
+          // SR-M-4: same self-correction as handleApprove above —
           // a 404 here stays open with the inline error text (rejectError,
           // below) AND a toast, since the dialog is already visible and the
           // reason the user typed should not just disappear silently.

@@ -212,12 +212,11 @@ function ProjectsPage() {
   // role `rejectionReason` is ever attached for (SR-M-5) — the backend
   // ALWAYS supplies one for a REJECTED project, so a null value on an
   // already-rendered row is never a genuine server fact for this viewer.
-  // It is what a persisted (stripped) snapshot looks like before its
-  // forced background refetch resolves (QA-H-3/SR-M-8, persister.ts):
-  // `fetchStatus` leaves `'idle'` (becomes `'fetching'` online or
-  // `'paused'` offline/PWA-cached) for exactly the window that refetch is
-  // outstanding, and returns to `'idle'` once it settles — success brings
-  // the real reason back with it. See ProjectRow's own `reasonPending` doc.
+  // `fetchStatus` leaves `'idle'` (`'fetching'` online, `'paused'` offline)
+  // for exactly the window a list request is outstanding. Added for a list
+  // restored from IndexedDB without the reason (QA-H-3/SR-M-8); `projects` is
+  // no longer on the persist allow-list (__root.tsx), so no restore does that.
+  // See ProjectRow's own `reasonPending` doc.
   const reasonPending = fetchStatus !== 'idle'
 
   // AC1: the default (ACTIVE, status param absent) bucket must equal
@@ -244,7 +243,7 @@ function ProjectsPage() {
 
   const [, startTransition] = useTransition()
 
-  const { data: allUsers } = useQuery({
+  const { data: allUsers, isPending: usersPending } = useQuery({
     queryKey: ['users'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
     enabled: canManage,
@@ -328,23 +327,6 @@ function ProjectsPage() {
   const { pending, showSkeleton } = useRoutePending(isLoading)
 
   if (denied) return null
-
-  if (pending && !showSkeleton) return <div className="h-full" aria-busy="true" />
-
-  if (pending) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-7 w-32" />
-        </div>
-        <div className="space-y-2">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-19 rounded-md" />
-          ))}
-        </div>
-      </div>
-    )
-  }
 
   // Drop role - phase 1 (AC7): teamless SENIOR — full-page empty state
   // with the rejoin CTA. Other roles fall through to the regular UI.
@@ -547,9 +529,11 @@ function ProjectsPage() {
                 region announces the RESULT (list re-rendered outside the
                 user's focus), which is not otherwise observable to a
                 screen-reader user. */}
-            <p className="sr-only" aria-live="polite" aria-atomic="true">
-              {t`${i18n._(STATUS_FILTER_LABEL_MESSAGES[currentTab])}. Показано проєктів: ${filtered.length}.`}
-            </p>
+            {!pending && (
+              <p className="sr-only" aria-live="polite" aria-atomic="true">
+                {t`${i18n._(STATUS_FILTER_LABEL_MESSAGES[currentTab])}. Показано проєктів: ${filtered.length}.`}
+              </p>
+            )}
           </>
         )}
 
@@ -568,7 +552,8 @@ function ProjectsPage() {
             />
           </div>
 
-          {isAdmin && ownerUsers.length > 0 && (
+          {/* Already there while the users load: a late filter would wrap this row and push the list. */}
+          {isAdmin && (usersPending || ownerUsers.length > 0) && (
             <Select value={seniorFilter} onValueChange={setSeniorFilter}>
               <SelectTrigger className="w-44" data-testid="projects-senior-filter">
                 <SelectValue placeholder={t`Усі відповідальні`} />
@@ -619,15 +604,29 @@ function ProjectsPage() {
       <div
         className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
         style={{ scrollbarGutter: 'stable' }}
+        aria-busy={pending}
       >
         <div className="space-y-6">
+          {/* The real header stays above: the first row lands where the skeleton's first row is. */}
+          {showSkeleton && (
+            <Card>
+              <CardContent className="p-3">
+                <div className="space-y-1">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Skeleton key={i} className="h-29 rounded-md sm:h-25 lg:h-19.5" />
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* task-project-status-filter-ui §6 "Ошибка": same admin-KPI-block
               pattern as routes/_authenticated/index.tsx's AdminDashboard
               (`admin-kpi-error`) — placed after isError, before the empty-
               state check, so it wins over "Проектов пока нет" when the
               fetch itself failed (an empty list is a fact, a failed fetch
               is not one). */}
-          {isError && (
+          {!pending && isError && (
             <Card data-testid="projects-fetch-error">
               <CardContent className="flex flex-col items-center justify-center gap-2 py-10">
                 <p className="text-sm text-destructive">{t`Не вдалося завантажити проєкти`}</p>
@@ -640,7 +639,7 @@ function ProjectsPage() {
 
           {/* Empty state — task-project-status-filter-ui §6: per-tab (and,
               for PENDING, per-role) copy/icon, see `emptyState` above. */}
-          {!isError && filtered.length === 0 && (
+          {!pending && !isError && filtered.length === 0 && (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center">
               <EmptyStateIcon className="h-10 w-10 text-muted-foreground/30" />
               <p className="mt-4 text-sm font-medium">{emptyState.text}</p>
@@ -662,7 +661,7 @@ function ProjectsPage() {
           `project-card-${id}` testid is preserved on the outer wrapper so
           existing E2E specs keep working; new `project-row-${id}` lives on
           the inner ProjectRow. */}
-          {!isError && filtered.length > 0 && (
+          {!pending && !isError && filtered.length > 0 && (
             <Card>
               <CardContent className="p-3">
                 <m.div className="space-y-1" data-testid="projects-list">

@@ -543,7 +543,7 @@ export const createProjectSchema = z
     companyName: projectNameSchema,
     domain: itDomainSchema,
     logoDocumentId: z.string().uuid().nullable().optional(),
-    logoExternalUrl: z.string().url().nullable().optional(),
+    logoExternalUrl: z.string().url('zod.LINK_FORMAT').nullable().optional(),
     startDate: z.string().datetime(),
     seniorId: z.string().uuid(),
     /**
@@ -587,7 +587,7 @@ export const updateProjectSchema = z
     companyName: projectNameSchema.optional(),
     domain: itDomainSchema.optional(),
     logoDocumentId: z.string().uuid().nullable().optional(),
-    logoExternalUrl: z.string().url().nullable().optional(),
+    logoExternalUrl: z.string().url('zod.LINK_FORMAT').nullable().optional(),
     /**
      * Drop role - phase 2. Same semantics as createProjectSchema.dropId —
      * `null` clears (project becomes a regular senior-project), `string`

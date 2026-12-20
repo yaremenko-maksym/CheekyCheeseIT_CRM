@@ -96,22 +96,14 @@ const idbStorage = {
  * SR-M-1 (PR #646 fix-round 1). `PERSISTED_KEY_PREFIXES` (__root.tsx) is a
  * per-QUERY allow-list — it decides WHICH queries reach IndexedDB, not what
  * WITHIN a query's data gets written. `rejectionReason` (up to 500 chars of
- * why someone declined a project's money terms) rides along on the
- * `'projects'` key, which the allow-list's own comment promises is
- * "non-PII reference data" — untrue for this field, and the PR that added it
- * also mounts `PendingProjectApprovalsPanel` on dashboards, so a DROP's
- * IndexedDB fills with this too, not just ADMIN's.
+ * why someone declined a project's money terms) rode along on the
+ * `'projects'` key.
  *
- * Field-level, not query-level, on purpose: excluding the WHOLE `'projects'`
- * key from persistence would also drop genuinely non-sensitive data (name,
- * companyName, domain, status) that the allow-list's comment is right about
- * — the fix is narrower than the query-level tool available.
- *
- * SR-M-2 (same review, explicitly NOT fixed in this PR — pre-existing, out
- * of this diff): the same `'projects'` key already persists other
- * non-anonymous fields (`members[].email`, `rate`, share percentages,
- * `notesGeneral`). This list is the natural extension point for that
- * follow-up — add the field name here, nothing else changes.
+ * SR-M-2: that key, `'user-projects'` and `'interviews'` carry more of the same
+ * (member e-mails, rate, shares, notes), so they left the allow-list. This strip
+ * stays as a second layer for a key that returns there by mistake. Do not extend
+ * it to make a sensitive key persistable: a stripped row no longer matches its
+ * type after a restore. Keep the whole key out instead.
  */
 export const SENSITIVE_PERSISTED_FIELDS = new Set<string>(['rejectionReason'])
 

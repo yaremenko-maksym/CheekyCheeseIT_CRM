@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { createI18n } from '../i18n/catalog'
 import {
   AMOUNT_DECIMAL_PLACES,
@@ -16,7 +17,9 @@ import {
   ZOD_ERROR_FALLBACK_EN,
   ZOD_ERROR_MESSAGES,
   zodErrorFallbackText,
+  zodIssueCode,
 } from './zod-errors'
+import { createInterviewSchema, updateInterviewSchema } from './interviews'
 
 const EN_CATALOG_PATH = join(__dirname, '..', 'i18n', 'locales', 'en', 'messages.po')
 
@@ -228,4 +231,45 @@ describe('zodErrorFallbackText', () => {
       expect(result).toBe(message)
     },
   )
+})
+
+describe('zodIssueCode', () => {
+  const issueOf = (schema: z.ZodType, value: unknown) => schema.safeParse(value).error!.issues[0]!
+
+  it('reads the code out of a coded message', () => {
+    expect(zodIssueCode(issueOf(z.string().min(1, 'zod.EMAIL_REQUIRED'), ''))).toBe(
+      'EMAIL_REQUIRED',
+    )
+  })
+
+  it('keeps the own code of a limit that has one', () => {
+    expect(zodIssueCode(issueOf(z.string().max(3, 'zod.EMAIL_TOO_LONG'), 'four'))).toBe(
+      'EMAIL_TOO_LONG',
+    )
+  })
+
+  it('gives an uncoded text limit TEXT_TOO_LONG', () => {
+    expect(zodIssueCode(issueOf(z.string().max(3), 'four'))).toBe('TEXT_TOO_LONG')
+  })
+
+  it.each([
+    ['a too long list', z.array(z.string()).max(1), ['a', 'b']],
+    ['a too big number', z.number().max(1), 2],
+    ['a too short text', z.string().min(2), 'a'],
+    ['an unknown code', z.string().min(2, 'zod.NOT_A_REAL_CODE'), 'a'],
+    ['a message that only contains a code', z.string().min(2, 'abcdEMAIL_REQUIRED'), 'a'],
+    ['a code without the prefix', z.string().min(2, 'EMAIL_REQUIRED'), 'a'],
+    ['a prefix that is not at the start', z.string().min(2, 'EMAIL_zod.REQUIRED'), 'a'],
+  ])('finds no code in %s', (_name, schema, value) => {
+    expect(zodIssueCode(issueOf(schema, value))).toBeNull()
+  })
+
+  it.each([
+    ['create', createInterviewSchema.shape.companyName],
+    ['update', updateInterviewSchema.shape.companyName],
+  ])('names the missing company on interview %s', (_name, schema) => {
+    expect(zodIssueCode(issueOf(schema, ''))).toBe('COMPANY_NAME_REQUIRED')
+    expect(zodIssueCode(issueOf(schema, 'x'.repeat(256)))).toBe('TEXT_TOO_LONG')
+    expect(schema.safeParse('x'.repeat(255)).success).toBe(true)
+  })
 })

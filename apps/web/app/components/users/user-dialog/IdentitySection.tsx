@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
-import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
+import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import {
   CREATE_ALLOWED_ROLES,
@@ -82,8 +82,7 @@ export function IdentitySection({
             const trimmed = value.trim()
             if (!trimmed) return translateZodCode('EMAIL_REQUIRED')
             const r = z.string().email('zod.EMAIL_INVALID').safeParse(trimmed)
-            // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see this file's other field validators for the same invariant
-            return r.success ? undefined : translateZodMessage(r.error.issues[0]?.message)
+            return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
         }}
       >
@@ -166,8 +165,7 @@ export function IdentitySection({
               // zod's SafeParseError.error.issues is never empty on a
               // failed parse (verified: packages/shared, `zod`'s own
               // contract) — `issues[0]` cannot be undefined here.
-              // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see the comment above
-              if (!r.success) return translateZodMessage(r.error.issues[0]?.message)
+              if (!r.success) return translateZodIssue(r.error.issues[0])
               if (
                 trimmed.toLowerCase() ===
                 // Stryker disable next-line MethodExpression: `email` is also type="email" — same unreachable-via-typing reasoning as this validator's own `trimmed` above
@@ -226,8 +224,7 @@ export function IdentitySection({
           onBlur: ({ value, fieldApi }) => {
             if (!fieldApi.state.meta.isDirty) return undefined
             const r = z.string().min(2, 'zod.DISPLAY_NAME_MIN').max(255).safeParse(value.trim())
-            // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see this file's other field validators for the same invariant
-            return r.success ? undefined : translateZodMessage(r.error.issues[0]?.message)
+            return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
         }}
       >

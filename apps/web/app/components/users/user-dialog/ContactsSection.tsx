@@ -4,7 +4,7 @@ import { isValidPhoneNumber } from 'react-phone-number-input'
 import type { Value as PhoneValue } from 'react-phone-number-input'
 import { Input } from '@/components/ui/input'
 import { PhoneInput } from '@/components/ui/phone-input'
-import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
+import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { Field, Section } from '../section'
 import { phoneFieldSchema, telegramFieldSchema } from './validation'
@@ -34,8 +34,7 @@ export function ContactsSection({ form }: ContactsSectionProps) {
             if (!fieldApi.state.meta.isDirty) return undefined
             if (!value.trim()) return undefined
             const r = telegramFieldSchema.safeParse(value.trim())
-            // Stryker disable next-line OptionalChaining: a failed safeParse always carries at least one issue, so `issues[0]` is never undefined here; the `?` is a type-level guard for noUncheckedIndexedAccess
-            return r.success ? undefined : translateZodMessage(r.error.issues[0]?.message)
+            return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
         }}
       >
@@ -68,7 +67,7 @@ export function ContactsSection({ form }: ContactsSectionProps) {
             if (!v || v.replace(/\D/g, '').length < 5) return undefined
             const r = phoneFieldSchema.safeParse(v)
             // Stryker disable next-line ConditionalExpression,OptionalChaining: the schema branch (`z.string().max(30)`) is unreachable through the UI — PhoneInput caps the typed length, so safeParse never fails for a value the component can produce
-            if (!r.success) return translateZodMessage(r.error.issues[0]?.message)
+            if (!r.success) return translateZodIssue(r.error.issues[0])
             if (!isValidPhoneNumber(v)) return translateZodCode('PHONE_INVALID')
             return undefined
           },
