@@ -615,16 +615,24 @@ export class FinanceSummaryController {
   // SR-795-M-1 / owner decision D-3. What an operator could not see is half of
   // why the double-salary defect was reachable: nothing told them another part
   // for this person and month already existed. GET
-  // /api/finance/salary-parts?receiverId=…&month=YYYY-MM — ADMIN, and (PR 7b, QA-MED-1) a MANAGER
-  // scoped in the service to his own post-cutoff snapshot rows,
+  // /api/finance/salary-parts?receiverId=…&month=YYYY-MM — ADMIN and MANAGER,
   // the same pair `createSalary` admits, with the role check also in the service
   // body (the project's standing pattern: `@Roles` is the guard layer, never the
-  // only layer). Read-only and narrow; both roles already see these rows in the
-  // finance table.
+  // only layer). Read-only and narrow. Owner 2026-12-20: a MANAGER sees every part
+  // of a receiver and month he may record a salary for, and only the parts his
+  // finance table shows for any other receiver.
   @Get('salary-parts')
   @Roles('ADMIN', 'MANAGER')
   getSalaryParts(@CurrentUser() user: SessionUser, @Query() query: unknown) {
     return this.svc.getSalaryParts(user, salaryPartsQuerySchema.parse(query ?? {}))
+  }
+
+  // Owner 2026-12-20: the people a MANAGER may record a salary for (active JUNIOR and HR; id, name
+  // and role only). The role check is also in the service body.
+  @Get('salary-recipients')
+  @Roles('ADMIN', 'MANAGER')
+  listSalaryRecipients(@CurrentUser() user: SessionUser) {
+    return this.svc.listSalaryRecipients(user)
   }
 
   @Post('salary-month-backfill')

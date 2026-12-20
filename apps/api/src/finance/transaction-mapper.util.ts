@@ -18,16 +18,14 @@ export type TxWithRelations = Transaction & {
   sender: { displayName: string; role: string } | null
   // `archivedAt` is loaded only by the reads a MANAGER reaches (fix round 6, SO-3); absent elsewhere.
   receiver: { displayName: string; role: string; archivedAt?: Date | null } | null
-  // `archivedAt` is loaded only by the reads a MANAGER reaches (D-PAYEE); absent elsewhere.
-  project: { name: string; archivedAt?: Date | null } | null
+  // `archivedAt` (D-PAYEE) and `managerId` are loaded only by the reads a MANAGER reaches; absent elsewhere.
+  project: { name: string; archivedAt?: Date | null; managerId?: string | null } | null
   // Fix round 5 (SO-1): loaded only by the reads a MANAGER reaches, for `isManagerOwnReceipt`;
   // absent elsewhere (fails closed).
   receiptDocument?: { uploadedBy: string } | null
   receiptAttachActorId?: string | null
   // D-RECEIPT: loaded only by the reads a MANAGER reaches (`managerPaidRowSql`); absent elsewhere (fails closed).
   paidByHim?: boolean | null
-  // G4: loaded only by the reads a MANAGER reaches (`juniorOnHisProject`); absent elsewhere (fails closed).
-  juniorOnHisProject?: boolean | null
   payoutRequest?: {
     seniorId: string
     incomeAmount: string
@@ -202,14 +200,15 @@ function managerRowFacts(tx: TxWithRelations): ManagerRowFacts {
     ...tx,
     projectArchivedAt: tx.project?.archivedAt,
     receiverArchivedAt: tx.receiver?.archivedAt,
+    receiverRole: tx.receiver?.role,
     receiptUploadedBy: tx.receiptDocument?.uploadedBy ?? null,
     receiptAttachActorId: tx.receiptAttachActorId,
   }
 }
 
 /**
- * Every row a MANAGER reads (`managerMoneyScope`: rows with his snapshot, and his own party cash
- * rows) reaches him stripped of counterparties. Allowlist projection (security-review
+ * Every row a MANAGER reads (`managerReadScope`: rows with his snapshot, his own party cash rows, and
+ * the salaries he may pay or paid) reaches him stripped of counterparties. Allowlist projection (security-review
  * pattern 3): every key of the full DTO starts as null and only the fields named below are copied
  * back — the amount, its denomination, the status, the project and the dates, plus the row-gated
  * fields (the party names, `createdBy`, the receipt pair). A field added to `mapTx` later reaches
@@ -234,6 +233,9 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     tx.deletedAt === null &&
     tx.createdBy === viewer.id &&
     tx.senderId === viewer.id
+  // Owner 2026-12-20: a salary he reads without his snapshot never names another manager's project.
+  const foreignProject =
+    tx.type === 'SALARY' && tx.managerId !== viewer.id && tx.project?.managerId !== viewer.id
   const blank = Object.fromEntries(Object.keys(full).map((k) => [k, null])) as {
     [K in keyof typeof full]: null
   }
@@ -247,8 +249,8 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     originalAmount: full.originalAmount,
     originalCurrency: full.originalCurrency,
     exchangeRate: full.exchangeRate,
-    projectId: full.projectId,
-    projectName: full.projectName,
+    projectId: foreignProject ? null : full.projectId,
+    projectName: foreignProject ? null : full.projectName,
     senderId: ownExpense ? viewer.id : null,
     senderName: ownHandover || ownExpense ? (tx.sender?.displayName ?? null) : null,
     receiverLabel: ownExpense ? full.receiverLabel : null,

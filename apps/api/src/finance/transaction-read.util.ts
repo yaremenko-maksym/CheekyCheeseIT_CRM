@@ -6,7 +6,7 @@ import { apiError } from '../common/api-error'
 import * as schema from '../database/schema'
 import { transactions, type Transaction } from '../database/schema'
 import { managerPaidRowSql, receiptAttachActorSql } from './manager-cash-write.policy'
-import { isFormerPartner, juniorOnHisProject, managerReadScope } from './manager-money-scope.util'
+import { isFormerPartner, managerReadScope } from './manager-money-scope.util'
 import { mapTx, mapTxForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 import {
   assertTransactionReadAccess,
@@ -31,7 +31,7 @@ export async function loadTransactionForViewer(
       // task-counterparty-role-masking: `role` drives ADMIN-party masking in mapTx.
       sender: { columns: { displayName: true, role: true } },
       receiver: { columns: { displayName: true, role: true, archivedAt: true } },
-      project: { columns: { name: true, archivedAt: true } },
+      project: { columns: { name: true, archivedAt: true, managerId: true } },
       payoutRequest: {
         columns: { seniorId: true, incomeAmount: true, payableAmount: true },
       },
@@ -40,10 +40,8 @@ export async function loadTransactionForViewer(
     },
     extras: {
       receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id'),
-      // G4 (design 2026-12-12 §5.3): his junior's salary names its payee (`isManagerSalaryRow`).
       ...(currentUser.role === 'MANAGER'
         ? {
-            juniorOnHisProject: juniorOnHisProject(currentUser.id).as('junior_on_his_project'),
             // D-RECEIPT: his PAY entry on the row (`isManagerOwnReceipt`).
             paidByHim: managerPaidRowSql(currentUser.id).as('paid_by_him'),
           }

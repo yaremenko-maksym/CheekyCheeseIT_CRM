@@ -10,7 +10,9 @@ import type {
   SalaryMonthGapReceiverDto,
   SalaryPartsQuery,
   SalaryPartsResponseDto,
+  SalaryRecipientsResponse,
 } from '@crm/shared'
+import { MANAGER_SALARY_RECEIVER_ROLES, salaryRecipientsResponseSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import {
@@ -25,6 +27,7 @@ import {
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
+import { isManagerSalaryReceiver } from './manager-cash-write.policy'
 import { managerReadScope } from './manager-money-scope.util'
 import { previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
@@ -487,7 +490,24 @@ export class SalaryService {
   }
 
   /**
-   * GET /api/finance/salary-parts — ADMIN only (the pair that may
+   * GET /api/finance/salary-recipients — every active JUNIOR and HR, the people a MANAGER may
+   * record a salary for (owner 2026-12-20). ADMIN and MANAGER; id, name and role only, so the
+   * salary form needs no wider `/users` scope.
+   */
+  async listSalaryRecipients(currentUser: SessionUser): Promise<SalaryRecipientsResponse> {
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
+      throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
+    }
+    const rows = await this.db.db
+      .select({ id: users.id, displayName: users.displayName, role: users.role })
+      .from(users)
+      .where(and(inArray(users.role, [...MANAGER_SALARY_RECEIVER_ROLES]), isNull(users.archivedAt)))
+      .orderBy(asc(users.displayName), asc(users.id))
+    return salaryRecipientsResponseSchema.parse(rows)
+  }
+
+  /**
+   * GET /api/finance/salary-parts — ADMIN and MANAGER (the pair that may
    * create a salary). SR-795-M-1 / owner decision D-3, second half: the create
    * dialog shows what is already on the ledger for this receiver and month
    * BEFORE the operator submits.
@@ -509,13 +529,15 @@ export class SalaryService {
     if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       throw apiError('FINANCE_SALARY_MONTH_GAP_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
-    // QA-MED-1, SR-M-4 (PR 7b): a MANAGER sees only the parts his transactions list shows. The one
-    // read predicate (`managerReadScope`, archived projects included), not a copy that could drift:
-    // his money scope, his junior's payable salary and every post-cutoff salary he sent. A part he
-    // already PAID stays in, so the duplicate-part warning is not blind to it (no double pay).
-    // `formerPartner: false` on purpose: a pre-cutoff row is read-only history, never a part he pays.
+    // Owner 2026-12-20: for a receiver and month he may record a salary for, a MANAGER sees every
+    // part, whoever paid it, so the duplicate-part warning is never blind (no double pay). For any
+    // other receiver (QA-MED-1, SR-M-4, PR 7b) he sees only the parts his transactions list shows:
+    // the one read predicate (`managerReadScope`, archived projects included), not a copy that could
+    // drift. `formerPartner: false` on purpose: a pre-cutoff row is read-only history, never a part
+    // he pays.
     const managerScope =
-      currentUser.role === 'MANAGER'
+      currentUser.role === 'MANAGER' &&
+      !(await isManagerSalaryReceiver(this.db.db, currentUser.id, query.receiverId, query.month))
         ? [
             inArray(
               nonDeletedTransactions.id,

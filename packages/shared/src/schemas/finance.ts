@@ -240,3 +240,9 @@ export type {
 } from './finance/partner-accounts'
 export { cashPartySchema, cashPartiesResponseSchema } from './finance/cash-parties'
 export type { CashParty, CashPartiesResponse } from './finance/cash-parties'
+export {
+  MANAGER_SALARY_RECEIVER_ROLES,
+  salaryRecipientSchema,
+  salaryRecipientsResponseSchema,
+} from './finance/salary-recipients'
+export type { SalaryRecipient, SalaryRecipientsResponse } from './finance/salary-recipients'

@@ -1,5 +1,6 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
-import { and, eq, gt, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
+import { MANAGER_SALARY_RECEIVER_ROLES } from '@crm/shared'
+import { and, eq, gt, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import { apiError } from '../common/api-error'
@@ -7,9 +8,8 @@ import { documents, projects, transactionAuditLog, transactions, users } from '.
 import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
 import {
-  juniorOnHisProject,
-  managerJuniorSalaryScope,
   managerMoneyScope,
+  managerWriteScope,
   projectNotArchived,
 } from './manager-money-scope.util'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
@@ -44,10 +44,10 @@ export function assertManagerCashScope(
 /**
  * A MANAGER's first check on a row he names: a missing row answers the same 403 as another
  * manager's, before any not-found / type / status / role error could tell them apart (SR-M-2).
- * G4 (design 2026-12-12 §5.3): a post-cutoff SALARY with no snapshot passes too when the whole
- * `managerJuniorSalaryScope` holds for it (`juniorSalaryInScope`, read by the caller in SQL; unread
- * fails closed). Fix round 1, SR-M-1: the same predicate as the claim, so a PAID, deleted or
- * archived-receiver junior row answers this 403, never a not-pending / receiver-archived error.
+ * A SALARY without his snapshot passes too when the whole `managerPayableSalaryScope` holds for it
+ * (`payableSalaryInScope`, read by the caller in SQL; unread fails closed). Fix round 1, SR-M-1: the
+ * same predicate as the claim, so such a row once PAID, deleted or of an archived receiver answers
+ * this 403, never a not-pending / receiver-archived error.
  */
 export function assertManagerRowInScope(
   user: CashActor,
@@ -55,29 +55,14 @@ export function assertManagerRowInScope(
     | {
         managerId: string | null
         periodMonth: string
-        type?: string
-        juniorSalaryInScope?: boolean | null
+        payableSalaryInScope?: boolean | null
       }
     | undefined,
 ): void {
   if (user.role !== 'MANAGER') return
   if (!row) throw outOfScope()
-  if (isJuniorSalaryInScope(row)) return
+  if (row.payableSalaryInScope === true) return
   assertManagerCashScope(user, [row])
-}
-
-function isJuniorSalaryInScope(row: {
-  managerId: string | null
-  periodMonth: string
-  type?: string
-  juniorSalaryInScope?: boolean | null
-}): boolean {
-  return (
-    row.type === 'SALARY' &&
-    row.managerId === null &&
-    row.juniorSalaryInScope === true &&
-    row.periodMonth > LEGACY_LAST_PERIOD_MONTH
-  )
 }
 
 /** A MANAGER's row is dated after the legacy model (SO-1); his read scope starts there too. */
@@ -217,7 +202,7 @@ export async function assertManagerRowReadable(
 }
 
 /**
- * The WHERE of a MANAGER's receipt UPDATE (SO-3; fix round 5, SO-4): his read scope, the receipt
+ * The WHERE of a MANAGER's receipt UPDATE (SO-3; fix round 5, SO-4): his write scope (`managerWriteScope`), the receipt
  * he read still there (compare-and-set, null-safe) and, for a replace, the row still not PAID. An
  * ADMIN confirm or attach that commits between his read and the UPDATE makes it match 0 rows, so
  * he never overwrites, or hard-deletes, a receipt he did not see. ADMIN: none.
@@ -225,13 +210,11 @@ export async function assertManagerRowReadable(
 export function managerReceiptWriteGuard(
   user: CashActor,
   prev: { receiptDocumentId: string | null; receiptExternalUrl: string | null },
-  // G4: `paySalary` passes the junior-salary scope for a row with no snapshot; default his money scope.
-  scope?: SQL,
 ): SQL | undefined {
   if (user.role !== 'MANAGER') return undefined
   const hadReceipt = prev.receiptDocumentId !== null || prev.receiptExternalUrl !== null
   return and(
-    scope ?? managerMoneyScope(user.id),
+    managerWriteScope(user.id),
     // #1615 g3: his read scope keeps archived projects; a receipt write on one stays refused.
     projectNotArchived(),
     prev.receiptDocumentId === null
@@ -377,35 +360,46 @@ export type ManagerRowFacts = {
   receiptAttachActorId: string | null | undefined
   /** D-RECEIPT: the row carries his PAY entry (`managerPaidRowSql`, written in-tx); unread fails closed. */
   paidByHim?: boolean | null
-  /** G4: the receiver is a junior on his live project (`juniorOnHisProject`); unread fails closed. */
-  juniorOnHisProject?: boolean | null
+  /** The receiver's current role; unread fails closed. */
+  receiverRole?: string | null | undefined
+}
+
+/** An employee any MANAGER may pay a salary to (owner 2026-12-20): a JUNIOR or an HR. */
+function isManagerSalaryReceiverRole(role: string | null | undefined): boolean {
+  return (MANAGER_SALARY_RECEIVER_ROLES as readonly unknown[]).includes(role)
 }
 
 /**
  * His salary row (owner D-PAY-SCOPE, 2026-12-08; D-PAYEE): a SALARY with his snapshot, after the
  * cutoff, no project or a live one, whose receiver is anyone but himself (any role) and not archived
- * (fix round 6, SO-3); any status. G4 (design 2026-12-12 §5.3): also a SALARY with no snapshot whose
- * receiver is a junior on his live project (`juniorOnHisProject`). His DTO shows the receiver's name,
- * and so the Pay button, on exactly these rows. `paySalary` accepts a MANAGER only on a payable one (`isManagerSalaryPayable`),
+ * (fix round 6, SO-3); any status. Owner 2026-12-20: also a SALARY without his snapshot (none, or
+ * another manager's) to a JUNIOR or an HR, while it is PENDING or once he paid it himself; a row
+ * someone else paid gives him no name. His DTO shows the receiver's name, and so the Pay button, on
+ * exactly these rows. `paySalary` accepts a MANAGER only on a payable one (`isManagerSalaryPayable`),
  * and the upload gate admits a salary file only where that pay may bind it (`isManagerReceiptBindable`).
  */
 export function isManagerSalaryRow(
   row: Pick<
     ManagerRowFacts,
     | 'type'
+    | 'status'
     | 'managerId'
     | 'periodMonth'
     | 'projectId'
     | 'projectArchivedAt'
     | 'receiverId'
     | 'receiverArchivedAt'
-    | 'juniorOnHisProject'
+    | 'receiverRole'
+    | 'senderId'
+    | 'paidByHim'
   >,
   managerId: string,
 ): boolean {
   return (
     row.type === 'SALARY' &&
-    (row.managerId === managerId || (row.managerId === null && row.juniorOnHisProject === true)) &&
+    (row.managerId === managerId ||
+      (isManagerSalaryReceiverRole(row.receiverRole) &&
+        (row.status === 'PENDING' || row.senderId === managerId || row.paidByHim === true))) &&
     row.periodMonth > LEGACY_LAST_PERIOD_MONTH &&
     row.receiverId !== null &&
     row.receiverId !== managerId &&
@@ -542,8 +536,8 @@ export async function assertManagerSalaryPayable(
   user: CashActor,
   tx: Pick<
     ManagerRowFacts,
-    'type' | 'managerId' | 'periodMonth' | 'projectId' | 'receiverId' | 'juniorOnHisProject'
-  >,
+    'type' | 'status' | 'managerId' | 'periodMonth' | 'projectId' | 'receiverId' | 'senderId'
+  > & { receiver?: { role: string } | null },
 ): Promise<void> {
   if (user.role !== 'MANAGER') return
   const project = tx.projectId
@@ -554,12 +548,56 @@ export async function assertManagerSalaryPayable(
     : undefined
   if (
     !isManagerSalaryRow(
-      { ...tx, projectArchivedAt: project?.archivedAt, receiverArchivedAt: null },
+      {
+        ...tx,
+        projectArchivedAt: project?.archivedAt,
+        receiverArchivedAt: null,
+        receiverRole: tx.receiver?.role,
+      },
       user.id,
     )
   ) {
     throw outOfScope()
   }
+}
+
+/**
+ * The receiver and month a MANAGER may record a salary for (owner 2026-12-20): an active JUNIOR or
+ * HR other than himself, after the cutoff. The person-level half of `managerPayableSalaryScope`.
+ * One read behind the create gate and the salary-parts read, so he sees the month's parts of exactly
+ * the people he may add a part for. An unknown receiver is false, like a refused one.
+ */
+export async function isManagerSalaryReceiver(
+  conn: Pick<DrizzleTx, 'select'>,
+  managerId: string,
+  receiverId: string,
+  salaryMonth: string,
+): Promise<boolean> {
+  if (salaryMonth <= LEGACY_LAST_PERIOD_MONTH) return false
+  const rows = await conn
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.id, receiverId),
+        ne(users.id, managerId),
+        inArray(users.role, [...MANAGER_SALARY_RECEIVER_ROLES]),
+        isNull(users.archivedAt),
+      ),
+    )
+    .limit(1)
+  return rows.length > 0
+}
+
+/** `createSalary`'s MANAGER gate: anyone but `isManagerSalaryReceiver` is the scope 403. ADMIN: no read. */
+export async function assertManagerSalaryReceiver(
+  conn: Pick<DrizzleTx, 'select'>,
+  user: CashActor,
+  receiverId: string,
+  salaryMonth: string,
+): Promise<void> {
+  if (user.role !== 'MANAGER') return
+  if (!(await isManagerSalaryReceiver(conn, user.id, receiverId, salaryMonth))) throw outOfScope()
 }
 
 /**
@@ -585,7 +623,7 @@ export function managerPaidRowSql(managerId: string): SQL<boolean> {
 }
 
 /**
- * The `ManagerRowFacts` of one row inside his read scope (`managerMoneyScope`) whose project is not
+ * The `ManagerRowFacts` of one row inside his write scope (`managerWriteScope`) whose project is not
  * archived, or `undefined`. The one read of the RECEIPT upload gate and the MANAGER attach path, so
  * the two see one row; both write, so an archived project's row stays out (#1615 g3).
  */
@@ -614,19 +652,14 @@ export async function loadManagerRowFacts(
       receiptUploadedBy: documents.uploadedBy,
       receiptAttachActorId: receiptAttachActorSql,
       paidByHim: managerPaidRowSql(managerId),
-      juniorOnHisProject: juniorOnHisProject(managerId),
+      receiverRole: receiver.role,
     })
     .from(transactions)
     .leftJoin(projects, eq(projects.id, transactions.projectId))
     .leftJoin(receiver, eq(receiver.id, transactions.receiverId))
     .leftJoin(documents, eq(documents.id, transactions.receiptDocumentId))
     .where(
-      and(
-        eq(transactions.id, transactionId),
-        // G4: or a junior salary he may pay (no snapshot), so his pay and its receipt see the row.
-        or(managerMoneyScope(managerId), managerJuniorSalaryScope(managerId)),
-        projectNotArchived(),
-      ),
+      and(eq(transactions.id, transactionId), managerWriteScope(managerId), projectNotArchived()),
     )
     .limit(1)
   return row

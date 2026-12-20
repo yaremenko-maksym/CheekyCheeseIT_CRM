@@ -22,14 +22,13 @@ import {
   assertManagerCashPartyAllowed,
   assertManagerSalaryPayable,
   assertManagerRowInScope,
-  managerClaimPredicates,
   managerPayKeepsReceipt,
   managerReceiptWriteGuard,
   resolveCashWriteTxDate,
   sameReceiptState,
 } from './manager-cash-write.policy'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
-import { juniorOnHisProject, managerJuniorSalaryScope } from './manager-money-scope.util'
+import { managerPayableSalaryScope } from './manager-money-scope.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse } from './onchain-tx'
 import { assertReceiptDocumentBindable, rethrowReceiptAlreadyBound } from './receipt.util'
@@ -92,22 +91,22 @@ export class SalaryPaymentService {
     },
     currentUser: SessionUser,
   ) {
-    // Manager-role plan PR 7b: ADMIN, or the MANAGER of this row's post-cutoff snapshot paying
-    // from his own pocket or an active ADMIN's (never the company account; D-PAYER).
+    // ADMIN, or a MANAGER paying a salary of `managerPayableSalaryScope` (a JUNIOR's or an HR's, or
+    // any receiver's with his snapshot; owner 2026-12-20) from his own pocket or an active ADMIN's
+    // (D-PAYER).
     assertCashWriterRole(currentUser)
 
-    // G4 (design 2026-12-12 §5.3): a MANAGER's row carries `juniorOnHisProject` (his salary row)
-    // and `juniorSalaryInScope` (the whole junior pay scope, the claim's predicate; fix round 1,
-    // SR-M-1), read with it.
+    // A MANAGER's row carries `payableSalaryInScope` (the whole pay scope, the claim's predicate; fix
+    // round 1, SR-M-1) and its receiver's role (`isManagerSalaryRow`), read with it.
     const isManager = currentUser.role === 'MANAGER'
     const tx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, id),
+      with: { receiver: { columns: { role: true } } },
       ...(isManager
         ? {
             extras: {
-              juniorOnHisProject: juniorOnHisProject(currentUser.id).as('junior_on_his_project'),
-              juniorSalaryInScope: sql<boolean>`(${managerJuniorSalaryScope(currentUser.id)})`.as(
-                'junior_salary_in_scope',
+              payableSalaryInScope: sql<boolean>`(${managerPayableSalaryScope(currentUser.id)})`.as(
+                'payable_salary_in_scope',
               ),
             },
           }
@@ -371,17 +370,12 @@ export class SalaryPaymentService {
     if (data.notes === undefined) {
       paymentSnapshotPredicates.push(sql`${transactions.notes} IS NOT DISTINCT FROM ${tx.notes}`)
     }
-    // PR 7b + CR-H-2: a re-snapshot racing a MANAGER's payment must not let him pay a row no
-    // longer his, nor one no longer after the cutoff.
+    // PR 7b + CR-H-2: a MANAGER's claim re-asserts the predicate of his gate above, so a receiver
+    // archived or moved to another role, a re-snapshot or a project archive in between wins.
     // SO-6: his pay re-asserts the receipt he decided on, so an ADMIN's attach in between wins.
-    // G4: his junior's salary has no snapshot; its claim holds the row to the junior scope instead.
-    const juniorScope =
-      isManager && tx.managerId === null ? managerJuniorSalaryScope(currentUser.id) : undefined
-    const receiptGuard = managerReceiptWriteGuard(currentUser, tx, juniorScope)
+    const receiptGuard = managerReceiptWriteGuard(currentUser, tx)
     paymentSnapshotPredicates.push(
-      ...(juniorScope
-        ? [juniorScope]
-        : managerClaimPredicates(isManager ? currentUser.id : undefined)),
+      ...(isManager ? [managerPayableSalaryScope(currentUser.id)] : []),
       ...(receiptGuard ? [receiptGuard] : []),
     )
     // D-CLAIM: a payer archived or demoted between the assert and the flip loses him the claim.
