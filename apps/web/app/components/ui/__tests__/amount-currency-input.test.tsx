@@ -8,7 +8,7 @@
  * reach `onAmountChange` as `"1.5"`, never `"15"` and never `""`.
  */
 import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -190,6 +190,18 @@ describe('AmountCurrencyInput — wholeNumber', () => {
       expect(onAmountChange).toHaveBeenLastCalledWith(got)
     },
   )
+
+  it.each([
+    [false, '-', true],
+    [false, '5', false],
+    [true, '-', false],
+  ])('wholeNumber=%s: the key %s is blocked: %s', (wholeNumber, key, blocked) => {
+    renderInput(vi.fn(), wholeNumber)
+    const notPrevented = fireEvent.keyDown(screen.getByTestId('amount-currency-amount-input'), {
+      key,
+    })
+    expect(notPrevented).toBe(!blocked)
+  })
 
   it.each([
     ['1.000', 0],
