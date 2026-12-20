@@ -5,8 +5,9 @@
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { toast } from 'sonner'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { clearToastsAfterEach } from '@/test/toasts'
 import { CrmDialogContent } from '../crm-dialog'
 import { Dialog, DialogContent, DialogTitle } from '../dialog'
 import { Sheet, SheetContent, SheetTitle } from '../sheet'
@@ -49,9 +50,7 @@ const PRIMITIVES = [
 ]
 
 beforeAll(() => loadCatalog('uk'), 60_000)
-afterEach(() => {
-  toast.dismiss()
-})
+clearToastsAfterEach()
 
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 

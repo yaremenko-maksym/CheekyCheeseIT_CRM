@@ -20,11 +20,14 @@ import {
 import { Toaster } from 'sonner'
 import { formatDate, type InvoiceDto, type SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { clearToastsAfterEach } from '@/test/toasts'
 import { InvoiceDetailDialog } from '../invoice-detail-dialog'
 
 beforeAll(async () => {
   await loadCatalog('uk')
 })
+
+clearToastsAfterEach()
 
 // `InvoiceDetailDialog` calls `useLingui()` now — wrap every render (same
 // pattern as `cascade-impact-panel.test.tsx`).
