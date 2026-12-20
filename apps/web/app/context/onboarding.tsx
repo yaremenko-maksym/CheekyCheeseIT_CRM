@@ -17,7 +17,7 @@
  *   const { isComplete } = useOnboardingGate()
  *   useNotificationsList({ enabled: isComplete })
  */
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import type { OnboardingStatusDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
@@ -56,6 +56,22 @@ export async function fetchOnboardingStatus(): Promise<OnboardingStatusDto> {
     timeout: ONBOARDING_STATUS_TIMEOUT_MS,
   })
   return res.data
+}
+
+/**
+ * After a wizard step the API has accepted: its 2xx is the answer for that step, so the cached status
+ * takes it over at once. When the refetch then fails, the wizard and the gate still go on instead of
+ * holding the user on the old "required" (PR #1730 QA-M-1, QA-L-1).
+ */
+export async function confirmOnboardingStep(
+  queryClient: QueryClient,
+  done: Partial<Pick<OnboardingStatusDto, 'requiresContract' | 'requiresTos'>>,
+): Promise<void> {
+  queryClient.setQueryData<OnboardingStatusDto>(
+    ['onboarding-status'],
+    (status) => status && { ...status, ...done },
+  )
+  await queryClient.invalidateQueries({ queryKey: ['onboarding-status'] })
 }
 
 export function useOnboardingGate(): OnboardingGateResult {

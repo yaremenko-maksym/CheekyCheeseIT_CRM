@@ -82,6 +82,9 @@ if [ -n "${FAKE_PNPM_FAIL_ON:-}" ]; then
     *"$FAKE_PNPM_FAIL_ON"*) exit 1 ;;
   esac
 fi
+if [ "$args" = "i18n:extract" ] && [ -n "${FAKE_PNPM_EXTRACT:-}" ]; then
+  echo "a new message" >> "$FAKE_PNPM_EXTRACT"
+fi
 exit 0'
 guard_test_shim "$WS" pnpm "$PNPM_SHIM"
 
@@ -254,6 +257,53 @@ assert_green "apps/e2e-only diff -> not skipped, test call still carries !@crm/e
   --contains "turbo run test --filter=" \
   --contains "--filter=!@crm/e2e" \
   -- run_hook "$(make_repo c4-e2e "apps/e2e/tests/foo.spec.ts")"
+
+# ── case 4b (backlog 384): the catalog gate. CI re-extracts the catalogs and fails on a
+#    difference; the hook now finds it before the push. `FAKE_PNPM_EXTRACT` makes the
+#    fake `pnpm i18n:extract` change a committed catalog, which is what a forgotten
+#    extract looks like ─────────────────────────────────────────────────────────
+CATALOG="packages/shared/src/i18n/locales/uk/messages.po"
+assert_green "product source in the diff -> catalogs re-extracted, in sync -> goes on to the tests" \
+  --contains "pnpm i18n:extract" \
+  --contains "turbo run test --filter=" \
+  -- run_hook "$(make_repo c4b-catalog-ok "apps/web/app/foo.tsx $CATALOG")"
+
+export FAKE_PNPM_EXTRACT="$CATALOG"
+assert_red "stale catalogs -> refused before any typecheck or test, with the command to run" \
+  --contains "pnpm i18n:extract" \
+  --contains "commit the updated .po catalogs" \
+  --not-contains "turbo run" \
+  -- run_hook "$(make_repo c4c-catalog-stale "apps/api/src/foo.ts $CATALOG")"
+
+assert_red "stale catalogs in a full-suite run -> refused as well" \
+  --contains "commit the updated .po catalogs" \
+  --not-contains "pnpm typecheck" \
+  -- run_hook "$(make_repo c4d-catalog-full "pnpm-lock.yaml $CATALOG")"
+unset FAKE_PNPM_EXTRACT
+
+assert_green "only tests and E2E in the diff -> no catalog gate (the extractor does not read them)" \
+  --not-contains "i18n:extract" \
+  --contains "turbo run typecheck --filter=" \
+  -- run_hook "$(make_repo c4e-catalog-skip "apps/e2e/tests/foo.spec.ts apps/web/app/foo.test.tsx apps/web/app/__tests__/bar.tsx")"
+
+# ── case 4f (backlog 384): `routeTree.gen.ts` is gitignored and written by the web build,
+#    so in a fresh worktree the web typecheck failed with TS2307 / TS7053 ────────
+assert_green "no route tree + web in the diff -> web is built before the typecheck" \
+  --contains "pnpm build --filter=@crm/web" \
+  --contains "turbo run typecheck --filter=" \
+  -- run_hook "$(make_repo c4f-routetree "apps/web/app/foo.test.tsx")"
+
+assert_green "no route tree + shared in the diff (web is typechecked as its dependent) -> built too" \
+  --contains "pnpm build --filter=@crm/web" \
+  -- run_hook "$(make_repo c4g-routetree-shared "packages/shared/src/foo.spec.ts")"
+
+assert_green "no route tree, but nothing that typechecks web -> no build" \
+  --not-contains "pnpm build" \
+  -- run_hook "$(make_repo c4h-routetree-api "apps/api/src/foo.ts")"
+
+assert_green "a route tree is there -> no build" \
+  --not-contains "pnpm build" \
+  -- run_hook "$(make_repo c4i-routetree-present "apps/web/app/foo.test.tsx apps/web/app/routeTree.gen.ts")"
 
 # ── case 5: PREPUSH_FULL=1 -> full suite regardless of diff, turbo never called
 export PREPUSH_FULL=1

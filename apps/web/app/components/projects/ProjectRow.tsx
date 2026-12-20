@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
-import { Clock, XCircle } from 'lucide-react'
 import type { ProjectDto } from '@crm/shared'
 import { formatDate, formatNumber } from '@crm/shared'
 import type { Role } from '@/lib/route-access'
@@ -11,14 +10,16 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { ProjectApprovalActions } from './ProjectApprovalActions'
+import { projectStatusBadge } from './ProjectStatusBadge'
 import { resolveProjectApprovalCaption } from './project-approval-caption'
+import { seniorShareInForce } from './senior-share-in-force'
 
 export type ProjectRowProps = {
   project: ProjectDto
   /**
    * task-senior-ui-followups §2b: the current viewer's role.
    * When `'SENIOR'`, an effective share % badge is rendered in the status
-   * column — `seniorSharePercentOverride ?? seniorSharePercentDefault`.
+   * column, as the API resolved it (project, then team, then the senior's default).
    * Omitted / other roles → no change to the existing layout.
    */
   viewerRole?: Role | undefined
@@ -121,10 +122,9 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
   const canAct =
     isPending && ((viewerIsSenior && seniorStillPending) || (viewerIsDrop && dropStillPending))
   // §2b: effective share % for SENIOR viewer.
-  const seniorSharePct =
-    viewerRole === 'SENIOR'
-      ? (project.seniorSharePercentOverride ?? project.seniorSharePercentDefault)
-      : null
+  const seniorSharePct = viewerRole === 'SENIOR' ? seniorShareInForce(project).percent : null
+  const statusBadge = projectStatusBadge(project)
+  const StatusIcon = statusBadge.icon
   const activeMembers = project.members.filter((m) => m.leftAt === null)
   const activeJuniors = activeMembers.filter((m) => m.role === 'JUNIOR')
   const firstJunior = activeJuniors[0]
@@ -313,7 +313,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                     {firstJunior.displayName}
                   </Link>
                   {remainingJuniors > 0 && (
-                    <span className="text-muted-foreground/70 font-normal">
+                    <span className="text-muted-foreground/70 shrink-0 whitespace-nowrap font-normal">
                       {' '}
                       +{remainingJuniors}
                     </span>
@@ -434,9 +434,13 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
           {isArchived ? (
             <Badge
               variant="outline"
-              className="border-amber-500/30 bg-amber-500/10 text-amber-500 text-[10px]"
+              className={cn(
+                statusBadge.className,
+                // Stryker disable next-line StringLiteral: text size only; happy-dom computes no layout; the E2E spec measures the row at every width.
+                'text-[10px]',
+              )}
             >
-              {t`В архіві`}
+              {statusBadge.label}
             </Badge>
           ) : isPending ? (
             <>
@@ -489,11 +493,15 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                   breakpoint to undo it. */}
               <Badge
                 variant="outline"
-                className="min-w-0 max-w-full gap-1 truncate border-amber-500/30 bg-amber-500/20 text-[10px] text-amber-300 lg:whitespace-normal lg:text-center lg:leading-tight"
+                className={cn(
+                  statusBadge.className,
+                  // Stryker disable next-line StringLiteral: width, text size and wrapping only; happy-dom computes no layout; the E2E spec measures the row at every width.
+                  'min-w-0 max-w-full truncate text-[10px] lg:whitespace-normal lg:text-center lg:leading-tight',
+                )}
                 data-testid={`project-row-${project.id}-status-pending`}
               >
-                <Clock className="hidden h-3 w-3 xl:inline" aria-hidden />
-                {t`Очікує рішення`}
+                {StatusIcon && <StatusIcon className="hidden h-3 w-3 xl:inline" aria-hidden />}
+                {statusBadge.label}
               </Badge>
               {approvalCaption && (
                 // UX-H-1 / COPY-H-2 / COPY-M-9 = UX-L-2(r3): see git history
@@ -544,9 +552,10 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                 // measured, not for this both-pending one, which nobody
                 // had measured there before.
                 //
-                // Fix: no line-clamp cap at all. `lg:whitespace-normal` +
-                // `lg:break-words` let the box wrap onto AS MANY lines as
-                // the content needs at the current width — verified live
+                // Fix: no line-clamp cap at all, and no `truncate` at any
+                // width (QA-L-3: below `lg:` it still cut a long name at 320
+                // and 375). `break-words` lets the box wrap onto AS MANY lines
+                // as the content needs at the current width — verified live
                 // to render the FULL string, uncut, at every one of
                 // 1024/1056/1100/1176/1249/1280 (3-4 lines at the
                 // narrowest, 1 line by 1280 once the column is wide
@@ -559,7 +568,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                 // needing a second breakpoint to say so.
                 <p
                   data-testid={`project-row-${project.id}-status-caption`}
-                  className="max-w-full truncate text-[11px] text-amber-300/80 lg:whitespace-normal lg:break-words"
+                  className="max-w-full break-words text-[11px] text-amber-300/80"
                   title={approvalCaption ?? undefined}
                 >
                   {approvalCaption}
@@ -610,10 +619,14 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
             <>
               <Badge
                 variant="outline"
-                className="gap-1 border-destructive/30 bg-destructive/10 text-[10px] text-destructive"
+                className={cn(
+                  statusBadge.className,
+                  // Stryker disable next-line StringLiteral: text size only; happy-dom computes no layout; the E2E spec measures the row at every width.
+                  'text-[10px]',
+                )}
                 data-testid={`project-row-${project.id}-status-rejected`}
               >
-                <XCircle className="h-3 w-3" aria-hidden />
+                {StatusIcon && <StatusIcon className="h-3 w-3" aria-hidden />}
                 {/* COPY-M-1 (PR #670 fix-round 2): was "Отклонено"
                     (impersonal/neuter) — renamed to "Отклонён" (masculine,
                     agrees with "проект") to match the project detail page
@@ -621,7 +634,7 @@ export function ProjectRow({ project, viewerRole, viewerId, reasonPending }: Pro
                     name across both halves of the same click-through
                     (row → detail page). task-i18n-stage3c-pr3: "Відхилений"
                     keeps the same masculine agreement in `uk`. */}
-                {t`Відхилений`}
+                {statusBadge.label}
               </Badge>
               {approvalCaption && (
                 // UX-H-1: same fixed max-w-40 fix as pendingCaption above.

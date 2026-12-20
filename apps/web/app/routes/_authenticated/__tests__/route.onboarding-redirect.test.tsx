@@ -94,7 +94,11 @@ function MyProject() {
 // registered ones: build and drive it through these loose shapes (as route.preload.test.ts does).
 interface CrmTestRouter {
   navigate(to: { to: string }): Promise<void>
-  subscribe(event: 'onBeforeNavigate', fn: (e: { toLocation: ParsedLocation }) => void): () => void
+  preloadRoute(to: { to: string }): Promise<unknown>
+  subscribe(
+    event: 'onBeforeNavigate' | 'onLoad',
+    fn: (e: { toLocation: ParsedLocation }) => void,
+  ): () => void
   latestLocation: ParsedLocation
   state: { location: { pathname: string } }
 }
@@ -129,7 +133,10 @@ function crmAt(path: string): CrmTestRouter {
         page('/project', MyProject),
         page('/job-queue', () => <div>job queue</div>),
         page('/onboarding', () => <div>onboarding wizard</div>),
+        page('/onboarding/contract', () => <div>contract step</div>),
       ]),
+      // outside the layout, as in the app
+      route({ getParentRoute: () => root, path: '/login', component: () => <div>login</div> }),
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
     context: navigationContext(() => crm),
@@ -405,4 +412,155 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
       expect(apiGet).not.toHaveBeenCalledWith('/profile/me')
     },
   )
+})
+
+// Backlog 194: the redirect used to fire from an effect after the status answer, so the page under
+// the layout was already mounted and asking the API, which refuses a not-onboarded user (403).
+describe('_authenticated: the onboarding gate decides before a page mounts (backlog 194)', () => {
+  /** Answers `/auth/me` as the current user and `/onboarding/status` as `status` gives it. */
+  const answerStatus = (status: () => Promise<unknown>) =>
+    apiGet.mockImplementation((url: string) => {
+      if (url === '/auth/me') return answer(me)
+      return url === '/onboarding/status' ? status() : answer(null)
+    })
+  const asked = (url: string) => apiGet.mock.calls.filter(([called]) => called === url).length
+  const askedByPages = () =>
+    apiGet.mock.calls
+      .map(([url]) => url as string)
+      .filter((url) => url !== '/auth/me' && url !== '/onboarding/status')
+
+  it('a deep link of a not-onboarded user shows the shell placeholder and asks for no page data', async () => {
+    answerStatus(() => answer(notOnboarded, 100))
+    const at = renderCrmAt('/project')
+    await waitFor(() => expect(asked('/onboarding/status')).toBe(1))
+    expect(screen.getByTestId('loading-content')).toBeInTheDocument()
+    await expectOnboarding(at)
+    expect(askedByPages()).toEqual([])
+  })
+
+  it('a known "onboarding required" turns a navigation back before the page loads', async () => {
+    answerStatus(() => answer(notOnboarded))
+    const at = renderCrmAt('/onboarding')
+    await waitFor(() => expect(queryClient.getQueryData(['onboarding-status'])).toBeDefined())
+
+    const loaded: string[] = []
+    at.crm.subscribe('onLoad', (e) => loaded.push(e.toLocation.pathname))
+    await act(() => at.crm.navigate({ to: '/project' }))
+    await expectOnboarding(at)
+    expect(loaded).not.toContain('/project')
+    expect(askedByPages()).toEqual([])
+    expect(asked('/onboarding/status')).toBe(1)
+  })
+
+  it('a page below /onboarding is part of the wizard and stays open', async () => {
+    answerStatus(() => answer(notOnboarded))
+    const { crm } = renderCrmAt('/onboarding/contract')
+    await waitFor(() => expect(queryClient.getQueryData(['onboarding-status'])).toBeDefined())
+    await act(() => new Promise((settle) => setTimeout(settle, 50))) // no redirect left in flight
+    expect(screen.getByText('contract step')).toBeInTheDocument()
+    expect(crm.state.location.pathname).toBe('/onboarding/contract')
+
+    // the same with the status known before the page loads
+    await act(() => crm.navigate({ to: '/onboarding' }))
+    await act(() => crm.navigate({ to: '/onboarding/contract' }))
+    expect(await screen.findByText('contract step')).toBeInTheDocument()
+    expect(crm.state.location.pathname).toBe('/onboarding/contract')
+  })
+
+  it('leaving /onboarding before the status is in does not mount the page either', async () => {
+    answerStatus(() => answer(notOnboarded, 300))
+    const at = renderCrmAt('/onboarding')
+    expect(await screen.findByText('onboarding wizard')).toBeInTheDocument()
+
+    await act(() => at.crm.navigate({ to: '/project' }))
+    await expectOnboarding(at)
+    expect(askedByPages()).toEqual([])
+  })
+
+  // The purge empties the cached status, but its listeners run a task later than the router's commit:
+  // a layout that did not render with that commit let the next page mount on the old answer.
+  it('a navigation that finds another, not-onboarded account does not mount the page', async () => {
+    me = anna
+    answerStatus(() => answer(me === anna ? onboarded : notOnboarded, 100))
+    const at = renderCrmAt('/job-queue')
+    expect(await screen.findByText('job queue', {}, { timeout: 3000 })).toBeInTheDocument()
+
+    me = ivan // another tab signed in as ivan
+    await act(() => at.crm.navigate({ to: '/project' }))
+    await expectOnboarding(at)
+    expect(askedByPages()).toEqual([])
+  })
+
+  it.each([
+    ['required', notOnboarded],
+    ['not known', undefined],
+  ])('a hover preload asks nothing and goes nowhere (status %s)', async (_, cached) => {
+    if (cached) queryClient.setQueryData(['onboarding-status'], cached)
+    const { crm } = renderCrmAt('/login')
+    expect(await screen.findByText('login')).toBeInTheDocument()
+    await act(() => crm.preloadRoute({ to: '/project' }))
+    expect(apiGet).not.toHaveBeenCalled()
+    expect(crm.state.location.pathname).toBe('/login')
+  })
+
+  it('a logged-out user goes to /login without an onboarding request', async () => {
+    apiGet.mockImplementation(() =>
+      Promise.reject(Object.assign(new Error('401'), { response: { status: 401 } })),
+    )
+    renderCrmAt('/project')
+    expect(await screen.findByText('login', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(asked('/onboarding/status')).toBe(0)
+    expect(askedByPages()).toEqual([])
+  })
+
+  it('an ADMIN, whom the API never gates, does not wait for the status', async () => {
+    me = user('user-olha', 'ADMIN')
+    answerStatus(() => new Promise(() => {}))
+    renderCrmAt('/job-queue')
+    expect(await screen.findByText('job queue', {}, { timeout: 3000 })).toBeInTheDocument()
+  })
+
+  // a retry puts a failed query back to `pending`: a gate waiting on that would unmount the page
+  it('a failed status lets the page in, and a later retry does not take it away', async () => {
+    let status = () => Promise.reject<unknown>(new Error('status down'))
+    answerStatus(() => status())
+    renderCrmAt('/project')
+    await waitFor(
+      () => expect(queryClient.getQueryState(['onboarding-status'])?.status).toBe('error'),
+      { timeout: 4000 },
+    )
+    const page = await screen.findByText('my project')
+
+    status = () => new Promise(() => {})
+    const before = asked('/onboarding/status')
+    act(() => void queryClient.refetchQueries({ queryKey: ['onboarding-status'] }))
+    await waitFor(() => expect(asked('/onboarding/status')).toBe(before + 1))
+    expect(page).toBeInTheDocument()
+    expect(asked('/projects')).toBe(1)
+  })
+
+  it('an onboarded user moves between pages on one status request', async () => {
+    answerStatus(() => answer(onboarded))
+    const { crm } = renderCrmAt('/project')
+    expect(await screen.findByText('my project', {}, { timeout: 3000 })).toBeInTheDocument()
+    await act(() => crm.navigate({ to: '/' }))
+    expect(await screen.findByText('my project')).toBeInTheDocument()
+    expect(asked('/onboarding/status')).toBe(1)
+  })
+
+  it('the last wizard step lets the user in at once', async () => {
+    let status = notOnboarded
+    answerStatus(() => answer(status))
+    const { crm } = renderCrmAt('/onboarding')
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['onboarding-status'])).toEqual(notOnboarded),
+    )
+
+    // what SignContractStep and AcceptTosStep do before the wizard navigates away
+    status = onboarded
+    await act(() => queryClient.invalidateQueries({ queryKey: ['onboarding-status'] }))
+    await act(() => crm.navigate({ to: '/project' }))
+    expect(await screen.findByText('my project')).toBeInTheDocument()
+    expect(crm.state.location.pathname).toBe('/project')
+  })
 })

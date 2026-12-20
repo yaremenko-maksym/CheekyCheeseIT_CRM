@@ -13,6 +13,7 @@ import { PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { api } from '@/lib/axios'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { pendingShareAudience } from '@/components/pending-share/cancel-pending-share'
+import { seniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { ProjectLoadError, ProjectNotFound } from './ProjectNotFound'
 import { ProjectEditDialog } from './ProjectEditDialog'
 import { PendingShareApprovalBanner } from './ProjectApprovalBanners'
@@ -173,9 +174,7 @@ function ProjectDetailPage() {
             <div className="px-4 sm:px-6">
               <PendingShareApprovalBanner
                 projectId={project.id}
-                currentPercent={
-                  project.seniorSharePercentOverride ?? project.seniorSharePercentDefault ?? 40
-                }
+                currentPercent={seniorShareInForce(project).percent}
                 pending={project.pendingSeniorShare}
               />
             </div>

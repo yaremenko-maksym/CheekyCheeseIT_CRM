@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  EXTERNAL_URL_CORPUS,
+  expectedExternalUrlVerdict,
+} from '../../../../packages/shared/src/__fixtures__/external-url-corpus'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 
 /**
@@ -106,30 +110,13 @@ describe.skipIf(!hasDatabaseUrl())('job_opportunities store (real Postgres catal
   })
 
   describe('stored URLs: https with a host, no whitespace, no credentials', () => {
-    const BAD = [
-      'https://',
-      'https:///path',
-      'https:// example.com',
-      'https://exa mple.com/x',
-      'https://example.com/a b',
-      'https://user:pass@example.com/x',
-      'https://user@example.com',
-      'https://@example.com',
-      'http://example.com',
-      'javascript:alert(1)',
-      'data:text/html,x',
-      'ftp://example.com',
-      '//example.com',
-      'example.com',
-    ]
-    const GOOD = [
-      'https://example.com',
-      'HTTPS://Example.COM/Path',
-      'https://example.com/a?b=c#d',
-      'https://example.com:8443/x',
-      'https://example.com/in/@handle',
-      'https://example.com?next=a@b',
-    ]
+    // The same rows run through the shared schema and the web guard (backlog 261).
+    const urls = (verdict: 'accept' | 'refuse') =>
+      EXTERNAL_URL_CORPUS.filter((row) => expectedExternalUrlVerdict(row, 'check') === verdict).map(
+        (row) => row.url,
+      )
+    const BAD = urls('refuse')
+    const GOOD = urls('accept')
     const recordColumns = ['original_url', 'display_url', 'source_url', 'application_url']
 
     for (const column of recordColumns) {

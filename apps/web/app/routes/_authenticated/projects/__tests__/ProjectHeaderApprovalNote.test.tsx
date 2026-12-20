@@ -134,6 +134,18 @@ describe('ProjectHeaderApprovalNote', () => {
     expect(reason.className).not.toMatch(/(^|\s)mt-1\.5(\s|$)/)
   })
 
+  it('QA-M-3: a long unbroken word in the reason (a URL) may break, so it stays in the block', () => {
+    render(
+      <ProjectHeaderApprovalNote
+        project={makeProject({
+          status: 'REJECTED',
+          rejectionReason: `https://example.com/${'x'.repeat(90)}`,
+        })}
+      />,
+    )
+    expect(screen.getByTestId('project-header-rejection-reason')).toHaveClass('wrap-anywhere')
+  })
+
   it('UX-L-1 / COPY-L-3 (fix-round 3): REJECTED reason is vertically centered with the badge — self-center, no mt-1.5', () => {
     render(
       <ProjectHeaderApprovalNote

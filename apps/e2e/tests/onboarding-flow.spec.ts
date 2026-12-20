@@ -386,6 +386,53 @@ test.describe('Onboarding flow', () => {
   })
 
   // -------------------------------------------------------------------------
+  // PR #1730 QA-M-1 / QA-L-1: the two status reads after the last step fail (a short API restart).
+  // The step itself was saved, so the user goes in without a reload.
+  // -------------------------------------------------------------------------
+
+  for (const [last, status, checkbox, button] of [
+    [
+      'ToS',
+      { ...STATUS_ONBOARDED, requiresTos: true, tosVersion: TOS_VERSION },
+      'accept-tos-checkbox',
+      'accept-tos-button',
+    ],
+    [
+      'contract',
+      { ...statusUnboarded('SENIOR'), requiresTos: false, tosVersion: null },
+      'confirm-checkbox',
+      'sign-button',
+    ],
+  ] as const) {
+    test(`${last} as the last step: failed status reads after it do not hold the user`, async ({
+      page,
+    }) => {
+      await mockAuthAs(page, USERS.senior)
+      await mockOnboardingApi(page, { initialStatus: status, statusAfterSign: STATUS_ONBOARDED })
+      let saved = false
+      let failed = 0
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && /\/(contracts\/sign|tos\/accept)$/.test(r.url())) saved = true
+      })
+      await page.route(`${API_GLOB}/onboarding/status`, (r) => {
+        if (!saved || failed === 2) return r.fallback()
+        failed += 1
+        return r.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
+      })
+
+      await page.goto('/onboarding')
+      await page.getByTestId(checkbox).check()
+      await expect(page.getByTestId(button)).toBeEnabled({ timeout: 6000 })
+      await page.getByTestId(button).click()
+
+      await expect(page).toHaveURL(CRM_ROOT, { timeout: 10_000 })
+      await expect.poll(() => failed).toBe(2)
+      await expect(page).toHaveURL(CRM_ROOT)
+      await expect(page.getByTestId('onboarding-title')).toHaveCount(0)
+    })
+  }
+
+  // -------------------------------------------------------------------------
   // A3-4 wait-path: contractReady=false → ContractWaitScreen shown
   // -------------------------------------------------------------------------
 
@@ -438,4 +485,35 @@ test.describe('Onboarding flow', () => {
     await page.getByTestId('confirm-checkbox').uncheck()
     await expect(signBtn).toBeDisabled()
   })
+
+  // -------------------------------------------------------------------------
+  // Backlog 194: the gate decides before a page mounts. The API refuses every other request of a
+  // not-onboarded user (403), so only the session, the status and the wizard's own calls may go out.
+  // -------------------------------------------------------------------------
+
+  for (const start of ['/', '/projects']) {
+    test(`not onboarded: ${start} asks the API for nothing but the gate before /onboarding`, async ({
+      page,
+    }) => {
+      await mockAuthAs(page, USERS.senior)
+      await mockOnboardingApi(page, { initialStatus: statusUnboarded('SENIOR') })
+      // An instant answer wins the race against the page under the gate; a real one does not.
+      await page.route(`${API_GLOB}/onboarding/status`, async (route) => {
+        await new Promise((answer) => setTimeout(answer, 500))
+        await route.fallback()
+      })
+      const asked: string[] = []
+      page.on('request', (r) => {
+        const path = new URL(r.url()).pathname
+        if (path.startsWith('/api/')) asked.push(path)
+      })
+
+      await page.goto(start)
+      await expect(page).toHaveURL(/\/onboarding/, { timeout: 10_000 })
+      await expect(page.getByTestId('onboarding-title')).toBeVisible()
+
+      expect(asked).toContain('/api/onboarding/status') // the recorder did see the API traffic
+      expect(asked.filter((path) => !/^\/api\/(auth\/me$|onboarding\/)/.test(path))).toEqual([])
+    })
+  }
 })

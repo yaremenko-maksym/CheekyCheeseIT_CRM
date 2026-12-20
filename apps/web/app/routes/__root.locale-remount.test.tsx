@@ -3,7 +3,7 @@
  * (CR-M-1).
  *
  * `LocaleScopedApp` (see `__root.tsx`) keys the whole route tree by the
- * ACTIVE locale so a component that reads `formatAmount`/`formatAmountUsd`
+ * ACTIVE locale so a component that reads `formatAmount`
  * (or any other `i18n.locale`-reading helper) OUTSIDE `useLingui()`/
  * `<Trans>` still picks up a mid-session language switch — those helpers
  * read the shared `i18n` singleton at CALL time, not through React context,

@@ -1188,6 +1188,65 @@ test.describe('Project status filter — AC5 (responsive)', () => {
     }
   })
 
+  test('QA-L-2 + QA-L-3: a long approver name wraps in the caption, and the «+1» junior counter stays on one line, at 320/375/768/1280', async ({
+    page,
+  }) => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const { projectId } = await createSeniorProjectViaAPI(page, {
+      seniorEmail: SEED_EMAILS.seniorA,
+      name: `QA-L-3 ${uniqueSuffix()}`,
+      companyName: 'QA-L-3 Co',
+      skipApproval: true,
+    })
+    const seniorName = 'Олександра-Вікторія Костянтинівна Заболотна-Мартиненко'
+    try {
+      // Only the senior's name and two juniors are put in; the rest is the real answer.
+      await page.route(/\/api\/projects(\?.*)?$/, async (route) => {
+        const response = await route.fetch()
+        const projects = (await response.json()) as Array<{
+          id: string
+          seniorName: string
+          members: Array<Record<string, unknown>>
+        }>
+        const project = projects.find((p) => p.id === projectId)
+        if (project) {
+          const junior = (n: number) => ({
+            ...project.members[0],
+            id: `00000000-0000-4000-8000-00000000000${n}`,
+            userId: `00000000-0000-4000-8000-0000000000a${n}`,
+            role: 'JUNIOR',
+            leftAt: null,
+            displayName: 'Lena Hrytsenko',
+          })
+          project.seniorName = seniorName
+          project.members = [...project.members, junior(1), junior(2)]
+        }
+        await route.fulfill({ response, json: projects })
+      })
+
+      await page.goto('/projects?status=PENDING')
+      const caption = page.getByTestId(`project-row-${projectId}-status-caption`)
+      const counter = page.getByTestId(`project-row-${projectId}`).getByText(/^\s*\+1$/)
+
+      for (const width of [320, 375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(caption).toContainText(seniorName)
+        await expect(counter).toBeVisible()
+        const lines = await counter.evaluate((node) => {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const rects = [...range.getClientRects()].filter((rect) => rect.width > 0)
+          return new Set(rects.map((rect) => Math.round(rect.top))).size
+        })
+        expect.soft(lines, `lines of the junior counter at ${width}px`).toBe(1)
+        const cut = await caption.evaluate((node) => node.scrollWidth - node.clientWidth)
+        expect.soft(cut, `px of the caption cut off at ${width}px`).toBeLessThanOrEqual(1)
+      }
+    } finally {
+      await deleteProjectViaAPI(page, projectId)
+    }
+  })
+
   /**
    * COPY-M-13 dozakrytie #1/#2 (PR #646 fix-round 6, MED — copy review).
    * Two rounds of CI red, both from the same root cause: CI's Linux

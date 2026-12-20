@@ -40,7 +40,11 @@ vi.mock('../ProjectHero', () => ({ ProjectHero: () => <div data-testid="project-
 vi.mock('../ProjectOverviewTab', () => ({ ProjectOverviewTab: () => null }))
 vi.mock('../ProjectTransactions', () => ({ ProjectTransactions: () => null }))
 vi.mock('../ProjectTeamCards', () => ({ ProjectEffectiveTeamCard: () => null }))
-vi.mock('../ProjectApprovalBanners', () => ({ PendingShareApprovalBanner: () => null }))
+vi.mock('../ProjectApprovalBanners', () => ({
+  PendingShareApprovalBanner: ({ currentPercent }: { currentPercent: number }) => (
+    <div data-testid="banner-current-percent">{currentPercent}</div>
+  ),
+}))
 vi.mock('../ProjectEditDialog', () => ({ ProjectEditDialog: () => null }))
 vi.mock('../ProjectMemberDialogs', () => ({ ProjectMemberDialogs: () => null }))
 vi.mock('../ProjectDropDialogs', () => ({ ProjectDropDialogs: () => null }))
@@ -150,5 +154,24 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
     expect(screen.getByTestId('project-detail-skeleton')).toBeInTheDocument()
     expect(screen.queryByTestId('project-body')).toBeNull()
     expect(await screen.findByTestId('project-body')).toBeInTheDocument()
+  })
+})
+
+describe('project detail page — the share the approval banner calls current (CR-M-1)', () => {
+  it('is the team share when the project has no override, not the senior default', () => {
+    projectQuery({
+      data: {
+        ...cachedProject,
+        seniorSharePercentOverride: null,
+        seniorSharePercentDefault: 26,
+        effectiveSeniorSharePercent: 35,
+        effectiveSeniorShareSource: 'TEAM',
+        pendingSeniorShare: { approverId: 'mgr-1', percent: 30, effectivePercentAfterApproval: 30 },
+      },
+      isLoading: false,
+      error: null,
+    })
+    render(<Page />, { wrapper: I18nTestProvider })
+    expect(screen.getByTestId('banner-current-percent')).toHaveTextContent(/^35$/)
   })
 })

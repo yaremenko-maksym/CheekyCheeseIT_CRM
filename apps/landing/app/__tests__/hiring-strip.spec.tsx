@@ -53,7 +53,7 @@ describe('HiringStrip', () => {
 
   it('count>0 — показывает число и ведёт на /careers/', async () => {
     renderStrip(3)
-    const link = await screen.findByRole('link', { name: /We're hiring — 3 open positions/ })
+    const link = await screen.findByRole('link', { name: /We're hiring — 3 open roles/ })
     expect(link.getAttribute('href')).toBe('/careers')
   })
 
@@ -77,13 +77,13 @@ describe('HiringStrip', () => {
   it('число изменилось (N разное) — полоса показывается снова, даже если старое N было закрыто', async () => {
     window.localStorage.setItem(STORAGE_KEY, '3')
     renderStrip(5)
-    const link = await screen.findByRole('link', { name: /We're hiring — 5 open positions/ })
+    const link = await screen.findByRole('link', { name: /We're hiring — 5 open roles/ })
     expect(link).toBeTruthy()
   })
 
   it('task-landing-i18n.md — locale="ru" рендерит переведённый текст (правильная плюрализация: few)', async () => {
     renderStrip(2, 'ru')
-    const link = await screen.findByRole('link', { name: /Мы нанимаем — 2 открытые позиции/ })
+    const link = await screen.findByRole('link', { name: /Мы нанимаем — 2 открытые вакансии/ })
     expect(link.getAttribute('href')).toBe('/ru/careers')
   })
 
@@ -93,19 +93,19 @@ describe('HiringStrip', () => {
   // 11 is the CLDR "teen exception" (many, NOT few, despite ending in "1").
   it('review round 1 MED-1 — locale="ru" count=11 selects "many" (teen exception), NOT "few"', async () => {
     renderStrip(11, 'ru')
-    const link = await screen.findByRole('link', { name: /Мы нанимаем — 11 открытых позиций/ })
+    const link = await screen.findByRole('link', { name: /Мы нанимаем — 11 открытых вакансий/ })
     expect(link).toBeTruthy()
   })
 
   it('review round 1 MED-1 — locale="ru" count=1 selects "one" (singular noun form)', async () => {
     renderStrip(1, 'ru')
-    const link = await screen.findByRole('link', { name: /Мы нанимаем — 1 открытая позиция/ })
+    const link = await screen.findByRole('link', { name: /Мы нанимаем — 1 открытая вакансия/ })
     expect(link).toBeTruthy()
   })
 
   it('review round 1 MED-1 — locale="uk" рендерит переведённый текст (few)', async () => {
     renderStrip(3, 'uk')
-    const link = await screen.findByRole('link', { name: /Ми наймаємо — 3 відкриті позиції/ })
+    const link = await screen.findByRole('link', { name: /Ми наймаємо — 3 відкриті вакансії/ })
     expect(link.getAttribute('href')).toBe('/uk/careers')
   })
 

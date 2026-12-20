@@ -5,6 +5,7 @@ import { AlertTriangle, FileText, Loader2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { API_ERROR_MESSAGES, type SignedContractDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
+import { confirmOnboardingStep } from '@/context/onboarding'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -29,11 +30,8 @@ function getInitials(name: string | null | undefined): string {
  */
 const IMPERSONATION_EXPLANATION_ID = 'sign-contract-explain-impersonating'
 
-interface SignContractStepProps {
-  onSuccess: () => void
-}
-
-export function SignContractStep({ onSuccess }: SignContractStepProps) {
+/** The wizard moves on by the status, see `confirmOnboardingStep`. */
+export function SignContractStep() {
   const { t, i18n } = useLingui()
   const { user } = useAuth()
   const [confirmed, setConfirmed] = useState(false)
@@ -85,8 +83,7 @@ export function SignContractStep({ onSuccess }: SignContractStepProps) {
     },
     onSuccess: async (data) => {
       toast.success(t`Контракт підписано, номер ${data.contractNumber}`)
-      await queryClient.invalidateQueries({ queryKey: ['onboarding-status'] })
-      onSuccess()
+      await confirmOnboardingStep(queryClient, { requiresContract: false })
     },
     onError: (err: unknown) => {
       // task-i18n-stage4-task3: the server's refusal now carries a stable

@@ -279,15 +279,15 @@ function InvoiceDetailContent({
     <>
       <CrmDialogHeader>
         <div className="flex items-start justify-between gap-3 pr-8">
-          <div>
+          <div className="min-w-0">
             <DialogTitle
               className="flex items-center gap-2 text-lg"
               data-testid="invoice-detail-title"
             >
               <FileSignature className="h-5 w-5 text-primary" />
-              {typeLabel}
+              <Trans>Рахунок</Trans>
             </DialogTitle>
-            <DialogDescription className="mt-1 flex items-center gap-2 text-sm">
+            <DialogDescription className="mt-1 flex flex-wrap items-center gap-x-2 text-sm wrap-anywhere">
               <span className="font-semibold text-foreground">
                 {formatAmount(invoice.amount, invoice.currency)}
               </span>
@@ -307,7 +307,10 @@ function InvoiceDetailContent({
               ) : null}
             </DialogDescription>
           </div>
-          <Badge variant="outline" className={cn('border self-start', TYPE_CLASS[invoice.type])}>
+          <Badge
+            variant="outline"
+            className={cn('shrink-0 border self-start', TYPE_CLASS[invoice.type])}
+          >
             {typeLabel}
           </Badge>
         </div>
