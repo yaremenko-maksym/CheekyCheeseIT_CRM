@@ -80,6 +80,24 @@ Added during implementation:
 9. **Docs.** `project-state.md` MANAGER row; a "superseded" note on D1 of
    `task-manager-finance-parity.md`; code comments that state the old rule.
 
+## Concurrency design
+
+- Lock order: no new lock. `createSalary` inserts the month marker, then the salary row; `paySalary`
+  updates one `transactions` row.
+- Guaranteed without a lock on the receiver:
+  - **Pay**: the claim is one conditional `UPDATE` whose `WHERE` holds `managerPayableSalaryScope`, the
+    payer check and the source-field snapshot. A change committed before the claim makes it match no
+    row. Two payments of one row: the second waits for the row and then matches nothing.
+  - **Create**: `assertManagerSalaryReceiver` runs again inside the write transaction. A change
+    committed before that read refuses the create and rolls the month marker back.
+  - An archive or a role change that commits after the read or the claim gives the same state as
+    "salary first, then the change", which is a permitted order: neither write refuses or changes
+    anything because of a salary row (the archive only lists pending rows as a warning before it
+    runs). So no invariant is broken and the receiver row is not locked. The leftover PENDING row is
+    then refused by `paySalary`.
+- Accepted best-effort: none.
+- Helper: `managerPayableSalaryScope` (pay) and `assertManagerSalaryReceiver` (create).
+
 ## Out of scope
 
 Who the monthly accrual covers; the ADMIN flow; salaries up to the cutoff; other items of #1721.
