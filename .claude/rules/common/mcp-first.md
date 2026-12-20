@@ -17,18 +17,11 @@ Only via shell? → Bash
 
 Never use Bash where a suitable MCP exists.
 
-## Direct name absent → the `lazy` proxy
+## Direct name absent
 
-Names below are direct: `mcp__<server>__<tool>`. When that name is absent, call the same tool as
-`mcp__lazy__execute_tool` with `tool_path: "<server>.<tool>"` and `arguments: {…}` (for example `tool_path:
-"ast-grep.find_code"`). To read a schema: `mcp__lazy__get_tools_in_category` with `path: "<server>.<tool>"`;
-`path: ""` lists the servers.
-
-- Open to subagents through the proxy: read tools of `ast-grep`, `context7` and `github`, plus `jev`, `notes`
-  and `skills`. The hook `pre-mcp-lazy-server-gate.sh` blocks the rest (`eslint`, `playwright`, `postgres`,
-  `serena`), because they can run code or write past the other gates.
-- The tool is blocked or missing → take the next step of the rule above (`pnpm exec eslint` for lint, `gh` for a
-  GitHub review or comment). No substitute → say so in the report.
+Names below exist only where the server is registered. A name your session does not have → take the next step of
+the rule above (`Grep` for code search, `pnpm exec eslint` for lint, `gh` for GitHub). No substitute → say so
+in the report.
 
 ## MCP catalog (what, when)
 

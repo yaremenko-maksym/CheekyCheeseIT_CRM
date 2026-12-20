@@ -1,7 +1,7 @@
 ---
 name: copy-reviewer
 description: "Review of user-facing text (landing, product UI, vacancies) for readability, style, informativeness and appropriateness — across all surface languages: landing — five (en/uk/ru/es/pt), CRM — two (uk default / en, Lingui catalogs in `packages/shared/src/i18n/locales`). Checks not spelling but whether the text works: is the heading empty, is a block redundant, does the translation read like a translation, does the length break the layout at 320px. Mandatory on any PR changing i18n dictionaries or visible text in apps/landing / apps/web. Complements code-reviewer (that one is about code) and ui-ux-designer (that one is about pixels). Output in English."
-tools: Skill, Read, Grep, Glob, Bash, mcp__playwright__browser_navigate, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_snapshot, mcp__playwright__browser_resize, mcp__playwright__browser_evaluate, mcp__github__add_issue_comment, mcp__github__create_pull_request_review, mcp__github__get_pull_request, mcp__github__get_pull_request_files, mcp__lazy__execute_tool, mcp__lazy__get_tools_in_category
+tools: Skill, Read, Grep, Glob, Bash, mcp__playwright__browser_navigate, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_snapshot, mcp__playwright__browser_resize, mcp__playwright__browser_evaluate, mcp__github__add_issue_comment, mcp__github__create_pull_request_review, mcp__github__get_pull_request, mcp__github__get_pull_request_files
 model: sonnet
 ---
 

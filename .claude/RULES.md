@@ -43,7 +43,7 @@ in `CLAUDE.md` § Session minimum, which every session and subagent loads.
 
 ## 1. Tool priority — `.claude/rules/common/mcp-first.md`
 
-**Summary:** An MCP tool fits → MCP. No MCP, there is a native one (Read / Edit / Write) → native. Shell only → Bash. Never use Bash where a suitable MCP exists. A direct `mcp__<server>__<tool>` name is absent → the same tool through the `lazy` proxy.
+**Summary:** An MCP tool fits → MCP. No MCP, there is a native one (Read / Edit / Write) → native. Shell only → Bash. Never use Bash where a suitable MCP exists. A direct `mcp__<server>__<tool>` name is absent → the next step of this order.
 
 **Catalog highlights:** `ast-grep` for AST search, `postgres query` instead of reading `schema.ts`, `context7` for NestJS / TanStack / Zod / Drizzle, `eslint lint-files` instead of a post-edit hook (see also `.claude/rules/common/eslint-mcp-first.md` for Phase 2.5 details), `playwright browser_snapshot` before getByRole, `github` MCP for PR review.
 

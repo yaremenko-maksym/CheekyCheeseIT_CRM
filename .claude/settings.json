@@ -202,19 +202,6 @@
         "id": "pre:bash:swallowed-failure"
       },
       {
-        "matcher": "mcp__lazy__execute_tool",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-mcp-lazy-server-gate.sh",
-            "timeout": 60,
-            "onFailure": "block"
-          }
-        ],
-        "description": "Lazy proxy gate — a subagent may call only the listed read tools through the proxy, so serena, playwright, eslint and postgres cannot bypass the Bash and Edit/Write gates (PR #1734).",
-        "id": "pre:mcp:lazy-server-gate"
-      },
-      {
         "matcher": "Agent|Task",
         "hooks": [
           {
