@@ -247,6 +247,8 @@ describe('zodIssueCode', () => {
     ['a too short text', z.string().min(2), 'a'],
     ['an unknown code', z.string().min(2, 'zod.NOT_A_REAL_CODE'), 'a'],
     ['a message that only contains a code', z.string().min(2, 'abcdEMAIL_REQUIRED'), 'a'],
+    ['a code without the prefix', z.string().min(2, 'EMAIL_REQUIRED'), 'a'],
+    ['a prefix that is not at the start', z.string().min(2, 'EMAIL_zod.REQUIRED'), 'a'],
   ])('finds no code in %s', (_name, schema, value) => {
     expect(zodIssueCode(issueOf(schema, value))).toBeNull()
   })
@@ -256,5 +258,7 @@ describe('zodIssueCode', () => {
     ['update', updateInterviewSchema.shape.companyName],
   ])('names the missing company on interview %s', (_name, schema) => {
     expect(zodIssueCode(issueOf(schema, ''))).toBe('COMPANY_NAME_REQUIRED')
+    expect(zodIssueCode(issueOf(schema, 'x'.repeat(256)))).toBe('TEXT_TOO_LONG')
+    expect(schema.safeParse('x'.repeat(255)).success).toBe(true)
   })
 })
