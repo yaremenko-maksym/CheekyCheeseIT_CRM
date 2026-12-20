@@ -144,11 +144,10 @@ export const playwrightTestQualityRules = {
   // option). Getting this wrong is invisible: the config loads fine and the
   // rule just keeps reporting.
   //
-  // The same KNOWN LIMIT as the Vitest rule applies here, and this is where
-  // most of the exposure sits: `assertFunctionPatterns` matches the callee NAME
-  // only, so an emptied helper named `assertX` passes. 20 of the 24 test bodies
-  // relying on that are in this package. See the Vitest note above for the
-  // measurements and why mutation testing — not this rule — is what closes it.
+  // `assertFunctionPatterns` matches the callee NAME only, as in the Vitest rule
+  // above, and this package is outside the mutation gate. The other half of the
+  // check is `test-quality/assertion-helper-asserts` (below): a helper with such
+  // a name must have an assertion in its body.
   'playwright/expect-expect': [
     'error',
     { assertFunctionPatterns: ['^assert', '^verify', '^expect'] },
@@ -169,4 +168,73 @@ export const playwrightTestQualityRules = {
   // `test.only` / `test.describe.only` left in a commit silently skips every
   // other spec in the file while still reporting a green run.
   'playwright/no-focused-test': 'error',
+}
+
+const ASSERTION_HELPER_NAME = /^(assert|verify|expect)(?=[A-Z])/
+
+/** Every AST node below `node`, `node` included. */
+function* descendants(node, visitorKeys) {
+  yield node
+  for (const key of visitorKeys[node.type] ?? []) {
+    for (const child of [node[key]].flat()) {
+      if (child) yield* descendants(child, visitorKeys)
+    }
+  }
+}
+
+/** `expect(x)`, `expect.poll(x)`, `assertOther(x)`, `board.assertReady()`; never a call of itself. */
+function isAssertionCall(node, ownName) {
+  if (node.type !== 'CallExpression') return false
+  const { callee } = node
+  if (callee.type === 'Identifier') {
+    return (
+      callee.name === 'expect' ||
+      (callee.name !== ownName && ASSERTION_HELPER_NAME.test(callee.name))
+    )
+  }
+  if (callee.type !== 'MemberExpression') return false
+  return callee.object.name === 'expect' || ASSERTION_HELPER_NAME.test(callee.property.name ?? '')
+}
+
+/**
+ * Backlog 24 (owner decision 2026-12-15). `expect-expect` accepts a test that
+ * only calls `assertX(...)` because of the helper's name, so a helper whose body
+ * was emptied kept all of those tests green. This rule checks the body: it must
+ * call `expect`, throw, or hand over to another assertion helper.
+ *
+ * Not checked: that the assertion is a useful one, or that it is reached.
+ *
+ * Applies to: @crm/e2e. The other packages with tests are in the mutation gate.
+ */
+export const assertionHelperPlugin = {
+  rules: {
+    'assertion-helper-asserts': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          empty:
+            '`{{name}}` is named like an assertion, so a test that only calls it counts as a test with an assertion. Its body has none: call `expect`, throw, or rename it.',
+        },
+      },
+      create(context) {
+        const { visitorKeys } = context.sourceCode
+        const check = (id, fn) => {
+          const name = id?.name ?? ''
+          if (!ASSERTION_HELPER_NAME.test(name) || !/Function/.test(fn?.type) || !fn.body) return
+          for (const node of descendants(fn.body, visitorKeys)) {
+            if (node.type === 'ThrowStatement' || isAssertionCall(node, name)) return
+          }
+          context.report({ node: id, messageId: 'empty', data: { name } })
+        }
+        return {
+          FunctionDeclaration: (node) => check(node.id, node),
+          VariableDeclarator: (node) => check(node.id, node.init),
+          Property: (node) => check(node.key, node.value),
+          PropertyDefinition: (node) => check(node.key, node.value),
+          MethodDefinition: (node) => check(node.key, node.value),
+        }
+      },
+    },
+  },
 }

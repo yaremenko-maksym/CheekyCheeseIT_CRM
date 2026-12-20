@@ -14,7 +14,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { kyivDayOf, type SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import {
@@ -71,7 +71,7 @@ type Fixture = keyof typeof FIXTURES
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** `YYYY-MM-DD`, `n` Kyiv business days ago. */
-const daysAgo = (n: number) => formatTransactionBusinessDate(new Date(Date.now() - n * DAY_MS))
+const daysAgo = (n: number) => kyivDayOf(new Date(Date.now() - n * DAY_MS))
 
 /** A distinct, valid transfer hash per call, so re-runs never collide in the registry. */
 const freshHash = () =>

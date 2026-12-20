@@ -362,7 +362,13 @@ const PACKAGES = [
     name: '@crm/shared',
     dir: 'packages/shared',
     globs: ['src/**/*.ts'],
-    exclude: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'src/**/*.d.ts'],
+    exclude: [
+      'src/**/*.spec.ts',
+      'src/**/*.test.ts',
+      'src/**/*.d.ts',
+      // Test data the specs import, as in @crm/inference below (backlog 261).
+      'src/**/__fixtures__/**',
+    ],
   },
   {
     // Added by backlog 461 (2026-11-19): the package existed since #1008 and was

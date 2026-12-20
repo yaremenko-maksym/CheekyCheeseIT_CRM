@@ -2,7 +2,7 @@ import tseslint from '@typescript-eslint/eslint-plugin'
 import tsparser from '@typescript-eslint/parser'
 import playwright from 'eslint-plugin-playwright'
 
-import { playwrightTestQualityRules } from '../../eslint.test-rules.mjs'
+import { assertionHelperPlugin, playwrightTestQualityRules } from '../../eslint.test-rules.mjs'
 
 // task-lint-teeth (2026-08-08): this package had NO eslint config, no `lint`
 // script and no `typecheck` script. 110 Playwright spec files — the exact
@@ -16,6 +16,7 @@ export default [
     files: ['tests/**/*.ts', 'scripts/**/*.ts', 'fixtures/**/*.ts', 'playwright.config.ts'],
     plugins: {
       '@typescript-eslint': tseslint,
+      'test-quality': assertionHelperPlugin,
     },
     languageOptions: {
       parser: tsparser,
@@ -32,6 +33,7 @@ export default [
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
       '@typescript-eslint/no-require-imports': 'error',
+      'test-quality/assertion-helper-asserts': 'error',
     },
   },
   {
