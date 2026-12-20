@@ -24,7 +24,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { translateZodMessage } from '@/lib/axios-utils'
+import { translateZodIssue } from '@/lib/axios-utils'
 
 type Field = keyof ResumeHeaderOverrides
 type Values = Record<Field, string>
@@ -33,7 +33,11 @@ const FIELDS: Array<{
   key: Field
   label: MessageDescriptor
   type: 'text' | 'email' | 'tel'
-  schema: { safeParse: (v: unknown) => { error?: { issues: Array<{ message: string }> } } }
+  schema: {
+    safeParse: (v: unknown) => {
+      error?: { issues: Array<{ message: string; code?: string; origin?: string }> }
+    }
+  }
   placeholder: string
   /** Mobile keyboard per field (task-mobile-keyboards taxonomy); `autoComplete="off"` is shared. */
   keyboard: Pick<
@@ -120,9 +124,9 @@ export function ResumeHeaderPanel({
   const errors = Object.fromEntries(
     FIELDS.map(({ key, schema }) => {
       const value = next[key]
-      return [key, value === null ? undefined : schema.safeParse(value).error?.issues[0]?.message]
+      return [key, value === null ? undefined : schema.safeParse(value).error?.issues[0]]
     }),
-  ) as Record<Field, string | undefined>
+  ) as Record<Field, Parameters<typeof translateZodIssue>[0]>
   const dirty = FIELDS.some(({ key }) => next[key] !== header[key])
   const valid = FIELDS.every(({ key }) => errors[key] === undefined)
   const locked = disabled || isSaving
@@ -165,7 +169,7 @@ export function ResumeHeaderPanel({
       >
         {FIELDS.map(({ key, label, type, placeholder, keyboard }) => {
           const id = `${idPrefix}-${key}`
-          const error = translateZodMessage(errors[key])
+          const error = errors[key] && translateZodIssue(errors[key])
           const profileValue = shownDefault(key, defaults)
           const overridden = next[key] !== null
           return (

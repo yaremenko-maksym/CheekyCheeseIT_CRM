@@ -77,6 +77,40 @@ function project(overrides: Record<string, unknown> = {}): ProjectDetailDto {
 // ── ProjectDropDistribution ──────────────────────────────────────────────────
 
 describe('ProjectDropDistribution', () => {
+  it('uses the team share when the project has no override', () => {
+    wrap(
+      <ProjectDropDistribution
+        project={project({
+          seniorSharePercentOverride: null,
+          seniorSharePercentDefault: 26,
+          effectiveSeniorSharePercent: 35,
+          effectiveSeniorShareSource: 'TEAM',
+          effectiveDropSharePercent: 5,
+        })}
+      />,
+    )
+    expect(screen.getByText('Частка сеньйора (35%)')).toBeInTheDocument()
+    expect(screen.getByTestId('dist-senior-share')).toHaveTextContent(/^\$350$/)
+    expect(screen.getByTestId('dist-partner-share')).toHaveTextContent(/^\$300 \/ \$300$/)
+  })
+
+  it('gives the senior nothing on a manager-owned project, not the default share', () => {
+    wrap(
+      <ProjectDropDistribution
+        project={project({
+          seniorSharePercentOverride: null,
+          seniorSharePercentDefault: 26,
+          effectiveSeniorSharePercent: 0,
+          effectiveSeniorShareSource: null,
+          effectiveDropSharePercent: 5,
+        })}
+      />,
+    )
+    expect(screen.getByText('Частка сеньйора (0%)')).toBeInTheDocument()
+    expect(screen.getByTestId('dist-senior-share')).toHaveTextContent(/^\$0$/)
+    expect(screen.getByTestId('dist-partner-share')).toHaveTextContent(/^\$475 \/ \$475$/)
+  })
+
   it('renders the $1000 formula: override senior % and effective drop %', () => {
     // senior 12.5% -> $125, drop 3% -> $30, remainder $845 split 50/50 -> $422.5
     wrap(

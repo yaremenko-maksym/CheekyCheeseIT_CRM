@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import {
+  EXTERNAL_URL_CORPUS,
+  expectedExternalUrlVerdict,
+} from '../../../../../../packages/shared/src/__fixtures__/external-url-corpus'
 import { isSafeExternalUrl, openOriginalPosting } from '../open-original'
 
 /** The canonical shape `canonicalizePostingUrl` produces, used as the trim target. */
@@ -35,6 +39,15 @@ describe('isSafeExternalUrl', () => {
     expect(isSafeExternalUrl('')).toBe(false)
     expect(isSafeExternalUrl(null)).toBe(false)
     expect(isSafeExternalUrl(undefined)).toBe(false)
+  })
+})
+
+/** The same rows run through the shared schema and the column CHECK (backlog 261). */
+describe('the external URL corpus, through isSafeExternalUrl', () => {
+  it.each(EXTERNAL_URL_CORPUS.map((row) => [row.name, row] as const))('%s', (_name, row) => {
+    expect(isSafeExternalUrl(row.url) ? 'accept' : 'refuse').toBe(
+      expectedExternalUrlVerdict(row, 'web'),
+    )
   })
 })
 

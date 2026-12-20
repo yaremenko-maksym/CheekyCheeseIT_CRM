@@ -62,7 +62,7 @@ function UnmatchedInterviewRecordingsPage() {
               tabIndex={-1}
               className="text-xl font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Trans>Неприв'язані записи</Trans>
+              <Trans>Неприв’язані записи</Trans>
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               <Trans>Записи Meeting Recorder, для яких співбесіду потрібно обрати вручну.</Trans>
@@ -80,7 +80,7 @@ function UnmatchedInterviewRecordingsPage() {
           <Alert variant="destructive">
             <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <span>
-                <Trans>Не вдалося завантажити неприв'язані записи.</Trans>
+                <Trans>Не вдалося завантажити неприв’язані записи.</Trans>
               </span>
               <Button size="sm" variant="outline" onClick={() => void recordingsQuery.refetch()}>
                 <Trans>Повторити</Trans>
@@ -89,7 +89,7 @@ function UnmatchedInterviewRecordingsPage() {
           </Alert>
         ) : !recordingsQuery.data?.length ? (
           <div className="rounded-md border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-            <Trans>Неприв'язаних записів немає</Trans>
+            <Trans>Неприв’язаних записів немає</Trans>
           </div>
         ) : (
           <div className="divide-y divide-border rounded-md border border-border">
@@ -154,7 +154,7 @@ function UnmatchedInterviewRecordingsPage() {
                     className="w-full md:col-start-2 md:row-span-2 md:row-start-1 md:w-auto lg:col-start-auto lg:row-auto"
                     onClick={() => setSelectedRecording(recording)}
                   >
-                    <Trans>Прив'язати</Trans>
+                    <Trans>Прив’язати</Trans>
                   </Button>
                 </div>
               )

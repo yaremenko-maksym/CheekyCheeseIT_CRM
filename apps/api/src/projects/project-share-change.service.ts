@@ -19,12 +19,16 @@ import {
 } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
+import { isSeniorOverrideChange } from './project-share.util'
 import { assertStillInScope, lockProjectDecision } from './project-update-data.util'
 import {
   RestartTransaction,
   uniqueViolationConstraint,
   withDeadlockRetry,
 } from '../database/pg-errors'
+
+/** The proposed share is already the active one: rolls the proposal back; the caller sees no error. */
+class ShareAlreadyActive extends Error {}
 
 // task-pending-share (position 5). Pulled out of `notifyPendingSeniorShareProposed`'s
 // own signature so that method fits on one line — see that method's doc
@@ -141,6 +145,10 @@ export class ProjectShareChangeService {
    * settability are repeated here on the locked project (SR-H-2 of #1719). A refusal rolls back the
    * approval row too; the rest of that PATCH stays written.
    *
+   * For the same reason the value is compared with the active one again. When they are equal by now,
+   * there is nothing to confirm: the whole transaction rolls back, so no approval row stays, nobody
+   * is told, and an open proposal of another value is not superseded.
+   *
    * Two proposals at one time (CR-M-1 of #1719): neither sees the other's live approval row, so the
    * second breaks the unique index. It runs again and replaces the first, as it would one after the
    * other.
@@ -175,6 +183,9 @@ export class ProjectShareChangeService {
         const project = await lockProjectDecision(tx, projectId)
         if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
         await assertStillInScope(tx, project, actor)
+        if (!isSeniorOverrideChange(proposedValue, project.seniorSharePercentOverride)) {
+          throw new ShareAlreadyActive()
+        }
         assertSeniorShareSettable(project, actor)
         await tx
           .update(projects)
@@ -196,7 +207,9 @@ export class ProjectShareChangeService {
           approvalId: approval.id,
         })
       }),
-    )
+    ).catch((err: unknown) => {
+      if (!(err instanceof ShareAlreadyActive)) throw err
+    })
   }
 
   /**

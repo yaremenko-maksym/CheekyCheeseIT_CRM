@@ -27,11 +27,6 @@ function seoFields(locale: (typeof LOCALES)[number]) {
       title: dict.vacancy.notFoundSeoTitle,
       description: dict.vacancy.notFoundSeoDescription,
     },
-    {
-      page: 'not-found',
-      title: dict.notFoundPage.seoTitle,
-      description: dict.notFoundPage.seoDescription,
-    },
   ]
 }
 

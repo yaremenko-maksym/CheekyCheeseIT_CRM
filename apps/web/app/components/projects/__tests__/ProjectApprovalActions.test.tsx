@@ -54,10 +54,10 @@ vi.mock('sonner', () => ({
 
 const PROJECT_ID = '00000000-0000-0000-0000-0000000000a1'
 
-function conflictError() {
+function conflictError(code = 'APPROVAL_ALREADY_DECIDED') {
   return Object.assign(new Error('Conflict'), {
     isAxiosError: true,
-    response: { status: 409 },
+    response: { status: 409, data: { statusCode: 409, code, message: 'conflict' } },
   })
 }
 
@@ -273,6 +273,23 @@ describe('ProjectApprovalActions — Confirm', () => {
 
     expect(onActed).toHaveBeenCalledTimes(1)
     expect(mockToastError).not.toHaveBeenCalled()
+  })
+
+  it('any other 409 on approve shows its own message and does not call onActed', async () => {
+    const user = userEvent.setup()
+    const onActed = vi.fn()
+    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" onActed={onActed} />, {
+      wrapper: I18nTestProvider,
+    })
+
+    await user.click(screen.getByTestId(`project-approval-approve-${PROJECT_ID}`))
+    const opts = mockApprove.mock.calls[0]?.[1] as { onError: (e: unknown) => void }
+    act(() => opts.onError(conflictError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')))
+
+    expect(mockToastError.mock.calls).toEqual([
+      ['Запис змінився, поки ви з ним працювали — оновіть сторінку та спробуйте ще раз'],
+    ])
+    expect(onActed).not.toHaveBeenCalled()
   })
 
   it('SR-M-4 (PR #646 fix-round 1): a 404 on approve does NOT call onActed — it is a real error, not "already responded" (used to be treated the same as 409)', async () => {

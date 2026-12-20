@@ -6,7 +6,7 @@ import type { TeamDto, TeamMode, UserProfileDto } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import { getApiErrorMessage, translateZodCode, translateZodMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import {
   CrmDialogBody,
@@ -127,11 +127,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
         // defense-in-depth layer for whatever the schema's `superRefine`
         // guards next — without `translateZodMessage` it would show the raw
         // `zod.<CODE>` key verbatim.
-        const first = result.error.issues[0]
-        toast.error(
-          // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see UserDialog.tsx's own field validators for the same invariant
-          translateZodMessage(first?.message) ?? translateZodCode('VALIDATION_FAILED_FORM'),
-        )
+        toast.error(translateZodIssue(result.error.issues[0]))
         return
       }
       mutation.mutate(payload)

@@ -63,6 +63,7 @@ describe('ResumeHeaderPanel', () => {
     ['displayName', 'Іван Петренко', 'RESUME_HEADER_NAME_LATIN'],
     ['email', 'jane@', 'EMAIL_INVALID'],
     ['phone', '0671234567', 'PHONE_INVALID'],
+    ['email', `${'a'.repeat(250)}@x.dev`, 'TEXT_TOO_LONG'],
     ['telegram', 'jane_doe2', 'RESUME_HEADER_TELEGRAM_FORMAT'],
   ] as const)('a malformed %s blocks the save and says why', (key, value, code) => {
     const { field, save, onSave } = setup()

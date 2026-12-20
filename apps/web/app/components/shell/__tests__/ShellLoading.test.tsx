@@ -128,6 +128,16 @@ describe('ShellLoading', () => {
     expect(screen.getAllByTestId(id)).toHaveLength(n)
   })
 
+  // the loaded shell pins its banners under the bar too, so they do not move either
+  it.each([375, 768, 1440])('at %i pins a banner right under the top bar', (w) => {
+    installMatchMedia(w)
+    render(<ShellLoading banners={<p>banner</p>} />)
+    const banner = screen.getByText('banner')
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING
+    expect(screen.getByTestId('loading-top-bar').compareDocumentPosition(banner)).toBe(follows)
+    expect(banner.compareDocumentPosition(screen.getByTestId('loading-content'))).toBe(follows)
+  })
+
   it('draws no v1 chrome', () => {
     installMatchMedia(1440)
     render(<ShellLoading />)

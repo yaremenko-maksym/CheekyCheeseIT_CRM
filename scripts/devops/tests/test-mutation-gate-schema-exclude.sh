@@ -97,4 +97,17 @@ const ok = withIt.length === 1 && withIt[0] === '@crm/api'
 console.log(ok ? 'API_ONLY' : 'LEAK ' + withIt)
 process.exit(ok ? 0 : 1)"
 
+# Backlog 261: test data in `__fixtures__` is not mutated; the files beside it still are.
+assert_green "(d) @crm/shared: __fixtures__ is excluded in --changed and --full, its neighbours are not" \
+  --contains 'FIXTURES_OK' \
+  -- node --input-type=module -e "
+import { PACKAGES, isExcludedFromMutation, planFull } from '$GUARD'
+const shared = PACKAGES.find((p) => p.name === '@crm/shared')
+const full = planFull().plan.find((e) => e.pkg.name === '@crm/shared').patterns
+const ok = isExcludedFromMutation(shared, 'src/__fixtures__/external-url-corpus.ts') &&
+  full.includes('!src/**/__fixtures__/**') &&
+  !isExcludedFromMutation(shared, 'src/schemas/job-sourcing/fields.ts')
+console.log(ok ? 'FIXTURES_OK' : 'FIXTURES_MUTATED')
+process.exit(ok ? 0 : 1)"
+
 guard_test_summary "test-mutation-gate-schema-exclude.sh"

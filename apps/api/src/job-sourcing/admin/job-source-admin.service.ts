@@ -5,7 +5,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   Optional,
 } from '@nestjs/common'
 import type {
@@ -95,7 +94,7 @@ export class JobSourceAdminService {
       actor: actor.id,
       reason: body.reason,
     })
-    if (!found) throw new NotFoundException('Job source not found')
+    if (!found) throw apiError('JOB_SOURCE_NOT_FOUND', HttpStatus.NOT_FOUND)
   }
 
   /**
@@ -347,7 +346,7 @@ export class JobSourceAdminService {
       })
       .from(jobSources)
       .where(eq(jobSources.id, sourceId))
-    if (!s) throw new NotFoundException('Job source not found')
+    if (!s) throw apiError('JOB_SOURCE_NOT_FOUND', HttpStatus.NOT_FOUND)
 
     const latest = await this.latestTransitions([s.id])
     const [fresh] = await db
@@ -451,7 +450,7 @@ export class JobSourceAdminService {
       .select({ id: jobSources.id })
       .from(jobSources)
       .where(eq(jobSources.id, sourceId))
-    if (!s) throw new NotFoundException('Job source not found')
+    if (!s) throw apiError('JOB_SOURCE_NOT_FOUND', HttpStatus.NOT_FOUND)
     await this.database.db.insert(jobSourceHealthEvents).values({
       sourceId: s.id,
       kind: 'NOTE',

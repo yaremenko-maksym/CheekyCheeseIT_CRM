@@ -145,7 +145,7 @@ describe('SignContractStep', () => {
   })
 
   it('T4a. fetches PDF from /onboarding/contract/pdf (not /contracts/preview-pdf)', () => {
-    render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    render(<SignContractStep />, { wrapper })
 
     expect(api.get).toHaveBeenCalledWith('/onboarding/contract/pdf', { responseType: 'blob' })
     expect(api.get).not.toHaveBeenCalledWith(
@@ -155,7 +155,7 @@ describe('SignContractStep', () => {
   })
 
   it('T4b. checkbox label says "персональний контракт" (not MSA)', () => {
-    render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    render(<SignContractStep />, { wrapper })
 
     const label = screen.getByTestId('confirm-checkbox-label')
     expect(label.textContent).toContain('персонального контракту')
@@ -163,7 +163,7 @@ describe('SignContractStep', () => {
   })
 
   it('T4c. no "MSA" text is visible anywhere in the rendered output', () => {
-    const { container } = render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    const { container } = render(<SignContractStep />, { wrapper })
 
     // All visible text + attributes (aria-label, title) must not contain "MSA".
     expect(container.innerHTML).not.toContain('MSA')
@@ -177,13 +177,13 @@ describe('SignContractStep', () => {
   // the two. Scoping the assertion to the whole rendered step (not one
   // testid) is what COPY-M-15's narrower assertion missed.
   it('no raw role enum anywhere in the rendered step (COPY-M-16)', () => {
-    render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    render(<SignContractStep />, { wrapper })
 
     expect(screen.queryByText(/\b(ADMIN|SENIOR|JUNIOR|DROP)\b/)).toBeNull()
   })
 
   it('T4d. renders sign button and confirm checkbox', () => {
-    render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    render(<SignContractStep />, { wrapper })
 
     expect(screen.getByTestId('sign-button')).toBeInTheDocument()
     expect(screen.getByTestId('confirm-checkbox')).toBeInTheDocument()
@@ -195,7 +195,7 @@ describe('SignContractStep', () => {
     })
 
     it('disables the sign button and shows the explanation; no request is sent', async () => {
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       const button = screen.getByTestId('sign-button')
       expect(button).toBeDisabled()
@@ -221,7 +221,7 @@ describe('SignContractStep', () => {
     })
 
     it('stays disabled purely because of impersonation, even with every other gate satisfied', async () => {
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       // Clear every OTHER gate: PDF loaded, box checked, legal name present
       // (set by the outer beforeEach), pdfError false (default) — isolates
@@ -240,7 +240,7 @@ describe('SignContractStep', () => {
 
   describe('without impersonation', () => {
     it('renders no impersonation banner and leaves the sign button gated only by checkbox/PDF', () => {
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       expect(screen.queryByTestId('sign-contract-impersonating-banner')).not.toBeInTheDocument()
     })
@@ -248,7 +248,7 @@ describe('SignContractStep', () => {
     it('handles a null user without throwing (optional-chaining safety, backlog 212)', () => {
       userIsNull = true
 
-      expect(() => render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })).not.toThrow()
+      expect(() => render(<SignContractStep />, { wrapper })).not.toThrow()
       // No impersonation is possible without a session user.
       expect(screen.queryByTestId('sign-contract-impersonating-banner')).not.toBeInTheDocument()
     })
@@ -265,7 +265,7 @@ describe('SignContractStep', () => {
    */
   describe('isSignDisabled — one-gate-at-a-time isolation (backlog 212)', () => {
     it('enabled once every gate clears: confirmed + PDF loaded + legal name present + not impersonating', async () => {
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       // PDF "loaded" signal: happy-dom's iframe never fires a real onLoad
       // (disableIframePageLoading), so isLoadingPdf never flips — but
@@ -279,7 +279,7 @@ describe('SignContractStep', () => {
     })
 
     it('disabled while unconfirmed, even after the PDF has loaded (isolates !confirmed)', async () => {
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       // PDF "loaded" signal: happy-dom's iframe never fires a real onLoad
       // (disableIframePageLoading), so isLoadingPdf never flips — but
@@ -293,7 +293,7 @@ describe('SignContractStep', () => {
     it('disabled while the PDF has not loaded yet, even when confirmed (isolates !blobUrl)', () => {
       // Never resolves within this test — blobUrl stays null.
       vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       const checkbox = screen.getByTestId('confirm-checkbox')
       checkbox.click()
@@ -303,7 +303,7 @@ describe('SignContractStep', () => {
 
     it('disabled when the PDF preview fails to load, even when confirmed (isolates pdfError)', async () => {
       vi.mocked(api.get).mockRejectedValue(new Error('boom'))
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       await waitFor(() => expect(screen.getByTestId('pdf-error')).toBeInTheDocument())
       const checkbox = screen.getByTestId('confirm-checkbox')
@@ -314,7 +314,7 @@ describe('SignContractStep', () => {
 
     it('disabled when legalFullName is missing, even when confirmed + PDF loaded (isolates legalNameMissing)', async () => {
       mockUser.legalFullName = null
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       // PDF "loaded" signal: happy-dom's iframe never fires a real onLoad
       // (disableIframePageLoading), so isLoadingPdf never flips — but
@@ -336,7 +336,7 @@ describe('SignContractStep', () => {
     // fixed separately, see the whole-step assertion below.)
     it('legalNameMissing alert reads the role as a word, no raw "ADMIN" enum (COPY-M-15)', async () => {
       mockUser.legalFullName = null
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       const alert = await screen.findByTestId('legal-name-missing-alert')
       expect(alert).toHaveTextContent('напишіть адміністратору')
@@ -367,7 +367,7 @@ describe('SignContractStep', () => {
           data: { statusCode: 400, code: 'LEGAL_NAME_REQUIRED', message: 'x' },
         },
       })
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       await clickSign()
 
@@ -384,7 +384,7 @@ describe('SignContractStep', () => {
           data: { statusCode: 400, code: 'ADMIN_DOES_NOT_SIGN_CONTRACTS', message: 'x' },
         },
       })
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       await clickSign()
 
@@ -403,7 +403,7 @@ describe('SignContractStep', () => {
           data: { statusCode: 500, code: 'GENERIC', message: 'x' },
         },
       })
-      render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+      render(<SignContractStep />, { wrapper })
 
       await clickSign()
 
@@ -418,20 +418,20 @@ describe('SignContractStep', () => {
 // the signature block's aria-label all had zero unit assertion.
 describe('SignContractStep — static text/attributes on the PDF viewer + signature block', () => {
   it('the PDF viewer region carries the exact aria-label', async () => {
-    render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    render(<SignContractStep />, { wrapper })
     expect(
       await screen.findByRole('region', { name: 'Контракт для підписання' }),
     ).toBeInTheDocument()
   })
 
   it('the iframe carries the same text as BOTH title and aria-label', async () => {
-    render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    render(<SignContractStep />, { wrapper })
     const iframe = await screen.findByTitle('Попередній перегляд персонального контракту')
     expect(iframe).toHaveAttribute('aria-label', 'Попередній перегляд персонального контракту')
   })
 
   it('the <object> fallback text and its download link share the exact filename', async () => {
-    render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    render(<SignContractStep />, { wrapper })
     await screen.findByTitle('Попередній перегляд персонального контракту')
     const fallbackText = screen.getByText(/Вбудований перегляд PDF недоступний/)
     expect(fallbackText).toBeInTheDocument()
@@ -448,13 +448,13 @@ describe('SignContractStep — static text/attributes on the PDF viewer + signat
   })
 
   it('the below-viewer download link carries the same exact filename', async () => {
-    render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    render(<SignContractStep />, { wrapper })
     const belowLink = await screen.findByRole('link', { name: 'Завантажити для перегляду' })
     expect(belowLink).toHaveAttribute('download', 'Контракт — попередній перегляд.pdf')
   })
 
   it('the signature block carries the exact "Підписант" aria-label', () => {
-    render(<SignContractStep onSuccess={vi.fn()} />, { wrapper })
+    render(<SignContractStep />, { wrapper })
     expect(screen.getByRole('group', { name: 'Підписант' })).toBeInTheDocument()
   })
 })

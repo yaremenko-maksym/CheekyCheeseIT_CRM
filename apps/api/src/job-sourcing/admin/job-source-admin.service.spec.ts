@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common'
+import { ForbiddenException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
@@ -39,7 +39,14 @@ function harness(rows: Record<string, unknown>[] = [], resetRows: unknown[] = [{
   const select = vi.fn(() => ({
     from: () => ({ where: () => ({ limit: async () => flagRows }) }),
   }))
-  const database = { db: { execute, transaction, select } } as unknown as DatabaseService
+  const noteValues = vi.fn(async (_row: unknown) => undefined)
+  const insert = vi.fn(() => ({ values: noteValues }))
+  const selectDistinctOn = vi.fn(() => {
+    throw new Error('the health read starts')
+  })
+  const database = {
+    db: { execute, transaction, select, insert, selectDistinctOn },
+  } as unknown as DatabaseService
   // T7: the service runs on THE ledger; its catalog gives the provider floor OVERDUE applies.
   const catalog = new SpecCatalog()
   catalog.add('remotive.api.software-dev', {
@@ -63,6 +70,7 @@ function harness(rows: Record<string, unknown>[] = [], resetRows: unknown[] = [{
     txExecute,
     flagRows,
     select,
+    noteValues,
   }
 }
 
@@ -355,8 +363,36 @@ describe('resetFailures — calls the ledger', () => {
 
   it('answers NotFound when no row was updated', async () => {
     const h = harness([], [])
-    await expect(h.service.resetFailures(SOURCE, { reason: 'x' }, ADMIN)).rejects.toThrow(
-      new NotFoundException('Job source not found'),
-    )
+    await expect(h.service.resetFailures(SOURCE, { reason: 'x' }, ADMIN)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'JOB_SOURCE_NOT_FOUND' },
+    })
+  })
+})
+
+describe('JobSourceAdminService — an unknown source', () => {
+  it.each([
+    ['health log', (s: JobSourceAdminService) => s.sourceDetail(SOURCE, ADMIN)],
+    ['note', (s: JobSourceAdminService) => s.addNote(SOURCE, { note: 'x' }, ADMIN)],
+  ])('%s answers 404 with the JOB_SOURCE_NOT_FOUND code', async (_name, call) => {
+    const h = harness()
+    h.select.mockReturnValue({ from: () => ({ where: async () => [] }) } as never)
+    await expect(call(h.service)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'JOB_SOURCE_NOT_FOUND' },
+    })
+  })
+
+  it('a known source is read on, and its note is stored', async () => {
+    const h = harness()
+    h.select.mockReturnValue({ from: () => ({ where: async () => [{ id: SOURCE }] }) } as never)
+    await expect(h.service.sourceDetail(SOURCE, ADMIN)).rejects.toThrow('the health read starts')
+    await h.service.addNote(SOURCE, { note: 'x' }, ADMIN)
+    expect(h.noteValues).toHaveBeenCalledExactlyOnceWith({
+      sourceId: SOURCE,
+      kind: 'NOTE',
+      actorId: ADMIN.id,
+      note: 'x',
+    })
   })
 })

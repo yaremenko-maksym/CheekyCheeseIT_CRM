@@ -172,14 +172,14 @@ test.describe('Meeting Recorder CRM UI', () => {
 
     await page.goto('/interviews/unmatched')
     await expect(page.getByText('Acme technical interview')).toBeVisible()
-    await page.getByRole('button', { name: "Прив'язати" }).click()
-    const linkDialog = page.getByRole('dialog', { name: "Прив'язати запис до співбесіди" })
+    await page.getByRole('button', { name: 'Прив’язати' }).click()
+    const linkDialog = page.getByRole('dialog', { name: 'Прив’язати запис до співбесіди' })
     await linkDialog.getByLabel('Сеньйор').selectOption({ label: 'Senior Dev' })
     await linkDialog.getByRole('radio', { name: /Acme Corp/ }).click()
-    await linkDialog.getByRole('button', { name: "Прив'язати" }).click()
+    await linkDialog.getByRole('button', { name: 'Прив’язати' }).click()
 
-    await expect(page.getByText("Неприв'язаних записів немає")).toBeVisible()
-    await expect(page.getByRole('heading', { name: "Неприв'язані записи" })).toBeFocused()
+    await expect(page.getByText('Неприв’язаних записів немає')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Неприв’язані записи' })).toBeFocused()
   })
 
   test('SENIOR opens a linked recording from the interview sheet without admin link controls', async ({
@@ -221,7 +221,7 @@ test.describe('Meeting Recorder CRM UI', () => {
       'https://media.example.test/meeting.webm',
     )
 
-    await expect(page.getByRole('button', { name: "Відв'язати" })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: "Переприв'язати" })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Відв’язати' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Переприв’язати' })).toHaveCount(0)
   })
 })

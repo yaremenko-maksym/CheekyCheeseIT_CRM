@@ -1,6 +1,5 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
 import { m, AnimatePresence } from 'motion/react'
 import { z } from 'zod'
 import { CheckCircle2, FileText, ScrollText } from 'lucide-react'
@@ -27,7 +26,6 @@ type OnboardingStep = 'contract' | 'tos' | 'done'
 function OnboardingPage() {
   const { t } = useLingui()
   const { user } = useAuth()
-  const navigate = useNavigate()
   const search = Route.useSearch()
 
   const { data: status } = useQuery<OnboardingStatusDto>({
@@ -46,40 +44,11 @@ function OnboardingPage() {
     },
   })
 
-  // Determine initial step from status or URL param
-  const [step, setStep] = useState<OnboardingStep>(() => {
-    if (search.step === 'tos') return 'tos'
-    return 'contract'
-  })
-
-  // Sync step from server status on load
-  useEffect(() => {
-    if (!status) return
-    if (search.step === 'tos') {
-      setStep('tos')
-      return
-    }
-    if (!status.requiresContract && status.requiresTos) {
-      setStep('tos')
-    } else if (status.requiresContract) {
-      setStep('contract')
-    }
-  }, [status, search.step])
-
-  // Navigate to dashboard (/) when done
-  useEffect(() => {
-    if (step === 'done') {
-      void navigate({ to: '/' })
-    }
-  }, [step, navigate])
-
-  const handleContractSuccess = () => {
-    setStep('tos')
-  }
-
-  const handleTosSuccess = () => {
-    setStep('done')
-  }
+  // The status alone decides, so no other step shows first, not even for a frame. The onboarding
+  // layout (`route.tsx` here) leaves for the dashboard once nothing is required.
+  let step: OnboardingStep = 'contract'
+  if (status?.requiresTos && (search.step === 'tos' || !status.requiresContract)) step = 'tos'
+  else if (status && !status.requiresContract) step = 'done'
 
   // Progress indicator data
   const steps: Array<{ id: OnboardingStep; label: string; icon: React.ReactNode }> = [
@@ -87,7 +56,8 @@ function OnboardingPage() {
     { id: 'tos', label: t`Умови використання`, icon: <ScrollText className="h-4 w-4" /> },
   ]
 
-  const currentStepIndex = steps.findIndex((s) => s.id === step)
+  const currentStepIndex =
+    step === 'done' ? steps.length - 1 : steps.findIndex((s) => s.id === step)
 
   return (
     <div className="flex flex-col gap-6">
@@ -144,7 +114,7 @@ function OnboardingPage() {
 
       <div className="text-xs text-muted-foreground" data-testid="onboarding-step-indicator">
         <Trans>
-          Крок {Math.min(currentStepIndex + 1, steps.length)} із {steps.length}
+          Крок {currentStepIndex + 1} із {steps.length}
         </Trans>
       </div>
 
@@ -166,11 +136,7 @@ function OnboardingPage() {
               <Trans>Підписання контракту</Trans>
             </h2>
             {/* A3-4 three-state: wait if DRAFT, sign if READY_TO_SIGN */}
-            {status?.contractReady ? (
-              <SignContractStep onSuccess={handleContractSuccess} />
-            ) : (
-              <ContractWaitScreen />
-            )}
+            {status?.contractReady ? <SignContractStep /> : <ContractWaitScreen />}
           </m.div>
         )}
 
@@ -186,7 +152,7 @@ function OnboardingPage() {
             <h2 className="mb-4 text-lg font-semibold">
               <Trans>Умови використання</Trans>
             </h2>
-            <AcceptTosStep onSuccess={handleTosSuccess} />
+            <AcceptTosStep />
           </m.div>
         )}
 

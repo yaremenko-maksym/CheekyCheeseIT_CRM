@@ -24,16 +24,15 @@ import type { Dictionary } from '../dictionary'
  *   pre-existing, owner-supplied figures — only their wording changed).
  *
  * Deliberately NOT touched, because tests anchor on them as selectors:
- * `nav.*`, `ctaSeeRoles`, `languageSwitcher.label`, `hiringStrip.text`
- * (apps/e2e/tests/landing/*, `__tests__/hiring-strip.spec.tsx`).
+ * `nav.*`, `ctaSeeRoles`, `languageSwitcher.label` (apps/e2e/tests/landing/*).
  */
 export const en: Dictionary = {
   hiringStrip: {
     text: {
-      one: "We're hiring — 1 open position",
-      few: "We're hiring — {count} open positions",
-      many: "We're hiring — {count} open positions",
-      other: "We're hiring — {count} open positions",
+      one: "We're hiring — 1 open role",
+      few: "We're hiring — {count} open roles",
+      many: "We're hiring — {count} open roles",
+      other: "We're hiring — {count} open roles",
     },
     close: 'Dismiss',
   },
@@ -267,7 +266,7 @@ export const en: Dictionary = {
     careersEyebrow: 'Careers',
     careersH2: 'Ownership from week one',
     careersP:
-      "We hire people who have already shipped hard things in AI, EdTech or commerce. Remote-first, and the teams stay small enough that nothing you build disappears into a backlog — if that's you, we should talk.",
+      "We hire people who have already shipped hard things in AI, EdTech or e-commerce. Remote-first, and the teams stay small enough that nothing you build disappears into a backlog — if that's you, we should talk.",
     viewAllRoles: 'View all roles',
     contactH2: 'A hard problem and no one to own it?',
     contactP:
@@ -289,7 +288,7 @@ export const en: Dictionary = {
       orEmailUs: 'or email us directly at',
       errorName: 'Please enter your name.',
       errorEmail: 'Enter a valid email.',
-      errorMessage: 'Tell us a bit more (at least 10 characters).',
+      errorMessage: 'Your message must be 10 to 2000 characters long.',
       successHeading: 'Message received',
       successBody: "Thanks — we've got it and will reply within one business day.",
       apiErrorValidation:
@@ -302,7 +301,7 @@ export const en: Dictionary = {
       apiErrorUnavailable:
         'The contact form is temporarily unavailable — please email us directly.',
       apiErrorNetwork:
-        'Something went wrong sending your message. Please check your details and try again.',
+        'We could not reach the server, so your message may not have been sent. Please check your connection and try again.',
     },
   },
   careers: {
@@ -354,14 +353,11 @@ export const en: Dictionary = {
       MONTH: 'per month',
       YEAR: 'per year',
     },
-    breadcrumbHome: 'Home',
-    breadcrumbCareers: 'Careers',
     titleSuffix: 'CheekyCheeseIT Careers',
     relatedHeading: 'Similar roles',
     apply: {
       heading: 'Apply for this role',
       subheading: 'Takes about 3 minutes. Fields marked * are required.',
-      requiredNote: 'required',
       fullNameLabel: 'Full name',
       emailLabel: 'Email',
       telegramLabel: 'Telegram',
@@ -371,8 +367,8 @@ export const en: Dictionary = {
       namePlaceholder: 'Ada Lovelace',
       emailPlaceholder: 'you@domain.com',
       telegramPlaceholder: '@handle',
-      linkedinPlaceholder: 'linkedin.com/in/…',
-      githubPlaceholder: 'github.com/…',
+      linkedinPlaceholder: 'https://…',
+      githubPlaceholder: 'https://github.com/…',
       coverPlaceholder:
         "Tell us about something hard you shipped and what you'd want to build here.",
       cvLabel: 'CV / Resume',
@@ -384,6 +380,8 @@ export const en: Dictionary = {
       errorEmail: 'Enter a valid email.',
       errorLinkedin: 'Enter a valid LinkedIn URL (https://…).',
       errorGithub: 'Enter a valid GitHub URL (https://…).',
+      errorCoverLetter:
+        'Your cover letter can be at most 2000 characters long. Each line break counts as two.',
       errorFile: 'Please attach your CV (PDF).',
       cvInvalidType: 'CV must be a PDF file.',
       cvTooLarge: 'File is larger than 5 MB.',
@@ -400,16 +398,11 @@ export const en: Dictionary = {
         'Something went wrong sending your application. Please check your details and try again.',
       apiErrorTooLarge: 'Your CV file is larger than 5 MB. Please compress it and try again.',
       apiErrorUnsupportedMedia: 'Your CV must be a valid PDF file.',
-      apiErrorDuplicate: "You've already applied to this role recently.",
+      apiErrorRateLimited: 'Too many attempts in the last hour. Please try again later.',
+      apiErrorUnavailable:
+        'We could not save your application because of an error on our side. Please try again later.',
       apiErrorNetwork:
-        'Something went wrong sending your application. Please check your details and try again.',
+        'We could not reach the server, so your application may not have been sent. Please check your connection and try again.',
     },
-  },
-  notFoundPage: {
-    seoTitle: 'Page not found — CheekyCheeseIT',
-    seoDescription: "The page you're looking for doesn't exist or has moved.",
-    h1: 'Page not found',
-    body: "The page you're looking for doesn't exist or has moved.",
-    backHome: 'Back home',
   },
 }

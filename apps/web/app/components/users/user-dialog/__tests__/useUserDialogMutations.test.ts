@@ -349,7 +349,9 @@ describe('useUserDialogMutations', () => {
     it('a failed share PATCH after a saved profile refreshes the lists and says only the share was not saved', async () => {
       patchMock
         .mockResolvedValueOnce({ data: {} })
-        .mockRejectedValueOnce(axiosErr({ message: 'boom' }))
+        .mockRejectedValueOnce(
+          axiosErr({ statusCode: 409, code: 'USER_NOT_FOUND', message: 'boom' }),
+        )
       const { result, args, invalidate } = setup()
       await act(() =>
         result.current.updateMutation
@@ -364,7 +366,7 @@ describe('useUserDialogMutations', () => {
       ])
       expect(toastError).toHaveBeenCalledExactlyOnceWith(
         'Профіль збережено, але частку менеджера не збережено',
-        { description: 'boom' },
+        { description: 'Користувача не знайдено' },
       )
       expect(toastSuccess).not.toHaveBeenCalled()
       expect(args.onClose).not.toHaveBeenCalled()
@@ -398,12 +400,18 @@ describe('useUserDialogMutations', () => {
   })
 
   describe('explainUserMutationError', () => {
-    it('prefers a backend-provided message, else the fallback', async () => {
+    it('prefers the text of a backend error code, else the fallback', async () => {
       const { result } = setup()
       await waitFor(() => expect(result.current.explainUserMutationError).toBeTypeOf('function'))
       expect(
+        result.current.explainUserMutationError(
+          axiosErr({ statusCode: 409, code: 'USER_EMAIL_EXISTS', message: 'Email already used' }),
+          'fb',
+        ),
+      ).toBe('Ця електронна адреса вже зайнята. Введіть іншу')
+      expect(
         result.current.explainUserMutationError(axiosErr({ message: 'Email already used' }), 'fb'),
-      ).toBe('Email already used')
+      ).toBe('fb')
       expect(result.current.explainUserMutationError(axiosErr(), 'fb')).toBe('fb')
     })
   })

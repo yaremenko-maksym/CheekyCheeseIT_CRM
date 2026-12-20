@@ -32,9 +32,10 @@
  * job-sourcing dialog has no stub any more: task-sources-07c deleted the component,
  * so what is asserted here is the absence of its entry point, per role.
  */
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { DndContextProps, DragEndEvent } from '@dnd-kit/core'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases } from '@/test/route-pending'
 
@@ -55,6 +56,22 @@ vi.mock('@tanstack/react-router', async (orig) => {
       options,
       useSearch: () => ({ seniorId: undefined }),
     }),
+  }
+})
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+// The real context, with the page's own drop handler kept for a direct call:
+// jsdom has no layout, so a pointer drag cannot reach a column here.
+const dnd = vi.hoisted(() => ({ drop: undefined as ((event: DragEndEvent) => void) | undefined }))
+vi.mock('@dnd-kit/core', async (orig) => {
+  const real = await orig<typeof import('@dnd-kit/core')>()
+  return {
+    ...real,
+    DndContext: (props: DndContextProps) => {
+      dnd.drop = props.onDragEnd
+      return <real.DndContext {...props} />
+    },
   }
 })
 
@@ -91,6 +108,7 @@ vi.mock('@/components/users/RejoinTeamDialog', () => ({
   RejoinTeamDialog: () => <div data-testid="rejoin-team-dialog-stub" />,
 }))
 
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { Route } from '../index'
@@ -142,7 +160,7 @@ describe('/interviews — the job-sourcing entry point is gone (task-sources-07c
     renderPage()
 
     await screen.findByTestId('interviews-page')
-    expect(screen.getByText("Неприв'язані записи")).toBeInTheDocument()
+    expect(screen.getByText('Неприв’язані записи')).toBeInTheDocument()
   })
 
   it('does not expose the unmatched-recordings entry point to non-admin users', async () => {
@@ -154,7 +172,7 @@ describe('/interviews — the job-sourcing entry point is gone (task-sources-07c
     renderPage()
 
     await screen.findByTestId('interviews-page')
-    expect(screen.queryByText("Неприв'язані записи")).not.toBeInTheDocument()
+    expect(screen.queryByText('Неприв’язані записи')).not.toBeInTheDocument()
   })
 
   // task-sources-07c AC3/AC5: the entry point is deleted for EVERY role, not hidden
@@ -222,5 +240,41 @@ describe('/interviews — route guard', () => {
     } as ReturnType<typeof useAuth>)
     renderPage()
     expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({ replace: true }))
+  })
+})
+
+describe('/interviews — a failed drag', () => {
+  it('reloads the board and shows the localized text of the code', async () => {
+    const interviews = [{ id: 'i-1', seniorId: 's-1', stage: 'SUBMITTED', position: 0 }]
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url === '/interviews/seniors' ? [{ id: 's-1', displayName: 'Anna' }] : interviews,
+      }),
+    )
+    vi.mocked(api.patch).mockRejectedValueOnce({
+      response: {
+        status: 404,
+        data: { statusCode: 404, code: 'INTERVIEW_NOT_FOUND', message: 'x' },
+      },
+    })
+    renderPage()
+    const boardLoads = () =>
+      vi.mocked(api.get).mock.calls.filter(([url]) => url === '/interviews?seniorId=s-1').length
+    await waitFor(() => expect(boardLoads()).toBe(1))
+    await waitFor(() => expect(dnd.drop).toBeDefined())
+    await act(async () => {
+      dnd.drop?.({ active: { id: 'i-1' }, over: { id: 'REJECTED' } } as unknown as DragEndEvent)
+    })
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/interviews/i-1/move', {
+        stage: 'REJECTED',
+        position: 0,
+      }),
+    )
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Співбесіду не знайдено. Оновіть сторінку.'),
+    )
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(boardLoads()).toBe(2))
   })
 })

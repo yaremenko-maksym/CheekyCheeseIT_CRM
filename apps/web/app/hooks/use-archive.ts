@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
-import type { AxiosError } from 'axios'
 import type { ArchiveImpact } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { extractBackendMessage, getAxiosStatus } from '@/lib/axios-utils'
 
 export type EntityType = 'user' | 'team' | 'project'
 
@@ -72,8 +72,8 @@ export function useArchiveEntity(entityType: EntityType, entityId: string) {
       }
       toast.success(labels[entityType])
     },
-    onError: (err: AxiosError<{ message?: string }>) => {
-      toast.error(err?.response?.data?.message ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
+    onError: (err: unknown) => {
+      toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
     },
   })
 }
@@ -119,12 +119,10 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string) {
       }
       toast.success(labels[entityType])
     },
-    onError: (err: AxiosError<{ message?: string } | UnarchiveError>) => {
+    onError: (err: unknown) => {
       // 409 cascade-required is rethrown — caller handles modal.
-      const status = err.response?.status
-      if (status === 409) return
-      const errMessage = (err.response?.data as { message?: string } | undefined)?.message
-      toast.error(errMessage ?? t`Не вдалося відновити. Спробуйте ще раз`)
+      if (getAxiosStatus(err) === 409) return
+      toast.error(extractBackendMessage(err) ?? t`Не вдалося відновити. Спробуйте ще раз`)
     },
   })
 }

@@ -49,7 +49,7 @@
            │ secondary     L=0.20     — hover states
   Whites   │ foreground    L=0.97     — primary text
            │ card-fg       L=0.97     — text on cards
-           │ muted-fg      L=0.58     — secondary/caption text
+           │ muted-fg      L=0.60     — secondary/caption text
 */
 
 /* Light mode */
@@ -97,6 +97,8 @@
 
 /* Dark mode — CheekyCheeseIT brand identity (default via .dark on <html>) */
 .dark {
+  color-scheme: dark; /* native scrollbars and form controls */
+
   /* ── Backgrounds (3 blacks) ── */
   --background: oklch(0.08 0 0); /* deepest canvas */
   --card: oklch(0.12 0 0); /* raised card */
@@ -108,7 +110,7 @@
   --card-foreground: oklch(0.97 0 0);
   --popover: oklch(0.13 0 0);
   --popover-foreground: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.58 0 0); /* captions, hints */
+  --muted-foreground: oklch(0.6 0 0); /* captions, hints */
 
   /* ── Yellows (3 shades) ── */
   --primary: oklch(0.84 0.183 85.3); /* brand yellow — buttons, badges */

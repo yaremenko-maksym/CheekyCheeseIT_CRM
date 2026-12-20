@@ -283,12 +283,13 @@ describe('AppModule — the real DI container resolves (backlog #42, #504 regres
     ;({ TransactionsService } = requireCompiled<{
       TransactionsService: typeof TransactionsService
     }>('finance/transactions.service'))
-    // Comfortably above withBuildLock's own DEFAULT_DEADLINE_MS (4 min,
-    // MED-4) plus a real build (~5-8s) plus margin — otherwise vitest's own
+    // Above withBuildLock's own DEFAULT_DEADLINE_MS (4 min, MED-4) plus a real
+    // build (5-8 s on an idle machine, 37-81 s measured in pre-push runs on a
+    // loaded one, backlog 385) plus margin — otherwise vitest's own
     // hook timeout would fire first with a generic "hook timed out" message,
     // hiding withBuildLock's actual, instructive error (lock path + rm -rf
     // hint).
-  }, 270_000)
+  }, 420_000)
 
   // ── AC1 ────────────────────────────────────────────────────────────────
   it('resolves the ENTIRE real module graph via Test.createTestingModule(...).compile() — no stubs, no reconstruction', async () => {
