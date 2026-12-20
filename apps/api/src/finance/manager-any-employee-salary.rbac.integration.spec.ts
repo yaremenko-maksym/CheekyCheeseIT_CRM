@@ -391,10 +391,13 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
     ['made a SENIOR', `role = 'SENIOR'`, 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'],
   ] as const
 
-  describe('the receiver changes between the gate and the write', () => {
-    it.each(CHANGES)('pay: %s, the claim matches no row', async (_label, change, code) => {
-      await resetRacer()
-      const id = await seedPending(RACER)
+  describe('the receiver or the row changes between the gate and the write', () => {
+    /** Runs `body` while `sql` commits right after the last read of a payment, before its claim. */
+    async function withChangeBeforeClaim(
+      sql: string,
+      params: unknown[],
+      body: () => Promise<void>,
+    ) {
       const { SalaryService } = requireCompiled<{
         SalaryService: abstract new (...a: never[]) => {
           assertSalaryReceiverNotArchived: (...a: unknown[]) => Promise<void>
@@ -407,15 +410,45 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
         .spyOn(svc, 'assertSalaryReceiverNotArchived')
         .mockImplementationOnce(async (...args) => {
           await original(...args)
-          await q(`UPDATE users SET ${change} WHERE id = $1`, [RACER])
+          await q(sql, params)
         })
       try {
-        await expectPayRefused(id, { status: 400, code })
+        await body()
         expect(spy).toHaveBeenCalled()
       } finally {
         spy.mockRestore()
+      }
+    }
+
+    it.each(CHANGES)('pay: %s, the claim matches no row', async (_label, change, code) => {
+      await resetRacer()
+      const id = await seedPending(RACER)
+      try {
+        await withChangeBeforeClaim(`UPDATE users SET ${change} WHERE id = $1`, [RACER], () =>
+          expectPayRefused(id, { status: 400, code }),
+        )
+      } finally {
         await resetRacer()
       }
+    })
+
+    // SR-H-1: the web sends an empty note as null, and null copies the note the payment read.
+    it('pay with a null note: a note edited meanwhile is not overwritten', async () => {
+      const id = await seedPending(JUNIOR_FREE)
+      const journalBefore = await journalCount(id)
+      await withChangeBeforeClaim(
+        `UPDATE transactions SET notes = 'edited by an admin' WHERE id = $1`,
+        [id],
+        async () => {
+          const res = await pay(app.manager, id, { notes: null })
+          expect({ status: res.status, code: codeOf(res) }).toEqual({
+            status: 400,
+            code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+          })
+        },
+      )
+      expect(await fullRow(id)).toMatchObject({ status: 'PENDING', notes: 'edited by an admin' })
+      expect(await journalCount(id)).toBe(journalBefore)
     })
 
     it.each(CHANGES)('create: %s, nothing is written', async (_label, change) => {

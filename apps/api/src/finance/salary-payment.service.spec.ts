@@ -661,6 +661,13 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
     )
   })
 
+  // SR-H-1: the web sends an empty note as null, and null copies the old note like an omitted one.
+  it('binds the copied notes when the payment sends them as null', async () => {
+    const h = make({ payer })
+    await h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'payer-1', notes: null }, ADMIN)
+    expect(paramsOf(h.updateWheres[0])).toContain('row-notes')
+  })
+
   it('does not bind the old notes when the payment supplies its own', async () => {
     const h = make({ payer })
     await h.svc.paySalary(

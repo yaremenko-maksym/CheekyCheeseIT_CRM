@@ -362,12 +362,12 @@ export class SalaryPaymentService {
     // the read and this payment, paying the stale snapshot would record a
     // different obligation than the one just changed. Bind every mutable source
     // field that is copied or derived from. Notes need a predicate only when
-    // the request omits them (and so copies tx.notes).
+    // they are omitted or null in the request (both copy tx.notes).
     const paymentSnapshotPredicates = [
       eq(transactions.amount, tx.amount),
       eq(transactions.currency, tx.currency),
     ]
-    if (data.notes === undefined) {
+    if (data.notes == null) {
       paymentSnapshotPredicates.push(sql`${transactions.notes} IS NOT DISTINCT FROM ${tx.notes}`)
     }
     // PR 7b + CR-H-2: a MANAGER's claim re-asserts the predicate of his gate above, so a receiver
