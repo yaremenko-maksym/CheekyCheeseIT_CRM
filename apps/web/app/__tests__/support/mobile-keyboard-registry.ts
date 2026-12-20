@@ -514,9 +514,9 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Free-text "Заметки" field on the admin edit-transaction dialog.',
 
   // ---- interviews — free-text company/notes fields ----
-  'app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx#1':
+  'app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx#id:hired-create-project-name':
     'Название проекта — same free-text project name as elsewhere.',
-  'app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx#2':
+  'app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx#id:hired-create-project-companyName':
     'Компания — same free-text company name as elsewhere.',
   'app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx#1':
     'Компания — free-text company name on the create-interview dialog.',

@@ -24,6 +24,7 @@ vi.mock('@/components/documents/document-image', () => ({
   DocumentImage: ({ docId }: { docId: string }) => <img alt={docId} src="mock" />,
 }))
 
+import { api } from '@/lib/axios'
 import { CreateProjectFromHiredDialog } from '../../interviews/components/CreateProjectFromHiredDialog'
 import { ProjectCreateDialog } from '../components/ProjectCreateDialog'
 import { ProjectEditDialog } from '../ProjectEditDialog'
@@ -187,6 +188,13 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
   )
 
   // B-L-20: the edit dialog closed as if an emptied rate had been saved.
+  it('every field caption names its control', async () => {
+    await open()
+    expect(screen.getByLabelText('Назва проєкту')).toBe(nameBox())
+    expect(screen.getByLabelText('Компанія')).toBe(companyBox())
+    expect(screen.getByLabelText('Домен')).toBeInstanceOf(HTMLSelectElement)
+  })
+
   it('an emptied rate is refused, and a whole number passes after it', async () => {
     await open()
     await user.clear(rateBox())
@@ -278,6 +286,16 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
       expect(date).toHaveAccessibleDescription('Виберіть дату')
       expect(send).not.toHaveBeenCalled()
     })
+})
+
+describe('hired dialog — members', () => {
+  it('the caption of a member list names its select', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: [{ id: 'hr-1', displayName: 'Hr One', role: 'HR', avatarUrl: null }],
+    })
+    await DIALOGS[2]!.open()
+    expect(await screen.findByLabelText('HR')).toBeInstanceOf(HTMLSelectElement)
+  })
 })
 
 describe('edit dialog — saved values', () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
@@ -71,13 +71,14 @@ function MemberPicker({
   onRemove: (id: string) => void
 }) {
   const { t } = useLingui()
+  const selectId = useId()
   const available = allUsers.filter(
     (u) => roles.includes(u.role) && !selected.some((s) => s.id === u.id),
   )
 
   return (
     <div className="space-y-1.5">
-      <Label>{label}</Label>
+      <Label htmlFor={available.length > 0 ? selectId : undefined}>{label}</Label>
       <div className="flex flex-wrap gap-1.5 min-h-8">
         {selected.map((u) => (
           <UserChip key={u.id} user={u} onRemove={() => onRemove(u.id)} />
@@ -85,6 +86,7 @@ function MemberPicker({
       </div>
       {available.length > 0 && (
         <select
+          id={selectId}
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
           value=""
           onChange={(e) => {
@@ -247,10 +249,14 @@ export function CreateProjectFromHiredDialog({
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
                   <div className="space-y-1.5">
-                    <Label className={cn(err && 'text-destructive')}>
+                    <Label
+                      htmlFor="hired-create-project-name"
+                      className={cn(err && 'text-destructive')}
+                    >
                       <Trans>Назва проєкту</Trans>
                     </Label>
                     <Input
+                      id="hired-create-project-name"
                       value={field.state.value as string}
                       onChange={(e) => field.handleChange(e.target.value)}
                       onBlur={field.handleBlur}
@@ -279,10 +285,14 @@ export function CreateProjectFromHiredDialog({
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
                   <div className="space-y-1.5">
-                    <Label className={cn(err && 'text-destructive')}>
+                    <Label
+                      htmlFor="hired-create-project-companyName"
+                      className={cn(err && 'text-destructive')}
+                    >
                       <Trans>Компанія</Trans>
                     </Label>
                     <Input
+                      id="hired-create-project-companyName"
                       value={field.state.value}
                       onChange={(e) => field.handleChange(e.target.value)}
                       onBlur={field.handleBlur}
@@ -307,10 +317,11 @@ export function CreateProjectFromHiredDialog({
             <form.Field name="domain">
               {(field) => (
                 <div className="space-y-1.5">
-                  <Label>
+                  <Label htmlFor="hired-create-project-domain">
                     <Trans>Домен</Trans>
                   </Label>
                   <select
+                    id="hired-create-project-domain"
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                     value={field.state.value}
                     onChange={(e) => field.handleChange(e.target.value as ItDomain)}
