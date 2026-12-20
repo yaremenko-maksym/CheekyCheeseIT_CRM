@@ -10338,6 +10338,10 @@ msgstr "Company account"
 msgid "Адреса реєстрації (ФОП)"
 msgstr "Registration address (Sole proprietor)"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
+msgid "Не вдалося завантажити список співробітників."
+msgstr "Could not load the employee list."
+
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Не вдалося вимкнути."
 msgstr "Could not disable."

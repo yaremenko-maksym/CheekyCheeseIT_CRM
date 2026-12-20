@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import type { UserOption } from './shared'
 
 // Salary — receiver + month.
@@ -18,6 +19,8 @@ export function SalaryFields({
   clearFieldError,
   fieldErrors,
   salaryTargets,
+  salaryTargetsLoadFailed,
+  onRetrySalaryTargets,
   salaryMonth,
   setSalaryMonth,
 }: {
@@ -26,6 +29,8 @@ export function SalaryFields({
   clearFieldError: (field: string) => void
   fieldErrors: Record<string, string>
   salaryTargets: UserOption[]
+  salaryTargetsLoadFailed: boolean
+  onRetrySalaryTargets: () => void
   salaryMonth: string
   setSalaryMonth: (v: string) => void
 }) {
@@ -71,6 +76,13 @@ export function SalaryFields({
               ))}
             </SelectContent>
           </Select>
+          {salaryTargetsLoadFailed && (
+            <CashPartiesLoadError
+              testId="create-transaction-salary-recipients-error"
+              message={<Trans>Не вдалося завантажити список співробітників.</Trans>}
+              onRetry={onRetrySalaryTargets}
+            />
+          )}
         </div>
         <div className="space-y-1.5">
           <Label

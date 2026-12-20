@@ -10338,6 +10338,10 @@ msgstr "Рахунок компанії"
 msgid "Адреса реєстрації (ФОП)"
 msgstr "Адреса реєстрації (ФОП)"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
+msgid "Не вдалося завантажити список співробітників."
+msgstr "Не вдалося завантажити список співробітників."
+
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Не вдалося вимкнути."
 msgstr "Не вдалося вимкнути."

@@ -2,11 +2,12 @@
  * Manager-role plan PR 7b (item 5): a MANAGER reaches the two create forms the API now allows
  * him from this dialog — ADMIN_INCOME (receiver himself or an active ADMIN since manager finance
  * parity D-INCOME, on a USDT project too since the D2 override of 2026-12-15; own non-USDT
- * projects, and any of his USDT projects since G5) and SALARY (his scoped `/users`). Everything else stays hidden: EXPENSE (no
+ * projects, and any of his USDT projects since G5) and SALARY (any active JUNIOR or HR, owner
+ * 2026-12-20). Everything else stays hidden: EXPENSE (no
  * project-scope field yet) and ADMIN_TRANSFER (no ADMIN directory for him). The company account
  * and its DIVIDEND type left the CRM, so he never queries it.
  */
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -246,20 +247,91 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     expect(screen.queryByTestId('manager-income-no-projects-hint')).not.toBeInTheDocument()
   })
 
-  it('SALARY lists only JUNIORs (the API refuses every other recipient)', async () => {
+  // Owner 2026-12-20: any active JUNIOR or HR, also one outside his scoped `/users`.
+  it('SALARY lists the salary recipients of the API, not his scoped users', async () => {
     withData({
-      'users-all': [
+      'users-all': [{ id: 'u-scoped', displayName: 'Scoped Junior', role: 'JUNIOR' }],
+      'finance-salary-recipients': [
         { id: 'u-jun', displayName: 'Junior One', role: 'JUNIOR' },
         { id: 'u-hr', displayName: 'HR One', role: 'HR' },
-        { id: 'u-sen', displayName: 'Senior One', role: 'SENIOR' },
       ],
     })
     renderDialog()
     fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
     fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
-    expect(await screen.findByRole('option', { name: /Junior One/ })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: /HR One/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: /Senior One/ })).not.toBeInTheDocument()
+    await screen.findByRole('option', { name: /Junior One/ })
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Junior One(JUNIOR)',
+      'HR One(HR)',
+    ])
+  })
+
+  it('asks for the salary recipients only on the SALARY form', () => {
+    renderDialog()
+    expect(enabledFor('finance-salary-recipients')).toBe(false)
+    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    expect(enabledFor('finance-salary-recipients')).toBe(true)
+  })
+
+  it('a closed dialog asks for no salary recipients', () => {
+    render(
+      <CreateTransactionDialog
+        open={false}
+        onClose={() => {}}
+        salaryPrefill={{ receiverId: 'u-jun', salaryMonth: '2026-12' }}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    expect(enabledFor('finance-salary-recipients')).toBe(false)
+  })
+
+  it('a failed recipients load says so and offers a retry; the alert is absent otherwise', () => {
+    const refetch = vi.fn()
+    let failed = true
+    vi.mocked(useQuery).mockImplementation(((opts: { queryKey: unknown[] }) => {
+      const isRecipients = opts.queryKey[0] === 'finance-salary-recipients'
+      return {
+        data: isRecipients && failed ? undefined : [],
+        isLoading: false,
+        isFetching: false,
+        isError: isRecipients && failed,
+        error: null,
+        refetch,
+      }
+    }) as never)
+    const { rerender } = renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    const alert = screen.getByTestId('create-transaction-salary-recipients-error')
+    expect(alert).toHaveTextContent('Не вдалося завантажити список співробітників.')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+
+    failed = false
+    rerender(<CreateTransactionDialog open onClose={() => {}} />)
+    expect(
+      screen.queryByTestId('create-transaction-salary-recipients-error'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('ADMIN keeps every salaried role from /users and never asks for the recipients', async () => {
+    currentRole = 'ADMIN'
+    withData({
+      'users-all': [
+        { id: 'u-adm', displayName: 'Admin One', role: 'ADMIN' },
+        { id: 'u-jun', displayName: 'Junior One', role: 'JUNIOR' },
+        { id: 'u-sen', displayName: 'Senior One', role: 'SENIOR' },
+      ],
+      'finance-salary-recipients': [{ id: 'u-x', displayName: 'Other', role: 'HR' }],
+    })
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    expect(enabledFor('finance-salary-recipients')).toBe(false)
+    fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
+    await screen.findByRole('option', { name: /Junior One/ })
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Junior One(JUNIOR)',
+      'Senior One(SENIOR)',
+    ])
   })
 
   it('names his income «Дохід з проєкту», not «Дохід адміна» (QA-LOW-2)', () => {

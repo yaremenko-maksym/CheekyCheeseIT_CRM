@@ -25,6 +25,7 @@ const FIXTURE = join(
 )
 
 const ME = '00000000-0000-4000-8000-0000000000bb'
+const OTHER_MANAGER = '00000000-0000-4000-8000-0000000000cc'
 const MANAGER = { id: ME, role: 'MANAGER' } as SessionUser
 const D = new Date('2026-12-01T00:00:00.000Z')
 
@@ -222,6 +223,36 @@ const ROWS = {
     receiptDocumentId: '00000000-0000-4000-8000-0000000000d4',
     receiptDocument: { uploadedBy: 'admin-id' },
   }),
+  // Owner 2026-12-20: any active JUNIOR or HR. Another manager's junior: payable, named, the
+  // project (not his) hidden.
+  otherManagerJuniorSalary: row({
+    id: '00000000-0000-4000-8000-000000000017',
+    managerId: OTHER_MANAGER,
+    receiver: { displayName: 'Other Junior', role: 'JUNIOR', archivedAt: null },
+  }),
+  // A junior with no project and no manager: payable, named.
+  unassignedJuniorSalary: row({
+    id: '00000000-0000-4000-8000-000000000018',
+    managerId: null,
+    projectId: null,
+    project: null,
+    receiver: { displayName: 'Unassigned Junior', role: 'JUNIOR', archivedAt: null },
+  }),
+  // A SENIOR without his snapshot is no employee of this rule: masked.
+  otherManagerSeniorSalary: row({
+    id: '00000000-0000-4000-8000-000000000019',
+    managerId: OTHER_MANAGER,
+    receiver: { displayName: 'Other Senior', role: 'SENIOR', archivedAt: null },
+  }),
+  // Paid by somebody else: nothing left to pay, so masked.
+  otherManagerPaidSalary: row({
+    id: '00000000-0000-4000-8000-000000000020',
+    status: 'PAID',
+    managerId: OTHER_MANAGER,
+    senderId: 'admin-id',
+    sender: { displayName: 'Admin Name', role: 'ADMIN' },
+    receiver: { displayName: 'Other Junior', role: 'JUNIOR', archivedAt: null },
+  }),
 }
 
 describe('the manager-mapped DTO fixture (SO-7)', () => {
@@ -272,5 +303,12 @@ describe('the manager-mapped DTO fixture (SO-7)', () => {
     expect(f.payableSalaryAdminFile?.payKeepsReceipt).toBe(true)
     expect(f.payableSalaryAdminFile?.receiptDocumentId).toBeNull()
     expect(f.payableSalary?.payKeepsReceipt).toBe(false)
+    expect(f.otherManagerJuniorSalary?.receiverName).toBe('Other Junior')
+    expect(f.otherManagerJuniorSalary?.projectId).toBeNull()
+    expect(f.otherManagerJuniorSalary?.projectName).toBeNull()
+    expect(f.unassignedJuniorSalary?.receiverName).toBe('Unassigned Junior')
+    expect(f.otherManagerSeniorSalary?.receiverName).toBeNull()
+    expect(f.otherManagerPaidSalary?.receiverName).toBeNull()
+    expect(f.otherManagerPaidSalary?.senderName).toBeNull()
   })
 })
