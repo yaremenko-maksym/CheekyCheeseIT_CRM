@@ -194,8 +194,8 @@ export class TransactionsController {
     )
   }
 
-  // Manager-role plan PR 7b: a MANAGER reaches the service, which holds him to a row of his own
-  // post-cutoff snapshot and to himself as the payer (`manager-cash-write.policy.ts`).
+  // A MANAGER reaches the service, which holds him to a post-cutoff salary of any active JUNIOR or HR
+  // but himself, owner 2026-12-20 (`manager-cash-write.policy.ts`).
   @Post('salary')
   @Roles('ADMIN', 'MANAGER')
   createSalary(@Body() body: unknown, @CurrentUser() user: SessionUser) {
@@ -267,8 +267,8 @@ export class TransactionsController {
   // is KEPT; the class-level RolesGuard now enforces this @Roles (the previous
   // method-level @UseGuards(RolesGuard) is redundant and was removed — audit
   // 2026-06-27).
-  // Manager-role plan PR 7b: a MANAGER reaches the service, which holds him to a row of his own
-  // post-cutoff snapshot and to himself as the payer (`manager-cash-write.policy.ts`).
+  // A MANAGER reaches the service, which holds him to a post-cutoff salary of his own snapshot or of
+  // any active JUNIOR or HR but himself, owner 2026-12-20 (`manager-cash-write.policy.ts`).
   @Patch(':id/pay')
   @Roles('ADMIN', 'MANAGER')
   paySalary(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {

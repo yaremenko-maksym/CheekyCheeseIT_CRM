@@ -1,8 +1,9 @@
 /**
- * Manager-role plan PR 7b (AC 6, 8) at the SalaryPaymentService seam: a MANAGER pays a SALARY
- * of his own post-cutoff snapshot from his own pocket or an active ADMIN's (D-PAYER), and his
- * PENDING→PAID claim also matches his snapshot so a racing re-snapshot loses him the row. The real-DB proof is
- * `manager-cash-salary.rbac.integration.spec.ts`; this file is what the mutation gate sees.
+ * Manager-role plan PR 7b (AC 6, 8) at the SalaryPaymentService seam: a MANAGER pays a post-cutoff
+ * SALARY of his own snapshot, or of any active JUNIOR or HR but himself (owner 2026-12-20), from his
+ * own pocket or an active ADMIN's (D-PAYER). His PENDING→PAID claim repeats that scope, so he loses a
+ * row that leaves it in between. The real-DB proofs are `manager-cash-salary` and
+ * `manager-any-employee-salary` (`.rbac.integration.spec.ts`); this file is what the mutation gate sees.
  */
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'

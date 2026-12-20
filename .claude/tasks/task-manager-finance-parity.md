@@ -9,6 +9,8 @@ Critical zone (finance + RBAC, `contracts.md` §2.1): security-reviewer mandator
 
 - D1 Salary scope unchanged: rows with his own post-cutoff manager snapshot + post-cutoff JUNIOR
   salaries in `managerJuniorSalaryScope`. No new receivers.
+  **Superseded 2026-12-20** by `task-manager-any-employee-salary.md`: he creates and pays the salary
+  of any active JUNIOR or HR except himself.
 - D2 Payer/receiver party: a MANAGER may name **himself or any ADMIN** as the personal-account party.
   Written as `ADMIN_PERSONAL`, `senderId` / `receiverId` = that ADMIN; the ADMIN's holding moves.
 - D3 "Like an ADMIN, in his scope": lift the party-is-self rule on every manager cash write path
@@ -205,7 +207,7 @@ archived_at IS NULL AND admin_until IS NULL`, ordered by `displayName`. Shared s
 ## Out of scope
 
 - Removing the company account (separate task, after this one merges).
-- Changing salary receiver scope (D1).
+- Changing salary receiver scope (D1). Done later, see the note on D1.
 
 ## Fix round 1 (PR #1640 reviews 6346944229 / 6346948017 / 6347079023, 2026-12-15)
 

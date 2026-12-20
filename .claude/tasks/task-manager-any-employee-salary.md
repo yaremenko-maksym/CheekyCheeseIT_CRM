@@ -22,6 +22,22 @@ Critical zone (finance + RBAC, `contracts.md` §2.1): security-reviewer mandator
   may pay. Salaries other people paid do not become visible in his list. The only new fact about them
   is the one in AC 5.
 
+Added during implementation:
+
+- A5. On a salary row of a project that is not his, a MANAGER does not see the project: the row he
+  reads has no project name or id, his list cannot be filtered by it, and the receipt upload check
+  answers the same way.
+- A6. AC 5 is decided by the receiver and the month, not per row: if he may record a salary for that
+  pair, he sees all its parts. They keep the date and the origin, which the warning shows. Notes are
+  null.
+- A7. The recipients read is its own route, `GET /finance/salary-recipients`. The web asks it for a
+  MANAGER only; the ADMIN form still reads `/users`.
+- A8. When the receiver leaves the rule between the gate and the claim, the answer is a state error,
+  not the scope 403: archived → `FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED`, other role →
+  `FINANCE_ROW_STATE_CHANGED_WHILE_EDITING` (both 400). Nothing is written.
+- A9. A receipt another person put on the row stays there unseen when he pays without one. If he sends
+  his own instead, the answer is 409 `FINANCE_MANAGER_RECEIPT_CHANGED`, as before.
+
 ## Acceptance criteria
 
 1. **Pay.** `paySalary` accepts a MANAGER on every PENDING post-cutoff SALARY whose receiver is an

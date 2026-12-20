@@ -748,7 +748,7 @@ describe('salary-month-gap — SHIPPING route carries the RBAC gate (production 
     expect(roles).toEqual(['ADMIN'])
   })
 
-  // PR 7b QA-MED-1: a MANAGER reads only the parts of his own post-cutoff snapshot (service body).
+  // PR 7b QA-MED-1: what a MANAGER reads here is narrowed in the service body.
   it('getSalaryParts handler ships @Roles(ADMIN, MANAGER) — SR-795-M-1 + PR 7b QA-MED-1', () => {
     const roles = reflector.get<string[]>(
       ROLES_KEY,

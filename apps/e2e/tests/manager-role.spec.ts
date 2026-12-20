@@ -415,6 +415,8 @@ test.describe('MANAGER role: salary of a junior with no project (real API)', () 
           displayName: juniorName,
           role: 'JUNIOR',
           legalFullName: `E2E Junior Testovych ${suffix}`,
+          paymentMethod: 'USDT_ERC20',
+          walletUsdtErc20: VALID_USDT_WALLET,
           monthlySalary: 700,
         },
       })
