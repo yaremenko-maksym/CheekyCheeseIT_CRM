@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { AlertTriangle, Info, Loader2, Sparkles } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   DESCRIPTION_MD_MAX,
   externalHttpsUrlSchema,
@@ -42,6 +43,7 @@ import {
 import { useSeniorResume } from '@/hooks/use-senior-resume'
 import { getAxiosStatus, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { decodeBlockMap } from './decode-block-map'
+import { JOB_QUEUE_TOAST, SENIOR_CARD_ARCHIVED_NOTE } from './JobQueueActions'
 import { PossibleDuplicates } from './PossibleDuplicates'
 
 type Field = 'url' | 'title' | 'company' | 'description'
@@ -315,6 +317,12 @@ function ExternalSubmissionForm({
       {
         onSuccess: (res) => {
           setConfirming(false)
+          if (res.seniorCardArchived) {
+            toast.success(t`Подано`, {
+              ...JOB_QUEUE_TOAST,
+              description: t(SENIOR_CARD_ARCHIVED_NOTE),
+            })
+          }
           onSubmitted(res.submission.opportunityId)
         },
         onError: (error) => setConfirming(getJobQueuePossibleDuplicateConflict(error) !== null),
