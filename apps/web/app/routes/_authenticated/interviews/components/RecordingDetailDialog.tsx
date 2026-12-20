@@ -638,9 +638,11 @@ export function RecordingDetailDialog({
               <Trans>Скасувати</Trans>
             </Button>
             <Button variant="destructive" onClick={unlink} disabled={unlinkMutation.isPending}>
-              {unlinkMutation.isPending
-                ? t`Відв’язування…`
-                : t({ message: 'Відв’язати', context: 'recording' })}
+              {unlinkMutation.isPending ? (
+                t`Відв’язування…`
+              ) : (
+                <Trans context="recording">Відв’язати</Trans>
+              )}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

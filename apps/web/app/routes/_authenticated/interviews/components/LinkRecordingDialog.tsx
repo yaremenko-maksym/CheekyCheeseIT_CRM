@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -43,19 +43,22 @@ export function LinkRecordingDialog({
 }: LinkRecordingDialogProps) {
   const { t, i18n } = useLingui()
   const [mutationError, setMutationError] = useState<string | null>(null)
-  const linkedSuccessfullyRef = useRef(false)
   const { data: seniors = [], isLoading: seniorsLoading } = useBoardSeniors(open)
   const linkMutation = useLinkInterviewRecording()
 
   const form = useForm({
-    defaultValues: { seniorId: '', search: '', interviewId: '' },
+    defaultValues: {
+      seniorId: '',
+      // Stryker disable next-line StringLiteral: the search field appears with a senior, and choosing one clears the search.
+      search: '',
+      interviewId: '',
+    },
     onSubmit: ({ value: { interviewId } }) => {
       setMutationError(null)
       linkMutation.mutate(
         { recordingId, interviewId, previousInterviewId },
         {
           onSuccess: () => {
-            linkedSuccessfullyRef.current = true
             toast.success(t`Запис прив’язано`)
             onLinked?.(interviewId)
             onOpenChange(false)
@@ -90,7 +93,6 @@ export function LinkRecordingDialog({
     if (!open) {
       form.reset()
       setMutationError(null)
-      linkedSuccessfullyRef.current = false
     }
   }, [open, form])
 
@@ -110,12 +112,7 @@ export function LinkRecordingDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <CrmDialogContent
-        maxWidth="sm:max-w-2xl"
-        onCloseAutoFocus={(event) => {
-          if (linkedSuccessfullyRef.current) event.preventDefault()
-        }}
-      >
+      <CrmDialogContent maxWidth="sm:max-w-2xl">
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Прив’язати запис до співбесіди</Trans>

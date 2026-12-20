@@ -470,8 +470,6 @@ function CreateConnectionDialog({
   const queryClient = useQueryClient()
   const form = useForm({
     defaultValues: { name: '', secret: '' },
-    // Every submit checks both fields again, also while one of them still shows an error.
-    canSubmitWhenInvalid: true,
     onSubmit: async ({ value }) => {
       const { name } = createMeetingRecorderConnectionSchema.parse({ name: value.name })
       // Keep write-only credentials out of TanStack mutation state: paused mutations are
@@ -633,8 +631,10 @@ function RenameConnectionDialog({
   })
 
   const form = useForm({
+    // Stryker disable next-line StringLiteral: without a connection the dialog is closed, so nothing shows this text.
     defaultValues: { name: connection?.name ?? '' },
     onSubmit: ({ value }) => {
+      // Stryker disable next-line ConditionalExpression: the save button is disabled without a connection, so this only narrows the type.
       if (!connection) return
       const { name } = createMeetingRecorderConnectionSchema.parse(value)
       renameMutation.mutate({ id: connection.id, nextName: name })
@@ -729,6 +729,7 @@ function SecretConnectionDialog({
   const form = useForm({
     defaultValues: { secret: '' },
     onSubmit: async ({ value }) => {
+      // Stryker disable next-line ConditionalExpression: the save button is disabled without a connection, so this only narrows the type.
       if (!connection) return
       // As in the create dialog: the secret leaves the form before any I/O.
       const signingSecret = meetingRecorderSigningSecretSchema.parse(value.secret)

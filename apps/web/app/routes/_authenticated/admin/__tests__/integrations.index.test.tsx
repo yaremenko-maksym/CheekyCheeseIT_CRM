@@ -28,6 +28,7 @@ const { recorderApi, connections } = vi.hoisted(() => {
       createConnection: vi.fn(),
       updateConnection: vi.fn(),
       setConnectionSecret: vi.fn(),
+      resetConnectionPairing: vi.fn(),
     },
     connections: [connection('c-1', 'Alpha'), connection('c-2', 'Beta')],
   }
@@ -51,9 +52,16 @@ const SECRET = `whsec_${btoa('x'.repeat(24))}`
 const NAME_REQUIRED = 'Введіть назву підключення'
 const SECRET_INVALID = 'Секрет має починатися з whsec_ і містити 24–64 байти Base64'
 
+const CONNECTIONS_KEY = ['meeting-recorder', 'connections']
+const OTHER_KEY = ['something-else']
+let client: QueryClient
+
 function setup() {
+  client = new QueryClient()
+  client.setQueryData(CONNECTIONS_KEY, [])
+  client.setQueryData(OTHER_KEY, [])
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <Page />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
@@ -77,6 +85,23 @@ async function openCreate(user: User) {
 const button = (dialog: HTMLElement, name: string) => within(dialog).getByRole('button', { name })
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
+/** A write asks for the connections again, and leaves the rest of the cache alone. */
+function expectOnlyConnectionsRefreshed() {
+  expect(client.getQueryState(CONNECTIONS_KEY)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(OTHER_KEY)?.isInvalidated).toBe(false)
+}
+
+/** The field is marked as wrong and names its error, or neither. */
+function expectFieldError(field: HTMLElement, error: string | null) {
+  if (error === null) {
+    expect(field).toHaveAttribute('aria-invalid', 'false')
+    expect(field).not.toHaveAttribute('aria-describedby')
+  } else {
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field).toHaveAccessibleDescription(error)
+  }
+}
+
 /** A request the test finishes by hand. */
 function pending<T>() {
   let resolve!: (value: T) => void
@@ -93,12 +118,21 @@ describe('create dialog', () => {
   it('shows both errors on submit and clears each one when its field changes', async () => {
     const user = setup()
     const dialog = await openCreate(user)
+    const name = within(dialog).getByLabelText('Назва')
+    const secret = within(dialog).getByLabelText('Signing secret')
     expect(within(dialog).queryByText(NAME_REQUIRED)).not.toBeInTheDocument()
+    expectFieldError(name, null)
+    expectFieldError(secret, null)
+    // Both fields are controlled from the first render.
+    expect(name).toHaveAttribute('value', '')
+    expect(secret).toHaveAttribute('value', '')
+    expect(secret).toHaveAttribute('spellcheck', 'false')
 
     await user.click(button(dialog, 'Створити'))
     expect(await within(dialog).findByText(NAME_REQUIRED)).toBeInTheDocument()
     expect(within(dialog).getByText(SECRET_INVALID)).toBeInTheDocument()
-    expect(within(dialog).getByLabelText('Назва')).toHaveAttribute('aria-invalid', 'true')
+    expectFieldError(name, NAME_REQUIRED)
+    expectFieldError(secret, SECRET_INVALID)
 
     await user.type(within(dialog).getByLabelText('Назва'), 'G')
     expect(within(dialog).queryByText(NAME_REQUIRED)).not.toBeInTheDocument()
@@ -140,6 +174,7 @@ describe('create dialog', () => {
     expect(recorderApi.createConnection.mock.calls).toEqual([[{ name: 'Gamma' }]])
     expect(recorderApi.setConnectionSecret.mock.calls).toEqual([['c-3', { secret: SECRET }]])
     expect(toast.success).toHaveBeenCalledWith('Підключення створено')
+    expectOnlyConnectionsRefreshed()
 
     const reopened = await openCreate(user)
     expect(within(reopened).getByLabelText('Назва')).toHaveValue('')
@@ -198,10 +233,12 @@ describe('rename dialog', () => {
     const dialog = await openFromMenu(user, 0, 'Перейменувати')
     const name = within(dialog).getByLabelText('Назва')
     expect(name).toHaveValue('Alpha')
+    expectFieldError(name, null)
 
     await user.clear(name)
     await user.click(button(dialog, 'Зберегти'))
     expect(await within(dialog).findByText(NAME_REQUIRED)).toBeInTheDocument()
+    expectFieldError(name, NAME_REQUIRED)
     await user.type(name, ' Omega ')
     expect(within(dialog).queryByText(NAME_REQUIRED)).not.toBeInTheDocument()
 
@@ -227,6 +264,20 @@ describe('rename dialog', () => {
     expect(within(again).getByLabelText('Назва')).toHaveValue('Alpha')
   })
 
+  it('Escape does not close the dialog while the rename is being saved', async () => {
+    const request = pending<object>()
+    recorderApi.updateConnection.mockReturnValueOnce(request.promise)
+    const user = setup()
+    const dialog = await openFromMenu(user, 0, 'Перейменувати')
+    await user.click(button(dialog, 'Зберегти'))
+    await waitFor(() => expect(button(dialog, 'Збереження…')).toBeDisabled())
+    await user.keyboard('{Escape}')
+    expect(dialog).toHaveAttribute('data-state', 'open')
+
+    await act(async () => request.resolve({}))
+    await closed()
+  })
+
   it('a failed rename keeps the dialog and the typed name', async () => {
     recorderApi.updateConnection.mockRejectedValueOnce(new Error('x'))
     const user = setup()
@@ -248,9 +299,13 @@ describe('secret dialog', () => {
     const user = setup()
     const dialog = await openFromMenu(user, 1, 'Налаштувати секрет')
     const secret = within(dialog).getByLabelText('Новий signing secret')
+    expectFieldError(secret, null)
+    expect(secret).toHaveAttribute('value', '')
+    expect(secret).toHaveAttribute('spellcheck', 'false')
     await user.type(secret, 'nope')
     await user.click(button(dialog, 'Зберегти'))
     expect(await within(dialog).findByText(SECRET_INVALID)).toBeInTheDocument()
+    expectFieldError(secret, SECRET_INVALID)
     expect(recorderApi.setConnectionSecret).not.toHaveBeenCalled()
 
     await user.clear(secret)
@@ -264,6 +319,7 @@ describe('secret dialog', () => {
     await closed()
     expect(recorderApi.setConnectionSecret.mock.calls).toEqual([['c-2', { secret: SECRET }]])
     expect(toast.success).toHaveBeenCalledWith('Signing secret оновлено')
+    expectOnlyConnectionsRefreshed()
   })
 
   it('a failed save keeps the dialog open with an empty field', async () => {
@@ -277,5 +333,37 @@ describe('secret dialog', () => {
     )
     expect(within(dialog).getByLabelText('Новий signing secret')).toHaveValue('')
     expect(button(dialog, 'Зберегти')).toBeEnabled()
+  })
+})
+
+describe('reset pairing dialog', () => {
+  async function openReset(user: User) {
+    await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!)
+    await user.click(await screen.findByRole('menuitem', { name: 'Скинути прив’язку' }))
+    return screen.findByRole('alertdialog')
+  }
+
+  it('resets the chosen connection, closes and asks for a new secret', async () => {
+    const request = pending<object>()
+    recorderApi.resetConnectionPairing.mockReturnValueOnce(request.promise)
+    const user = setup()
+    const dialog = await openReset(user)
+    await user.click(button(dialog, 'Скинути прив’язку'))
+    await waitFor(() => expect(button(dialog, 'Скидання…')).toBeDisabled())
+
+    await act(async () => request.resolve({}))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(recorderApi.resetConnectionPairing.mock.calls).toEqual([['c-1']])
+    expect(toast.success).toHaveBeenCalledWith('Прив’язку скинуто. Налаштуйте новий секрет.')
+    expectOnlyConnectionsRefreshed()
+  })
+
+  it('a failed reset says so and keeps the dialog', async () => {
+    recorderApi.resetConnectionPairing.mockRejectedValueOnce(new Error('x'))
+    const user = setup()
+    const dialog = await openReset(user)
+    await user.click(button(dialog, 'Скинути прив’язку'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося скинути прив’язку'))
+    expect(button(dialog, 'Скинути прив’язку')).toBeEnabled()
   })
 })
