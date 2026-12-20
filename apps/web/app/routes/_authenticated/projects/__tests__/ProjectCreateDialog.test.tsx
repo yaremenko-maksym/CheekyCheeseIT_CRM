@@ -402,6 +402,8 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     setValue('dropId', DROP_ID)
     expect(screen.queryByTestId('create-project-senior-share')).toBeNull()
     expect(screen.getByTestId('create-project-senior-share-readonly')).toHaveTextContent('20%')
+    // CR-L-2: no control has the id, so the label must not point at one.
+    expect(screen.getByText('Частка сеньйора (%)')).not.toHaveAttribute('for')
     const body = await submitAndGetBody()
     expect(body.dropId).toBe(DROP_ID)
     expect('seniorSharePercentOverride' in body).toBe(false)

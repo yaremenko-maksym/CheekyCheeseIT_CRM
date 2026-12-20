@@ -439,17 +439,27 @@ describe('ProjectEditDialog — payload trimming', () => {
     expect(await save()).toStrictEqual(body)
   })
 
-  it('an empty rate beside a changed currency is left out', async () => {
-    setup()
+  it.each([
+    ['alone', 'EUR'],
+    ['beside a changed currency', 'USDT'],
+  ])('an emptied rate %s sends neither the rate nor the currency', async (_case, currency) => {
+    const { rerender, props } = setup()
     setField('rate', '')
-    setField('currency', 'USDT')
-    expect(await save()).toStrictEqual({ currency: 'USDT' })
+    setField('currency', currency)
+    setField('name', 'Alpha 2')
+    expect(await save()).toStrictEqual({ name: 'Alpha 2' })
+
+    // 60 USD of somebody else must not become 60 of the currency shown here.
+    vi.mocked(api.patch).mockClear()
+    rerender(tree({ ...props, project: makeProject({ rate: 60, currency: 'USD' }) }))
+    expect(shownValues()).toMatchObject({ rate: '', currency })
+    expect(await save()).toStrictEqual({ name: 'Alpha 2' })
   })
 
   it('sends a changed domain', async () => {
     setup()
-    setField('domain', 'AI')
-    expect(await save()).toStrictEqual({ domain: 'AI' })
+    setField('domain', 'AI / ML')
+    expect(await save()).toStrictEqual({ domain: 'AI / ML' })
   })
 
   it('replacing a logo link with an uploaded file sends both logo columns', async () => {
@@ -457,6 +467,15 @@ describe('ProjectEditDialog — payload trimming', () => {
     setField('logoDocumentId', 'doc-9')
     setField('logoExternalUrl', null)
     expect(await save()).toStrictEqual({ logoDocumentId: 'doc-9', logoExternalUrl: null })
+  })
+
+  it.each([
+    ['link', {}, 'logoExternalUrl'],
+    ['file', { logoDocumentId: 'doc-1', logoExternalUrl: null }, 'logoDocumentId'],
+  ])('clearing a logo %s sends both logo columns', async (_case, over, field) => {
+    setup({ project: makeProject(over) })
+    setField(field, null)
+    expect(await save()).toStrictEqual({ logoDocumentId: null, logoExternalUrl: null })
   })
 })
 

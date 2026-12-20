@@ -300,7 +300,9 @@ export function ProjectCreateDialog({
               {(dropId: string) =>
                 dropId.trim() ? (
                   <div className="space-y-1.5" data-testid="create-project-senior-share-section">
-                    <Label htmlFor="create-project-seniorShare">{t`Частка сеньйора (%)`}</Label>
+                    <Label htmlFor={canEditSeniorShare ? 'create-project-seniorShare' : undefined}>
+                      {t`Частка сеньйора (%)`}
+                    </Label>
                     {canEditSeniorShare ? (
                       <createForm.Field name="seniorSharePercentOverride">
                         {(field: AnyField) => (

@@ -50,10 +50,13 @@ const LINKED: readonly (readonly FormKey[])[] = [
   ['logoDocumentId', 'logoExternalUrl'],
 ]
 
+const linkedWith = (key: FormKey): readonly FormKey[] =>
+  LINKED.find((group) => group.includes(key)) ?? [key]
+
 /** The fields the user has not touched: the form still shows what `baseline` put there. */
 export function untouchedKeys(values: ProjectFormValues, baseline: ProjectFormValues): FormKey[] {
   return (Object.keys(baseline) as FormKey[]).filter((key) =>
-    (LINKED.find((group) => group.includes(key)) ?? [key]).every((k) => values[k] === baseline[k]),
+    linkedWith(key).every((k) => values[k] === baseline[k]),
   )
 }
 
@@ -79,7 +82,7 @@ function toUpdate(values: ProjectFormValues): UpdateProjectDto {
 }
 
 /** The API refuses these keys from a caller who may not edit them, even with an unchanged value. */
-const FINANCE_ONLY_KEYS: readonly string[] = [
+const FINANCE_ONLY_KEYS: readonly FormKey[] = [
   'seniorSharePercentOverride',
   'dropSharePercentOverride',
   'paymentType',
@@ -87,8 +90,9 @@ const FINANCE_ONLY_KEYS: readonly string[] = [
 
 /**
  * The PATCH body: only the fields the user changed, so a save does not write old data over a change
- * somebody else made meanwhile. `undefined` (an emptied name or rate) is never sent. A changed rate
- * or currency sends both, as shown: 50 typed beside EUR must not become 50 of a newer currency.
+ * somebody else made meanwhile. `undefined` (an emptied name or rate) is never sent. Linked fields go
+ * together, as shown, or not at all: 50 typed beside EUR must not become 50 of a newer currency, and
+ * the EUR beside an emptied rate must not replace the currency of a newer rate.
  */
 export function changedFields(
   values: ProjectFormValues,
@@ -97,14 +101,10 @@ export function changedFields(
 ): UpdateProjectDto {
   const next = toUpdate(values)
   const before = toUpdate(baseline)
-  const changed = (key: keyof UpdateProjectDto) =>
-    next[key] !== undefined && next[key] !== before[key]
-  const amountChanged = changed('rate') || changed('currency')
-  return Object.fromEntries(
-    Object.entries(next).filter(([key, value]) => {
-      if (FINANCE_ONLY_KEYS.includes(key) && !canEditOverride) return false
-      if (key === 'rate' || key === 'currency') return amountChanged && value !== undefined
-      return changed(key as keyof UpdateProjectDto)
-    }),
-  )
+  const sent = (key: FormKey) => {
+    if (FINANCE_ONLY_KEYS.includes(key) && !canEditOverride) return false
+    const group = linkedWith(key)
+    return group.every((k) => next[k] !== undefined) && group.some((k) => next[k] !== before[k])
+  }
+  return Object.fromEntries(Object.entries(next).filter(([key]) => sent(key as FormKey)))
 }

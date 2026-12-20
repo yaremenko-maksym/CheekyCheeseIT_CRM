@@ -30,6 +30,9 @@ import { ProjectCascadeUnarchiveModal } from './ProjectUnarchive'
 
 export const Route = createFileRoute('/_authenticated/projects/$projectId')({
   component: ProjectDetailPage,
+  // Another project is another page: its open dialogs close. A dialog left open would show a project
+  // the user did not open it for, and a late save of the first project would close it.
+  remountDeps: ({ params }) => params,
 })
 
 function ProjectDetailPage() {
