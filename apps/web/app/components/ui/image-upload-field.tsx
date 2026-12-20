@@ -197,7 +197,7 @@ export function ImageUploadField({
           data-testid="image-upload-field-mode-url"
           disabled={disabled}
         >
-          <Link2 className="h-3 w-3" />{' '}
+          <Link2 className="h-3 w-3" />
           <span id={urlModeLabelId}>
             <Trans>Посилання</Trans>
           </span>

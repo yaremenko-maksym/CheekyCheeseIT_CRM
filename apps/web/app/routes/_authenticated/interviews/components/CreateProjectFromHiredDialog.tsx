@@ -174,6 +174,7 @@ export function CreateProjectFromHiredDialog({
           startDate: new Date(value.startDate).toISOString(),
         })
         // `onError` above has told the user; the dialog stays open.
+        // Stryker disable next-line ArrowFunction: `undefined` and `null` stop the save in the same way on the next line
         .catch(() => null)
       if (!project) return
 

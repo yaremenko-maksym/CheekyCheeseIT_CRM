@@ -187,3 +187,51 @@ describe('CreateProjectFromHiredDialog — logo and refusals', () => {
     expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' })
   })
 })
+
+describe('CreateProjectFromHiredDialog — fields', () => {
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    vi.mocked(api.post).mockClear()
+  })
+
+  it('starts without a rate and sends trimmed names and the chosen currency', async () => {
+    renderDialog()
+    const rate = screen.getByLabelText('Ставка')
+    expect(rate).toHaveValue('')
+    fireEvent.change(rate, { target: { value: '4200' } })
+    fireEvent.change(screen.getByLabelText('Назва проєкту'), { target: { value: ' Proj ' } })
+    fireEvent.change(screen.getByLabelText('Компанія'), { target: { value: ' Acme 2 ' } })
+    fireEvent.click(screen.getByLabelText('Валюта'))
+    fireEvent.click(within(screen.getByRole('listbox')).getByText('EUR'))
+    expect(screen.getByLabelText('Валюта')).toHaveTextContent('EUR')
+    fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/projects',
+        expect.objectContaining({ name: 'Proj', companyName: 'Acme 2', currency: 'EUR' }),
+      ),
+    )
+  })
+
+  it.each(['Назва проєкту', 'Компанія'])('marks an empty "%s", caption and field', (label) => {
+    renderDialog()
+    const input = screen.getByLabelText(label)
+    const caption = screen.getByText(label)
+    expect(caption).not.toHaveClass('text-destructive')
+    expect(input).not.toHaveClass('border-destructive')
+    fireEvent.change(input, { target: { value: ' ' } })
+    fireEvent.blur(input)
+    expect(caption).toHaveClass('text-destructive')
+    expect(input).toHaveClass('border-destructive')
+  })
+
+  it('a caption without a picker points at nothing', async () => {
+    renderDialog()
+    await screen.findByRole('option', { name: 'Olena HR' })
+    const caption = screen.getByText('Джуніор')
+    expect(caption).toHaveAttribute('for', pickerOf('Ivan Junior').id)
+    fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
+    await waitFor(() => expect(caption).not.toHaveAttribute('for'))
+    expect(caption).toBeInTheDocument()
+  })
+})

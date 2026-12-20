@@ -187,6 +187,31 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
     },
   )
 
+  it('a wrong name does not keep the first save from checking the rate', async () => {
+    await open()
+    await user.clear(nameBox())
+    await user.tab()
+    await waitFor(() => expect(nameBox()).toHaveAttribute('aria-invalid', 'true'))
+    await user.clear(rateBox())
+    await submit()
+    expect(await screen.findByText('Введіть ціле число від 1 до 2 147 483 647')).toBeInTheDocument()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it.runIf(dialog !== 'edit')('an empty start date is marked, caption and field', async () => {
+    await open()
+    const date = screen.getByLabelText('Дата початку')
+    const caption = screen.getByText('Дата початку')
+    expect(caption).not.toHaveClass('text-destructive')
+    expect(date).not.toHaveClass('border-destructive')
+    expect(caption.className + date.className).not.toMatch(/true|false|undefined/)
+    await user.clear(date)
+    await submit()
+    expect(await screen.findByText('Виберіть дату')).toBeInTheDocument()
+    expect(caption).toHaveClass('text-destructive')
+    expect(date).toHaveClass('border-destructive')
+  })
+
   // B-L-20: the edit dialog closed as if an emptied rate had been saved.
   it('every field caption names its control', async () => {
     await open()

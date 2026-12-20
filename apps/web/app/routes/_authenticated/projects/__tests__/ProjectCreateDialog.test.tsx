@@ -516,6 +516,8 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     expect(message.tagName).toBe('P')
     expect(message.className).toContain('text-xs text-destructive')
     expect(senior).toHaveClass('border-destructive')
+    expect(senior).toHaveAttribute('aria-invalid', 'true')
+    expect(senior).toHaveAccessibleDescription('Виберіть сеньйора')
     expect(senior.className).not.toContain('border-input')
     expect(screen.getByText('Сеньйор').className).toContain('text-destructive')
     fireEvent.change(senior, { target: { value: SENIOR_ID } })
