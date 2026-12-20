@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { submitContact, type SubmitContactErrorKind } from '@/lib/api'
+import { useSubmitAnswer } from '@/lib/use-submit-answer'
 import { useTurnstile } from '@/lib/use-turnstile'
 import { CONTACT_EMAIL } from '@/content/home'
 import type { Dictionary } from '@/i18n/dictionary'
@@ -74,8 +75,8 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
   const [website, setWebsite] = useState('') // honeypot — must stay empty
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [bannerMessage, setBannerMessage] = useState<string | null>(null)
-  // review round 1 MED-2 — how many Turnstile (422) failures in a row THIS
-  // submit streak has seen. Any OTHER error kind (or a successful submit)
+  // review round 1 MED-2 — how many Turnstile failures in a row (a 422, or no
+  // token at submit) THIS submit streak has seen. Any OTHER error kind (or a successful submit)
   // resets it: the escalation is specifically about "the captcha check keeps
   // failing", not a running total across the whole session.
   const [turnstileFailureStreak, setTurnstileFailureStreak] = useState(0)
@@ -93,6 +94,7 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
     token: turnstileToken,
     reset: resetTurnstile,
   } = useTurnstile()
+  const { answerRef, showAnswer } = useSubmitAnswer()
 
   // design round 1 LOW-1 — refs so a failed CLIENT-side validation can move
   // real DOM focus to the first invalid field (see `handleSubmit`), same
@@ -116,7 +118,12 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
 
   if (status === 'success') {
     return (
-      <Card className="px-6 pt-5 pb-6 text-center md:px-6" role="status">
+      <Card
+        ref={answerRef}
+        tabIndex={-1}
+        className="scroll-mt-[82px] px-6 pt-5 pb-6 text-center focus:outline-none md:px-6"
+        role="status"
+      >
         <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-primary/16 text-primary shadow-[0_0_40px_-8px_var(--marketing-glow)]">
           <Check aria-hidden="true" className="size-[30px]" />
         </div>
@@ -147,9 +154,30 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
     return errors
   }
 
+  const fail = (kind: SubmitContactErrorKind | undefined) => {
+    setStatus('error')
+    if (kind === 'turnstile') {
+      // 1st failure in a streak → plain retry copy; 2nd+ consecutive
+      // failure → the SAME copy plus an inline `hr@` link right at the
+      // point of failure (the persistent link under the button, below,
+      // stays regardless — this is an EXTRA, more visible nudge once a
+      // retry has already failed once).
+      const nextStreak = turnstileFailureStreak + 1
+      setTurnstileFailureStreak(nextStreak)
+      setBannerMessage(nextStreak >= 2 ? t.apiErrorTurnstileRepeat : t.apiErrorTurnstile)
+    } else {
+      setTurnstileFailureStreak(0)
+      setBannerMessage(t[kind ? API_ERROR_MESSAGE_KEYS[kind] : 'apiErrorValidation'])
+    }
+    showAnswer()
+    resetTurnstile()
+  }
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (status === 'submitting') return
+    setStatus('idle')
+    setBannerMessage(null)
 
     const errors = validateFields()
     if (Object.keys(errors).length > 0) {
@@ -167,7 +195,14 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
     }
 
     setFieldErrors({})
-    setBannerMessage(null)
+
+    // Without a token the API refuses the request (blocked script, expired or
+    // used token): name the cause instead of sending it.
+    if (!turnstileToken) {
+      fail('turnstile')
+      return
+    }
+
     setStatus('submitting')
 
     const trimmedCompany = company.trim()
@@ -179,37 +214,21 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
       ...(trimmedCompany ? { company: trimmedCompany } : {}),
       email: email.trim(),
       message: message.trim(),
-      turnstileToken: turnstileToken ?? '',
+      turnstileToken,
       website,
     })
 
     if (result.ok) {
       setStatus('success')
+      showAnswer()
       return
     }
 
-    setStatus('error')
-    if (result.errorKind === 'turnstile') {
-      // 1st failure in a streak → plain retry copy; 2nd+ consecutive
-      // failure → the SAME copy plus an inline `hr@` link right at the
-      // point of failure (the persistent link under the button, below,
-      // stays regardless — this is an EXTRA, more visible nudge once a
-      // retry has already failed once).
-      const nextStreak = turnstileFailureStreak + 1
-      setTurnstileFailureStreak(nextStreak)
-      setBannerMessage(nextStreak >= 2 ? t.apiErrorTurnstileRepeat : t.apiErrorTurnstile)
-    } else {
-      setTurnstileFailureStreak(0)
-      const messageKey = result.errorKind
-        ? API_ERROR_MESSAGE_KEYS[result.errorKind]
-        : 'apiErrorValidation'
-      setBannerMessage(t[messageKey])
-    }
-    resetTurnstile()
+    fail(result.errorKind)
   }
 
   // Inline `hr@` link — ONLY alongside the repeat-Turnstile-failure banner
-  // (see `handleSubmit`'s `apiErrorTurnstileRepeat` branch); every other
+  // (see `fail`'s `apiErrorTurnstileRepeat` branch); every other
   // error banner relies on the persistent link below the button instead.
   const showInlineTurnstileRetryLink =
     status === 'error' && bannerMessage === t.apiErrorTurnstileRepeat
@@ -218,8 +237,10 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
     <Card className="p-7 text-left md:p-7">
       {status === 'error' && bannerMessage && (
         <div
+          ref={answerRef}
+          tabIndex={-1}
           role="alert"
-          className="mb-5 flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/12 p-3.5 text-[0.92rem] text-destructive"
+          className="mb-5 flex scroll-mt-[82px] items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/12 p-3.5 text-[0.92rem] text-destructive focus:outline-none"
         >
           <span>
             {bannerMessage}
@@ -283,6 +304,7 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
               id={companyId}
               name="company"
               placeholder={t.companyPlaceholder}
+              maxLength={120}
               value={company}
               onChange={(e) => setCompany(e.target.value)}
             />

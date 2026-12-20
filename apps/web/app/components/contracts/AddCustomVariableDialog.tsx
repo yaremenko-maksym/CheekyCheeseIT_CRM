@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 
 const KEY_REGEX = /^[a-zA-Z][a-zA-Z0-9_]{0,49}$/
@@ -40,6 +41,7 @@ export function AddCustomVariableDialog({
   const [defaultValue, setDefaultValue] = useState('')
   const [keyError, setKeyError] = useState<string | undefined>()
   const [labelError, setLabelError] = useState<string | undefined>()
+  const [defaultError, setDefaultError] = useState<string | undefined>()
 
   const systemKeys = new Set(Object.keys(CONTRACT_VARIABLE_DESCRIPTIONS))
 
@@ -50,6 +52,7 @@ export function AddCustomVariableDialog({
       setDefaultValue('')
       setKeyError(undefined)
       setLabelError(undefined)
+      setDefaultError(undefined)
     }
     onOpenChange(v)
   }
@@ -97,9 +100,11 @@ export function AddCustomVariableDialog({
     })
 
     if (!parsed.success) {
-      const first = parsed.error.issues[0]
-      if (first?.path[0] === 'key') setKeyError(first.message)
-      else if (first?.path[0] === 'label') setLabelError(first.message)
+      // `validate` has checked the key by the same pattern, so only the two texts can be refused.
+      for (const issue of parsed.error.issues) {
+        const setError = issue.path[0] === 'label' ? setLabelError : setDefaultError
+        setError(translateZodIssue(issue))
+      }
       return
     }
 
@@ -174,9 +179,14 @@ export function AddCustomVariableDialog({
               // Stryker disable next-line StringLiteral: placeholder text only, no test reads an <input>'s placeholder attribute for this field — genuinely unobservable by the unit suite.
               placeholder={t`Київ`}
               value={defaultValue}
-              onChange={(e) => setDefaultValue(e.target.value)}
+              onChange={(e) => {
+                setDefaultValue(e.target.value)
+                setDefaultError(undefined)
+              }}
               data-testid="cv-default-input"
+              className={cn(defaultError && 'border-destructive focus-visible:ring-destructive/30')}
             />
+            {defaultError && <p className="text-[11px] text-destructive">{defaultError}</p>}
           </div>
 
           {/* Token preview */}

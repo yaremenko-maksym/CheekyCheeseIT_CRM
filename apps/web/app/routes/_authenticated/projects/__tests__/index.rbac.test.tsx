@@ -141,7 +141,10 @@ describe('/projects — owner filter', () => {
   it('ADMIN with no owner to pick gets no filter', async () => {
     renderPage('ADMIN', [])
     expect(await screen.findByTestId(cardA)).toBeInTheDocument()
-    expect(screen.queryByTestId('projects-senior-filter')).not.toBeInTheDocument()
+    // The filter holds its place until the users answer.
+    await waitFor(() =>
+      expect(screen.queryByTestId('projects-senior-filter')).not.toBeInTheDocument(),
+    )
   })
 
   it('HR (who also loads the user list) gets no owner filter', async () => {

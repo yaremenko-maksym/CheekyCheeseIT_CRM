@@ -413,13 +413,22 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
   it('shows an error toast with the API-derived message when settle rejects', async () => {
     renderDialog(TX)
     settleMock.mockRejectedValueOnce({
-      response: { data: { message: 'Boom' } },
+      response: {
+        status: 409,
+        data: {
+          statusCode: 409,
+          code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING',
+          message: 'Boom',
+        },
+      },
     })
     await pickPayer()
     await fillReceipt()
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    expect(toast.error).toHaveBeenCalledWith('Boom')
+    expect(toast.error).toHaveBeenCalledWith(
+      'Транзакція, з якої виникло зобов’язання, вже не очікує виплати — оновіть сторінку',
+    )
   })
 })
 

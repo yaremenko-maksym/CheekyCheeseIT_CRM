@@ -83,10 +83,18 @@ beforeEach(() => {
 })
 
 describe('isAlreadyRespondedError', () => {
-  it('true for a 409 (ConflictException — "уже получило ответ")', () => {
-    expect(
-      isAlreadyRespondedError({ isAxiosError: true, response: { status: 409 } }),
-    ).toBe(true)
+  const conflict = (code?: string) => ({
+    isAxiosError: true,
+    response: { status: 409, data: { statusCode: 409, code, message: 'conflict' } },
+  })
+
+  it('true for a 409 with the "already decided" code', () => {
+    expect(isAlreadyRespondedError(conflict('APPROVAL_ALREADY_DECIDED'))).toBe(true)
+  })
+
+  it('false for a 409 with any other code, and for one without a code', () => {
+    expect(isAlreadyRespondedError(conflict('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'))).toBe(false)
+    expect(isAlreadyRespondedError(conflict())).toBe(false)
   })
 
   it('SR-M-4 (PR #646 fix-round 1): false for a 404 — used to be true, but a 404 can mean the caller was NEVER an invited approver (real auth failure), not just "already responded"; only 409 is unambiguous', () => {
@@ -155,7 +163,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
 
   it('an "already responded" 409 on approve STILL invalidates BOTH keys — the list was stale, not the mutation broken', async () => {
     mockPost.mockRejectedValue(
-      Object.assign(new Error('Conflict'), { isAxiosError: true, response: { status: 409 } }),
+      Object.assign(new Error('Conflict'), { isAxiosError: true, response: { status: 409, data: { statusCode: 409, code: 'APPROVAL_ALREADY_DECIDED', message: 'conflict' } } }),
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
@@ -170,7 +178,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
 
   it('an "already responded" 409 on REJECT ALSO invalidates BOTH keys (the same onSettled logic, exercised on its own hook)', async () => {
     mockPost.mockRejectedValue(
-      Object.assign(new Error('Conflict'), { isAxiosError: true, response: { status: 409 } }),
+      Object.assign(new Error('Conflict'), { isAxiosError: true, response: { status: 409, data: { statusCode: 409, code: 'APPROVAL_ALREADY_DECIDED', message: 'conflict' } } }),
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')

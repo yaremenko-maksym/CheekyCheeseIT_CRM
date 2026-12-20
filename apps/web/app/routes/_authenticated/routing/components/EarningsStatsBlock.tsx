@@ -1,7 +1,7 @@
 import { Briefcase, TrendingUp } from 'lucide-react'
 import { m } from 'motion/react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { formatAmount, formatDate } from '@crm/shared'
+import { formatDate, formatMoney } from '@crm/shared'
 import type { SeniorEarningsStatsDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Card, CardContent } from '@/components/ui/card'
@@ -85,14 +85,14 @@ export function EarningsStatsBlock({
                 className="text-3xl font-bold tracking-tight text-primary tabular-nums sm:text-4xl"
                 data-testid="earnings-total-value"
               >
-                {formatAmount(totalEarned, 'USD')}
+                {formatMoney(totalEarned, 'USD', locale)}
               </span>
               {thisMonthEarned > 0 && (
                 <span
                   className="mb-1 rounded bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-500"
                   data-testid="earnings-total-month-badge"
                 >
-                  <Trans>+{formatAmount(thisMonthEarned, 'USD')} цього місяця</Trans>
+                  <Trans>+{formatMoney(thisMonthEarned, 'USD', locale)} цього місяця</Trans>
                 </span>
               )}
             </div>
@@ -158,7 +158,7 @@ export function EarningsStatsBlock({
             className="text-2xl font-bold tracking-tight text-primary tabular-nums"
             data-testid="earnings-this-month-value"
           >
-            {formatAmount(thisMonthEarned, 'USD')}
+            {formatMoney(thisMonthEarned, 'USD', locale)}
           </span>
 
           {/* Per-company arrival progress — «X/N приходов от компаний». */}

@@ -96,6 +96,9 @@ const HR_A: SessionUser = {
 // is its English fallback message.
 const SENIOR_REFUSAL = /You don't have permission to do this/
 
+/** The refusal for an ADMIN/HR who named no senior: the contract is the code, not the text. */
+const SENIOR_REQUIRED = { status: 400, response: { code: 'JOB_SOURCING_SENIOR_REQUIRED' } }
+
 const TEAM_A_ID = 'd5e6f7a8-1b2c-4d3e-bb00-000000000001'
 const TEAM_B_ID = 'd5e6f7a8-1b2c-4d3e-bb00-000000000002'
 const PROJECT_ID = 'd5e6f7a8-1b2c-4d3e-cc00-000000000001'
@@ -493,7 +496,7 @@ describe.skipIf(!hasDatabaseUrl())('Job sourcing — real DB integration', () =>
     for (const actor of [ADMIN, HR_A]) {
       await expect(
         service.createExclusion({ scope: 'SENIOR', kind: 'COMPANY', value: 'Mobilunity' }, actor),
-      ).rejects.toThrow(/Выберите синьора/)
+      ).rejects.toMatchObject(SENIOR_REQUIRED)
     }
 
     // Nothing leaked into the GLOBAL list (senior_id IS NULL) as a side effect.
@@ -826,8 +829,8 @@ describe.skipIf(!hasDatabaseUrl())('Job sourcing — real DB integration', () =>
   })
 
   it('tells an ADMIN/HR to pick a senior instead of complaining about a parameter', async () => {
-    await expect(service.listSuggestions(undefined, ADMIN)).rejects.toThrow(/Выберите синьора/)
-    await expect(service.listSuggestions(undefined, HR_A)).rejects.toThrow(/Выберите синьора/)
+    await expect(service.listSuggestions(undefined, ADMIN)).rejects.toMatchObject(SENIOR_REQUIRED)
+    await expect(service.listSuggestions(undefined, HR_A)).rejects.toMatchObject(SENIOR_REQUIRED)
     // A SENIOR gets the closed-queue refusal, not the "pick a senior" hint.
     await expect(service.listSuggestions(undefined, SENIOR_B)).rejects.toThrow(SENIOR_REFUSAL)
   })

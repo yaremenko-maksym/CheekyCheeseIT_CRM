@@ -132,12 +132,19 @@ const SENIOR_SHARE = {
  * package. Measured — the gate went from a full report to a crash the moment
  * these fixtures were added, and back when they became Errors.
  */
-function axiosError(status: number, message: string): Error {
+function axiosError(status: number, message: string, code?: string): Error {
   return Object.assign(new Error(message), {
     isAxiosError: true,
-    response: { status, data: { message } },
+    response: { status, data: { statusCode: status, code, message } },
   })
 }
+
+const NO_SNAPSHOT_TEXT =
+  'В однієї з часток не збережено відсоток — перерахувати її можна лише вручну'
+
+/** A coded refusal, as `apiError()` sends it: the screen shows the catalog text, never `message`. */
+const noSnapshotError = () =>
+  axiosError(400, 'raw server text', 'FINANCE_DERIVATIVE_ROW_NO_SHARE_SNAPSHOT')
 
 /** A bare 5xx with NO body — what a dev proxy returns when the upstream is down. */
 function bodilessError(status: number): Error {
@@ -423,8 +430,8 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     expect(getEditCascadePreviewMock).toHaveBeenLastCalledWith(PAID_TX.id, 30000)
   })
 
-  it('CP-19. a 4xx is NOT «проверьте соединение» — the server answered, and is quoted', async () => {
-    getEditCascadePreviewMock.mockRejectedValue(axiosError(400, 'Некорректная сумма'))
+  it('CP-19. a 4xx is NOT «проверьте соединение» — the server answered, and its reason is shown', async () => {
+    getEditCascadePreviewMock.mockRejectedValue(noSnapshotError())
     renderDialog()
     typeAmount('25000')
 
@@ -432,16 +439,16 @@ describe.sequential('cascade preview — the client half of the loop', () => {
 
     // UNCHANGED INTENT, STRENGTHENED ASSERTION. This test has always existed to
     // stop one thing: calling a refusal a connection problem, which sends the
-    // operator to check their wifi over a message the server took the trouble
-    // to write. That is still asserted, verbatim.
+    // operator to check their wifi over a refusal the server explained.
+    // That is still asserted.
     //
     // What changed is the other half. It used to prove the point by asserting
     // NO banner at all — which, once UX-6 showed that a failed preview must not
     // look like an absent one, is the wrong way to be right: it made silence
     // the correct answer to a server that answered. So the negative assertion
-    // stays and a positive one joins it — the server's own words are shown.
+    // stays and a positive one joins it — the text of the server's error code is shown.
     expect(err.textContent).not.toContain('перевірте з’єднання')
-    expect(err.textContent).toContain('Некорректная сумма')
+    expect(err.textContent).toContain(NO_SNAPSHOT_TEXT)
   })
 
   it('CP-31. UX-6 — a preview that FAILED is not treated as a preview never asked for', async () => {
@@ -556,7 +563,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     // after a failed save on row A showed B a red banner about A before the
     // operator touched anything. It heals on the next submit, which is exactly
     // what makes it misleading rather than merely wrong.
-    adminUpdateTransactionMock.mockRejectedValue(axiosError(400, 'Некорректная сумма'))
+    adminUpdateTransactionMock.mockRejectedValue(noSnapshotError())
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { rerender } = render(
       <QueryClientProvider client={qc}>
@@ -568,7 +575,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
     fireEvent.click(screen.getByTestId('admin-edit-save'))
-    await screen.findByText('Некорректная сумма')
+    await screen.findByText(NO_SNAPSHOT_TEXT)
 
     rerender(
       <QueryClientProvider client={qc}>
@@ -579,22 +586,18 @@ describe.sequential('cascade preview — the client half of the loop', () => {
       </QueryClientProvider>,
     )
 
-    expect(screen.queryByText('Некорректная сумма')).toBeNull()
+    expect(screen.queryByText(NO_SNAPSHOT_TEXT)).toBeNull()
   })
 
   it('CP-20. a 400 on save is shown as itself, not as a stale preview', async () => {
-    adminUpdateTransactionMock.mockRejectedValue(
-      axiosError(400, 'Нет снимка процента доли по производной строке'),
-    )
+    adminUpdateTransactionMock.mockRejectedValue(noSnapshotError())
     renderDialog()
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
 
     fireEvent.click(screen.getByTestId('admin-edit-save'))
 
-    await waitFor(() =>
-      expect(screen.getByText('Нет снимка процента доли по производной строке')).toBeTruthy(),
-    )
+    await waitFor(() => expect(screen.getByText(NO_SNAPSHOT_TEXT)).toBeTruthy())
     // «Обновить предпросмотр» would be useless advice here: re-fetching the
     // plan changes nothing about a refusal that is not about staleness.
     expect(screen.queryByTestId('cascade-stale-banner')).toBeNull()

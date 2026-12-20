@@ -235,6 +235,9 @@ describe('HrCreateSeniorDialog field validation on blur', () => {
     await user.tab()
     expect(fieldError('Ім’я та прізвище')).toBeNull()
     expect(name).not.toHaveClass('border-destructive')
+    fireEvent.change(name, { target: { value: 'a'.repeat(256) } })
+    fireEvent.blur(name)
+    expect(await screen.findByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
   })
 
   it('accepts an empty telegram and flags an over-long one', async () => {
@@ -420,7 +423,7 @@ describe('HrCreateSeniorDialog submit', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  it('toasts the first schema issue verbatim, or translated when it is a zod code', async () => {
+  it('toasts the text of the first schema issue, never a text that is not translated', async () => {
     const user = userEvent.setup()
     renderDialog()
     await fillRequired(user)
@@ -430,7 +433,7 @@ describe('HrCreateSeniorDialog submit', () => {
     })) as never)
     await user.click(screen.getByRole('button', { name: 'Створити' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    expect(toast.error).toHaveBeenLastCalledWith('Custom failure')
+    expect(toast.error).toHaveBeenLastCalledWith('Перевірте заповнені поля')
     schemaSpy.mockImplementationOnce((() => ({
       success: false,
       error: { issues: [{ message: 'zod.PHONE_INVALID' }] },

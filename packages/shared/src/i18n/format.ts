@@ -152,16 +152,20 @@ export function formatNumber(
  * "USDT" splitting across two lines at 320px is exactly the orphan this
  * exists to prevent (same reasoning as `format-bytes.ts`'s number/unit
  * join, apps/web's own copy of the amount side of this problem).
+ *
+ * An amount that is not a number is shown as it came, with its currency,
+ * never as `NaN`.
  */
 export function formatMoney(
   amount: number | string,
   currency: 'USDT' | 'USD' | 'EUR' | 'UAH',
   locale: Locale,
 ): string {
-  // `Number(x)` is a no-op for an already-`number` `x` (`Number(5) === 5`),
-  // so there is no separate "already a number" branch to write either —
-  // same reasoning as `formatDate` above.
-  const n = Number(amount)
+  // `Number`, not `parseFloat`: '12abc' is not 12. But a blank string is not an amount, and
+  // `Number('')` is 0.
+  const raw = String(amount).trim()
+  const n = raw === '' ? Number.NaN : Number(raw)
+  if (!Number.isFinite(n)) return `${amount} ${currency}`
   const body = new Intl.NumberFormat(INTL_TAG[locale], {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

@@ -25,11 +25,11 @@ import type { AxiosRequestConfig, AxiosResponse } from 'axios'
  * `Axios.prototype.request`'s stack-enhancement code actually runs, exactly
  * as it does against a real network response.
  */
-function fakeAdapter(backendMessage: string, status: number) {
+function fakeAdapter(data: unknown, status: number) {
   return (config: AxiosRequestConfig): Promise<AxiosResponse> =>
     new Promise((resolve, reject) => {
       settle(resolve, reject, {
-        data: { message: backendMessage },
+        data,
         status,
         statusText: 'error',
         headers: {},
@@ -40,20 +40,26 @@ function fakeAdapter(backendMessage: string, status: number) {
 }
 
 describe('axios.ts interceptor — HIGH-1: .stack never carries the backend-echoed message', () => {
-  it('freezes the stack header with the ORIGINAL axios text, even though .message becomes the backend message', async () => {
-    const backendMessage = 'Пользователь vasya@example.com уже существует'
+  it('freezes the stack header with the ORIGINAL axios text, even though .message becomes the translated backend error', async () => {
+    // A code with a text parameter: the one way backend data still reaches `.message`.
+    const body = {
+      statusCode: 409,
+      code: 'CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
+      params: { keys: 'vasya@example.com' },
+      message: 'raw',
+    }
 
     let caught: { message?: string; stack?: string } | undefined
     try {
-      await api.get('/users', { adapter: fakeAdapter(backendMessage, 409) })
+      await api.get('/users', { adapter: fakeAdapter(body, 409) })
     } catch (err) {
       caught = err as { message?: string; stack?: string }
     }
 
     expect(caught).toBeDefined()
-    // .message IS the backend text — that's the intended, unrelated fix
+    // .message carries the backend data — that's the intended, unrelated fix
     // (task fix/api-error-messages) letting the SAME user see it in a toast.
-    expect(caught?.message).toBe(backendMessage)
+    expect(caught?.message).toContain('vasya@example.com')
     // .stack's header must stay the safe, generic axios-generated text —
     // never the backend-echoed one, regardless of what .message became.
     expect(caught?.stack?.split('\n')[0]).toBe('AxiosError: Request failed with status code 409')
@@ -63,7 +69,7 @@ describe('axios.ts interceptor — HIGH-1: .stack never carries the backend-echo
   it('freezes the header safely for a status with NO backend message too (pure status-code text)', async () => {
     let caught: { message?: string; stack?: string } | undefined
     try {
-      await api.get('/documents', { adapter: fakeAdapter('', 415) })
+      await api.get('/documents', { adapter: fakeAdapter({ message: '' }, 415) })
     } catch (err) {
       caught = err as { message?: string; stack?: string }
     }
@@ -83,7 +89,7 @@ describe('axios.ts interceptor — the console line (QA-9)', () => {
     const err = await api
       .get('/users/u-1/resume/staged-pdf', {
         signal: controller.signal,
-        adapter: fakeAdapter('', 200),
+        adapter: fakeAdapter({ message: '' }, 200),
       })
       .then(
         () => null,
@@ -95,7 +101,9 @@ describe('axios.ts interceptor — the console line (QA-9)', () => {
 
   it('still logs a request that failed', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    await api.get('/users/u-1/resume/staged-pdf', { adapter: fakeAdapter('', 500) }).catch(() => {})
+    await api
+      .get('/users/u-1/resume/staged-pdf', { adapter: fakeAdapter({ message: '' }, 500) })
+      .catch(() => {})
     expect(log).toHaveBeenCalledWith(
       '[api]',
       'GET',

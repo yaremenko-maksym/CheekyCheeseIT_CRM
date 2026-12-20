@@ -804,26 +804,31 @@ test.describe('wave 2 — real API on the 7.6a seed', () => {
       ])
     /**
      * The persisted TanStack cache (`lib/persister.ts`: idb-keyval's default store, one JSON
-     * string) — its raw text and the first segment of every persisted query key.
+     * string) — its raw text, the first segment of every persisted query key and the save time.
      */
     const persisted = (page: Page) =>
       page.evaluate(
         () =>
-          new Promise<{ raw: string; keys: string[] }>((resolve, reject) => {
+          new Promise<{ raw: string; keys: string[]; savedAt: number }>((resolve, reject) => {
             const open = indexedDB.open('keyval-store')
+            // a read before the app's first write creates the database: without this store in it,
+            // idb-keyval could never write
+            open.onupgradeneeded = () => open.result.createObjectStore('keyval')
             open.onerror = () => reject(open.error)
             open.onsuccess = () => {
-              const db = open.result
-              if (!db.objectStoreNames.contains('keyval')) return resolve({ raw: '', keys: [] })
-              const get = db.transaction('keyval').objectStore('keyval').get('crm-query-cache')
+              const get = open.result
+                .transaction('keyval')
+                .objectStore('keyval')
+                .get('crm-query-cache')
               get.onerror = () => reject(get.error)
               get.onsuccess = () => {
                 const raw = typeof get.result === 'string' ? get.result : ''
                 const client = (raw ? JSON.parse(raw) : {}) as {
+                  timestamp?: number
                   clientState?: { queries?: { queryKey: unknown[] }[] }
                 }
-                const queries = client.clientState?.queries ?? []
-                resolve({ raw, keys: queries.map((q) => String(q.queryKey[0])) })
+                const keys = (client.clientState?.queries ?? []).map((q) => String(q.queryKey[0]))
+                resolve({ raw, keys, savedAt: client.timestamp ?? 0 })
               }
             }
           }),
@@ -839,28 +844,33 @@ test.describe('wave 2 — real API on the 7.6a seed', () => {
     test('10a: logout purges the persisted cache; the next account never paints the previous rows', async ({
       page,
     }) => {
-      await loginViaApi(page, SEED_EMAILS.hrA)
+      // ADMIN, not an HR: of the roles that see the queue, only ADMIN can open a screen that loads a
+      // key of the `__root.tsx` allow-list, so the purge has a real persisted answer to remove
+      await loginViaApi(page, SEED_EMAILS.admin)
+      await page.goto('/admin/tos')
+      await expect.poll(async () => (await persisted(page)).keys).toContain('tos-versions-all')
       await page.goto('/job-queue')
-      await expect(page.getByTestId(ANY_ROW)).toHaveCount(3)
-      // `projects` is on the `__root.tsx` allow-list: once it is written, the entry exists
+      await expect(page.getByTestId(ANY_ROW)).toHaveCount(Object.keys(SEED_QUEUE).length)
+      // wait for a save newer than the rows: it was made with the queue answers in memory
+      const rowsShownAt = await page.evaluate(() => Date.now())
       await nav(page, 'Проєкти')
-      await expect.poll(async () => (await persisted(page)).keys).toContain('projects')
+      await expect.poll(async () => (await persisted(page)).savedAt).toBeGreaterThan(rowsShownAt)
       const before = await persisted(page)
-      expect(before.raw.length).toBeGreaterThan(0)
+      expect(before.keys).toContain('tos-versions-all')
       // queue answers are never on the allow-list
       for (const title of Object.values(SEED_QUEUE)) expect(before.raw).not.toContain(title)
 
       await page.getByTestId('header-user-menu-trigger').click()
       await page.getByTestId('header-user-menu-logout').click()
       await expect(page).toHaveURL(/\/login/)
-      // the purge and the redirect race: read the store until it settles, not once
+      // the purge and the redirect race: read the store until it settles, not once. `raw` too:
+      // without the purge an entry with no queries stays in the store, and `keys: []` alone holds
       await expect
         .poll(async () => {
-          const after = await persisted(page)
-          const titles = Object.values(SEED_QUEUE).filter((t) => after.raw.includes(t))
-          return { keys: after.keys, titles }
+          const { raw, keys } = await persisted(page)
+          return { raw, keys }
         })
-        .toEqual({ keys: [], titles: [] })
+        .toEqual({ raw: '', keys: [] })
 
       // logout itself is a hard navigation, so the next document starts from IndexedDB alone
       await page.addInitScript(watchRows)

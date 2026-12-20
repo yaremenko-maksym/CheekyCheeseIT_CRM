@@ -6,6 +6,7 @@ import {
   CancelPendingShareButton,
   pendingShareAudience,
 } from '@/components/pending-share/cancel-pending-share'
+import { seniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { cn } from '@/lib/utils'
 
 /**
@@ -71,12 +72,14 @@ export function InfoRow({
 
 /**
  * Single source of truth for "effective SENIOR share %" display logic —
- * shows the per-project override (with the «Override» badge + tooltip)
- * or falls back to the senior's global default (with the «по умолчанию»
- * marker). Used in both the read-only Project info card and the
- * Финансы по проекту section so the two stay in lockstep.
+ * shows the per-project override (with the «Override» badge + tooltip),
+ * the team's share (with the "team share" marker) or the senior's global
+ * default (with the "default" marker), as the API resolved it. No marker when
+ * the source is not known (`seniorShareInForce`). Used in both
+ * the read-only Project info card and the project finance section, so the
+ * two stay in lockstep.
  *
- * Set `variant="inline"` for a compact one-line look (the Финансы header)
+ * Set `variant="inline"` for a compact one-line look (the finance header)
  * — the wider variant is the default and matches the existing InfoRow.
  */
 export function ProjectShareInfo({
@@ -89,7 +92,12 @@ export function ProjectShareInfo({
 }: {
   project: Pick<
     ProjectDetailDto,
-    'id' | 'seniorSharePercentOverride' | 'seniorSharePercentDefault' | 'pendingSeniorShare'
+    | 'id'
+    | 'seniorSharePercentOverride'
+    | 'seniorSharePercentDefault'
+    | 'effectiveSeniorSharePercent'
+    | 'effectiveSeniorShareSource'
+    | 'pendingSeniorShare'
   >
   variant?: 'block' | 'inline'
   /** Override the default `data-testid` so multiple instances can coexist on the same page. */
@@ -111,10 +119,8 @@ export function ProjectShareInfo({
   viewerId?: string | null | undefined
 }) {
   const { t } = useLingui()
-  const overrideRaw = project.seniorSharePercentOverride
-  const hasOverride = overrideRaw !== null && overrideRaw !== undefined
   const fallback = project.seniorSharePercentDefault ?? 40
-  const effective = hasOverride ? overrideRaw : fallback
+  const { percent: effective, source } = seniorShareInForce(project)
   const pending = project.pendingSeniorShare ?? null
   const audience = pendingShareAudience(viewerId, pending)
   return (
@@ -139,7 +145,7 @@ export function ProjectShareInfo({
         </span>
       )}
       <span className="font-medium tabular-nums">{effective}%</span>
-      {hasOverride ? (
+      {source === 'PROJECT' ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Badge
@@ -157,7 +163,11 @@ export function ProjectShareInfo({
           </TooltipContent>
         </Tooltip>
       ) : (
-        <span className="text-xs text-muted-foreground">{t`(за замовчуванням)`}</span>
+        source !== null && (
+          <span className="text-xs text-muted-foreground">
+            {source === 'TEAM' ? t`(частка команди)` : t`(за замовчуванням)`}
+          </span>
+        )
       )}
       {/* task-pending-share (position 5): значение выше — ДЕЙСТВУЮЩЕЕ, не
           меняется пока согласование открыто (AC2). Индикатор — отдельная

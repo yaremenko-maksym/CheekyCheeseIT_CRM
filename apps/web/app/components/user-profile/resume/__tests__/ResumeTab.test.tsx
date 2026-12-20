@@ -17,7 +17,7 @@ import {
   type RenderOptions,
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   DEFAULT_RESUME_LAYOUT,
   EMPTY_RESUME_CONTENT,
@@ -511,6 +511,9 @@ describe('ResumeTab — the confirm step (Task 19)', () => {
   }
 
   it('after the facts-form Submit focus moves to the progress heading', async () => {
+    // The own submit counts for 1 s of real time; a loaded machine can spend that on one render.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    onTestFinished(() => clock.mockRestore())
     setData(makeResponse(complete))
     // The server answers busy; the mocked query serves the same state on the next render.
     submitMock.mockImplementation(() => {

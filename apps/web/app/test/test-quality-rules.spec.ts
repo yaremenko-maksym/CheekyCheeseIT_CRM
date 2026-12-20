@@ -34,20 +34,20 @@ const here = dirname(fileURLToPath(import.meta.url))
 const webRoot = resolve(here, '../..')
 
 /**
- * Lint `code` under the real apps/web flat config, as if it lived at `asPath`.
- * The path drives config matching, so this exercises the same `files:` block a
+ * Lint `code` under a package's real flat config (apps/web unless told otherwise), as if it lived at
+ * `asPath`. The path drives config matching, so this exercises the same `files:` block a
  * genuine test file in that directory would hit — no bespoke test-only config.
  */
-async function lintAs(code: string, asPath: string) {
-  const eslint = new ESLint({ cwd: webRoot })
-  const [result] = await eslint.lintText(code, { filePath: resolve(webRoot, asPath) })
+async function lintAs(code: string, asPath: string, packageRoot = webRoot) {
+  const eslint = new ESLint({ cwd: packageRoot })
+  const [result] = await eslint.lintText(code, { filePath: resolve(packageRoot, asPath) })
   return result?.messages ?? []
 }
 
 const rulesFired = (messages: Awaited<ReturnType<typeof lintAs>>) =>
   new Set(messages.filter((m) => m.severity === 2).map((m) => m.ruleId))
 
-// first test pays the cold ESLint config load; under CPU load it exceeds the 15s default
+// The first test loads ESLint and its config cold, which can take longer than the 15 s default.
 describe('test-quality lint rules', { timeout: 60_000 }, () => {
   describe('the real 2026-08-07 vacuum test (portal blindness)', () => {
     const vacuumSource = readFileSync(
@@ -200,6 +200,65 @@ describe('test-quality lint rules', { timeout: 60_000 }, () => {
       ].join('\n')
 
       expect(rulesFired(await lintAs(code, asPath))).toContain('vitest/valid-expect')
+    })
+  })
+
+  // Backlog 24: `playwright/expect-expect` trusts the NAME of an assertion helper, so a helper with
+  // an emptied body kept every test that leans on it green. The rule lives in apps/e2e, so these
+  // lint under that package's own config.
+  describe('an E2E assertion helper has to assert (backlog 24)', () => {
+    const RULE = 'test-quality/assertion-helper-asserts'
+    const inSpec = 'tests/sample.spec.ts'
+    const lintE2e = (code: string, asPath: string) =>
+      lintAs(code, asPath, resolve(webRoot, '../e2e'))
+
+    it.each([
+      ['a function declaration', 'async function assertOpened(page: unknown) { void page }'],
+      ['an arrow function', 'const verifyOpened = async (page: unknown) => { void page }'],
+      ['an arrow function without a block', 'const expectOpened = (page: unknown) => page'],
+      ['a function expression', 'const assertOpened = function (page: unknown) { void page }'],
+      ['an object method', 'export const helpers = { assertOpened(page: unknown) { void page } }'],
+      ['a class method', 'export class Board { async assertOpened(page: unknown) { void page } }'],
+      [
+        'a helper that only mentions expect without calling it',
+        'function assertOpened(expect: unknown) { void expect }',
+      ],
+      [
+        'a helper that only calls itself',
+        'function assertOpened(page: unknown): void { assertOpened(page) }',
+      ],
+    ])('rejects %s with no assertion in its body', async (_shape, code) => {
+      expect(rulesFired(await lintE2e(code, inSpec))).toContain(RULE)
+    })
+
+    it.each([
+      ['calls expect', 'function assertOpened(page: unknown) { expect(page).toBeTruthy() }'],
+      [
+        'calls expect.poll',
+        'async function assertOpened(read: () => number) { await expect.poll(read).toBe(1) }',
+      ],
+      [
+        'asserts inside a step callback',
+        'async function assertOpened(page: unknown) { await test.step("x", async () => { expect(page).toBeTruthy() }) }',
+      ],
+      ['throws', 'function assertOpened(page: unknown) { if (!page) throw new Error("closed") }'],
+      [
+        'hands over to another assertion helper',
+        'const assertOpened = (page: unknown) => expectVisible(page)',
+      ],
+      [
+        'hands over to a method of a page object',
+        'const assertOpened = (board: { assertReady(): void }) => board.assertReady()',
+      ],
+      ['is named like neither of the three', 'function openBoard(page: unknown) { void page }'],
+      ['only starts with the same letters', 'function expected(page: unknown) { void page }'],
+    ])('accepts a helper that %s', async (_shape, code) => {
+      expect(rulesFired(await lintE2e(code, inSpec))).not.toContain(RULE)
+    })
+
+    it('covers the shared fixtures too, where two of the helpers live', async () => {
+      const code = 'export function expectNoDuplicates(urls: string[]): void { void urls }'
+      expect(rulesFired(await lintE2e(code, 'fixtures/sample.ts'))).toContain(RULE)
     })
   })
 })

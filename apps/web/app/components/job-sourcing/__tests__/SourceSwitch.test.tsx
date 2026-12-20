@@ -1199,7 +1199,10 @@ describe('AC5 — a refused enable', () => {
     listed = [source({ enabled: false })]
     vi.mocked(api.patch).mockRejectedValue({
       isAxiosError: true,
-      response: { status: 409, data: { message: 'Джерело зайняте іншим запуском.' } },
+      response: {
+        status: 409,
+        data: { statusCode: 409, code: 'RESUME_SOURCE_MISSING', message: 'raw' },
+      },
     })
     renderPanel()
     const toggle = await screen.findByRole('switch', { name: 'DOU' })
@@ -1210,7 +1213,7 @@ describe('AC5 — a refused enable', () => {
 
     const failure = await screen.findByTestId('job-source-enable-failure')
     expect(failure.textContent).toBe(
-      'Не вдалося увімкнути. Джерело зайняте іншим запуском. Стан не змінено.',
+      'Не вдалося увімкнути. Оригінал файлу резюме не завантажено. Стан не змінено.',
     )
     expect(failure.textContent).not.toContain('..')
   })
@@ -1219,7 +1222,10 @@ describe('AC5 — a refused enable', () => {
     listed = [source({ enabled: false })]
     vi.mocked(api.patch).mockRejectedValue({
       isAxiosError: true,
-      response: { status: 409, data: { message: 'Збій. Спробуйте пізніше' } },
+      response: {
+        status: 409,
+        data: { statusCode: 409, code: 'ACCOUNT_DISABLED', message: 'raw' },
+      },
     })
     renderPanel()
     const toggle = await screen.findByRole('switch', { name: 'DOU' })
@@ -1230,7 +1236,7 @@ describe('AC5 — a refused enable', () => {
 
     const failure = await screen.findByTestId('job-source-enable-failure')
     expect(failure.textContent).toBe(
-      'Не вдалося увімкнути. Збій. Спробуйте пізніше. Стан не змінено.',
+      'Не вдалося увімкнути. Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору. Стан не змінено.',
     )
   })
 

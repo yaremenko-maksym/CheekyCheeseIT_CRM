@@ -33,6 +33,10 @@ import {
   TAB_TITLE_MAX,
   type PageBlock,
 } from './job-sourcing'
+import {
+  EXTERNAL_URL_CORPUS,
+  expectedExternalUrlVerdict,
+} from '../__fixtures__/external-url-corpus'
 import { MAX_STACK_KEYWORD_CHARS, MAX_STACK_KEYWORDS } from '../utils/stack-keywords'
 
 /**
@@ -590,6 +594,20 @@ describe('vacancy-queue contract pins', () => {
     }
     expect(dismissJobQueueItemSchema.safeParse({ reason: 'BORING' }).success).toBe(false)
     expect(dismissJobQueueItemSchema.parse({}).reason).toBe('NOT_RELEVANT')
+  })
+})
+
+/** The same rows run through the web guard and the column CHECK (backlog 261). */
+describe('the external URL corpus, through externalHttpsUrlSchema', () => {
+  it.each(EXTERNAL_URL_CORPUS.map((row) => [row.name, row] as const))('%s', (_name, row) => {
+    const parsed = externalHttpsUrlSchema.safeParse(row.url)
+    expect(
+      parsed.success ? { verdict: 'accept', returns: parsed.data } : { verdict: 'refuse' },
+    ).toEqual(
+      expectedExternalUrlVerdict(row, 'shared') === 'accept'
+        ? { verdict: 'accept', returns: row.sharedParsed ?? row.url }
+        : { verdict: 'refuse' },
+    )
   })
 })
 

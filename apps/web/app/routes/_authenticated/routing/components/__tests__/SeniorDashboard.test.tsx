@@ -74,6 +74,12 @@ vi.mock('@/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog',
 
 import { SeniorDashboard } from '../SeniorDashboard'
 
+/** `formatMoney`'s uk amount, computed from `Intl`; whitespace as `toHaveTextContent` normalizes it. */
+const uk2dp = (n: number): string =>
+  new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    .format(n)
+    .replace(/\s/g, ' ')
+
 function makeSummary(overrides: Partial<SeniorSummaryDto> = {}): SeniorSummaryDto {
   return {
     activeProjects: {
@@ -252,13 +258,6 @@ describe('SeniorDashboard', () => {
       // `toHaveTextContent` normalizes ALL whitespace in the rendered DOM
       // text — including uk-UA's U+00A0 grouping separator — to a plain
       // space, so the expected string is normalized the same way here.
-      const uk2dp = (n: number) =>
-        new Intl.NumberFormat('uk-UA', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })
-          .format(n)
-          .replace(/\s/g, ' ')
       expect(cardEl).toHaveTextContent(`${uk2dp(1200)} USD`)
       expect(cardEl).toHaveTextContent(`Всього: ${uk2dp(5500)} USD`)
     })
@@ -268,13 +267,6 @@ describe('SeniorDashboard', () => {
       const cardEl = screen.getByTestId('kpi-pending-payouts')
       // Mutation gate (StringLiteral): the card's `title` had no assertion.
       expect(cardEl).toHaveTextContent('Очікують виплати')
-      const uk2dp = (n: number) =>
-        new Intl.NumberFormat('uk-UA', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })
-          .format(n)
-          .replace(/\s/g, ' ')
       expect(cardEl).toHaveTextContent('3')
       expect(cardEl).toHaveTextContent(`${uk2dp(2400)} USD`)
     })
@@ -416,8 +408,8 @@ describe('SeniorDashboard', () => {
       // «СТАТИСТИКА ЗАРАБОТКА» section-heading was removed in §3 refactor.
       expect(screen.queryByTestId('earnings-stats-heading')).not.toBeInTheDocument()
       expect(screen.getByTestId('earnings-total-tile')).toBeInTheDocument()
-      // Total reuses seniorShareIncome.total ($5,500.00).
-      expect(screen.getByTestId('earnings-total-value')).toHaveTextContent('$5,500.00')
+      // Total reuses seniorShareIncome.total (5500), in the app's money format.
+      expect(screen.getByTestId('earnings-total-value')).toHaveTextContent(`${uk2dp(5500)} USD`)
       // Sparkline rendered (non-empty history).
       expect(screen.getByTestId('earnings-sparkline')).toBeInTheDocument()
       expect(screen.queryByTestId('earnings-sparkline-empty')).not.toBeInTheDocument()
@@ -426,8 +418,7 @@ describe('SeniorDashboard', () => {
     it('shows the «+$X цього місяця» badge when this-month income > 0', () => {
       mountWith()
       const badge = screen.getByTestId('earnings-total-month-badge')
-      expect(badge).toHaveTextContent('$1,200.00')
-      expect(badge).toHaveTextContent('цього місяця')
+      expect(badge).toHaveTextContent(`+${uk2dp(1200)} USD цього місяця`)
     })
 
     it('hides the month badge when this-month income is 0', () => {
@@ -458,7 +449,9 @@ describe('SeniorDashboard', () => {
           timeZone: 'UTC',
         }).format(new Date(Date.UTC(2026, 5, 1))),
       )
-      expect(screen.getByTestId('earnings-this-month-value')).toHaveTextContent('$1,200.00')
+      expect(screen.getByTestId('earnings-this-month-value')).toHaveTextContent(
+        `${uk2dp(1200)} USD`,
+      )
       // Progress: received 1 / total 2 → «1/2 ... 50%».
       expect(screen.getByTestId('earnings-progress-fraction')).toHaveTextContent('1/2')
       expect(screen.getByTestId('earnings-company-progress')).toHaveTextContent(
@@ -499,7 +492,7 @@ describe('SeniorDashboard', () => {
           companyIncomeProgress: { received: 0, total: 0 },
         },
       })
-      expect(screen.getByTestId('earnings-total-value')).toHaveTextContent('$0.00')
+      expect(screen.getByTestId('earnings-total-value')).toHaveTextContent(`${uk2dp(0)} USD`)
       // Non-empty array → sparkline (flat), not the empty placeholder.
       expect(screen.getByTestId('earnings-sparkline')).toBeInTheDocument()
       expect(screen.getByTestId('earnings-progress-fraction')).toHaveTextContent('0/0')

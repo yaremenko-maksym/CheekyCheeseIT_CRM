@@ -249,6 +249,18 @@ describe('format', () => {
     expect(formatMoney(1234.5, 'USDT', 'en')).toContain(' ')
     expect(formatMoney(1234.5, 'USDT', 'en')).not.toMatch(/\d USDT/)
   })
+  it('shows an amount that is not a number as it came, never NaN (backlog 192)', () => {
+    expect(formatMoney('abc', 'USDT', 'uk')).toBe('abc USDT')
+    expect(formatMoney('', 'USDT', 'en')).toBe(' USDT')
+    expect(formatMoney('  ', 'USDT', 'en')).toBe('   USDT')
+    expect(formatMoney(Number.NaN, 'UAH', 'en')).toBe('NaN UAH')
+    expect(formatMoney(Number.POSITIVE_INFINITY, 'UAH', 'en')).toBe('Infinity UAH')
+  })
+  it('does not take a number out of text that only starts with one (CR-L-3)', () => {
+    expect(formatMoney('12abc', 'USDT', 'en')).toBe('12abc USDT')
+    expect(formatMoney('1,234.56', 'USD', 'en')).toBe('1,234.56 USD')
+    expect(formatMoney(null as unknown as string, 'USD', 'en')).toBe('null USD')
+  })
   it('compareNames orders Ukrainian letters correctly', () => {
     const sorted = ['Яків', 'Ірина', 'Євген', 'Андрій'].sort(compareNames('uk'))
     expect(sorted).toEqual(['Андрій', 'Євген', 'Ірина', 'Яків'])

@@ -29,8 +29,6 @@ import type { NewNotificationType, NotificationSubjectType } from './types'
  * локали читателя/получателя, не жёстко `ru-RU`.
  */
 function money(d: { amount: string; currency: string }, locale: Locale): string {
-  const num = Number(d.amount)
-  if (!Number.isFinite(num)) return `${d.amount} ${d.currency}`
   return formatMoney(d.amount, d.currency as 'USDT' | 'USD' | 'EUR' | 'UAH', locale)
 }
 

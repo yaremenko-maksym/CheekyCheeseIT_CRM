@@ -1,5 +1,5 @@
 import path from 'path'
-import { existsSync } from 'fs'
+import { existsSync, readFileSync, statSync } from 'fs'
 
 /**
  * Walks up from `startDir` looking for `pnpm-workspace.yaml` — the one
@@ -36,4 +36,16 @@ export function findMonorepoRoot(startDir: string): string | null {
     dir = parent
   }
   return null
+}
+
+/**
+ * True in a `git worktree` checkout: there `.git` is a file that points at
+ * `<mainRepo>/.git/worktrees/<name>`, and in the primary checkout it is a
+ * directory. Only the pointer counts. A worktree whose primary checkout has no
+ * `node_modules` is just as slow, so it needs the same limits (backlog 384).
+ */
+export function isGitWorktree(root: string): boolean {
+  const gitEntry = path.join(root, '.git')
+  if (!existsSync(gitEntry) || statSync(gitEntry).isDirectory()) return false
+  return /^gitdir: .*[\\/]worktrees[\\/]/.test(readFileSync(gitEntry, 'utf8'))
 }

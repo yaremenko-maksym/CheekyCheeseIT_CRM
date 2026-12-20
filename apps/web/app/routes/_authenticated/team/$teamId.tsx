@@ -63,6 +63,8 @@ function TeamDetailPage() {
       // Список команд в sidebar/карточках тоже показывает состав
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
     },
+    onError: (err) =>
+      toast.error(getApiErrorMessage(err, t`Не вдалося виключити учасника — спробуйте ще раз`)),
   })
 
   // Drop role - phase 1 (AC5): rotate-senior mutation. Calls the new

@@ -1,4 +1,4 @@
-import { Global, Module, NotFoundException, type OnModuleInit } from '@nestjs/common'
+import { Global, Module, type OnModuleInit } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
@@ -69,7 +69,7 @@ describe('JobSourcingModule, booted: the ledger reaches the database the app ope
     const admin = moduleRef.get(JobSourceAdminService)
     await expect(
       admin.resetFailures('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', { reason: 'fixed' }, ADMIN),
-    ).rejects.toBeInstanceOf(NotFoundException)
+    ).rejects.toMatchObject({ status: 404, response: { code: 'JOB_SOURCE_NOT_FOUND' } })
     expect(transaction).toHaveBeenCalledTimes(1)
 
     // the worker's ledger is the same container's: its start-up recovery reads the database too

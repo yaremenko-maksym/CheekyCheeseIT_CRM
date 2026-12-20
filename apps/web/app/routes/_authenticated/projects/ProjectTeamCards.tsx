@@ -7,6 +7,7 @@ import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { ROLE_LABEL_MESSAGES, useRoleLabel } from '@/components/ui/role-select'
+import { seniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -23,9 +24,8 @@ import { ROLE_VARIANT } from './constants'
  *   Доля дропа 5%      $50
  *   Партнёрам 50/50    $345 / $345
  *
- * Senior share = `seniorSharePercentOverride ?? seniorSharePercentDefault`
- * (same rule as the existing «Override» badge widget). Drop share is read
- * from the snapshot on the project DTO. The remainder is split 50/50
+ * Senior share comes from `seniorShareInForce`, like the «Override» badge
+ * widget. Drop share is read from the project DTO. The remainder is split 50/50
  * between partners. Component is mounted only when the project is a
  * drop-project (`project.dropId != null`); the caller enforces the RBAC
  * (ADMIN/SENIOR/DROP — same audience that sees the Финансы tab).
@@ -34,7 +34,7 @@ export function ProjectDropDistribution({ project }: { project: ProjectDetailDto
   const { t } = useLingui()
   // Use $1000 as the canonical example. Numbers shown without currency
   // suffix to keep the formula abstract — actual amounts vary per income.
-  const seniorPct = project.seniorSharePercentOverride ?? project.seniorSharePercentDefault ?? 40
+  const seniorPct = seniorShareInForce(project).percent
   // task-drop-share-override-and-receiver (Surface A). Override-aware: prefer
   // the backend-resolved effective % (override → user default → 5) over the
   // legacy read-time snapshot so a project-level override is reflected here too.

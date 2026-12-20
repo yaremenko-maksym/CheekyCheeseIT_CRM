@@ -10,8 +10,8 @@ import { api } from '@/lib/axios'
  *     a non-junior list would otherwise overwrite / be read by the hub,
  *     leaking unmasked rows or stale shapes.
  *  2. Keeps junior project data OFF disk — `'junior'` is NOT in the
- *     `PERSISTED_KEY_PREFIXES` allow-list in __root.tsx (where `'projects'`
- *     IS listed), so masked junior data is never written to IndexedDB.
+ *     `PERSISTED_KEY_PREFIXES` allow-list in __root.tsx, so masked junior
+ *     data is never written to IndexedDB.
  *
  * IMPORTANT: Do NOT add `'junior'` to the persist allow-list in __root.tsx.
  */

@@ -335,7 +335,9 @@ describe('interview URL fields — http(s) scheme allow-list', () => {
     // `http://` later in the string must not satisfy the allow-list.
     const r = updateInterviewSchema.safeParse({ vacancyUrl: 'javascript://x.io/%0Ahttp://y.io' })
     expect(r.success).toBe(false)
-    expect(r.error?.issues[0]?.message).toBe('URL must use http or https scheme')
+    expect(r.error?.issues[0]?.message).toBe('zod.LINK_FORMAT')
+    const noScheme = updateInterviewSchema.safeParse({ callUrl: 'x.io/a' })
+    expect(noScheme.error?.issues[0]?.message).toBe('zod.LINK_FORMAT')
     expect(updateInterviewSchema.safeParse({ vacancyUrl: 'HTTPS://x.io' }).success).toBe(true)
   })
 })
