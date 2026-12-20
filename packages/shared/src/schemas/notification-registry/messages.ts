@@ -272,7 +272,7 @@ export const DETAIL_MESSAGES = {
   },
   TRANSACTION_STATUS_CHANGED_VALIDATED: /* i18n */ {
     id: 'notification.TRANSACTION_STATUS_CHANGED.validated',
-    message: 'Валідовано: {money}',
+    message: 'Підтверджено: {money}',
   },
   TRANSACTION_STATUS_CHANGED_REJECTED: /* i18n */ {
     id: 'notification.TRANSACTION_STATUS_CHANGED.rejected',

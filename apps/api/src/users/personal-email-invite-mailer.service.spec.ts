@@ -307,8 +307,8 @@ describe('PersonalEmailInviteMailerService.sendInvite — happy path', () => {
       expectedHtml({
         lang: 'uk',
         greeting: 'Іван: цю адресу додали до CheekyCheeseIT CRM як вашу особисту.',
-        line1: 'Підтвердіть її — тоді входити можна буде і з робочої адреси, і з цієї.',
-        line2: 'Доки не підтвердите, вхід працює лише за робочою адресою.',
+        line1: 'Підтвердіть її — тоді входити можна буде і за робочим email, і за цією адресою.',
+        line2: 'Доки не підтвердите, вхід працює лише за робочим email.',
         href: `https://app.cheekycheese.tech/api/auth/invite/${INPUT.rawToken}`,
         button: 'Підтвердити адресу',
         footer: 'Якщо лист прийшов помилково, <strong>не переходьте за посиланням</strong>.',
@@ -323,8 +323,8 @@ describe('PersonalEmailInviteMailerService.sendInvite — happy path', () => {
       expectedHtml({
         lang: 'en',
         greeting: 'John, this address was added to CheekyCheeseIT CRM as your personal one.',
-        line1: 'Confirm it — then you can sign in with either your work address or this one.',
-        line2: 'Until you confirm, sign-in works only with your work address.',
+        line1: 'Confirm it — then you can sign in with either your work email or this one.',
+        line2: 'Until you confirm, sign-in works only with your work email.',
         href: `https://app.cheekycheese.tech/api/auth/invite/${INPUT_EN.rawToken}`,
         button: 'Confirm address',
         footer: 'If this email reached you by mistake, <strong>do not follow the link</strong>.',
@@ -445,8 +445,8 @@ describe('PersonalEmailInviteMailerService.sendInvite — happy path', () => {
       [
         'Іван: цю адресу додали до CheekyCheeseIT CRM як вашу особисту.',
         '',
-        'Підтвердіть її — тоді входити можна буде і з робочої адреси, і з цієї.',
-        'Доки не підтвердите, вхід працює лише за робочою адресою.',
+        'Підтвердіть її — тоді входити можна буде і за робочим email, і за цією адресою.',
+        'Доки не підтвердите, вхід працює лише за робочим email.',
         '',
         link,
         '',
@@ -464,8 +464,8 @@ describe('PersonalEmailInviteMailerService.sendInvite — happy path', () => {
       [
         'John, this address was added to CheekyCheeseIT CRM as your personal one.',
         '',
-        'Confirm it — then you can sign in with either your work address or this one.',
-        'Until you confirm, sign-in works only with your work address.',
+        'Confirm it — then you can sign in with either your work email or this one.',
+        'Until you confirm, sign-in works only with your work email.',
         '',
         `https://app.cheekycheese.tech/api/auth/invite/${INPUT_EN.rawToken}`,
         '',

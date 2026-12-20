@@ -286,7 +286,7 @@ export function ValidateDialog({
           <AlertDialogHeader>
             <AlertDialogTitle>{t`Підтвердити валідацію?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t`Транзакцію буде підтверджено і переведено у статус «Валідовано».`}
+              {t`Транзакцію буде підтверджено і переведено у статус «Підтверджено».`}
               {remainingCount > 1 && (
                 <> {t`Після підтвердження черга перейде до наступної транзакції.`}</>
               )}

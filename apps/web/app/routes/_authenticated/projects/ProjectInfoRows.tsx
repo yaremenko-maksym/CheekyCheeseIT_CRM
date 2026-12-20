@@ -156,8 +156,10 @@ export function ProjectShareInfo({
               <Trans>Override</Trans>
             </Badge>
           </TooltipTrigger>
-          <TooltipContent>
-            <Trans>Встановлено для цього проєкту; глобальна частка сеньйора: {fallback}%</Trans>
+          <TooltipContent className="max-w-[calc(100vw-2rem)] whitespace-normal">
+            <Trans>
+              Встановлено для цього проєкту; частка сеньйора за замовчуванням: {fallback}%
+            </Trans>
           </TooltipContent>
         </Tooltip>
       ) : (
@@ -282,8 +284,8 @@ export function ProjectDropShareInfo({
               <Trans>Override</Trans>
             </Badge>
           </TooltipTrigger>
-          <TooltipContent>
-            <Trans>Встановлено для цього проєкту; глобальна частка дропа: {fallback}%</Trans>
+          <TooltipContent className="max-w-[calc(100vw-2rem)] whitespace-normal">
+            <Trans>Встановлено для цього проєкту; частка дропа за замовчуванням: {fallback}%</Trans>
           </TooltipContent>
         </Tooltip>
       ) : (

@@ -568,7 +568,7 @@ export function PayoutPaymentForm({
                       <Trans>Транзакцію підтверджено</Trans>
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      <Trans>Виплату переведено у статус ОПЛАЧЕНО</Trans>
+                      <Trans>Виплату переведено у статус «Оплачено»</Trans>
                     </p>
                   </div>
                 </div>
@@ -626,7 +626,7 @@ export function PayoutPaymentForm({
 
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">
-                  <Trans>Метод оплати</Trans>
+                  <Trans>Спосіб виплати</Trans>
                 </Label>
                 <div
                   role="radiogroup"

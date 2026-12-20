@@ -49,7 +49,7 @@ export function EditTeamDialog({
             <Trans>Редагувати команду</Trans>
           </DialogTitle>
           <DialogDescription className="sr-only">
-            <Trans>Редагування назви, Telegram-посилання та заміток команди.</Trans>
+            <Trans>Редагування назви, Telegram-посилання та нотаток команди.</Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <form
@@ -114,13 +114,13 @@ export function EditTeamDialog({
               {(field) => (
                 <div className="grid gap-1.5">
                   <Label htmlFor="edit-notes">
-                    <Trans>Замітки</Trans>
+                    <Trans>Нотатки</Trans>
                   </Label>
                   <Textarea
                     id="edit-notes"
                     value={field.state.value}
                     onChange={(e) => field.handleChange(e.target.value)}
-                    placeholder={t`Внутрішні замітки…`}
+                    placeholder={t`Внутрішні нотатки…`}
                     className="min-h-20"
                   />
                 </div>

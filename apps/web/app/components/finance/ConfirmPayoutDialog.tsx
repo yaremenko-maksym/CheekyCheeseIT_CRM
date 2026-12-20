@@ -238,7 +238,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               no emoji. */}
           <div className="space-y-1.5" data-testid="confirm-payout-method-radio">
             <Label className="text-xs">
-              <Trans>Метод оплати</Trans>
+              <Trans>Спосіб виплати</Trans>
             </Label>
             <div className="grid grid-cols-2 gap-2" data-testid="confirm-payout-method-grid">
               <MethodOption

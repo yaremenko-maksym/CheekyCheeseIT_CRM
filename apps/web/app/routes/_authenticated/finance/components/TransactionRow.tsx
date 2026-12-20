@@ -436,10 +436,10 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
                   tx.seniorSharePercentSource
                     ? t`Джерело відсотка частки: ${
                         tx.seniorSharePercentSource === 'PROJECT'
-                          ? t`перевизначено на рівні проєкту`
+                          ? t`задано в проєкті`
                           : tx.seniorSharePercentSource === 'TEAM'
-                            ? t`перевизначено на рівні команди`
-                            : t`глобальне значення за замовчуванням`
+                            ? t`задано в команді`
+                            : t`особистий відсоток сеньйора за замовчуванням`
                       }`
                     : t`Відсоток частки сеньйора від цієї транзакції`
                 }

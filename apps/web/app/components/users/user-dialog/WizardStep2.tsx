@@ -80,7 +80,7 @@ export function WizardStep2({
         <div className="rounded-lg border border-dashed border-border bg-muted/30 px-4 py-6 text-center">
           <FileText className="mx-auto mb-2 h-8 w-8 text-muted-foreground/50" />
           <p className="text-sm font-medium text-muted-foreground">
-            <Trans>Немає активного шаблону контракту для цієї ролі</Trans>
+            <Trans>Немає активного шаблону договору для цієї ролі</Trans>
           </p>
           <p className="mt-1 text-xs text-muted-foreground/70">
             <Trans>Контракт можна додати пізніше з профілю користувача.</Trans>

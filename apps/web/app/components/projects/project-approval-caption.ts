@@ -46,8 +46,11 @@ export type ProjectApprovalCaptionInput = Pick<
   | 'dropApprovalPending'
 >
 
-const SENIOR_FALLBACK: MessageDescriptor = msg`сеньйора`
-const DROP_FALLBACK: MessageDescriptor = msg`дропа`
+// own context: the bare lowercase words are the genitive in other strings
+// Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs)
+const SENIOR_FALLBACK: MessageDescriptor = msg({ message: 'сеньйор', context: 'who confirms' })
+// Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs)
+const DROP_FALLBACK: MessageDescriptor = msg({ message: 'дроп', context: 'who confirms' })
 const BOTH_PENDING: MessageDescriptor = msg`Підтверджують: {drop}, {senior}`
 const SENIOR_PENDING: MessageDescriptor = msg`Підтверджує {senior}`
 const DROP_PENDING: MessageDescriptor = msg`Підтверджує {drop}`
@@ -65,7 +68,8 @@ const VIEWER_WAITS_FOR_SENIOR: MessageDescriptor = msg`Ви підтвердил
  * - `DRAFT` → who the approval is still waiting on, first-person
  *   ("Ви підтвердили. Чекаємо …") for the viewer who has already acted
  *   themselves, third-person ("Підтверджує <сеньйор>" / "Підтверджує
- *   дропа" / "Підтверджують: <дроп>, <сеньйор>") for anyone else —
+ *   <дроп>" / "Підтверджують: <дроп>, <сеньйор>"; a missing name falls back
+ *   to the nominative «сеньйор» / «дроп») for anyone else —
  *   extracted verbatim from `ProjectRow.tsx`'s own `pendingCaption` /
  *   `viewerAlreadyActedCaption` (SPEC-M-2/COPY-H-2, PR #646), including the
  *   drop-first ordering COPY-M-1 chose there (the senior's name is the one

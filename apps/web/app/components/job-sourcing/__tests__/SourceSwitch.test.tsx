@@ -288,7 +288,7 @@ describe('AC2 — disabled, paused and blocked are three different states', () =
     renderPanel()
     await screen.findByRole('switch', { name: 'DOU' })
     expect(chip()).toHaveAttribute('data-state', 'paused')
-    expect(note()).toHaveTextContent('джерело вимагає перевірки (challenge)')
+    expect(note()).toHaveTextContent('джерело вимагає перевірки')
   })
 
   it('paused with an unknown code: shows the code, not a guess', async () => {

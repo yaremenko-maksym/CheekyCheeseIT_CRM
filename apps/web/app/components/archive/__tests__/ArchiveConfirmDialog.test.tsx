@@ -226,11 +226,13 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     expect(text).toContain('від’єднається')
     // `{' '}` boundaries: "дроп" -> dropName, block1 -> block2.
     expect(text).toContain('дроп Dmytro Drop')
-    expect(text).toContain('впливає. Активний сеньйор')
+    expect(text).toContain('стосується. Активний сеньйор')
     // MUT-1 (fix-round 2): the `</Trans>{' '}<Trans>` boundary itself,
     // right after block1's closing ").").
-    expect(text).toContain('). 1 HR у команді зберігає активний статус')
-    expect(text).toContain('на архівацію це не впливає')
+    expect(text).toContain(
+      '). Команду дропа відновити не можна — після відновлення профілю створіть нову. 1 HR у команді залишається активним учасником',
+    )
+    expect(text).toContain('архівація його не стосується')
   })
 
   it('DROP team: seniorWillBeDetached=false renders the "немає" branch, not the detach sentence', async () => {

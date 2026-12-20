@@ -245,7 +245,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   ACTIVE_MEMBER_NOT_FOUND: /* i18n */ {
     id: 'api-error.ACTIVE_MEMBER_NOT_FOUND',
-    message: 'Активного учасника в проєкті не знайдено',
+    message: 'Цю людину не знайдено в активному складі проєкту',
   },
   ADMIN_CANNOT_CHANGE_OWN_ROLE: /* i18n */ {
     id: 'api-error.ADMIN_CANNOT_CHANGE_OWN_ROLE',
@@ -261,7 +261,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   ALREADY_ACTIVE_PROJECT_MEMBER: /* i18n */ {
     id: 'api-error.ALREADY_ACTIVE_PROJECT_MEMBER',
-    message: 'Користувач уже є активним учасником цього проєкту',
+    message: 'Користувач уже в активному складі цього проєкту',
   },
   ALREADY_HAS_ACTIVE_TEAM: /* i18n */ {
     id: 'api-error.ALREADY_HAS_ACTIVE_TEAM',
@@ -301,7 +301,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   CANNOT_REMOVE_LAST_ROLE_MEMBER: /* i18n */ {
     id: 'api-error.CANNOT_REMOVE_LAST_ROLE_MEMBER',
-    message: 'У проєкті має залишитися хоча б один учасник цієї ролі',
+    message: 'У складі проєкту має залишитися хоча б один співробітник цієї ролі',
   },
   CREDENTIALS_CREATE_FAILED: /* i18n */ {
     id: 'api-error.CREDENTIALS_CREATE_FAILED',
@@ -370,7 +370,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   ENTITLEMENT_TARGET_ARCHIVED: /* i18n */ {
     id: 'api-error.ENTITLEMENT_TARGET_ARCHIVED',
     message:
-      'Користувача архівовано — змінити роль і умови оплати не можна. Зароблені виплати закриваються як зазвичай; щоб змінити умови, спершу розархівуйте користувача',
+      'Користувача заархівовано — змінити роль і умови оплати не можна. Зароблені виплати закриваються як зазвичай; щоб змінити умови, спершу відновіть користувача з архіву',
   },
   FORBIDDEN_INSUFFICIENT_ROLE: /* i18n */ {
     id: 'api-error.FORBIDDEN_INSUFFICIENT_ROLE',
@@ -402,7 +402,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   HR_TEAM_SELF_ONLY: /* i18n */ {
     id: 'api-error.HR_TEAM_SELF_ONLY',
-    message: 'HR може додати до команди лише себе як HR',
+    message: 'HR може додати до нової команди лише себе як HR',
   },
   IMPERSONATION_ALREADY_ACTIVE: /* i18n */ {
     id: 'api-error.IMPERSONATION_ALREADY_ACTIVE',
@@ -543,15 +543,15 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   PERSONAL_EMAIL_ALREADY_VERIFIED: /* i18n */ {
     id: 'api-error.PERSONAL_EMAIL_ALREADY_VERIFIED',
-    message: 'Особисту адресу вже підтверджено — повторне запрошення не потрібне',
+    message: 'Особистий email уже підтверджено — повторне запрошення не потрібне',
   },
   PERSONAL_EMAIL_MUST_DIFFER_FROM_WORK: /* i18n */ {
     id: 'api-error.PERSONAL_EMAIL_MUST_DIFFER_FROM_WORK',
-    message: 'Особиста адреса має відрізнятися від робочої',
+    message: 'Особистий email має відрізнятися від робочого',
   },
   PERSONAL_EMAIL_NOT_SET: /* i18n */ {
     id: 'api-error.PERSONAL_EMAIL_NOT_SET',
-    message: 'У користувача не вказано особисту адресу',
+    message: 'У користувача не вказано особистий email',
   },
   PROJECT_ALREADY_ARCHIVED: /* i18n */ {
     id: 'api-error.PROJECT_ALREADY_ARCHIVED',
@@ -669,7 +669,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   WORK_EMAIL_MUST_DIFFER_FROM_PERSONAL: /* i18n */ {
     id: 'api-error.WORK_EMAIL_MUST_DIFFER_FROM_PERSONAL',
-    message: 'Робоча адреса має відрізнятися від особистої',
+    message: 'Робочий email має відрізнятися від особистого',
   },
 }
 
@@ -708,7 +708,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   EMAIL_NOT_AUTHORIZED: "This email doesn't have access. Contact an admin",
   EMAIL_TAKEN_BY_ANOTHER_USER: 'This email is already taken. Enter a different one',
   ENTITLEMENT_TARGET_ARCHIVED:
-    "The user is archived — their role and payment terms can't be changed. Earned payouts are settled as usual; to change the terms, unarchive the user first",
+    "The user is archived — their role and payment terms can't be changed. Earned payouts are settled as usual; to change the terms, restore the user from the archive first",
   FORBIDDEN_INSUFFICIENT_ROLE: "You don't have permission to do this",
   GOOGLE_ACCOUNT_MISMATCH: 'This email is already linked to a different Google account',
   GOOGLE_CREDENTIAL_INVALID: "Couldn't verify your Google sign-in. Try again",
@@ -723,11 +723,11 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   IMPERSONATION_ORIGIN_UNAVAILABLE: "Couldn't return to your own account. Sign in again",
   IMPERSONATION_SELF_FORBIDDEN: "You can't sign in as yourself",
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: "You can't sign in as another admin",
-  INVITE_ALREADY_USED: 'The invite has already been used',
-  INVITE_EXPIRED: 'The invite has expired',
+  INVITE_ALREADY_USED: 'The invitation has already been used',
+  INVITE_EXPIRED: 'The invitation has expired',
   INVITE_GOOGLE_ACCOUNT_MISMATCH:
-    "This Google account doesn't match the email the invite was sent to",
-  INVITE_INVALID: 'The invite is invalid',
+    "This Google account doesn't match the email the invitation was sent to",
+  INVITE_INVALID: 'The invitation is invalid',
   JOIN_DROP_TEAM_SENIOR_ONLY: 'Only a senior can be added to a drop team',
   JUNIOR_ALREADY_ON_ANOTHER_PROJECT: 'The junior is already an active member of another project',
   LOGO_DOCUMENT_DELETED: 'The logo document was deleted',
@@ -759,7 +759,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   NO_HR_CONTACT_ACCESS: 'No access to the HR contact',
   PAYMENT_TYPE_CHANGE_FORBIDDEN: "Only an admin can change the project's payment type",
   PERSONAL_EMAIL_ALREADY_VERIFIED:
-    "The personal email is already verified — there's no need to send another invite",
+    "The personal email is already verified — there's no need to send another invitation",
   PERSONAL_EMAIL_MUST_DIFFER_FROM_WORK: 'The personal email must be different from the work email',
   PERSONAL_EMAIL_NOT_SET: 'The user has no personal email set',
   PROJECT_ALREADY_ARCHIVED: 'The project is already archived',

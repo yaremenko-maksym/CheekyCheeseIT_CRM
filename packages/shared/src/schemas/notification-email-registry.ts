@@ -35,7 +35,7 @@ export const EMAIL_NOTIFICATION_MESSAGES = {
   },
   statusValidatedSubject: /* i18n */ {
     id: 'email.notification.TRANSACTION_STATUS_CHANGED.subject.validated',
-    message: 'Дохід валідовано',
+    message: 'Дохід підтверджено',
   },
   statusRejectedSubject: /* i18n */ {
     id: 'email.notification.TRANSACTION_STATUS_CHANGED.subject.rejected',

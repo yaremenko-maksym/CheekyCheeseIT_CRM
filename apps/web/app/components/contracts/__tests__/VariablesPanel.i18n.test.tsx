@@ -30,7 +30,7 @@ describe('VariablesPanel — system variable descriptions (i18n)', () => {
     const { unmount } = renderPanel()
     fireEvent.click(screen.getByTestId('system-vars-toggle'))
     // fix-round 1 (COPY-M-7): text updated with the description text.
-    expect(screen.getByText('ПІБ співробітника для контракту (юридичне ім’я)')).toBeInTheDocument()
+    expect(screen.getByText('Юридичне ПІБ співробітника для контракту')).toBeInTheDocument()
     unmount()
   })
 
@@ -59,11 +59,11 @@ describe('VariablesPanel — system variable descriptions (i18n)', () => {
  */
 describe('VariablesPanel — system variable SOURCE column (i18n)', () => {
   it.each([
-    ['employeeName', 'Картка співробітника'],
+    ['employeeName', 'Профіль співробітника'],
     ['onboardingDate', 'Авто'],
     ['companyName', 'Константи компанії'],
     ['companySharePercent', 'Авто (100 − sharePercent)'],
-    ['requisites', 'Авто (за методом оплати)'],
+    ['requisites', 'Авто (за способом виплати)'],
     ['contractNumber', 'Авто (CHK-N-YYYY)'],
   ])('renders the uk source text for %s', async (varKey, expectedSource) => {
     await loadCatalog('uk')

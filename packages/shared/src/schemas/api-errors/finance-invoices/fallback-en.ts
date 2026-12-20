@@ -62,7 +62,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_VERIFIER_UNAVAILABLE:
     'The transaction verification service is temporarily unavailable. Try again later',
   FINANCE_TX_HASH_HELD_BY_DELETED:
-    'This hash belongs to a deleted record. You can release it in the "Check a hash" window',
+    'This hash belongs to a deleted record. You can release it in the “Check a hash” window',
   FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED:
     "This record can't be restored: its transaction hash is already recorded for another payment or income",
   FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED: "{currency} can't be converted to USDT",
@@ -88,9 +88,9 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_MANAGER_CASH_PARTY_NOT_SELF:
     'As a manager you can record only money you pay or receive yourself.',
   FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED:
-    'The payer or recipient must be you or an active partner (ADMIN).',
+    'The payer or recipient must be you or an active administrator partner.',
   FINANCE_EXPENSE_PAYER_MUST_BE_SELF:
-    'A partner (ADMIN) records only expenses paid from their own account.',
+    'A partner records only expenses paid from their own account.',
   FINANCE_MANAGER_CASH_ADMIN_ONLY: 'Only an admin can record this kind of entry.',
   FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER: 'The recipient must be a manager.',
   FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD: 'A settlement can only be dated from December 2026 onward.',
@@ -193,7 +193,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     "Can't compute the earlier balance: there must be exactly one other partner",
   FINANCE_ACCOUNTANT_SUMMARY_FORBIDDEN: 'This section is not available for your role',
   FINANCE_SENIOR_SUMMARY_FORBIDDEN: 'Only an admin or a senior can see the senior summary',
-  FINANCE_INCOME_COMPLIANCE_FORBIDDEN: 'Only an admin can see the income compliance overview',
+  FINANCE_INCOME_COMPLIANCE_FORBIDDEN: 'Only an admin can see income tracking',
   FINANCE_SALARY_MONTH_GAP_FORBIDDEN: 'Only an admin can see the missed salary months report',
   FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN: 'Only an admin can fill in missed salary months',
   FINANCE_ADMIN_BALANCE_FORBIDDEN: "Only that admin can see an admin's balance",

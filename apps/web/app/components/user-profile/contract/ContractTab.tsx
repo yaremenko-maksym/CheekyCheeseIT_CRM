@@ -211,12 +211,12 @@ export function ContractTab({
     return (
       <ContractEmptyState
         testId="contract-tab-no-template"
-        title={<Trans>Немає шаблону контракту для ролі «{roleLabel}»</Trans>}
+        title={<Trans>Немає шаблону договору для ролі «{roleLabel}»</Trans>}
         hint={
           canManageTemplates ? (
-            <Trans>Створіть шаблон контракту для цієї ролі, щоб сформувати контракт</Trans>
+            <Trans>Створіть шаблон договору для цієї ролі, щоб сформувати контракт</Trans>
           ) : (
-            <Trans>Попросіть адміністратора створити шаблон контракту для цієї ролі</Trans>
+            <Trans>Попросіть адміністратора створити шаблон договору для цієї ролі</Trans>
           )
         }
       >

@@ -254,7 +254,7 @@ describe('ContractTab — isNoTemplate via API error envelope code', () => {
     // COPY-M-7 (PR #694 fix-round 4, migrated task-i18n-stage3b): the empty
     // state shows the role's uk label ("Сеньйор") from `ROLE_LABEL_MESSAGES`,
     // never the raw enum ("SENIOR").
-    expect(screen.getByText('Немає шаблону контракту для ролі «Сеньйор»')).toBeInTheDocument()
+    expect(screen.getByText('Немає шаблону договору для ролі «Сеньйор»')).toBeInTheDocument()
     expect(screen.queryByText(/ролі «SENIOR»/)).not.toBeInTheDocument()
   })
 
@@ -441,9 +441,9 @@ describe('ContractTab — template link and signed preview gates', () => {
       <ContractTab userId="u" targetRole="JUNIOR" canEdit={true} canManageTemplates={false} />,
     )
     expect(screen.getByTestId('contract-tab-no-template')).toHaveTextContent(
-      'Попросіть адміністратора створити шаблон контракту для цієї ролі',
+      'Попросіть адміністратора створити шаблон договору для цієї ролі',
     )
-    expect(screen.queryByText(/Створіть шаблон контракту/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Створіть шаблон договору/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('contract-tab-template-link')).not.toBeInTheDocument()
   })
 
@@ -454,7 +454,7 @@ describe('ContractTab — template link and signed preview gates', () => {
       <ContractTab userId="u" targetRole="JUNIOR" canEdit={true} canManageTemplates={true} />,
     )
     expect(screen.getByTestId('contract-tab-no-template')).toHaveTextContent(
-      'Створіть шаблон контракту для цієї ролі, щоб сформувати контракт',
+      'Створіть шаблон договору для цієї ролі, щоб сформувати контракт',
     )
     expect(screen.queryByText(/Попросіть адміністратора/)).not.toBeInTheDocument()
     expect(screen.getByTestId('contract-tab-template-link')).toBeInTheDocument()

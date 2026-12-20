@@ -69,6 +69,9 @@ describe('the simulated payment in dev', () => {
       simulateResult: 'success',
       txDate: expect.any(String) as string,
     })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Оплату підтверджено', {
+      description: 'Транзакції переведено в статус «Оплачено», рахунки згенеровано.',
+    })
   })
 
   it('refuses a malformed hash, as the server does', async () => {

@@ -73,7 +73,7 @@ export function ProjectMemberDialogs({
       onCloseRemoveMember()
     },
     onError: (err) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося прибрати учасника — спробуйте ще раз`))
+      toast.error(getApiErrorMessage(err, t`Не вдалося прибрати зі складу — спробуйте ще раз`))
     },
   })
 
@@ -96,7 +96,7 @@ export function ProjectMemberDialogs({
         next.delete(userId)
         return next
       })
-      toast.error(getApiErrorMessage(err, t`Не вдалося додати учасника — спробуйте ще раз`))
+      toast.error(getApiErrorMessage(err, t`Не вдалося додати до складу — спробуйте ще раз`))
     },
   })
 
@@ -110,7 +110,7 @@ export function ProjectMemberDialogs({
               <Trans>Прибрати зі складу?</Trans>
             </DialogTitle>
             <DialogDescription className="sr-only">
-              <Trans>Підтвердження видалення учасника зі складу проєкту.</Trans>
+              <Trans>Підтвердження: прибрати співробітника зі складу проєкту.</Trans>
             </DialogDescription>
           </CrmDialogHeader>
           <CrmDialogBody className="pb-2">
@@ -153,7 +153,7 @@ export function ProjectMemberDialogs({
               <Trans>Додати до складу</Trans>
             </DialogTitle>
             <DialogDescription className="sr-only">
-              <Trans>Вибір учасників для додавання до складу проєкту.</Trans>
+              <Trans>Вибір співробітників для додавання до складу проєкту.</Trans>
             </DialogDescription>
           </CrmDialogHeader>
           <CrmDialogBody>

@@ -65,7 +65,7 @@ Each entry reads `trigger → skill · agents it applies to`.
 
 The catalog of project-local skills (name → trigger) and the procedure that reconciles this file with
 the plugins on disk live in `.claude/skills/README.md`. **Read it when you add, rename or remove a
-skill, change a trigger above, or update plugins.** CI (`check-skill-registry.yml`) fails when that
+skill, change a trigger, or update plugins.** CI (`check-skill-registry.yml`) fails when that
 catalog and `.claude/skills/` disagree.
 
 ## Workflow surface policy
