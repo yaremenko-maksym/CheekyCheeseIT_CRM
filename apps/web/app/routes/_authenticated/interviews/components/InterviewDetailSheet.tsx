@@ -83,11 +83,18 @@ export function InterviewDetailSheet({
   const closeAfterSave = useRef(false)
   const recordingsHeadingRef = useRef<HTMLHeadingElement>(null)
 
-  /** The card may be gone or moved by now, so the board is refetched; the sheet and its text stay. */
+  /**
+   * The card may be gone or moved by now, so its board is refetched (that key only: the prefix would
+   * also hit the board selector). A deleted card closes the sheet, unless that loses typed text.
+   */
   function onRefused(error: unknown) {
-    void queryClient.invalidateQueries({ queryKey: ['interviews'] })
+    void queryClient.invalidateQueries({ queryKey: ['interviews', interview.seniorId] })
     refreshBoardSeniorsOnNotExclusive(queryClient, error)
     toast.error(getUserFacingErrorMessage(error))
+    if (getApiErrorCode(error) === 'INTERVIEW_NOT_FOUND') {
+      setConfirmDelete(false)
+      if (!form.state.isDirty) onClose()
+    }
   }
 
   const updateMutation = useMutation({
