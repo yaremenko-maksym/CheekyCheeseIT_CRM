@@ -668,6 +668,23 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
     expect(paramsOf(h.updateWheres[0])).toContain('row-notes')
   })
 
+  // SR-H-2: "not before the salary date" is checked on the date the payment read, so the claim
+  // re-asserts it, NULL-safe and in milliseconds (the column holds microseconds, a JS Date does not).
+  it.each([
+    ['the read salary date', new Date('2026-09-30T10:20:30.123Z'), '2026-09-30T10:20:30.123Z'],
+    ['a NULL salary date', null, null],
+  ])('binds %s into the flip', async (_label, txDate, bound) => {
+    const h = make({ payer, tx: pendingSalary({ txDate }) })
+    await h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'payer-1' }, ADMIN)
+    const claim = dialect.sqlToQuery(h.updateWheres[0] as never)
+    const param =
+      /date_trunc\('milliseconds', "transactions"\."tx_date"\) IS NOT DISTINCT FROM \$(\d+)/.exec(
+        claim.sql,
+      )?.[1]
+    expect(param).toBeDefined()
+    expect(claim.params[Number(param) - 1]).toBe(bound)
+  })
+
   it('does not bind the old notes when the payment supplies its own', async () => {
     const h = make({ payer })
     await h.svc.paySalary(

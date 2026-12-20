@@ -361,11 +361,15 @@ export class SalaryPaymentService {
     // pre-write salary snapshot. If an admin edits that PENDING salary between
     // the read and this payment, paying the stale snapshot would record a
     // different obligation than the one just changed. Bind every mutable source
-    // field that is copied or derived from. Notes need a predicate only when
-    // they are omitted or null in the request (both copy tx.notes).
+    // field that is copied, derived from or checked against. Notes need a
+    // predicate only when they are omitted or null in the request (both copy
+    // tx.notes). SR-H-2 (PR #1735): the salary date is the floor of the payment
+    // date checked above, and this pay overwrites it. It is compared NULL-safe
+    // and in milliseconds: the column holds microseconds, a JS Date does not.
     const paymentSnapshotPredicates = [
       eq(transactions.amount, tx.amount),
       eq(transactions.currency, tx.currency),
+      sql`date_trunc('milliseconds', ${transactions.txDate}) IS NOT DISTINCT FROM ${sql.param(tx.txDate, transactions.txDate)}`,
     ]
     if (data.notes == null) {
       paymentSnapshotPredicates.push(sql`${transactions.notes} IS NOT DISTINCT FROM ${tx.notes}`)
@@ -525,8 +529,8 @@ export class SalaryPaymentService {
    *   archived receiver            -> the archival assertion throws its own error
    *   gone / deleted / not PENDING -> FINANCE_TRANSACTION_NOT_PENDING
    *   still PENDING                -> by elimination only a snapshot predicate
-   *                                   (amount / currency / copied notes,
-   *                                   SR-795-M-4) can have rejected the write, so
+   *                                   (amount / currency / salary date /
+   *                                   copied notes, SR-795-M-4, SR-H-2) can have rejected the write, so
    *                                   FINANCE_ROW_STATE_CHANGED_WHILE_EDITING —
    *                                   the code `AdminEditService` already uses
    *                                   for exactly this cause.

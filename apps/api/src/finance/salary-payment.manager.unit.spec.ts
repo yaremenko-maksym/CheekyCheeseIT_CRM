@@ -388,7 +388,14 @@ describe('paySalary — ADMIN keeps his rules (PR 7b)', () => {
     expect(claim.sql).not.toContain('"period_month" > ')
     expect(claim.params).not.toContain('manager-2')
     // No receipt compare-and-set either: exactly the snapshot he read, nothing appended.
-    expect(claim.params).toEqual(['salary-1', 'PENDING', '100.000000', 'USD', null])
+    expect(claim.params).toEqual([
+      'salary-1',
+      'PENDING',
+      '100.000000',
+      'USD',
+      '2026-12-02T00:00:00.000Z',
+      null,
+    ])
   })
 
   it('still answers 404 for an unknown id', async () => {

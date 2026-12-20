@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { kyivDayOf } from '@crm/shared'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import {
@@ -56,6 +57,9 @@ const OUT_OF_SCOPE = 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE'
 
 const codeOf = (res: { body: unknown }) => (res.body as { code?: string }).code
 const idOf = (res: { body: unknown }) => (res.body as { id: string }).id
+/** The business day `n` days before today (Kyiv), so the dates stay inside a MANAGER's window. */
+const daysAgo = (n: number) =>
+  new Date(Date.parse(kyivDayOf(new Date())) - n * 86_400_000).toISOString().slice(0, 10)
 type ListRow = {
   id: string
   status: string
@@ -64,6 +68,11 @@ type ListRow = {
 }
 
 let app: ManagerDenyApp
+
+const PAYERS = [
+  ['MANAGER', () => app.manager],
+  ['ADMIN', () => app.admin],
+] as const
 
 /** The refused receivers of both writes. Thunks: the sessions exist only after `beforeAll`. */
 const REFUSED_RECEIVERS: readonly (readonly [string, () => string])[] = [
@@ -197,6 +206,16 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
     )
     return id
   }
+
+  const SET_TX_DATE = `UPDATE transactions SET tx_date = $2::timestamptz WHERE id = $1`
+  const statusAndDay = async (id: string) =>
+    (
+      await q<{ status: string; day: string }>(
+        `SELECT status, to_char(tx_date AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day
+         FROM transactions WHERE id = $1`,
+        [id],
+      )
+    )[0]
 
   const pay = (who: Session, id: string, extra: Record<string, unknown> = {}) =>
     app.call(who, 'PATCH', `/api/transactions/${id}/pay`, {
@@ -451,6 +470,22 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
       expect(await journalCount(id)).toBe(journalBefore)
     })
 
+    // SR-H-2: "not before the salary date" is checked on the date the payment read.
+    it.each(PAYERS)('pay by a %s: a salary date moved meanwhile is kept', async (_label, who) => {
+      const id = await seedPending(JUNIOR_FREE)
+      await q(SET_TX_DATE, [id, `${daysAgo(2)}T00:00:00Z`])
+      const journalBefore = await journalCount(id)
+      await withChangeBeforeClaim(SET_TX_DATE, [id, `${daysAgo(0)}T00:00:00Z`], async () => {
+        const res = await pay(who(), id, { txDate: daysAgo(1) })
+        expect({ status: res.status, code: codeOf(res) }).toEqual({
+          status: 400,
+          code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+        })
+      })
+      expect(await statusAndDay(id)).toEqual({ status: 'PENDING', day: daysAgo(0) })
+      expect(await journalCount(id)).toBe(journalBefore)
+    })
+
     it.each(CHANGES)('create: %s, nothing is written', async (_label, change) => {
       await resetRacer()
       const month = '2027-01'
@@ -487,6 +522,33 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
         await blocker.query('ROLLBACK')
         blocker.release()
         await resetRacer()
+      }
+    })
+  })
+
+  // The claim compares the date the payment read. These rows do not change, so they must pay.
+  describe('a salary date a JS Date cannot hold exactly still pays', () => {
+    it.each(PAYERS)('%s: microseconds', async (_label, who) => {
+      const id = await seedPending(JUNIOR_FREE)
+      await q(SET_TX_DATE, [id, `${daysAgo(2)}T10:20:30.123999Z`])
+      const res = await pay(who(), id, { txDate: daysAgo(1) })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect(await statusAndDay(id)).toEqual({ status: 'PAID', day: daysAgo(1) })
+    })
+
+    it.each(PAYERS)('%s: NULL, as before the column became NOT NULL', async (_label, who) => {
+      const id = await seedPending(JUNIOR_FREE)
+      await q('ALTER TABLE transactions ALTER COLUMN tx_date DROP NOT NULL')
+      try {
+        await q(SET_TX_DATE, [id, null])
+        const res = await pay(who(), id, { txDate: daysAgo(0) })
+        expect(res.status, JSON.stringify(res.body)).toBe(200)
+        expect(await statusAndDay(id)).toEqual({ status: 'PAID', day: daysAgo(0) })
+      } finally {
+        await q('UPDATE transactions SET tx_date = created_at WHERE id = $1 AND tx_date IS NULL', [
+          id,
+        ])
+        await q('ALTER TABLE transactions ALTER COLUMN tx_date SET NOT NULL')
       }
     })
   })
