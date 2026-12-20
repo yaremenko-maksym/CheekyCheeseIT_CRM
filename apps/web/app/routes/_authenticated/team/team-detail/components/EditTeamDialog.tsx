@@ -49,7 +49,7 @@ export function EditTeamDialog({
             <Trans>Редагувати команду</Trans>
           </DialogTitle>
           <DialogDescription className="sr-only">
-            <Trans>Редагування назви та заміток команди.</Trans>
+            <Trans>Редагування назви та нотаток команди.</Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <form

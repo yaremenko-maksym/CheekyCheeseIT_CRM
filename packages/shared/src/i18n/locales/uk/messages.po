@@ -8977,6 +8977,10 @@ msgstr "Браузер заблокував вбудований перегля�
 msgid "Очистити зображення"
 msgstr "Очистити зображення"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Редагування назви та нотаток команди."
+msgstr "Редагування назви та нотаток команди."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Розрахунок за курсом НБУ"
 msgstr "Розрахунок за курсом НБУ"
@@ -14988,10 +14992,6 @@ msgstr "Змінити оформлення можна після перевір
 #: apps/web/app/components/users/HrChipsField.tsx
 msgid "Єдиний HR у системі"
 msgstr "Єдиний HR у системі"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Редагування назви та заміток команди."
-msgstr "Редагування назви та заміток команди."
 
 #: apps/web/app/components/documents/document-labels.ts
 msgid "договір"

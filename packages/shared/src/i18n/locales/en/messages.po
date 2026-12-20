@@ -8977,6 +8977,10 @@ msgstr "Your browser blocked the embedded PDF preview. Download the file to open
 msgid "Очистити зображення"
 msgstr "Clear image"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Редагування назви та нотаток команди."
+msgstr "Edit the team's name and notes."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Розрахунок за курсом НБУ"
 msgstr "Calculated at the NBU rate"
@@ -14988,10 +14992,6 @@ msgstr "You can change the formatting after the check."
 #: apps/web/app/components/users/HrChipsField.tsx
 msgid "Єдиний HR у системі"
 msgstr "The only HR in the system"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Редагування назви та заміток команди."
-msgstr "Edit the team's name and notes."
 
 #: apps/web/app/components/documents/document-labels.ts
 msgid "договір"

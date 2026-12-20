@@ -95,7 +95,7 @@ describe('EditTeamDialog rendering', () => {
   it('renders title, description and the name and notes fields', () => {
     renderDialog({ defaults: { name: 'Alpha', notes: 'hi' } })
     expect(screen.getByText('Редагувати команду')).toBeTruthy()
-    expect(screen.getByText('Редагування назви та заміток команди.')).toBeTruthy()
+    expect(screen.getByText('Редагування назви та нотаток команди.')).toBeTruthy()
     const name = screen.getByLabelText(/Назва/) as HTMLInputElement
     expect(name.id).toBe('edit-name')
     expect(name.value).toBe('Alpha')
