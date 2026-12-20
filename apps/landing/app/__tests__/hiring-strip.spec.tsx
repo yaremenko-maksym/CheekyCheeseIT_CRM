@@ -53,7 +53,7 @@ describe('HiringStrip', () => {
 
   it('count>0 — показывает число и ведёт на /careers/', async () => {
     renderStrip(3)
-    const link = await screen.findByRole('link', { name: /We're hiring — 3 open positions/ })
+    const link = await screen.findByRole('link', { name: /We're hiring — 3 open roles/ })
     expect(link.getAttribute('href')).toBe('/careers')
   })
 
@@ -77,7 +77,7 @@ describe('HiringStrip', () => {
   it('число изменилось (N разное) — полоса показывается снова, даже если старое N было закрыто', async () => {
     window.localStorage.setItem(STORAGE_KEY, '3')
     renderStrip(5)
-    const link = await screen.findByRole('link', { name: /We're hiring — 5 open positions/ })
+    const link = await screen.findByRole('link', { name: /We're hiring — 5 open roles/ })
     expect(link).toBeTruthy()
   })
 

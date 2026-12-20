@@ -110,7 +110,7 @@ describe('VacancyApplyForm', () => {
     await user.click(screen.getByRole('button', { name: 'Submit application' }))
 
     const banner = await screen.findByRole('alert')
-    expect(banner).toHaveTextContent('Too many applications sent in the last hour.')
+    expect(banner).toHaveTextContent('Too many attempts in the last hour.')
     // Form data is preserved, NOT cleared, on error.
     expect(screen.getByLabelText(/Full name/)).toHaveValue('Ada Lovelace')
     expect(screen.getByLabelText(/Email/)).toHaveValue('ada@example.com')
@@ -132,7 +132,7 @@ describe('VacancyApplyForm', () => {
     await user.click(screen.getByRole('button', { name: 'Отправить отклик' }))
 
     const banner = await screen.findByRole('alert')
-    expect(banner).toHaveTextContent('Слишком много откликов за последний час.')
+    expect(banner).toHaveTextContent('Слишком много попыток за последний час.')
   })
 
   it.each([
@@ -168,7 +168,7 @@ describe('VacancyApplyForm', () => {
     fireEvent.change(cover, { target: { value: 'x'.repeat(2001) } })
     await user.click(screen.getByRole('button', { name: 'Submit application' }))
 
-    const error = await screen.findByText('Your cover letter can be at most 2000 characters long.')
+    const error = await screen.findByText(getDictionary('en').vacancy.apply.errorCoverLetter)
     expect(cover).toHaveAttribute('aria-invalid', 'true')
     expect(cover).toHaveAttribute('aria-describedby', error.id)
     expect(submitSpy).not.toHaveBeenCalled()

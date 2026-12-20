@@ -493,11 +493,11 @@ const FAQ_ENTRIES: Record<VacancyLocale, FaqEntry[]> = {
   uk: [
     {
       q: 'Як виглядає процес найму?',
-      a: 'Надішліть заявку з резюме через форму на цій сторінці. Наша команда розглядає кожну заявку та звʼязується напряму з кандидатами, які підходять на цю вакансію.',
+      a: 'Надішліть відгук із резюме через форму на цій сторінці. Наша команда розглядає кожен відгук і звʼязується напряму з кандидатами, які підходять на цю вакансію.',
     },
     {
-      q: 'Що відбувається після подачі заявки?',
-      a: 'Ваша заявка й резюме одразу потрапляють до команди найму. Якщо ваш профіль підходить, ми звʼяжемося поштою або в Telegram, щоб призначити співбесіду.',
+      q: 'Що відбувається після надсилання відгуку?',
+      a: 'Ваш відгук і резюме одразу потрапляють до команди найму. Якщо ваш профіль підходить, ми звʼяжемося поштою або в Telegram, щоб призначити співбесіду.',
     },
     {
       q: 'Чи обовʼязково перебувати в певній країні, щоб податися?',
@@ -505,17 +505,17 @@ const FAQ_ENTRIES: Record<VacancyLocale, FaqEntry[]> = {
     },
     {
       q: 'Чи можна податися на кілька вакансій одразу?',
-      a: 'Так — надішліть окрему заявку на кожну вакансію, яка вас цікавить.',
+      a: 'Так — надішліть окремий відгук на кожну вакансію, яка вас цікавить.',
     },
   ],
   ru: [
     {
       q: 'Как выглядит процесс найма?',
-      a: 'Отправьте заявку с резюме через форму на этой странице. Наша команда рассматривает каждую заявку и связывается напрямую с кандидатами, которые подходят на вакансию.',
+      a: 'Отправьте отклик с резюме через форму на этой странице. Наша команда рассматривает каждый отклик и связывается напрямую с кандидатами, которые подходят на вакансию.',
     },
     {
-      q: 'Что происходит после подачи заявки?',
-      a: 'Ваша заявка и резюме сразу попадают к команде найма. Если ваш профиль подходит, мы свяжемся по почте или в Telegram, чтобы назначить собеседование.',
+      q: 'Что происходит после отправки отклика?',
+      a: 'Ваш отклик и резюме сразу попадают к команде найма. Если ваш профиль подходит, мы свяжемся по почте или в Telegram, чтобы назначить собеседование.',
     },
     {
       q: 'Обязательно ли находиться в определённой стране, чтобы податься?',
@@ -523,17 +523,17 @@ const FAQ_ENTRIES: Record<VacancyLocale, FaqEntry[]> = {
     },
     {
       q: 'Можно ли откликнуться на несколько вакансий сразу?',
-      a: 'Да — отправьте отдельную заявку на каждую интересующую вас вакансию.',
+      a: 'Да — отправьте отдельный отклик на каждую интересующую вас вакансию.',
     },
   ],
   es: [
     {
       q: '¿Cómo es el proceso de contratación?',
-      a: 'Envía tu candidatura con tu currículum a través del formulario de esta página. Nuestro equipo revisa cada candidatura y contacta directamente a quienes encajan con el puesto.',
+      a: 'Envía tu postulación con tu currículum a través del formulario de esta página. Nuestro equipo revisa cada postulación y contacta directamente a quienes encajan con el puesto.',
     },
     {
-      q: '¿Qué ocurre después de enviar mi candidatura?',
-      a: 'Tu candidatura y currículum llegan directamente a nuestro equipo de selección. Si tu perfil encaja, te contactaremos por correo o Telegram para programar una entrevista.',
+      q: '¿Qué ocurre después de enviar mi postulación?',
+      a: 'Tu postulación y currículum llegan directamente a nuestro equipo de selección. Si tu perfil encaja, te contactaremos por correo o Telegram para programar una entrevista.',
     },
     {
       q: '¿Necesito estar en un país concreto para aplicar?',
@@ -541,7 +541,7 @@ const FAQ_ENTRIES: Record<VacancyLocale, FaqEntry[]> = {
     },
     {
       q: '¿Puedo postularme a más de una vacante?',
-      a: 'Sí — envía una candidatura independiente por cada vacante que te interese.',
+      a: 'Sí — envía una postulación independiente por cada vacante que te interese.',
     },
   ],
   pt: [

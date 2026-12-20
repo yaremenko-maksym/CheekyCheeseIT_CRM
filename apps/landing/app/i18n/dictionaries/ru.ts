@@ -246,7 +246,7 @@ export const ru: Dictionary = {
       nameLabel: 'Имя',
       namePlaceholder: 'Ada Lovelace',
       companyLabel: 'Компания',
-      companyPlaceholder: 'Acme Inc. (необязательно)',
+      companyPlaceholder: 'Acme (необязательно)',
       emailLabel: 'Email',
       emailPlaceholder: 'you@company.com',
       messageLabel: 'Что вы строите?',
@@ -279,10 +279,10 @@ export const ru: Dictionary = {
     eyebrow: 'Вакансии',
     h1: 'Сложные задачи и senior-коллеги',
     p1: 'Нанимаем медленно и держим команды небольшими, поэтому каждая вакансия здесь закрывает настоящую потребность. Удалённо, с реальной ответственностью: вы отвечаете за результат, а не за очередь тикетов.',
-    p2: 'Ниже — открытые удалённые вакансии. Каждая из них — это живое место в работающей продуктовой команде, а не заявка «когда-нибудь».',
+    p2: 'Ниже — открытые удалённые вакансии. Каждая из них — реальное место в работающей продуктовой команде, а не вакансия «на будущее».',
     emptyTitle: 'Сейчас открытых вакансий нет',
     emptyBody:
-      'Мы нанимаем волнами и сейчас между ними. Всё равно пришлите резюме — мы храним каждый сильный профиль и напишем, как только появится подходящая роль.',
+      'Мы нанимаем волнами и сейчас между ними. Всё равно пришлите резюме — мы храним каждый сильный профиль и напишем, как только появится подходящая вакансия.',
   },
   vacancyCard: {
     viewRole: 'Смотреть вакансию',
@@ -350,7 +350,7 @@ export const ru: Dictionary = {
       namePlaceholder: 'Ada Lovelace',
       emailPlaceholder: 'you@domain.com',
       telegramPlaceholder: '@handle',
-      linkedinPlaceholder: 'https://linkedin.com/in/…',
+      linkedinPlaceholder: 'https://…',
       githubPlaceholder: 'https://github.com/…',
       coverPlaceholder:
         'Расскажите о сложной задаче, которую вы решали, и что хотели бы строить у нас.',
@@ -363,7 +363,8 @@ export const ru: Dictionary = {
       errorEmail: 'Введите корректный email.',
       errorLinkedin: 'Введите корректную ссылку на LinkedIn (https://…).',
       errorGithub: 'Введите корректную ссылку на GitHub (https://…).',
-      errorCoverLetter: 'Сопроводительное письмо может содержать не более 2000 символов.',
+      errorCoverLetter:
+        'Сопроводительное письмо может содержать не более 2000 символов. Каждый перенос строки считается за два.',
       errorFile: 'Пожалуйста, прикрепите резюме (PDF).',
       cvInvalidType: 'Резюме должно быть в формате PDF.',
       cvTooLarge: 'Файл больше 5 МБ.',
@@ -381,7 +382,7 @@ export const ru: Dictionary = {
         'Не удалось отправить отклик. Проверьте введённые данные и попробуйте снова.',
       apiErrorTooLarge: 'Файл резюме больше 5 МБ. Сожмите его и попробуйте снова.',
       apiErrorUnsupportedMedia: 'Резюме должно быть корректным PDF-файлом.',
-      apiErrorRateLimited: 'Слишком много откликов за последний час. Попробуйте позже.',
+      apiErrorRateLimited: 'Слишком много попыток за последний час. Попробуйте позже.',
       apiErrorUnavailable:
         'Не удалось сохранить отклик из-за ошибки на нашей стороне. Попробуйте позже.',
       apiErrorNetwork:

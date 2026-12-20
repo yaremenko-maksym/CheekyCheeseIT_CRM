@@ -29,10 +29,10 @@ export const pt: Dictionary = {
     // 2+ → other — irrelevant here since the strip never renders at
     // count=0); `few`/`many` unused but filled for key-set parity.
     text: {
-      one: 'Estamos contratando — 1 posição aberta',
-      few: 'Estamos contratando — {count} posições abertas',
-      many: 'Estamos contratando — {count} posições abertas',
-      other: 'Estamos contratando — {count} posições abertas',
+      one: 'Estamos contratando — 1 vaga aberta',
+      few: 'Estamos contratando — {count} vagas abertas',
+      many: 'Estamos contratando — {count} vagas abertas',
+      other: 'Estamos contratando — {count} vagas abertas',
     },
     close: 'Fechar',
   },
@@ -280,7 +280,7 @@ export const pt: Dictionary = {
     eyebrow: 'Vagas',
     h1: 'Problemas difíceis, colegas sênior',
     p1: 'Contratamos devagar e mantemos os times pequenos, então cada vaga aqui atende uma necessidade real. Remoto, e a responsabilidade é de verdade: você responde pelo resultado, não por uma fila de tickets.',
-    p2: 'Abaixo estão as vagas remotas abertas. Cada uma é um lugar real em um time de produto ativo, não uma requisição para algum dia.',
+    p2: 'Abaixo estão as vagas remotas abertas. Cada uma é um lugar de verdade em um time de produto ativo, não um "quem sabe um dia".',
     emptyTitle: 'Nenhuma vaga aberta no momento',
     emptyBody:
       'Contratamos em ondas e agora estamos entre elas. Envie seu currículo mesmo assim — guardamos todo perfil forte e entramos em contato assim que algo combinar.',
@@ -348,7 +348,7 @@ export const pt: Dictionary = {
       namePlaceholder: 'Ada Lovelace',
       emailPlaceholder: 'you@domain.com',
       telegramPlaceholder: '@handle',
-      linkedinPlaceholder: 'https://linkedin.com/in/…',
+      linkedinPlaceholder: 'https://…',
       githubPlaceholder: 'https://github.com/…',
       coverPlaceholder:
         'Conte-nos sobre algo difícil que você entregou e o que gostaria de construir aqui.',
@@ -361,7 +361,8 @@ export const pt: Dictionary = {
       errorEmail: 'Informe um email válido.',
       errorLinkedin: 'Informe uma URL de LinkedIn válida (https://…).',
       errorGithub: 'Informe uma URL de GitHub válida (https://…).',
-      errorCoverLetter: 'Sua carta de apresentação pode ter no máximo 2000 caracteres.',
+      errorCoverLetter:
+        'Sua carta de apresentação pode ter no máximo 2000 caracteres. Cada quebra de linha conta como dois.',
       errorFile: 'Por favor, anexe seu CV (PDF).',
       cvInvalidType: 'O CV deve ser um arquivo PDF.',
       cvTooLarge: 'O arquivo é maior que 5 MB.',
@@ -378,7 +379,7 @@ export const pt: Dictionary = {
         'Algo deu errado ao enviar sua candidatura. Verifique seus dados e tente novamente.',
       apiErrorTooLarge: 'Seu arquivo de CV é maior que 5 MB. Compacte-o e tente novamente.',
       apiErrorUnsupportedMedia: 'Seu CV deve ser um arquivo PDF válido.',
-      apiErrorRateLimited: 'Muitas candidaturas na última hora. Tente novamente mais tarde.',
+      apiErrorRateLimited: 'Muitas tentativas na última hora. Tente novamente mais tarde.',
       apiErrorUnavailable:
         'Não conseguimos salvar sua candidatura por um erro do nosso lado. Tente novamente mais tarde.',
       apiErrorNetwork:

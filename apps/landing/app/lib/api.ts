@@ -141,9 +141,9 @@ export interface SubmitApplicationResult {
 
 /**
  * What went wrong, from the status and the error code. The form maps the kind to a text of its
- * dictionary. 429 is only the request limit: a second application to the same role is accepted
- * and updates the first one. A failed Turnstile check is a 400, like a wrong field, so only the
- * code tells them apart.
+ * dictionary. 429 is only the request limit: a second application to the same role is always
+ * accepted. Within 24 hours it updates the first one; later it is a new application. A failed
+ * Turnstile check is a 400, like a wrong field, so only the code tells them apart.
  */
 function applicationErrorKind(status: number, body: string): SubmitApplicationErrorKind {
   switch (status) {
@@ -168,9 +168,8 @@ function applicationErrorKind(status: number, body: string): SubmitApplicationEr
  * progress.md) SPECIFICALLY so `onProgress` can report real upload percent
  * — the Fetch API has no equivalent of XHR's `upload.onprogress`, and a
  * candidate applying from a phone on a slow connection is exactly the case
- * this task's own measurement targeted. Same external contract as before
- * (status-code -> `SubmitApplicationErrorKind` mapping unchanged); `onProgress`
- * is a new, optional, backward-compatible 3rd parameter.
+ * this task's own measurement targeted. `onProgress` is optional. A failure
+ * resolves, never rejects: `applicationErrorKind` names its kind.
  */
 export function submitApplication(
   slug: string,
