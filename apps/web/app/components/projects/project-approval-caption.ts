@@ -68,7 +68,8 @@ const VIEWER_WAITS_FOR_SENIOR: MessageDescriptor = msg`Ви підтвердил
  * - `DRAFT` → who the approval is still waiting on, first-person
  *   ("Ви підтвердили. Чекаємо …") for the viewer who has already acted
  *   themselves, third-person ("Підтверджує <сеньйор>" / "Підтверджує
- *   дропа" / "Підтверджують: <дроп>, <сеньйор>") for anyone else —
+ *   <дроп>" / "Підтверджують: <дроп>, <сеньйор>"; a missing name falls back
+ *   to the nominative «сеньйор» / «дроп») for anyone else —
  *   extracted verbatim from `ProjectRow.tsx`'s own `pendingCaption` /
  *   `viewerAlreadyActedCaption` (SPEC-M-2/COPY-H-2, PR #646), including the
  *   drop-first ordering COPY-M-1 chose there (the senior's name is the one

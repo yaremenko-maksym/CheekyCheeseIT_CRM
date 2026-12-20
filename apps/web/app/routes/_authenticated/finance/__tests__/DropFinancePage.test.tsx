@@ -319,7 +319,7 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
       isLoading: false,
     })
     renderPage()
-    expect(screen.getByTestId('drop-income-status-i-pending')).toHaveTextContent('Очікує')
+    expect(screen.getByTestId('drop-income-status-i-pending')).toHaveTextContent('Очікує валідації')
     expect(screen.getByTestId('drop-income-status-i-validated')).toHaveTextContent('Підтверджено')
     expect(screen.getByTestId('drop-income-status-i-paid')).toHaveTextContent('Оплачено')
     expect(screen.getByTestId('drop-income-status-i-rejected')).toHaveTextContent('Відхилено')
@@ -384,7 +384,7 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
 
     await user.click(screen.getByTestId('drop-filter-status'))
     expect(screen.getAllByText('Усі статуси').length).toBeGreaterThan(0)
-    expect(screen.getByRole('option', { name: 'Очікує' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Очікує валідації' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Підтверджено' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Оплачено' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Відхилено' })).toBeInTheDocument()

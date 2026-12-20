@@ -30,11 +30,11 @@ export const EMAIL_INVITE_MESSAGES = {
   },
   confirmLine1: /* i18n */ {
     id: 'email.invite.confirm.line1',
-    message: 'Підтвердіть її — тоді входити можна буде і з робочої адреси, і з цієї.',
+    message: 'Підтвердіть її — тоді входити можна буде і за робочим email, і за цією адресою.',
   },
   confirmLine2: /* i18n */ {
     id: 'email.invite.confirm.line2',
-    message: 'Доки не підтвердите, вхід працює лише за робочою адресою.',
+    message: 'Доки не підтвердите, вхід працює лише за робочим email.',
   },
   button: /* i18n */ {
     id: 'email.invite.button',

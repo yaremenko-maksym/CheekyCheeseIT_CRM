@@ -38,7 +38,8 @@ export const contractTemplateSchema = z.object({
 
 /**
  * A custom (non-system) variable that can be added to a contract template.
- * At signing time the employee fills in the value via the onboarding form.
+ * An administrator or a manager fills in the value on the contract tab of the employee's profile,
+ * before the contract is marked ready to sign. The employee never enters it.
  */
 export const customVariableSchema = z.object({
   key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,49}$/, 'zod.VARIABLE_KEY_FORMAT'),
@@ -350,7 +351,7 @@ export const CONTRACT_VARIABLE_DESCRIPTIONS = {
     // fix-round 1 (COPY-M-10): «спосіб оплати» — same panel, same word as
     // `preferredMethod` above (was «метод оплати», a second word for one
     // concept).
-    message: 'Реквізити для оплати — підставляються автоматично за способом виплати',
+    message: 'Реквізити для виплат — підставляються автоматично за способом виплати',
   },
   contractNumber: /* i18n */ {
     id: 'contract-variable.contractNumber',

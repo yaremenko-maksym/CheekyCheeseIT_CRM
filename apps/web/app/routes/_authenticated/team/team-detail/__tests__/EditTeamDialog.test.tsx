@@ -98,7 +98,7 @@ describe('EditTeamDialog rendering', () => {
     renderDialog({ defaults: { name: 'Alpha', telegram: 'https://t.me/a', notes: 'hi' } })
     expect(screen.getByText('Редагувати команду')).toBeTruthy()
     expect(
-      screen.getByText('Редагування назви, Telegram-посилання та заміток команди.'),
+      screen.getByText('Редагування назви, Telegram-посилання та нотаток команди.'),
     ).toBeTruthy()
     const name = screen.getByLabelText(/Назва/) as HTMLInputElement
     expect(name.id).toBe('edit-name')

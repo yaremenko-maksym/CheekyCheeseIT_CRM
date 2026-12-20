@@ -88,7 +88,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_MANAGER_CASH_PARTY_NOT_SELF:
     'As a manager you can record only money you pay or receive yourself.',
   FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED:
-    'The payer or recipient must be you or an active partner.',
+    'The payer or recipient must be you or an active administrator partner.',
   FINANCE_EXPENSE_PAYER_MUST_BE_SELF:
     'A partner records only expenses paid from their own account.',
   FINANCE_MANAGER_CASH_ADMIN_ONLY: 'Only an admin can record this kind of entry.',

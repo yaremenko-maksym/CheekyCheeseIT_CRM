@@ -108,7 +108,15 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
             </Trans>{' '}
           </>
         )}
-        <Trans>Профіль можна відновити з архіву, але проєкти відновлюються окремо.</Trans>
+        {/* unarchiving a SENIOR restores the team too; a DROP's team stays archived */}
+        {impact.role === 'SENIOR' ? (
+          <Trans>Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.</Trans>
+        ) : (
+          <Trans>
+            Профіль можна відновити з архіву, команда залишиться в архіві, а проєкти відновлюються
+            окремо.
+          </Trans>
+        )}
       </>
     )
   }

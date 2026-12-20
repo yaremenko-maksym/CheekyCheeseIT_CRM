@@ -133,8 +133,27 @@ describe('UserArchiveImpact', () => {
         'У команді 1 HR, на проєктах — 3 джуніори: їхні профілі залишаються активними, ' +
         'оплату вони отримують як і раніше. ' +
         'HR лишаються у складі команди. ' +
-        'Профіль можна відновити з архіву, але проєкти відновлюються окремо.',
+        'Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.',
     )
+  })
+
+  it('DROP with a team: the warning says that the team stays archived', async () => {
+    await loadCatalog('uk')
+    render(
+      <UserArchiveImpact
+        entityName="Олена"
+        impact={{ ...base, role: 'DROP', teamName: 'Alpha', projectsCount: 1 }}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    const text = (screen.getByTestId('archive-warning-senior').textContent ?? '').replace(
+      /\s+/g,
+      ' ',
+    )
+    expect(text).toContain(
+      'Профіль можна відновити з архіву, команда залишиться в архіві, а проєкти відновлюються окремо.',
+    )
+    expect(text).not.toContain('Профіль і команду можна відновити')
   })
 
   it('SENIOR with a team: singular agreement when total affected HR and juniors is 1', async () => {
@@ -208,7 +227,7 @@ describe('UserArchiveImpact', () => {
       'Олена та команда «Alpha» — пов’язана пара, архівувати окремо не можна. ' +
         'В архів підуть: профіль сеньйора, команда і всі її проєкти (2 проєкти: P1, P2). ' +
         'Вхід у CRM для цього акаунта буде закрито. ' +
-        'Профіль можна відновити з архіву, але проєкти відновлюються окремо.',
+        'Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.',
     )
 
     // Also covers undefined / omitted fields defaulting to 0

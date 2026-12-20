@@ -545,9 +545,9 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
   })
 
   it.each([
-    ['SENIOR', 'Сеньйора й команду архівовано'],
-    ['DROP', 'Дропа й команду архівовано'],
-    ['JUNIOR', 'Користувача архівовано'],
+    ['SENIOR', 'Сеньйора й команду заархівовано'],
+    ['DROP', 'Дропа й команду заархівовано'],
+    ['JUNIOR', 'Користувача заархівовано'],
   ] as const)('DELETEs /users/:id and shows the %s-specific toast', async (role, expectedToast) => {
     ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { type: 'user', role, pendingTransactions: [] },

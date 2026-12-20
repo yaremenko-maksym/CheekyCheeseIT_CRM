@@ -212,6 +212,10 @@ msgstr "{0, plural, one {recipient} other {recipients}}"
 msgid "Робота"
 msgstr "Work"
 
+#: apps/web/app/components/user-profile/UserProfileShell.tsx
+msgid "Можливо, користувача заархівовано — перевірте фільтр «Архів» у списку"
+msgstr "The user may be archived — check the “Archived” filter in the list"
+
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 msgid "Адмін побачить причину й зможе запропонувати інший відсоток."
 msgstr "The admin will see the reason and can propose a different percentage."
@@ -414,10 +418,6 @@ msgstr "Signed"
 msgid "Деталі"
 msgstr "Details"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Профіль можна відновити з архіву, але проєкти відновлюються окремо."
-msgstr "The profile can be restored from the archive, but projects must be restored separately."
-
 #: apps/web/app/components/shell/ShortcutsSheet.tsx
 msgid "або"
 msgstr "or"
@@ -448,6 +448,7 @@ msgid "Керування — з профілів користувачів."
 msgstr "Managed from user profiles."
 
 #: apps/web/app/components/documents/document-status-badge.tsx
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Очікує валідації"
 msgstr "Awaiting validation"
@@ -501,6 +502,10 @@ msgstr "No adapter or config change on our side"
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Зміна реквізитів"
 msgstr "Change payout details"
+
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Профіль можна відновити з архіву, команда залишиться в архіві, а проєкти відновлюються окремо."
+msgstr "The profile can be restored from the archive; the team stays archived, and projects are restored separately."
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "PDF-документ. За потреби скористайтеся кнопкою «Завантажити для перегляду» нижче, щоб переглянути контракт у зовнішній програмі"
@@ -902,7 +907,6 @@ msgstr "Continue"
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
-#: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Готовий до підписання"
 msgstr "Ready to sign"
 
@@ -1636,6 +1640,10 @@ msgstr "Unsaved changes"
 msgid "Кінець не може бути раніше за початок"
 msgstr "The end cannot be before the start"
 
+#: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
+msgid "Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові."
+msgstr "Used in the MSA contract instead of the first and last name. Format as in the passport: last name, first name, patronymic."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено."
 msgstr "The check ran too long and stopped. Start it again — the facts are saved."
@@ -1788,7 +1796,6 @@ msgstr "Hide password"
 msgid "Загальний дохід"
 msgstr "Total income"
 
-#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Очікує"
 msgstr "Pending"
@@ -2277,6 +2284,7 @@ msgid "Нотатка адміністратора"
 msgstr "Admin note"
 
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
+#: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Позначити готовим"
 msgstr "Mark as ready"
 
@@ -3038,7 +3046,7 @@ msgstr "This entry is outside your scope: the project is archived, unknown or no
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED"
-msgstr "The payer or recipient must be you or an active partner."
+msgstr "The payer or recipient must be you or an active administrator partner."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4945,10 +4953,6 @@ msgstr "Refresh card"
 msgid "Скинути помилки джерела: {name}"
 msgstr "Reset source failures: {name}"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Редагування назви, Telegram-посилання та заміток команди."
-msgstr "Edit the team's name, Telegram link and notes."
-
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Потребують відповіді"
 msgstr "Need a response"
@@ -5658,7 +5662,7 @@ msgstr "Registration address (sole proprietor)"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
 msgid "contract-variable.requisites"
-msgstr "Payment details — filled in automatically based on the payout method"
+msgstr "Payout details — filled in automatically based on the payout method"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
@@ -6428,12 +6432,12 @@ msgstr "Confirm address"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/invite-email-registry.ts
 msgid "email.invite.confirm.line1"
-msgstr "Confirm it — then you can sign in with either your work address or this one."
+msgstr "Confirm it — then you can sign in with either your work email or this one."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/invite-email-registry.ts
 msgid "email.invite.confirm.line2"
-msgstr "Until you confirm, sign-in works only with your work address."
+msgstr "Until you confirm, sign-in works only with your work email."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/invite-email-registry.ts
@@ -6945,6 +6949,10 @@ msgstr "Add connection"
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Підписання контракту"
 msgstr "Contract signing"
+
+#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+msgid "Створіть підключення та одразу задайте signing secret. Після збереження його не можна переглянути."
+msgstr "Create a connection and set a signing secret right away. You can't view it after saving."
 
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Не вдалося перевірити, чи чекає на вас рішення щодо проєкту. Оновіть сторінку."
@@ -8117,10 +8125,6 @@ msgstr "Signing…"
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Не вдалося завантажити чек"
 msgstr "Could not upload the receipt"
-
-#: apps/web/app/components/user-profile/UserProfileShell.tsx
-msgid "Можливо, користувача архівовано — перевірте фільтр «Архів» у списку"
-msgstr "The user may be archived — check the “Archived” filter in the list"
 
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Ця картка застаріла, тому записати подачу з неї не можна."
@@ -10010,11 +10014,6 @@ msgstr "{0} · #{1} of {2}"
 msgid "Не вдалося додати нотатку"
 msgstr "Could not add the note"
 
-#: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
-#: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
-msgid "Створити виплату"
-msgstr "Create payout"
-
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "На цю адресу одразу піде запрошення. Увійти з цією адресою співробітник зможе лише після її підтвердження."
 msgstr "An invitation goes to this address right away. The employee can sign in with it only after confirming the address."
@@ -11141,6 +11140,10 @@ msgstr "Vacancy"
 msgid "Не вдалося завантажити файл"
 msgstr "Could not upload the file"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Редагування назви, Telegram-посилання та нотаток команди."
+msgstr "Edit the team's name, Telegram link and notes."
+
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "Шапка резюме"
 msgstr "Resume header"
@@ -12051,6 +12054,10 @@ msgstr "Default value (optional)"
 msgid "Технології, місце роботи {position}"
 msgstr "Technologies, job {position}"
 
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "{archivedRole, select, SENIOR {Сеньйора й команду заархівовано} DROP {Дропа й команду заархівовано} other {Користувача заархівовано}}"
+msgstr "{archivedRole, select, SENIOR {Senior and team archived} DROP {Drop and team archived} other {User archived}}"
+
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 msgid "Додати до складу"
@@ -12440,10 +12447,6 @@ msgstr "Disabled"
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Особисті дані"
 msgstr "Personal details"
-
-#: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
-msgid "Використовується в MSA-контракті замість імені та прізвища. Формат: Прізвище Ім’я По батькові."
-msgstr "Used in the MSA contract instead of the first and last name. Format as in the passport: last name, first name, patronymic."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Секрет налаштовано"
@@ -13654,6 +13657,8 @@ msgid "Не вдалося очистити аватар"
 msgstr "Could not clear the avatar"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
+#: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
+#: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 msgid "Створити заявку на виплату"
 msgstr "Create payout request"
 
@@ -13953,10 +13958,6 @@ msgstr "No notifications"
 msgid "Пізні записи за {month} і раніше ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
 msgstr "Late entries for {month} and earlier ({count, plural, one {# entry} other {# entries}})"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-msgid "Створіть підключення та одразу задайте секрет підпису (лише для запису)."
-msgstr "Create a connection and set a write-only signing secret right away."
-
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Не вдалося завантажити змінні контракту"
 msgstr "Could not load the contract variables"
@@ -14001,6 +14002,10 @@ msgstr "No managers yet"
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Умови використання не знайдено — зверніться до адміністратора"
 msgstr "Terms of Service not found — contact an admin"
+
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо."
+msgstr "The profile and the team can be restored from the archive; projects are restored separately."
 
 #: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
 msgid "Видалити адресу"
@@ -15449,10 +15454,6 @@ msgstr "Project income (cash)"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"
 msgstr "Client"
-
-#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
-msgid "{archivedRole, select, SENIOR {Сеньйора й команду архівовано} DROP {Дропа й команду архівовано} other {Користувача архівовано}}"
-msgstr "{archivedRole, select, SENIOR {Senior and team archived} DROP {Drop and team archived} other {User archived}}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 msgid "Редагувати транзакцію"

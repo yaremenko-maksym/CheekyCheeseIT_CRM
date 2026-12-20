@@ -242,7 +242,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED',
-      message: 'Стороною платежу може бути лише ви або активний партнер.',
+      message: 'Стороною платежу може бути лише ви або активний адміністратор-партнер.',
     },
     FINANCE_EXPENSE_PAYER_MUST_BE_SELF: /* i18n */ {
       id: 'api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF',

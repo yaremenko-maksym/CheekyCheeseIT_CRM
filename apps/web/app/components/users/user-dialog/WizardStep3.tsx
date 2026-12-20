@@ -65,7 +65,7 @@ export function WizardStep3({
             data-testid="wizard-mark-ready-btn"
             data-track="contract-sign-prep"
           >
-            {isMarkingReady ? t`Позначаємо…` : t`Готовий до підписання`}
+            {isMarkingReady ? t`Позначаємо…` : t`Позначити готовим`}
           </Button>
         </div>
       </div>

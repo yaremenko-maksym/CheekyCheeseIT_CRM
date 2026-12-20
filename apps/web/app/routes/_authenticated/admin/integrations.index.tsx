@@ -533,7 +533,10 @@ function CreateConnectionDialog({
             <Trans>Додати підключення</Trans>
           </DialogTitle>
           <DialogDescription>
-            <Trans>Створіть підключення та одразу задайте секрет підпису (лише для запису).</Trans>
+            <Trans>
+              Створіть підключення та одразу задайте signing secret. Після збереження його не можна
+              переглянути.
+            </Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="space-y-4 pb-4">
