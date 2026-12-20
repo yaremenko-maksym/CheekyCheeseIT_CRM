@@ -1,6 +1,7 @@
 import { test, expect, INTERVIEWS, USERS, mockAuthAs, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { Page } from '@playwright/test'
+import type { MockUser } from './fixtures/mock-data'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -593,6 +594,39 @@ test.describe('Interviews (Kanban) page', () => {
       await page.goto('/interviews')
       await expect(page.getByText(assertInCatalog(uk, 'HR-скринінг')).first()).toBeVisible()
     })
+
+    for (const role of ['ADMIN', 'HR', 'MANAGER'] as const) {
+      test(`${role}: no board before the seniors list answers; a failed list has a retry`, async ({
+        page,
+      }) => {
+        // `USERS` has no manager, so its type has no such role either
+        await mockAuthAs(page, { ...USERS.hr, role } as unknown as MockUser)
+        let answer = () => {}
+        const held = new Promise<void>((resolve) => (answer = resolve))
+        let down = true
+        await page.route(new RegExp(`${API_RE}/interviews/seniors(\\?.*)?$`), async (r) => {
+          await held
+          return down ? r.fulfill({ status: 500, body: '{"message":"error"}' }) : r.fallback()
+        })
+        const board = page.getByText(assertInCatalog(uk, 'HR-скринінг'))
+
+        await page.goto('/interviews')
+        await expect(page.locator('.animate-pulse').first()).toBeVisible()
+        await expect(board).toHaveCount(0)
+
+        answer()
+        const error = page
+          .getByRole('alert')
+          .filter({ hasText: assertInCatalog(uk, 'Не вдалося завантажити співбесіди.') })
+        await expect(error).toBeVisible()
+        await expect(board).toHaveCount(0)
+
+        down = false
+        await error.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
+        await waitForBoardReady(page)
+        await expect(error).toHaveCount(0)
+      })
+    }
 
     test('HR has senior selector visible', async ({ asHr: page }) => {
       await page.goto('/interviews')

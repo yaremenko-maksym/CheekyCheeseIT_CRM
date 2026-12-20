@@ -24,6 +24,7 @@ import type { InterviewDto, InterviewStage } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { trackFeatureClick } from '@/lib/telemetry'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
@@ -158,7 +159,9 @@ function InterviewsPage() {
   // the SAME team-scope function that gates GET /interviews, so a drop-team
   // HR sees exactly the boards they can actually open (see the hook's own
   // docblock for the divergence this replaces).
-  const { data: seniors = [] } = useBoardSeniors(isAdmin || isHR || isManager)
+  const asksSeniors = isAdmin || isHR || isManager
+  const seniorsQuery = useBoardSeniors(asksSeniors)
+  const { data: seniors = [] } = seniorsQuery
 
   const effectiveSeniorId = isSenior ? (user?.id ?? '') : (search.seniorId ?? seniors[0]?.id ?? '')
   // manager-role plan PR 3b: a MANAGER writes only on a board whose senior is
@@ -175,6 +178,12 @@ function InterviewsPage() {
       api.get<InterviewDto[]>(`/interviews?seniorId=${effectiveSeniorId}`).then((r) => r.data),
     enabled: !!effectiveSeniorId && !isJunior,
   })
+
+  // Until the seniors list answers there is no board to ask for, and columns would read a false 0.
+  // `isPending`, not `isLoading`: an offline request is paused, not in flight, and has no answer either.
+  const boardUnknown = asksSeniors && !effectiveSeniorId
+  const seniorsPending = boardUnknown && seniorsQuery.isPending
+  const seniorsFailed = boardUnknown && seniorsQuery.isLoadingError
 
   const byStage = useMemo(() => {
     const map: Record<string, InterviewDto[]> = {}
@@ -297,7 +306,7 @@ function InterviewsPage() {
 
   // Drop role - phase 1 (AC7): teamless SENIOR empty state. Hook order
   // is stable — `useActiveTeam` always runs; the gate just toggles render.
-  const { pending: routePending, showSkeleton } = useRoutePending(isLoading)
+  const { pending: routePending, showSkeleton } = useRoutePending(isLoading || seniorsPending)
   const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
   const [rejoinDialogOpen, setRejoinDialogOpen] = useState(false)
 
@@ -402,6 +411,24 @@ function InterviewsPage() {
                 ))}
               </div>
             ))}
+          </div>
+        ) : seniorsFailed ? (
+          <div className="flex-1 px-6">
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span>
+                  <Trans>Не вдалося завантажити співбесіди.</Trans>
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="min-h-11 lg:min-h-0"
+                  onClick={() => void seniorsQuery.refetch()}
+                >
+                  <Trans>Повторити</Trans>
+                </Button>
+              </AlertDescription>
+            </Alert>
           </div>
         ) : (
           <DndContext

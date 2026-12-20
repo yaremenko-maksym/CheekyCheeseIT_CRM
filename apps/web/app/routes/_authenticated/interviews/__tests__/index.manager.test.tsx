@@ -9,12 +9,13 @@
  * The board's child components are stubbed: these tests pin the props the
  * page hands them per role, not the children's own rendering.
  */
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import type { BoardSeniorDto, InterviewDto, SessionUser } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { expectRoutePendingPhases, skeletonOnScreen } from '@/test/route-pending'
 
 const OWN = '00000000-0000-4000-8000-0000000000a1'
 const SHARED = '00000000-0000-4000-8000-0000000000b1'
@@ -22,7 +23,11 @@ const SHARED = '00000000-0000-4000-8000-0000000000b1'
 const { viewer, board, guard } = vi.hoisted(() => ({
   viewer: { role: 'MANAGER' as string, signedOut: false },
   // `seniors: null` keeps GET /interviews/seniors pending (no data yet)
-  board: { seniorId: undefined as string | undefined, seniors: null as unknown[] | null },
+  board: {
+    seniorId: undefined as string | undefined,
+    seniors: null as unknown[] | null,
+    seniorsFail: false,
+  },
   guard: { roles: [] as string[] },
 }))
 
@@ -132,6 +137,8 @@ function makeInterview(seniorId: string): InterviewDto {
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn((url: string) => {
+      if (url === '/interviews/seniors' && board.seniorsFail)
+        return Promise.reject(new Error('seniors are down'))
       if (url === '/interviews/seniors')
         return board.seniors ? Promise.resolve({ data: board.seniors }) : new Promise(() => {})
       const seniorId = new URLSearchParams(url.split('?')[1]).get('seniorId')
@@ -158,12 +165,13 @@ function renderBoard(
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   // a list left in the cache by an earlier session in the same tab
   if (cachedSeniors) qc.setQueryData(['interviews', 'seniors'], cachedSeniors)
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <Page />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return { ...view, qc }
 }
 
 async function openCard(name: string) {
@@ -177,6 +185,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
   viewer.signedOut = false
   board.seniors = SENIORS
+  board.seniorsFail = false
   vi.mocked(api.get).mockClear()
 })
 
@@ -310,5 +319,103 @@ describe('/interviews — the board picker and the seniors list per role', () =>
     renderBoard('SENIOR', undefined, SENIORS)
     expect(await screen.findByRole('button', { name: 'Shared Co' })).toBeInTheDocument()
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+})
+
+describe('/interviews — the board waits for the seniors list it is built from', () => {
+  const ASKING = ['ADMIN', 'HR', 'MANAGER'] as const
+  const RETRY = 'Повторити'
+  const boardOnScreen = () => screen.queryByTestId('column-SUBMITTED') !== null
+  const settled = () => waitFor(() => expect(skeletonOnScreen()).toBe(false))
+
+  it.each(ASKING)('%s sees a skeleton, never empty columns, while the list loads', async (role) => {
+    board.seniors = null
+    renderBoard(role)
+    expect(boardOnScreen()).toBe(false)
+    await expectRoutePendingPhases()
+    expect(boardOnScreen()).toBe(false)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('an offline list (request paused, not sent) is still a skeleton, not empty columns', async () => {
+    onlineManager.setOnline(false)
+    try {
+      renderBoard('ADMIN')
+      await expectRoutePendingPhases()
+      expect(boardOnScreen()).toBe(false)
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it.each(ASKING)(
+    '%s gets the error when the list fails, and the retry opens the board',
+    async (role) => {
+      board.seniorsFail = true
+      renderBoard(role)
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Не вдалося завантажити співбесіди.',
+      )
+      expect(boardOnScreen()).toBe(false)
+      expect(skeletonOnScreen()).toBe(false)
+
+      board.seniorsFail = false
+      await userEvent.setup().click(screen.getByRole('button', { name: RETRY }))
+      expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).toBeNull()
+    },
+  )
+
+  it.each(ASKING)('%s with a list that loaded empty keeps the normal empty board', async (role) => {
+    board.seniors = []
+    renderBoard(role)
+    expect(await screen.findByTestId('column-SUBMITTED')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(skeletonOnScreen()).toBe(false)
+  })
+
+  it.each([
+    ['a list with seniors', SENIORS],
+    ['an empty list', []],
+  ])('a failed refetch over %s keeps the board', async (_name, cached) => {
+    board.seniorsFail = true
+    const { qc } = renderBoard('ADMIN', undefined, cached)
+    void qc.refetchQueries({ queryKey: ['interviews', 'seniors'] })
+    await waitFor(() =>
+      expect(qc.getQueryState(['interviews', 'seniors'])).toMatchObject({ status: 'error' }),
+    )
+    await settled()
+    expect(boardOnScreen()).toBe(true)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a board named in the URL does not wait for the list, nor hide when the list fails', async () => {
+    board.seniors = null
+    const { unmount } = renderBoard('ADMIN', OWN)
+    expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
+    unmount()
+
+    board.seniorsFail = true
+    const { qc } = renderBoard('ADMIN', OWN)
+    await waitFor(() =>
+      expect(qc.getQueryState(['interviews', 'seniors'])).toMatchObject({ status: 'error' }),
+    )
+    expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a SENIOR, who never asks for the list, gets his board at once', async () => {
+    board.seniorsFail = true
+    renderBoard('SENIOR')
+    expect(await screen.findByRole('button', { name: 'Shared Co' })).toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalledWith('/interviews/seniors')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a viewer who does not ask for the list does not wait for it', () => {
+    viewer.signedOut = true
+    renderBoard('MANAGER')
+    expect(boardOnScreen()).toBe(true)
+    expect(api.get).not.toHaveBeenCalledWith('/interviews/seniors')
   })
 })
