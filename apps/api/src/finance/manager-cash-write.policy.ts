@@ -362,6 +362,25 @@ export type ManagerRowFacts = {
   paidByHim?: boolean | null
   /** The receiver's current role; unread fails closed. */
   receiverRole?: string | null | undefined
+  /** The manager the row's project belongs to now; unread reads as another manager's. */
+  projectManagerId?: string | null | undefined
+}
+
+/**
+ * Owner 2026-12-20: the project of a post-cutoff salary without his snapshot, on a project he does
+ * not manage, stays hidden from him. One answer for the row he reads, the project filter of his list
+ * and the project id an upload names, so none of them tells him what the others hide.
+ */
+export function isSalaryProjectHidden(
+  row: Pick<ManagerRowFacts, 'type' | 'managerId' | 'periodMonth' | 'projectManagerId'>,
+  managerId: string,
+): boolean {
+  return (
+    row.type === 'SALARY' &&
+    row.periodMonth > LEGACY_LAST_PERIOD_MONTH &&
+    row.managerId !== managerId &&
+    row.projectManagerId !== managerId
+  )
 }
 
 /** An employee any MANAGER may pay a salary to (owner 2026-12-20): a JUNIOR or an HR. */
@@ -653,6 +672,7 @@ export async function loadManagerRowFacts(
       receiptAttachActorId: receiptAttachActorSql,
       paidByHim: managerPaidRowSql(managerId),
       receiverRole: receiver.role,
+      projectManagerId: projects.managerId,
     })
     .from(transactions)
     .leftJoin(projects, eq(projects.id, transactions.projectId))
@@ -668,7 +688,8 @@ export async function loadManagerRowFacts(
 /**
  * The RECEIPT upload gate of a MANAGER (D-RECEIPT; fix round 4, SR-M-5 + SO-3): the named row is in
  * his read scope and `isManagerReceiptBindable(…, 'upload')`, and a `projectId` the upload names is
- * that row's own project. Every refusal (an unknown row or project included) is the one scope 403
+ * that row's own project, one he can see (`isSalaryProjectHidden`). Every refusal (an unknown row or
+ * project included) is the one scope 403
  * except his payable salary refused only for a receipt he did not bind (the 409; fix round 10),
  * before any storage write.
  */
@@ -679,7 +700,12 @@ export async function assertManagerReceiptUpload(
   projectId: string | null | undefined,
 ): Promise<void> {
   const row = await loadManagerRowFacts(conn, managerId, transactionId)
-  if (!row || (projectId != null && projectId !== row.projectId)) throw outOfScope()
+  if (
+    !row ||
+    (projectId != null && (projectId !== row.projectId || isSalaryProjectHidden(row, managerId)))
+  ) {
+    throw outOfScope()
+  }
   if (isManagerReceiptBindable(row, managerId, 'upload')) return
   // Fix round 10 (CPY-L-1): his payable salary is refused only for the receipt now on it (a stale
   // dialog), so the answer is the 409 that tells him to refresh.

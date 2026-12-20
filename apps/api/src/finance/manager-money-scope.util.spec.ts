@@ -13,11 +13,11 @@ import {
   MANAGER_READ_EXPENSE_SCOPES,
   MANAGER_SNAPSHOT_READ_TYPES,
   isFormerPartner,
-  juniorOnHisProject,
-  managerJuniorSalaryScope,
   managerMoneyScope,
+  managerPayableSalaryScope,
   managerReadScope,
   managerSnapshotScope,
+  managerWriteScope,
   projectNotArchived,
 } from './manager-money-scope.util'
 
@@ -25,20 +25,12 @@ const MGR = 'mgr-1'
 
 // Former partner history (design 2026-12-12 §5.1): read-only, never used by a write path.
 describe('managerReadScope', () => {
-  // G4 (design 2026-12-12 §5.3): the junior salaries he may pay, and the salaries he paid himself.
-  const own = () => {
-    const money = compileWhere(managerMoneyScope(MGR))
-    const junior = compileWhere(managerJuniorSalaryScope(MGR))
-    return { money, junior }
-  }
-
-  it('a manager who was never a partner reads his money scope, his payable junior salaries and the salaries he paid', () => {
-    const { money, junior } = own()
+  it('a manager who was never a partner reads his write scope (the salaries he may pay included) and the salaries he paid', () => {
+    const write = compileWhere(managerWriteScope(MGR))
     const { sql, params } = compileWhere(managerReadScope(MGR, false))
-    expect(sql).toContain(money.sql)
-    expect(sql).toContain('jm.left_at is null')
+    expect(sql).toContain(write.sql)
     expect(sql).toContain(`"transactions"."sender_id" = $`)
-    expect(params).toEqual(expect.arrayContaining([...money.params, ...junior.params]))
+    expect(params.slice(0, write.params.length)).toEqual(write.params)
     expect(sql).not.toContain('"transactions"."period_month" <=')
   })
 
@@ -72,43 +64,30 @@ describe('managerReadScope', () => {
   )
 })
 
-describe('juniorOnHisProject (G4)', () => {
-  it('is an aliased exists over an active JUNIOR membership of his live project', () => {
-    const { sql, params } = compileWhere(juniorOnHisProject(MGR))
+// Owner 2026-12-20: the whole rule as one text, so no clause can go missing from the pay claim.
+describe('managerPayableSalaryScope', () => {
+  // Compiled inside the test: a describe-level call runs at collection, outside per-test coverage.
+  it('a PENDING, not deleted, post-cutoff SALARY to a live receiver other than him, of his snapshot or to a JUNIOR / HR, on a live project', () => {
+    const { sql, params } = compileWhere(managerPayableSalaryScope(MGR))
     expect(sql).toBe(
-      'exists (select 1 from "project_members" jm join "projects" jp on jp.id = jm.project_id join "users" ju on ju.id = jm.user_id where jm.user_id = "transactions"."receiver_id" and ju.role = \'JUNIOR\' and jm.left_at is null and jp.archived_at is null and jp.manager_id = $1)',
+      '("transactions"."type" = $1 and "transactions"."status" = $2 and "transactions"."deleted_at" is null' +
+        ' and "transactions"."period_month" > $3 and "transactions"."receiver_id" <> $4' +
+        ' and not exists (select 1 from "users" ra where ra.id = "transactions"."receiver_id" and ra.archived_at is not null)' +
+        ' and ("transactions"."manager_id" = $5 or exists (select 1 from "users" re where re.id = "transactions"."receiver_id" and re.role in ($6, $7)))' +
+        ` and ${compileWhere(projectNotArchived()).sql})`,
     )
-    expect(params).toEqual([MGR])
+    expect(params).toEqual(['SALARY', 'PENDING', '2026-11', MGR, MGR, 'JUNIOR', 'HR'])
   })
 })
 
-describe('managerJuniorSalaryScope (G4)', () => {
-  const { sql, params } = compileWhere(managerJuniorSalaryScope(MGR))
-
-  it('a PENDING, not deleted, post-cutoff SALARY', () => {
-    expect(sql).toContain('"transactions"."type" = $')
-    expect(sql).toContain('"transactions"."status" = $')
-    expect(sql).toContain('"transactions"."deleted_at" is null')
-    expect(sql).toContain('"transactions"."period_month" > $')
-    expect(params).toEqual(expect.arrayContaining(['SALARY', 'PENDING', '2026-11']))
-  })
-
-  it('whose snapshot is null or his, never another manager', () => {
-    expect(sql).toMatch(
-      /\("transactions"\."manager_id" is null or "transactions"\."manager_id" = \$\d+\)/,
-    )
-  })
-
-  it('whose receiver is not him and not archived', () => {
-    expect(sql).toContain('"transactions"."receiver_id" <> $')
-    expect(sql).toContain(
-      'not exists (select 1 from "users" ra where ra.id = "transactions"."receiver_id" and ra.archived_at is not null)',
-    )
-  })
-
-  it('whose receiver is a junior on his live project, and whose own project is not archived', () => {
-    expect(sql).toContain(compileWhere(juniorOnHisProject(MGR)).sql.split('$1')[0])
-    expect(sql).toContain(compileWhere(projectNotArchived()).sql)
+describe('managerWriteScope', () => {
+  it('is his money scope or the salaries he may pay', () => {
+    const { sql, params } = compileWhere(managerWriteScope(MGR))
+    const money = compileWhere(managerMoneyScope(MGR))
+    const payable = compileWhere(managerPayableSalaryScope(MGR))
+    expect(params).toEqual([...money.params, ...payable.params])
+    expect(sql.startsWith(`(${money.sql} or `)).toBe(true)
+    expect(sql).toContain('re.role in (')
   })
 })
 

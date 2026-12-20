@@ -6,6 +6,7 @@ import {
   isManagerPayKeepingReceipt,
   isManagerReceiptBindable,
   isManagerSalaryRow,
+  isSalaryProjectHidden,
   type ManagerRowFacts,
 } from './manager-cash-write.policy'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
@@ -201,6 +202,7 @@ function managerRowFacts(tx: TxWithRelations): ManagerRowFacts {
     projectArchivedAt: tx.project?.archivedAt,
     receiverArchivedAt: tx.receiver?.archivedAt,
     receiverRole: tx.receiver?.role,
+    projectManagerId: tx.project?.managerId,
     receiptUploadedBy: tx.receiptDocument?.uploadedBy ?? null,
     receiptAttachActorId: tx.receiptAttachActorId,
   }
@@ -233,9 +235,7 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     tx.deletedAt === null &&
     tx.createdBy === viewer.id &&
     tx.senderId === viewer.id
-  // Owner 2026-12-20: a salary he reads without his snapshot never names another manager's project.
-  const foreignProject =
-    tx.type === 'SALARY' && tx.managerId !== viewer.id && tx.project?.managerId !== viewer.id
+  const hideProject = isSalaryProjectHidden(facts, viewer.id)
   const blank = Object.fromEntries(Object.keys(full).map((k) => [k, null])) as {
     [K in keyof typeof full]: null
   }
@@ -249,8 +249,8 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     originalAmount: full.originalAmount,
     originalCurrency: full.originalCurrency,
     exchangeRate: full.exchangeRate,
-    projectId: foreignProject ? null : full.projectId,
-    projectName: foreignProject ? null : full.projectName,
+    projectId: hideProject ? null : full.projectId,
+    projectName: hideProject ? null : full.projectName,
     senderId: ownExpense ? viewer.id : null,
     senderName: ownHandover || ownExpense ? (tx.sender?.displayName ?? null) : null,
     receiverLabel: ownExpense ? full.receiverLabel : null,
