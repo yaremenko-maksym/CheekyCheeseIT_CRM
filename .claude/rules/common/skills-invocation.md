@@ -38,6 +38,7 @@ Each entry reads `trigger → skill · agents it applies to`.
 - Implementation plan execution → `superpowers:executing-plans` · Master, Coder
 - Multi-task dispatch → `superpowers:dispatching-parallel-agents` · Master
 - Branch ready to merge (a PR is being prepared) → `superpowers:finishing-a-development-branch` · Coder, Master
+- Memory consolidation / dedup (after a merged PR) → `anthropic-skills:consolidate-memory` · Master
 - A fork unsolvable from the task file (before `.blocked.md` / an owner question) → `decision-frontier` · All
 - A bug resists / E2E flakes / a regression / "it's slow" → `diagnosing-bugs` · All
 - Designing a module interface / choosing a seam / "no seam for a test" → `codebase-design` · Coder, Architect, code-reviewer

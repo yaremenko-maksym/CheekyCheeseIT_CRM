@@ -202,6 +202,17 @@
         "id": "pre:bash:swallowed-failure"
       },
       {
+        "matcher": "mcp__lazy__execute_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-mcp-lazy-server-gate.sh"
+          }
+        ],
+        "description": "Lazy proxy server gate — a subagent may reach only the listed MCP servers through the proxy, so serena (runs any code) cannot bypass the Bash and Edit/Write gates.",
+        "id": "pre:mcp:lazy-server-gate"
+      },
+      {
         "matcher": "Agent|Task",
         "hooks": [
           {

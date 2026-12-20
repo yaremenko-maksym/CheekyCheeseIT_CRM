@@ -25,6 +25,7 @@ Names below are direct: `mcp__<server>__<tool>`. When that name is absent, call 
 `path: ""` lists the servers.
 
 - The proxy reaches every server: use through it only the servers your own `tools:` line names.
+  The hook `pre-mcp-lazy-server-gate.sh` blocks `serena` and unknown servers for subagents.
 - A read-only reviewer role never calls a writing tool beyond the review / comment ones it lists.
 - The proxy lacks the server or refuses the tool (it may refuse GitHub writes) → say so in the report and take
   the next step of the rule above (`gh` for a GitHub review or comment).

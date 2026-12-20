@@ -580,6 +580,19 @@ agent_case allow '{"subagent_type":"Explore","prompt":"find X"}'                
 agent_case allow '{"subagent_type":"some-plugin-agent","prompt":"x"}'                   'unknown subagent type — default allow'
 agent_case allow '{"subagent_type":"code-reviewer","prompt":"PR for review: #493, repo: yaremenko-maksym/CheekyCheeseIT_CRM"}' 'PR number in prose is not a shared path'
 
+echo "── lazy proxy server gate ──"
+# lazy_case <expect> <json payload> <label>
+lazy_case() {
+  OUT=$(printf '%s' "$2" | bash "$HOOKS_DIR/pre-mcp-lazy-server-gate.sh" 2>/dev/null)
+  assert "$1" "$?" "$3"
+}
+lazy_case block '{"agent_id":"a","tool_input":{"tool_path":"serena.execute_code"}}'  'subagent reaches serena through the proxy'
+lazy_case block '{"agent_id":"a","tool_input":{"tool_path":"unknown.tool"}}'         'subagent reaches an unlisted server'
+lazy_case block '{"agent_id":"a","tool_input":{}}'                                   'subagent call without tool_path'
+lazy_case block 'not json'                                                           'unreadable input'
+lazy_case allow '{"agent_id":"a","tool_input":{"tool_path":"eslint.lint-files"}}'    'subagent reaches a listed server'
+lazy_case allow '{"tool_input":{"tool_path":"serena.execute_code"}}'                 'main thread is not gated'
+
 echo
 echo "passed: $PASS   failed: $FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

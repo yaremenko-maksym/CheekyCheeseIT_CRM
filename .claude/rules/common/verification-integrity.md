@@ -84,7 +84,8 @@ Four forms. In all four the failure went somewhere nobody read, and silence beca
   `head` a `git merge` / `rebase` / `cherry-pick` / `push` or a test summary you will act on.
 
 **On macOS (zsh) read `.claude/rules/common/shell-zsh.md` before writing shell checks.** On any host: write
-`${VAR}:path`, never `$VAR:path`, and never name a shell variable `path` or `PATH`.
+`${VAR}:path`, never `$VAR:path`, and never name a shell variable `path`, `cdpath`,
+`fpath`, `manpath`, `PATH` or `PROMPT`.
 
 ---
 
