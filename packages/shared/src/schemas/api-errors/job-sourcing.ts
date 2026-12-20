@@ -51,6 +51,8 @@ export const JOB_SOURCING_ERROR_CODES = [
   // External vacancy intake PR 2, 503: `POST /job-queue/manual/parse` could not reach the model, or
   // it timed out or answered unusably. Static: no provider and no cause.
   'JOB_QUEUE_PARSE_UNAVAILABLE',
+  'JOB_SOURCING_SENIOR_REQUIRED',
+  'JOB_EXCLUSION_VALUE_EMPTY',
 ] as const
 export type JobSourcingErrorCode = (typeof JOB_SOURCING_ERROR_CODES)[number]
 
@@ -77,6 +79,8 @@ export const JOB_SOURCING_ERROR_PARAMS = {
   JOB_SOURCING_AI_LIMITS_EXHAUSTED: [],
   JOB_SOURCING_COLLECTION_FAILED: [],
   JOB_QUEUE_PARSE_UNAVAILABLE: [],
+  JOB_SOURCING_SENIOR_REQUIRED: [],
+  JOB_EXCLUSION_VALUE_EMPTY: [],
 } as const satisfies Record<JobSourcingErrorCode, readonly string[]>
 
 export const JOB_SOURCING_ERROR_MESSAGES: Record<JobSourcingErrorCode, MessageDescriptor> = {
@@ -174,6 +178,14 @@ export const JOB_SOURCING_ERROR_MESSAGES: Record<JobSourcingErrorCode, MessageDe
     id: 'api-error.JOB_QUEUE_PARSE_UNAVAILABLE',
     message: 'Розпізнавання тексту зараз недоступне. Спробуйте ще раз або заповніть поля вручну.',
   },
+  JOB_SOURCING_SENIOR_REQUIRED: /* i18n */ {
+    id: 'api-error.JOB_SOURCING_SENIOR_REQUIRED',
+    message: 'Виберіть сеньйора, щоб побачити вакансії для нього',
+  },
+  JOB_EXCLUSION_VALUE_EMPTY: /* i18n */ {
+    id: 'api-error.JOB_EXCLUSION_VALUE_EMPTY',
+    message: 'Запис стоп-листа має містити хоча б одну літеру або цифру',
+  },
 }
 
 export const JOB_SOURCING_ERROR_FALLBACK_EN: Record<JobSourcingErrorCode, string> = {
@@ -209,4 +221,6 @@ export const JOB_SOURCING_ERROR_FALLBACK_EN: Record<JobSourcingErrorCode, string
   JOB_SOURCING_COLLECTION_FAILED: 'Collection failed: no source completed. Try again later.',
   JOB_QUEUE_PARSE_UNAVAILABLE:
     'Reading the vacancy text is unavailable right now. Try again or fill in the fields by hand.',
+  JOB_SOURCING_SENIOR_REQUIRED: 'Choose a senior to see vacancies for',
+  JOB_EXCLUSION_VALUE_EMPTY: 'A stop-list entry needs at least one letter or digit',
 }

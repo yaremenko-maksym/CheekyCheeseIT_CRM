@@ -1,5 +1,6 @@
 import { i18n } from '@lingui/core'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { API_ERROR_MESSAGES } from '@crm/shared'
 import {
   getAxiosStatus,
@@ -7,6 +8,7 @@ import {
   getApiErrorMessage,
   getUserFacingErrorMessage,
   stripQueryString,
+  translateZodIssue,
   translateZodMessage,
 } from './axios-utils'
 
@@ -265,6 +267,34 @@ describe('translateZodMessage', () => {
   it("returns undefined for null/undefined input — matches @tanstack/react-form's validator return convention", () => {
     expect(translateZodMessage(null)).toBeUndefined()
     expect(translateZodMessage(undefined)).toBeUndefined()
+  })
+})
+
+describe('translateZodIssue', () => {
+  beforeAll(() => {
+    i18n.load('uk', {})
+    i18n.activate('uk')
+  })
+  const issueOf = (schema: z.ZodType, value: unknown) => schema.safeParse(value).error?.issues[0]
+
+  it('shows the text of a coded issue', () => {
+    expect(translateZodIssue(issueOf(z.string().regex(/^x/, 'zod.RNOKPP_FORMAT'), 'a'))).toBe(
+      'Введіть 10 цифр РНОКПП',
+    )
+  })
+
+  it('shows the too-long text for an uncoded text limit', () => {
+    expect(translateZodIssue(issueOf(z.string().max(3), 'four'))).toBe(
+      'Один із текстів задовгий — скоротіть його',
+    )
+  })
+
+  it('never shows the raw text of any other uncoded issue', () => {
+    expect(translateZodIssue(issueOf(z.string().min(2), 'a'))).toBe('Перевірте заповнені поля')
+  })
+
+  it('gives the general text when there is no issue to read', () => {
+    expect(translateZodIssue(undefined)).toBe('Перевірте заповнені поля')
   })
 })
 

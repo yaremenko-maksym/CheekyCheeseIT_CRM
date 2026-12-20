@@ -3783,6 +3783,11 @@ msgstr "The invoice was voided — refresh the page"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
+msgid "api-error.JOB_EXCLUSION_VALUE_EMPTY"
+msgstr "A stop-list entry needs at least one letter or digit"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/job-sourcing.ts
 msgid "api-error.JOB_OPPORTUNITY_NOT_FOUND"
 msgstr "External vacancy not found"
 
@@ -3880,6 +3885,11 @@ msgstr "Vacancy search is temporarily unavailable: AI model limits are used up. 
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
 msgid "api-error.JOB_SOURCING_COLLECTION_FAILED"
 msgstr "Collection failed: no source completed. Try again later."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/job-sourcing.ts
+msgid "api-error.JOB_SOURCING_SENIOR_REQUIRED"
+msgstr "Choose a senior to see vacancies for"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
@@ -9936,6 +9946,10 @@ msgstr "Salary review"
 msgid "Оновити сторінку"
 msgstr "Reload page"
 
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+msgid "Не вдалося виключити учасника — спробуйте ще раз"
+msgstr "Could not remove the member — try again"
+
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Сторона компанії підписала документ автоматично. Контрагент ще не підтвердив підпис."
 msgstr "The company's side signed the document automatically. The counterparty has not confirmed their signature yet."
@@ -11690,11 +11704,6 @@ msgstr "Used {usedText}, reserved {reservedText}, uncertain {uncertainText} of {
 #: apps/web/app/lib/nav-model.ts
 msgid "Користувачі"
 msgstr "Users"
-
-#: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Введіть коректний URL (https://...)"
-msgstr "Enter a valid URL (https://...)"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Активна"
@@ -15746,6 +15755,11 @@ msgstr "Select at least one approver"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.AT_LEAST_ONE_PREFERENCE"
 msgstr "Specify at least one setting"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.COMPANY_NAME_REQUIRED"
+msgstr "Enter the company name"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

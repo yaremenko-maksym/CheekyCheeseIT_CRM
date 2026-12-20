@@ -80,6 +80,22 @@ describe('JobSourcingService exclusion producers (S5)', () => {
     expect(markExclusionDirty).not.toHaveBeenCalled()
   })
 
+  it('a value without a letter or a digit is refused with a code', async () => {
+    const { svc, values } = harness([row])
+    await expect(
+      svc.createExclusion({ scope: 'GLOBAL', kind: 'COMPANY', value: '!!!' } as never, admin),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'JOB_EXCLUSION_VALUE_EMPTY' } })
+    expect(values).toEqual([])
+  })
+
+  it('a board without a chosen senior is refused with a code', async () => {
+    const { svc } = harness([])
+    await expect(svc.listExclusions(undefined, admin)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'JOB_SOURCING_SENIOR_REQUIRED' },
+    })
+  })
+
   it('deleteExclusion deletes and marks dirty on the same transaction', async () => {
     const { svc, tx, deleted } = harness([])
     await expect(svc.deleteExclusion(ID, admin)).resolves.toBeUndefined()

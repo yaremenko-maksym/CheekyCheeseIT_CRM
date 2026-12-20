@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import { z } from 'zod'
 import { CONTRACT_ROLES } from '@crm/shared'
 import { Input } from '@/components/ui/input'
-import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
+import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { Field, Section } from '../section'
 
@@ -43,8 +43,7 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                     .max(200)
                     .safeParse(value.trim())
                   if (r.success) return undefined
-                  // Stryker disable next-line OptionalChaining: issues[0] is guaranteed non-null on a failed safeParse — see this file's other field validators for the same invariant
-                  return translateZodMessage(r.error.issues[0]?.message)
+                  return translateZodIssue(r.error.issues[0])
                 },
                 // A3-3 AC6 / bug #2: surface superRefine error on submit attempt
                 // for contract-eligible roles (SENIOR/HR/JUNIOR/DROP/MANAGER).

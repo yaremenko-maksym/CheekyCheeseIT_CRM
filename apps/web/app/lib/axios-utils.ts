@@ -6,6 +6,7 @@ import {
   apiErrorEnvelopeSchema,
   ZOD_ERROR_CODES,
   ZOD_ERROR_MESSAGES,
+  zodIssueCode,
   type ApiErrorCode,
   type ZodErrorCode,
 } from '@crm/shared'
@@ -136,8 +137,7 @@ export function translateApiError(
 /**
  * task-i18n-stage4-task4. Runtime narrowing for a string read off the wire
  * (or off a shared validator's return value) against the registry's
- * compile-time union — mirrors `ZOD_ERROR_CODES`'s role in
- * `zod-exception.filter.ts` (server) exactly, just on the client.
+ * compile-time union.
  */
 function isZodErrorCode(value: unknown): value is ZodErrorCode {
   return (ZOD_ERROR_CODES as readonly unknown[]).includes(value)
@@ -210,6 +210,15 @@ export function translateZodMessage(message: string | null | undefined): string 
   if (!message.startsWith('zod.')) return message
   const code = message.slice('zod.'.length)
   return isZodErrorCode(code) ? translateZodError(code) : message
+}
+
+/**
+ * The localized text for an issue of a CLIENT-SIDE check, for a field error or a toast. Unlike
+ * `translateZodMessage` it never lets Zod's own English text through: an issue without a code
+ * gets the same text as it would from the API (`extractBackendMessage`).
+ */
+export function translateZodIssue(issue: Parameters<typeof zodIssueCode>[0] | undefined): string {
+  return translateZodError((issue && zodIssueCode(issue)) ?? 'VALIDATION_FAILED_FORM')
 }
 
 /**

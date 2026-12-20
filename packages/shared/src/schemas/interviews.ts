@@ -65,7 +65,7 @@ export const interviewScheduledAtSchema = z.string().datetime({ offset: true })
 
 export const createInterviewSchema = z.object({
   seniorId: z.string().uuid(),
-  companyName: z.string().min(1).max(255),
+  companyName: z.string().min(1, 'zod.COMPANY_NAME_REQUIRED').max(255),
   vacancyUrl: httpUrlSchema.nullable().optional(),
   callUrl: httpUrlSchema.nullable().optional(),
   scheduledAt: interviewScheduledAtSchema.nullable().optional(),
@@ -79,7 +79,7 @@ export const createInterviewSchema = z.object({
 // `.parse()`, so a stray `stage` in an update payload is silently dropped, never
 // written. Pinned by interviews-rbac.integration.spec.ts (PATCH stage → ignored).
 export const updateInterviewSchema = z.object({
-  companyName: z.string().min(1).max(255).optional(),
+  companyName: z.string().min(1, 'zod.COMPANY_NAME_REQUIRED').max(255).optional(),
   vacancyUrl: httpUrlSchema.nullable().optional(),
   callUrl: httpUrlSchema.nullable().optional(),
   scheduledAt: interviewScheduledAtSchema.nullable().optional(),

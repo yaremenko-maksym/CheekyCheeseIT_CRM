@@ -3783,6 +3783,11 @@ msgstr "Рахунок анульовано — оновіть сторінку"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
+msgid "api-error.JOB_EXCLUSION_VALUE_EMPTY"
+msgstr "Запис стоп-листа має містити хоча б одну літеру або цифру"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/job-sourcing.ts
 msgid "api-error.JOB_OPPORTUNITY_NOT_FOUND"
 msgstr "Зовнішню вакансію не знайдено"
 
@@ -3880,6 +3885,11 @@ msgstr "Пошук вакансій тимчасово недоступний: �
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
 msgid "api-error.JOB_SOURCING_COLLECTION_FAILED"
 msgstr "Збір не вдався: жодне джерело не відпрацювало. Спробуйте пізніше."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/job-sourcing.ts
+msgid "api-error.JOB_SOURCING_SENIOR_REQUIRED"
+msgstr "Виберіть сеньйора, щоб побачити вакансії для нього"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
@@ -9936,6 +9946,10 @@ msgstr "Перегляд ЗП"
 msgid "Оновити сторінку"
 msgstr "Оновити сторінку"
 
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+msgid "Не вдалося виключити учасника — спробуйте ще раз"
+msgstr "Не вдалося виключити учасника — спробуйте ще раз"
+
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Сторона компанії підписала документ автоматично. Контрагент ще не підтвердив підпис."
 msgstr "Сторона компанії підписала документ автоматично. Контрагент ще не підтвердив підпис."
@@ -11690,11 +11704,6 @@ msgstr "Використано {usedText}, зарезервовано {reservedT
 #: apps/web/app/lib/nav-model.ts
 msgid "Користувачі"
 msgstr "Користувачі"
-
-#: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Введіть коректний URL (https://...)"
-msgstr "Введіть коректний URL (https://...)"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Активна"
@@ -15746,6 +15755,11 @@ msgstr "Виберіть щонайменше одну людину, яка ма
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.AT_LEAST_ONE_PREFERENCE"
 msgstr "Вкажіть щонайменше одне налаштування"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.COMPANY_NAME_REQUIRED"
+msgstr "Вкажіть назву компанії"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

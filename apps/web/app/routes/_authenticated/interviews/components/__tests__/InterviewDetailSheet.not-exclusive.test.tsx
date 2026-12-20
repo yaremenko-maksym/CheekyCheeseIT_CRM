@@ -3,7 +3,7 @@
  * means the board selector's `canWrite` is stale, so the sheet refetches it. Any other failure
  * leaves it alone.
  */
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -64,7 +64,7 @@ const FILLED = {
   notesGeneral: 'general',
 } as unknown as InterviewDto
 
-function renderSheet(interview: InterviewDto = INTERVIEW) {
+function renderSheet(interview: InterviewDto = INTERVIEW, onClose = vi.fn()) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -74,7 +74,7 @@ function renderSheet(interview: InterviewDto = INTERVIEW) {
       <InterviewDetailSheet
         interview={interview}
         open
-        onClose={vi.fn()}
+        onClose={onClose}
         onSaved={vi.fn()}
         onDeleted={vi.fn()}
         canDelete
@@ -93,6 +93,7 @@ beforeEach(async () => {
   vi.mocked(api.delete).mockReset()
   vi.mocked(reportClientError).mockClear()
   vi.mocked(toast.error).mockClear()
+  vi.mocked(toast.success).mockClear()
 })
 
 describe('InterviewDetailSheet — a refused write', () => {
@@ -222,5 +223,87 @@ describe('InterviewDetailSheet — a failed move tells the user', () => {
       'Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз.',
     )
     expect(api.patch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('InterviewDetailSheet — a failed save or delete tells the user', () => {
+  const NOT_FOUND = [['Співбесіду не знайдено. Оновіть сторінку.']]
+  const LIST_KEY = { queryKey: ['interviews'] }
+
+  it('a refused save shows one error, refetches the list and keeps the typed text', async () => {
+    vi.mocked(api.patch).mockRejectedValueOnce(refusal('INTERVIEW_NOT_FOUND'))
+    const onClose = vi.fn()
+    const invalidate = renderSheet(INTERVIEW, onClose)
+    const user = userEvent.setup()
+    await user.type(await screen.findByDisplayValue('Acme'), ' Labs')
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual(NOT_FOUND))
+    expect(invalidate).toHaveBeenCalledWith(LIST_KEY)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByDisplayValue('Acme Labs')).toBeInTheDocument()
+  })
+
+  it('a refused delete shows one error and leaves the confirmation open', async () => {
+    vi.mocked(api.delete).mockRejectedValueOnce(refusal('INTERVIEW_NOT_FOUND'))
+    const invalidate = renderSheet()
+    const user = userEvent.setup()
+    await screen.findByDisplayValue('Acme')
+    await user.click(screen.getByRole('button', { name: 'Видалити співбесіду' }))
+    const dialog = await screen.findByTestId('confirm-delete-dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Видалити' }))
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual(NOT_FOUND))
+    expect(invalidate).toHaveBeenCalledWith(LIST_KEY)
+    expect(screen.getByTestId('confirm-delete-dialog')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a move', ''],
+    ['the save before a move', ' Labs'],
+  ])('%s of a deleted interview refetches the list', async (_name, typed) => {
+    vi.mocked(api.patch).mockRejectedValueOnce(refusal('INTERVIEW_NOT_FOUND'))
+    const invalidate = renderSheet()
+    const user = userEvent.setup()
+    const company = await screen.findByDisplayValue('Acme')
+    if (typed) await user.type(company, typed)
+    await user.click(screen.getByRole('button', { name: 'Відмова' }))
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual(NOT_FOUND))
+    expect(invalidate).toHaveBeenCalledWith(LIST_KEY)
+    expect(api.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('a plain save after a failed save-and-close does not close the sheet', async () => {
+    vi.mocked(api.patch).mockRejectedValueOnce(refusal('INTERVIEW_NOT_FOUND'))
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: INTERVIEW })
+    const onClose = vi.fn()
+    renderSheet(INTERVIEW, onClose)
+    const user = userEvent.setup()
+    await user.type(await screen.findByDisplayValue('Acme'), ' Labs')
+    await user.keyboard('{Escape}')
+    const confirm = await screen.findByTestId('confirm-unsaved-dialog')
+    await user.click(within(confirm).getByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    await user.click(await screen.findByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('InterviewDetailSheet — client-side checks are localized', () => {
+  it.each([
+    ['a too long company', 'Acme', 'a'.repeat(256), 'Один із текстів задовгий — скоротіть його'],
+    ['no company', 'Acme', '', 'Вкажіть назву компанії'],
+    [
+      'a broken link',
+      'https://jobs.example/acme',
+      'nope',
+      'Введіть повне посилання, яке починається з https://',
+    ],
+    ['a too long note', 'stack', 'a'.repeat(501), 'Один із текстів задовгий — скоротіть його'],
+  ])('%s', async (_name, shown, value, text) => {
+    renderSheet(FILLED)
+    const input = await screen.findByDisplayValue(shown)
+    fireEvent.change(input, { target: { value } })
+    fireEvent.blur(input)
+    expect(await screen.findByText(text)).toBeInTheDocument()
   })
 })

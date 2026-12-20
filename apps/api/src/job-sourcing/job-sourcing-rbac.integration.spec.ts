@@ -606,8 +606,7 @@ describe.skipIf(!hasDatabaseUrl())(
               ? 'RESOLVED'
               : `${(o.reason as { getStatus?: () => number }).getStatus?.() ?? '?'} ${String((o.reason as Error).message)}`,
           )
-          const NO_SENIOR =
-            '400 Выберите синьора, для которого подбираются вакансии — на канбане пока не выбран ни один'
+          const NO_SENIOR = '400 Choose a senior to see vacancies for'
           expect(got).toEqual([
             NO_SENIOR,
             `403 ${SENIOR_REFUSAL}`,

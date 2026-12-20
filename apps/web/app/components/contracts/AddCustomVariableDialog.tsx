@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 
 const KEY_REGEX = /^[a-zA-Z][a-zA-Z0-9_]{0,49}$/
@@ -98,8 +99,8 @@ export function AddCustomVariableDialog({
 
     if (!parsed.success) {
       const first = parsed.error.issues[0]
-      if (first?.path[0] === 'key') setKeyError(first.message)
-      else if (first?.path[0] === 'label') setLabelError(first.message)
+      if (first?.path[0] === 'key') setKeyError(translateZodIssue(first))
+      else if (first?.path[0] === 'label') setLabelError(translateZodIssue(first))
       return
     }
 
