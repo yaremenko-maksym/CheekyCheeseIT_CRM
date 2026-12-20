@@ -98,7 +98,7 @@ describe('EditTeamDialog rendering', () => {
     renderDialog({ defaults: { name: 'Alpha', telegram: 'https://t.me/a', notes: 'hi' } })
     expect(screen.getByText('Редагувати команду')).toBeTruthy()
     expect(
-      screen.getByText('Редагування назви, Telegram-посилання та заміток команди.'),
+      screen.getByText('Редагування назви, Telegram-посилання та нотаток команди.'),
     ).toBeTruthy()
     const name = screen.getByLabelText(/Назва/) as HTMLInputElement
     expect(name.id).toBe('edit-name')
@@ -113,10 +113,10 @@ describe('EditTeamDialog rendering', () => {
     expect(tg.getAttribute('autocorrect')).toBe('off')
     expect(tg.getAttribute('spellcheck')).toBe('false')
     expect(screen.getByText('Посилання на Telegram-чат команди')).toBeTruthy()
-    const notes = screen.getByLabelText('Замітки') as HTMLTextAreaElement
+    const notes = screen.getByLabelText('Нотатки') as HTMLTextAreaElement
     expect(notes.id).toBe('edit-notes')
     expect(notes.value).toBe('hi')
-    expect(notes.placeholder).toBe('Внутрішні замітки…')
+    expect(notes.placeholder).toBe('Внутрішні нотатки…')
   })
 
   it('marks the name label as required', () => {
@@ -133,7 +133,7 @@ describe('EditTeamDialog field edits', () => {
     fireEvent.change(screen.getByLabelText('Telegram'), {
       target: { value: 'https://t.me/beta' },
     })
-    fireEvent.change(screen.getByLabelText('Замітки'), { target: { value: 'note' } })
+    fireEvent.change(screen.getByLabelText('Нотатки'), { target: { value: 'note' } })
     expect(values()).toEqual({
       name: 'Beta',
       telegram: 'https://t.me/beta',

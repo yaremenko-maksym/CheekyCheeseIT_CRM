@@ -144,7 +144,7 @@ export function usePayoutPaymentForm(
     onSuccess: (_payout, _variables, opening) => {
       invalidatePayoutQueries()
       toast.success(t`Оплату підтверджено`, {
-        description: t`Транзакції переведено в статус ОПЛАЧЕНО, рахунки згенеровано.`,
+        description: t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`,
       })
       if (opening !== openingRef.current) return
       setOnChainStatus('confirmed')
@@ -175,7 +175,7 @@ export function usePayoutPaymentForm(
     onSuccess: (_payout, _variables, opening) => {
       invalidatePayoutQueries()
       toast.success(t`Виплату підтверджено вручну`, {
-        description: t`Виплату переведено в статус ОПЛАЧЕНО.`,
+        description: t`Виплату переведено в статус «Оплачено».`,
       })
       if (opening === openingRef.current) onAutoCloseRef.current?.()
     },

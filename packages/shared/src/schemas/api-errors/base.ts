@@ -45,8 +45,7 @@ export const BASE_ERROR_MESSAGES: Record<BaseErrorCode, MessageDescriptor> = {
   },
   CONTRACT_TEMPLATE_MISSING: /* i18n */ {
     id: 'api-error.CONTRACT_TEMPLATE_MISSING',
-    message:
-      'Немає активного шаблону контракту для цієї ролі. Додайте шаблон у розділі «Контракти»',
+    message: 'Немає активного шаблону договору для цієї ролі. Додайте шаблон у розділі «Контракти»',
   },
   CONTRACT_SIGN_IMPERSONATION: /* i18n */ {
     id: 'api-error.CONTRACT_SIGN_IMPERSONATION',

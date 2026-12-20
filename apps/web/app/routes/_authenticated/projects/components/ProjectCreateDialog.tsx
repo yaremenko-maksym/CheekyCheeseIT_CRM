@@ -304,7 +304,7 @@ export function ProjectCreateDialog({
                       ))}
                     </select>
                     <p className="text-xs text-muted-foreground">
-                      {t`Якщо обрано — надходження за проєктом підуть через дропа (частка 5% за замовчуванням).`}
+                      {t`Якщо обрано — надходження за проєктом підуть через дропа. Діє частка з профілю дропа (5%, якщо її не змінювали).`}
                     </p>
                   </div>
                 )}
@@ -425,8 +425,8 @@ export function ProjectCreateDialog({
                   benefits: t`Бенефіти`,
                   // Stryker disable next-line StringLiteral: dead entry - the paymentType branch below returns before labels[fieldName] is read
                   paymentType: t`Тип оплати`,
-                  salaryReview: t`Перегляд ЗП`,
-                  corpTech: t`Корп. техніка`,
+                  salaryReview: t`Перегляд зарплати`,
+                  corpTech: t`Корпоративна техніка`,
                 }
                 // task-drop-share-override-and-receiver (Surface C).
                 // paymentType moves from free-text Input to a 3-value
@@ -463,7 +463,7 @@ export function ProjectCreateDialog({
                           </Select>
                           {!canEditPaymentType && (
                             <p className="text-xs text-muted-foreground italic">
-                              {t`Змінювати може лише адмін.`}
+                              {t`Змінювати може лише адміністратор.`}
                             </p>
                           )}
                         </div>
@@ -493,7 +493,7 @@ export function ProjectCreateDialog({
               <createForm.Field name="notesGeneral">
                 {(field: AnyField) => (
                   <div className="space-y-1.5">
-                    <Label htmlFor="create-project-notesGeneral">{t`Загальні примітки`}</Label>
+                    <Label htmlFor="create-project-notesGeneral">{t`Загальні нотатки`}</Label>
                     <textarea
                       id="create-project-notesGeneral"
                       maxLength={PROJECT_TEXT_MAX.notesGeneral}

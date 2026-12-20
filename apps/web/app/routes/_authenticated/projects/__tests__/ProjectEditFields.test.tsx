@@ -218,7 +218,7 @@ describe('ProjectEditFields — info-mode field labels (i18n)', () => {
       'Компанія',
       'Домен',
       'Тип оплати',
-      'Технологічний стек',
+      'Стек технологій',
       'Склад команди',
       'Бенефіти',
       'Перегляд зарплати',
@@ -233,7 +233,7 @@ describe('ProjectEditFields — info-mode field labels (i18n)', () => {
   })
 
   it.each([
-    ['Технологічний стек', 'techStack', '500'],
+    ['Стек технологій', 'techStack', '500'],
     ['Склад команди', 'teamSize', '100'],
     ['Бенефіти', 'benefits', '500'],
     ['Перегляд зарплати', 'salaryReview', '255'],

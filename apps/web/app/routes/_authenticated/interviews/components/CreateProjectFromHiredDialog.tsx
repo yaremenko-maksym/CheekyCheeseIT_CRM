@@ -186,7 +186,7 @@ export function CreateProjectFromHiredDialog({
         try {
           await api.post(`/projects/${project.id}/members`, { userId: member.id })
         } catch (err) {
-          toast.error(getApiErrorMessage(err, t`Не вдалося додати учасника — спробуйте ще раз`))
+          toast.error(getApiErrorMessage(err, t`Не вдалося додати до складу — спробуйте ще раз`))
         }
       }
 
@@ -210,7 +210,7 @@ export function CreateProjectFromHiredDialog({
             <Trans>Створити проєкт — {seniorName}</Trans>
           </DialogTitle>
           <DialogDescription className="sr-only">
-            <Trans>Заповніть дані нового проєкту та додайте учасників.</Trans>
+            <Trans>Заповніть дані нового проєкту та доберіть склад.</Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="pb-2">

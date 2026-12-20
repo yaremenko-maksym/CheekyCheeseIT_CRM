@@ -445,7 +445,7 @@ describe('реестр сообщений — источник для i18n:extra
       },
       TRANSACTION_STATUS_CHANGED_VALIDATED: {
         id: 'notification.TRANSACTION_STATUS_CHANGED.validated',
-        message: 'Валідовано: {money}',
+        message: 'Підтверджено: {money}',
       },
       TRANSACTION_STATUS_CHANGED_REJECTED: {
         id: 'notification.TRANSACTION_STATUS_CHANGED.rejected',
@@ -902,7 +902,7 @@ describe('describeNotification — все ветки, чтобы гейт мут
       { amount: '10.00', currency: 'USD', status: 'VALIDATED', rejectionReasonPreview: null },
       // COPY-L-6 (copy-review круг 3): «Доход» из детали снят — заголовок
       // типа уже «Рішення щодо доходу», слово занимало бы бюджет строки дважды.
-      'Валідовано: 10,00 USD',
+      'Підтверджено: 10,00 USD',
     ],
     [
       'TRANSACTION_STATUS_CHANGED',

@@ -277,7 +277,7 @@ export function useDeleteDocument(): UseMutationResult<void, Error, string> {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['documents'] })
-      toast.success(t`Документ переміщено в кошик`)
+      toast.success(t`Документ перенесено в архів`)
     },
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося видалити документ. Спробуйте ще раз`)),

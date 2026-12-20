@@ -19,12 +19,12 @@ const SOURCE_ROWS: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
   [
     'confirmLine1',
     'email.invite.confirm.line1',
-    'Підтвердіть її — тоді входити можна буде і з робочої адреси, і з цієї.',
+    'Підтвердіть її — тоді входити можна буде і за робочим email, і за цією адресою.',
   ],
   [
     'confirmLine2',
     'email.invite.confirm.line2',
-    'Доки не підтвердите, вхід працює лише за робочою адресою.',
+    'Доки не підтвердите, вхід працює лише за робочим email.',
   ],
   ['button', 'email.invite.button', 'Підтвердити адресу'],
   ['footer', 'email.invite.footer', 'Якщо лист прийшов помилково, {warning}.'],
@@ -50,10 +50,10 @@ describe('uk / en golden renders (hand-written expectations)', () => {
     expect(renderMessage(uk, M.subject)).toBe('Доступ до CheekyCheeseIT CRM')
     expect(renderMessage(uk, M.button)).toBe('Підтвердити адресу')
     expect(renderMessage(uk, M.confirmLine1)).toBe(
-      'Підтвердіть її — тоді входити можна буде і з робочої адреси, і з цієї.',
+      'Підтвердіть її — тоді входити можна буде і за робочим email, і за цією адресою.',
     )
     expect(renderMessage(uk, M.confirmLine2)).toBe(
-      'Доки не підтвердите, вхід працює лише за робочою адресою.',
+      'Доки не підтвердите, вхід працює лише за робочим email.',
     )
   })
 
@@ -61,10 +61,10 @@ describe('uk / en golden renders (hand-written expectations)', () => {
     expect(renderMessage(en, M.subject)).toBe('Access to CheekyCheeseIT CRM')
     expect(renderMessage(en, M.button)).toBe('Confirm address')
     expect(renderMessage(en, M.confirmLine1)).toBe(
-      'Confirm it — then you can sign in with either your work address or this one.',
+      'Confirm it — then you can sign in with either your work email or this one.',
     )
     expect(renderMessage(en, M.confirmLine2)).toBe(
-      'Until you confirm, sign-in works only with your work address.',
+      'Until you confirm, sign-in works only with your work email.',
     )
   })
 

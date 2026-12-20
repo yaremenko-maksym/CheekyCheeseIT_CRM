@@ -42,7 +42,7 @@ interface BadgeMeta {
 // Receipt-only statuses: no other screen renders them, so they live here
 // rather than in the shared hub.
 const RECEIPT_STATUS_MESSAGES = {
-  pending: msg`Очікує підтвердження`,
+  pending: msg`Очікує валідації`,
   validated: msg`Підтверджено`,
 } satisfies Record<'pending' | 'validated', MessageDescriptor>
 

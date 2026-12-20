@@ -74,8 +74,8 @@ type DropPaymentStatus = 'pending' | 'confirmed' | 'failed'
 // an `as const` here would zero out Stryker's mutant count for the whole
 // block (урок #707, same reasoning as `TYPE_LABEL_MESSAGES` in constants.ts).
 const INCOME_STATUS_MESSAGES = {
-  pending: msg`Очікує`,
-  validated: msg`Валідовано`,
+  pending: msg`Очікує валідації`,
+  validated: msg`Підтверджено`,
   paid: msg`Оплачено`,
   rejected: msg`Відхилено`,
 } satisfies Record<DropIncomeStatus, MessageDescriptor>

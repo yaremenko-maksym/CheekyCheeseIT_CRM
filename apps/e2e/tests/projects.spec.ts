@@ -254,9 +254,9 @@ test.describe('Projects page', () => {
       await dialog.getByLabel(assertInCatalog(uk, 'Стек технологій')).fill('React, TypeScript')
       await dialog.getByLabel(assertInCatalog(uk, 'Склад команди')).fill('5-7 developers')
       await dialog.getByLabel(assertInCatalog(uk, 'Бенефіти')).fill('Medical insurance')
-      await dialog.getByLabel(assertInCatalog(uk, 'Перегляд ЗП')).fill('Every 6 months')
-      await dialog.getByLabel(assertInCatalog(uk, 'Корп. техніка')).fill('MacBook Pro')
-      await dialog.getByLabel(assertInCatalog(uk, 'Загальні примітки')).fill('Starts in January')
+      await dialog.getByLabel(assertInCatalog(uk, 'Перегляд зарплати')).fill('Every 6 months')
+      await dialog.getByLabel(assertInCatalog(uk, 'Корпоративна техніка')).fill('MacBook Pro')
+      await dialog.getByLabel(assertInCatalog(uk, 'Загальні нотатки')).fill('Starts in January')
 
       // task-drop-share-e2e (Flow 0): paymentType moved from a free-text
       // Input to a 3-value enum Select (ADR 2026-07-13-payment-type-income-
@@ -320,7 +320,7 @@ test.describe('Projects page', () => {
         .click()
       const dialog = page.getByRole('dialog')
 
-      const techStack = dialog.getByLabel(assertInCatalog(uk, 'Технологічний стек'))
+      const techStack = dialog.getByLabel(assertInCatalog(uk, 'Стек технологій'))
       const notes = dialog.getByLabel(assertInCatalog(uk, 'Загальні нотатки'))
       await expect(techStack).toHaveValue('Vue.js, Python')
       await expect(dialog.getByLabel(assertInCatalog(uk, 'Склад команди'))).toHaveValue(
@@ -398,7 +398,7 @@ test.describe('Projects page', () => {
       await techStack.pressSequentially('BCD')
       await expect(techStack).toHaveValue(`${'A'.repeat(499)}B`)
 
-      const notes = dialog.getByLabel(assertInCatalog(uk, 'Загальні примітки'))
+      const notes = dialog.getByLabel(assertInCatalog(uk, 'Загальні нотатки'))
       await notes.fill('A'.repeat(999))
       await notes.pressSequentially('BCD')
       await expect(notes).toHaveValue(`${'A'.repeat(999)}B`)

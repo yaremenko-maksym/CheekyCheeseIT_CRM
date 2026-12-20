@@ -68,7 +68,7 @@ describe('ContractDataSection', () => {
     expect(screen.getByText('Адреса реєстрації (ФОП)')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Використовується в MSA-контракті замість імені та прізвища. Формат: Прізвище Ім’я По батькові.',
+        'Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByText('Ця адреса підставляється в текст контракту')).toBeInTheDocument()

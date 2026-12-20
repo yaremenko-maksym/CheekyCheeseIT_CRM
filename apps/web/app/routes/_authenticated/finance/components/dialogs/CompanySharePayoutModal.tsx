@@ -227,7 +227,7 @@ export function CompanySharePayoutModal({
   }, [open, preselectedTxIds])
 
   // A11y (design spec §5.4): move focus to step 2's content when we switch to
-  // it — the "Створити виплату" button the user just clicked has logically
+  // it — the "Створити заявку на виплату" button the user just clicked has logically
   // disappeared under new content.
   useEffect(() => {
     if (step === 'pay') step2Ref.current?.focus()
@@ -466,7 +466,7 @@ export function CompanySharePayoutModal({
               <div className="space-y-4">
                 {validatedTxs.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-4">
-                    <Trans>Немає перевірених доходів</Trans>
+                    <Trans>Немає підтверджених доходів</Trans>
                   </p>
                 ) : (
                   // fidelity-review finding #1 (HIGH): a bare <fieldset> gets the
@@ -649,7 +649,7 @@ export function CompanySharePayoutModal({
                 {createMutation.isPending ? (
                   <Trans>Створення…</Trans>
                 ) : (
-                  <Trans>Створити виплату</Trans>
+                  <Trans>Створити заявку на виплату</Trans>
                 )}
               </Button>
             </CrmDialogFooter>

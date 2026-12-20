@@ -185,7 +185,7 @@ describe('ProjectOverviewTab — details card', () => {
       },
     )
     expect(screen.queryByText('—')).toBeNull()
-    expect(within(row('Технологічний стек')).getByText('React, Nest')).toBeInTheDocument()
+    expect(within(row('Стек технологій')).getByText('React, Nest')).toBeInTheDocument()
     expect(within(row('Склад команди')).getByText('5 людей')).toBeInTheDocument()
     expect(within(row('Бенефіти')).getByText('Страхування')).toBeInTheDocument()
     expect(within(row('Тип оплати')).getByText('ФОП')).toBeInTheDocument()

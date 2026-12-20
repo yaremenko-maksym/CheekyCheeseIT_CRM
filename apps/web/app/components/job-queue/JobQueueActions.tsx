@@ -84,7 +84,7 @@ import { sourceLabel } from './JobQueueRow'
 import { ownSubmission, ownTaken, submittedElsewhere } from './MatchedSeniors'
 
 /** §5.6: the one conflict text, used everywhere; it never says who changed what, or where. */
-export const CONFLICT_NOTE = msg`Дані змінилися. Оновіть картку й повторіть.`
+export const CONFLICT_NOTE = msg`Дані змінилися, картка оновлюється сама. Перевірте її й повторіть.`
 
 /** Backlog 468: added to the success toast of both submits when the senior's card stays archived. */
 export const SENIOR_CARD_ARCHIVED_NOTE = msg`Сеньйор раніше прибрав цю картку в архів, тому вона там і залишиться.`

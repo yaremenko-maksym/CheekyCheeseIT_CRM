@@ -183,7 +183,7 @@ describe('CreateProjectFromHiredDialog — logo and refusals', () => {
     submit()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(toast.error).toHaveBeenCalledTimes(1)
-    expect(toast.error).toHaveBeenCalledWith('Не вдалося додати учасника — спробуйте ще раз')
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося додати до складу — спробуйте ще раз')
     expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' })
   })
 })
