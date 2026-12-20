@@ -47,7 +47,9 @@ export type ProjectApprovalCaptionInput = Pick<
 >
 
 // own context: the bare lowercase words are the genitive in other strings
+// Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs)
 const SENIOR_FALLBACK: MessageDescriptor = msg({ message: 'сеньйор', context: 'who confirms' })
+// Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs)
 const DROP_FALLBACK: MessageDescriptor = msg({ message: 'дроп', context: 'who confirms' })
 const BOTH_PENDING: MessageDescriptor = msg`Підтверджують: {drop}, {senior}`
 const SENIOR_PENDING: MessageDescriptor = msg`Підтверджує {senior}`
