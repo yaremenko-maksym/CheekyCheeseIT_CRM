@@ -174,7 +174,7 @@ describe('UserDialog — Identity + contract-data sections (JUNIOR default)', ()
     expect(screen.getByText('Юридичне ПІБ')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Використовується в MSA-контракті замість імені та прізвища. Формат: Прізвище Ім’я По батькові.',
+        'Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByTestId('user-dialog-legal-full-name')).toHaveAttribute(

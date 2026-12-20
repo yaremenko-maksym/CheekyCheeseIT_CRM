@@ -165,13 +165,13 @@ describe('/projects — «Тип оплати» in the create form', () => {
   it('ADMIN can change it', async () => {
     renderPage('ADMIN')
     expect(await openCreate()).toBeEnabled()
-    expect(screen.queryByText('Змінювати може лише адмін.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Змінювати може лише адміністратор.')).not.toBeInTheDocument()
   })
 
   it('HR can create a project but the field is locked', async () => {
     renderPage('HR')
     expect(await openCreate()).toBeDisabled()
-    expect(screen.getByText('Змінювати може лише адмін.')).toBeInTheDocument()
+    expect(screen.getByText('Змінювати може лише адміністратор.')).toBeInTheDocument()
   })
 })
 

@@ -176,7 +176,7 @@ export function ComplianceReceiverRow({ receiver }: { receiver: IncomeCompliance
   // to check, the company just hasn't paid out yet).
   const badge: { text: React.ReactNode; cls: string } =
     status === 'complete'
-      ? { text: <Trans>Усі отримано</Trans>, cls: 'bg-green-500/10 text-green-500' }
+      ? { text: <Trans>Усе отримано</Trans>, cls: 'bg-green-500/10 text-green-500' }
       : status === 'pending'
         ? receiver.pendingCount > 0 && receiver.accruedCount > 0
           ? {
@@ -505,7 +505,7 @@ function IncomeComplianceBody({ data }: { data: IncomeComplianceOverviewDto }) {
 
       <p className="text-[11px] text-muted-foreground/60">
         <Trans>
-          Зараховується дохід у статусі «валідовано» або «виплачено» за поточний місяць. Згодом:
+          Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць. Згодом:
           ручні винятки (пауза / відпустка) і автоматичні нагадування.
         </Trans>
       </p>

@@ -149,7 +149,7 @@ describe('DocumentRow — statusBadge (PR-2)', () => {
       }),
     )
     const badge = await screen.findByTestId('document-status-badge')
-    expect(badge).toHaveTextContent('Очікує підтвердження')
+    expect(badge).toHaveTextContent('Очікує валідації')
     expect(badge).toHaveAttribute('data-badge-kind', 'receipt')
   })
 

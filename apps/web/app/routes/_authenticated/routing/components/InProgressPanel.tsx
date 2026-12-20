@@ -125,7 +125,7 @@ export function InProgressPanel({
                     data-testid={`${testIdPrefix}-create-payout-batch`}
                   >
                     <Wallet className="h-4 w-4" aria-hidden="true" />
-                    <Trans>Створити виплату</Trans>
+                    <Trans>Створити заявку на виплату</Trans>
                   </Button>
                 )}
                 <Button
@@ -192,7 +192,7 @@ export function InProgressPanel({
                           data-testid={`${testIdPrefix}-in-progress-payout-${t.id}`}
                         >
                           <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                          <Trans>Створити виплату</Trans>
+                          <Trans>Створити заявку на виплату</Trans>
                         </Button>
                       )}
 

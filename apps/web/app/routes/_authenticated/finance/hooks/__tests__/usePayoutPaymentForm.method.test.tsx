@@ -152,7 +152,7 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
       { queryKey: ['notifications'] },
     ])
     expect(toast.success).toHaveBeenCalledWith('Виплату підтверджено вручну', {
-      description: 'Виплату переведено в статус ОПЛАЧЕНО.',
+      description: 'Виплату переведено в статус «Оплачено».',
     })
   })
 })

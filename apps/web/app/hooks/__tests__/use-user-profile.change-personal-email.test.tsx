@@ -84,7 +84,7 @@ describe('useChangePersonalEmail — onSuccess toast branches', () => {
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Особисту адресу видалено — увійти через неї більше не можна',
+        'Особистий email видалено — увійти через нього більше не можна',
       ),
     )
   })
@@ -96,7 +96,7 @@ describe('useChangePersonalEmail — onSuccess toast branches', () => {
     renderProbe(() => useChangePersonalEmail('u-1'), 'new@example.com')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Запрошення надіслано на особисту адресу'),
+      expect(toast.success).toHaveBeenCalledWith('Запрошення надіслано на особистий email'),
     )
   })
 
@@ -130,7 +130,7 @@ describe('useChangePersonalEmail — onSuccess toast branches', () => {
     renderProbe(() => useChangePersonalEmail('u-1'), 'taken@example.com')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося змінити особисту адресу. Спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося змінити особистий email. Спробуйте ще раз'),
     )
   })
 
@@ -174,7 +174,7 @@ describe('useResendPersonalEmailInvite — onSuccess toast branches', () => {
     renderProbe(() => useResendPersonalEmailInvite('u-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Запрошення надіслано на особисту адресу'),
+      expect(toast.success).toHaveBeenCalledWith('Запрошення надіслано на особистий email'),
     )
   })
 

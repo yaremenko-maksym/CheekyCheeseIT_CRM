@@ -258,7 +258,7 @@ function SeniorBlock({
               <Check aria-hidden="true" className="size-3.5 shrink-0" />
               {who ? (
                 <Trans>
-                  Подано: {who} · {when}
+                  Хто подав: {who} · {when}
                 </Trans>
               ) : (
                 <Trans>Подано · {when}</Trans>

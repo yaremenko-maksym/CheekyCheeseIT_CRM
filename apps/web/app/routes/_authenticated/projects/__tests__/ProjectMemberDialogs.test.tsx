@@ -151,7 +151,7 @@ describe('ProjectMemberDialogs — remove confirm', () => {
     setup({ removeMemberTarget: TARGET })
     await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося прибрати учасника — спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося прибрати зі складу — спробуйте ще раз'),
     )
   })
 
@@ -292,7 +292,7 @@ describe('ProjectMemberDialogs — add picker', () => {
     setup({ addMemberOpen: true })
     await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося додати учасника — спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося додати до складу — спробуйте ще раз'),
     )
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
   })

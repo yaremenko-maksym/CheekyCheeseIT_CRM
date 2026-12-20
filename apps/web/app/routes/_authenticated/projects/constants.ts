@@ -229,7 +229,7 @@ export const ROLE_VARIANT: Record<
  * spellings of the same field) collapse into one canonical text.
  */
 export const EDIT_FIELD_LABEL_MESSAGES = {
-  techStack: msg`Технологічний стек`,
+  techStack: msg`Стек технологій`,
   teamSize: msg`Склад команди`,
   benefits: msg`Бенефіти`,
   paymentType: msg`Тип оплати`,

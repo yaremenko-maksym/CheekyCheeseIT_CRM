@@ -195,7 +195,7 @@ function TeamDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
     },
     onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося додати учасника — спробуйте ще раз`))
+      toast.error(getApiErrorMessage(err, t`Не вдалося додати до складу — спробуйте ще раз`))
     },
   })
 
