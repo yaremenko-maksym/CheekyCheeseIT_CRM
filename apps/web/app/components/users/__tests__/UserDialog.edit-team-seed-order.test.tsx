@@ -1,18 +1,15 @@
 /**
- * PR #1571 QA-MED-1 — an untouched save of a SENIOR must not wipe his team's Telegram channel.
+ * PR #1571 QA-MED-1 — an untouched save of a SENIOR must not change his team.
  *
- * The edit dialog seeds the team fields from `/teams?archived=all` (useTeamSelection) and
- * re-seeds the whole form from the full `/users/:id` profile (`form.reset`). When the teams
- * query resolved first, the later reset blanked the seeded channel, the payload builder saw
- * '' != seeded channel and sent `teamTelegramChannel: null`. The result must not depend on
- * which of the two queries resolves first.
+ * The edit dialog seeds the team's HRs from `/teams?archived=all` (useTeamSelection) and
+ * re-seeds the whole form from the full `/users/:id` profile (`form.reset`). The result must not
+ * depend on which of the two queries resolves first.
  */
 import {
   render as rtlRender,
   screen,
   waitFor,
   within,
-  fireEvent,
   type RenderOptions,
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
@@ -99,7 +96,6 @@ const seniorTeam = {
   name: 'Team',
   type: 'REGULAR',
   archivedAt: null,
-  telegramChannel: 'team_channel_x' as string | null,
   members: [
     { userId: 'senior-1', role: 'SENIOR', leftAt: null },
     { userId: 'hr-1', role: 'HR', leftAt: null },
@@ -107,9 +103,7 @@ const seniorTeam = {
 }
 
 // Stable references, as TanStack Query returns: a new array per render would re-run the seed effects forever.
-const teamsWithChannel = [seniorTeam]
-const teamsWithoutChannel = [{ ...seniorTeam, telegramChannel: null }]
-let teamsData = teamsWithChannel
+const teamsData = [seniorTeam]
 let teamsCached = false
 const juniorUser = {
   ...seniorUser,
@@ -180,7 +174,7 @@ async function openWithLoadOrder(first: 'teams' | 'profile', laterRenders = 0) {
   for (let i = 0; i < laterRenders; i++) {
     view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
   }
-  return { view, channel: screen.getByPlaceholderText('team_channel') }
+  return view
 }
 
 async function submitAndGetBody() {
@@ -195,78 +189,48 @@ describe('UserDialog — SENIOR edit: team seed survives the profile re-seed (QA
     vi.clearAllMocks()
     loaded.teams = false
     loaded.profile = false
-    teamsData = teamsWithChannel
     teamsCached = false
     mockPatch.mockResolvedValue({ data: seniorUser })
   })
 
   it.each(['teams', 'profile'] as const)(
-    'untouched save (%s query first) sends neither teamTelegramChannel nor hrIds',
+    'untouched save (%s query first) does not send hrIds',
     async (first) => {
-      const { channel } = await openWithLoadOrder(first)
+      await openWithLoadOrder(first)
       const body = await submitAndGetBody()
-      expect(body).not.toHaveProperty('teamTelegramChannel')
-      expect(channel).toHaveValue('team_channel_x')
       expect(body).not.toHaveProperty('hrIds')
     },
   )
 
   it.each(['teams', 'profile'] as const)(
-    'a changed channel (%s query first) is sent without the @',
+    'untouched save after a later render (%s query first) still does not send hrIds (QA-M-1)',
     async (first) => {
-      const { channel } = await openWithLoadOrder(first)
-      fireEvent.change(channel, { target: { value: '@new_channel' } })
-      fireEvent.blur(channel)
+      await openWithLoadOrder(first, 2)
       const body = await submitAndGetBody()
-      expect(body).toHaveProperty('teamTelegramChannel', 'new_channel')
       expect(body).not.toHaveProperty('hrIds')
     },
   )
 
-  it.each(['teams', 'profile'] as const)(
-    'a team without a channel (%s query first): untouched save leaves it unset',
-    async (first) => {
-      teamsData = teamsWithoutChannel
-      const { channel } = await openWithLoadOrder(first)
-      const body = await submitAndGetBody()
-      expect(channel).toHaveValue('')
-      expect(body).not.toHaveProperty('teamTelegramChannel')
-    },
-  )
-  it.each(['teams', 'profile'] as const)(
-    'untouched save after a later render (%s query first) still keeps the channel (QA-M-1)',
-    async (first) => {
-      const { channel } = await openWithLoadOrder(first, 2)
-      expect(channel).toHaveValue('team_channel_x')
-      const body = await submitAndGetBody()
-      expect(body).not.toHaveProperty('teamTelegramChannel')
-      expect(body).not.toHaveProperty('hrIds')
-    },
-  )
-
-  it('both queries landing in one render: untouched save keeps the channel (QA-M-1)', async () => {
+  it('both queries landing in one render: untouched save does not send hrIds (QA-M-1)', async () => {
     const view = render(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
     loaded.teams = true
     loaded.profile = true
     view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
-    expect(screen.getByPlaceholderText('team_channel')).toHaveValue('team_channel_x')
     const body = await submitAndGetBody()
-    expect(body).not.toHaveProperty('teamTelegramChannel')
     expect(body).not.toHaveProperty('hrIds')
   })
 
   it('the same dialog re-opened on a JUNIOR drops the senior seed (S4-3)', async () => {
     const user = userEvent.setup()
-    const { view } = await openWithLoadOrder('teams')
+    const view = await openWithLoadOrder('teams')
     view.rerender(<UserDialog mode="edit" user={juniorUser} onClose={onClose} />)
-    // The admin promotes the junior: the team fields appear, seeded from nothing.
+    // The admin promotes the junior: the HR picker appears, seeded from nothing.
     await user.click(screen.getByTestId('user-dialog-role-trigger'))
     const listbox = await screen.findByRole('listbox')
     await user.click(
       within(listbox).getByRole('option', { name: i18n._(ROLE_LABEL_MESSAGES.SENIOR) }),
     )
-    expect(screen.getByPlaceholderText('team_channel')).toHaveValue('')
     const body = await submitAndGetBody()
-    expect(body).not.toHaveProperty('teamTelegramChannel')
+    expect(body).not.toHaveProperty('hrIds')
   })
 })

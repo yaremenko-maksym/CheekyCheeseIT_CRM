@@ -68,7 +68,6 @@ function makeTeam(extra: Record<string, unknown> = {}): TeamDto {
     name: 'Alpha Team',
     createdAt: '2026-03-05T10:00:00.000Z',
     archivedAt: null,
-    telegram: null,
     ...extra,
   } as unknown as TeamDto
 }
@@ -304,26 +303,5 @@ describe('TeamDetailHeader drop owner / senior line', () => {
     })
     const links = screen.getAllByTestId('profile-link')
     expect(links.map((l) => l.getAttribute('data-viewer'))).toEqual(['JUNIOR', 'JUNIOR'])
-  })
-})
-
-describe('TeamDetailHeader telegram link', () => {
-  it('shows a safe external link for non-JUNIOR viewers', () => {
-    renderHeader({ team: makeTeam({ telegram: '@alpha' }), viewerRole: 'HR' })
-    const a = q('team-telegram-link') as HTMLAnchorElement
-    expect(a.getAttribute('href')).toBe('https://t.me/alpha')
-    expect(a.getAttribute('target')).toBe('_blank')
-    expect(a.getAttribute('rel')).toBe('noopener noreferrer')
-    expect(a.textContent).toBe('Telegram-чат')
-  })
-
-  it('is hidden from a JUNIOR viewer', () => {
-    renderHeader({ team: makeTeam({ telegram: '@alpha' }), viewerRole: 'JUNIOR' })
-    expect(q('team-telegram-link')).toBeNull()
-  })
-
-  it('is hidden when the team has no telegram', () => {
-    renderHeader({ team: makeTeam({ telegram: null }), viewerRole: 'HR' })
-    expect(q('team-telegram-link')).toBeNull()
   })
 })

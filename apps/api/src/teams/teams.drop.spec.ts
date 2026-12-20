@@ -49,7 +49,6 @@ interface FakeTeam {
   name: string
   type: 'SENIOR' | 'DROP'
   archivedAt: Date | null
-  telegramChannel: string | null
 }
 
 interface FakeProject {
@@ -114,7 +113,6 @@ function makeDb(store: {
                 name: v.name as string,
                 type: (v.type as 'SENIOR' | 'DROP') ?? 'SENIOR',
                 archivedAt: null,
-                telegramChannel: (v.telegramChannel as string) ?? null,
               }
               store.teams.push(t)
             }
@@ -209,7 +207,7 @@ describe('TeamsService.createDropTeam', () => {
       teamMembers: [],
       projects: [],
     })
-    await expect(svc.createDropTeam('drop-1', [], null)).rejects.toMatchObject({
+    await expect(svc.createDropTeam('drop-1', [])).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'HR_REQUIRED_MINIMUM_ONE', statusCode: 400 }),
     })
   })
@@ -224,7 +222,7 @@ describe('TeamsService.createDropTeam', () => {
       teamMembers: [],
       projects: [],
     })
-    await expect(svc.createDropTeam('sn-1', ['hr-1'], null)).rejects.toMatchObject({
+    await expect(svc.createDropTeam('sn-1', ['hr-1'])).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 400 }),
     })
   })
@@ -244,7 +242,7 @@ describe('TeamsService.createDropTeam', () => {
         }),
       }),
     }))
-    await expect(svc.createDropTeam('drop-1', ['hr-1'], null)).rejects.toMatchObject({
+    await expect(svc.createDropTeam('drop-1', ['hr-1'])).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'DROP_NOT_FOUND', statusCode: 400 }),
     })
   })
@@ -294,7 +292,7 @@ describe('TeamsService.createDropTeam', () => {
       }),
     }))
 
-    const team = await svc.createDropTeam('drop-1', ['hr-1'], null)
+    const team = await svc.createDropTeam('drop-1', ['hr-1'])
 
     expect(team).toBeDefined()
     // Members = drop + hr only; the accountant is absent.
@@ -303,7 +301,7 @@ describe('TeamsService.createDropTeam', () => {
     expect(teamRows).toEqual([expect.objectContaining({ type: 'DROP', managerId: null })])
     call = 0
     teamRows.length = 0
-    await svc.createDropTeam('drop-1', ['hr-1'], null, undefined, 'mgr-1')
+    await svc.createDropTeam('drop-1', ['hr-1'], undefined, 'mgr-1')
     expect(teamRows).toEqual([expect.objectContaining({ type: 'DROP', managerId: 'mgr-1' })])
 
     // #1690 (SR-L-1): the drop and the HRs are locked first; one archived there → nothing written.
@@ -314,7 +312,7 @@ describe('TeamsService.createDropTeam', () => {
     call = 0
     teamRows.length = 0
     joinLock.archivedAt = new Date()
-    await expect(svc.createDropTeam('drop-1', ['hr-1'], null)).rejects.toMatchObject({
+    await expect(svc.createDropTeam('drop-1', ['hr-1'])).rejects.toMatchObject({
       response: { code: 'ARCHIVED_USER_CANNOT_JOIN_TEAM', statusCode: 400 },
     })
     expect(teamRows).toEqual([])
@@ -329,7 +327,7 @@ describe('TeamsService.archiveDropTeam', () => {
   it('rejects non-DROP team with 400', async () => {
     const { svc, db } = service({
       users: [],
-      teams: [{ id: 'team-1', name: 'X', type: 'SENIOR', archivedAt: null, telegramChannel: null }],
+      teams: [{ id: 'team-1', name: 'X', type: 'SENIOR', archivedAt: null }],
       teamMembers: [],
       projects: [],
     })
@@ -349,7 +347,6 @@ describe('TeamsService.archiveDropTeam', () => {
                     name: 'X',
                     type: 'SENIOR',
                     archivedAt: null,
-                    telegramChannel: null,
                   },
                 ]),
               ),
@@ -392,7 +389,6 @@ describe('TeamsService.archiveDropTeam', () => {
                     name: 'X',
                     type: 'DROP',
                     archivedAt: new Date(),
-                    telegramChannel: null,
                   },
                 ]),
               ),
@@ -414,7 +410,7 @@ describe('TeamsService.addSeniorToDropTeam', () => {
   it('rejects when team is not type=DROP', async () => {
     const { svc, db } = service({
       users: [{ id: 'sn-1', role: 'SENIOR' }],
-      teams: [{ id: 'team-1', name: 'X', type: 'SENIOR', archivedAt: null, telegramChannel: null }],
+      teams: [{ id: 'team-1', name: 'X', type: 'SENIOR', archivedAt: null }],
       teamMembers: [],
       projects: [],
     })
@@ -429,7 +425,6 @@ describe('TeamsService.addSeniorToDropTeam', () => {
                   name: 'X',
                   type: 'SENIOR',
                   archivedAt: null,
-                  telegramChannel: null,
                 },
               ]),
             ),
@@ -459,7 +454,6 @@ describe('TeamsService.addSeniorToDropTeam', () => {
                   name: 'X',
                   type: 'DROP',
                   archivedAt: new Date(),
-                  telegramChannel: null,
                 },
               ]),
             ),
@@ -491,7 +485,7 @@ describe('TeamsService.addSeniorToDropTeam', () => {
     // innerJoin), otherMembership. Each empty/non-archived so every guard
     // in the method passes through to the final insert.
     const selectResults: unknown[][] = [
-      [{ id: 'team-1', name: 'X', type: 'DROP', archivedAt: null, telegramChannel: null }],
+      [{ id: 'team-1', name: 'X', type: 'DROP', archivedAt: null }],
       [{ id: 'sn-1', role: 'SENIOR' }],
       [],
       [],
@@ -930,8 +924,6 @@ function dropTeamRow(
     id,
     name: `Drop team ${id}`,
     type: 'DROP' as const,
-    telegram: null,
-    telegramChannel: null,
     notes: null,
     seniorSharePercentOverride: null,
     archivedAt: null,
@@ -1055,7 +1047,6 @@ describe('TeamsService.mapTeam — DROP branch isolation', () => {
           name: 'Команда A',
           type: 'SENIOR' as const,
           archivedAt: null,
-          telegramChannel: null,
         },
       ],
       teamMembers: [],
@@ -1067,8 +1058,6 @@ describe('TeamsService.mapTeam — DROP branch isolation', () => {
         id: 'team-1',
         name: 'Команда A',
         type: 'SENIOR',
-        telegram: null,
-        telegramChannel: null,
         notes: null,
         archivedAt: null,
         createdAt: new Date(),

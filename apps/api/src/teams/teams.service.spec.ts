@@ -230,28 +230,28 @@ describe('TeamsService.update', () => {
   it('ADMIN can rename any team', async () => {
     const team = makeTeam({ members: [makeMember('hr-1', 'HR')] })
     const service = makeService(makeDb({ team }))
-    const result = await service.update('team-1', 'Renamed', null, null, adminUser)
+    const result = await service.update('team-1', 'Renamed', null, adminUser)
     expect(result).toBeDefined()
   })
 
   it('HR can rename their own team', async () => {
     const team = makeTeam({ members: [makeMember('hr-1', 'HR')] })
     const service = makeService(makeDb({ team }))
-    const result = await service.update('team-1', 'Renamed', null, null, hrUser)
+    const result = await service.update('team-1', 'Renamed', null, hrUser)
     expect(result).toBeDefined()
   })
 
   it("HR cannot rename another HR's team", async () => {
     const team = makeTeam({ members: [makeMember('hr-99', 'HR')] })
     const service = makeService(makeDb({ team }))
-    await expect(service.update('team-1', 'Renamed', null, null, hrUser)).rejects.toThrow(
+    await expect(service.update('team-1', 'Renamed', null, hrUser)).rejects.toThrow(
       ForbiddenException,
     )
   })
 
   it('SENIOR cannot rename a team', async () => {
     const service = makeService(makeDb({ team: makeTeam() }))
-    await expect(service.update('team-1', 'Renamed', null, null, seniorUser)).rejects.toThrow(
+    await expect(service.update('team-1', 'Renamed', null, seniorUser)).rejects.toThrow(
       ForbiddenException,
     )
   })
@@ -259,7 +259,7 @@ describe('TeamsService.update', () => {
   it('throws NotFoundException when team not found', async () => {
     const db = makeDb({ team: undefined })
     const service = makeService(db)
-    await expect(service.update('ghost', 'X', null, null, adminUser)).rejects.toMatchObject({
+    await expect(service.update('ghost', 'X', null, adminUser)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TEAM_NOT_FOUND', statusCode: 404 }),
     })
   })
@@ -579,8 +579,6 @@ describe('TeamsService.mapTeam — JUNIOR viewer: SENIOR/DROP contacts masked', 
       type: 'SENIOR',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members: [seniorMember],
     })
@@ -599,8 +597,6 @@ describe('TeamsService.mapTeam — JUNIOR viewer: SENIOR/DROP contacts masked', 
       type: 'SENIOR',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members: [seniorMember],
     })
@@ -619,8 +615,6 @@ describe('TeamsService.mapTeam — JUNIOR viewer: SENIOR/DROP contacts masked', 
       type: 'SENIOR',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members: [seniorMember],
     })
@@ -639,8 +633,6 @@ describe('TeamsService.mapTeam — JUNIOR viewer: SENIOR/DROP contacts masked', 
       type: 'SENIOR',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members: [seniorMember],
     })
@@ -660,8 +652,6 @@ describe('TeamsService.mapTeam — JUNIOR viewer: SENIOR/DROP contacts masked', 
       type: 'SENIOR',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members: [seniorMember, hrMember],
     })
@@ -685,8 +675,6 @@ describe('TeamsService.mapTeam — JUNIOR viewer: SENIOR/DROP contacts masked', 
       type: 'SENIOR',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members: [seniorMember, hrMember],
     })
@@ -732,8 +720,6 @@ describe('TeamsService.mapTeam / mapDropTeam — dangling user: null member is e
       type: 'SENIOR',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members: [seniorMember, danglingMember],
     })
@@ -763,8 +749,6 @@ describe('TeamsService.mapTeam / mapDropTeam — dangling user: null member is e
       type: 'DROP',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members: [hrMember, danglingMember],
     })
@@ -921,8 +905,6 @@ describe('TeamsService.mapDropTeam — general members filter (ADMIN/JUNIOR-stat
       type: 'DROP',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members: [dropMember, seniorMember, adminStaticMember, juniorStaticMember, departedHr],
     })
@@ -985,8 +967,6 @@ describe('TeamsService.mapDropTeam — JUNIOR viewer: SENIOR/DROP contacts maske
       type: 'DROP',
       seniorSharePercentOverride: null,
       archivedAt: null,
-      telegram: null,
-      telegramChannel: null,
       notes: null,
       members,
     })

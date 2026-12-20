@@ -49,9 +49,8 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
 
   const q = (sql: string, params: unknown[] = []) => app.pool.query(sql, params)
   const team = async (id: string) =>
-    (await q(`SELECT archived_at, telegram_channel FROM teams WHERE id = $1`, [id])).rows[0] as {
+    (await q(`SELECT archived_at FROM teams WHERE id = $1`, [id])).rows[0] as {
       archived_at: Date | null
-      telegram_channel: string | null
     }
   const activeTeamMembers = async (teamId: string) =>
     (
@@ -129,16 +128,13 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     await app?.close()
   })
 
-  it('PATCH a senior: HR reconcile and the telegram channel land on his regular team only (SO-R2-3)', async () => {
+  it('PATCH a senior: the HR reconcile lands on his regular team only (SO-R2-3)', async () => {
     const res = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_S}`, {
       hrIds: [HR_1, HR_2],
-      teamTelegramChannel: '@lookups_s',
     })
     expect(res.status, JSON.stringify(res.body)).toBe(200)
     expect(await activeTeamMembers(TEAM_S)).toEqual([HR_1, HR_2, SENIOR_S, DROP_S].sort())
-    expect((await team(TEAM_S)).telegram_channel).toBe('@lookups_s')
     expect(await activeTeamMembers(DTEAM_S)).toEqual([SENIOR_S, DROP_S].sort())
-    expect((await team(DTEAM_S)).telegram_channel).toBeNull()
   })
 
   // Round 5 (SO-R4-1): a live drop team never outranks his regular team, even an archived one.
@@ -149,12 +145,14 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     expect(await activeTeamMembers(DTEAM_A)).toEqual([HR_D, SENIOR_A].sort())
   })
 
-  it('PATCH a drop-team-only senior: the channel is written to his drop team, as on main (SO-R2-5)', async () => {
+  it('PATCH a drop-team-only senior: the HR reconcile lands on his drop team (SO-R2-5)', async () => {
     const res = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_O}`, {
-      teamTelegramChannel: '@lookups_o',
+      hrIds: [HR_N],
     })
     expect(res.status, JSON.stringify(res.body)).toBe(200)
-    expect((await team(DTEAM_O)).telegram_channel).toBe('@lookups_o')
+    expect(await activeTeamMembers(DTEAM_O)).toEqual([HR_N, SENIOR_O, DROP_O].sort())
+    // the archive case below counts this team's members
+    await q(`DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`, [DTEAM_O, HR_N])
   })
 
   it('archive impact: a senior previews his regular team, a drop his drop team (SO-R2-3, SO-R2-6)', async () => {

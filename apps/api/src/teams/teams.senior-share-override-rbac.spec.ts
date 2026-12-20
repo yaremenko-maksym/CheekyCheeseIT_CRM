@@ -54,8 +54,6 @@ const makeTeamWithHr = (overrides: Record<string, unknown> = {}) => ({
   id: TEAM_ID,
   name: 'Alpha Team',
   type: 'SENIOR',
-  telegram: null,
-  telegramChannel: null,
   notes: null,
   seniorSharePercentOverride: null,
   archivedAt: null,
@@ -142,7 +140,7 @@ describe('TeamsService.update — AC3: seniorSharePercentOverride RBAC (SEC-04)'
     const { service } = makeService(dbSvc)
 
     await expect(
-      service.update(TEAM_ID, 'Alpha Team', undefined, null, hrUser, undefined, {
+      service.update(TEAM_ID, 'Alpha Team', null, hrUser, {
         seniorSharePercentOverride: 30,
       }),
     ).rejects.toMatchObject({
@@ -159,7 +157,7 @@ describe('TeamsService.update — AC3: seniorSharePercentOverride RBAC (SEC-04)'
     const { service } = makeService(dbSvc)
 
     await expect(
-      service.update(TEAM_ID, 'Alpha Team', undefined, null, hrUser, undefined, {
+      service.update(TEAM_ID, 'Alpha Team', null, hrUser, {
         seniorSharePercentOverride: null,
       }),
     ).rejects.toMatchObject({
@@ -176,9 +174,7 @@ describe('TeamsService.update — AC3: seniorSharePercentOverride RBAC (SEC-04)'
     const { service } = makeService(dbSvc)
 
     // No seniorSharePercentOverride in extra → should succeed
-    await expect(
-      service.update(TEAM_ID, 'New Name', undefined, 'some notes', hrUser),
-    ).resolves.toBeDefined()
+    await expect(service.update(TEAM_ID, 'New Name', 'some notes', hrUser)).resolves.toBeDefined()
   })
 
   it('AC3d: ADMIN CAN set seniorSharePercentOverride', async () => {
@@ -187,7 +183,7 @@ describe('TeamsService.update — AC3: seniorSharePercentOverride RBAC (SEC-04)'
     const { service } = makeService(dbSvc)
 
     await expect(
-      service.update(TEAM_ID, 'Alpha Team', undefined, null, adminUser, undefined, {
+      service.update(TEAM_ID, 'Alpha Team', null, adminUser, {
         seniorSharePercentOverride: 40,
       }),
     ).resolves.toBeDefined()
@@ -202,7 +198,7 @@ describe('TeamsService.update — AC3: seniorSharePercentOverride RBAC (SEC-04)'
     const { dbSvc } = makeDb(team)
     const { service, auditRecord } = makeService(dbSvc)
 
-    await service.update(TEAM_ID, 'Alpha Team', undefined, null, adminUser, undefined, {
+    await service.update(TEAM_ID, 'Alpha Team', null, adminUser, {
       seniorSharePercentOverride: 40,
     })
 

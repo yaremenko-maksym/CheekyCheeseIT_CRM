@@ -23,24 +23,6 @@ export const teamMemberSchema = z.object({
 })
 
 /**
- * Telegram channel handle stored on `teams.telegram_channel`.
- *
- * Shape mirrors the user-level `telegram` regex so both fields validate
- * identically (no separate parser branch). Accepts:
- *   - empty / null (column is nullable; field is optional)
- *   - `@channel` or `channel` (leading @ is normalised by the form layer)
- * 5–32 latin chars / digits / `_`.
- */
-export const teamTelegramChannelSchema = z
-  .string()
-  // Reuses `TELEGRAM_CHANNEL_FORMAT` (task-i18n-stage4-task4, registered for
-  // UserDialog's drop-team Telegram CHANNEL field) — same regex, same field
-  // shape, same rule; not a new code (plan Task 5 Step 3 dedup discipline).
-  .regex(/^@?[a-zA-Z0-9_]{5,32}$/, 'zod.TELEGRAM_CHANNEL_FORMAT')
-  .nullable()
-  .optional()
-
-/**
  * Team type — discriminator between the legacy senior-team (SENIOR) and the
  * new drop-team (DROP). Senior-teams keep all existing behavior; drop-teams
  * carry a DROP owner + optional active SENIOR + HR(s) + accountant.
@@ -56,8 +38,6 @@ export const teamSchema = z.object({
    * `'DROP'` for the drop-team (always paired with a DROP user).
    */
   type: teamTypeSchema.default('SENIOR'),
-  telegram: z.string().nullable().optional(),
-  telegramChannel: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   /**
    * Team-level senior share percent override (0-100, integer). NULL means
@@ -107,18 +87,10 @@ export const createTeamSchema = z.object({
   seniorId: z.string().uuid(),
   hrIds: z.array(z.string().uuid()).min(1).max(MAX_HR_IDS),
   accountantId: z.string().uuid().nullable(),
-  telegramChannel: teamTelegramChannelSchema,
 })
 
 export const updateTeamSchema = z.object({
   name: z.string().min(1).max(255),
-  telegram: z
-    .string()
-    .max(500)
-    .refine((val) => !val || val.startsWith('https://t.me/'), 'zod.TEAM_TELEGRAM_LINK_FORMAT')
-    .nullable()
-    .optional(),
-  telegramChannel: teamTelegramChannelSchema,
   notes: z.string().nullable().optional(),
   /**
    * Team-level senior share percent override. Integer 0-100 or null (clear).

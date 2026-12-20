@@ -518,7 +518,6 @@ export const managerCreateUserSchema = z
  * required (≥1) per owner decision; `accountantId` is OPTIONAL (nullable) —
  * an accountant may not exist yet (e.g. 0 accountants in the workspace) and
  * a drop-team is a valid state without one, identical to `createTeamSchema`.
- * `telegramChannel` is optional.
  */
 export const createDropSchema = z
   .object({
@@ -556,15 +555,6 @@ export const createDropSchema = z
     // Team section — identical shape to senior-team creation.
     hrIds: z.array(z.string().uuid()).min(1, 'zod.HR_REQUIRED_MIN').max(MAX_HR_IDS),
     accountantId: z.string().uuid().nullable().optional(),
-    /**
-     * Telegram channel of the drop-team (`teams.telegram_channel`).
-     * Identical regex to user-level telegram for consistency.
-     */
-    telegramChannel: z
-      .string()
-      .regex(/^@?[a-zA-Z0-9_]{5,32}$/, 'zod.TELEGRAM_FORMAT')
-      .nullable()
-      .optional(),
   })
   .superRefine((data, ctx) => {
     refineRequisitePresence({ ...data, role: 'DROP' as const }, ctx)
@@ -600,7 +590,6 @@ export const managerCreateDropSchema = z
     legalFullName: createDropSchema.shape.legalFullName,
     registrationAddress: createDropSchema.shape.registrationAddress,
     hrIds: createDropSchema.shape.hrIds,
-    telegramChannel: createDropSchema.shape.telegramChannel,
   })
   .superRefine((data, ctx) => {
     if (!data.legalFullName?.trim()) {
@@ -685,14 +674,6 @@ export const adminUpdateUserSchema = z
     // (only entries with leftAt IS NULL) and reconciles via add/remove.
     hrIds: z.array(z.string().uuid()).max(MAX_HR_IDS).optional(),
     accountantId: z.string().uuid().nullable().optional(),
-    // For SENIOR: optional Telegram channel handle stored on the senior's team
-    // (`teams.telegram_channel`). Backend rejects this field for non-SENIOR with
-    // 400 — UI hides it for other roles. Pair-invariant: SENIOR ≡ team.
-    teamTelegramChannel: z
-      .string()
-      .regex(/^@?[a-zA-Z0-9_]{5,32}$/, 'zod.TELEGRAM_FORMAT')
-      .nullable()
-      .optional(),
     /**
      * Legal full name (Cyrillic, order: Surname First Patronymic). Optional in
      * admin update — set when ADMIN knows the legal name. When set, used in MSA

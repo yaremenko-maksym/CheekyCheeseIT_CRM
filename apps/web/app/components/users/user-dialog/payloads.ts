@@ -201,7 +201,6 @@ export type CreateDropFormValue = {
   bankUahIban: string
   bankUahRnokpp: string
   bankUahBankName: string
-  teamTelegramChannelDrop: string
   legalFullName: string
   registrationAddress: string
 }
@@ -215,13 +214,6 @@ export function buildCreateDropPayload(
   value: CreateDropFormValue,
   { hrIds }: { hrIds: string[] },
 ): CreateDropDto {
-  const trimmedChannel = value.teamTelegramChannelDrop.trim()
-  const normalizedChannel = trimmedChannel
-    ? trimmedChannel.startsWith('@')
-      ? trimmedChannel.slice(1)
-      : trimmedChannel
-    : null
-
   const payload: CreateDropDto = {
     email: value.email.trim(),
     displayName: value.displayName.trim(),
@@ -245,7 +237,6 @@ export function buildCreateDropPayload(
       }),
     }),
     hrIds,
-    telegramChannel: normalizedChannel,
     // Данные для контракта — DROP still gets an MSA contract (owner
     // decision). legalFullName is REQUIRED (schema + UI validator);
     // registrationAddress is optional. Previously omitted from this
@@ -346,7 +337,6 @@ export type EditUserFormValue = {
   seniorSharePercent: number
   dropSharePercent: number
   managerSharePercent: number
-  teamTelegramChannel: string
   monthlySalary: unknown
   salaryCurrency: Currency
   paymentMethod: PaymentMethod
@@ -403,22 +393,13 @@ export function buildEditUpdatePayload(
   // so no `?? 26` fallback: it would be unreachable.
   const shareChanged = !!editingUser && value.seniorSharePercent !== editingUser.seniorSharePercent
 
-  // ut-17: normalize team telegram channel value. Strip leading @ before
-  // sending — the backend stores the bare handle, UI re-adds @ on display.
-  const normalizedTeamChannel = (() => {
-    const trimmed = value.teamTelegramChannel.trim()
-    if (!trimmed) return null
-    return trimmed.startsWith('@') ? trimmed.slice(1) : trimmed
-  })()
-
-  // CR5-L-1 (manager-role plan PR 3): the team fields go on the wire only when they differ from the
+  // CR5-L-1 (manager-role plan PR 3): the team HRs go on the wire only when they differ from the
   // seeded team. An untouched save would otherwise re-send them and trip the API's team-scope check
   // (a MANAGER editing a senior whose edit team he cannot write). No seeded team: no evidence, omit.
   const seededHrIds = new Set(seededTeam?.hrIds)
   const hrIdsChanged =
     !!seededTeam &&
     (hrIds.length !== seededTeam.hrIds.length || hrIds.some((id) => !seededHrIds.has(id)))
-  const teamChannelChanged = !!seededTeam && normalizedTeamChannel !== seededTeam.telegramChannel
 
   const payload: AdminUpdateUserDto = {
     ...(editingUser &&
@@ -443,7 +424,6 @@ export function buildEditUpdatePayload(
     ...(isSenior && {
       ...(shareChanged && { seniorSharePercent: value.seniorSharePercent }),
       ...(hrIdsChanged && { hrIds }),
-      ...(teamChannelChanged && { teamTelegramChannel: normalizedTeamChannel }),
     }),
     // Prod bug fix: DROP's «Доля дропа (%)» edit was silently dropped —
     // this branch was missing entirely, unlike the isSenior one above.

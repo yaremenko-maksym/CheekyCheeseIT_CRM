@@ -40,8 +40,6 @@ const team = (id: string, managerId: string | null, members = [member('sen-1', '
     id,
     name: id,
     type: 'SENIOR',
-    telegram: null,
-    telegramChannel: null,
     notes: null,
     seniorSharePercentOverride: null,
     managerId,

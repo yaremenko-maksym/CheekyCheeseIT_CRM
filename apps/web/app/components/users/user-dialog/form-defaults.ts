@@ -79,11 +79,6 @@ export function buildUserDialogDefaults(
     bankUahIban: editingUser?.bankUahIban ?? '',
     bankUahRnokpp: editingUser?.bankUahRnokpp ?? '',
     bankUahBankName: editingUser?.bankUahBankName ?? '',
-    // ut-17: SENIOR-only Telegram channel of the senior's team. Resolved from
-    // the senior's team in the `allTeams` query (useEffect in UserDialog).
-    // Empty string when no channel set or non-SENIOR. Re-seeded again by the
-    // allTeams effect once the query resolves.
-    teamTelegramChannel: '' as string,
     // Drop role - phase 1 (AC3): senior create mode picker. Default
     // `CREATE_NEW` preserves the legacy senior-team auto-create path
     // 1:1 — backend service also defaults to CREATE_NEW when this
@@ -97,9 +92,6 @@ export function buildUserDialogDefaults(
     // task-manager-share-slider: a MANAGER's share of net profit starts at 0 (refused on submit);
     // edit shows the stored percent, a stored NULL as 0.
     managerSharePercent: editingUser?.managerSharePercent ?? 0,
-    // DROP role — optional Telegram channel of the drop-team (same
-    // regex as the SENIOR team telegram channel).
-    teamTelegramChannelDrop: '' as string,
     // Данные для контракта — юридическое ФИО (задаётся ADMIN, используется в MSA)
     legalFullName: editingUser?.legalFullName ?? '',
     // ФОП юридические данные для контракта

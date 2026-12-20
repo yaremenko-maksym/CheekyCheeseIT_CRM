@@ -743,32 +743,15 @@ describe('createDropSchema — field codes and its own superRefine (task-i18n-st
     expect(issue?.message).toBe('zod.HR_REQUIRED_MIN')
   })
 
-  it('telegramChannel: rejects a too-short handle with the exact code, pins both anchors', () => {
-    const result = createDropSchema.safeParse({ ...dropWithLegalName, telegramChannel: 'abcd' })
-    expect(result.success).toBe(false)
-    const issue = (result.error?.issues ?? []).find((i) => i.path[0] === 'telegramChannel')
-    expect(issue?.message).toBe('zod.TELEGRAM_FORMAT')
-    expect(
-      createDropSchema.safeParse({ ...dropWithLegalName, telegramChannel: '!valid_handle' })
-        .success,
-    ).toBe(false)
-    expect(
-      createDropSchema.safeParse({ ...dropWithLegalName, telegramChannel: 'valid_handle!' })
-        .success,
-    ).toBe(false)
-  })
-
-  it('telegramChannel: accepts a valid handle with no leading @ (pins @? as truly optional)', () => {
-    expect(
-      createDropSchema.safeParse({ ...dropWithLegalName, telegramChannel: 'valid_handle' }).success,
-    ).toBe(true)
-  })
-
-  it('telegramChannel: rejects a handle made only of non-word characters (pins the [a-zA-Z0-9_] char class)', () => {
-    expect(
-      createDropSchema.safeParse({ ...dropWithLegalName, telegramChannel: '!!!!!!' }).success,
-    ).toBe(false)
-  })
+  // Owner decision 2026-12-18: an old web bundle still sends the removed team field.
+  it.each(['@valid_handle', 'bad channel', '', null, 42])(
+    'telegramChannel %j: stripped, never refused',
+    (telegramChannel) => {
+      expect(createDropSchema.parse({ ...dropWithLegalName, telegramChannel })).toEqual(
+        createDropSchema.parse(dropWithLegalName),
+      )
+    },
+  )
 
   it("superRefine: exact message when legalFullName is missing (this schema's own required-for-contract check)", () => {
     const { legalFullName: _legalFullName, ...withoutLegalName } = dropWithLegalName
@@ -787,28 +770,15 @@ describe('adminUpdateUserSchema — field codes (task-i18n-stage4-task4)', () =>
     expect(issue?.message).toBe('zod.EMAIL_INVALID')
   })
 
-  it('teamTelegramChannel: rejects a too-short handle with the exact code, pins both anchors', () => {
-    const result = adminUpdateUserSchema.safeParse({ teamTelegramChannel: 'abcd' })
-    expect(result.success).toBe(false)
-    const issue = (result.error?.issues ?? []).find((i) => i.path[0] === 'teamTelegramChannel')
-    expect(issue?.message).toBe('zod.TELEGRAM_FORMAT')
-    expect(adminUpdateUserSchema.safeParse({ teamTelegramChannel: '!valid_handle' }).success).toBe(
-      false,
-    )
-    expect(adminUpdateUserSchema.safeParse({ teamTelegramChannel: 'valid_handle!' }).success).toBe(
-      false,
-    )
-  })
-
-  it('teamTelegramChannel: accepts a valid handle with no leading @ (pins @? as truly optional)', () => {
-    expect(adminUpdateUserSchema.safeParse({ teamTelegramChannel: 'valid_handle' }).success).toBe(
-      true,
-    )
-  })
-
-  it('teamTelegramChannel: rejects a handle made only of non-word characters (pins the [a-zA-Z0-9_] char class)', () => {
-    expect(adminUpdateUserSchema.safeParse({ teamTelegramChannel: '!!!!!!' }).success).toBe(false)
-  })
+  // Owner decision 2026-12-18: an old web bundle still sends the removed team field.
+  it.each(['@valid_handle', 'bad channel', '', null, 42])(
+    'teamTelegramChannel %j: stripped, never refused',
+    (teamTelegramChannel) => {
+      expect(adminUpdateUserSchema.parse({ displayName: 'Ivan', teamTelegramChannel })).toEqual({
+        displayName: 'Ivan',
+      })
+    },
+  )
 
   it('legalFullName: rejects below the 5-char minimum with the exact code', () => {
     const result = adminUpdateUserSchema.safeParse({ legalFullName: 'Іва' })
