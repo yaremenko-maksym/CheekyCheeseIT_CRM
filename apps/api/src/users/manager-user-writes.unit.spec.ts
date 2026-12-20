@@ -98,7 +98,6 @@ describe('assertManagerEditableFields', () => {
         dropSharePercent: 5,
         monthlySalary: 700,
         salaryCurrency: 'USDT',
-        teamTelegramChannel: null,
         legalFullName: 'Legal Name',
         registrationAddress: null,
       }),

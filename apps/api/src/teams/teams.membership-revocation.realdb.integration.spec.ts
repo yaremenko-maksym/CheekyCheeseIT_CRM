@@ -192,7 +192,7 @@ describe.skipIf(!hasDatabaseUrl())(
       await service.removeMember(TEAM_ID, REVOKED_HR_ID, adminActor)
 
       await expect(
-        service.update(TEAM_ID, 'Renamed by revoked HR', undefined, undefined, revokedHrActor),
+        service.update(TEAM_ID, 'Renamed by revoked HR', undefined, revokedHrActor),
       ).rejects.toThrow(ForbiddenException)
     })
 
@@ -245,7 +245,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // HR1 was never removed — must keep working exactly as before the fix.
       await expect(service.findOne(TEAM_ID, activeHrActor)).resolves.toBeDefined()
       await expect(
-        service.update(TEAM_ID, 'Renamed by active HR', undefined, undefined, activeHrActor),
+        service.update(TEAM_ID, 'Renamed by active HR', undefined, activeHrActor),
       ).resolves.toBeDefined()
 
       const listResult = await service.findAll(activeHrActor)

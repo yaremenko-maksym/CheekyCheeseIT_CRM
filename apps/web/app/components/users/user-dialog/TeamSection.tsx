@@ -1,10 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { Send, Sparkles, Users } from 'lucide-react'
+import { Sparkles, Users } from 'lucide-react'
 import type { ProjectDto, TeamDto, TeamMode, UserProfileDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import {
   Select,
@@ -40,7 +39,7 @@ interface TeamSectionProps {
 
 /**
  * Team section of UserDialog: DROP team provisioning (create), SENIOR team
- * mode / HR picker / drop-team join / channel, and JUNIOR project
+ * mode / HR picker / drop-team join, and JUNIOR project
  * assignment. SECURITY-SENSITIVE (RBAC team assignment). Pure move out of
  * UserDialog — role gates, filters and validators unchanged. State and the
  * useMemo derivations stay in the parent; payload building stays in the parent
@@ -82,53 +81,6 @@ export function TeamSection({
                 onlyHr={onlyHr}
                 error={hrError}
               />
-
-              <form.Field
-                name="teamTelegramChannelDrop"
-                validators={{
-                  onBlur: ({ value, fieldApi }) => {
-                    if (!fieldApi.state.meta.isDirty) return undefined
-                    const trimmed = value.trim()
-                    if (!trimmed) return undefined
-                    return /^@?[a-zA-Z0-9_]{5,32}$/.test(trimmed)
-                      ? undefined
-                      : translateZodCode('TELEGRAM_CHANNEL_FORMAT')
-                  },
-                }}
-              >
-                {(field) => {
-                  const showError = field.state.meta.isTouched && field.state.meta.isDirty
-                  const err = showError ? field.state.meta.errors[0] : undefined
-                  return (
-                    <Field
-                      label={t`Telegram-канал команди`}
-                      error={err}
-                      hint={err ? undefined : t`Необов’язково. Канал для спілкування команди.`}
-                    >
-                      <div className="relative">
-                        <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 text-xs text-muted-foreground">
-                          <Send className="h-3.5 w-3.5" />
-                          t.me/
-                        </span>
-                        <Input
-                          placeholder="team_channel"
-                          className={cn(
-                            'pl-16',
-                            err && 'border-destructive focus-visible:ring-destructive/30',
-                          )}
-                          value={field.state.value}
-                          onChange={(e) => field.handleChange(e.target.value)}
-                          onBlur={field.handleBlur}
-                          autoComplete="off"
-                          autoCapitalize="off"
-                          autoCorrect="off"
-                          data-testid="user-dialog-drop-team-telegram-channel"
-                        />
-                      </div>
-                    </Field>
-                  )
-                }}
-              </form.Field>
             </Section>
           )
         }
@@ -301,64 +253,6 @@ export function TeamSection({
                     </form.Field>
                   )
                 }}
-              </form.Subscribe>
-
-              {/* ut-17: optional team Telegram channel.
-                          Hidden when joining an existing drop-team (channel
-                          inherited from that team). */}
-              <form.Subscribe selector={(s) => s.values.teamMode}>
-                {(teamMode) =>
-                  isEdit || teamMode === 'CREATE_NEW' ? (
-                    <form.Field
-                      name="teamTelegramChannel"
-                      validators={{
-                        onBlur: ({ value, fieldApi }) => {
-                          if (!fieldApi.state.meta.isDirty) return undefined
-                          const trimmed = value.trim()
-                          if (!trimmed) return undefined
-                          return /^@?[a-zA-Z0-9_]{5,32}$/.test(trimmed)
-                            ? undefined
-                            : translateZodCode('TELEGRAM_CHANNEL_FORMAT')
-                        },
-                      }}
-                    >
-                      {(field) => {
-                        const showError = field.state.meta.isTouched && field.state.meta.isDirty
-                        const err = showError ? field.state.meta.errors[0] : undefined
-                        return (
-                          <Field
-                            label={t`Telegram-канал команди`}
-                            error={err}
-                            hint={
-                              err ? undefined : t`Необов’язково. Канал для спілкування команди.`
-                            }
-                          >
-                            <div className="relative">
-                              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 text-xs text-muted-foreground">
-                                <Send className="h-3.5 w-3.5" />
-                                t.me/
-                              </span>
-                              <Input
-                                placeholder="team_channel"
-                                className={cn(
-                                  'pl-16',
-                                  err && 'border-destructive focus-visible:ring-destructive/30',
-                                )}
-                                value={field.state.value}
-                                onChange={(e) => field.handleChange(e.target.value)}
-                                onBlur={field.handleBlur}
-                                autoComplete="off"
-                                autoCapitalize="off"
-                                autoCorrect="off"
-                                data-testid="user-dialog-team-telegram-channel"
-                              />
-                            </div>
-                          </Field>
-                        )
-                      }}
-                    </form.Field>
-                  ) : null
-                }
               </form.Subscribe>
             </Section>
           )

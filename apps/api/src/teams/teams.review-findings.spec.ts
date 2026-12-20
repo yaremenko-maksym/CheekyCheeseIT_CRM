@@ -79,8 +79,6 @@ function makeUpdateDb(storedOverride: number | null = null) {
     id: TEAM_ID,
     name: 'Alpha Team',
     type: 'SENIOR',
-    telegram: null,
-    telegramChannel: null,
     notes: null,
     seniorSharePercentOverride: storedOverride,
     archivedAt: null,
@@ -149,10 +147,8 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
       service.update(
         TEAM_ID,
         'New Name',
-        undefined,
         'some notes',
         hrUser,
-        undefined,
         { seniorSharePercentOverride: undefined }, // key present, value = no change intended
       ),
     ).resolves.toBeDefined()
@@ -163,7 +159,7 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
     const { service } = makeUpdateService(dbSvc)
 
     await expect(
-      service.update(TEAM_ID, 'Alpha', undefined, null, hrUser, undefined, {
+      service.update(TEAM_ID, 'Alpha', null, hrUser, {
         seniorSharePercentOverride: null, // null → null, no actual change
       }),
     ).resolves.toBeDefined()
@@ -174,7 +170,7 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
     const { service } = makeUpdateService(dbSvc)
 
     await expect(
-      service.update(TEAM_ID, 'Alpha', undefined, null, hrUser, undefined, {
+      service.update(TEAM_ID, 'Alpha', null, hrUser, {
         seniorSharePercentOverride: 30, // same value, no real change
       }),
     ).resolves.toBeDefined()
@@ -185,7 +181,7 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
     const { service } = makeUpdateService(dbSvc)
 
     await expect(
-      service.update(TEAM_ID, 'Alpha', undefined, null, hrUser, undefined, {
+      service.update(TEAM_ID, 'Alpha', null, hrUser, {
         seniorSharePercentOverride: 40, // null → 40, real change
       }),
     ).rejects.toMatchObject({
@@ -201,7 +197,7 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
     const { service } = makeUpdateService(dbSvc)
 
     await expect(
-      service.update(TEAM_ID, 'Alpha', undefined, null, hrUser, undefined, {
+      service.update(TEAM_ID, 'Alpha', null, hrUser, {
         seniorSharePercentOverride: null, // 30 → null, real change
       }),
     ).rejects.toMatchObject({
@@ -217,7 +213,7 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
     const { service, auditRecord } = makeUpdateService(dbSvc)
 
     await expect(
-      service.update(TEAM_ID, 'Alpha', undefined, null, adminUser, undefined, {
+      service.update(TEAM_ID, 'Alpha', null, adminUser, {
         seniorSharePercentOverride: 40,
       }),
     ).resolves.toBeDefined()
@@ -426,8 +422,6 @@ function makeAddMemberDb(opts: {
     id: TEAM_ID,
     name: 'Alpha Team',
     type: 'SENIOR',
-    telegram: null,
-    telegramChannel: null,
     notes: null,
     seniorSharePercentOverride: null,
     archivedAt: null,

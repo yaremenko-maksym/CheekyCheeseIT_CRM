@@ -61,9 +61,8 @@ export class TeamsController {
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ) {
-    const { name, telegram, telegramChannel, notes, seniorSharePercentOverride, managerId } =
-      updateTeamSchema.parse(body)
-    return this.teamsService.update(id, name, telegram, notes, user, telegramChannel, {
+    const { name, notes, seniorSharePercentOverride, managerId } = updateTeamSchema.parse(body)
+    return this.teamsService.update(id, name, notes, user, {
       seniorSharePercentOverride,
       managerId,
     })

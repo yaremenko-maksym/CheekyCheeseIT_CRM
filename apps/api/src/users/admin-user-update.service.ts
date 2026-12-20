@@ -53,7 +53,6 @@ export interface AdminUpdateUserInput {
   bankUahRnokpp?: string | null | undefined
   bankUahBankName?: string | null | undefined
   hrIds?: string[] | undefined
-  teamTelegramChannel?: string | null | undefined
   /**
    * Legal full name (Cyrillic, order: Surname First Patronymic).
    * Used in MSA contract instead of displayName. Optional in admin update.
@@ -102,19 +101,12 @@ export interface AdminUserUpdateHelpers {
     actorId: string | null,
     actor: WriteActor,
   ): Promise<void>
-  updateSeniorTeamTelegramChannelTx(
-    tx: DrizzleTx,
-    seniorId: string,
-    value: string | null,
-    actorId: string | null,
-    actor: WriteActor,
-  ): Promise<void>
 }
 
 /**
  * Admin edit of a user (`PATCH /users/:id`), extracted verbatim from `UsersService.adminUpdateUser`.
  * Behavior-preserving leaf move: guard order, the single transaction and its write order
- * (users row -> share proposal -> WORK email -> team reconcile -> telegram channel) are unchanged.
+ * (users row -> share proposal -> WORK email -> team reconcile) are unchanged.
  * `changeRole`, `setAdminNote` and `updateRequisites` moved here verbatim from `UsersService` too
  * (review round 2 on PR #1559, CR2-M-1: the facade stays under 800 lines).
  */
@@ -148,13 +140,7 @@ export class AdminUserUpdateService {
     // round-trip of resubmitting the current role (e.g. an ADMIN self-edit,
     // or editing a DROP user's other fields) is unaffected.
     assertAssignableRoleOnChange(data.role, existing.role)
-    // ut-17: Telegram channel of the team is a SENIOR-only field. The pair
-    // invariant SENIOR ≡ team means setting it for any other role would be a
-    // contract violation — reject early with 400.
     const effectiveRole = data.role ?? existing.role
-    if (data.teamTelegramChannel !== undefined && effectiveRole !== 'SENIOR') {
-      throw apiError('TELEGRAM_CHANNEL_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
-    }
     // Senior roles PR 2: checked against the EFFECTIVE role (after a role change in this write).
     assertSeniorOnlyRoles(effectiveRole, data.technicalRoles)
     // SENIOR role floor: on a role change TO SENIOR or an actual roles change;
@@ -214,11 +200,9 @@ export class AdminUserUpdateService {
         ? 'update'
         : 'no key update'
 
-    // The user UPDATE + downstream SENIOR-only side effects (team composition
-    // reconcile + team telegram channel propagation) are committed as one
-    // transaction. Pair invariant SENIOR ≡ team means a partial commit (user
-    // saved but team comms lost) would leave inconsistent state on the
-    // critical comms field — atomicity matters here.
+    // The user UPDATE and the SENIOR-only team composition reconcile are committed
+    // as one transaction. Pair invariant SENIOR ≡ team means a partial commit (user
+    // saved but the team change lost) would leave inconsistent state.
     const updated = await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         // PR #1690 (SR-L-4): the senior and the HRs of the new list, locked before the team. An archive
@@ -293,17 +277,6 @@ export class AdminUserUpdateService {
             {
               hrIds: data.hrIds,
             },
-            actorId,
-            actor,
-          )
-        }
-
-        // ut-17: propagate teamTelegramChannel onto the senior's team (same tx).
-        if (u.role === 'SENIOR' && data.teamTelegramChannel !== undefined) {
-          await this.helpers.updateSeniorTeamTelegramChannelTx(
-            tx,
-            u.id,
-            data.teamTelegramChannel,
             actorId,
             actor,
           )

@@ -17,7 +17,7 @@ vi.mock('../job-sourcing/dirty-producers')
  * `rotateSenior` is `dirty-producers.services.integration.spec.ts`).
  */
 const admin = { id: 'admin-1', role: 'ADMIN' } as SessionUser
-const TEAM = { id: 'team-1', name: 'D', type: 'DROP', archivedAt: null, telegramChannel: null }
+const TEAM = { id: 'team-1', name: 'D', type: 'DROP', archivedAt: null }
 /**
  * `rotateSenior`'s first reads (SR-M-3, SR-L-4, PR #1620): the team, the new senior and his teams
  * unlocked, then the senior's users row locked before the team row (SR-L-1).

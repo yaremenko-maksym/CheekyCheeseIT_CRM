@@ -303,12 +303,12 @@ export const teams = pgTable('teams', {
   // Mapping logic in TeamsService.mapTeam early-returns to mapDropTeam when
   // type='DROP'. Drop role - phase 1.
   type: teamTypeEnum('type').notNull().default('SENIOR'),
+  // `telegram` and `telegramChannel` hold old values only: the team's Telegram was removed (owner
+  // decision 2026-12-18), so nothing reads or writes them. The columns and their data stay.
   telegram: varchar('telegram', { length: 500 }),
   // Manager-role plan PR 3 (design §5): the team's one MANAGER; seeds `projects.managerId` of a
   // new project of this team's senior / drop. Changed only by ADMIN.
   managerId: uuid('manager_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
-  // Optional Telegram channel handle (5–32 latin chars / digits / _, optional @).
-  // Edited from the SENIOR's Edit dialog and propagates here via UsersService.adminUpdateUser.
   telegramChannel: text('telegram_channel'),
   notes: text('notes'),
   // task-team-senior-share-override. Team-level override for the SENIOR's

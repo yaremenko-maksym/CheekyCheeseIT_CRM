@@ -78,12 +78,6 @@ const TEAM_WITH_JUNIOR = {
   ],
 }
 
-/** Team fixture with telegram channel set */
-const TEAM_WITH_TELEGRAM = {
-  ...TEAM_WITH_JUNIOR,
-  telegram: 'https://t.me/alpha_team_chat',
-}
-
 /** Project with JUNIOR member. `PROJECTS[0]!` — same reason as `TEAMS[0]!` above. */
 const PROJECT_WITH_JUNIOR = {
   ...PROJECTS[0]!,
@@ -302,14 +296,14 @@ test.describe('RBAC #1 — SENIOR cannot access JUNIOR profile', () => {
 })
 
 // ---------------------------------------------------------------------------
-// #11 — JUNIOR does not see "Active Projects" or TG-канал on team page
+// #11 — JUNIOR does not see "Active Projects" on team page
 // ---------------------------------------------------------------------------
 
 test.describe('RBAC #11 — JUNIOR is redirected away from /team (route-guard)', () => {
   // PR #184 route-guard: /team prefix is NOT in JUNIOR's allowed list.
   // resolveRoleHome('JUNIOR') = '/project'. Guard fires before the team-detail
-  // component mounts, so active-projects / TG-канал are never rendered.
-  // These tests verify the redirect contract (stronger than "section not visible").
+  // component mounts, so active-projects are never rendered.
+  // This test verifies the redirect contract (stronger than "section not visible").
 
   test('JUNIOR accessing team detail is redirected to /project (active-projects never rendered)', async ({
     asJunior: page,
@@ -317,22 +311,12 @@ test.describe('RBAC #11 — JUNIOR is redirected away from /team (route-guard)',
     // Even if the backend would return a team with projects, the route-guard
     // intercepts before the component mounts → JUNIOR never sees any team content.
     const teamForJunior = {
-      ...TEAM_WITH_TELEGRAM,
-      members: TEAM_WITH_TELEGRAM.members.filter((m) => m.role !== 'JUNIOR'),
+      ...TEAM_WITH_JUNIOR,
+      members: TEAM_WITH_JUNIOR.members.filter((m) => m.role !== 'JUNIOR'),
     }
     await mockTeamDetail(page, teamForJunior.id, teamForJunior)
 
     await page.goto(`/team/${teamForJunior.id}`)
-    await expect(page).toHaveURL(/\/project/, { timeout: 8_000 })
-    await expect(page).not.toHaveURL(/\/team/)
-  })
-
-  test('JUNIOR accessing team detail is redirected to /project (TG-канал never rendered)', async ({
-    asJunior: page,
-  }) => {
-    await mockTeamDetail(page, TEAM_WITH_TELEGRAM.id, TEAM_WITH_TELEGRAM)
-
-    await page.goto(`/team/${TEAM_WITH_TELEGRAM.id}`)
     await expect(page).toHaveURL(/\/project/, { timeout: 8_000 })
     await expect(page).not.toHaveURL(/\/team/)
   })
@@ -371,13 +355,6 @@ test.describe('Regression — ADMIN and HR still see JUNIOR identity (not broken
     // Scope to main to avoid strict-mode violation: junior name may appear
     // in both members list and active-projects slot → use first() to pick one.
     await expect(main.getByText(USERS.junior.displayName).first()).toBeVisible()
-  })
-
-  test('ADMIN sees TG-канал link on team page', async ({ asAdmin: page }) => {
-    await mockTeamDetail(page, TEAM_WITH_TELEGRAM.id, TEAM_WITH_TELEGRAM)
-
-    await page.goto(`/team/${TEAM_WITH_TELEGRAM.id}`)
-    await expect(page.getByTestId('team-telegram-link')).toBeVisible()
   })
 
   test('HR sees junior name in team members', async ({ asHr: page }) => {

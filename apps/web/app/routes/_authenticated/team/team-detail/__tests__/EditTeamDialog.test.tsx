@@ -1,6 +1,6 @@
 /* Node access: an empty error paragraph has no text/role to query, so absence is asserted by selector. */
 /* eslint-disable testing-library/no-node-access */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useForm } from '@tanstack/react-form'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -8,14 +8,12 @@ import { EditTeamDialog } from '../components/EditTeamDialog'
 
 interface Values {
   name: string
-  telegram: string
   notes: string
   seniorSharePercentOverride: string
 }
 
 const DEFAULTS: Values = {
   name: 'Alpha',
-  telegram: '',
   notes: '',
   seniorSharePercentOverride: '',
 }
@@ -39,8 +37,7 @@ function Harness({
   const form = useForm({
     defaultValues: { ...DEFAULTS, ...defaults },
     onSubmit: ({ value }) => spies.onSubmit(value),
-    // The name field has no validator of its own: a form-level validator is the
-    // only way an error can reach it, and the dialog must still surface it.
+    // An error of the form itself must show under the field like the field's own error.
     validators: {
       onChange: ({ value }) =>
         value.name === 'bad' ? { fields: { name: 'Name is not allowed' } } : undefined,
@@ -53,6 +50,12 @@ function Harness({
         onOpenChange={spies.onOpenChange}
         form={form}
         isPending={isPending}
+      />
+      {/* What the page's edit button does before it opens the dialog. */}
+      <button
+        type="button"
+        data-testid="seed-name"
+        onClick={() => form.setFieldValue('name', 'Alpha')}
       />
       <form.Subscribe selector={(s) => s.values}>
         {(v) => <output data-testid="values">{JSON.stringify(v)}</output>}
@@ -94,25 +97,14 @@ describe('EditTeamDialog rendering', () => {
     expect(screen.queryByLabelText(/Назва/)).toBeNull()
   })
 
-  it('renders title, description and the name, telegram and notes fields', () => {
-    renderDialog({ defaults: { name: 'Alpha', telegram: 'https://t.me/a', notes: 'hi' } })
+  it('renders title, description and the name and notes fields', () => {
+    renderDialog({ defaults: { name: 'Alpha', notes: 'hi' } })
     expect(screen.getByText('Редагувати команду')).toBeTruthy()
-    expect(
-      screen.getByText('Редагування назви, Telegram-посилання та нотаток команди.'),
-    ).toBeTruthy()
+    expect(screen.getByText('Редагування назви та нотаток команди.')).toBeTruthy()
     const name = screen.getByLabelText(/Назва/) as HTMLInputElement
     expect(name.id).toBe('edit-name')
     expect(name.value).toBe('Alpha')
     expect(name.placeholder).toBe('Назва команди')
-    const tg = screen.getByLabelText('Telegram') as HTMLInputElement
-    expect(tg.id).toBe('edit-telegram')
-    expect(tg.type).toBe('url')
-    expect(tg.value).toBe('https://t.me/a')
-    expect(tg.placeholder).toBe('https://t.me/team_chat')
-    expect(tg.getAttribute('autocapitalize')).toBe('off')
-    expect(tg.getAttribute('autocorrect')).toBe('off')
-    expect(tg.getAttribute('spellcheck')).toBe('false')
-    expect(screen.getByText('Посилання на Telegram-чат команди')).toBeTruthy()
     const notes = screen.getByLabelText('Нотатки') as HTMLTextAreaElement
     expect(notes.id).toBe('edit-notes')
     expect(notes.value).toBe('hi')
@@ -127,30 +119,15 @@ describe('EditTeamDialog rendering', () => {
 })
 
 describe('EditTeamDialog field edits', () => {
-  it('propagates name, telegram and notes edits into the shared form', () => {
+  it('propagates name and notes edits into the shared form', () => {
     renderDialog()
     fireEvent.change(screen.getByLabelText(/Назва/), { target: { value: 'Beta' } })
-    fireEvent.change(screen.getByLabelText('Telegram'), {
-      target: { value: 'https://t.me/beta' },
-    })
     fireEvent.change(screen.getByLabelText('Нотатки'), { target: { value: 'note' } })
     expect(values()).toEqual({
       name: 'Beta',
-      telegram: 'https://t.me/beta',
       notes: 'note',
       seniorSharePercentOverride: '',
     })
-  })
-
-  it('shows the telegram validation error for a non t.me link and clears it for a valid one', () => {
-    renderDialog()
-    const tg = screen.getByLabelText('Telegram')
-    expect(screen.queryByText('Посилання має починатися з https://t.me/')).toBeNull()
-    fireEvent.change(tg, { target: { value: 'http://example.com' } })
-    const err = screen.getByText('Посилання має починатися з https://t.me/')
-    expect(err.className).toContain('text-destructive')
-    fireEvent.change(tg, { target: { value: 'https://t.me/ok' } })
-    expect(screen.queryByText('Посилання має починатися з https://t.me/')).toBeNull()
   })
 
   it('renders a form-level name error under the field and nothing when valid', () => {
@@ -165,11 +142,70 @@ describe('EditTeamDialog field edits', () => {
     expect(screen.queryByText('Name is not allowed')).toBeNull()
     expect(document.querySelectorAll('p.text-destructive')).toHaveLength(0)
   })
+})
 
-  it('accepts an empty telegram link without an error', () => {
-    renderDialog({ defaults: { telegram: 'https://t.me/x' } })
-    fireEvent.change(screen.getByLabelText('Telegram'), { target: { value: '' } })
-    expect(screen.queryByText('Посилання має починатися з https://t.me/')).toBeNull()
+describe('EditTeamDialog empty name', () => {
+  const nameInput = () => screen.getByLabelText(/Назва|Name/) as HTMLInputElement
+  const submit = async () => {
+    await act(async () => {
+      fireEvent.submit(nameInput().closest('form')!)
+    })
+  }
+
+  it.each([
+    ['uk', '', 'Вкажіть назву'],
+    ['uk', '   ', 'Вкажіть назву'],
+    ['en', '', 'Enter a name'],
+  ] as const)(
+    '%s: a save with the name "%s" shows "%s" and submits nothing',
+    async (locale, name, text) => {
+      await loadCatalog(locale)
+      const spies = renderDialog({ defaults: { name } })
+      expect(screen.queryByText(text)).toBeNull()
+      expect(nameInput().getAttribute('aria-invalid')).toBeNull()
+      expect(nameInput().getAttribute('aria-describedby')).toBeNull()
+
+      await submit()
+
+      const error = screen.getByText(text)
+      expect(error.className).toContain('text-destructive')
+      expect(nameInput().getAttribute('aria-invalid')).toBe('true')
+      expect(nameInput().getAttribute('aria-describedby')).toBe(error.id)
+      expect(error.id).not.toBe('')
+      expect(spies.onSubmit).not.toHaveBeenCalled()
+    },
+  )
+
+  it('the message goes away with the first character and the save goes through', async () => {
+    const spies = renderDialog({ defaults: { name: '' } })
+    await submit()
+    fireEvent.change(nameInput(), { target: { value: 'B' } })
+    expect(screen.queryByText('Вкажіть назву')).toBeNull()
+
+    await submit()
+
+    await waitFor(() => expect(spies.onSubmit).toHaveBeenCalledTimes(1))
+    expect(spies.onSubmit).toHaveBeenCalledWith({ ...DEFAULTS, name: 'B' })
+  })
+
+  it('a cancelled empty name does not block the next opening', async () => {
+    const spies = { onOpenChange: vi.fn(), onSubmit: vi.fn() }
+    const ui = (open: boolean) => (
+      <I18nTestProvider>
+        <Harness open={open} spies={spies} />
+      </I18nTestProvider>
+    )
+    const { rerender } = render(ui(true))
+    fireEvent.change(nameInput(), { target: { value: '' } })
+    expect(screen.getByText('Вкажіть назву')).toBeTruthy()
+    rerender(ui(false))
+    fireEvent.click(screen.getByTestId('seed-name'))
+    rerender(ui(true))
+
+    expect(nameInput().value).toBe('Alpha')
+    expect(screen.queryByText('Вкажіть назву')).toBeNull()
+    await submit()
+    await waitFor(() => expect(spies.onSubmit).toHaveBeenCalledWith(DEFAULTS))
   })
 })
 
@@ -274,7 +310,6 @@ describe('EditTeamDialog footer and submit', () => {
     await vi.waitFor(() => expect(spies.onSubmit).toHaveBeenCalledTimes(1))
     expect(spies.onSubmit).toHaveBeenCalledWith({
       name: 'Gamma',
-      telegram: '',
       notes: '',
       seniorSharePercentOverride: '33',
     })

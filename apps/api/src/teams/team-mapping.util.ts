@@ -173,8 +173,6 @@ export function mapTeam(
     id: team.id,
     name: team.name,
     type: team.type,
-    telegram: team.telegram ?? null,
-    telegramChannel: team.telegramChannel ?? null,
     notes: team.notes ?? null,
     // task-team-senior-share-override. Surfaced on the wire so the FE can
     // render the override field in the edit dialog + the MyProjectShares
@@ -232,8 +230,6 @@ function mapDropTeam(team: TeamWithMembers, currentUser: SessionUser) {
     id: team.id,
     name: team.name,
     type: team.type,
-    telegram: team.telegram ?? null,
-    telegramChannel: team.telegramChannel ?? null,
     notes: team.notes ?? null,
     // task-team-senior-share-override. Drop-team can also carry an
     // override — applies to the drop-projects routed through this team

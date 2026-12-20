@@ -159,7 +159,6 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
       ...DROP_TEAM_VACANT,
       id: 'drop-team-new-id',
       name: `${newUser.displayName} Drop Team`,
-      telegramChannel: (body.telegramChannel as string | null) ?? null,
       members: [{ ...toMember(newUser), leftAt: null }],
     }
     return jsonOk(r, { user: newUser, team: newTeam, members: newTeam.members }, 201)
