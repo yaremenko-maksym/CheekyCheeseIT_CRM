@@ -39,6 +39,7 @@ import { lockSeniorRow } from '../../interviews/senior-board-lock'
 import {
   archiveSubmittedInterviewCard,
   createSubmittedInterviewCard,
+  isSeniorCardKeptArchived,
 } from './senior-interview-card'
 import {
   type ActionReplay,
@@ -231,6 +232,8 @@ export class JobQueueActionsService {
         request.expectedOpportunityRevision,
         request.expectedVersion ?? null,
         request.confirmPossibleDuplicate,
+        // Only when sent: a retry of a request without it must still match the digest it logged.
+        ...(request.expectedSubmissionId === undefined ? [] : [request.expectedSubmissionId]),
       ])
       const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       if (earlier !== null) {
@@ -246,6 +249,7 @@ export class JobQueueActionsService {
         await this.existingSubmission(tx, opportunity, seniorId),
         scope,
         request.expectedVersion,
+        request.expectedSubmissionId,
       )
       if (decision.kind === 'ELSEWHERE') throw submittedElsewhere()
       if (decision.kind === 'STALE') throw versionConflict()
@@ -267,12 +271,16 @@ export class JobQueueActionsService {
       // here and NOT inside `insertSubmission` on purpose — `decision.kind === 'UPDATE'` reopens
       // the existing assignment row and never reaches that helper, and a reopen is exactly the
       // cancel-then-resubmit case whose archived card has to come back.
-      await createSubmittedInterviewCard(tx, {
+      const cardId = await createSubmittedInterviewCard(tx, {
         opportunityId: opportunity,
         seniorId,
         actorId: user.id,
         actorIsHr: user.role === 'HR',
       })
+      // Backlog 468: HR is told when the card stays in the archive its senior put it in.
+      const keptArchived =
+        cardId === null &&
+        (await isSeniorCardKeptArchived(tx, { opportunityId: opportunity, seniorId }))
       const before = decision.kind === 'UPDATE' ? decision.version : 0
       await this.logAction(tx, {
         kind: 'TAKEN',
@@ -295,6 +303,7 @@ export class JobQueueActionsService {
           version: row.version,
           submittedByName: await this.nameOf(tx, user.id),
         },
+        ...(keptArchived ? { seniorCardArchived: true } : {}),
       })
     })
   }
@@ -1184,6 +1193,8 @@ export class JobQueueActionsService {
    * The earlier success from the log (its id, instant and version): never read from the current row
    * of the opportunity and senior, which may be another team's. The senior and assignee come from
    * the caller, who took them from the verified request or from the in-scope row the key's id names.
+   * Only `seniorCardArchived` is read from the card as it is now (backlog 468), and for a submit
+   * only: a cancel never speaks of the card.
    */
   private async submissionAnswer(
     tx: SqlExecutor,
@@ -1205,6 +1216,10 @@ export class JobQueueActionsService {
         version: earlier.version,
         submittedByName: await this.nameOf(tx, assigneeId),
       },
+      ...(state === 'TAKEN' &&
+      (await isSeniorCardKeptArchived(tx, { opportunityId: opportunity, seniorId }))
+        ? { seniorCardArchived: true }
+        : {}),
     })
   }
 

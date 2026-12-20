@@ -177,6 +177,33 @@ test.describe('Interviews (Kanban) page', () => {
       await expect(page.getByText(assertInCatalog(uk, 'Відмова')).first()).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'Архів')).first()).toBeVisible()
     })
+
+    test('backlog 468: an archived card HR submitted again shows the mark, on the board and in the sheet', async ({
+      asSenior: page,
+    }) => {
+      const mark = assertInCatalog(uk, 'Подано повторно')
+      await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (r) =>
+        r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            { ...INTERVIEWS[0], stage: 'ARCHIVED', resubmitted: true },
+            { ...INTERVIEWS[1], stage: 'ARCHIVED', resubmitted: false },
+          ]),
+        }),
+      )
+      await page.goto('/interviews')
+      await waitForBoardReady(page)
+      const cardOf = (company: string) =>
+        page.getByRole('button').filter({ hasText: company }).first()
+      await expect(cardOf('Acme Corp').getByText(mark)).toBeVisible()
+      await expect(cardOf('Beta Startup')).toBeVisible()
+      await expect(cardOf('Beta Startup').getByText(mark)).toHaveCount(0)
+
+      // The mark moves the centre of the card onto its links, so click the company name.
+      await cardOf('Acme Corp').getByText('Acme Corp', { exact: true }).click({ force: true })
+      await expect(page.getByTestId('interview-detail-sheet').getByText(mark)).toBeVisible()
+    })
   })
 
   // -------------------------------------------------------------------------
