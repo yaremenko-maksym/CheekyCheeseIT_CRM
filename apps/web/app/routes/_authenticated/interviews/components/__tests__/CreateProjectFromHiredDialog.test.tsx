@@ -38,6 +38,7 @@ const USERS = [
   },
 ]
 
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn(() => Promise.resolve({ data: USERS })),
@@ -47,10 +48,11 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { CreateProjectFromHiredDialog } from '../CreateProjectFromHiredDialog'
 
-function renderDialog() {
+function renderDialog(onClose = vi.fn()) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -58,7 +60,7 @@ function renderDialog() {
     <QueryClientProvider client={qc}>
       <CreateProjectFromHiredDialog
         open
-        onClose={() => {}}
+        onClose={onClose}
         seniorId="sen-1"
         seniorName="Senior One"
         companyName="Acme"
@@ -80,6 +82,7 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
   beforeEach(async () => {
     await loadCatalog('uk')
     vi.mocked(api.post).mockClear()
+    vi.mocked(toast.error).mockClear()
   })
 
   it('offers HR and JUNIOR only, and drops a picker once nobody is left to add', async () => {
@@ -100,6 +103,7 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
     await screen.findByRole('option', { name: 'Olena HR' })
     fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
     fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
+    fireEvent.change(screen.getByPlaceholderText('5000'), { target: { value: '4200' } })
 
     fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
 
@@ -119,5 +123,67 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/projects', expect.objectContaining({ rate: 4200 })),
     )
+  })
+})
+
+// QA-M-20 / QA-M-21 (PR #1724): the same logo field and the same POST as the create dialog.
+describe('CreateProjectFromHiredDialog — logo and refusals', () => {
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    vi.mocked(api.post).mockClear()
+    vi.mocked(toast.error).mockClear()
+  })
+
+  const submit = () => {
+    fireEvent.change(screen.getByPlaceholderText('5000'), { target: { value: '4200' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
+  }
+
+  it('a logo URL typed and then left for the file mode is not saved', async () => {
+    renderDialog()
+    expect(screen.getByRole('group', { name: 'Логотип компанії' })).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('image-upload-field-mode-url'))
+    const input = screen.getByTestId('image-upload-field-url-input')
+    fireEvent.change(input, { target: { value: 'https://b.test/ghost.png' } })
+    fireEvent.blur(input)
+    expect(screen.getByTestId('image-upload-field-reset')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('image-upload-field-mode-file'))
+    submit()
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/projects',
+        expect.objectContaining({ logoExternalUrl: null, logoDocumentId: null }),
+      ),
+    )
+  })
+
+  it('a refused create says so, stays open and adds nobody', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce({})
+    const onClose = vi.fn()
+    renderDialog(onClose)
+    await screen.findByRole('option', { name: 'Olena HR' })
+    fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
+    submit()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти — спробуйте ще раз'),
+    )
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('a refused member is named as such, the others are added and the created project is not repeated', async () => {
+    const onClose = vi.fn()
+    renderDialog(onClose)
+    await screen.findByRole('option', { name: 'Olena HR' })
+    fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
+    fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({ data: { id: 'project-1' } })
+      .mockRejectedValueOnce({})
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося додати учасника — спробуйте ще раз')
+    expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' })
   })
 })

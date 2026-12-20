@@ -331,3 +331,36 @@ describe('length limits of the free-text project fields', () => {
     expect(updateProjectSchema.safeParse(tooLong).success).toBe(false)
   })
 })
+
+// B-M-21, B-L-21, B-L-22 (PR #1724). The bounds are typed out for the same reason as above.
+describe('rate and names of a project, on create and on update', () => {
+  const firstMessage = (result: ReturnType<typeof updateProjectSchema.safeParse>) =>
+    result.success ? undefined : result.error.issues[0]?.message
+  const messages = (body: Record<string, unknown>) => [
+    firstMessage(createProjectSchema.safeParse({ ...baseCreate, ...body })),
+    firstMessage(updateProjectSchema.safeParse(body)),
+  ]
+  const twice = (message: string | undefined) => [message, message]
+
+  it.each([1, 2147483647])('takes the rate %d', (rate) => {
+    expect(messages({ rate })).toEqual(twice(undefined))
+  })
+
+  it.each([0, -1, 45.5, 2147483648, 99999999999, NaN, '50', null])(
+    'refuses the rate %s with one message',
+    (rate) => {
+      expect(messages({ rate })).toEqual(twice('zod.PROJECT_RATE_RANGE'))
+    },
+  )
+
+  it.each(['name', 'companyName'])('%s takes 1 to 255 characters', (field) => {
+    expect(messages({ [field]: 'x' })).toEqual(twice(undefined))
+    expect(messages({ [field]: 'x'.repeat(255) })).toEqual(twice(undefined))
+    expect(messages({ [field]: '' })).toEqual(twice('zod.CREDENTIAL_LABEL_REQUIRED'))
+    expect(messages({ [field]: 'x'.repeat(256) })).toEqual(twice('zod.NAME_TOO_LONG'))
+  })
+
+  it('an update may leave all three out', () => {
+    expect(updateProjectSchema.parse({})).toEqual({})
+  })
+})

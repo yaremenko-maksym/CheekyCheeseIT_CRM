@@ -3,9 +3,12 @@ import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useLingui, Trans } from '@lingui/react/macro'
+import { toast } from 'sonner'
 import type { CreateProjectDto, ProjectDto, ItDomain } from '@crm/shared'
-import { createProjectSchema, IT_DOMAINS } from '@crm/shared'
+import { IT_DOMAINS } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { getApiErrorMessage } from '@/lib/axios-utils'
+import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -23,7 +26,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ImageUploadField } from '@/components/ui/image-upload-field'
-import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
+import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
+import { nameError, rateError } from '../../projects/project-field-errors'
 
 type UserOption = {
   id: string
@@ -133,6 +137,9 @@ export function CreateProjectFromHiredDialog({
       // Инвалидируем список проектов — новый проект должен появиться сразу
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
     },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err, t`Не вдалося зберегти — спробуйте ще раз`))
+    },
   })
 
   const form = useForm({
@@ -142,26 +149,41 @@ export function CreateProjectFromHiredDialog({
       domain: 'Other' as ItDomain,
       logoDocumentId: null as string | null,
       logoExternalUrl: null as string | null,
-      rate: '' as unknown as number,
+      rate: '',
       currency: 'USDT' as 'USDT' | 'USD' | 'EUR' | 'UAH',
       startDate: new Date().toISOString().slice(0, 10),
     },
+    // Every save validates again: a message of the last save must not block this one.
+    canSubmitWhenInvalid: true,
+    onSubmitInvalid: () => {
+      requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
+    },
     onSubmit: async ({ value }) => {
-      const project = await createMutation.mutateAsync({
-        name: value.name.trim(),
-        companyName: value.companyName.trim(),
-        domain: value.domain,
-        logoDocumentId: value.logoDocumentId,
-        logoExternalUrl: value.logoExternalUrl,
-        seniorId,
-        rate: Number(value.rate),
-        currency: value.currency,
-        startDate: new Date(value.startDate).toISOString(),
-      })
+      const project = await createMutation
+        .mutateAsync({
+          name: value.name.trim(),
+          companyName: value.companyName.trim(),
+          domain: value.domain,
+          logoDocumentId: value.logoDocumentId,
+          logoExternalUrl: value.logoExternalUrl,
+          seniorId,
+          rate: Number(value.rate),
+          currency: value.currency,
+          startDate: new Date(value.startDate).toISOString(),
+        })
+        // `onError` above has told the user; the dialog stays open.
+        .catch(() => null)
+      if (!project) return
 
+      // The project exists now, so a refused member must not keep the dialog open: the next press
+      // of the button would create the project a second time.
       const membersToAdd = [...hrMembers, ...juniors]
       for (const member of membersToAdd) {
-        await api.post(`/projects/${project.id}/members`, { userId: member.id })
+        try {
+          await api.post(`/projects/${project.id}/members`, { userId: member.id })
+        } catch (err) {
+          toast.error(getApiErrorMessage(err, t`Не вдалося додати учасника — спробуйте ще раз`))
+        }
       }
 
       await queryClient.invalidateQueries({ queryKey: ['projects'] })
@@ -190,33 +212,35 @@ export function CreateProjectFromHiredDialog({
         <CrmDialogBody className="pb-2">
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label>
-                <Trans>Логотип компанії</Trans>
+              <Label asChild>
+                <span id="hired-create-project-logo-label">
+                  <Trans>Логотип компанії</Trans>
+                </span>
               </Label>
-              <ImageUploadField
-                value={{
-                  documentId: (form.state.values as { logoDocumentId: string | null })
-                    .logoDocumentId,
-                  externalUrl: (form.state.values as { logoExternalUrl: string | null })
-                    .logoExternalUrl,
-                }}
-                onChange={(v) => {
-                  form.setFieldValue('logoDocumentId', v.documentId)
-                  form.setFieldValue('logoExternalUrl', v.externalUrl)
-                }}
-                category="LOGO"
-                urlPlaceholder="https://example.com/logo.png"
-                testId="hired-create-project-logo"
-              />
+              <form.Subscribe selector={(s) => s.values}>
+                {(values) => (
+                  <ImageUploadField
+                    labelledBy="hired-create-project-logo-label"
+                    value={{
+                      documentId: values.logoDocumentId,
+                      externalUrl: values.logoExternalUrl,
+                    }}
+                    onChange={(v) => {
+                      form.setFieldValue('logoDocumentId', v.documentId)
+                      form.setFieldValue('logoExternalUrl', v.externalUrl)
+                    }}
+                    category="LOGO"
+                    urlPlaceholder="https://example.com/logo.png"
+                    testId="hired-create-project-logo"
+                  />
+                )}
+              </form.Subscribe>
             </div>
 
             <form.Field
               name="name"
               validators={{
-                onBlur: ({ value }) => {
-                  const r = createProjectSchema.shape.name.safeParse(value.trim())
-                  return r.success ? undefined : r.error.issues[0]?.message
-                },
+                onBlur: ({ value }) => nameError(value),
               }}
             >
               {(field) => {
@@ -230,10 +254,16 @@ export function CreateProjectFromHiredDialog({
                       value={field.state.value as string}
                       onChange={(e) => field.handleChange(e.target.value)}
                       onBlur={field.handleBlur}
+                      aria-invalid={err ? true : undefined}
+                      aria-describedby={err ? 'hired-create-project-name-error' : undefined}
                       placeholder="AI Platform v2"
                       className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                     />
-                    {err && <p className="text-xs text-destructive">{err}</p>}
+                    {err && (
+                      <p id="hired-create-project-name-error" className="text-xs text-destructive">
+                        {err}
+                      </p>
+                    )}
                   </div>
                 )
               }}
@@ -242,10 +272,7 @@ export function CreateProjectFromHiredDialog({
             <form.Field
               name="companyName"
               validators={{
-                onBlur: ({ value }) => {
-                  const r = createProjectSchema.shape.companyName.safeParse(value.trim())
-                  return r.success ? undefined : r.error.issues[0]?.message
-                },
+                onBlur: ({ value }) => nameError(value),
               }}
             >
               {(field) => {
@@ -259,10 +286,19 @@ export function CreateProjectFromHiredDialog({
                       value={field.state.value}
                       onChange={(e) => field.handleChange(e.target.value)}
                       onBlur={field.handleBlur}
+                      aria-invalid={err ? true : undefined}
+                      aria-describedby={err ? 'hired-create-project-companyName-error' : undefined}
                       placeholder="TechCorp AI"
                       className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                     />
-                    {err && <p className="text-xs text-destructive">{err}</p>}
+                    {err && (
+                      <p
+                        id="hired-create-project-companyName-error"
+                        className="text-xs text-destructive"
+                      >
+                        {err}
+                      </p>
+                    )}
                   </div>
                 )
               }}
@@ -289,36 +325,61 @@ export function CreateProjectFromHiredDialog({
               )}
             </form.Field>
 
-            <form.Subscribe
-              selector={(s) => ({ rate: s.values.rate, currency: s.values.currency })}
-            >
-              {({ rate, currency }) => (
-                <AmountCurrencyInput
-                  amount={String(rate ?? '')}
-                  currency={currency as Currency}
-                  onAmountChange={(v) => form.setFieldValue('rate', Number(v))}
-                  onCurrencyChange={(v) =>
-                    form.setFieldValue('currency', v as 'USDT' | 'USD' | 'EUR' | 'UAH')
-                  }
-                  label={t`Ставка`}
-                  placeholder="5000"
-                />
-              )}
-            </form.Subscribe>
-
-            <form.Field name="startDate">
+            <form.Field name="rate" validators={{ onSubmit: ({ value }) => rateError(value) }}>
               {(field) => (
-                <div className="space-y-1.5">
-                  <Label>
-                    <Trans>Дата початку</Trans>
-                  </Label>
-                  <Input
-                    type="date"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                  />
-                </div>
+                <form.Subscribe selector={(s) => s.values.currency}>
+                  {(currency) => (
+                    <AmountCurrencyInput
+                      amount={field.state.value}
+                      currency={currency}
+                      onAmountChange={field.handleChange}
+                      onCurrencyChange={(v) => form.setFieldValue('currency', v)}
+                      label={t`Ставка`}
+                      placeholder="5000"
+                      error={field.state.meta.errors[0]}
+                      errorTestId="hired-create-project-rate-error"
+                    />
+                  )}
+                </form.Subscribe>
               )}
+            </form.Field>
+
+            <form.Field
+              name="startDate"
+              validators={{
+                onSubmit: ({ value }) => (value ? undefined : t`Виберіть дату`),
+              }}
+            >
+              {(field) => {
+                const err = field.state.meta.errors[0]
+                return (
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="hired-create-project-startDate"
+                      className={cn(err && 'text-destructive')}
+                    >
+                      <Trans>Дата початку</Trans>
+                    </Label>
+                    <Input
+                      id="hired-create-project-startDate"
+                      type="date"
+                      value={field.state.value}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      aria-invalid={err ? true : undefined}
+                      aria-describedby={err ? 'hired-create-project-startDate-error' : undefined}
+                      className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                    />
+                    {err && (
+                      <p
+                        id="hired-create-project-startDate-error"
+                        className="text-xs text-destructive"
+                      >
+                        {err}
+                      </p>
+                    )}
+                  </div>
+                )
+              }}
             </form.Field>
 
             <div className="border-t border-border pt-3 space-y-3">

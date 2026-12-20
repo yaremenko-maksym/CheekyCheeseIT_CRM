@@ -521,10 +521,26 @@ export const PROJECT_TEXT_MAX = {
   notesGeneral: 1000,
 } as const
 
+/** `projects.rate` is a 32-bit `integer` column: a larger number made the database refuse the write (HTTP 500). */
+export const PROJECT_RATE_MAX = 2147483647
+/** `projects.name` / `projects.company_name` are `varchar(255)`. */
+export const PROJECT_NAME_MAX = 255
+
+const RATE_ERROR = 'zod.PROJECT_RATE_RANGE'
+const projectRateSchema = z
+  .number(RATE_ERROR)
+  .int(RATE_ERROR)
+  .positive(RATE_ERROR)
+  .max(PROJECT_RATE_MAX, RATE_ERROR)
+const projectNameSchema = z
+  .string()
+  .min(1, 'zod.CREDENTIAL_LABEL_REQUIRED')
+  .max(PROJECT_NAME_MAX, 'zod.NAME_TOO_LONG')
+
 export const createProjectSchema = z
   .object({
-    name: z.string().min(1).max(255),
-    companyName: z.string().min(1).max(255),
+    name: projectNameSchema,
+    companyName: projectNameSchema,
     domain: itDomainSchema,
     logoDocumentId: z.string().uuid().nullable().optional(),
     logoExternalUrl: z.string().url().nullable().optional(),
@@ -537,7 +553,7 @@ export const createProjectSchema = z
      * a regular senior-project with unchanged finance behavior.
      */
     dropId: z.string().uuid().nullable().optional(),
-    rate: z.number().int().positive(),
+    rate: projectRateSchema,
     currency: currencySchema,
     // Optional at create time; only ADMIN/MANAGER may pass this — service
     // throws ForbiddenException for other roles. Absent on a drop-project →
@@ -567,8 +583,8 @@ export const createProjectSchema = z
 
 export const updateProjectSchema = z
   .object({
-    name: z.string().min(1).max(255).optional(),
-    companyName: z.string().min(1).max(255).optional(),
+    name: projectNameSchema.optional(),
+    companyName: projectNameSchema.optional(),
     domain: itDomainSchema.optional(),
     logoDocumentId: z.string().uuid().nullable().optional(),
     logoExternalUrl: z.string().url().nullable().optional(),
@@ -578,7 +594,7 @@ export const updateProjectSchema = z
      * sets/changes the drop, `undefined` (absent) means "leave unchanged".
      */
     dropId: z.string().uuid().nullable().optional(),
-    rate: z.number().int().positive().optional(),
+    rate: projectRateSchema.optional(),
     currency: currencySchema.optional(),
     // Only ADMIN/ACCOUNTANT may include this field — service throws
     // ForbiddenException for HR/SENIOR/JUNIOR if it is present (even null).

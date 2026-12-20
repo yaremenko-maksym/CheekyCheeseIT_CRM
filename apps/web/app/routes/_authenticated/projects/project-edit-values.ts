@@ -1,6 +1,7 @@
 import type { ProjectDetailDto, UpdateProjectDto } from '@crm/shared'
 import { IT_DOMAINS, type ItDomain } from '@crm/shared'
 import type { Currency } from '@/components/ui/amount-currency-input'
+import { parseRate } from './project-field-errors'
 
 /**
  * Defensive coercion: if a project row has a `domain` value that is not
@@ -21,7 +22,7 @@ export function toFormValues(project: ProjectDetailDto) {
     domain: coerceDomain(project.domain),
     logoDocumentId: project.logoDocumentId ?? null,
     logoExternalUrl: project.logoExternalUrl ?? null,
-    rate: (project.rate ?? '') as unknown as number,
+    rate: String(project.rate ?? ''),
     currency: (project.currency ?? 'USDT') as Currency,
     seniorSharePercentOverride: project.seniorSharePercentOverride ?? null,
     // task-drop-share-override-and-receiver (Surface A). Same null-default
@@ -67,7 +68,7 @@ function toUpdate(values: ProjectFormValues): UpdateProjectDto {
     domain: values.domain,
     logoDocumentId: values.logoDocumentId,
     logoExternalUrl: values.logoExternalUrl,
-    rate: Number(values.rate) || undefined,
+    rate: parseRate(values.rate),
     currency: values.currency,
     seniorSharePercentOverride: values.seniorSharePercentOverride ?? null,
     dropSharePercentOverride: values.dropSharePercentOverride ?? null,

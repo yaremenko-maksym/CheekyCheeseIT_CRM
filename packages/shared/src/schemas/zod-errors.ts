@@ -112,6 +112,8 @@ export const ZOD_ERROR_CODES = [
   'REJECTION_REASON_TOO_LONG',
   // projects.ts
   'LOGO_SOURCE_XOR',
+  'PROJECT_RATE_RANGE',
+  'NAME_TOO_LONG',
   // credentials.ts
   'CREDENTIAL_LABEL_REQUIRED',
   'CREDENTIAL_PASSWORD_REQUIRED',
@@ -418,6 +420,14 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     id: 'zod-error.LOGO_SOURCE_XOR',
     message: 'Логотип — це файл або посилання, не обидва одночасно',
   },
+  PROJECT_RATE_RANGE: /* i18n */ {
+    id: 'zod-error.PROJECT_RATE_RANGE',
+    message: 'Введіть ціле число від 1 до 2 147 483 647',
+  },
+  NAME_TOO_LONG: /* i18n */ {
+    id: 'zod-error.NAME_TOO_LONG',
+    message: 'Не довше 255 символів',
+  },
   CREDENTIAL_LABEL_REQUIRED: /* i18n */ {
     id: 'zod-error.CREDENTIAL_LABEL_REQUIRED',
     message: 'Вкажіть назву',
@@ -585,6 +595,8 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   REJECTION_REASON_REQUIRED: 'State a reason for the rejection',
   REJECTION_REASON_TOO_LONG: 'Rejection reason — 500 characters max',
   LOGO_SOURCE_XOR: 'The logo is either an uploaded file or a link, not both',
+  PROJECT_RATE_RANGE: 'Enter a whole number from 1 to 2,147,483,647',
+  NAME_TOO_LONG: 'No longer than 255 characters',
   CREDENTIAL_LABEL_REQUIRED: 'Enter a name',
   CREDENTIAL_PASSWORD_REQUIRED: 'Enter a password',
   FULL_NAME_REQUIRED: 'Enter the full name',

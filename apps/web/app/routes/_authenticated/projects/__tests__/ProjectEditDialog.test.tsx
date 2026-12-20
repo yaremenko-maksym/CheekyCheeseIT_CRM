@@ -49,10 +49,12 @@ vi.mock('../ProjectEditFields', () => ({
     return <pre data-testid="form-values">{JSON.stringify(values)}</pre>
   },
 }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
 
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 
 function makeProject(over: Partial<Record<string, unknown>> = {}): ProjectDetailDto {
@@ -127,6 +129,7 @@ async function save(): Promise<Record<string, unknown>> {
 
 beforeEach(async () => {
   await loadCatalog('uk')
+  vi.mocked(toast.error).mockClear()
   vi.mocked(api.patch).mockReset()
   vi.mocked(api.patch).mockResolvedValue({ data: {} })
   h.form = null
@@ -154,7 +157,7 @@ describe('ProjectEditDialog — open / reset-on-open', () => {
       domain: 'FinTech',
       logoDocumentId: null,
       logoExternalUrl: 'https://img.example/logo.png',
-      rate: 40,
+      rate: '40',
       currency: 'EUR',
       seniorSharePercentOverride: 30,
       dropSharePercentOverride: 7,
@@ -204,7 +207,7 @@ describe('ProjectEditDialog — open / reset-on-open', () => {
     rerender(tree({ ...props, open: false }))
     rerender(tree({ ...props, open: true, project: makeProject({ name: 'Beta', rate: 99 }) }))
     expect(shownValues().name).toBe('Beta')
-    expect(shownValues().rate).toBe(99)
+    expect(shownValues().rate).toBe('99')
   })
 
   it('does not clobber in-progress edits when the project refetches while open', () => {
@@ -222,7 +225,7 @@ describe('ProjectEditDialog — open / reset-on-open', () => {
       domain: 'FinTech',
       logoDocumentId: null,
       logoExternalUrl: 'https://img.example/logo.png',
-      rate: 40,
+      rate: '40',
       currency: 'EUR',
       seniorSharePercentOverride: 30,
       dropSharePercentOverride: 7,
@@ -530,7 +533,7 @@ describe('ProjectEditDialog — a save writes only what the user changed', () =>
     )
     expect(shownValues()).toMatchObject({
       name: 'Typing…',
-      rate: 60,
+      rate: '60',
       currency: 'USD',
       teamSize: '9',
     })
@@ -616,5 +619,41 @@ describe('ProjectEditDialog — mutation lifecycle', () => {
     const { props } = setup()
     await userEvent.keyboard('{Escape}')
     expect(props.onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+// QA-M-21 (PR #1724): a refused save kept the dialog open and said nothing.
+describe('ProjectEditDialog — a refused save', () => {
+  it('says why, stays open and keeps the typed value', async () => {
+    vi.mocked(api.patch).mockRejectedValue({
+      response: {
+        status: 403,
+        data: {
+          statusCode: 403,
+          code: 'PROJECT_NOT_IN_YOUR_TEAMS',
+          message: 'Project is not in your teams',
+        },
+      },
+    })
+    const { props } = setup()
+    setField('name', 'Beta')
+    await save()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(toast.error).toHaveBeenCalledWith('Немає доступу: проєкт не належить вашим командам')
+    expect(props.onClose).not.toHaveBeenCalled()
+    expect(shownValues().name).toBe('Beta')
+    expect(screen.getByRole('button', { name: 'Зберегти' })).toBeEnabled()
+  })
+
+  it('gets the general text when the failure carries no reason', async () => {
+    vi.mocked(api.patch).mockRejectedValue({})
+    setup()
+    setField('name', 'Beta')
+    await save()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося зберегти зміни — дані залишилися у формі, спробуйте ще раз',
+      ),
+    )
   })
 })

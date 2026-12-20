@@ -54,7 +54,7 @@ type HarnessValues = {
   domain: string
   logoDocumentId: string | null
   logoExternalUrl: string | null
-  rate: number
+  rate: string
   currency: string
   seniorSharePercentOverride: number | null
   dropSharePercentOverride: number | null
@@ -73,7 +73,7 @@ const defaultHarnessValues: HarnessValues = {
   domain: 'Other',
   logoDocumentId: null,
   logoExternalUrl: null,
-  rate: 5000,
+  rate: '5000',
   currency: 'USDT',
   seniorSharePercentOverride: null,
   dropSharePercentOverride: null,
@@ -575,6 +575,26 @@ describe('ProjectEditFields — logo field', () => {
     expect(values.logoDocumentId).toBeNull()
   })
 
+  // QA-M-20 (PR #1724): the field read the form without a subscription, so it kept the old value:
+  // no Clear button, and the abandoned URL was saved although the file picker was shown empty.
+  it('a URL typed and then left for the file mode is not saved', async () => {
+    const onSubmit = vi.fn()
+    render(<Harness onSubmit={onSubmit} canEditOverride={true} dropId={null} viewerRole="ADMIN" />)
+    expect(screen.queryByTestId('image-upload-field-reset')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('image-upload-field-mode-url'))
+    const input = screen.getByTestId('image-upload-field-url-input')
+    fireEvent.change(input, { target: { value: 'https://example.com/ghost.png' } })
+    fireEvent.blur(input)
+    expect(screen.getByTestId('image-upload-field-reset')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('image-upload-field-mode-file'))
+    expect(screen.getByTestId('image-upload-field-pick')).toBeInTheDocument()
+    expect(screen.queryByTestId('image-upload-field-reset')).not.toBeInTheDocument()
+    const values = await submitValues(onSubmit)
+    expect(values.logoExternalUrl).toBeNull()
+    expect(values.logoDocumentId).toBeNull()
+  })
+
   async function uploadLogo(noProject: boolean): Promise<FormData> {
     vi.mocked(api.post).mockClear()
     render(
@@ -708,7 +728,7 @@ describe('ProjectEditFields — rate and currency', () => {
     fireEvent.click(within(screen.getByRole('listbox')).getByText('EUR'))
 
     const values = await submitValues(onSubmit)
-    expect(values.rate).toBe(7500)
+    expect(values.rate).toBe('7500')
     expect(values.currency).toBe('EUR')
   })
 })

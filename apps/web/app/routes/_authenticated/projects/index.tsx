@@ -49,6 +49,7 @@ import {
 import { useActiveTeam } from '@/hooks/use-active-team'
 import { ProjectCreateDialog } from './components/ProjectCreateDialog'
 import { useCreateProjectForm } from './use-create-project-form'
+import { useBoardSeniors } from '../interviews/use-board-seniors'
 
 /**
  * Drop role - phase 1 (AC7): wraps `useActiveTeam` and short-circuits for
@@ -249,7 +250,9 @@ function ProjectsPage() {
     enabled: canManage,
   })
 
-  const seniorUsers = allUsers?.filter((u) => u.role === 'SENIOR') ?? []
+  // The server refuses a create for a senior the viewer may not write for, so offer only the others.
+  const { data: boardSeniors } = useBoardSeniors(showCreate, 0)
+  const seniorUsers = boardSeniors?.filter((s) => s.canWrite)
 
   // ut-accountant-filter: build owner list for the senior/admin filter dropdown.
   // Includes SENIOR users + ADMIN users who own at least one visible project.

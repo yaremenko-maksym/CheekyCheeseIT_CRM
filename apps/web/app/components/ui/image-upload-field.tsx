@@ -14,7 +14,7 @@
  * also clears the *other* slot when switching modes so a stale value from
  * the previous tab can never leak into the persisted form.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ImagePlus, Link2, Paperclip, X } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -80,6 +80,7 @@ export function ImageUploadField({
   const [mode, setMode] = useState<'file' | 'url'>(initialMode)
   const [urlDraft, setUrlDraft] = useState<string>(value.externalUrl ?? '')
   const fileRef = useRef<HTMLInputElement>(null)
+  const urlModeLabelId = useId()
 
   const upload = useUploadDocument()
   const progress = useUploadProgressState()
@@ -88,7 +89,13 @@ export function ImageUploadField({
   // (e.g. form reset, async data load).
   useEffect(() => {
     setUrlDraft(value.externalUrl ?? '')
+    if (value.externalUrl) setMode('url')
   }, [value.externalUrl])
+
+  // An upload can end after a switch to the URL tab: show the file that will be saved.
+  useEffect(() => {
+    if (value.documentId) setMode('file')
+  }, [value.documentId])
 
   const handleFile = async (file: File) => {
     if (disabled) return
@@ -190,7 +197,10 @@ export function ImageUploadField({
           data-testid="image-upload-field-mode-url"
           disabled={disabled}
         >
-          <Link2 className="h-3 w-3" /> <Trans>Посилання</Trans>
+          <Link2 className="h-3 w-3" />{' '}
+          <span id={urlModeLabelId}>
+            <Trans>Посилання</Trans>
+          </span>
         </button>
       </div>
 
@@ -198,6 +208,7 @@ export function ImageUploadField({
         <div className="space-y-1">
           <Input
             type="url"
+            aria-labelledby={labelledBy ? `${labelledBy} ${urlModeLabelId}` : urlModeLabelId}
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}

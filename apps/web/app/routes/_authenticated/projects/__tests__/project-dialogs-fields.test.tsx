@@ -1,0 +1,347 @@
+/**
+ * PR #1724, QA round 8: what the edit, the create and the hired dialog share. All three have the
+ * same logo, rate and name fields, so every case runs in each of them, with the real fields and a
+ * real form. Only the transport and the file upload are mocked.
+ */
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ProjectDetailDto } from '@crm/shared'
+import { useState } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+const { send, upload } = vi.hoisted(() => ({ send: vi.fn(), upload: vi.fn() }))
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('@/lib/axios', () => ({
+  api: { get: vi.fn().mockResolvedValue({ data: [] }), post: send, patch: send },
+}))
+vi.mock('@/hooks/use-documents', () => ({
+  useUploadDocument: () => ({ mutateAsync: upload, isPending: false }),
+}))
+vi.mock('@/components/documents/document-image', () => ({
+  DocumentImage: ({ docId }: { docId: string }) => <img alt={docId} src="mock" />,
+}))
+
+import { CreateProjectFromHiredDialog } from '../../interviews/components/CreateProjectFromHiredDialog'
+import { ProjectCreateDialog } from '../components/ProjectCreateDialog'
+import { ProjectEditDialog } from '../ProjectEditDialog'
+import { useCreateProjectForm } from '../use-create-project-form'
+
+const LINK = 'https://logo.test/a.png'
+const SENIOR_ID = '11111111-1111-4111-8111-111111111111'
+
+const project = (over: Record<string, unknown> = {}) =>
+  ({
+    id: 'proj-1',
+    name: 'Alpha',
+    companyName: 'Acme',
+    domain: 'FinTech',
+    logoDocumentId: null,
+    logoExternalUrl: null,
+    rate: 40,
+    currency: 'EUR',
+    seniorSharePercentOverride: null,
+    dropSharePercentOverride: null,
+    seniorSharePercentDefault: 26,
+    dropSharePercentDefault: null,
+    dropId: null,
+    pendingSeniorShare: null,
+    techStack: null,
+    teamSize: null,
+    benefits: null,
+    paymentType: 'FOP',
+    salaryReview: null,
+    corpTech: null,
+    notesGeneral: null,
+    ...over,
+  }) as unknown as ProjectDetailDto
+
+function CreateHarness() {
+  const [open, setOpen] = useState(true)
+  const { createForm, createMutation } = useCreateProjectForm({
+    canEditPaymentType: true,
+    canEditSeniorShare: true,
+    setShowCreate: setOpen,
+  })
+  return (
+    <ProjectCreateDialog
+      showCreate={open}
+      setShowCreate={setOpen}
+      createForm={createForm}
+      createMutation={createMutation}
+      canEditPaymentType
+      canEditSeniorShare
+      seniorUsers={[{ id: SENIOR_ID, displayName: 'Sen One' }]}
+      dropUsers={[]}
+    />
+  )
+}
+
+const editTree = (over: Record<string, unknown> = {}, open = true) => (
+  <QueryClientProvider client={qc}>
+    <ProjectEditDialog
+      project={project(over)}
+      projectId="proj-1"
+      viewerRole="ADMIN"
+      canOpenEdit
+      canEditOverride
+      open={open}
+      onClose={onClose}
+    />
+  </QueryClientProvider>
+)
+
+let qc: QueryClient
+const onClose = vi.fn()
+
+const user = userEvent.setup()
+const nameBox = () => screen.getByPlaceholderText('AI Platform v2')
+const companyBox = () => screen.getByPlaceholderText('TechCorp AI')
+const rateBox = () => screen.getByTestId('amount-currency-amount-input')
+const urlMode = () => user.click(screen.getByTestId('image-upload-field-mode-url'))
+const urlBox = () => screen.getByTestId('image-upload-field-url-input')
+const body = (call = 0) => send.mock.calls[call]![1] as Record<string, unknown>
+
+const DIALOGS = [
+  {
+    dialog: 'edit',
+    button: 'Зберегти',
+    open: async () => {
+      render(editTree(), { wrapper: I18nTestProvider })
+    },
+  },
+  {
+    dialog: 'create',
+    button: 'Створити',
+    open: async () => {
+      render(
+        <QueryClientProvider client={qc}>
+          <CreateHarness />
+        </QueryClientProvider>,
+        { wrapper: I18nTestProvider },
+      )
+      await user.type(nameBox(), 'Alpha')
+      await user.type(companyBox(), 'Acme')
+      await user.selectOptions(screen.getByLabelText('Сеньйор'), SENIOR_ID)
+      await user.type(rateBox(), '40')
+    },
+  },
+  {
+    dialog: 'hired',
+    button: 'Створити проєкт',
+    open: async () => {
+      render(
+        <QueryClientProvider client={qc}>
+          <CreateProjectFromHiredDialog
+            open
+            onClose={onClose}
+            seniorId={SENIOR_ID}
+            seniorName="Sen One"
+            companyName="Acme"
+          />
+        </QueryClientProvider>,
+        { wrapper: I18nTestProvider },
+      )
+      await user.clear(nameBox())
+      await user.type(nameBox(), 'Alpha')
+      await user.type(rateBox(), '40')
+    },
+  },
+]
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  vi.clearAllMocks()
+  send.mockReset()
+  send.mockResolvedValue({ data: { id: 'proj-1' } })
+  upload.mockResolvedValue({ id: 'doc-1' })
+  qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+})
+afterEach(cleanup)
+
+describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
+  const submit = () => user.click(screen.getByRole('button', { name: button }))
+  const sent = (count = 1) => waitFor(() => expect(send).toHaveBeenCalledTimes(count))
+
+  // B-M-21: `Number('45.')` dropped the point while the user typed, so 455 was stored.
+  it.each(['45.5', '45.', '0', '2147483648', '99999999999'])(
+    'a rate typed as %s is refused with a message and stays as typed',
+    async (typed) => {
+      await open()
+      await user.clear(rateBox())
+      await user.type(rateBox(), typed)
+      await submit()
+      const message = await screen.findByText('Введіть ціле число від 1 до 2 147 483 647')
+      expect(message).toHaveAttribute(
+        'data-testid',
+        `${dialog === 'hired' ? 'hired-create' : dialog}-project-rate-error`,
+      )
+      expect(rateBox()).toHaveValue(typed)
+      expect(send).not.toHaveBeenCalled()
+      await waitFor(() => expect(rateBox()).toHaveFocus())
+    },
+  )
+
+  // B-L-20: the edit dialog closed as if an emptied rate had been saved.
+  it('an emptied rate is refused, and a whole number passes after it', async () => {
+    await open()
+    await user.clear(rateBox())
+    await submit()
+    expect(await screen.findByText('Введіть ціле число від 1 до 2 147 483 647')).toBeVisible()
+    expect(onClose).not.toHaveBeenCalled()
+    await user.type(rateBox(), '2147483647')
+    await submit()
+    await sent()
+    expect(body().rate).toBe(2147483647)
+  })
+
+  // B-L-22: the raw library text in English was shown.
+  it.each([
+    ['name', nameBox, 'a'.repeat(256), 'Не довше 255 символів'],
+    ['company name', companyBox, 'a'.repeat(256), 'Не довше 255 символів'],
+    ['name', nameBox, ' ', 'Вкажіть назву'],
+    ['company name', companyBox, ' ', 'Вкажіть назву'],
+  ])('a wrong %s is refused in the field', async (_field, box, value, text) => {
+    await open()
+    await user.clear(box())
+    await user.click(box())
+    await user.paste(value)
+    await submit()
+    expect(await screen.findByText(text)).toBeVisible()
+    expect(box()).toBeInvalid()
+    expect(box()).toHaveAccessibleDescription(text)
+    expect(send).not.toHaveBeenCalled()
+    await waitFor(() => expect(box()).toHaveFocus())
+    await user.clear(box())
+    await user.type(box(), 'Right')
+    await submit()
+    await sent()
+    expect(box === nameBox ? body().name : body().companyName).toBe('Right')
+  })
+
+  it('a logo link typed and then cleared is not saved', async () => {
+    await open()
+    await urlMode()
+    await user.type(urlBox(), LINK)
+    await user.tab()
+    await user.click(screen.getByTestId('image-upload-field-reset'))
+    expect(urlBox()).toHaveValue('')
+    await user.type(nameBox(), ' 2')
+    await submit()
+    await sent()
+    expect(body().name).toBe('Alpha 2')
+    expect(body().logoExternalUrl ?? null).toBeNull()
+  })
+
+  it('a refused logo link can be cleared, and the next save passes', async () => {
+    send.mockRejectedValueOnce({})
+    await open()
+    await urlMode()
+    await user.type(urlBox(), 'http://bad')
+    await user.type(nameBox(), ' 2')
+    await submit()
+    await sent()
+    expect(body().logoExternalUrl).toBe('http://bad')
+    await user.click(await screen.findByTestId('image-upload-field-reset'))
+    await waitFor(() => expect(screen.getByRole('button', { name: button })).toBeEnabled())
+    await submit()
+    await waitFor(() => expect(send.mock.calls.length).toBeGreaterThan(1))
+    expect(body(1).name).toBe('Alpha 2')
+    expect(body(1).logoExternalUrl ?? null).toBeNull()
+  })
+
+  it('an uploaded logo shows its picture and the remove button at once, and is saved', async () => {
+    await open()
+    await user.upload(
+      screen.getByTestId('image-upload-field-file-input'),
+      new File(['x'], 'logo.png', { type: 'image/png' }),
+    )
+    expect(await screen.findByAltText('doc-1')).toBeVisible()
+    expect(screen.getByTestId('image-upload-field-clear')).toBeVisible()
+    await submit()
+    await sent()
+    expect(body()).toMatchObject({ logoDocumentId: 'doc-1', logoExternalUrl: null })
+  })
+
+  if (dialog !== 'edit')
+    it('an emptied start date is refused with a message', async () => {
+      await open()
+      const date = screen.getByLabelText('Дата початку')
+      await user.clear(date)
+      await submit()
+      expect(await screen.findByText('Виберіть дату')).toBeVisible()
+      expect(date).toBeInvalid()
+      expect(date).toHaveAccessibleDescription('Виберіть дату')
+      expect(send).not.toHaveBeenCalled()
+    })
+})
+
+describe('edit dialog — saved values', () => {
+  const save = () => user.click(screen.getByRole('button', { name: 'Зберегти' }))
+  const pickCurrency = async (currency: string) => {
+    await user.click(screen.getByRole('combobox', { name: 'Валюта' }))
+    await user.click(await screen.findByRole('option', { name: currency }))
+  }
+
+  it('a saved logo link cleared and typed again is kept', async () => {
+    render(editTree({ logoExternalUrl: LINK }), { wrapper: I18nTestProvider })
+    await user.click(screen.getByTestId('image-upload-field-reset'))
+    expect(urlBox()).toHaveValue('')
+    await user.type(urlBox(), LINK)
+    await user.tab()
+    expect(urlBox()).toHaveValue(LINK)
+    await user.type(nameBox(), ' 2')
+    await save()
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(body()).toStrictEqual({ name: 'Alpha 2' })
+  })
+
+  it('a saved logo link cleared and replaced by another one is saved', async () => {
+    render(editTree({ logoExternalUrl: LINK }), { wrapper: I18nTestProvider })
+    await user.click(screen.getByTestId('image-upload-field-reset'))
+    await user.type(urlBox(), 'https://logo.test/b.png')
+    await save()
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(body()).toStrictEqual({
+      logoDocumentId: null,
+      logoExternalUrl: 'https://logo.test/b.png',
+    })
+  })
+
+  // A project made from a hired interview has the rate 0.
+  it('an untouched rate of 0 does not stop a save of another field', async () => {
+    render(editTree({ rate: 0 }), { wrapper: I18nTestProvider })
+    expect(rateBox()).toHaveValue('0')
+    await user.type(nameBox(), ' 2')
+    await save()
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(body()).toStrictEqual({ name: 'Alpha 2' })
+  })
+
+  it('a rate of 0 is refused when its currency changes, until the currency is back', async () => {
+    render(editTree({ rate: 0 }), { wrapper: I18nTestProvider })
+    await pickCurrency('USDT')
+    await save()
+    expect(await screen.findByTestId('edit-project-rate-error')).toBeVisible()
+    expect(send).not.toHaveBeenCalled()
+    await pickCurrency('EUR')
+    await save()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('a message of the last visit is gone when the dialog opens again', async () => {
+    const { rerender } = render(editTree(), { wrapper: I18nTestProvider })
+    await user.clear(nameBox())
+    await user.tab()
+    expect(screen.getByText('Вкажіть назву')).toBeVisible()
+    act(() => rerender(editTree({}, false)))
+    act(() => rerender(editTree()))
+    expect(nameBox()).toHaveValue('Alpha')
+    expect(screen.queryByText('Вкажіть назву')).not.toBeInTheDocument()
+  })
+})

@@ -824,6 +824,8 @@ msgid "Пошук за іменем, email, telegram…"
 msgstr "Пошук за іменем, email, telegram…"
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+#: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
 msgid "Не вдалося зберегти — спробуйте ще раз"
 msgstr "Не вдалося зберегти — спробуйте ще раз"
 
@@ -7014,6 +7016,7 @@ msgid "ФОП / гіг-контракт / USDT"
 msgstr "ФОП / гіг-контракт / USDT"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Немає сеньйорів"
 msgstr "Немає сеньйорів"
 
@@ -9682,6 +9685,8 @@ msgid "Не вдалося обрізати зображення"
 msgstr "Не вдалося обрізати зображення"
 
 #: apps/web/app/components/ui/date-picker.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Виберіть дату"
 msgstr "Виберіть дату"
 
@@ -11078,6 +11083,7 @@ msgstr "Потрібно щонайменше 5 навичок разом із �
 
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+#: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 msgid "Не вдалося зберегти зміни — дані залишилися у формі, спробуйте ще раз"
 msgstr "Не вдалося зберегти зміни — дані залишилися у формі, спробуйте ще раз"
 
@@ -14565,6 +14571,7 @@ msgstr "Країну не знайдено"
 msgid "Не вдалося завантажити проєкт"
 msgstr "Не вдалося завантажити проєкт"
 
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Не вдалося додати учасника — спробуйте ще раз"
@@ -15875,6 +15882,11 @@ msgstr "Вкажіть місячну зарплату більше нуля д�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.NAME_TOO_LONG"
+msgstr "Не довше 255 символів"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.NOTIFICATION_TYPE_UNKNOWN"
 msgstr "Налаштування застаріли — оновіть сторінку"
 
@@ -15897,6 +15909,11 @@ msgstr "Листи про запити на підтвердження та пі
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.PREFERENCE_TYPE_DUPLICATE"
 msgstr "Не вдалося зберегти налаштування — оновіть сторінку"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.PROJECT_RATE_RANGE"
+msgstr "Введіть ціле число від 1 до 2 147 483 647"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

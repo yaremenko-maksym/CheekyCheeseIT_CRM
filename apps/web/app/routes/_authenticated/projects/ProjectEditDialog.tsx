@@ -2,8 +2,11 @@ import { useLayoutEffect, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
 import type { ProjectDto, ProjectDetailDto, UpdateProjectDto } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { getApiErrorMessage } from '@/lib/axios-utils'
+import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,12 +18,7 @@ import {
   DialogDescription,
 } from '@/components/ui/crm-dialog'
 import { ProjectEditFields } from './ProjectEditFields'
-import {
-  changedFields,
-  toFormValues,
-  untouchedKeys,
-  type ProjectFormValues,
-} from './project-edit-values'
+import { changedFields, toFormValues, untouchedKeys } from './project-edit-values'
 
 interface ProjectEditDialogProps {
   project: ProjectDetailDto
@@ -68,6 +66,11 @@ export function ProjectEditDialog({
 
   const editForm = useForm({
     defaultValues: toFormValues(project),
+    // Every save validates again: a message of the last save must not block this one.
+    canSubmitWhenInvalid: true,
+    onSubmitInvalid: () => {
+      requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
+    },
     onSubmit: ({ value }) => {
       const data = changedFields(value, baseline.current, canEditOverride)
       if (Object.keys(data).length === 0) onClose()
@@ -83,6 +86,14 @@ export function ProjectEditDialog({
       void qc.invalidateQueries({ queryKey: ['projects'] })
       onClose()
     },
+    onError: (err) => {
+      toast.error(
+        getApiErrorMessage(
+          err,
+          t`Не вдалося зберегти зміни — дані залишилися у формі, спробуйте ще раз`,
+        ),
+      )
+    },
   })
 
   // Stryker disable next-line BooleanLiteral: a dialog that mounts open already holds the project's values as form defaults, so skipping the first fill changes nothing
@@ -92,10 +103,10 @@ export function ProjectEditDialog({
     wasOpen.current = open
     if (!open) return
     const fresh = toFormValues(project)
-    const keys = opening
-      ? (Object.keys(fresh) as (keyof ProjectFormValues)[])
-      : untouchedKeys(editForm.state.values, baseline.current)
-    for (const key of keys) editForm.setFieldValue(key, fresh[key])
+    if (opening) editForm.reset(fresh)
+    else
+      for (const key of untouchedKeys(editForm.state.values, baseline.current))
+        editForm.setFieldValue(key, fresh[key])
     baseline.current = fresh
   }, [open, project, editForm])
 
