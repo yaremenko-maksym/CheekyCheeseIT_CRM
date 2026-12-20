@@ -12,6 +12,8 @@ import type { OnboardingStatusDto, SessionUser } from '@crm/shared'
 const navigate = vi.hoisted(() => vi.fn())
 const state = vi.hoisted(() => ({
   impersonating: false,
+  role: 'ADMIN',
+  statusHangs: false,
   status: { tosUpdateAvailable: false, requiresTos: false } as Record<string, unknown>,
 }))
 
@@ -21,7 +23,7 @@ vi.mock('@/context/auth', () => ({
       id: 'admin-uuid',
       email: 'admin@test.com',
       displayName: 'Admin',
-      role: 'ADMIN',
+      role: state.role as SessionUser['role'],
       avatarUrl: null,
       seniorSharePercent: 0,
       locale: 'uk',
@@ -38,15 +40,17 @@ vi.mock('@/context/notifications', () => ({
 vi.mock('@/context/onboarding', async (importActual) => ({
   ...(await importActual<typeof import('@/context/onboarding')>()),
   useOnboardingGate: () => ({ isComplete: true }),
-  fetchOnboardingStatus: async () =>
-    ({
+  fetchOnboardingStatus: async () => {
+    if (state.statusHangs) await new Promise(() => {})
+    return {
       requiresContract: false,
       contractReady: false,
       contractTemplate: null,
       tosVersion: null,
       latestTosVersion: null,
       ...state.status,
-    }) as unknown as OnboardingStatusDto,
+    } as unknown as OnboardingStatusDto
+  },
 }))
 vi.mock('@tanstack/react-router', async () => ({
   ...(await vi.importActual<typeof import('@tanstack/react-router')>('@tanstack/react-router')),
@@ -86,6 +90,8 @@ function renderLayout() {
 beforeEach(() => {
   navigate.mockClear()
   state.impersonating = false
+  state.role = 'ADMIN'
+  state.statusHangs = false
   state.status = { tosUpdateAvailable: false, requiresTos: false }
 })
 
@@ -121,5 +127,32 @@ describe('CrmLayout banner stack', () => {
     // The status has loaded: the blocking update sends the user to onboarding.
     await waitFor(() => expect(navigate).toHaveBeenCalled())
     expect(screen.queryByTestId('tos-update-banner')).toBeNull()
+  })
+
+  // PR #1730 SR-L-1: the placeholder of the onboarding gate must not take away the way back.
+  describe('while the onboarding gate holds the page', () => {
+    it.each([
+      ['has not answered', { hangs: true, status: {} }],
+      ['requires onboarding', { hangs: false, status: { requiresTos: true } }],
+    ])('an impersonating admin keeps the banner (the status %s)', async (_, { hangs, status }) => {
+      state.role = 'JUNIOR'
+      state.impersonating = true
+      state.statusHangs = hangs
+      state.status = status
+      renderLayout()
+      // an answered "required" has sent the user to the wizard by then
+      await waitFor(() => expect(navigate.mock.calls.length > 0).toBe(!hangs))
+      expect(screen.getByTestId('loading-content')).toBeInTheDocument()
+      expect(screen.getByTestId('impersonation-banner')).toBeInTheDocument()
+      expect(screen.queryByTestId('mock-app-shell')).toBeNull()
+    })
+
+    it('a user on his own session sees the placeholder alone', () => {
+      state.role = 'JUNIOR'
+      state.statusHangs = true
+      renderLayout()
+      expect(screen.getByTestId('loading-content')).toBeInTheDocument()
+      expect(screen.queryByTestId('impersonation-banner')).toBeNull()
+    })
   })
 })

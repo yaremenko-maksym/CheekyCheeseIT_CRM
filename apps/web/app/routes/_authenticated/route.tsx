@@ -43,7 +43,11 @@ const requiresOnboarding = (status: OnboardingStatusDto | undefined) =>
 async function enterCrm(pathname: string) {
   await revalidateSession(pathname)
   if (pathname.startsWith('/onboarding')) return
-  if (requiresOnboarding(queryClient.getQueryData<OnboardingStatusDto>(['onboarding-status']))) {
+  // An answer marked out of date does not turn him back: when the refetch after the last wizard step
+  // fails, the old "required" would keep him on a wizard that never asks again (PR #1730 CR-M-1).
+  // The layout still holds the page on it and sends him to a wizard that mounts anew and asks.
+  const status = queryClient.getQueryState<OnboardingStatusDto>(['onboarding-status'])
+  if (!status?.isInvalidated && requiresOnboarding(status?.data)) {
     throw redirect({ to: '/onboarding' })
   }
 }
@@ -144,6 +148,12 @@ function CrmLayout() {
 
   if (!user) return null
 
+  // Shown in every branch below, so an admin acting as another user can always return to his own
+  // session, also while the onboarding gate holds the page (PR #1730 SR-L-1).
+  const impersonationBanner = user.impersonating && (
+    <ImpersonationBanner user={user} onStopped={() => {}} />
+  )
+
   // AC6: onboarding route renders only the <Outlet /> — no sidebar, no header.
   // Computed here (not inside useEffect) so it is available at render time.
   const onOnboardingRoute = location.pathname.startsWith('/onboarding')
@@ -151,13 +161,11 @@ function CrmLayout() {
     // The router commits the next page before it resolves the location: a page entered from the
     // wizard must not mount in this ungated branch (backlog 194).
     // Stryker disable next-line OptionalChaining: this layout is itself a match, so the list is never empty; `?.` only satisfies the type of `at(-1)`
-    if (!committedPage?.startsWith('/_authenticated/onboarding')) return <ShellLoading />
-    // Edge case: if the admin is impersonating a user who hasn't completed
-    // onboarding, the impersonation banner must still be accessible so the
-    // admin can return to their own session without being trapped.
+    if (!committedPage?.startsWith('/_authenticated/onboarding'))
+      return <ShellLoading banners={impersonationBanner} />
     return (
       <div className="flex flex-col min-h-dvh">
-        {user.impersonating && <ImpersonationBanner user={user} onStopped={() => {}} />}
+        {impersonationBanner}
         <Outlet />
       </div>
     )
@@ -168,7 +176,8 @@ function CrmLayout() {
   // `isPending`: a retry puts a failed query back to pending, which would unmount a page already let
   // in, over and over. A failed status lets the page in. The API never gates an ADMIN.
   const awaitingOnboarding = user.role !== 'ADMIN' && !onboardingAnswered
-  if (awaitingOnboarding || onboardingRequired) return <ShellLoading />
+  if (awaitingOnboarding || onboardingRequired)
+    return <ShellLoading banners={impersonationBanner} />
 
   return (
     <AppShell
@@ -182,7 +191,7 @@ function CrmLayout() {
       banners={
         <>
           {/* Banner stack: impersonation is pinned first (shell-v2 §2 «Shell states»). */}
-          {user.impersonating && <ImpersonationBanner user={user} onStopped={() => {}} />}
+          {impersonationBanner}
           {onboardingStatus?.tosUpdateAvailable && !onboardingStatus.requiresTos && (
             <TosUpdateBanner />
           )}
