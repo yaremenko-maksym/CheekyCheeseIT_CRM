@@ -134,6 +134,14 @@ export const interviews = pgTable(
      * Staged DDL: `apps/api/drizzle/manual/2026-12-15_interviews_senior_index_archived_by.sql`.
      */
     archivedBy: uuid('archived_by').references(() => users.id, { onDelete: 'set null' }),
+    /**
+     * Backlog 468: when HR last submitted this vacancy again while the card stayed in the archive
+     * its own senior put it in; NULL otherwise. Set by `createSubmittedInterviewCard`; cleared when
+     * the card leaves `ARCHIVED` and when that submission is cancelled.
+     *
+     * Staged DDL: `apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql`.
+     */
+    resubmittedAt: timestamp('resubmitted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

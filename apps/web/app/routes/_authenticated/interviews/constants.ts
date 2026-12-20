@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { InterviewStage, MeetingRecorderMediaArtifactDto } from '@crm/shared'
+import type { InterviewDto, InterviewStage, MeetingRecorderMediaArtifactDto } from '@crm/shared'
 
 export const ACTIVE_STAGES: InterviewStage[] = [
   // task-sources-07c: HR submitted the senior to a sourced vacancy, no answer yet. First column,
@@ -111,6 +111,11 @@ export function getNextStage(stage: InterviewStage): InterviewStage | null {
   const activeIdx = ACTIVE_STAGES.indexOf(stage)
   if (activeIdx < 0 || activeIdx >= ACTIVE_STAGES.length - 1) return null
   return ACTIVE_STAGES[activeIdx + 1] ?? null
+}
+
+/** Backlog 468: HR submitted the vacancy again while its senior kept the card in the archive. */
+export function isResubmitted(interview: InterviewDto): boolean {
+  return interview.stage === 'ARCHIVED' && interview.resubmitted === true
 }
 
 export function getPrevStage(stage: InterviewStage): InterviewStage | null {

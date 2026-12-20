@@ -1439,6 +1439,11 @@ msgstr "Analysis unavailable"
 msgid "Великий"
 msgstr "Large"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
+msgid "Подано повторно"
+msgstr "Re-submitted"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "очікує"
 msgstr "pending"
@@ -10085,6 +10090,10 @@ msgstr "No contract template for the “{roleLabel}” role"
 msgid "Попросіть адміністратора створити шаблон контракту для цієї ролі"
 msgstr "Ask an administrator to create a contract template for this role"
 
+#: apps/web/app/components/job-queue/JobQueueActions.tsx
+msgid "Сеньйор раніше прибрав цю картку в архів, тому вона там і залишиться."
+msgstr "The senior archived this card earlier, so it stays in the archive."
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -13615,6 +13624,7 @@ msgstr "Could not copy. Copy it manually."
 msgid "за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}"
 msgstr "over {count, plural, one {# month} other {# months}}"
 
+#: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Подано"
 msgstr "Submitted"

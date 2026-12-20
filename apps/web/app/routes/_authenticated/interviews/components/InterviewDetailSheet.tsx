@@ -37,6 +37,7 @@ import {
   TERMINAL_STAGES,
   getNextStage,
   getPrevStage,
+  isResubmitted,
 } from '../constants'
 import { RecordingDetailDialog } from './RecordingDetailDialog'
 import { RecordingSummarySection } from './RecordingSummarySection'
@@ -310,6 +311,17 @@ export function InterviewDetailSheet({
               >
                 {i18n._(STAGE_LABEL_MESSAGES[interview.stage])}
               </span>
+              {isResubmitted(interview) && (
+                <span
+                  className={cn(
+                    // Stryker disable next-line StringLiteral: badge layout only (the specs assert the text); no behaviour reads it.
+                    'text-xs font-medium px-2 py-0.5 rounded-full border',
+                    STAGE_BADGE_COLORS.SUBMITTED,
+                  )}
+                >
+                  <Trans>Подано повторно</Trans>
+                </span>
+              )}
               {interview.seniorName && (
                 <span className="text-xs text-muted-foreground">
                   <Trans>Сеньйор: {interview.seniorName}</Trans>

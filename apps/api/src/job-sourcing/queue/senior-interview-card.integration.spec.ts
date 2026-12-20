@@ -10,6 +10,7 @@ import type { SqlExecutor } from '../scheduling/host-state'
 import {
   archiveSubmittedInterviewCard,
   createSubmittedInterviewCard,
+  isSeniorCardKeptArchived,
 } from './senior-interview-card'
 
 /**
@@ -90,13 +91,14 @@ interface CardRow {
   notes_domain: string | null
   position: number
   archived_by: string | null
+  resubmitted_at: Date | null
 }
 
 /** Read a card back through the migration role, so the grants never get a say in the assertion. */
 async function readCard(id: string): Promise<CardRow | undefined> {
   const { rows } = await session.admin.query(
     `SELECT id, stage::text AS stage, hr_id, company_name, vacancy_url, job_opportunity_id,
-            notes_domain, position, archived_by
+            notes_domain, position, archived_by, resubmitted_at
        FROM interviews WHERE id = $1`,
     [id],
   )
@@ -485,18 +487,78 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
       })
     }
 
-    it('a card the senior archived themselves stays ARCHIVED on an HR re-submit', async () => {
-      const opportunityId = await seedOpportunity('Acme Logistics', null)
-      const cardId = await submit(opportunityId)
-      // The board move writes exactly this for the senior's own drag into ARCHIVED (the move
-      // path is pinned by `archivedByChange` in interviews-board-order.unit.spec.ts).
+    /** The board move writes exactly this for the senior's own drag into ARCHIVED (the move path
+     *  is pinned by `archivedByChange` in interviews-board-order.unit.spec.ts). */
+    async function selfArchive(cardId: string | null): Promise<void> {
       await session.admin.query(
         `UPDATE interviews SET stage = 'ARCHIVED', archived_by = senior_id WHERE id = $1`,
         [cardId],
       )
+    }
+
+    it('a card the senior archived themselves stays ARCHIVED on an HR re-submit, with the mark', async () => {
+      const opportunityId = await seedOpportunity('Acme Logistics', null)
+      const cardId = await submit(opportunityId)
+      await selfArchive(cardId)
+      const before = await readCard(cardId!)
+      expect(await isSeniorCardKeptArchived(app, { opportunityId, seniorId })).toBe(false)
 
       expect(await submit(opportunityId)).toBeNull()
-      expect(await readCard(cardId!)).toMatchObject({ stage: 'ARCHIVED', archived_by: seniorId })
+
+      // Only the mark is written: stage, archiver, position and HR stay as they were.
+      const marked = await readCard(cardId!)
+      expect(marked).toMatchObject({ stage: 'ARCHIVED', archived_by: seniorId })
+      expect(marked).toEqual({ ...before, resubmitted_at: expect.any(Date) })
+      expect(await isSeniorCardKeptArchived(app, { opportunityId, seniorId })).toBe(true)
+      expect(await isSeniorCardKeptArchived(app, { opportunityId, seniorId: otherSeniorId })).toBe(
+        false,
+      )
+    })
+
+    it('a repeated submit refreshes the mark', async () => {
+      const opportunityId = await seedOpportunity('Acme Logistics', null)
+      const cardId = await submit(opportunityId)
+      await selfArchive(cardId)
+      await session.admin.query(
+        `UPDATE interviews SET resubmitted_at = '2020-01-01T00:00:00Z' WHERE id = $1`,
+        [cardId],
+      )
+
+      expect(await submit(opportunityId)).toBeNull()
+
+      const { resubmitted_at } = (await readCard(cardId!))!
+      expect(resubmitted_at!.getTime()).toBeGreaterThan(Date.parse('2020-01-02T00:00:00Z'))
+    })
+
+    it('a cancel clears the mark and leaves the card archived by its senior', async () => {
+      const opportunityId = await seedOpportunity('Acme Logistics', null)
+      const cardId = await submit(opportunityId)
+      await selfArchive(cardId)
+      await submit(opportunityId)
+      expect((await readCard(cardId!))!.resubmitted_at).not.toBeNull()
+
+      await archiveSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: hrId })
+
+      expect(await readCard(cardId!)).toMatchObject({
+        stage: 'ARCHIVED',
+        archived_by: seniorId,
+        resubmitted_at: null,
+      })
+    })
+
+    it('a card that moved on gets no mark', async () => {
+      const opportunityId = await seedOpportunity('Acme Logistics', null)
+      const cardId = await submit(opportunityId)
+      await session.admin.query(`UPDATE interviews SET stage = 'TECH_INTERVIEW' WHERE id = $1`, [
+        cardId,
+      ])
+
+      expect(await submit(opportunityId)).toBeNull()
+
+      expect(await readCard(cardId!)).toMatchObject({
+        stage: 'TECH_INTERVIEW',
+        resubmitted_at: null,
+      })
     })
 
     it('an HR cancel records the canceller, and a re-submit restores and clears it', async () => {
@@ -505,9 +567,17 @@ describe.skipIf(!hasDatabaseUrl())('senior interview card on a real database', (
 
       await archiveSubmittedInterviewCard(app, { opportunityId, seniorId, actorId: hrId })
       expect(await readCard(cardId!)).toMatchObject({ stage: 'ARCHIVED', archived_by: hrId })
+      // A leftover mark goes with the restore: the card is back on the board.
+      await session.admin.query(`UPDATE interviews SET resubmitted_at = now() WHERE id = $1`, [
+        cardId,
+      ])
 
       expect(await submit(opportunityId)).toBe(cardId)
-      expect(await readCard(cardId!)).toMatchObject({ stage: 'SUBMITTED', archived_by: null })
+      expect(await readCard(cardId!)).toMatchObject({
+        stage: 'SUBMITTED',
+        archived_by: null,
+        resubmitted_at: null,
+      })
     })
 
     it('a legacy ARCHIVED card with no archived_by is restored as before', async () => {

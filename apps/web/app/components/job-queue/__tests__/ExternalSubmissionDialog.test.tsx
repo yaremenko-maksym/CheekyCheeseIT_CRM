@@ -4,14 +4,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import type { ExternalVacancyPrefill, TeamDto } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { useSeniorResume } from '@/hooks/use-senior-resume'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { ExternalSubmissionDialog } from '../ExternalSubmissionDialog'
+import { JOB_QUEUE_TOAST } from '../JobQueueActions'
 
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@/hooks/use-senior-resume', () => ({ useSeniorResume: vi.fn() }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn() } }))
 
 const post = vi.mocked(api.post)
 const resumeHook = vi.mocked(useSeniorResume)
@@ -190,6 +193,24 @@ describe('ExternalSubmissionDialog', () => {
     expect(body).not.toHaveProperty('confirmPossibleDuplicate')
     await waitFor(() => expect(onSubmitted).toHaveBeenCalledWith(OPP))
     expect(submit()).toHaveTextContent('Записати подачу')
+  })
+
+  it('backlog 468: says the senior archived the card only when the answer says so', async () => {
+    post.mockResolvedValueOnce(created)
+    const plain = renderDialog()
+    await userEvent.click(submit())
+    await waitFor(() => expect(plain.onSubmitted).toHaveBeenCalledWith(OPP))
+    expect(toast.success).not.toHaveBeenCalled()
+    cleanup()
+
+    post.mockResolvedValueOnce({ data: { ...created.data, seniorCardArchived: true } })
+    const kept = renderDialog()
+    await userEvent.click(submit())
+    await waitFor(() => expect(kept.onSubmitted).toHaveBeenCalledWith(OPP))
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Подано', {
+      ...JOB_QUEUE_TOAST,
+      description: 'Сеньйор раніше прибрав цю картку в архів, тому вона там і залишиться.',
+    })
   })
 
   it('a duplicate the actor can open links to that card', async () => {

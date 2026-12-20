@@ -7,6 +7,7 @@ import type { SqlExecutor } from '../scheduling/host-state'
 import {
   archiveSubmittedInterviewCard,
   createSubmittedInterviewCard,
+  isSeniorCardKeptArchived,
 } from './senior-interview-card'
 
 /**
@@ -38,6 +39,97 @@ function scripted(rows: Record<string, unknown>[] = []) {
   }
   return { tx, seen }
 }
+
+/** Answers each statement by the first pattern it matches; everything else gets no rows. */
+function scriptedBy(answers: [RegExp, Record<string, unknown>[]][]) {
+  const seen: { sql: string; params: unknown[] }[] = []
+  const tx: SqlExecutor = {
+    execute: (q: SQL) => {
+      const call = render(q)
+      seen.push(call)
+      return Promise.resolve({ rows: answers.find(([re]) => re.test(call.sql))?.[1] ?? [] })
+    },
+  }
+  return { tx, seen }
+}
+
+describe('backlog 468: the re-submitted mark', () => {
+  const MARK = /UPDATE interviews\s+SET resubmitted_at = now\(\)\s+WHERE/
+  const CLEAR = /UPDATE interviews\s+SET resubmitted_at = NULL\s+WHERE/
+  const submit = (tx: SqlExecutor) =>
+    createSubmittedInterviewCard(tx, {
+      opportunityId: OPPORTUNITY,
+      seniorId: SENIOR,
+      actorId: ACTOR,
+      actorIsHr: true,
+    })
+  const cancel = (tx: SqlExecutor) =>
+    archiveSubmittedInterviewCard(tx, {
+      opportunityId: OPPORTUNITY,
+      seniorId: SENIOR,
+      actorId: ACTOR,
+    })
+
+  it('marks the card its own senior archived, and writes nothing else on it', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const { tx, seen } = scriptedBy([[MARK, [{ id: CARD }]]])
+
+    await expect(submit(tx)).resolves.toBeNull()
+
+    expect(seen).toHaveLength(4)
+    expect(seen[3]!.sql).toMatch(MARK)
+    expect(seen[3]!.sql).toMatch(/stage = 'ARCHIVED'\s+AND archived_by = senior_id/)
+    expect(seen[3]!.params).toEqual([OPPORTUNITY, SENIOR])
+    // Its own line, ids only: this card exists, so «not created» would mislead the reader.
+    expect(warn.mock.calls).toEqual([
+      [`SENIOR_INTERVIEW_CARD_KEPT_ARCHIVED opportunity=${OPPORTUNITY} senior=${SENIOR}`],
+    ])
+    warn.mockRestore()
+  })
+
+  it('a submit that wrote the card tries no mark, and a restore takes the mark off', async () => {
+    const { tx, seen } = scriptedBy([[/INSERT INTO interviews/, [{ id: CARD }]]])
+
+    await expect(submit(tx)).resolves.toBe(CARD)
+
+    expect(seen).toHaveLength(3)
+    expect(seen[2]!.sql.slice(seen[2]!.sql.indexOf('DO UPDATE'))).toContain('resubmitted_at = NULL')
+  })
+
+  it('a cancel that archives nothing clears the mark of the cancelled submission', async () => {
+    const { tx, seen } = scriptedBy([])
+
+    await expect(cancel(tx)).resolves.toBeNull()
+
+    expect(seen).toHaveLength(2)
+    expect(seen[1]!.sql).toMatch(CLEAR)
+    expect(seen[1]!.sql).toContain('resubmitted_at IS NOT NULL')
+    expect(seen[1]!.params).toEqual([OPPORTUNITY, SENIOR])
+  })
+
+  it('a cancel that archives the card has no mark to clear', async () => {
+    const { tx, seen } = scriptedBy([[/SET stage = 'ARCHIVED'/, [{ id: CARD }]]])
+
+    await expect(cancel(tx)).resolves.toBe(CARD)
+
+    expect(seen).toHaveLength(1)
+  })
+
+  it.each([
+    ['a marked card', [{ '?column?': 1 }], true],
+    ['no marked card', [], false],
+  ])('isSeniorCardKeptArchived: %s', async (_name, rows, expected) => {
+    const { tx, seen } = scripted(rows)
+
+    await expect(
+      isSeniorCardKeptArchived(tx, { opportunityId: OPPORTUNITY, seniorId: SENIOR }),
+    ).resolves.toBe(expected)
+
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.sql).toMatch(/stage = 'ARCHIVED'\s+AND resubmitted_at IS NOT NULL/)
+    expect(seen[0]!.params).toEqual([OPPORTUNITY, SENIOR])
+  })
+})
 
 describe('createSubmittedInterviewCard', () => {
   it('locks the senior row, then the board, before computing the position (CR6-L-3, SR-M-R3-1)', async () => {
