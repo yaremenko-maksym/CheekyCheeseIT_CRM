@@ -32,7 +32,7 @@ const SOURCE_ICON: Record<ContractVariableInfo['source'], React.ReactNode> = {
 }
 
 const SOURCE_LABEL: Record<ContractVariableInfo['source'], MessageDescriptor> = {
-  user: msg`Картка співробітника`,
+  user: msg`Профіль співробітника`,
   company: msg`Дані компанії`,
   auto: msg`Авто`,
   // Stryker disable next-line StringLiteral: unreachable in the current UI —

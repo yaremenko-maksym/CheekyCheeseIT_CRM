@@ -154,10 +154,7 @@ function PublicVerifyPage() {
 
       <footer className="mx-auto max-w-3xl px-4 pb-8 pt-4 text-center text-xs text-muted-foreground sm:px-6">
         <p>
-          <Trans>
-            Перевірено системою CheekyCheeseIT CRM ·{' '}
-            {formatDate(new Date(), locale, 'dateTimeWithYear')}
-          </Trans>
+          <Trans>CheekyCheeseIT CRM · {formatDate(new Date(), locale, 'dateTimeWithYear')}</Trans>
         </p>
       </footer>
     </div>
@@ -193,8 +190,8 @@ function ErrorState({ message }: { message: string }) {
       </h2>
       <p className="mt-2 max-w-md text-sm text-muted-foreground">
         <Trans>
-          Перевірте правильність посилання або QR-коду. Якщо документ існує — можливо, він ще не
-          згенерований.
+          Перевірте правильність посилання або QR-коду. Якщо документ існує — можливо, його ще не
+          згенеровано або не підписали обидві сторони.
         </Trans>
       </p>
     </div>
@@ -243,7 +240,7 @@ function VerifiedState({ data }: { data: InvoiceVerifyResponse }) {
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {isSigned ? (
-              <Trans>Підписи всіх сторін присутні. Вміст PDF незмінний з моменту підпису.</Trans>
+              <Trans>Підписи всіх сторін присутні.</Trans>
             ) : (
               <Trans>
                 Сторона компанії підписала документ автоматично. Контрагент ще не підтвердив підпис.

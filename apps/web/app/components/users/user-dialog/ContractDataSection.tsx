@@ -75,7 +75,7 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                   <Field
                     label={t`Юридичне ПІБ`}
                     error={showError ? err : undefined}
-                    hint={t`Використовується в MSA-контракті замість імені та прізвища. Формат: Прізвище Ім’я По батькові.`}
+                    hint={t`Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові.`}
                   >
                     <Input
                       placeholder={t`Іваненко Іван Іванович`}

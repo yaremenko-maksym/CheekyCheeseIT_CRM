@@ -84,7 +84,7 @@ describe('resolveProjectApprovalCaption (uk)', () => {
     expect(caption).toBe('Підтверджує Nadiya Dropivska')
   })
 
-  it('DRAFT, drop-project, senior already confirmed, dropName masked to null (e.g. SENIOR viewer) — third-party caption falls back to generic "дропа"', async () => {
+  it('DRAFT, drop-project, senior already confirmed, dropName masked to null (e.g. SENIOR viewer) — third-party caption falls back to generic "дроп"', async () => {
     await loadCatalog('uk')
     const caption = resolveProjectApprovalCaption(
       makeInput({
@@ -95,7 +95,7 @@ describe('resolveProjectApprovalCaption (uk)', () => {
       }),
       undefined,
     )
-    expect(caption).toBe('Підтверджує дропа')
+    expect(caption).toBe('Підтверджує дроп')
   })
 
   it('DRAFT, drop-project, drop already confirmed (один подтвердил) — third-party caption names only the senior', async () => {
@@ -178,7 +178,7 @@ describe('resolveProjectApprovalCaption (uk)', () => {
   it('DRAFT, senior-only project, seniorName is null on the DTO — falls back to "сеньйора", never prints "null" (COPY-M-4)', async () => {
     await loadCatalog('uk')
     const caption = resolveProjectApprovalCaption(makeInput({ seniorName: null }), undefined)
-    expect(caption).toBe('Підтверджує сеньйора')
+    expect(caption).toBe('Підтверджує сеньйор')
     expect(caption).not.toContain('null')
   })
 
@@ -193,7 +193,7 @@ describe('resolveProjectApprovalCaption (uk)', () => {
       }),
       undefined,
     )
-    expect(caption).toBe('Підтверджують: Nadiya Dropivska, сеньйора')
+    expect(caption).toBe('Підтверджують: Nadiya Dropivska, сеньйор')
   })
 
   it('REJECTED with a reason (отклонён с причиной) — quoted caption, verbatim, no translation', async () => {

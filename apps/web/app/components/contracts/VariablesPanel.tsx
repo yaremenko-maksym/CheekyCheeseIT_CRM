@@ -13,7 +13,7 @@ import { useContractTokens } from '@/hooks/use-contract-tokens'
 import { AddCustomVariableDialog, DeleteCustomVariableDialog } from './AddCustomVariableDialog'
 
 // ── Variable source labels (template G — `msg`, resolved via `i18n._()`) ───
-const EMPLOYEE_CARD: MessageDescriptor = msg`Картка співробітника`
+const EMPLOYEE_CARD: MessageDescriptor = msg`Профіль співробітника`
 const AUTO: MessageDescriptor = msg`Авто`
 const COMPANY_CONSTANTS: MessageDescriptor = msg`Константи компанії`
 const SYSTEM_VARIABLE_SOURCE: Partial<Record<string, MessageDescriptor>> = {
@@ -39,7 +39,7 @@ const SYSTEM_VARIABLE_SOURCE: Partial<Record<string, MessageDescriptor>> = {
   walletUsdt: EMPLOYEE_CARD,
   bankUahFop: EMPLOYEE_CARD,
   preferredMethod: EMPLOYEE_CARD,
-  requisites: msg`Авто (за методом оплати)`,
+  requisites: msg`Авто (за способом виплати)`,
   contractNumber: msg`Авто (CHK-N-YYYY)`,
 }
 

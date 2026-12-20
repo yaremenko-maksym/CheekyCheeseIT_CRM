@@ -176,7 +176,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   TRANSACTION_AMOUNT_TOO_MANY_DECIMALS: /* i18n */ {
     id: 'zod-error.TRANSACTION_AMOUNT_TOO_MANY_DECIMALS',
-    message: 'Не більше 6 знаків після крапки — суму округлять',
+    message: 'Не більше 6 знаків після крапки — інакше суму буде округлено',
   },
   SALARY_AMOUNT_TOO_SMALL: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_SMALL',
@@ -184,7 +184,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   SALARY_AMOUNT_TOO_MANY_DECIMALS: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_MANY_DECIMALS',
-    message: 'Не більше 2 знаків після крапки — суму округлять',
+    message: 'Не більше 2 знаків після крапки — інакше суму буде округлено',
   },
   AMOUNT_NOT_A_NUMBER: /* i18n */ {
     id: 'zod-error.AMOUNT_NOT_A_NUMBER',

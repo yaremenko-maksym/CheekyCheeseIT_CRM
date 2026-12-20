@@ -124,7 +124,7 @@ describe('useDeleteDocument', () => {
     renderProbe(() => useDeleteDocument(), 'doc-1')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Документ переміщено в кошик'),
+      expect(toast.success).toHaveBeenCalledWith('Документ перенесено в архів'),
     )
   })
 

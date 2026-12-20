@@ -186,7 +186,7 @@ export function useResendPersonalEmailInvite(userId: string) {
       // return `{ ok: true }`, so this toast claimed the mail was resent
       // even when nothing was sent.
       if (data.delivered) {
-        toast.success(t`Запрошення надіслано на особисту адресу`)
+        toast.success(t`Запрошення надіслано на особистий email`)
       } else {
         toast.error(t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`)
       }
@@ -222,15 +222,15 @@ export function useChangePersonalEmail(userId: string) {
         // practice this IS the removal branch, and a generic "saved" toast
         // (the same word an admin-note edit gets) said nothing about the
         // access that was just revoked.
-        toast.success(t`Особисту адресу видалено — увійти через неї більше не можна`)
+        toast.success(t`Особистий email видалено — увійти через нього більше не можна`)
       } else if (data.delivered) {
-        toast.success(t`Запрошення надіслано на особисту адресу`)
+        toast.success(t`Запрошення надіслано на особистий email`)
       } else {
         toast.error(t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`)
       }
     },
     onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося змінити особисту адресу. Спробуйте ще раз`)),
+      toast.error(getApiErrorMessage(e, t`Не вдалося змінити особистий email. Спробуйте ще раз`)),
   })
 }
 

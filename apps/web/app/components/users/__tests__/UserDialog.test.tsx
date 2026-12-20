@@ -68,7 +68,7 @@ describe('WizardStep2 — isNoTemplate via API error envelope code', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, real UseQueryResult has many more fields WizardStep2 never reads
     } as any)
     renderStep2()
-    expect(screen.getByText('Немає активного шаблону контракту для цієї ролі')).toBeInTheDocument()
+    expect(screen.getByText('Немає активного шаблону договору для цієї ролі')).toBeInTheDocument()
   })
 
   it('does NOT show the no-template empty state for prose without a code', () => {
@@ -80,7 +80,7 @@ describe('WizardStep2 — isNoTemplate via API error envelope code', () => {
     } as any)
     renderStep2()
     expect(
-      screen.queryByText('Немає активного шаблону контракту для цієї ролі'),
+      screen.queryByText('Немає активного шаблону договору для цієї ролі'),
     ).not.toBeInTheDocument()
   })
 
@@ -95,7 +95,7 @@ describe('WizardStep2 — isNoTemplate via API error envelope code', () => {
     } as any)
     renderStep2()
     expect(
-      screen.queryByText('Немає активного шаблону контракту для цієї ролі'),
+      screen.queryByText('Немає активного шаблону договору для цієї ролі'),
     ).not.toBeInTheDocument()
     expect(screen.getByText('Завантажуємо контракт…')).toBeInTheDocument()
   })

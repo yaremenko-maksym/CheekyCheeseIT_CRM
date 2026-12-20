@@ -264,7 +264,7 @@ export function ProjectCreateDialog({
                       ))}
                     </select>
                     <p className="text-xs text-muted-foreground">
-                      {t`Якщо обрано — надходження за проєктом підуть через дропа (частка 5% за замовчуванням).`}
+                      {t`Якщо обрано — надходження за проєктом підуть через дропа. Діє частка з профілю дропа (5%, якщо її не змінювали).`}
                     </p>
                   </div>
                 )}
@@ -360,8 +360,8 @@ export function ProjectCreateDialog({
                   benefits: t`Бенефіти`,
                   // Stryker disable next-line StringLiteral: dead entry - the paymentType branch below returns before labels[fieldName] is read
                   paymentType: t`Тип оплати`,
-                  salaryReview: t`Перегляд ЗП`,
-                  corpTech: t`Корп. техніка`,
+                  salaryReview: t`Перегляд зарплати`,
+                  corpTech: t`Корпоративна техніка`,
                 }
                 // task-drop-share-override-and-receiver (Surface C).
                 // paymentType moves from free-text Input to a 3-value
@@ -397,7 +397,7 @@ export function ProjectCreateDialog({
                           </Select>
                           {!canEditPaymentType && (
                             <p className="text-xs text-muted-foreground italic">
-                              {t`Змінювати може лише адмін.`}
+                              {t`Змінювати може лише адміністратор.`}
                             </p>
                           )}
                         </div>
@@ -425,7 +425,7 @@ export function ProjectCreateDialog({
               <createForm.Field name="notesGeneral">
                 {(field: AnyField) => (
                   <div className="space-y-1.5">
-                    <Label>{t`Загальні примітки`}</Label>
+                    <Label>{t`Загальні нотатки`}</Label>
                     <textarea
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-h-20 resize-y"
                       value={field.state.value as string}

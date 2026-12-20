@@ -662,7 +662,7 @@ describe.each(LOCALES)('%s: ветки, которых в таблице эта�
     )
     const want = {
       uk: {
-        subject: 'Дохід валідовано',
+        subject: 'Дохід підтверджено',
         line: 'Сума й деталі — у CRM.',
         button: 'Відкрити фінанси',
       },

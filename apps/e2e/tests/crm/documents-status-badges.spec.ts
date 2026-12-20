@@ -4,7 +4,7 @@
  * Coverage:
  * - AC1: INVOICE row with statusBadge invoice/ready → "Очікує підпису" badge
  * - AC2: INVOICE row with statusBadge invoice/signed → "Підписано" badge
- * - AC3: RECEIPT row with statusBadge receipt/pending → "Очікує підтвердження" badge
+ * - AC3: RECEIPT row with statusBadge receipt/pending → "Очікує валідації" badge
  * - AC4: RECEIPT row with statusBadge receipt/validated → "Підтверджено" badge
  * - AC5: employee_contract virtual entry (source='employee_contract') shows contract badge
  * - AC6: RESUME row has no status badge
@@ -194,9 +194,7 @@ test.describe('PR-2: INVOICE status badges', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('PR-2: RECEIPT status badges', () => {
-  test('AC3: RECEIPT/pending → "Очікує підтвердження" badge visible in grid view', async ({
-    page,
-  }) => {
+  test('AC3: RECEIPT/pending → "Очікує валідації" badge visible in grid view', async ({ page }) => {
     await mockAuthAs(page, USERS.admin)
     await mockDocumentsList(page, [DOC_RECEIPT_PENDING])
 
@@ -206,7 +204,7 @@ test.describe('PR-2: RECEIPT status badges', () => {
     await expect(badge).toBeVisible()
     await expect(badge).toHaveAttribute('data-badge-kind', 'receipt')
     await expect(badge).toHaveAttribute('data-badge-state', 'pending')
-    await expect(badge).toHaveText(assertInCatalog(uk, 'Очікує підтвердження'))
+    await expect(badge).toHaveText(assertInCatalog(uk, 'Очікує валідації'))
   })
 
   test('AC4: RECEIPT/validated → "Підтверджено" badge visible in grid view', async ({ page }) => {

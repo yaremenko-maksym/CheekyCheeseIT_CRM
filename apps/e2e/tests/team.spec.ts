@@ -571,7 +571,7 @@ test.describe('Team page', () => {
 
       // Fill telegram and notes fields
       await page.getByPlaceholder('https://t.me/team_chat').fill('https://t.me/test_team')
-      await page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні замітки…')).fill('Test team notes')
+      await page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні нотатки…')).fill('Test team notes')
 
       // Submit form
       await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
@@ -686,14 +686,14 @@ test.describe('Team page', () => {
       // Check all fields are present
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))).toBeVisible()
       await expect(page.getByLabel('Telegram')).toBeVisible()
-      await expect(page.getByLabel(assertInCatalog(uk, 'Замітки'))).toBeVisible()
+      await expect(page.getByLabel(assertInCatalog(uk, 'Нотатки'))).toBeVisible()
 
       // Check placeholders and hints
       await expect(page.getByPlaceholder('https://t.me/team_chat')).toBeVisible()
       await expect(
         page.getByText(assertInCatalog(uk, 'Посилання на Telegram-чат команди')),
       ).toBeVisible()
-      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні замітки…'))).toBeVisible()
+      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні нотатки…'))).toBeVisible()
     })
 
     test('displays Active Projects section with count badge', async ({ asAdmin: page }) => {
@@ -959,7 +959,7 @@ test.describe('Team page', () => {
       await expect(
         page.getByText(assertInCatalog(uk, 'Посилання на Telegram-чат команди')),
       ).toBeVisible()
-      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні замітки…'))).toBeVisible()
+      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні нотатки…'))).toBeVisible()
       await expect(
         page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }),
       ).toBeVisible()

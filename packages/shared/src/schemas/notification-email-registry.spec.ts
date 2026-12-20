@@ -28,7 +28,7 @@ const SOURCE_ROWS: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
   [
     'statusValidatedSubject',
     'email.notification.TRANSACTION_STATUS_CHANGED.subject.validated',
-    'Дохід валідовано',
+    'Дохід підтверджено',
   ],
   [
     'statusRejectedSubject',
@@ -325,7 +325,7 @@ const GOLDEN_PLAIN: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
     'У ваших фінансах нова транзакція. Сума й деталі — у CRM.',
     'There is a new transaction in your finances. The amount and details are in the CRM.',
   ],
-  ['statusValidatedSubject', 'Дохід валідовано', 'Income validated'],
+  ['statusValidatedSubject', 'Дохід підтверджено', 'Income validated'],
   ['statusRejectedSubject', 'Дохід відхилено', 'Income rejected'],
   ['statusRejectedLine', 'Причина відмови — у CRM.', 'The reason is in the CRM.'],
   ['teamMemberAddedLine', 'Склад команди — у CRM.', 'The team roster is in the CRM.'],

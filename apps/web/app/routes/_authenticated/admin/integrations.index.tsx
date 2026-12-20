@@ -390,8 +390,9 @@ function MeetingRecorderIntegrationsPage() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               <Trans>
-                Поточний token розширення буде відкликано одразу. Активні або повторні media upload
-                запити з ним перестануть проходити, доки новий token не буде збережено в розширенні.
+                Поточний token розширення буде відкликано одразу. Активні або повторні запити на
+                завантаження медіа з ним перестануть проходити, доки новий token не буде збережено в
+                розширенні.
               </Trans>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -518,7 +519,10 @@ function CreateConnectionDialog({
             <Trans>Додати підключення</Trans>
           </DialogTitle>
           <DialogDescription>
-            <Trans>Створіть підключення та одразу задайте write-only signing secret.</Trans>
+            <Trans>
+              Створіть підключення та одразу задайте signing secret. Після збереження його не можна
+              переглянути.
+            </Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="space-y-4 pb-4">
