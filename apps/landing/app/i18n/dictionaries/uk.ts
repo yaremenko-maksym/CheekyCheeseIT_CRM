@@ -244,7 +244,7 @@ export const uk: Dictionary = {
       nameLabel: "Ім'я",
       namePlaceholder: 'Ada Lovelace',
       companyLabel: 'Компанія',
-      companyPlaceholder: 'Acme Inc. (необов’язково)',
+      companyPlaceholder: 'Acme (необов’язково)',
       emailLabel: 'Email',
       emailPlaceholder: 'you@company.com',
       messageLabel: 'Що ви будуєте?',
