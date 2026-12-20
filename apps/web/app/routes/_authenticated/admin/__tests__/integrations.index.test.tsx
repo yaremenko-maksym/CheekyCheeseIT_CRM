@@ -91,6 +91,22 @@ function expectOnlyConnectionsRefreshed() {
   expect(client.getQueryState(OTHER_KEY)?.isInvalidated).toBe(false)
 }
 
+/** The secret must live in the form and in the request only, never in what the app keeps. */
+function expectSecretNotCached() {
+  const kept = JSON.stringify([
+    client
+      .getQueryCache()
+      .getAll()
+      .map((query) => [query.queryKey, query.state]),
+    client
+      .getMutationCache()
+      .getAll()
+      .map((mutation) => mutation.state),
+  ])
+  expect(kept).toContain('something-else')
+  expect(kept).not.toContain(SECRET)
+}
+
 /** The field is marked as wrong and names its error, or neither. */
 function expectFieldError(field: HTMLElement, error: string | null) {
   if (error === null) {
@@ -168,9 +184,11 @@ describe('create dialog', () => {
     expect(within(dialog).getByLabelText('Signing secret')).toHaveValue('')
     await user.keyboard('{Escape}')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expectSecretNotCached()
 
     await act(async () => request.resolve({ id: 'c-3' }))
     await closed()
+    expectSecretNotCached()
     expect(recorderApi.createConnection.mock.calls).toEqual([[{ name: 'Gamma' }]])
     expect(recorderApi.setConnectionSecret.mock.calls).toEqual([['c-3', { secret: SECRET }]])
     expect(toast.success).toHaveBeenCalledWith('Підключення створено')
@@ -314,9 +332,11 @@ describe('secret dialog', () => {
     await user.click(button(dialog, 'Зберегти'))
     await waitFor(() => expect(button(dialog, 'Збереження…')).toBeDisabled())
     expect(secret).toHaveValue('')
+    expectSecretNotCached()
 
     await act(async () => request.resolve())
     await closed()
+    expectSecretNotCached()
     expect(recorderApi.setConnectionSecret.mock.calls).toEqual([['c-2', { secret: SECRET }]])
     expect(toast.success).toHaveBeenCalledWith('Signing secret оновлено')
     expectOnlyConnectionsRefreshed()
@@ -333,6 +353,7 @@ describe('secret dialog', () => {
     )
     expect(within(dialog).getByLabelText('Новий signing secret')).toHaveValue('')
     expect(button(dialog, 'Зберегти')).toBeEnabled()
+    expectSecretNotCached()
   })
 })
 
