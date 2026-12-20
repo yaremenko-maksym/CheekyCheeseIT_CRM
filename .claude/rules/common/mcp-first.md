@@ -21,14 +21,14 @@ Never use Bash where a suitable MCP exists.
 
 Names below are direct: `mcp__<server>__<tool>`. When that name is absent, call the same tool as
 `mcp__lazy__execute_tool` with `tool_path: "<server>.<tool>"` and `arguments: {…}` (for example `tool_path:
-"eslint.lint-files"`). To read a schema: `mcp__lazy__get_tools_in_category` with `path: "<server>.<tool>"`;
+"ast-grep.find_code"`). To read a schema: `mcp__lazy__get_tools_in_category` with `path: "<server>.<tool>"`;
 `path: ""` lists the servers.
 
-- The proxy reaches every server: use through it only the servers your own `tools:` line names.
-  The hook `pre-mcp-lazy-server-gate.sh` blocks `serena` and unknown servers for subagents.
-- A read-only reviewer role never calls a writing tool beyond the review / comment ones it lists.
-- The proxy lacks the server or refuses the tool (it may refuse GitHub writes) → say so in the report and take
-  the next step of the rule above (`gh` for a GitHub review or comment).
+- Open to subagents through the proxy: read tools of `ast-grep`, `context7` and `github`, plus `jev`, `notes`
+  and `skills`. The hook `pre-mcp-lazy-server-gate.sh` blocks the rest (`eslint`, `playwright`, `postgres`,
+  `serena`), because they can run code or write past the other gates.
+- The tool is blocked or missing → take the next step of the rule above (`pnpm exec eslint` for lint, `gh` for a
+  GitHub review or comment). No substitute → say so in the report.
 
 ## MCP catalog (what, when)
 
