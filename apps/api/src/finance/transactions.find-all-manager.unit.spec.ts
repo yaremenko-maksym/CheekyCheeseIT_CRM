@@ -79,6 +79,13 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     expect(await ids({ projectId: 'p-foreign' })).toEqual([])
   })
 
+  it('an ADMIN filters by any project, another manager’s included', async () => {
+    const rows = [tx('t-1', 'SENIOR_INCOME', 'p-1'), tx('t-2', 'SENIOR_INCOME', 'p-2')]
+    const admin = { ...manager, id: 'adm-1', role: 'ADMIN' } as SessionUser
+    const out = await setup(rows).svc.findAll(admin, { projectId: 'p-2' })
+    expect(out.map((t) => t.id)).toEqual(['t-2'])
+  })
+
   it('a row reaches him stripped: amount and status stay, people, payout, receipt and notes go', async () => {
     const row = {
       ...tx('t-1', 'SENIOR_INCOME', 'p-1'),

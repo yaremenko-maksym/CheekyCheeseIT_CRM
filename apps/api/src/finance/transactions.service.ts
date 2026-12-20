@@ -458,8 +458,7 @@ export class TransactionsService {
     // Apply optional filters
     if (filters?.type) result = result.filter((tx) => tx.type === filters.type)
     if (filters?.status) result = result.filter((tx) => tx.status === filters.status)
-    // A MANAGER's project filter runs on the mapped rows below: a project his row hides never matches.
-    if (filters?.projectId && !isManager) {
+    if (filters?.projectId) {
       result = result.filter((tx) => tx.projectId === filters.projectId)
     }
     // Item 11/12: the counterparties are stripped from a MANAGER's rows, so he cannot filter on them.
@@ -475,6 +474,7 @@ export class TransactionsService {
 
     if (isManager) {
       const rows = result.map((tx) => mapTxForManagerRead(tx, currentUser, formerPartner))
+      // Filtered again on the mapped rows: a project his row hides never matches.
       return filters?.projectId ? rows.filter((tx) => tx.projectId === filters.projectId) : rows
     }
     return result.map((tx) => mapTx(tx, currentUser))

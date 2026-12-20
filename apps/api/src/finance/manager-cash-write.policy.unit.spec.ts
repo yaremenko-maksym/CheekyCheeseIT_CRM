@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 
-import { projects, transactions } from '../database/schema'
+import { projects, transactions, users } from '../database/schema'
 
 import {
   allowedCashPartySql,
@@ -504,6 +504,7 @@ describe('isManagerSalaryReceiver / assertManagerSalaryReceiver (owner 2026-12-2
       '("users"."id" = $1 and "users"."id" <> $2 and "users"."role" in ($3, $4) and "users"."archived_at" is null)',
     )
     expect(q.params).toEqual([JUNIOR, MANAGER.id, 'JUNIOR', 'HR'])
+    expect(h.select).toHaveBeenCalledWith({ id: users.id })
   })
 
   it('is false when no such person is read', async () => {

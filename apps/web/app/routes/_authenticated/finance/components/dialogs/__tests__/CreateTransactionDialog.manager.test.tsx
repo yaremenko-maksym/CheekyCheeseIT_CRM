@@ -313,6 +313,18 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('offers nobody while the recipients are not loaded', async () => {
+    vi.mocked(useQuery).mockImplementation(((opts: { queryKey: unknown[] }) => ({
+      data: opts.queryKey[0] === 'finance-salary-recipients' ? undefined : [],
+      isLoading: true,
+    })) as never)
+    renderDialog()
+    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
+    await screen.findByRole('listbox')
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+  })
+
   it('ADMIN keeps every salaried role from /users and never asks for the recipients', async () => {
     currentRole = 'ADMIN'
     withData({

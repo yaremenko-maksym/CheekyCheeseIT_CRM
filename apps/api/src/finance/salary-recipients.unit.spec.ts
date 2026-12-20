@@ -5,6 +5,7 @@ import type { SessionUser } from '@crm/shared'
 import { ROLES_KEY } from '../common/decorators/roles.decorator'
 import { users } from '../database/schema'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
+import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { SalaryService } from './salary.service'
 import { FinanceSummaryController } from './transactions.controller'
 
@@ -75,6 +76,20 @@ describe('SalaryService.listSalaryRecipients', () => {
     await expect(svc.listSalaryRecipients(viewer('MANAGER'))).resolves.toEqual([
       { id: ID_1, displayName: 'Alpha', role: 'HR' },
     ])
+  })
+})
+
+describe('TransactionsService.listSalaryRecipients', () => {
+  it('delegates to the salary service with the caller', async () => {
+    const rows = [{ id: ID_1, displayName: 'Alpha', role: 'HR' }]
+    const listSalaryRecipients = vi.fn().mockResolvedValue(rows)
+    const svc = makeTransactionsService({
+      db: {} as never,
+      salaryService: { listSalaryRecipients } as never,
+    })
+    const user = viewer('MANAGER')
+    await expect(svc.listSalaryRecipients(user)).resolves.toBe(rows)
+    expect(listSalaryRecipients).toHaveBeenCalledWith(user)
   })
 })
 
