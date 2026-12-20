@@ -1437,6 +1437,11 @@ msgstr "Аналіз недоступний"
 msgid "Великий"
 msgstr "Великий"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
+msgid "Подано повторно"
+msgstr "Подано повторно"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "очікує"
 msgstr "очікує"
@@ -10080,6 +10085,10 @@ msgstr "Немає шаблону контракту для ролі «{roleLabe
 msgid "Попросіть адміністратора створити шаблон контракту для цієї ролі"
 msgstr "Попросіть адміністратора створити шаблон контракту для цієї ролі"
 
+#: apps/web/app/components/job-queue/JobQueueActions.tsx
+msgid "Сеньйор раніше прибрав цю картку в архів, тому вона там і залишиться."
+msgstr "Сеньйор раніше прибрав цю картку в архів, тому вона там і залишиться."
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -13613,6 +13622,7 @@ msgstr "Не вдалося скопіювати. Скопіюйте вручн�
 msgid "за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}"
 msgstr "за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}"
 
+#: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Подано"
 msgstr "Подано"

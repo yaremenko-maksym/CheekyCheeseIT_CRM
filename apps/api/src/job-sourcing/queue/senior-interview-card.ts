@@ -39,7 +39,7 @@ const logger = new Logger('SeniorInterviewCard')
 /**
  * Create — or bring back — the submitted senior's interview card.
  *
- * Three cases, one statement:
+ * Four cases, decided by one statement:
  *   * no card for this (opportunity, senior) yet → INSERT one in stage `SUBMITTED`;
  *   * a card exists and is `ARCHIVED` (HR cancelled earlier) → restore it to `SUBMITTED`, keeping
  *     every note the senior wrote, and clear `archived_by`. This is the mirror of {@link archiveSubmittedInterviewCard}
@@ -50,8 +50,10 @@ const logger = new Logger('SeniorInterviewCard')
  *     real progress. The statement then touches no rows and returns `null`;
  *   * a card the senior archived THEMSELVES (`archived_by` = the card's senior) → LEAVE IT ARCHIVED
  *     (backlog 468, owner decision 2026-12-15): the senior put it away on purpose. `IS DISTINCT
- *     FROM`, not `<>`, so a legacy card with `archived_by` NULL is still restored as before. The
- *     re-submit itself is recorded by the caller's `TAKEN` row in `job_queue_actions`.
+ *     FROM`, not `<>`, so a legacy card with `archived_by` NULL is still restored as before. A
+ *     second statement then writes `resubmitted_at`, the mark the board shows, and nothing else.
+ *     This returns `null` too; {@link isSeniorCardKeptArchived} tells the two `null` cases apart.
+ *     `lockSeniorBoard` already holds the card's row, so the mark takes no new lock.
  *
  * `hrId` follows the rule `InterviewsService.create` already uses: the acting user when they are
  * an HR, NULL otherwise. The actor may be an ADMIN submitting in STUDIO scope, and writing an
@@ -121,6 +123,7 @@ export async function createSubmittedInterviewCard(
                       position = EXCLUDED.position,
                       hr_id = COALESCE(EXCLUDED.hr_id, interviews.hr_id),
                       archived_by = NULL,
+                      resubmitted_at = NULL,
                       updated_at = now()
               WHERE interviews.stage = 'ARCHIVED'
                 AND interviews.archived_by IS DISTINCT FROM interviews.senior_id
@@ -128,12 +131,40 @@ export async function createSubmittedInterviewCard(
   )
   const row = rows[0]
   if (row === undefined) {
+    const marked = await tx.execute(
+      sql`UPDATE interviews
+             SET resubmitted_at = now()
+           WHERE job_opportunity_id = ${input.opportunityId}::uuid
+             AND senior_id = ${input.seniorId}::uuid
+             AND stage = 'ARCHIVED'
+             AND archived_by = senior_id
+       RETURNING id`,
+    )
+    const outcome = marked.rows.length > 0 ? 'KEPT_ARCHIVED' : 'NOT_CREATED'
     logger.warn(
-      `SENIOR_INTERVIEW_CARD_NOT_CREATED opportunity=${input.opportunityId} senior=${input.seniorId}`,
+      `SENIOR_INTERVIEW_CARD_${outcome} opportunity=${input.opportunityId} senior=${input.seniorId}`,
     )
     return null
   }
   return String(row['id'])
+}
+
+/**
+ * Whether the card stayed in the archive its senior put it in while HR's submission stands
+ * (backlog 468). Read from the card, so a submit and its idempotent replay answer HR alike.
+ */
+export async function isSeniorCardKeptArchived(
+  tx: SqlExecutor,
+  input: { readonly opportunityId: string; readonly seniorId: string },
+): Promise<boolean> {
+  const { rows } = await tx.execute(
+    sql`SELECT 1 FROM interviews
+         WHERE job_opportunity_id = ${input.opportunityId}::uuid
+           AND senior_id = ${input.seniorId}::uuid
+           AND stage = 'ARCHIVED'
+           AND resubmitted_at IS NOT NULL`,
+  )
+  return rows.length > 0
 }
 
 /**
@@ -159,6 +190,9 @@ export async function createSubmittedInterviewCard(
  * untouched for the same reason as before — they record an OUTCOME, and `HIRED` has already
  * created a project (`created_project_id`) that archiving would silently contradict.
  *
+ * A card that stayed in its senior's archive keeps its place there and loses the re-submitted
+ * mark: the submission the mark speaks of is gone (backlog 468).
+ *
  * @returns the archived card's id, or `null` when there was nothing in `SUBMITTED` to archive (a
  *          hand-made card, a card already archived, one the senior has progressed, or a terminal
  *          one). `null` is logged, because a cancel that took nothing off the board is otherwise
@@ -183,6 +217,13 @@ export async function archiveSubmittedInterviewCard(
   )
   const row = rows[0]
   if (row === undefined) {
+    await tx.execute(
+      sql`UPDATE interviews
+             SET resubmitted_at = NULL
+           WHERE job_opportunity_id = ${input.opportunityId}::uuid
+             AND senior_id = ${input.seniorId}::uuid
+             AND resubmitted_at IS NOT NULL`,
+    )
     logger.warn(
       `SENIOR_INTERVIEW_CARD_NOT_ARCHIVED opportunity=${input.opportunityId} senior=${input.seniorId}`,
     )

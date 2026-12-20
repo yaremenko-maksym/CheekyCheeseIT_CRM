@@ -346,6 +346,14 @@ describe('response shapes round-trip', () => {
     expect(jobQueueSubmissionResponseSchema.parse({ submission: cancelled })).toEqual({
       submission: cancelled,
     })
+    // Backlog 468: sent only when true. `false` would reach tabs whose strict schema lacks the key.
+    const kept = { submission: cancelled, seniorCardArchived: true }
+    expect(jobQueueSubmissionResponseSchema.parse(kept)).toEqual(kept)
+    for (const extra of [{ seniorCardArchived: false }, { seniorCardMoved: true }]) {
+      expect(
+        jobQueueSubmissionResponseSchema.safeParse({ submission: cancelled, ...extra }).success,
+      ).toBe(false)
+    }
     const dismissal = { opportunityId: U1, scope: 'TEAM', reason: 'SPAM', hidden: true, version: 2 }
     expect(jobQueueDismissalResponseSchema.parse(dismissal)).toEqual(dismissal)
     expect(jobQueueRecomputeResponseSchema.parse({ runId: U1 })).toEqual({ runId: U1 })
@@ -408,13 +416,21 @@ describe('request shapes', () => {
         ...body,
         teamId: U1,
         expectedVersion: 2,
+        expectedSubmissionId: U3,
         confirmPossibleDuplicate: true,
       }),
-    ).toEqual({ ...body, teamId: U1, expectedVersion: 2, confirmPossibleDuplicate: true })
+    ).toEqual({
+      ...body,
+      teamId: U1,
+      expectedVersion: 2,
+      expectedSubmissionId: U3,
+      confirmPossibleDuplicate: true,
+    })
     for (const bad of [
       { ...body, idempotencyKey: 'retry-1' },
       { ...body, expectedOpportunityRevision: 0 },
       { ...body, expectedVersion: 0 },
+      { ...body, expectedSubmissionId: 'row-1' },
       { ...body, seniorId: undefined },
       { ...body, confirmPossibleDuplicate: 'yes' },
     ]) {

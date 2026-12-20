@@ -8,6 +8,8 @@ import {
   openCrmAppSession,
   sqlstateOfRejection,
 } from '../../database/__test-helpers__/crm-app-session'
+import { InterviewAccessPolicyService } from '../../interviews/interview-access-policy.service'
+import { InterviewsService } from '../../interviews/interviews.service'
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import {
   loadRoster,
@@ -178,6 +180,12 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       // competes with another case for a shared senior's card.
       'senCard',
       'senCard2',
+      // QA-M-1: an ADMIN submitting again after a team's cancel.
+      'senQa1',
+      'senQa2',
+      'senQa3',
+      'senQa4',
+      'senQa5',
     ]) {
       await mkUser(s, 'SENIOR')
     }
@@ -210,6 +218,11 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       'senShared7',
       'senCard',
       'senCard2',
+      'senQa1',
+      'senQa2',
+      'senQa3',
+      'senQa4',
+      'senQa5',
     ]) {
       await join('teamA', s)
       await join('teamB', s)
@@ -809,6 +822,144 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
     })
   })
 
+  describe('QA-M-1: an ADMIN submits again after a team cancelled', () => {
+    /** HR of team A submits and cancels; the ADMIN's STUDIO read then shows that row at version 2. */
+    async function cancelledByTeamA(senior: string) {
+      const opp = await mkOpp()
+      await lead(opp, senior)
+      const a = await actions.submit(SESSION.hrA, opp, submitBody(senior))
+      const released = await actions.cancelSubmission(SESSION.hrA, opp, a.submission.id, {
+        idempotencyKey: randomUUID(),
+        expectedVersion: 1,
+      })
+      return { opp, a, released }
+    }
+
+    it('the ADMIN names the version the queue showed and gets a STUDIO row, version 1', async () => {
+      const { opp, a, released } = await cancelledByTeamA('senQa1')
+      expect(released.submission.version).toBe(2)
+      const admin = await actions.submit(
+        SESSION.admin,
+        opp,
+        submitBody('senQa1', { expectedVersion: released.submission.version }),
+      )
+      expect(admin.submission).toMatchObject({ state: 'TAKEN', version: 1 })
+      expect(admin.submission.id).not.toBe(a.submission.id)
+      const rows = await submissionRows(opp)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ team_id: null, state: 'TAKEN', assignee_id: id('admin') })
+      expect((await actionRows(opp)).map((r) => [r.kind, r.team_id])).toEqual([
+        ['TAKEN', id('teamA')],
+        ['RELEASED', id('teamA')],
+        ['TAKEN', null],
+      ])
+    })
+
+    it('a card the senior archived stays archived, and the answer says so', async () => {
+      const { opp, released } = await cancelledByTeamA('senQa2')
+      const stages = async () =>
+        (
+          await q(`SELECT stage::text AS stage FROM interviews WHERE job_opportunity_id = $1`, [
+            opp,
+          ])
+        ).rows
+      // The cancel archived the card in HR's name; the note is for a card the senior archived.
+      await q(`UPDATE interviews SET archived_by = senior_id WHERE job_opportunity_id = $1`, [opp])
+      expect(await stages()).toEqual([{ stage: 'ARCHIVED' }])
+      const body = submitBody('senQa2', { expectedVersion: released.submission.version })
+      const admin = await actions.submit(SESSION.admin, opp, body)
+      expect(admin.seniorCardArchived).toBe(true)
+      expect(await stages()).toEqual([{ stage: 'ARCHIVED' }])
+      expect(await actions.submit(SESSION.admin, opp, body)).toEqual(admin)
+    })
+
+    it('a version that is really stale is still the generic conflict, and writes nothing', async () => {
+      const { opp, a, released } = await cancelledByTeamA('senQa3')
+      for (const expectedVersion of [1, released.submission.version + 1]) {
+        await expectStale(
+          actions.submit(SESSION.admin, opp, submitBody('senQa3', { expectedVersion })),
+        )
+      }
+      const rows = await submissionRows(opp)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({
+        id: a.submission.id,
+        team_id: id('teamA'),
+        state: 'RELEASED',
+      })
+    })
+
+    it('CR-L-2: a row another team made since, at the same version, is not the one named', async () => {
+      const { opp, a, released } = await cancelledByTeamA('senQa5')
+      // Team B takes the opportunity over and cancels: a NEW row, again at version 2.
+      const b = await actions.submit(SESSION.hrB, opp, submitBody('senQa5'))
+      const releasedB = await actions.cancelSubmission(SESSION.hrB, opp, b.submission.id, {
+        idempotencyKey: randomUUID(),
+        expectedVersion: 1,
+      })
+      expect(b.submission.id).not.toBe(a.submission.id)
+      const expectedVersion = released.submission.version
+      expect(releasedB.submission.version).toBe(expectedVersion)
+
+      const naming = (expectedSubmissionId: string) =>
+        submitBody('senQa5', { expectedVersion, expectedSubmissionId })
+      await expectStale(actions.submit(SESSION.admin, opp, naming(a.submission.id)))
+      expect((await submissionRows(opp))[0]).toMatchObject({
+        id: b.submission.id,
+        team_id: id('teamB'),
+        state: 'RELEASED',
+      })
+
+      const body = naming(b.submission.id)
+      const admin = await actions.submit(SESSION.admin, opp, body)
+      expect(admin.submission).toMatchObject({ state: 'TAKEN', version: 1 })
+      expect(await actions.submit(SESSION.admin, opp, body)).toEqual(admin)
+    })
+
+    it('two ADMIN submissions at once: exactly one wins', async () => {
+      const { opp, released } = await cancelledByTeamA('senQa4')
+      const expectedVersion = released.submission.version
+      const results = await Promise.allSettled([
+        actions.submit(SESSION.admin, opp, submitBody('senQa4', { expectedVersion })),
+        actions.submit(SESSION.admin, opp, submitBody('senQa4', { expectedVersion })),
+      ])
+      expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+      const failure = (results.find((r) => r.status === 'rejected') as PromiseRejectedResult)
+        .reason as HttpException
+      expect(failure.getStatus()).toBe(409)
+      expect(JSON.stringify(failure.getResponse())).toContain('JOB_QUEUE_VERSION_CONFLICT')
+      expect(await submissionRows(opp)).toHaveLength(1)
+    })
+
+    it('an HR of another team gets what no row gives, at the cancelled version too', async () => {
+      const { opp, released } = await cancelledByTeamA('senShared')
+      const untouched = await mkOpp()
+      await lead(untouched, 'senShared')
+      const version = released.submission.version
+      for (const expectedVersion of [version, version + 1]) {
+        const withRow = await refusal(
+          actions.submit(SESSION.hrB, opp, submitBody('senShared', { expectedVersion })),
+        )
+        const noRow = await refusal(
+          actions.submit(SESSION.hrB, untouched, submitBody('senShared', { expectedVersion })),
+        )
+        expect(withRow).toEqual(noRow)
+      }
+      expect(await submissionRows(opp)).toHaveLength(1)
+      // The ADMIN's takeover then shows B only the bare marker, as a team's would.
+      await actions.submit(
+        SESSION.admin,
+        opp,
+        submitBody('senShared', { expectedVersion: version }),
+      )
+      const r = await refusal(actions.submit(SESSION.hrB, opp, submitBody('senShared')))
+      expect(JSON.parse(r.raw).submittedElsewhere).toBe(true)
+      for (const field of ['"id"', 'submittedAt', 'cancelledAt', '"version"', 'submittedByName']) {
+        expect(r.raw).not.toContain(field)
+      }
+    })
+  })
+
   describe('owner decision A3: a takeover racing the team it takes over from', () => {
     const marker = (result: PromiseSettledResult<unknown>) => {
       expect(result.status).toBe('rejected')
@@ -1187,6 +1338,49 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueActionsService against Postgres (Tas
       await lead(opp, 'senCard')
       await actions.submit(SESSION.admin, opp, submitBody('senCard'))
       expect((await cardsFor(opp))[0].hr_id).toBeNull()
+    })
+
+    it('backlog 468: a re-submit over a card the senior archived says so, and so does its replay', async () => {
+      const opp = await mkOpp()
+      await lead(opp, 'senCard')
+      const first = await actions.submit(SESSION.hrA, opp, submitBody('senCard'))
+      expect(first).not.toHaveProperty('seniorCardArchived')
+      const [card] = await cardsFor(opp)
+      const markOf = async (card: string) =>
+        (await q('SELECT resubmitted_at FROM interviews WHERE id = $1', [card])).rows[0]
+          .resubmitted_at
+      await q(`UPDATE interviews SET stage = 'ARCHIVED', archived_by = senior_id WHERE id = $1`, [
+        card.id,
+      ])
+      const released = await cancel(SESSION.hrA, opp, first.submission.id)
+
+      const body = submitBody('senCard', { expectedVersion: released.submission.version })
+      const again = await actions.submit(SESSION.hrA, opp, body)
+
+      expect(again.seniorCardArchived).toBe(true)
+      expect(await cardsFor(opp)).toEqual([
+        expect.objectContaining({ id: card.id, stage: 'ARCHIVED' }),
+      ])
+      expect(await markOf(card.id)).toBeInstanceOf(Date)
+      // QA-L-4: the board of an HR of the OTHER team shows the mark and not the time behind it.
+      const board = await new InterviewsService(
+        session.databaseService,
+        {} as never,
+        new InterviewAccessPolicyService(session.databaseService),
+      ).findBySenior(id('senCard'), SESSION.hrB)
+      const seen = board.find((i) => i.id === card.id)
+      expect(seen?.resubmitted).toBe(true)
+      const at = ((await markOf(card.id)) as Date).toISOString()
+      expect(JSON.stringify(seen)).not.toContain('resubmittedAt')
+      expect(JSON.stringify(seen)).not.toContain(at)
+      expect(await actions.submit(SESSION.hrA, opp, body)).toEqual(again)
+
+      // The cancel takes the mark off, and its own answer never speaks of the card.
+      expect(
+        await cancel(SESSION.hrA, opp, again.submission.id, again.submission.version),
+      ).not.toHaveProperty('seniorCardArchived')
+      expect((await cardsFor(opp))[0].stage).toBe('ARCHIVED')
+      expect(await markOf(card.id)).toBeNull()
     })
 
     it('cancel leaves a card the senior has already progressed where it is', async () => {

@@ -1309,6 +1309,7 @@ PINNED_SINGLE_TX_FILES = {
     "2026-12-15_job_collection_runs_quarantined.sql",
     "2026-12-15_membership_indexes.sql",
     "2026-12-15_interviews_senior_index_archived_by.sql",
+    "2026-12-19_interviews_resubmitted_at.sql",
 }
 
 

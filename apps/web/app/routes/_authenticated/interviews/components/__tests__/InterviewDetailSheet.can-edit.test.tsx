@@ -38,12 +38,16 @@ const INTERVIEW = {
   position: 0,
 } as unknown as InterviewDto
 
-function renderSheet(canEdit?: boolean, canViewRecordings?: boolean) {
+function renderSheet(
+  canEdit?: boolean,
+  canViewRecordings?: boolean,
+  over: Partial<InterviewDto> = {},
+) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
       <InterviewDetailSheet
-        interview={INTERVIEW}
+        interview={{ ...INTERVIEW, ...over }}
         open
         onClose={vi.fn()}
         onSaved={vi.fn()}
@@ -105,5 +109,17 @@ describe('InterviewDetailSheet — canViewRecordings', () => {
     renderSheet(true, false)
     expect(await screen.findByDisplayValue('Acme')).toBeInTheDocument()
     expect(screen.queryByTestId('recordings-section')).not.toBeInTheDocument()
+  })
+})
+
+describe('InterviewDetailSheet — the re-submitted mark (backlog 468)', () => {
+  it.each([
+    ['ARCHIVED', true, true],
+    ['ARCHIVED', false, false],
+    ['SUBMITTED', true, false],
+  ] as const)('stage %s, mark %s: shown = %s', async (stage, resubmitted, shown) => {
+    renderSheet(undefined, undefined, { stage, resubmitted })
+    expect(await screen.findByDisplayValue('Acme')).toBeInTheDocument()
+    expect(screen.queryAllByText('Подано повторно')).toHaveLength(shown ? 1 : 0)
   })
 })
