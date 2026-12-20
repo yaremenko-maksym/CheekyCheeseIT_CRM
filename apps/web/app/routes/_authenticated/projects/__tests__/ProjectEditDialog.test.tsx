@@ -430,6 +430,22 @@ describe('ProjectEditDialog — payload trimming', () => {
     expect(await save()).toStrictEqual({ name: 'Alpha 2' })
   })
 
+  it.each([
+    ['rate', '55', { rate: 55, currency: 'EUR' }],
+    ['currency', 'USDT', { rate: 40, currency: 'USDT' }],
+  ])('a change of only the %s sends the whole amount', async (field, value, body) => {
+    setup()
+    setField(field, value)
+    expect(await save()).toStrictEqual(body)
+  })
+
+  it('an empty rate beside a changed currency is left out', async () => {
+    setup()
+    setField('rate', '')
+    setField('currency', 'USDT')
+    expect(await save()).toStrictEqual({ currency: 'USDT' })
+  })
+
   it('sends a changed domain', async () => {
     setup()
     setField('domain', 'AI')

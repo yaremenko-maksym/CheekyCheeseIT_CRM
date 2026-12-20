@@ -85,6 +85,7 @@ export function ProjectEditDialog({
     },
   })
 
+  // Stryker disable next-line BooleanLiteral: a dialog that mounts open already holds the project's values as form defaults, so skipping the first fill changes nothing
   const wasOpen = useRef(false)
   useLayoutEffect(() => {
     const opening = open && !wasOpen.current

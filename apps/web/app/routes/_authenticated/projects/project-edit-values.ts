@@ -9,15 +9,15 @@ import type { Currency } from '@/components/ui/amount-currency-input'
  * `'Other'`, so the select shows a valid option. The save sends `domain` only
  * when the user changed it, so a legacy value is not rewritten silently.
  */
-function coerceDomain(value: string | null | undefined): ItDomain {
-  return (IT_DOMAINS as readonly string[]).includes(value ?? '') ? (value as ItDomain) : 'Other'
+function coerceDomain(value: string): ItDomain {
+  return (IT_DOMAINS as readonly string[]).includes(value) ? (value as ItDomain) : 'Other'
 }
 
 /** What the edit form shows for a project. */
 export function toFormValues(project: ProjectDetailDto) {
   return {
-    name: project.name ?? '',
-    companyName: project.companyName ?? '',
+    name: project.name,
+    companyName: project.companyName,
     domain: coerceDomain(project.domain),
     logoDocumentId: project.logoDocumentId ?? null,
     logoExternalUrl: project.logoExternalUrl ?? null,
