@@ -115,6 +115,7 @@ hand before any `graphify` command) · hook-gates (`.claude/hooks/**`, hook regi
 - Master, before a direct edit: `light-track.md`
 - Anyone writing, transferring or fixing review findings: `review-findings-transfer.md`
 - Anyone reaching the end of a phase: `phase-boundaries.md`
+- On macOS (zsh), before writing a shell check: `shell-zsh.md`
 - Zone-of-write (each agent writes ONLY in its own zone; a cross-zone diff = `Verdict: BLOCK`): read
   `zone-of-write.md` before writing a file your task does not name, before dispatching or accepting a
   write-agent (Master — then verify the MAIN checkout is clean), and when reviewing a diff for zone
