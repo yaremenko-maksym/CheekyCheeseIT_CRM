@@ -1437,10 +1437,6 @@ msgstr "Великий"
 msgid "очікує"
 msgstr "очікує"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Внутрішні замітки…"
-msgstr "Внутрішні замітки…"
-
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 msgid "Тип зайнятості"
 msgstr "Тип зайнятості"
@@ -6989,6 +6985,7 @@ msgid "Черн. ({0})"
 msgstr "Черн. ({0})"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Нотатки"
 msgstr "Нотатки"
 
@@ -8240,10 +8237,6 @@ msgstr "Показати пароль"
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Шаблон"
 msgstr "Шаблон"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Замітки"
-msgstr "Замітки"
 
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
@@ -10097,6 +10090,10 @@ msgstr "Хеш транзакції <0>(необов’язково)</0>"
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "Цей місяць"
 msgstr "Цей місяць"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Внутрішні нотатки…"
+msgstr "Внутрішні нотатки…"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджує {drop}"

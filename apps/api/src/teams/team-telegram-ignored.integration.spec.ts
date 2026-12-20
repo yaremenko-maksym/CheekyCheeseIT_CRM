@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
+  deniedReason,
   nsId,
   type ManagerDenyApp,
   type Session,
@@ -14,8 +15,9 @@ import {
  * usual one. A value the old schema refused is ignored too.
  *
  * Fixtures: SENIOR_A (with HR_A) on manager A's TEAM_A; SENIOR_FA, created by manager A, whose only
- * team is manager B's archived TEAM_FA; JUNIOR_A and HR_M, created by
- * manager A, on no team (HR_M stays exclusively his, HR_A joins the ADMIN's drop teams).
+ * team is manager B's archived TEAM_FA; TEAM_B, manager B's live team without HR_A; JUNIOR_A and
+ * HR_M, created by manager A, on no team (HR_M stays exclusively his, HR_A joins the ADMIN's drop
+ * teams).
  */
 
 const NS = 'b2a10026-0026'
@@ -27,7 +29,8 @@ const SENIOR_FREE = nsId(NS, 14)
 const HR_M = nsId(NS, 15)
 const TEAM_A = nsId(NS, 20)
 const TEAM_FA = nsId(NS, 21)
-const TEAMS = [TEAM_A, TEAM_FA]
+const TEAM_B = nsId(NS, 22)
+const TEAMS = [TEAM_A, TEAM_FA, TEAM_B]
 const DOMAIN = '@teamtg.spec'
 const NEW_TEAM = 'Teamtg created'
 
@@ -74,6 +77,8 @@ describe.skipIf(!hasDatabaseUrl())('team telegram fields are ignored by the API'
     await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [teams])
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [teams])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [teams])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [users])
+    await q(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [users])
     await q(`DELETE FROM user_emails WHERE user_id = ANY($1::uuid[])`, [users])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [users])
   }
@@ -97,8 +102,8 @@ describe.skipIf(!hasDatabaseUrl())('team telegram fields are ignored by the API'
     }
     await q(
       `INSERT INTO teams (id, name, manager_id, archived_at) VALUES
-         ($1, 'Teamtg A', $2, NULL), ($3, 'Teamtg FA', $4, now())`,
-      [TEAM_A, app.manager.id, TEAM_FA, app.otherManager.id],
+         ($1, 'Teamtg A', $2, NULL), ($3, 'Teamtg FA', $4, now()), ($5, 'Teamtg B', $4, NULL)`,
+      [TEAM_A, app.manager.id, TEAM_FA, app.otherManager.id, TEAM_B],
     )
     for (const [team, user] of [
       [TEAM_A, SENIOR_A],
@@ -107,6 +112,12 @@ describe.skipIf(!hasDatabaseUrl())('team telegram fields are ignored by the API'
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, user])
     }
+    await app.signContracts([HR_A])
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+      [HR_A],
+    )
   }, 300_000)
 
   beforeEach(async () => {
@@ -221,6 +232,41 @@ describe.skipIf(!hasDatabaseUrl())('team telegram fields are ignored by the API'
       expect(list.status).toBe(200)
       expectNoTeamTelegram((list.body as { id: string }[]).find((t) => t.id === TEAM_A))
     })
+  })
+
+  describe('HR', () => {
+    const hr: Session = { id: HR_A, email: `${HR_A}${DOMAIN}`, role: 'HR' }
+
+    it.each(CHATS.map((telegram, i) => ({ telegram, telegramChannel: CHANNELS[i] })))(
+      'PATCH /teams/:id of the own team ignores %j, the rest of the body is written',
+      async (fields) => {
+        const notes = `note HR ${JSON.stringify(fields)}`
+        const res = await app.call(hr, 'PATCH', `/api/teams/${TEAM_A}`, {
+          name: 'Teamtg A',
+          notes,
+          ...fields,
+        })
+        expect(res.status, JSON.stringify(res.body)).toBe(200)
+        expect(res.body).toMatchObject({ id: TEAM_A, notes })
+        expectNoTeamTelegram(res.body)
+        expect(await stored(TEAM_A)).toEqual(STORED)
+      },
+    )
+
+    it.each([{}, { telegram: 'https://t.me/other_chat', telegramChannel: '@other_channel' }])(
+      'PATCH /teams/:id of a team without this HR, extra %j: 403, nothing is written',
+      async (extra) => {
+        const res = await app.call(hr, 'PATCH', `/api/teams/${TEAM_B}`, {
+          name: 'Must not land',
+          ...extra,
+        })
+        expect(deniedReason(res)).toBeNull()
+        expect((await q(`SELECT name FROM teams WHERE id = $1`, [TEAM_B])).rows).toEqual([
+          { name: 'Teamtg B' },
+        ])
+        expect(await stored(TEAM_B)).toEqual(STORED)
+      },
+    )
   })
 
   // The manager scope check on the channel goes with the channel. The same edit without the field is

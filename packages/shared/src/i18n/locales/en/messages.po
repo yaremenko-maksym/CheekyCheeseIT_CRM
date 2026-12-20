@@ -1437,10 +1437,6 @@ msgstr "Large"
 msgid "очікує"
 msgstr "pending"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Внутрішні замітки…"
-msgstr "Internal notes…"
-
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 msgid "Тип зайнятості"
 msgstr "Employment type"
@@ -6989,6 +6985,7 @@ msgid "Черн. ({0})"
 msgstr "Draft ({0})"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Нотатки"
 msgstr "Notes"
 
@@ -8240,10 +8237,6 @@ msgstr "Show password"
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Шаблон"
 msgstr "Template"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Замітки"
-msgstr "Notes"
 
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
@@ -10097,6 +10090,10 @@ msgstr "Transaction hash <0>(optional)</0>"
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "Цей місяць"
 msgstr "This month"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Внутрішні нотатки…"
+msgstr "Internal notes…"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджує {drop}"

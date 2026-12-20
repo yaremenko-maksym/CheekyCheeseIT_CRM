@@ -100,10 +100,10 @@ describe('EditTeamDialog rendering', () => {
     expect(name.id).toBe('edit-name')
     expect(name.value).toBe('Alpha')
     expect(name.placeholder).toBe('Назва команди')
-    const notes = screen.getByLabelText('Замітки') as HTMLTextAreaElement
+    const notes = screen.getByLabelText('Нотатки') as HTMLTextAreaElement
     expect(notes.id).toBe('edit-notes')
     expect(notes.value).toBe('hi')
-    expect(notes.placeholder).toBe('Внутрішні замітки…')
+    expect(notes.placeholder).toBe('Внутрішні нотатки…')
   })
 
   it('marks the name label as required', () => {
@@ -117,7 +117,7 @@ describe('EditTeamDialog field edits', () => {
   it('propagates name and notes edits into the shared form', () => {
     renderDialog()
     fireEvent.change(screen.getByLabelText(/Назва/), { target: { value: 'Beta' } })
-    fireEvent.change(screen.getByLabelText('Замітки'), { target: { value: 'note' } })
+    fireEvent.change(screen.getByLabelText('Нотатки'), { target: { value: 'note' } })
     expect(values()).toEqual({
       name: 'Beta',
       notes: 'note',

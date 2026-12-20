@@ -569,7 +569,7 @@ test.describe('Team page', () => {
       await expect(page.getByRole('dialog')).toBeVisible()
 
       // Fill the notes field
-      await page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні замітки…')).fill('Test team notes')
+      await page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні нотатки…')).fill('Test team notes')
 
       // Submit form
       await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
@@ -685,11 +685,11 @@ test.describe('Team page', () => {
 
       // Check all fields are present
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))).toBeVisible()
-      await expect(page.getByLabel(assertInCatalog(uk, 'Замітки'))).toBeVisible()
+      await expect(page.getByLabel(assertInCatalog(uk, 'Нотатки'))).toBeVisible()
       await expect(page.getByLabel('Telegram')).toHaveCount(0)
 
       // Check placeholders
-      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні замітки…'))).toBeVisible()
+      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні нотатки…'))).toBeVisible()
     })
 
     test('displays Active Projects section with count badge', async ({ asAdmin: page }) => {
@@ -899,7 +899,7 @@ test.describe('Team page', () => {
       await expect(page.getByRole('dialog')).toBeVisible()
 
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))).toBeVisible()
-      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні замітки…'))).toBeVisible()
+      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні нотатки…'))).toBeVisible()
       await expect(
         page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }),
       ).toBeVisible()
@@ -1207,7 +1207,7 @@ test.describe('Team page', () => {
 
       // 2. Change form values (trigger form state updates)
       await page.getByPlaceholder(assertInCatalog(uk, 'Назва команди')).fill('Test Name')
-      await page.getByLabel(assertInCatalog(uk, 'Замітки')).fill('Test notes')
+      await page.getByLabel(assertInCatalog(uk, 'Нотатки')).fill('Test notes')
 
       // 3. Close without saving
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
