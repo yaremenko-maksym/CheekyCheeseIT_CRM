@@ -296,7 +296,7 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
               return (
                 <div key={v.key} className="space-y-1" data-testid={`custom-input-row-${v.key}`}>
                   <Label htmlFor={`cv-input-${v.key}`} className="flex items-center gap-2 text-xs">
-                    <code className="rounded bg-amber-500/15 px-1 font-mono text-[11px] text-amber-700 dark:text-amber-300">
+                    <code className="min-w-0 break-all rounded bg-amber-500/15 px-1 font-mono text-[11px] text-amber-700 dark:text-amber-300">
                       {`{{${v.key}}}`}
                     </code>
                     {v.label}

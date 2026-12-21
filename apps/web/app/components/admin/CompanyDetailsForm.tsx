@@ -359,10 +359,12 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>
+            <AlertDialogCancel className="min-h-11 lg:min-h-9">
               <Trans>Залишитися</Trans>
             </AlertDialogCancel>
             <AlertDialogAction
+              // Losing the typed details is the destructive choice, so it does not look like the main action.
+              className="min-h-11 bg-destructive text-white hover:bg-destructive/90 lg:min-h-9"
               // Stryker disable next-line OptionalChaining: the button exists only while blocked, when `proceed` exists.
               onClick={() => blocker.proceed?.()}
             >
@@ -389,7 +391,7 @@ export function CompanyDetailsSkeleton() {
                   key={key}
                   className={cn('space-y-1.5', WIDE_KEYS.includes(key) && 'md:col-span-2')}
                 >
-                  <Skeleton className="h-3.5 w-32" />
+                  <Skeleton className="my-0.5 h-3.5 w-32" />
                   <Skeleton
                     className={cn(
                       // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
