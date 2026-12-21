@@ -69,7 +69,7 @@ function SystemVariableRow({
     >
       <div className="flex flex-col gap-0.5 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <code className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary">
+          <code className="min-w-0 break-all rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary">
             {token}
           </code>
           {isUsed && (
@@ -98,7 +98,7 @@ function SystemVariableRow({
               <Trans>Не заповнено</Trans>
             </Badge>
           ))}
-        <p className="text-[10px] text-muted-foreground/60">{source}</p>
+        <p className="text-[10px] text-muted-foreground">{source}</p>
       </div>
       <Button
         variant="ghost"
@@ -189,7 +189,7 @@ function CustomVariableRow({
           )}
 
           {variable.defaultValue && (
-            <p className="text-[10px] text-muted-foreground/60">
+            <p className="text-[10px] text-muted-foreground">
               <Trans>За замовчуванням: {variable.defaultValue}</Trans>
             </p>
           )}

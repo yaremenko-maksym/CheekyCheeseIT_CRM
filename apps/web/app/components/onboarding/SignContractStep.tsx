@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { AlertTriangle, FileText, Loader2 } from 'lucide-react'
@@ -106,7 +106,7 @@ export function SignContractStep() {
         return
       }
       if (code === 'CONTRACT_TEXT_CHANGED') {
-        toast.error(getApiErrorMessage(err))
+        // The notice above the contract explains it and stays until the next attempt.
         setPdfRequest({})
         return
       }
@@ -117,6 +117,12 @@ export function SignContractStep() {
       toast.error(t`Не вдалося підписати контракт`)
     },
   })
+
+  const textChanged = getApiErrorCode(signMutation.error) === 'CONTRACT_TEXT_CHANGED'
+  const textChangedRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (textChanged) textChangedRef.current?.focus()
+  }, [textChanged])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -133,6 +139,19 @@ export function SignContractStep() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5" data-testid="sign-contract-form">
+      {textChanged && (
+        <div
+          ref={textChangedRef}
+          tabIndex={-1}
+          role="alert"
+          className="scroll-mt-20 rounded-md border border-amber-300/30 bg-amber-300/5 p-4 text-sm text-amber-300"
+          data-testid="contract-text-changed-alert"
+        >
+          <AlertTriangle className="mr-2 inline h-4 w-4" aria-hidden />
+          {getApiErrorMessage(signMutation.error)}
+        </div>
+      )}
+
       {/* Heading */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">

@@ -24,7 +24,7 @@ Route `/admin/company`. ADMIN only, by the same gate as the other tabs.
 
 | State        | Behaviour                                                                                                           |
 | ------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Loading      | Skeleton in the shape of the form, no layout jump                                                                   |
+| Loading      | Skeleton in the shape of a filled form; an empty optional field adds its hint line when the values arrive           |
 | Load error   | The error block other admin pages use, with a retry button                                                          |
 | Clean        | Save disabled                                                                                                       |
 | Dirty        | Save enabled, text «Є незбережені зміни»; leaving the page asks for confirmation if the app has an existing pattern |

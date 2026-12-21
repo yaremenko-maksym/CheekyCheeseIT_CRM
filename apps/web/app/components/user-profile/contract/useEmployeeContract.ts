@@ -148,7 +148,8 @@ export function useMarkContractReady(userId: string) {
     },
     onError: async (err: unknown) => {
       await refetchContractOn409(qc, userId, err)
-      toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`))
+      // The refusal can name several fields to fill in: the default 4 s is too short to read it.
+      toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`), { duration: 10_000 })
     },
   })
 }

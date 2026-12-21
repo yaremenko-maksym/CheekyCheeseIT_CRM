@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
+import { useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -14,6 +15,16 @@ import {
   type CompanyDetailsResponse,
 } from '@crm/shared'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -58,6 +69,8 @@ const GRID_CLASS = 'grid gap-4 md:grid-cols-2'
 const CONTROL_CLASS = 'h-11 lg:h-9'
 const BANK_ROWS = 4
 
+const leavesPage: ShouldBlockFn = ({ current, next }) => current.pathname !== next.pathname
+
 type Issue = Parameters<typeof translateZodIssue>[0]
 type Issues = Partial<Record<CompanyDetailKey, Issue>>
 
@@ -87,6 +100,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
   const { t, i18n } = useLingui()
   const save = useSaveCompanyDetails()
   const formRef = useRef<HTMLFormElement>(null)
+  const conflictRef = useRef<HTMLDivElement>(null)
   // The snapshot the admin started from. Its version goes with the save, so a background
   // refetch can never hide another admin's change.
   const [base, setBase] = useState(details)
@@ -141,6 +155,8 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
     setIsReloading(true)
     try {
       load(await onReload())
+      // The pressed button is gone with the alert: without this the focus falls to the page body.
+      formRef.current?.querySelector('input')?.focus()
     } catch (err) {
       toast.error(getUserFacingErrorMessage(err))
     }
@@ -157,6 +173,23 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
     // Stryker disable next-line ConditionalExpression,EqualityOperator: before the first failed submit no field is invalid, so there is nothing to focus.
     if (failedSubmits > 0) focusFirstInvalid(formRef.current)
   }, [failedSubmits])
+
+  // Save is at the bottom of a long form, the alert at the top.
+  useEffect(() => {
+    if (hasConflict) conflictRef.current?.focus()
+  }, [hasConflict])
+
+  const blocker = useBlocker({
+    shouldBlockFn: leavesPage,
+    disabled: !isDirty,
+    withResolver: true,
+    // Closing the tab has its own handler below.
+    enableBeforeUnload: false,
+  })
+  // A save that finishes under the open question leaves nothing to lose.
+  useEffect(() => {
+    if (!isDirty) blocker.proceed?.()
+  }, [isDirty, blocker])
 
   // Stryker disable next-line StringLiteral: the reason only names the hold in a debugger.
   useReloadGuard(isDirty, 'dirty-form')
@@ -257,14 +290,20 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
       >
         <CardContent className="space-y-6 pt-6">
           {hasConflict && (
-            <Alert variant="destructive" data-testid="company-details-conflict">
+            <Alert
+              ref={conflictRef}
+              tabIndex={-1}
+              variant="destructive"
+              className="scroll-mt-20"
+              data-testid="company-details-conflict"
+            >
               <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <span>{getApiErrorMessage(save.error)}</span>
                 <Button
                   type="button"
                   variant="outline"
                   // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
-                  className={cn(CONTROL_CLASS, 'shrink-0')}
+                  className="h-auto min-h-11 shrink-0 whitespace-normal lg:min-h-9"
                   disabled={isReloading}
                   onClick={() => void reload()}
                 >
@@ -303,6 +342,29 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
           </Button>
         </CardFooter>
       </form>
+      <AlertDialog
+        open={blocker.status === 'blocked'}
+        onOpenChange={(open) => !open && blocker.reset?.()}
+      >
+        <AlertDialogContent data-testid="company-details-leave-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              <Trans>Покинути сторінку «Реквізити компанії»?</Trans>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              <Trans>Є незбережені зміни — якщо перейти, їх буде втрачено</Trans>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              <Trans>Залишитися</Trans>
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => blocker.proceed?.()}>
+              <Trans>Покинути</Trans>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   )
 }
@@ -324,7 +386,10 @@ export function CompanyDetailsSkeleton() {
                   <Skeleton className="h-3.5 w-32" />
                   <Skeleton
                     // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
-                    className={cn('w-full', key === 'companyBank' ? 'h-[100px]' : CONTROL_CLASS)}
+                    className={cn(
+                      'w-full',
+                      key === 'companyBank' ? 'h-[114px] md:h-[100px]' : CONTROL_CLASS,
+                    )}
                   />
                 </div>
               ))}
@@ -332,7 +397,8 @@ export function CompanyDetailsSkeleton() {
           </div>
         ))}
       </CardContent>
-      <CardFooter className="justify-end">
+      <CardFooter className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Skeleton className="h-4 w-48" />
         <Skeleton
           className={cn(
             CONTROL_CLASS,

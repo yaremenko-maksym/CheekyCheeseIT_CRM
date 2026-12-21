@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
 import type { CompanyDetailsResponse } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -38,19 +45,32 @@ const STALE_ERROR = {
 
 const OPTIONAL_HINT = 'Не заповнено — контракт із цією змінною не можна буде позначити готовим'
 
-function renderPage() {
+async function renderPage() {
   const client = new QueryClient({
     // the app's own stale time: fresh data is not refetched on focus unless the query asks for it
     defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
   })
   const invalidate = vi.spyOn(client, 'invalidateQueries')
+  const rootRoute = createRootRoute()
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      createRoute({ getParentRoute: () => rootRoute, path: '/', component: CompanyDetailsPage }),
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/other',
+        component: () => 'other page',
+      }),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  await router.load()
   render(
     <QueryClientProvider client={client}>
-      <CompanyDetailsPage />
+      <RouterProvider router={router as never} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
-  return { client, invalidate }
+  return { client, invalidate, router }
 }
 
 const field = (key: string) => screen.getByTestId<HTMLInputElement>(`company-details-${key}`)
@@ -79,7 +99,7 @@ function leavePage() {
 
 async function renderLoaded(details: Partial<CompanyDetailsResponse> = {}) {
   apiMock.get.mockResolvedValue({ data: { ...DETAILS, ...details } })
-  const result = renderPage()
+  const result = await renderPage()
   await screen.findByTestId('company-details-form')
   return { user: userEvent.setup(), ...result }
 }
@@ -94,7 +114,7 @@ afterEach(() => focusManager.setFocused(undefined))
 describe('company details page — loading', () => {
   it('shows a skeleton and no form while the details load', async () => {
     apiMock.get.mockReturnValue(new Promise(() => undefined))
-    renderPage()
+    await renderPage()
     // Nothing flashes on a fast load.
     expect(screen.queryByTestId('company-details-skeleton')).not.toBeInTheDocument()
 
@@ -106,14 +126,14 @@ describe('company details page — loading', () => {
     // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
     expect(skeleton.querySelectorAll('.md\\:col-span-2')).toHaveLength(3)
     // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
-    expect(skeleton.querySelectorAll('.h-\\[100px\\]')).toHaveLength(1)
+    expect(skeleton.querySelectorAll('.md\\:h-\\[100px\\]')).toHaveLength(1)
     // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
-    expect(skeleton.querySelector('.md\\:col-span-2 .h-\\[100px\\]')).toBeInTheDocument()
+    expect(skeleton.querySelector('.md\\:col-span-2 .md\\:h-\\[100px\\]')).toBeInTheDocument()
   })
 
   it('shows an error with a retry that loads the form', async () => {
     apiMock.get.mockRejectedValueOnce(new Error('boom'))
-    renderPage()
+    await renderPage()
 
     const retry = await screen.findByRole('button', { name: 'Повторити' })
     apiMock.get.mockResolvedValue({ data: DETAILS })
@@ -284,6 +304,66 @@ describe('company details page — saving', () => {
   })
 })
 
+describe('company details page — leaving inside the app', () => {
+  it('leaves a clean form without a question', async () => {
+    const { router } = await renderLoaded()
+
+    act(() => router.history.push('/other'))
+
+    expect(await screen.findByText('other page')).toBeInTheDocument()
+  })
+
+  it('leaves without an answer when a running save finishes under the question', async () => {
+    const { user, router } = await renderLoaded()
+    let finishSave: (value: unknown) => void = () => undefined
+    apiMock.put.mockReturnValue(new Promise((resolve) => (finishSave = resolve)))
+    await user.type(field('companyName'), ' 2')
+    await user.click(saveButton())
+    act(() => router.history.push('/other'))
+    await screen.findByRole('alertdialog')
+
+    finishSave({ data: { ...DETAILS, companyName: 'Test Company 2', version: 4 } })
+
+    expect(await screen.findByText('other page')).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('does not ask when only the search changes', async () => {
+    const { user, router } = await renderLoaded()
+    await user.type(field('companyName'), ' 2')
+
+    act(() => router.history.push('/?a=1'))
+
+    await waitFor(() => expect(router.state.location.search).toEqual({ a: 1 }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(field('companyName')).toHaveValue('Test Company 2')
+  })
+
+  it.each([
+    [
+      'the button',
+      (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Залишитися' })),
+    ],
+    ['Escape', (user: UserEvent) => user.keyboard('{Escape}')],
+  ])('stays with the typed text by %s, then leaves after a confirmation', async (_name, stay) => {
+    const { user, router } = await renderLoaded()
+    await user.type(field('companyName'), ' 2')
+
+    act(() => router.history.push('/other'))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Покинути сторінку «Реквізити компанії»?')
+    await stay(user)
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(field('companyName')).toHaveValue('Test Company 2')
+    expect(router.state.location.pathname).toBe('/')
+
+    act(() => router.history.push('/other'))
+    await user.click(await screen.findByRole('button', { name: 'Покинути' }))
+    expect(await screen.findByText('other page')).toBeInTheDocument()
+  })
+})
+
 describe('company details page — field errors', () => {
   it('shows each message at its field, focuses the first one and sends nothing', async () => {
     const { user } = await renderLoaded()
@@ -338,6 +418,7 @@ describe('company details page — another admin saved first', () => {
 
     const conflict = await screen.findByTestId('company-details-conflict')
     expect(conflict).toHaveTextContent('інший адміністратор')
+    expect(conflict).toHaveFocus()
     expect(field('companyName')).toHaveValue('Test Company mine')
     expect(toast.error).not.toHaveBeenCalled()
 
@@ -346,6 +427,7 @@ describe('company details page — another admin saved first', () => {
     await user.click(screen.getByRole('button', { name: 'Завантажити нові значення' }))
 
     await waitFor(() => expect(field('companyName')).toHaveValue('Their Name'))
+    expect(field('companyName')).toHaveFocus()
     expect(screen.queryByTestId('company-details-conflict')).not.toBeInTheDocument()
     expect(saveButton()).toBeDisabled()
 

@@ -397,9 +397,10 @@ describe('SignContractStep', () => {
 
       await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(2))
       expect(api.post).toHaveBeenLastCalledWith('/contracts/sign', { textHash: 'hash-1' })
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        i18n._(API_ERROR_MESSAGES.CONTRACT_TEXT_CHANGED),
-      )
+      const notice = screen.getByRole('alert')
+      expect(notice).toHaveTextContent(i18n._(API_ERROR_MESSAGES.CONTRACT_TEXT_CHANGED))
+      expect(notice).toHaveFocus()
+      expect(toast.error).not.toHaveBeenCalled()
       expect(screen.getByTestId('confirm-checkbox')).not.toBeChecked()
       expect(screen.getByTestId('sign-button')).toBeDisabled()
 

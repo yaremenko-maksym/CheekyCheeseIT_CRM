@@ -135,6 +135,10 @@ msgstr "Виберіть менеджера"
 msgid "Нові подачі неможливі."
 msgstr "Нові подачі неможливі."
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Покинути сторінку «Реквізити компанії»?"
+msgstr "Покинути сторінку «Реквізити компанії»?"
+
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Введіть нотатку (до 500 символів)."
 msgstr "Введіть нотатку (до 500 символів)."
@@ -2365,6 +2369,7 @@ msgstr "Локація (необов’язково)"
 msgid "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
 msgstr "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Є незбережені зміни — якщо перейти, їх буде втрачено"
@@ -4775,6 +4780,7 @@ msgstr "Збір зупиняється, коли запити джерела в
 msgid "Приховані"
 msgstr "Приховані"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Залишитися"
@@ -6436,6 +6442,7 @@ msgstr "Тип оплати"
 msgid "Немає доступу до цієї черги"
 msgstr "Немає доступу до цієї черги"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Покинути"

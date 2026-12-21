@@ -84,10 +84,10 @@ function AutoFilledRow({ variable }: { variable: ContractVariableInfo }) {
       {/* Top row: token key + source badge + status */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-          <code className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary">
+          <code className="min-w-0 break-all rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary">
             {`{{${variable.key}}}`}
           </code>
-          <span className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
+          <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
             {SOURCE_ICON[variable.source]}
             {i18n._(SOURCE_LABEL[variable.source])}
           </span>
