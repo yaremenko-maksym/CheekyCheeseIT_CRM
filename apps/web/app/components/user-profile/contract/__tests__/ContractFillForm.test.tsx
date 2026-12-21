@@ -439,8 +439,8 @@ describe('ContractFillForm — empty company variable', () => {
     expect(link).toHaveAttribute('target', '_blank')
   })
 
-  it('shows the same hint without a link to anyone else', () => {
-    auth.user = { role: 'HR' }
+  it.each([{ role: 'HR' }, null])('shows the same hint without a link to %o', (user) => {
+    auth.user = user
     renderWith([EMPTY_BANK])
 
     expect(screen.getByTestId('auto-var-company-hint-companyBank')).toHaveTextContent(
@@ -455,6 +455,12 @@ describe('ContractFillForm — empty company variable', () => {
     expect(screen.queryByTestId('all-fields-ready-indicator')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('contract-fill-submit-btn'))
     await waitFor(() => expect(mutations.markReady).toHaveBeenCalledTimes(1))
+  })
+
+  it('says that all is filled when the company variable has a value', () => {
+    renderWith([{ ...EMPTY_BANK, value: 'Test Bank', isEmpty: false }])
+
+    expect(screen.getByTestId('all-fields-ready-indicator')).toBeInTheDocument()
   })
 
   it('gives no company hint for an empty profile variable', () => {

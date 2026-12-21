@@ -202,6 +202,7 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
   }, [data, resolveCustomValue])
 
   const isBlocked = missingVariables.length > 0
+  // Stryker disable next-line ConditionalExpression: an empty variable of any other source already blocks the form, so dropping the source check changes nothing on screen.
   const hasEmptyCompanyVariable = autoVariables.some((v) => v.source === 'company' && v.isEmpty)
   const isBusy = saveCustomMutation.isPending || markReadyMutation.isPending
 

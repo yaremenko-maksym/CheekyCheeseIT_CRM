@@ -239,6 +239,9 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
     expect(screen.getByTestId('admin-templates-tab-login-as')).toHaveTextContent('Увійти як')
     expect(screen.getByTestId('admin-templates-tab-integrations')).toHaveTextContent('Інтеграції')
     expect(screen.getByTestId('admin-templates-tab-sources')).toHaveTextContent('Джерела')
+    expect(screen.getByTestId('admin-templates-tab-company')).toHaveTextContent(
+      'Реквізити компанії',
+    )
     expect(screen.queryByTestId('admin-templates-tab-wallet')).not.toBeInTheDocument()
   })
 })

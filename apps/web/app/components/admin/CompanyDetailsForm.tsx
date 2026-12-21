@@ -63,7 +63,9 @@ const WIDE_KEYS: readonly CompanyDetailKey[] = [
   'companyBank',
 ]
 
+// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
 const GRID_CLASS = 'grid gap-4 md:grid-cols-2'
+// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
 const CONTROL_CLASS = 'h-11 lg:h-9'
 const BANK_ROWS = 4
 
@@ -163,9 +165,11 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
 
   // In an effect, so the fields already carry `aria-invalid` when the first one is looked up.
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: before the first failed submit no field is invalid, so there is nothing to focus.
     if (failedSubmits > 0) focusFirstInvalid(formRef.current)
   }, [failedSubmits])
 
+  // Stryker disable next-line StringLiteral: the reason only names the hold in a debugger.
   useReloadGuard(isDirty, 'dirty-form')
   useEffect(() => {
     if (!isDirty) return undefined
@@ -270,6 +274,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
                 <Button
                   type="button"
                   variant="outline"
+                  // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                   className={cn(CONTROL_CLASS, 'shrink-0')}
                   disabled={isReloading}
                   onClick={() => void reload()}
@@ -299,6 +304,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
           </div>
           <Button
             type="submit"
+            // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
             className={cn(CONTROL_CLASS, 'w-full sm:w-auto')}
             disabled={!isDirty || isSaving}
             data-testid="company-details-save"
@@ -328,6 +334,7 @@ export function CompanyDetailsSkeleton() {
                 >
                   <Skeleton className="h-3.5 w-32" />
                   <Skeleton
+                    // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                     className={cn('w-full', key === 'companyBank' ? 'h-[100px]' : CONTROL_CLASS)}
                   />
                 </div>
@@ -337,6 +344,7 @@ export function CompanyDetailsSkeleton() {
         ))}
       </CardContent>
       <CardFooter className="justify-end">
+        {/* Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it */}
         <Skeleton className={cn(CONTROL_CLASS, 'w-full sm:w-28')} />
       </CardFooter>
     </Card>

@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { CompanyDetailsResponse } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -53,6 +53,27 @@ function renderPage() {
 const field = (key: string) => screen.getByTestId<HTMLInputElement>(`company-details-${key}`)
 const saveButton = () => screen.getByTestId('company-details-save')
 
+const LABELS = {
+  companyName: 'Назва компанії *',
+  companyLegalName: 'Юридична назва *',
+  companyAddress: 'Адреса *',
+  companyCountry: 'Країна *',
+  companyContactEmail: 'Контактний email',
+  companyRegNumber: 'Реєстраційний номер',
+  companyVat: 'VAT-номер',
+  companyBank: 'Банківські реквізити',
+  companyAuthorityBasis: 'Підстава повноважень',
+}
+const WIDE = ['companyAddress', 'companyAuthorityBasis', 'companyBank']
+
+function leavePage() {
+  const event = new Event('beforeunload', { cancelable: true })
+  // jsdom has no BeforeUnloadEvent; Chrome shows its prompt when returnValue is set.
+  Object.defineProperty(event, 'returnValue', { writable: true, value: 'unset' })
+  window.dispatchEvent(event)
+  return event
+}
+
 async function renderLoaded(details: Partial<CompanyDetailsResponse> = {}) {
   apiMock.get.mockResolvedValue({ data: { ...DETAILS, ...details } })
   const result = renderPage()
@@ -65,13 +86,26 @@ beforeEach(async () => {
   await loadCatalog('uk')
 })
 
+afterEach(() => focusManager.setFocused(undefined))
+
 describe('company details page — loading', () => {
   it('shows a skeleton and no form while the details load', async () => {
     apiMock.get.mockReturnValue(new Promise(() => undefined))
     renderPage()
+    // Nothing flashes on a fast load.
+    expect(screen.queryByTestId('company-details-skeleton')).not.toBeInTheDocument()
 
-    expect(await screen.findByTestId('company-details-skeleton')).toBeInTheDocument()
+    const skeleton = await screen.findByTestId('company-details-skeleton')
     expect(screen.queryByTestId('company-details-form')).not.toBeInTheDocument()
+    // The same fields as the form: nothing jumps when the values arrive.
+    // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
+    expect(skeleton.querySelectorAll('.space-y-1\\.5')).toHaveLength(9)
+    // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
+    expect(skeleton.querySelectorAll('.md\\:col-span-2')).toHaveLength(3)
+    // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
+    expect(skeleton.querySelectorAll('.h-\\[100px\\]')).toHaveLength(1)
+    // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
+    expect(skeleton.querySelector('.md\\:col-span-2 .h-\\[100px\\]')).toBeInTheDocument()
   })
 
   it('shows an error with a retry that loads the form', async () => {
@@ -90,6 +124,7 @@ describe('company details page — clean and dirty', () => {
   it('fills every field and keeps Save disabled', async () => {
     await renderLoaded()
 
+    expect(apiMock.get).toHaveBeenCalledWith('/company-details')
     expect(field('companyName')).toHaveValue('Test Company')
     expect(field('companyLegalName')).toHaveValue('Test Company LLC')
     expect(field('companyAddress')).toHaveValue('1 Test Street')
@@ -103,13 +138,43 @@ describe('company details page — clean and dirty', () => {
     expect(screen.queryByText('Є незбережені зміни')).not.toBeInTheDocument()
   })
 
+  it('labels every field, marks the required ones and groups them', async () => {
+    await renderLoaded()
+
+    for (const [key, label] of Object.entries(LABELS)) {
+      const input = field(key)
+      expect(input.labels?.[0]?.textContent).toBe(label)
+      expect(input).toHaveAttribute('aria-required', String(label.endsWith('*')))
+      expect(input).toHaveAttribute('spellcheck', 'false')
+      // eslint-disable-next-line testing-library/no-node-access -- the field wrapper has no role or testid
+      expect(input.parentElement).toHaveClass('min-w-0')
+      expect(input.parentElement?.classList.contains('md:col-span-2')).toBe(WIDE.includes(key))
+    }
+    expect(field('companyContactEmail')).toHaveAttribute('type', 'email')
+    for (const name of ['Компанія', 'Реєстрація', 'Банк']) {
+      expect(screen.getByRole('group', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('shows at least four bank rows and grows with the text', async () => {
+    const { user } = await renderLoaded()
+    expect(field('companyBank')).toHaveAttribute('rows', '4')
+
+    await user.type(field('companyBank'), '\n3\n4\n5\n6')
+    expect(field('companyBank')).toHaveAttribute('rows', '6')
+  })
+
   it('hints under empty optional fields only', async () => {
     const { user } = await renderLoaded()
 
     expect(screen.getAllByText(OPTIONAL_HINT)).toHaveLength(2)
     expect(field('companyVat')).toHaveAccessibleDescription(OPTIONAL_HINT)
+    expect(field('companyName')).not.toHaveAttribute('aria-describedby')
 
     await user.type(field('companyVat'), 'TEST-VAT-000')
+    expect(screen.getAllByText(OPTIONAL_HINT)).toHaveLength(1)
+
+    await user.clear(field('companyName'))
     expect(screen.getAllByText(OPTIONAL_HINT)).toHaveLength(1)
   })
 
@@ -120,9 +185,25 @@ describe('company details page — clean and dirty', () => {
 
     expect(saveButton()).toBeEnabled()
     expect(screen.getByText('Є незбережені зміни')).toBeInTheDocument()
-    const event = new Event('beforeunload', { cancelable: true })
-    window.dispatchEvent(event)
+    const event = leavePage()
     expect(event.defaultPrevented).toBe(true)
+    expect(event.returnValue).toBe('')
+
+    await user.type(field('companyName'), '{Backspace}{Backspace}')
+    expect(saveButton()).toBeDisabled()
+    expect(leavePage().defaultPrevented).toBe(false)
+  })
+
+  it('counts a joined bank line as a change, but not another kind of line break', async () => {
+    const { user } = await renderLoaded({ companyBank: 'Test Bank\rAccount TEST-000' })
+
+    // The browser turns the lone \r into \n on the first edit.
+    await user.type(field('companyBank'), 'x{Backspace}')
+    expect(saveButton()).toBeDisabled()
+
+    await user.clear(field('companyBank'))
+    await user.type(field('companyBank'), 'Test BankAccount TEST-000')
+    expect(saveButton()).toBeEnabled()
   })
 
   it('does not count spaces or blank bank lines as a change', async () => {
@@ -132,14 +213,12 @@ describe('company details page — clean and dirty', () => {
     await user.type(field('companyBank'), '\n\n')
 
     expect(saveButton()).toBeDisabled()
-    const event = new Event('beforeunload', { cancelable: true })
-    window.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(false)
+    expect(leavePage().defaultPrevented).toBe(false)
   })
 
-  it('shows the last save date, and nothing when the details were never saved', async () => {
+  it('shows the last save date and time', async () => {
     await renderLoaded()
-    expect(screen.getByTestId('company-details-updated-at')).toHaveTextContent('2026')
+    expect(screen.getByTestId('company-details-updated-at')).toHaveTextContent(/2026.*\d:\d{2}/)
   })
 
   it('shows no save date when updatedAt is null', async () => {
@@ -151,6 +230,7 @@ describe('company details page — clean and dirty', () => {
 describe('company details page — saving', () => {
   it('sends trimmed values with the loaded version, then becomes clean', async () => {
     const { user, client, invalidate } = await renderLoaded()
+    const cancel = vi.spyOn(client, 'cancelQueries')
     const saved = { ...DETAILS, companyName: 'New Name', version: 4 }
     apiMock.put.mockResolvedValue({ data: saved })
 
@@ -165,6 +245,7 @@ describe('company details page — saving', () => {
     expect(saveButton()).toBeDisabled()
     // The variables panel and the contract fill form read these.
     expect(client.getQueryData(['company-details'])).toEqual(saved)
+    expect(cancel).toHaveBeenCalledWith({ queryKey: ['company-details'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['contract-variables'] })
 
     // The next save must carry the version the server just returned.
@@ -179,9 +260,13 @@ describe('company details page — saving', () => {
     apiMock.put.mockReturnValue(new Promise(() => undefined))
 
     await user.type(field('companyName'), ' 2')
+    // eslint-disable-next-line testing-library/no-node-access -- the spinner is aria-hidden
+    expect(saveButton().querySelector('svg')).not.toBeInTheDocument()
     await user.click(saveButton())
 
     await waitFor(() => expect(saveButton()).toBeDisabled())
+    // eslint-disable-next-line testing-library/no-node-access -- the spinner is aria-hidden
+    expect(saveButton().querySelector('svg')).toBeInTheDocument()
     expect(field('companyName')).toHaveAttribute('readonly')
     expect(field('companyName')).toHaveValue('Test Company 2')
   })
@@ -230,15 +315,17 @@ describe('company details page — field errors', () => {
     expect(field('companyCountry')).not.toHaveAccessibleDescription(/Too big/)
   })
 
-  it('clears the message once the field is edited', async () => {
+  it('clears the message of the edited field only', async () => {
     const { user } = await renderLoaded()
 
     await user.clear(field('companyName'))
+    await user.clear(field('companyCountry'))
     await user.click(saveButton())
     await waitFor(() => expect(field('companyName')).toHaveAttribute('aria-invalid', 'true'))
     await user.type(field('companyName'), 'A')
 
     expect(field('companyName')).not.toHaveAttribute('aria-invalid', 'true')
+    expect(field('companyCountry')).toHaveAttribute('aria-invalid', 'true')
   })
 })
 
@@ -270,6 +357,21 @@ describe('company details page — another admin saved first', () => {
     expect(apiMock.put.mock.calls[1]?.[1]).toMatchObject({ expectedVersion: 7 })
   })
 
+  it('locks the form while the new values load', async () => {
+    const { user } = await renderLoaded()
+    apiMock.put.mockRejectedValueOnce(STALE_ERROR)
+    await user.type(field('companyName'), ' mine')
+    await user.click(saveButton())
+    await screen.findByTestId('company-details-conflict')
+
+    apiMock.get.mockReturnValue(new Promise(() => undefined))
+    const reload = screen.getByRole('button', { name: 'Завантажити нові значення' })
+    await user.click(reload)
+
+    expect(reload).toBeDisabled()
+    expect(field('companyName')).toHaveAttribute('readonly')
+  })
+
   it('keeps the typed text when loading the new values fails', async () => {
     const { user } = await renderLoaded()
     apiMock.put.mockRejectedValueOnce(STALE_ERROR)
@@ -297,6 +399,27 @@ describe('company details page — another admin saved first', () => {
     await user.click(saveButton())
     await screen.findByTestId('company-details-conflict')
     expect(apiMock.put.mock.calls[0]?.[1]).toMatchObject({ expectedVersion: 3 })
+  })
+
+  it.each([2, 3])('a background refetch never goes back to version %i', async (version) => {
+    const { client } = await renderLoaded()
+
+    apiMock.get.mockResolvedValue({ data: { ...DETAILS, companyName: 'Late Answer', version } })
+    await act(() => client.refetchQueries({ queryKey: ['company-details'] }))
+
+    expect(field('companyName')).toHaveValue('Test Company')
+  })
+
+  it('returning to the tab shows the values saved elsewhere', async () => {
+    await renderLoaded()
+
+    apiMock.get.mockResolvedValue({ data: { ...DETAILS, companyName: 'Their Name', version: 7 } })
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+
+    await waitFor(() => expect(field('companyName')).toHaveValue('Their Name'))
   })
 
   it('a background refetch while clean shows the newer values', async () => {

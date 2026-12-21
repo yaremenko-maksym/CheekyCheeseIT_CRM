@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useCompanyDetails } from '@/hooks/use-company-details'
 import { useRoutePending } from '@/hooks/use-route-pending'
 
+// Stryker disable next-line StringLiteral: the generated route tree sets the path; this literal only types it.
 export const Route = createFileRoute('/_authenticated/admin/company/')({
   component: CompanyDetailsPage,
 })
@@ -16,6 +17,7 @@ function CompanyDetailsPage() {
 
   async function reload() {
     const { data } = await query.refetch({ throwOnError: true })
+    // Stryker disable next-line ConditionalExpression,StringLiteral: with throwOnError a resolved refetch always has data, so this only narrows the type.
     if (!data) throw new Error('Company details reload returned no data')
     return data
   }
