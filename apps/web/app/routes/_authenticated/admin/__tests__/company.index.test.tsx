@@ -419,6 +419,7 @@ describe('company details page — another admin saved first', () => {
     const conflict = await screen.findByTestId('company-details-conflict')
     expect(conflict).toHaveTextContent('інший адміністратор')
     expect(conflict).toHaveFocus()
+    expect(conflict).toHaveAttribute('tabindex', '-1')
     expect(field('companyName')).toHaveValue('Test Company mine')
     expect(toast.error).not.toHaveBeenCalled()
 

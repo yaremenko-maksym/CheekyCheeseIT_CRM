@@ -121,7 +121,7 @@ export function SignContractStep() {
   const textChanged = getApiErrorCode(signMutation.error) === 'CONTRACT_TEXT_CHANGED'
   const textChangedRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (textChanged) textChangedRef.current?.focus()
+    textChangedRef.current?.focus()
   }, [textChanged])
 
   const handleSubmit = (e: React.FormEvent) => {

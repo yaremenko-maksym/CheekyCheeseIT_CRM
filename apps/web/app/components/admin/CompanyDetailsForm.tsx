@@ -156,6 +156,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
     try {
       load(await onReload())
       // The pressed button is gone with the alert: without this the focus falls to the page body.
+      // Stryker disable next-line OptionalChaining: the mounted form always has inputs; the chaining only satisfies the types.
       formRef.current?.querySelector('input')?.focus()
     } catch (err) {
       toast.error(getUserFacingErrorMessage(err))
@@ -176,7 +177,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
 
   // Save is at the bottom of a long form, the alert at the top.
   useEffect(() => {
-    if (hasConflict) conflictRef.current?.focus()
+    conflictRef.current?.focus()
   }, [hasConflict])
 
   const blocker = useBlocker({
@@ -184,6 +185,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
     disabled: !isDirty,
     withResolver: true,
     // Closing the tab has its own handler below.
+    // Stryker disable next-line BooleanLiteral: that handler already asks, so a second identical prompt is not observable.
     enableBeforeUnload: false,
   })
   // A save that finishes under the open question leaves nothing to lose.
@@ -344,6 +346,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
       </form>
       <AlertDialog
         open={blocker.status === 'blocked'}
+        // Stryker disable next-line OptionalChaining: the dialog closes only while blocked, when `reset` exists.
         onOpenChange={(open) => !open && blocker.reset?.()}
       >
         <AlertDialogContent data-testid="company-details-leave-dialog">
@@ -359,7 +362,10 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
             <AlertDialogCancel>
               <Trans>Залишитися</Trans>
             </AlertDialogCancel>
-            <AlertDialogAction onClick={() => blocker.proceed?.()}>
+            <AlertDialogAction
+              // Stryker disable next-line OptionalChaining: the button exists only while blocked, when `proceed` exists.
+              onClick={() => blocker.proceed?.()}
+            >
               <Trans>Покинути</Trans>
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -385,8 +391,8 @@ export function CompanyDetailsSkeleton() {
                 >
                   <Skeleton className="h-3.5 w-32" />
                   <Skeleton
-                    // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                     className={cn(
+                      // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                       'w-full',
                       key === 'companyBank' ? 'h-[114px] md:h-[100px]' : CONTROL_CLASS,
                     )}

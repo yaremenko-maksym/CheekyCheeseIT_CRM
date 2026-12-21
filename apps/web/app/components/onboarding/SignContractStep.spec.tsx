@@ -400,6 +400,7 @@ describe('SignContractStep', () => {
       const notice = screen.getByRole('alert')
       expect(notice).toHaveTextContent(i18n._(API_ERROR_MESSAGES.CONTRACT_TEXT_CHANGED))
       expect(notice).toHaveFocus()
+      expect(notice).toHaveAttribute('tabindex', '-1')
       expect(toast.error).not.toHaveBeenCalled()
       expect(screen.getByTestId('confirm-checkbox')).not.toBeChecked()
       expect(screen.getByTestId('sign-button')).toBeDisabled()
@@ -441,6 +442,7 @@ describe('SignContractStep', () => {
       await clickSign()
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося підписати контракт'))
+      expect(screen.queryByTestId('contract-text-changed-alert')).not.toBeInTheDocument()
     })
   })
 })
