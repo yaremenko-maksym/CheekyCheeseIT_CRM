@@ -64,3 +64,30 @@ describe('SignedContractsController.sign — impersonatorId propagation (SR-H-1)
     expect(service.sign).toHaveBeenCalledWith(expect.objectContaining({ impersonatorId: null }))
   })
 })
+
+describe('SignedContractsController — company values in responses', () => {
+  const row = {
+    id: 'signed-1',
+    bodyMarkdownSnapshot: 'Signed text',
+    variablesFilled: { employeeName: 'Junior One', companyBank: 'Test Bank', companyVat: '' },
+  }
+  const shown = { ...row, variablesFilled: { employeeName: 'Junior One' } }
+  const admin: SessionUser = { ...junior, id: 'admin-1', role: 'ADMIN' }
+
+  it('are left out for the signer: the text shows the ones the contract uses', async () => {
+    const controller = makeController({
+      sign: vi.fn().mockResolvedValue(row),
+      findMine: vi.fn().mockResolvedValue([row]),
+      findById: vi.fn().mockResolvedValue(row),
+    })
+
+    expect(await controller.sign({}, junior, mkReq())).toEqual(shown)
+    expect(await controller.findMine(junior)).toEqual([shown])
+    expect(await controller.findOne(row.id, junior)).toEqual(shown)
+  })
+
+  it('stay for an ADMIN', async () => {
+    const controller = makeController({ findById: vi.fn().mockResolvedValue(row) })
+    expect(await controller.findOne(row.id, admin)).toEqual(row)
+  })
+})

@@ -1,4 +1,4 @@
-import type { CompanyDetails } from '@crm/shared'
+import { COMPANY_DETAIL_KEYS, type CompanyDetails } from '@crm/shared'
 import { eq } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
 import { companyDetails, type EmployeeContract } from '../database/schema'
@@ -86,4 +86,16 @@ export function withoutCompanySnapshot(
 ): Omit<EmployeeContract, 'companyDetailsSnapshot'> {
   const { companyDetailsSnapshot: _snapshot, ...row } = contract
   return row
+}
+
+/**
+ * A signed row for its signer. `variablesFilled` holds every company value, also the ones the text
+ * does not use, and those are ADMIN-only data.
+ */
+export function withoutCompanyValues<T extends { variablesFilled: unknown }>(row: T): T {
+  const hidden: readonly string[] = COMPANY_DETAIL_KEYS
+  const variablesFilled = Object.fromEntries(
+    Object.entries(row.variablesFilled ?? {}).filter(([key]) => !hidden.includes(key)),
+  )
+  return { ...row, variablesFilled }
 }

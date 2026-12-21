@@ -208,11 +208,7 @@ export class EmployeeContractsService {
 
       const [row] = await tx
         .update(employeeContracts)
-        .set({
-          status: 'READY_TO_SIGN',
-          companyDetailsSnapshot: details,
-          updatedAt: new Date(),
-        })
+        .set({ status: 'READY_TO_SIGN', companyDetailsSnapshot: details, updatedAt: new Date() })
         // CR4-L-3: concurrent calls are separated by the locked re-read above (the second one
         // waits on the row lock, then finds no DRAFT row). This predicate only restates it.
         .where(and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, 'DRAFT')))
@@ -768,10 +764,8 @@ export class EmployeeContractsService {
         // Empty when the source profile field is not filled.
         value = isEmpty ? '' : (resolvedMap[key as keyof typeof resolvedMap] ?? '')
       } else if (source === 'company') {
-        value = (resolvedMap[key as keyof typeof resolvedMap] ?? '').replaceAll(
-          HARD_LINE_BREAK,
-          '\n',
-        )
+        const resolved = resolvedMap[key as keyof typeof resolvedMap] ?? ''
+        value = resolved.replaceAll(HARD_LINE_BREAK, '\n')
         isEmpty = !value.trim()
       } else if (source === 'auto') {
         // Auto-computed values (e.g. onboardingDate) from the shared map.
