@@ -170,10 +170,18 @@ Real-database runs used a private scratch PostgreSQL 16, never `crm_db`.
 | 14            | `apps/e2e/tests/admin-company-details.spec.ts`: 4 passed, 12 passed with `--repeat-each=3`                                                                                                                                    |
 | 15            | Pre-push hook on Linux, Node 22: shared 4155, web 10846, API 29643 tests passed, 0 failed; typecheck clean; lint 0 errors                                                                                                     |
 | Integration   | 13 files, 218 passed (company details, contracts, onboarding, DDL, privileges)                                                                                                                                                |
-| Whole E2E run | Chromium, 5 workers: 1221 passed, 17 failed. One failure was caused by this change (`admin-templates.spec.ts` did not mock the new request) and is fixed. The rest need object storage or one worker and pass that way, except two |
+| Whole E2E run | Chromium, 5 workers, fake object storage, database made by `db:push` + `db:seed` as in CI (no company details row): 1241 passed, 5 failed, 12 not run after a failure. None of the 5 touches company details |
 
-The two E2E tests that still fail locally, `tailored-resume.spec.ts` "HR generates, downloads…" and "HR’s batch GET
-answers 200…", fail the same way on `origin/main` built and seeded identically (34 passed, 2 failed on both sides).
+The five: `pending.spec.ts` "confirm a pending project" and `notification-settings.spec.ts` "toggle a regular type off"
+pass with one worker. `job-queue.spec.ts` "each seeded actor is authorized…" passes with one worker on a freshly seeded
+database, here and on `origin/main`, and fails on a database other specs have already used. `tailored-resume.spec.ts` "HR
+generates, downloads…" and "HR’s batch GET answers 200…" fail on `origin/main` too, built and seeded the same way (34
+passed, 2 failed on both sides for these two files).
+
+An earlier whole run found one failure this change had caused, an unmocked request in `admin-templates.spec.ts`; it is
+fixed.
+
+`typecheck:specs` of the API is not run in CI and reports the same 2251 errors here and on `origin/main`.
 
 ## Not on this branch yet
 
