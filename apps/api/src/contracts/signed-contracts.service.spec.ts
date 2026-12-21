@@ -573,6 +573,17 @@ describe('SignedContractsService', () => {
       expect(empSvc.markSigned).not.toHaveBeenCalled()
     })
 
+    it('the text hash follows the text and the letterhead, not the details the contract does not print', () => {
+      const hash = contractTextHash('text', LEGACY_COMPANY_DETAILS)
+
+      expect(contractTextHash('other', LEGACY_COMPANY_DETAILS)).not.toBe(hash)
+      for (const key of ['companyLegalName', 'companyAddress', 'companyCountry'] as const) {
+        expect(contractTextHash('text', { ...LEGACY_COMPANY_DETAILS, [key]: 'New' })).not.toBe(hash)
+      }
+      const unprinted = { ...LEGACY_COMPANY_DETAILS, companyBank: 'New', companyVat: 'New' }
+      expect(contractTextHash('text', unprinted)).toBe(hash)
+    })
+
     // ── OD-7: a new snapshot carries no «Реквизиты компании» section ──
     it('writes the rendered body alone, with no company requisites section and no company_account read', async () => {
       const mockDb = makeDb({ insertedRow: makeSignedContract() })

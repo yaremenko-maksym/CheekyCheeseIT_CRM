@@ -7,7 +7,7 @@ import {
   UNFILLED_PLACEHOLDER_MARKER,
 } from '@crm/shared'
 import type { User } from '../database/schema'
-import type { ContractCompanyDetails } from './company-details.store'
+import type { ContractCompanyDetails, ContractHeaderCompany } from './company-details.store'
 
 /** A `{{key}}` token — the one regex the renderer substitutes and the guard scans. */
 const TOKEN_REGEX = /\{\{([a-zA-Z0-9_]+)\}\}/g
@@ -320,8 +320,11 @@ export function renderContractSnapshot(
  * Identifies everything the contract PDF prints: the preview sends it, `sign` compares it, so nobody
  * signs a text that changed (revert, edit, ready again) after they opened the page.
  */
-export function contractTextHash(snapshot: string, company: ContractCompanyDetails): string {
+export function contractTextHash(
+  snapshot: string,
+  { companyLegalName, companyAddress, companyCountry }: ContractHeaderCompany,
+): string {
   return createHash('sha256')
-    .update(JSON.stringify([snapshot, company]))
+    .update(JSON.stringify([snapshot, companyLegalName, companyAddress, companyCountry]))
     .digest('hex')
 }
