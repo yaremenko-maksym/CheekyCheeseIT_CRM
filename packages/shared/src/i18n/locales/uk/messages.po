@@ -2542,6 +2542,11 @@ msgstr "У складі проєкту має залишитися хоча б �
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.COMPANY_DETAILS_STALE"
+msgstr "Реквізити компанії щойно змінив інший адміністратор. Завантажте нові значення та повторіть зміни"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_ADMIN_NOT_ALLOWED"
 msgstr "Адміністратор не може мати трудовий контракт"
 
@@ -2554,6 +2559,11 @@ msgstr "Повернути в чернетку не можна: контракт
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
 msgstr "{source, select, profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_COMPANY_DETAILS_MISSING"
+msgstr "У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповнити їх може адміністратор на сторінці «Реквізити компанії»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -5589,6 +5599,11 @@ msgstr "Банківські реквізити компанії-контраг�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
+msgid "contract-variable.companyContactEmail"
+msgstr "Контактний email компанії-контрагента"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/contracts.ts
 msgid "contract-variable.companyCountry"
 msgstr "Країна реєстрації компанії-контрагента"
 
@@ -5600,7 +5615,7 @@ msgstr "Юридична назва компанії-контрагента"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
 msgid "contract-variable.companyName"
-msgstr "Назва компанії (Cheeky Cheese IT)"
+msgstr "Назва компанії"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
@@ -15728,6 +15743,21 @@ msgstr "Виберіть щонайменше одну людину, яка ма
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.AT_LEAST_ONE_PREFERENCE"
 msgstr "Вкажіть щонайменше одне налаштування"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.COMPANY_DETAIL_MARKUP"
+msgstr "Приберіть символи розмітки — вони зламають текст контракту"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.COMPANY_DETAIL_REQUIRED"
+msgstr "Заповніть це поле"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.COMPANY_DETAIL_SINGLE_LINE"
+msgstr "Поле має бути в один рядок — приберіть перенесення"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

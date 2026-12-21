@@ -286,7 +286,7 @@ export const CONTRACT_VARIABLE_DESCRIPTIONS = {
   },
   companyName: /* i18n */ {
     id: 'contract-variable.companyName',
-    message: 'Назва компанії (Cheeky Cheese IT)',
+    message: 'Назва компанії',
   },
   /** Legal name of the contracting legal entity */
   companyLegalName: /* i18n */ {
@@ -302,6 +302,11 @@ export const CONTRACT_VARIABLE_DESCRIPTIONS = {
   companyCountry: /* i18n */ {
     id: 'contract-variable.companyCountry',
     message: 'Країна реєстрації компанії-контрагента',
+  },
+  /** Contact email of the contracting company */
+  companyContactEmail: /* i18n */ {
+    id: 'contract-variable.companyContactEmail',
+    message: 'Контактний email компанії-контрагента',
   },
   companyRegNumber: /* i18n */ {
     id: 'contract-variable.companyRegNumber',

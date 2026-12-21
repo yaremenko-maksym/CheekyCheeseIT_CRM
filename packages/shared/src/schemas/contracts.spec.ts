@@ -66,10 +66,19 @@ describe('CONTRACT_VARIABLE_DESCRIPTIONS', () => {
     expect(keys).toContain('phone')
     expect(keys).toContain('salaryCurrency')
     expect(keys).toContain('registrationAddress')
+    expect(keys).toContain('companyName')
+    expect(keys).toContain('companyCountry')
+    expect(keys).toContain('companyContactEmail')
     expect(keys).toContain('companyRegNumber')
     expect(keys).toContain('companyVat')
     expect(keys).toContain('companyBank')
     expect(keys).toContain('companyAuthorityBasis')
+  })
+
+  it('companyContactEmail sits right after companyCountry and companyName no longer fixes the name', () => {
+    const keys = Object.keys(CONTRACT_VARIABLE_DESCRIPTIONS)
+    expect(keys.indexOf('companyContactEmail')).toBe(keys.indexOf('companyCountry') + 1)
+    expect(CONTRACT_VARIABLE_DESCRIPTIONS.companyName.message).toBe('Назва компанії')
   })
 })
 

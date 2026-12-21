@@ -162,6 +162,8 @@ export function buildContractVariableMap(
     companyLegalName: CONTRACT_COMPANY.legalName,
     companyAddress: CONTRACT_COMPANY.address,
     companyCountry: CONTRACT_COMPANY.country,
+    // New standard variable from the company-details contract; stays empty until the API leaf reads stored details.
+    companyContactEmail: '',
     walletUsdt,
     bankUahFop,
     preferredMethod,
