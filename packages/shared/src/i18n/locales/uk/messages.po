@@ -2567,7 +2567,7 @@ msgstr "{source, select, profile {У профілі співробітника} 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_COMPANY_DETAILS_MISSING"
-msgstr "У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповнити їх може адміністратор на сторінці «Реквізити компанії»."
+msgstr "У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповніть їх на сторінці «Реквізити компанії». Вона доступна лише адміністратору."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

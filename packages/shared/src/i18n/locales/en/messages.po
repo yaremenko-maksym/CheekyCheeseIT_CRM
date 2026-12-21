@@ -2567,7 +2567,7 @@ msgstr "{source, select, profile {The employee's profile still contains} other {
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_COMPANY_DETAILS_MISSING"
-msgstr "These company details are empty: {fields}. The contract cannot be marked ready to sign without them. An administrator can fill them in on the Company details page."
+msgstr "These company details are not filled in: {fields}. The contract cannot be marked ready to sign without them. Fill them in on the Company details page. Only an administrator can open it."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

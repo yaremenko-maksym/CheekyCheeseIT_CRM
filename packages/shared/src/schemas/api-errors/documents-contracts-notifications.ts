@@ -368,7 +368,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_COMPANY_DETAILS_MISSING: /* i18n */ {
     id: 'api-error.CONTRACT_COMPANY_DETAILS_MISSING',
     message:
-      'У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповнити їх може адміністратор на сторінці «Реквізити компанії».',
+      'У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповніть їх на сторінці «Реквізити компанії». Вона доступна лише адміністратору.',
   },
   COMPANY_DETAILS_STALE: /* i18n */ {
     id: 'api-error.COMPANY_DETAILS_STALE',
@@ -598,7 +598,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_BODY_UNFILLED_PLACEHOLDER:
     "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark “[ВПИШИ: …]” (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
   CONTRACT_COMPANY_DETAILS_MISSING:
-    'These company details are empty: {fields}. The contract cannot be marked ready to sign without them. An administrator can fill them in on the Company details page.',
+    'These company details are not filled in: {fields}. The contract cannot be marked ready to sign without them. Fill them in on the Company details page. Only an administrator can open it.',
   COMPANY_DETAILS_STALE:
     'Another administrator has just changed the company details. Load the new values and make your changes again.',
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
