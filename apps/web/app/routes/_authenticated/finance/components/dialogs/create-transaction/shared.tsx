@@ -143,7 +143,7 @@ export function defaultSalaryMonth(now: Date = new Date()): string {
 
 // PR 7b review round 1 (QA-LOW-1): a MANAGER writes only months after the legacy model — the
 // API's `LEGACY_LAST_PERIOD_MONTH` ('2026-11', apps/api/src/finance/period-month.util.ts).
-const MANAGER_FIRST_WRITABLE_MONTH = '2026-12'
+export const MANAGER_FIRST_WRITABLE_MONTH = '2026-12'
 
 /** The salary month the form opens on: never one the viewer's role cannot write. */
 export function defaultSalaryMonthFor(isManager: boolean, now: Date = new Date()): string {

@@ -1,6 +1,6 @@
 /**
  * Manager-role plan PR 7a (AC 4, AC 5): a MANAGER reads the transactions inside his money scope
- * (`managerReadScope`: his money scope, his juniors' payable salaries, the salaries he paid; after the cutoff),
+ * (`managerReadScope`: his money scope, the salaries he may pay, the salaries he paid; after the cutoff),
  * as one SQL filter beside "not deleted"; every row goes through the stripped MANAGER view (owner
  * Q3, PR #1551 item 11). The rows the scope admits are pinned by `manager-money-scope.util.spec.ts`;
  * the HTTP proof on a real DB is `manager-money-read.rbac.integration.spec.ts`.
@@ -59,6 +59,31 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
       compileWhere(and(isNull(transactions.deletedAt), managerReadScope('mgr-1', false))),
     )
+  })
+
+  // The filter must not answer what the row hides: a salary of another manager's project is listed
+  // without its project, so asking for that project finds nothing.
+  it('filters by the project he can see, never by the one a salary row hides', async () => {
+    const foreign = {
+      ...tx('t-foreign', 'SALARY', 'p-foreign'),
+      status: 'PENDING',
+      managerId: 'mgr-2',
+      periodMonth: '2026-12',
+      project: { name: 'P', archivedAt: null, managerId: 'mgr-2' },
+    }
+    const rows = [tx('t-own', 'SENIOR_INCOME', 'p-1'), foreign]
+    const ids = async (filters: { projectId?: string }) =>
+      (await setup(rows).svc.findAll(manager, filters)).map((t) => t.id)
+    expect(await ids({})).toEqual(['t-own', 't-foreign'])
+    expect(await ids({ projectId: 'p-1' })).toEqual(['t-own'])
+    expect(await ids({ projectId: 'p-foreign' })).toEqual([])
+  })
+
+  it('an ADMIN filters by any project, another manager’s included', async () => {
+    const rows = [tx('t-1', 'SENIOR_INCOME', 'p-1'), tx('t-2', 'SENIOR_INCOME', 'p-2')]
+    const admin = { ...manager, id: 'adm-1', role: 'ADMIN' } as SessionUser
+    const out = await setup(rows).svc.findAll(admin, { projectId: 'p-2' })
+    expect(out.map((t) => t.id)).toEqual(['t-2'])
   })
 
   it('a row reaches him stripped: amount and status stay, people, payout, receipt and notes go', async () => {

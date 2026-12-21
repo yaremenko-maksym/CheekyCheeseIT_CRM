@@ -133,8 +133,11 @@ describe('SalaryFields', () => {
       clearFieldError: vi.fn(),
       fieldErrors: {} as Record<string, string>,
       salaryTargets: EMPLOYEES,
+      salaryTargetsLoadFailed: false,
+      onRetrySalaryTargets: vi.fn(),
       salaryMonth: '2025-03',
       setSalaryMonth: vi.fn(),
+      minMonth: undefined,
       ...over,
     }
     ui(<SalaryFields {...props} />)

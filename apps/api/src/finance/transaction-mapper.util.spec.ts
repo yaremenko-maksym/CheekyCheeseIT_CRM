@@ -331,8 +331,6 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAY-SCO
   })
 
   it.each([
-    ['another manager’s snapshot', { managerId: 'manager-2' }],
-    ['no snapshot', { managerId: null }],
     ['a legacy month', { periodMonth: '2026-11' }],
     [
       'his own salary',
@@ -374,18 +372,58 @@ describe('mapTxForManager — the payee of his own payable salary row (D-PAY-SCO
     expect(mapTxForManager(makeTx(paid as never), MANAGER).receiverName).toBe('Junior Name')
   })
 
-  // G4 (design 2026-12-12 §5.3): his junior's salary with no snapshot, read with `juniorOnHisProject`.
-  it('shows the name on his junior’s salary with no snapshot', () => {
-    const junior = { ...payable, managerId: null, juniorOnHisProject: true }
-    expect(mapTxForManager(makeTx(junior as never), MANAGER).receiverName).toBe('Junior Name')
+  // Owner 2026-12-20: the PENDING salary of any JUNIOR or HR is his to pay, whatever its snapshot.
+  const person = (role: string) => ({ displayName: 'Employee Name', role, archivedAt: null })
+
+  it.each([
+    ['a junior with no snapshot', { managerId: null, receiver: person('JUNIOR') }],
+    ['a junior of another manager', { managerId: 'manager-2', receiver: person('JUNIOR') }],
+    ['an HR', { managerId: null, receiver: person('HR') }],
+  ])('shows the name on the PENDING salary of %s', (_label, over) => {
+    const row = { ...payable, status: 'PENDING', ...over }
+    expect(mapTxForManager(makeTx(row as never), MANAGER).receiverName).toBe('Employee Name')
+  })
+
+  it('keeps the name on a salary without his snapshot that he paid himself', () => {
+    const row = { ...payable, managerId: 'manager-2', status: 'PAID', paidByHim: true }
+    expect(mapTxForManager(makeTx(row as never), MANAGER).receiverName).toBe('Junior Name')
   })
 
   it.each([
-    ['a junior not on his live project', false],
-    ['an unread membership fact', undefined],
-  ])('keeps the name masked on a no-snapshot salary for %s (G4)', (_label, flag) => {
-    const row = { ...payable, managerId: null, juniorOnHisProject: flag }
-    expect(mapTxForManager(makeTx(row as never), MANAGER).receiverName).toBeNull()
+    ['a PAID salary he did not pay', { status: 'PAID' }],
+    ['a SENIOR’s PENDING salary', { status: 'PENDING', receiver: person('SENIOR') }],
+    ['a DROP’s PENDING salary', { status: 'PENDING', receiver: person('DROP') }],
+  ])('keeps the name masked without his snapshot on %s', (_label, over) => {
+    const row = { ...payable, managerId: 'manager-2', ...over }
+    const dto = mapTxForManager(makeTx(row as never), MANAGER)
+    expect(dto.receiverName).toBeNull()
+    expect(dto.notes).toBeNull()
+    expect(dto.receiptDocumentId).toBeNull()
+  })
+
+  // Another manager's project is not named on the salary he may pay; his legacy history keeps it.
+  it.each([
+    ['another manager’s project', { managerId: 'manager-2', owner: 'manager-2' }, null],
+    ['a project with no manager', { managerId: null, owner: null }, null],
+    ['a project read without its manager', { managerId: null, owner: undefined }, null],
+    ['a project he manages', { managerId: null, owner: 'manager-1' }, 'Proj'],
+    ['a row with his snapshot', { managerId: 'manager-1', owner: 'manager-2' }, 'Proj'],
+    [
+      'a legacy row',
+      { managerId: 'manager-2', owner: 'manager-2', periodMonth: '2026-11' },
+      'Proj',
+    ],
+    ['a payout', { managerId: 'manager-2', owner: 'manager-2', type: 'PAYOUT' }, 'Proj'],
+  ])('project of %s', (_label, { owner, ...over }, shown) => {
+    const row = {
+      ...payable,
+      status: 'PENDING',
+      ...over,
+      project: { name: 'Proj', archivedAt: null, managerId: owner },
+    }
+    const dto = mapTxForManager(makeTx(row as never), MANAGER)
+    expect(dto.projectName).toBe(shown)
+    expect(dto.projectId).toBe(shown === null ? null : 'p-1')
   })
 })
 
@@ -655,7 +693,18 @@ describe('mapTxForManager — payKeepsReceipt (fix round 7)', () => {
       { ...salary, ...adminFile, receiptDocument: { uploadedBy: ME } },
       false,
     ],
-    ['another manager’s salary', { ...salary, ...adminFile, managerId: 'manager-2' }, false],
+    // Owner 2026-12-20: he may pay it, so the receipt an ADMIN left there stays too.
+    ['another manager’s junior', { ...salary, ...adminFile, managerId: 'manager-2' }, true],
+    [
+      'another manager’s SENIOR',
+      {
+        ...salary,
+        ...adminFile,
+        managerId: 'manager-2',
+        receiver: { ...salary.receiver, role: 'SENIOR' },
+      },
+      false,
+    ],
   ])('is %s → %s, as `isManagerPayKeepingReceipt` answers', (_l, over, expected) => {
     const tx = makeTx(over as never)
     const dto = mapTxForManager(tx, MANAGER)
@@ -664,6 +713,7 @@ describe('mapTxForManager — payKeepsReceipt (fix round 7)', () => {
       ...tx,
       projectArchivedAt: tx.project?.archivedAt,
       receiverArchivedAt: tx.receiver?.archivedAt,
+      receiverRole: tx.receiver?.role,
       receiptUploadedBy: tx.receiptDocument?.uploadedBy ?? null,
       receiptAttachActorId: tx.receiptAttachActorId,
     }

@@ -3028,7 +3028,7 @@ msgstr "Такий запис може внести лише адміністр�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "Цей запис поза межами вашого доступу: проєкт архівний, невідомий або не ваш, період раніший за грудень 2026 року, або ця дія із записом недоступна менеджеру. Як менеджер ви можете вносити записи лише на свої активні проєкти, починаючи з грудня 2026 року."
+msgstr "Цей запис поза межами вашого доступу: проєкт архівний, невідомий або не ваш, період раніший за грудень 2026 року, або ця дія із записом недоступна менеджеру. Як менеджер ви можете вносити лише записи на свої активні проєкти та зарплати активних джуніорів і HR, починаючи з грудня 2026 року."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -10328,6 +10328,10 @@ msgstr "Рахунок компанії"
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Адреса реєстрації (ФОП)"
 msgstr "Адреса реєстрації (ФОП)"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
+msgid "Не вдалося завантажити список співробітників."
+msgstr "Не вдалося завантажити список співробітників."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Не вдалося вимкнути."

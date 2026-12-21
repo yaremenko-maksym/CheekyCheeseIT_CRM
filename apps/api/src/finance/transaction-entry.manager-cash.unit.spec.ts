@@ -1,9 +1,10 @@
 /**
  * Manager-role plan PR 7b (AC 4, 6, 7) at the TransactionEntryService seam: a MANAGER books a
- * PROJECT expense of his own snapshot on a live project, and a SALARY row of a junior whose
- * snapshot for that month names him. Everything else on these paths stays ADMIN only. The real-DB
- * proof is `manager-cash-expense.rbac.integration.spec.ts` and
- * `manager-cash-salary.rbac.integration.spec.ts`; this file is what the mutation gate sees.
+ * PROJECT expense of his own snapshot on a live project, and (owner 2026-12-20) a post-cutoff SALARY
+ * row of any active JUNIOR or HR but himself, whoever the month's profit is attributed to. Everything
+ * else on these paths stays ADMIN only. The real-DB proof is
+ * `manager-cash-expense.rbac.integration.spec.ts` and
+ * `manager-any-employee-salary.rbac.integration.spec.ts`; this file is what the mutation gate sees.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PgDialect } from 'drizzle-orm/pg-core'
@@ -39,10 +40,21 @@ const INTENT_MISMATCH = { response: { reason: 'INTENT_MISMATCH' }, status: 409 }
 /**
  * `partyRows`: what the D-ASSERT allowed-party read on the write transaction returns.
  * `stored`: the row an earlier create wrote under the same idempotency key.
+ * `receiverOk`: whether the salary receiver read finds him, before the write and again inside it.
  */
 function make(
-  opts: { project?: unknown; user?: unknown; partyRows?: unknown[]; stored?: unknown } = {},
+  opts: {
+    project?: unknown
+    user?: unknown
+    partyRows?: unknown[]
+    stored?: unknown
+    receiverOk?: [before: boolean, inside: boolean]
+  } = {},
 ) {
+  const [okBefore, okInside] = opts.receiverOk ?? [true, true]
+  const receiverSelect = (ok: boolean) => ({
+    from: () => ({ where: () => ({ limit: async () => (ok ? [{ id: 'junior-1' }] : []) }) }),
+  })
   const inserted: Record<string, unknown>[] = []
   const insertChain = (row: Record<string, unknown>) => {
     inserted.push(row)
@@ -58,10 +70,12 @@ function make(
   const dbtx = {
     insert: () => ({ values: insertChain }),
     query: { projects: { findFirst: projectsFindFirst } },
-    select: partySelect,
+    select: (fields: { allowed: SQL }) =>
+      'allowed' in fields ? partySelect(fields) : receiverSelect(okInside),
   }
   const db = {
     db: {
+      select: () => receiverSelect(okBefore),
       transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx)),
       query: {
         transactions: { findFirst: vi.fn(async () => opts.stored) },
@@ -375,27 +389,30 @@ describe('TransactionEntryService.createSalary — MANAGER (PR 7b)', () => {
     idempotencyKey: 'key-1',
   }
 
-  it('records the salary of a junior whose snapshot for that month names him', async () => {
+  // The snapshot says whose profit the salary lowers, never who may record it.
+  it.each([
+    ['him', MANAGER.id],
+    ['another manager', 'manager-2'],
+    ['no manager', null],
+  ])('records the salary of an employee attributed to %s', async (_label, managerId) => {
     const h = make()
-    salaryAttributionMock.mockResolvedValue({ managerId: MANAGER.id })
+    salaryAttributionMock.mockResolvedValue({ managerId })
     await expect(h.svc.createSalary(salary, MANAGER)).resolves.toEqual({ id: 'tx-1' })
     expect(h.rows()).toHaveLength(1)
     expect(h.rows()[0]).toMatchObject({
       type: 'SALARY',
       receiverId: 'junior-1',
-      managerId: MANAGER.id,
+      managerId,
       createdBy: MANAGER.id,
     })
   })
 
-  it.each([
-    ['another manager', { ...salary }, 'manager-2'],
-    ['no manager', { ...salary }, null],
-    ['a legacy month', { ...salary, salaryMonth: '2026-11' }, MANAGER.id],
-  ])('refuses the salary of a junior of %s and writes no row', async (_label, data, managerId) => {
+  it('refuses a legacy month and writes no row', async () => {
     const h = make()
-    salaryAttributionMock.mockResolvedValue({ managerId })
-    await expect(h.svc.createSalary(data, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    salaryAttributionMock.mockResolvedValue({ managerId: MANAGER.id })
+    await expect(
+      h.svc.createSalary({ ...salary, salaryMonth: '2026-11' }, MANAGER),
+    ).rejects.toMatchObject(OUT_OF_SCOPE)
     expect(h.rows()).toHaveLength(0)
   })
 
@@ -404,10 +421,23 @@ describe('TransactionEntryService.createSalary — MANAGER (PR 7b)', () => {
     ['an ADMIN receiver', { id: 'admin-2', role: 'ADMIN', archivedAt: null }],
     ['an archived junior', { id: 'junior-1', role: 'JUNIOR', archivedAt: new Date() }],
   ])('answers %s outside his scope with the scope 403 first', async (_label, user) => {
-    const h = make({ user })
-    salaryAttributionMock.mockResolvedValue({ managerId: null })
+    const h = make({ user, receiverOk: [false, false] })
     await expect(h.svc.createSalary(salary, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
     expect(h.rows()).toHaveLength(0)
+    expect(salaryAttributionMock).not.toHaveBeenCalled()
+  })
+
+  it('asks again inside the write: a receiver archived in between leaves no row', async () => {
+    const h = make({ receiverOk: [true, false] })
+    salaryAttributionMock.mockResolvedValue({ managerId: MANAGER.id })
+    await expect(h.svc.createSalary(salary, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.rows()).toHaveLength(0)
+  })
+
+  it('asks nothing of the kind for an ADMIN', async () => {
+    const h = make({ receiverOk: [false, false] })
+    salaryAttributionMock.mockResolvedValue({ managerId: null })
+    await expect(h.svc.createSalary(salary, ADMIN)).resolves.toEqual({ id: 'tx-1' })
   })
 
   it('keeps the not-found answer for an ADMIN', async () => {

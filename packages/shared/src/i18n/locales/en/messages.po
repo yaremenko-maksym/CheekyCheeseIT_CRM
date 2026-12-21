@@ -3028,7 +3028,7 @@ msgstr "Only an admin can record this kind of entry."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only on your own active projects, from December 2026."
+msgstr "This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only entries on your own active projects and salaries of active juniors and HR, from December 2026."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -10328,6 +10328,10 @@ msgstr "Company account"
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Адреса реєстрації (ФОП)"
 msgstr "Registration address (Sole proprietor)"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
+msgid "Не вдалося завантажити список співробітників."
+msgstr "Could not load the employee list."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Не вдалося вимкнути."

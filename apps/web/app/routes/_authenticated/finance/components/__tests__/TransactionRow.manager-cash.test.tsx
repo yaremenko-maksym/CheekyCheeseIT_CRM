@@ -128,22 +128,28 @@ describe('TransactionRow — MANAGER pays a PENDING salary (PR 7b; D-PAY-SCOPE)'
 
   // SPEC-L-7 / QA-MED-5 / SO-6: the button follows the server's pay predicate, which the mapper
   // mirrors by naming the payee; any receiver role but himself.
-  it.each(['payableSalary', 'manualSalary'] as const)(
-    'MANAGER sees pay salary on the row the server lets him pay (%s)',
-    (name) => {
-      renderRow(MANAGER_DTO[name], 'MANAGER')
-      expect(screen.getByTestId(payId(MANAGER_DTO[name]))).toBeInTheDocument()
-    },
-  )
+  // Owner 2026-12-20: also a junior of another manager, or of none.
+  it.each([
+    'payableSalary',
+    'manualSalary',
+    'otherManagerJuniorSalary',
+    'unassignedJuniorSalary',
+  ] as const)('MANAGER sees pay salary on the row the server lets him pay (%s)', (name) => {
+    renderRow(MANAGER_DTO[name], 'MANAGER')
+    expect(screen.getByTestId(payId(MANAGER_DTO[name]))).toBeInTheDocument()
+  })
 
   // Fix round 6 (SO-3): an archived receiver is no salary of his to pay.
-  it.each(['archivedProjectSalary', 'ownSalary', 'archivedReceiverSalary'] as const)(
-    'MANAGER does not see pay salary on a row the server refuses (%s)',
-    (name) => {
-      renderRow(MANAGER_DTO[name], 'MANAGER')
-      expect(screen.queryByTestId(payId(MANAGER_DTO[name]))).not.toBeInTheDocument()
-    },
-  )
+  it.each([
+    'archivedProjectSalary',
+    'ownSalary',
+    'archivedReceiverSalary',
+    'otherManagerSeniorSalary',
+    'otherManagerPaidSalary',
+  ] as const)('MANAGER does not see pay salary on a row the server refuses (%s)', (name) => {
+    renderRow(MANAGER_DTO[name], 'MANAGER')
+    expect(screen.queryByTestId(payId(MANAGER_DTO[name]))).not.toBeInTheDocument()
+  })
 
   it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'])('%s does not see pay salary', (role) => {
     renderRow(MANAGER_DTO.payableSalary, role)

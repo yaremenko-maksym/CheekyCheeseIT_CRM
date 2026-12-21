@@ -771,6 +771,7 @@ describe('paySalary — MED-3: archival is re-asserted in the write, not only pr
     senderId: null,
     deletedAt: null,
     notes: null,
+    txDate: null,
     createdBy: 'admin-1',
     createdAt: new Date(),
     updatedAt: new Date(),

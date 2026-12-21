@@ -10,9 +10,9 @@ import {
 } from '../test/__test-helpers__/manager-deny-app'
 
 /**
- * G4 (design 2026-12-12 §5.3): a MANAGER pays a PENDING post-cutoff JUNIOR salary when the junior is
- * an active member (`left_at IS NULL`) of a live project he manages and the row's snapshot is null
- * or his. Every denial differs from the allowed row in exactly one fact, answers the scope 403,
+ * G4 (design 2026-12-12 §5.3), widened by the owner on 2026-12-20: a MANAGER pays the PENDING
+ * post-cutoff salary of any active JUNIOR or HR, whatever his projects and the row's snapshot (full
+ * matrix: `manager-any-employee-salary.rbac.integration.spec.ts`). Every denial differs from the allowed row in exactly one fact, answers the scope 403,
  * leaves the whole row and its journal untouched, and the row stays out of his list and single read.
  * Pre-cutoff junior salaries stay ADMIN-paid, for a former partner too. Real guard chain, real DB.
  */
@@ -227,16 +227,18 @@ describe.skipIf(!hasDatabaseUrl())('G4 — MANAGER pays his junior’s salary ov
     expect(Number(row?.manager_share_percent)).toBe(10)
   })
 
-  it('denied: a junior on another manager’s project', async () => {
-    await expectDenied(await seedPending(JUNIOR_OTHER))
-  })
-
-  it('denied: a junior who has left his project (left_at set)', async () => {
-    await expectDenied(await seedPending(JUNIOR_LEFT))
-  })
-
-  it('denied: a junior whose only project of his is archived', async () => {
-    await expectDenied(await seedPending(JUNIOR_ARCH))
+  // Owner 2026-12-20 (D1): the junior's projects no longer decide whether the manager may pay him.
+  it.each([
+    ['on another manager’s project', JUNIOR_OTHER],
+    ['who has left his project (left_at set)', JUNIOR_LEFT],
+    ['whose only project of his is archived', JUNIOR_ARCH],
+  ])('allowed: a junior %s', async (_label, receiverId) => {
+    const id = await seedPending(receiverId)
+    const res = await pay(app.manager, id)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    expect(
+      await q(`SELECT status, sender_id, manager_id FROM transactions WHERE id = $1`, [id]),
+    ).toEqual([{ status: 'PAID', sender_id: app.manager.id, manager_id: null }])
   })
 
   it('denied: his junior’s salary on an archived row project', async () => {
@@ -249,10 +251,6 @@ describe.skipIf(!hasDatabaseUrl())('G4 — MANAGER pays his junior’s salary ov
 
   it('denied: a non-JUNIOR receiver who is an active member of his live project', async () => {
     await expectDenied(await seedPending(SENIOR_MINE))
-  })
-
-  it('denied: his junior’s salary carrying another manager’s snapshot', async () => {
-    await expectDenied(await seedPending(JUNIOR_MINE, { managerId: app.otherManager.id }))
   })
 
   it('his junior’s salary the ADMIN paid stays out of his list', async () => {

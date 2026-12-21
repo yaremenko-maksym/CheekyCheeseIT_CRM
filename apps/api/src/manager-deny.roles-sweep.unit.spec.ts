@@ -406,9 +406,9 @@ const ROLES_GRANTED: Record<string, string> = {
   'FinanceSummaryController.declareUsdtProjectIncome':
     'a USDT project of his snapshot, himself or an active ADMIN as the receiver — manager-cash-income.rbac.integration.spec.ts + admin-income-manager-receiver.rbac.integration.spec.ts',
   'TransactionsController.createSalary':
-    'a junior salary of his post-cutoff snapshot — manager-cash-salary.rbac.integration.spec.ts',
+    'a post-cutoff salary of any active JUNIOR or HR but himself — manager-any-employee-salary.rbac.integration.spec.ts',
   'TransactionsController.paySalary':
-    'a salary row of his post-cutoff snapshot, paid by himself or an active ADMIN — manager-cash-salary.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
+    'a post-cutoff salary row of his snapshot or of any active JUNIOR or HR but himself, paid by himself or an active ADMIN — manager-any-employee-salary.rbac.integration.spec.ts +manager-cash-salary.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'TransactionsController.confirmPayout':
     'a payout of his post-cutoff snapshot, landed with himself or an active ADMIN — manager-cash-payout.rbac.integration.spec.ts + manager-finance-parity.rbac.integration.spec.ts',
   'PendingSettlementController.settleAdminBySourceTransaction':
@@ -417,7 +417,9 @@ const ROLES_GRANTED: Record<string, string> = {
     'a PENDING handover from himself to an ADMIN — transaction-entry.handover.unit.spec.ts + manager-cash-transfer.rbac.integration.spec.ts',
   // PR 7b review round 1 (QA-MED-1): the duplicate-salary warning of his own salary form.
   'FinanceSummaryController.getSalaryParts':
-    'salary parts of his post-cutoff snapshot only — salary-month-gap.unit.spec.ts + salary-month-gap.integration.spec.ts',
+    'every part of a receiver and month he may record a salary for, else the parts of his own list — salary-parts.manager.unit.spec.ts + manager-any-employee-salary.rbac.integration.spec.ts',
+  'FinanceSummaryController.listSalaryRecipients':
+    'active JUNIOR and HR, id + displayName + role only; other roles 403 in the service — salary-recipients.unit.spec.ts + manager-any-employee-salary.rbac.integration.spec.ts',
   // Manager-role plan PR 9a (AC 3, 5): his own partner account, never a company figure.
   'FinanceSummaryController.getSummary':
     'his own partner account only — summary.manager.spec.ts + partner-accounts.rbac.integration.spec.ts',

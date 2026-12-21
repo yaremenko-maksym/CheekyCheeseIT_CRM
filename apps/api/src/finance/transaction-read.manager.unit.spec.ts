@@ -1,6 +1,6 @@
 /**
  * Manager-role plan PR 7a (AC 5): a MANAGER opens one transaction only when it is inside his money
- * scope (`managerReadScope`: his money scope plus his juniors' payable salaries and the salaries he paid), and then gets the
+ * scope (`managerReadScope`: his money scope plus the salaries he may pay or paid), and then gets the
  * stripped view (owner Q3, PR #1551 item 11). Everything else is 403; a deleted row stays 404
  * (visibility runs first). The rows the scope admits are pinned by `manager-money-scope.util.spec.ts`
  * and, on a real DB, by `manager-money-read.rbac.integration.spec.ts`.
@@ -82,6 +82,27 @@ describe('loadTransactionForViewer — MANAGER', () => {
       expect(findFirst).toHaveBeenCalledTimes(1)
     },
   )
+
+  // Owner 2026-12-20: the read loads the project's manager, so a junior's salary he may pay names his
+  // own project and never another manager's.
+  it.each([
+    ['mgr-1', 'p-1'],
+    ['mgr-2', null],
+  ])('a salary without his snapshot on a project of %s → projectId %s', async (owner, shown) => {
+    const { db, findFirst } = stubDb(
+      row({
+        type: 'SALARY',
+        status: 'PENDING',
+        managerId: 'mgr-2',
+        periodMonth: '2026-12',
+        project: { name: 'P', archivedAt: null, managerId: owner },
+      }),
+    )
+    expect((await loadTransactionForViewer(db, 'tx-1', manager)).projectId).toBe(shown)
+    expect(findFirst.mock.calls[0]![0]).toMatchObject({
+      with: { project: { columns: { name: true, archivedAt: true, managerId: true } } },
+    })
+  })
 
   it('asks exactly "this row, inside his money scope"', async () => {
     const { db, wheres, shapes } = stubDb(row())

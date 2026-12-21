@@ -25,6 +25,7 @@ import {
   receiptAttachActorSql,
   type ManagerRowFacts,
 } from './manager-cash-write.policy'
+import { managerWriteScope } from './manager-money-scope.util'
 
 const ME = 'manager-1'
 const MANAGER = { id: ME, role: 'MANAGER' } as const
@@ -126,26 +127,41 @@ describe('isManagerSalaryPayable (SO-3)', () => {
   })
 })
 
-// G4 (design 2026-12-12 §5.3): a junior's post-cutoff salary with no snapshot, the junior an active
-// member of a live project he manages (`juniorOnHisProject`, read in SQL).
-describe('isManagerSalaryRow / isManagerSalaryPayable — his junior on his project (G4)', () => {
-  const junior: ManagerRowFacts = { ...salary, managerId: null, juniorOnHisProject: true }
+// Owner 2026-12-20: the salary of any JUNIOR or HR but himself, whatever snapshot the row carries.
+describe('isManagerSalaryRow / isManagerSalaryPayable — any employee', () => {
+  const junior: ManagerRowFacts = { ...salary, managerId: null, receiverRole: 'JUNIOR' }
 
-  it('pays a PENDING post-cutoff junior salary with no snapshot', () => {
-    expect(isManagerSalaryRow(junior, ME)).toBe(true)
-    expect(isManagerSalaryPayable(junior, ME)).toBe(true)
+  it.each([
+    ['a junior, no snapshot', {}],
+    ['a junior, no project', { projectId: null, projectArchivedAt: undefined }],
+    ['a junior, another manager’s snapshot', { managerId: 'manager-2' }],
+    ['a junior, his own snapshot', { managerId: ME }],
+    ['an HR, no snapshot', { receiverRole: 'HR' }],
+    ['an HR, another manager’s snapshot', { receiverRole: 'HR', managerId: 'manager-2' }],
+    ['a SENIOR of his own snapshot (D-PAY-SCOPE)', { receiverRole: 'SENIOR', managerId: ME }],
+  ])('pays the PENDING post-cutoff salary of %s', (_label, over) => {
+    expect(isManagerSalaryRow({ ...junior, ...over }, ME)).toBe(true)
+    expect(isManagerSalaryPayable({ ...junior, ...over }, ME)).toBe(true)
   })
 
-  it('pays it with his own snapshot too (the snapshot rule)', () => {
-    expect(isManagerSalaryPayable({ ...junior, managerId: ME }, ME)).toBe(true)
+  // A row someone else paid gives him no name; one he paid himself keeps it.
+  it.each([
+    ['he sent', { senderId: ME }, true],
+    ['his PAY entry names him on, paid by an ADMIN he chose', { paidByHim: true }, true],
+    ['an ADMIN paid', { senderId: 'admin-1', paidByHim: false }, false],
+    ['nobody read the payer of', { senderId: null }, false],
+  ])('a PAID salary %s is his row: %s', (_label, over, expected) => {
+    expect(isManagerSalaryRow({ ...junior, status: 'PAID', ...over }, ME)).toBe(expected)
   })
 
   it.each([
-    ['another manager’s snapshot', { managerId: 'manager-2' }],
     ['a pre-cutoff period', { periodMonth: '2026-11' }],
-    ['a junior not on his live project', { juniorOnHisProject: false }],
-    ['an unread membership fact', { juniorOnHisProject: undefined }],
-    ['a null membership fact', { juniorOnHisProject: null }],
+    ['a SENIOR receiver', { receiverRole: 'SENIOR' }],
+    ['a DROP receiver', { receiverRole: 'DROP' }],
+    ['an ADMIN receiver', { receiverRole: 'ADMIN' }],
+    ['another MANAGER as the receiver', { receiverRole: 'MANAGER' }],
+    ['an unread receiver role', { receiverRole: undefined }],
+    ['a null receiver role', { receiverRole: null }],
     ['an archived row project', { projectArchivedAt: GONE }],
     ['an unread row project', { projectArchivedAt: undefined }],
     ['an archived receiver', { receiverArchivedAt: GONE }],
@@ -417,17 +433,23 @@ describe('assertManagerSalaryPayable (D-PAY-SCOPE)', () => {
     expect(p.columns).toEqual({ archivedAt: true })
   })
 
-  it('passes his junior’s salary with no snapshot on his live project (G4)', async () => {
+  it.each([
+    ['a JUNIOR, no snapshot', null, 'JUNIOR'],
+    ['an HR, no snapshot', null, 'HR'],
+    ['a JUNIOR, another manager’s snapshot', 'manager-2', 'JUNIOR'],
+  ])('passes the salary of %s', async (_label, managerId, role) => {
     const h = conn({ archivedAt: null })
-    const row = { ...salary, managerId: null, juniorOnHisProject: true }
+    const row = { ...salary, managerId, receiver: { role } }
     expect(await asyncCodeOf(assertManagerSalaryPayable(h.conn, MANAGER, row))).toBeNull()
   })
 
   it.each([
-    ['a junior not on his live project', { juniorOnHisProject: false }],
-    ['an unread membership fact', {}],
-    ['a pre-cutoff junior salary', { juniorOnHisProject: true, periodMonth: '2026-11' }],
-  ])('is the scope 403 for a null snapshot and %s (G4)', async (_label, over) => {
+    ['a SENIOR receiver', { receiver: { role: 'SENIOR' } }],
+    ['an unread receiver', {}],
+    ['a receiver that is gone', { receiver: null }],
+    ['a pre-cutoff junior salary', { receiver: { role: 'JUNIOR' }, periodMonth: '2026-11' }],
+    ['a junior salary an ADMIN paid', { receiver: { role: 'JUNIOR' }, status: 'PAID' }],
+  ])('is the scope 403 without his snapshot for %s', async (_label, over) => {
     const h = conn({ archivedAt: null })
     const row = { ...salary, managerId: null, ...over }
     expect(await asyncCodeOf(assertManagerSalaryPayable(h.conn, MANAGER, row))).toEqual(
@@ -517,16 +539,28 @@ describe('assertManagerReceiptUpload', () => {
     )
   })
 
-  it('reads the junior membership fact and widens the scope to his payable junior salaries (G4)', async () => {
-    const h = selectReturning([{ ...salary, managerId: null, juniorOnHisProject: true }])
+  it('reads the receiver role and widens the scope to every salary he may pay', async () => {
+    const h = selectReturning([{ ...salary, managerId: 'manager-2', receiverRole: 'JUNIOR' }])
     expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', undefined))).toBeNull()
     const dialect = new PgDialect()
     const read = dialect.sqlToQuery(h.wheres[0] as never)
-    expect(read.sql).toContain('jm.left_at is null')
-    expect(read.sql).toContain('"transactions"."manager_id" is null or')
+    const scope = dialect.sqlToQuery(managerWriteScope(ME))
+    expect(read.params).toEqual(expect.arrayContaining(scope.params))
+    expect(read.sql).toContain('re.role in (')
     const fields = h.select.mock.calls[0]![0]
-    expect(dialect.sqlToQuery(sql`${fields.juniorOnHisProject}`).sql).toContain(
-      'jm.user_id = "transactions"."receiver_id"',
+    expect(dialect.sqlToQuery(sql`${fields.receiverRole}`).sql).toBe('"facts_receiver"."role"')
+    expect(fields.projectManagerId).toBe(projects.managerId)
+  })
+
+  // The row he reads hides that project, so naming it must not answer "yes, it is that one".
+  it.each([
+    ['another manager’s project', 'manager-2', OUT_OF_SCOPE],
+    ['a project he manages', ME, null],
+  ])('a salary without his snapshot: naming %s', async (_label, projectManagerId, expected) => {
+    const row = { ...salary, managerId: 'manager-2', receiverRole: 'JUNIOR', projectManagerId }
+    const h = selectReturning([row])
+    expect(await asyncCodeOf(assertManagerReceiptUpload(h.conn, ME, 'tx-1', 'p-1'))).toEqual(
+      expected,
     )
   })
 
