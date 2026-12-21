@@ -96,7 +96,7 @@ export type UpdateCustomValuesDto = z.infer<typeof updateCustomValuesSchema>
 /**
  * Source of a resolved template variable.
  *   user      — value comes from the user's profile fields
- *   company   — value comes from CONTRACT_COMPANY constants
+ *   company   — value comes from the stored company details
  *   auto      — computed server-side (date, role label, etc.)
  *   custom    — defined in the template's customVariables array
  *   unknown   — token found in template body but not in any known source
