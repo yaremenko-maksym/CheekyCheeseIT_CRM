@@ -2042,7 +2042,8 @@ jobs:
             # requisites-warning + onboarding-regression-pr110 to auth-nav, admin-actions +
             # admin-templates + onboarding-flow + polish-regressions to cache-docs-money (~97 s in all).
             # Predicted leg specs ~159 s, from ~256 s.
-            files: tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/crm/ tests/senior-archive-regression.spec.ts
+            # tests/admin-company-details.spec.ts: real API, one shared settings row, ~10 s.
+            files: tests/admin-company-details.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/crm/ tests/senior-archive-regression.spec.ts
           - name: drop-finance
             # tests/drop-payout-currency.spec.ts (PR #521, feat/drop-payout-currency,
             # not yet merged as of this line landing): drop obligation payout in
