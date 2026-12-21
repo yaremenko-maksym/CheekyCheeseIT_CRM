@@ -2,7 +2,7 @@
 
 ## Agent: stage-planner → coder / devops / autotest leaves
 
-## Status: in_progress
+## Status: review
 
 ## Priority: high
 
@@ -135,6 +135,54 @@ documents stay byte-identical.
 - The brand wordmark in the PDF letterhead stays a constant: it is a logo, not a contract variable.
 - Deploy wiring (`.github/workflows`, `scripts/devops`, runbook) ships in this branch in its own leaf: the
   migration cannot be merged without it.
+- `POST /contracts/sign`, `GET /contracts/me` and `GET /contracts/:id` no longer return company values in
+  `variablesFilled` to non-admins, `companyName` included; the contract text and PDF still show them · rollback:
+  trivial.
+- `GET /users/:id/contract/variables` keeps its roles: a MANAGER preparing a contract
+  sees all nine company values there, and HR sees the ones a template uses in the rendered preview. **Open question for
+  the orchestrator**, not an A1 decision: is that acceptable for bank details? The page and its API stay ADMIN only.
+- Switching admin tabs with unsaved details gives no warning; closing or reloading the browser tab does · rollback:
+  trivial.
+
+## Effects on deploy and rollback
+
+- The seeded row has no contact email, registration number or bank details, because today's constants have none. From
+  the deploy until an admin fills the page, a contract whose text uses one of them cannot be marked ready.
+- Order: manual SQL file → grants file → container swap. The deploy wiring commit must be merged together with the rest.
+- Rollback of the code alone is safe for the schema: the old code ignores the table and the column. A contract marked
+  ready with edited details would then be signed with the old constants, so revert such contracts to draft first.
+- Rollback of the schema: `ALTER TABLE employee_contracts DROP COLUMN company_details_snapshot; DROP TABLE
+  company_details;`, only after the code is rolled back. This loses the edited details and the frozen copies.
+
+## Evidence
+
+Real-database runs used a private scratch PostgreSQL 16, never `crm_db`.
+
+| AC            | Evidence                                                                                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1             | `company-details-ddl.integration.spec.ts` applies the file twice around an edit                                                                                                                                               |
+| 2             | Privilege class and generated files: `db-privileges.integration.spec.ts`. **Deploy wiring is a separate commit that is not on this branch yet** (see below); without it `check-prod-ddl-wiring.py` fails                      |
+| 3             | `packages/shared/src/schemas/company-details.spec.ts`                                                                                                                                                                         |
+| 4, 5, 6       | Company details RBAC, audit and stale-version specs over HTTP on a real database; 12 of them fail when `@Roles` is removed                                                                                                    |
+| 7, 8, 9, 10   | Freeze integration spec (sign, edit, regenerate, compare hash; revert and mark ready again; ready before the change) and PDF byte pins                                                                                        |
+| 11            | `ContractPdfService` unit specs: paragraph, list item, table cell                                                                                                                                                             |
+| 12, 13        | Component tests; uk and en screenshots at 320, 375, 768, 1024, 1280, 1440 and 1920 on a real stack, no page overflow and no console errors                                                                                   |
+| 14            | `apps/e2e/tests/admin-company-details.spec.ts`: 4 passed, 12 passed with `--repeat-each=3`                                                                                                                                    |
+| 15            | Pre-push hook on Linux, Node 22: shared 4155, web 10846, API 29643 tests passed, 0 failed; typecheck clean; lint 0 errors                                                                                                     |
+| Integration   | 13 files, 218 passed (company details, contracts, onboarding, DDL, privileges)                                                                                                                                                |
+| Whole E2E run | Chromium, 5 workers: 1221 passed, 17 failed. One failure was caused by this change (`admin-templates.spec.ts` did not mock the new request) and is fixed. The rest need object storage or one worker and pass that way, except two |
+
+The two E2E tests that still fail locally, `tailored-resume.spec.ts` "HR generates, downloads…" and "HR’s batch GET
+answers 200…", fail the same way on `origin/main` built and seeded identically (34 passed, 2 failed on both sides).
+
+## Not on this branch yet
+
+Changes under `.github/workflows` cannot be pushed until the owner's GitHub token has the `workflow` scope. They are one
+local commit on top of this branch and **must be merged together with it**:
+
+- the SQL file in every production deploy list, before the grants file;
+- `tests/admin-company-details.spec.ts` in the `misc` E2E shard. Without it `check-e2e-shard-coverage.py` fails, and CI
+  would not run the new spec.
 
 ## Do not touch
 
