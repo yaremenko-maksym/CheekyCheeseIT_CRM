@@ -3,7 +3,7 @@
 -- =============================================================================
 --
 -- APPLY:
---   psql -v ON_ERROR_STOP=1 --single-transaction < <this file>
+--   psql -v ON_ERROR_STOP=1 --single-transaction < 2026-12-21_company_details.sql
 --   `SET LOCAL lock_timeout` only binds inside a transaction, and the closing check is
 --   all-or-nothing only if a failure rolls back everything above it.
 --
