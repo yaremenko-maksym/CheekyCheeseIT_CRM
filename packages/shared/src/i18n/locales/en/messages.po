@@ -5607,7 +5607,7 @@ msgstr "Counterparty company's bank details"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
 msgid "contract-variable.companyContactEmail"
-msgstr "Contact email of the contracting company"
+msgstr "Counterparty company's contact email"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
