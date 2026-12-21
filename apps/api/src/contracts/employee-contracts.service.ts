@@ -765,8 +765,9 @@ export class EmployeeContractsService {
         value = isEmpty ? '' : (resolvedMap[key as keyof typeof resolvedMap] ?? '')
       } else if (source === 'company') {
         const resolved = resolvedMap[key as keyof typeof resolvedMap] ?? ''
-        value = resolved.replaceAll(HARD_LINE_BREAK, '\n')
-        isEmpty = !value.trim()
+        isEmpty = !resolved.trim()
+        // Only ADMIN gets the values; other readers learn filled or not filled.
+        value = viewer.role === 'ADMIN' ? resolved.replaceAll(HARD_LINE_BREAK, '\n') : ''
       } else if (source === 'auto') {
         // Auto-computed values (e.g. onboardingDate) from the shared map.
         value =

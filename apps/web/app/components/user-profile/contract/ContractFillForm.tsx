@@ -112,8 +112,8 @@ function AutoFilledRow({ variable }: { variable: ContractVariableInfo }) {
         )}
       </div>
 
-      {/* Resolved value — main information the admin needs to see */}
-      {variable.isEmpty ? (
+      {/* Resolved value; the API withholds a filled company value from a non-admin */}
+      {variable.isEmpty || !variable.value ? (
         <p
           className="mt-0.5 text-[11px] text-muted-foreground"
           data-testid={`auto-var-label-${variable.key}`}

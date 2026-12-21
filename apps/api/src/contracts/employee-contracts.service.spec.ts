@@ -1387,6 +1387,16 @@ describe('EmployeeContractsService', () => {
       expect(v?.isEmpty).toBe(true)
     })
 
+    it('a MANAGER learns only filled or not filled for company fields; the ADMIN gets values', async () => {
+      const manager = { id: 'mgr-uuid', role: 'MANAGER' as const }
+      const service = makeServiceForVariables('JUNIOR', '{{companyLegalName}} {{companyVat}}')
+      const asAdmin = await service.getContractVariables('user-uuid', mockViewer)
+      expect(asAdmin.variables[0]).toMatchObject({ key: 'companyLegalName', isEmpty: false })
+      expect(asAdmin.variables[0]?.value).not.toBe('')
+      const asManager = await service.getContractVariables('user-uuid', manager)
+      expect(asManager.variables).toEqual(asAdmin.variables.map((v) => ({ ...v, value: '' })))
+    })
+
     it('DROP with null dropSharePercent: sharePercent isEmpty=true', async () => {
       const contract = makeContract({ bodyMarkdown: '{{sharePercent}}', customValues: {} })
       const { service, db } = makeService(

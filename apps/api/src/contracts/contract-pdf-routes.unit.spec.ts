@@ -198,3 +198,13 @@ describe('contract PDF routes render the signed text', () => {
     })
   })
 })
+
+it.each([
+  ['the user profile', EmployeeContractsController.prototype.getPdf],
+  ['onboarding', OnboardingContractController.prototype.getOwnPdf],
+])('the contract PDF of %s is never cached: company details can change', (_, handler) => {
+  expect(Reflect.getMetadata('__headers__', handler)).toContainEqual({
+    name: 'Cache-Control',
+    value: 'no-store, private',
+  })
+})

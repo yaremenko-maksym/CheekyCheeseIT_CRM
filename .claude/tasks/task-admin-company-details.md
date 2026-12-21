@@ -138,9 +138,11 @@ documents stay byte-identical.
 - `POST /contracts/sign`, `GET /contracts/me` and `GET /contracts/:id` no longer return company values in
   `variablesFilled` to non-admins, `companyName` included; the contract text and PDF still show them · rollback:
   trivial.
-- `GET /users/:id/contract/variables` keeps its roles: a MANAGER preparing a contract
-  sees all nine company values there, and HR sees the ones a template uses in the rendered preview. **Open question for
-  the orchestrator**, not an A1 decision: is that acceptable for bank details? The page and its API stay ADMIN only.
+- `GET /users/:id/contract/variables` keeps its roles, but only an ADMIN gets company values there; a MANAGER gets
+  filled or not filled. The contract text, its PDF preview (MANAGER in scope) and the rendered template preview (HR)
+  still show the values the text uses. Owner decision 2026-12-21.
+- Unsigned contract PDFs are sent with `no-store`: a cached copy could show older details than the ones mark-ready
+  freezes · rollback: trivial.
 - Switching admin tabs with unsaved details gives no warning; closing or reloading the browser tab does · rollback:
   trivial.
 

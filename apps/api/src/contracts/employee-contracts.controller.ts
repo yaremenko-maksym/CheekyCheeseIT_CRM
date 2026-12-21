@@ -200,14 +200,12 @@ export class EmployeeContractsController {
    * withheld; a SIGNED snapshot is refused to him (`assertNotManagerOnSignedSnapshot`).
    * @Roles() — override the class roles — the owner may read his own; access enforced below.
    *
-   * Cache: private, max-age=60 — lets reloads reuse the browser cache instead
-   * of re-rendering the (expensive) PDF, preventing the 429 that rapid reloads
-   * hit under no-store. `private` keeps it per-browser; 60s bounds staleness.
-   * Throttle: 20 req/min (covers hard-refreshes that bypass the browser cache).
+   * Cache: no-store — a cached draft could show other company details than mark-ready freezes.
+   * Throttle: 20 req/min.
    */
   @Get(':id/contract/pdf')
   @Roles() // override the class roles — owner, ADMIN or MANAGER-in-scope enforced below
-  @Header('Cache-Control', 'private, max-age=60')
+  @Header('Cache-Control', 'no-store, private')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async getPdf(
     @Param('id', ParseUUIDPipe) id: string,

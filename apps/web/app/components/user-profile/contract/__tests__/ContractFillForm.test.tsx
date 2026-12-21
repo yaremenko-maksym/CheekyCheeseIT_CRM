@@ -149,6 +149,29 @@ describe('ContractFillForm — AutoFilledRow displays resolved values', () => {
     })
   })
 
+  it('shows a withheld company value as filled, with its label and no value element', async () => {
+    mockUseContractVariables.mockReturnValue({
+      data: makeVariablesResponse({
+        variables: [
+          { key: 'companyBank', label: 'Bank', source: 'company', value: '', isEmpty: false },
+        ],
+      }),
+      isLoading: false,
+      error: null,
+    })
+
+    render(<ContractFillForm userId="user-uuid" savedCustomValues={{}} onReady={() => {}} />, {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auto-var-filled-companyBank')).toBeTruthy()
+      expect(screen.getByTestId('auto-var-label-companyBank').textContent).toBe('Bank')
+      expect(screen.queryByTestId('auto-var-value-companyBank')).toBeNull()
+      expect(screen.queryByTestId('auto-var-empty-companyBank')).toBeNull()
+    })
+  })
+
   it('does NOT render value element when variable isEmpty=true', async () => {
     mockUseContractVariables.mockReturnValue({
       data: makeVariablesResponse({

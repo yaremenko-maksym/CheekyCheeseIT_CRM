@@ -135,7 +135,7 @@ class SentinelEmployeeContractsController {
 
   @Get(':id/contract/pdf')
   @Roles() // override class roles — this sentinel enforces owner-or-ADMIN in the handler
-  @Header('Cache-Control', 'private, max-age=60')
+  @Header('Cache-Control', 'no-store, private')
   getPdf(
     @Param('id') id: string,
     @CurrentUser() requester: SessionUser,
@@ -166,7 +166,7 @@ class SentinelOnboardingContractController {
   }
 
   @Get('contract/pdf')
-  @Header('Cache-Control', 'private, max-age=60')
+  @Header('Cache-Control', 'no-store, private')
   getOwnPdf(@CurrentUser() _user: SessionUser, @Res() reply: import('fastify').FastifyReply): void {
     void reply.header('Content-Type', 'application/pdf').send(Buffer.from('%PDF-1.4 stub'))
   }
