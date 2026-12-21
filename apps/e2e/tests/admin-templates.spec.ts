@@ -72,6 +72,24 @@ async function mockTemplateApis(page: Page) {
     return jsonOk(r, tpl ?? null)
   })
 
+  // GET /company-details: the editor's variables panel shows the company values. Unmocked it hits
+  // the real API, 401 and bounces the page to /login.
+  await page.route(`${API_GLOB}/company-details`, (r) =>
+    jsonOk(r, {
+      companyName: 'Test Company',
+      companyLegalName: 'Test Company Ltd',
+      companyAddress: '1 Example Street',
+      companyCountry: 'Exampleland',
+      companyContactEmail: '',
+      companyRegNumber: '',
+      companyVat: '',
+      companyBank: '',
+      companyAuthorityBasis: '',
+      version: 1,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }),
+  )
+
   // GET /tos/versions
   await page.route(`${API_GLOB}/tos/versions`, (r) => jsonOk(r, [TOS_VERSION]))
 
