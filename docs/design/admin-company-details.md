@@ -50,4 +50,4 @@ company group. While loading, nothing is shown in place of values; on a load err
 
 ## Contract fill form (employee profile)
 
-An empty company variable is shown as empty with the hint that an administrator fills it on the company page.
+An empty company variable is shown as empty with a hint: an ADMIN is told to fill it in on the company page (link), anyone else that an administrator does it there.

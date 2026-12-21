@@ -15847,7 +15847,7 @@ msgstr "Вкажіть щонайменше одне налаштування"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.COMPANY_DETAIL_MARKUP"
-msgstr "Приберіть розмітку: подвійні фігурні дужки, символи | ` < ** та символи # > * _ - на початку. Вона зламає текст контракту"
+msgstr "Приберіть табуляцію, позначку [ВПИШИ і розмітку: подвійні фігурні дужки, символи | ` < **, а також # > * _ - на початку. Вони зламають текст контракту"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

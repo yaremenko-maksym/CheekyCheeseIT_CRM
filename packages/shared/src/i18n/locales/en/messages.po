@@ -15847,7 +15847,7 @@ msgstr "Specify at least one setting"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.COMPANY_DETAIL_MARKUP"
-msgstr "Remove the markup: double curly braces, the characters | ` < ** and a leading # > * _ or -. It would break the contract text"
+msgstr "Remove tabs, the [ВПИШИ marker and markup: double curly braces, the characters | ` < ** and a leading # > * _ or -. They would break the contract text"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
