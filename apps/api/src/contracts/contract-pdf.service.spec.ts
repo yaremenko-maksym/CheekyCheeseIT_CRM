@@ -15,6 +15,8 @@ const COL_WIDTH = (CONTENT_WIDTH - TABLE_GUTTER) / 2 // ~239.64
 const LEFT_COL_X = PAGE_MARGIN // 50
 const RIGHT_COL_X = PAGE_MARGIN + COL_WIDTH + TABLE_GUTTER // ~305.64
 const RIGHT_EDGE = PAGE_MARGIN + CONTENT_WIDTH // 545.28
+// Single-column company block x (contract-pdf.service.ts `midX`).
+const COMPANY_COL_X = PAGE_MARGIN + CONTENT_WIDTH / 2 - 10
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -238,6 +240,29 @@ describe('ContractPdfService', () => {
       const first = await service.generateContractPdf(makePreviewParams())
       const second = await service.generateContractPdf(makePreviewParams())
       expect(first.sha256Hash).toBe(second.sha256Hash)
+    })
+
+    // An unsigned preview must not claim the company already signed: no
+    // «Підписано» placeholder and no date under «2. Від CheekyCheeseIT».
+    it('unsigned preview draws no «Підписано» mark under the company', async () => {
+      const texts = await drawnTexts(makePreviewParams())
+      expect(texts).not.toContain('Підписано')
+    })
+
+    it('unsigned preview draws no company date even when signedAt is set', async () => {
+      const texts = await drawnTexts({
+        ...makePreviewParams(),
+        signedAt: new Date('2026-06-04T07:00:00.000Z'),
+      })
+      expect(texts).not.toContain('04.06.2026 07:00 UTC')
+    })
+
+    it('signed contract still draws the date under the company column', async () => {
+      const calls = await drawnCalls(makeParams())
+      const companyDateCalls = calls.filter(
+        (call) => call.text === '04.06.2026 07:00 UTC' && Math.abs(call.opts.x - COMPANY_COL_X) < 1,
+      )
+      expect(companyDateCalls).toHaveLength(1)
     })
 
     // Part 3 — template editor preview: {{tokens}} stay VISIBLE (the body is

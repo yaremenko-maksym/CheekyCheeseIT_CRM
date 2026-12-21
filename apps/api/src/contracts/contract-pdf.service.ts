@@ -532,14 +532,17 @@ export class ContractPdfService {
         color: textColor,
       })
       companyY -= SIG_LINE_HEIGHT
-      const companyDateStr = params.signedAt ? formatDateRu(params.signedAt) : 'Підписано'
-      this.pdfGen.drawText(cursor.page, companyDateStr, {
-        x: midX,
-        y: companyY,
-        font: regularFont,
-        size: 9,
-        color: mutedColor,
-      })
+      // An unsigned contract must not show a signed mark or date under the company.
+      if (isSigned) {
+        const companyDateStr = params.signedAt ? formatDateRu(params.signedAt) : 'Підписано'
+        this.pdfGen.drawText(cursor.page, companyDateStr, {
+          x: midX,
+          y: companyY,
+          font: regularFont,
+          size: 9,
+          color: mutedColor,
+        })
+      }
       companyY -= SIG_LINE_HEIGHT
 
       if (companyY < cursor.y) {
