@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CompanyDetails, SessionUser } from '@crm/shared'
 import { LEGACY_COMPANY_DETAILS } from './company-details.store'
+import { contractTextHash } from './contract-rendering'
 import { ContractTemplatesController } from './contract-templates.controller'
 import { EmployeeContractsController } from './employee-contracts.controller'
 import { OnboardingContractController } from './onboarding-contract.controller'
@@ -75,6 +76,10 @@ describe('contract PDF routes render the signed text', () => {
 
     expect(service.getReadyForSigning).toHaveBeenCalledWith(USER_ID)
     expect(sentText(h.generateContractPdf)).toBe(EXPECTED_SNAPSHOT)
+    expect((h.reply as unknown as { header: unknown }).header).toHaveBeenCalledWith(
+      'x-contract-text-hash',
+      contractTextHash(EXPECTED_SNAPSHOT, LEGACY_COMPANY_DETAILS),
+    )
   })
 
   it('GET /users/:id/contract/pdf (unsigned) previews the same snapshot', async () => {

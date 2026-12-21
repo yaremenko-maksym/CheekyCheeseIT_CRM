@@ -18,6 +18,8 @@ import { ContractTemplatesService } from '../contracts/contract-templates.servic
 import { EmployeeContractsService } from '../contracts/employee-contracts.service'
 import { SignedContractsService } from '../contracts/signed-contracts.service'
 import { ContractPdfService } from '../contracts/contract-pdf.service'
+import { OnboardingContractController } from '../contracts/onboarding-contract.controller'
+import { readContractHash } from '../contracts/__test-helpers__/read-contract-hash'
 import { TosService } from '../tos/tos.service'
 import { OnboardingService } from './onboarding.service'
 import { PdfModule } from '../common/pdf/pdf.module'
@@ -472,6 +474,7 @@ describe.skipIf(!hasDatabaseUrl())(
           userId: DMYTRO.id,
           userRole: DMYTRO.role,
           typedName: 'Марченко Дмитро Олексійович',
+          textHash: undefined,
           ip: '127.0.0.1',
           userAgent: 'vitest-integration',
           impersonatorId: ADMIN.id,
@@ -493,10 +496,19 @@ describe.skipIf(!hasDatabaseUrl())(
       // Directly test the sign transition via service (avoids needing full
       // SignedContractsController + audit infrastructure in the test module).
       const signedSvc = app.get(SignedContractsService)
+      const textHash = await readContractHash(
+        new OnboardingContractController(
+          app.get(EmployeeContractsService),
+          app.get(ContractPdfService),
+          app.get(DatabaseService),
+        ),
+        DMYTRO,
+      )
       const result = await signedSvc.sign({
         userId: DMYTRO.id,
         userRole: DMYTRO.role,
         typedName: 'Марченко Дмитро Олексійович',
+        textHash,
         ip: '127.0.0.1',
         userAgent: 'vitest-integration',
         impersonatorId: null,

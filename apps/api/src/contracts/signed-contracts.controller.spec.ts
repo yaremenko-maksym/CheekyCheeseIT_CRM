@@ -59,9 +59,11 @@ describe('SignedContractsController.sign — impersonatorId propagation (SR-H-1)
     const service = { sign: vi.fn().mockReturnValue('signed') }
     const controller = makeController(service)
 
-    controller.sign({}, junior, mkReq())
+    controller.sign({ textHash: 'read' }, junior, mkReq())
 
-    expect(service.sign).toHaveBeenCalledWith(expect.objectContaining({ impersonatorId: null }))
+    expect(service.sign).toHaveBeenCalledWith(
+      expect.objectContaining({ impersonatorId: null, textHash: 'read' }),
+    )
   })
 })
 

@@ -5,6 +5,7 @@ import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import type { ContractPdfService } from './contract-pdf.service'
 import { LEGACY_COMPANY_DETAILS } from './company-details.store'
+import { contractTextHash, renderContractSnapshot } from './contract-rendering'
 import type { EmployeeContractsService } from './employee-contracts.service'
 import {
   SignedContractsService,
@@ -131,6 +132,24 @@ function makeEmployeeContract(overrides: Record<string, unknown> = {}) {
   }
 }
 
+/** What the signer has on screen: the hash the preview of this contract sends. */
+function readHash(
+  contract: {
+    bodyMarkdown: string
+    companyDetailsSnapshot?: typeof LEGACY_COMPANY_DETAILS | null
+  } = makeEmployeeContract(),
+) {
+  const company = contract.companyDetailsSnapshot ?? LEGACY_COMPANY_DETAILS
+  const { snapshot } = renderContractSnapshot(
+    contract.bodyMarkdown,
+    makeUser() as never,
+    company,
+    new Date(),
+    {},
+  )
+  return contractTextHash(snapshot, company)
+}
+
 // ---------------------------------------------------------------------------
 // Mock DB factory
 // ---------------------------------------------------------------------------
@@ -248,6 +267,7 @@ describe('SignedContractsService', () => {
           userId: adminUser.id,
           userRole: 'ADMIN',
           typedName: 'X',
+          textHash: undefined,
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
@@ -274,6 +294,7 @@ describe('SignedContractsService', () => {
           userId: seniorUser.id,
           userRole: 'SENIOR',
           typedName: 'X',
+          textHash: undefined,
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: adminUser.id,
@@ -306,6 +327,7 @@ describe('SignedContractsService', () => {
           userId: seniorUser.id,
           userRole: 'SENIOR',
           typedName: 'X',
+          textHash: undefined,
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: adminUser.id,
@@ -331,6 +353,7 @@ describe('SignedContractsService', () => {
           userId: seniorUser.id,
           userRole: 'SENIOR',
           typedName: '',
+          textHash: undefined,
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
@@ -355,6 +378,7 @@ describe('SignedContractsService', () => {
           userId: seniorUser.id,
           userRole: 'SENIOR',
           typedName: '',
+          textHash: undefined,
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
@@ -379,6 +403,7 @@ describe('SignedContractsService', () => {
           userId: seniorUser.id,
           userRole: 'SENIOR',
           typedName: '',
+          textHash: undefined,
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
@@ -413,6 +438,7 @@ describe('SignedContractsService', () => {
             userId: seniorUser.id,
             userRole: 'SENIOR',
             typedName: '',
+            textHash: undefined,
             ip: '127.0.0.1',
             userAgent: 'vt',
             impersonatorId: null,
@@ -441,6 +467,7 @@ describe('SignedContractsService', () => {
           userId: seniorUser.id,
           userRole: 'SENIOR',
           typedName: '',
+          textHash: undefined,
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
@@ -464,6 +491,7 @@ describe('SignedContractsService', () => {
         userId: seniorUser.id,
         userRole: 'SENIOR',
         typedName: 'Senior One',
+        textHash: readHash(),
         ip: '10.0.0.5',
         userAgent: 'curl/8.0',
         impersonatorId: null,
@@ -495,6 +523,7 @@ describe('SignedContractsService', () => {
         userId: seniorUser.id,
         userRole: 'SENIOR',
         typedName: '',
+        textHash: readHash(ec),
         ip: null,
         userAgent: null,
         impersonatorId: null,
@@ -507,6 +536,41 @@ describe('SignedContractsService', () => {
       // Security (MED#1/MED#2): getReadyForSigning must be called WITH the tx handle
       // so the SELECT runs with FOR UPDATE inside the transaction (locking read).
       expect(empSvc.getReadyForSigning).toHaveBeenCalledWith('senior-1', expect.anything())
+    })
+
+    // CR-H-1: the contract was reverted, changed and marked ready again while the page was open.
+    it.each([
+      ['no hash', undefined],
+      ['the hash of another body', readHash({ bodyMarkdown: 'Old text' })],
+      [
+        'the hash of the same body under another letterhead',
+        readHash({
+          ...makeEmployeeContract(),
+          companyDetailsSnapshot: { ...LEGACY_COMPANY_DETAILS, companyAddress: 'Elsewhere 2' },
+        }),
+      ],
+    ])('refuses to sign a text the signer has not read: %s', async (_name, textHash) => {
+      const mockDb = makeDb()
+      const empSvc = makeEmployeeContractsSvc()
+      const service = new SignedContractsService(
+        mockDb as unknown as DatabaseService,
+        empSvc,
+        makePdfSvc(),
+      )
+
+      await expect(
+        service.sign({
+          userId: seniorUser.id,
+          userRole: 'SENIOR',
+          typedName: undefined,
+          textHash,
+          ip: null,
+          userAgent: null,
+          impersonatorId: null,
+        }),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'CONTRACT_TEXT_CHANGED' } })
+      expect(mockDb.lastInsertValues()).toBeUndefined()
+      expect(empSvc.markSigned).not.toHaveBeenCalled()
     })
 
     // ── OD-7: a new snapshot carries no «Реквизиты компании» section ──
@@ -523,6 +587,7 @@ describe('SignedContractsService', () => {
         userId: seniorUser.id,
         userRole: 'SENIOR',
         typedName: '',
+        textHash: readHash(),
         ip: null,
         userAgent: null,
         impersonatorId: null,
@@ -557,6 +622,7 @@ describe('SignedContractsService', () => {
         userId: seniorUser.id,
         userRole: 'SENIOR',
         typedName: '',
+        textHash: readHash(),
         ip: null,
         userAgent: null,
         impersonatorId: null,
@@ -610,6 +676,7 @@ describe('SignedContractsService', () => {
         userId: seniorUser.id,
         userRole: 'SENIOR',
         typedName: '',
+        textHash: readHash(),
         ip: null,
         userAgent: null,
         impersonatorId: null,
@@ -636,6 +703,7 @@ describe('SignedContractsService', () => {
           userId: seniorUser.id,
           userRole: 'SENIOR',
           typedName: '',
+          textHash: undefined,
           ip: null,
           userAgent: null,
           impersonatorId: null,
@@ -668,6 +736,7 @@ describe('SignedContractsService', () => {
         userId: seniorUser.id,
         userRole: 'SENIOR',
         typedName: '',
+        textHash: readHash(),
         ip: null,
         userAgent: null,
         impersonatorId: null,
@@ -693,15 +762,16 @@ describe('SignedContractsService', () => {
     ])('writes %s, also into variablesFilled', async (_name, companyDetailsSnapshot) => {
       const expected = companyDetailsSnapshot ?? LEGACY_COMPANY_DETAILS
       const mockDb = makeDb()
+      // a blank company value never blocks a contract that was already marked ready
+      const contract = {
+        ...makeEmployeeContract({
+          bodyMarkdown: 'With {{companyLegalName}}, VAT "{{companyVat}}".',
+        }),
+        companyDetailsSnapshot,
+      }
       const service = new SignedContractsService(
         mockDb as unknown as DatabaseService,
-        makeEmployeeContractsSvc({
-          readyContract: makeEmployeeContract({
-            // a blank company value never blocks a contract that was already marked ready
-            bodyMarkdown: 'With {{companyLegalName}}, VAT "{{companyVat}}".',
-            companyDetailsSnapshot,
-          }),
-        }),
+        makeEmployeeContractsSvc({ readyContract: contract }),
         makePdfSvc(),
       )
 
@@ -709,6 +779,7 @@ describe('SignedContractsService', () => {
         userId: seniorUser.id,
         userRole: 'SENIOR',
         typedName: '',
+        textHash: readHash(contract),
         ip: null,
         userAgent: null,
         impersonatorId: null,
@@ -740,6 +811,7 @@ describe('SignedContractsService', () => {
         userId: seniorUser.id,
         userRole: 'SENIOR',
         typedName: '',
+        textHash: readHash(),
         ip: null,
         userAgent: null,
         impersonatorId: null,
@@ -770,6 +842,7 @@ describe('SignedContractsService', () => {
           userId: seniorUser.id,
           userRole: 'SENIOR',
           typedName: '',
+          textHash: readHash(),
           ip: null,
           userAgent: null,
           impersonatorId: null,

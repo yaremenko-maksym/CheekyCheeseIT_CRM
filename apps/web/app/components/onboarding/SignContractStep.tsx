@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { AlertTriangle, FileText, Loader2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { API_ERROR_MESSAGES, type SignedContractDto } from '@crm/shared'
+import { API_ERROR_MESSAGES, CONTRACT_TEXT_HASH_HEADER, type SignedContractDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { confirmOnboardingStep } from '@/context/onboarding'
 import { api } from '@/lib/axios'
@@ -38,6 +38,10 @@ export function SignContractStep() {
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
   const [isLoadingPdf, setIsLoadingPdf] = useState(true)
   const [pdfError, setPdfError] = useState(false)
+  /** Names the text on screen: the server refuses to sign any other one. */
+  const [textHash, setTextHash] = useState<string>()
+  // A new object each time: its identity alone restarts the PDF effect.
+  const [pdfRequest, setPdfRequest] = useState({})
   const queryClient = useQueryClient()
 
   const legalNameMissing = !user?.legalFullName?.trim()
@@ -56,6 +60,8 @@ export function SignContractStep() {
     setIsLoadingPdf(true)
     setPdfError(false)
     setBlobUrl(null)
+    // The new PDF may hold another text: consent given to the old one does not count.
+    setConfirmed(false)
 
     void api
       .get('/onboarding/contract/pdf', { responseType: 'blob' })
@@ -63,6 +69,7 @@ export function SignContractStep() {
         if (cancelled) return
         objectUrl = URL.createObjectURL(res.data as Blob)
         setBlobUrl(objectUrl)
+        setTextHash(res.headers[CONTRACT_TEXT_HASH_HEADER] as string | undefined)
       })
       .catch(() => {
         if (cancelled) return
@@ -74,11 +81,11 @@ export function SignContractStep() {
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [user])
+  }, [user, pdfRequest])
 
   const signMutation = useMutation<SignedContractDto, Error, void>({
     mutationFn: async () => {
-      const res = await api.post<SignedContractDto>('/contracts/sign', {})
+      const res = await api.post<SignedContractDto>('/contracts/sign', { textHash })
       return res.data
     },
     onSuccess: async (data) => {
@@ -96,6 +103,11 @@ export function SignContractStep() {
       const code = getApiErrorCode(err)
       if (code === 'LEGAL_NAME_REQUIRED') {
         toast.error(getApiErrorMessage(err))
+        return
+      }
+      if (code === 'CONTRACT_TEXT_CHANGED') {
+        toast.error(getApiErrorMessage(err))
+        setPdfRequest({})
         return
       }
       if (code === 'ADMIN_DOES_NOT_SIGN_CONTRACTS') {

@@ -1,6 +1,7 @@
 import 'reflect-metadata'
 import { ModulesContainer, NestFactory } from '@nestjs/core'
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
+import { CONTRACT_TEXT_HASH_HEADER } from '@crm/shared'
 import cookie from '@fastify/cookie'
 import helmet from '@fastify/helmet'
 import multipart from '@fastify/multipart'
@@ -97,6 +98,7 @@ async function bootstrap() {
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
+    exposedHeaders: [CONTRACT_TEXT_HASH_HEADER],
     preflightContinue: false,
     optionsSuccessStatus: 204,
   })

@@ -2,6 +2,20 @@ import type { Page } from '@playwright/test'
 import { REAL_API_BASE, SEED_ADMIN_EMAIL, uniqueExplorerTxUrl, withThrottleRetry } from './common'
 import { loginViaApi } from './auth'
 
+/** The hash of the text in the signer's preview: `POST /contracts/sign` refuses to sign without it. */
+async function readContractHash(page: Page): Promise<string | undefined> {
+  const res = await withThrottleRetry(
+    () => page.request.get(`${REAL_API_BASE}/api/onboarding/contract/pdf`),
+    'GET /onboarding/contract/pdf',
+  )
+  if (res.status() !== 200) {
+    throw new Error(
+      `GET /onboarding/contract/pdf failed: HTTP ${res.status()} — ${await res.text()}`,
+    )
+  }
+  return res.headers()['x-contract-text-hash']
+}
+
 // ---------------------------------------------------------------------------
 // onboardDropViaAPI
 // ---------------------------------------------------------------------------
@@ -12,7 +26,7 @@ import { loginViaApi } from './auth'
  * Steps:
  *   1. ADMIN PATCH /api/users/:id {legalFullName} — required for contract signature
  *   2. ADMIN POST /api/users/:id/contract/ready — WITHOUT Content-Type:json (Fastify quirk)
- *   3. DROP POST /api/contracts/sign {typedName} — bypass-listed in OnboardingGuard
+ *   3. DROP POST /api/contracts/sign {typedName, textHash} — bypass-listed in OnboardingGuard
  *   4. DROP POST /api/tos/accept — bypass-listed in OnboardingGuard
  *
  * Restores ADMIN session on exit.
@@ -65,10 +79,11 @@ export async function onboardDropViaAPI(
   // Step 3 & 4: Switch to DROP session, sign contract and accept ToS
   await loginViaApi(page, opts.dropEmail)
 
+  const textHash = await readContractHash(page)
   const signRes = await withThrottleRetry(
     () =>
       page.request.post(`${REAL_API_BASE}/api/contracts/sign`, {
-        data: { typedName: 'Test Drop Onboarded Testovych' },
+        data: { typedName: 'Test Drop Onboarded Testovych', textHash },
       }),
     'POST /contracts/sign',
   )
@@ -122,10 +137,11 @@ export async function onboardDropViaAPI(
 export async function signContractAndAcceptTosViaAPI(page: Page, email: string): Promise<void> {
   await loginViaApi(page, email)
 
+  const textHash = await readContractHash(page)
   const signRes = await withThrottleRetry(
     () =>
       page.request.post(`${REAL_API_BASE}/api/contracts/sign`, {
-        data: { typedName: 'E2E Contract Sign' },
+        data: { typedName: 'E2E Contract Sign', textHash },
       }),
     `signContractAndAcceptTosViaAPI(${email}): sign`,
   )

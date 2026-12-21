@@ -51,7 +51,7 @@ export class SignedContractsController {
     @CurrentUser() user: SessionUser,
     @Req() request: FastifyRequest,
   ) {
-    const { typedName } = signContractSchema.parse(body)
+    const { typedName, textHash } = signContractSchema.parse(body)
     const ip = (request.ip as string | undefined) ?? null
     const userAgent = (request.headers['user-agent'] as string | undefined)?.slice(0, 1000) ?? null
 
@@ -59,6 +59,7 @@ export class SignedContractsController {
       userId: user.id,
       userRole: user.role,
       typedName,
+      textHash,
       ip,
       userAgent,
       // Бэклог 212 — see signed-contracts.service.ts `sign()` doc.

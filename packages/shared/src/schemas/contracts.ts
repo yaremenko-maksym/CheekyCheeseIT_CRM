@@ -127,8 +127,13 @@ export const signedContractSchema = z.object({
 export const signContractSchema = z
   .object({
     typedName: z.string().max(200).optional(),
+    /** `CONTRACT_TEXT_HASH_HEADER` of the preview the signer read; `sign` refuses any other text. */
+    textHash: z.string().max(64).optional(),
   })
   .strict()
+
+/** Response header of GET /onboarding/contract/pdf: identifies the exact text in that PDF. */
+export const CONTRACT_TEXT_HASH_HEADER = 'x-contract-text-hash'
 
 export type ContractTargetRole = z.infer<typeof contractTargetRoleSchema>
 export type ContractTemplateDto = z.infer<typeof contractTemplateSchema>

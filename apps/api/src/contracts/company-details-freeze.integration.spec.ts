@@ -27,7 +27,9 @@ import { ContractPdfService, type GenerateContractPdfParams } from './contract-p
 import type { ContractTemplatesService } from './contract-templates.service'
 import { EmployeeContractsController } from './employee-contracts.controller'
 import { EmployeeContractsService } from './employee-contracts.service'
+import { OnboardingContractController } from './onboarding-contract.controller'
 import { SignedContractsService } from './signed-contracts.service'
+import { readContractHash } from './__test-helpers__/read-contract-hash'
 
 const SEED_ADMIN_ID = 'a8f4d3b1-c2e5-4a1f-9b3d-8c7e6f5a4b21'
 const ADMIN = { id: SEED_ADMIN_ID, role: 'ADMIN' } as SessionUser
@@ -71,6 +73,7 @@ describe.skipIf(!hasDatabaseUrl())('company details of a contract (real DB)', ()
   let service: EmployeeContractsService
   let signed: SignedContractsService
   let controller: EmployeeContractsController
+  let onboarding: OnboardingContractController
   let pdf: ContractPdfService
   const templateId = randomUUID()
   const userIds: string[] = []
@@ -92,6 +95,7 @@ describe.skipIf(!hasDatabaseUrl())('company details of a contract (real DB)', ()
     pdf = new ContractPdfService(new PdfGenerationService())
     signed = new SignedContractsService(dbSvc, service, pdf)
     controller = new EmployeeContractsController(service, pdf, dbSvc, signed)
+    onboarding = new OnboardingContractController(service, pdf, dbSvc)
 
     // Inactive, so no other spec sees it; no custom variables, so only company fields can be blank.
     await db.insert(contractTemplates).values({
@@ -157,11 +161,14 @@ describe.skipIf(!hasDatabaseUrl())('company details of a contract (real DB)', ()
     return row!
   }
 
-  const sign = (userId: string) =>
+  const readHash = (userId: string) => readContractHash(onboarding, { ...ADMIN, id: userId })
+
+  const sign = async (userId: string, textHash?: string) =>
     signed.sign({
       userId,
       userRole: 'JUNIOR',
       typedName: undefined,
+      textHash: textHash ?? (await readHash(userId)),
       ip: null,
       userAgent: null,
       impersonatorId: null,
@@ -220,6 +227,26 @@ describe.skipIf(!hasDatabaseUrl())('company details of a contract (real DB)', ()
 
     await service.markReady(userId, ADMIN)
     expect((await contractRow(userId)).companyDetailsSnapshot).toEqual(NEW)
+    expect((await sign(userId)).bodyMarkdownSnapshot).toContain(`Company: ${NEW.companyName}`)
+  }, 30_000)
+
+  it('(b2) a page opened before the revert cannot sign the new text', async () => {
+    const userId = await makeContract()
+    await service.markReady(userId, ADMIN)
+    const read = await readHash(userId)
+    await storeCompanyDetails(db, NEW)
+    await service.revert(userId, 'READY_TO_SIGN', ADMIN)
+    await service.markReady(userId, ADMIN)
+
+    await expect(sign(userId, read)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'CONTRACT_TEXT_CHANGED' },
+    })
+
+    expect((await contractRow(userId)).status).toBe('READY_TO_SIGN')
+    expect(
+      await db.select().from(signedContracts).where(eq(signedContracts.userId, userId)),
+    ).toEqual([])
     expect((await sign(userId)).bodyMarkdownSnapshot).toContain(`Company: ${NEW.companyName}`)
   }, 30_000)
 

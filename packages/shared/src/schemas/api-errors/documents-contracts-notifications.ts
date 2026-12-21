@@ -68,6 +68,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'CONTRACT_STATUS_CHANGED',
   'CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
   'CONTRACT_NOT_READY',
+  'CONTRACT_TEXT_CHANGED',
   'CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
   'CONTRACT_UNFILLED_PLACEHOLDER',
   'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
@@ -157,6 +158,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   CONTRACT_STATUS_CHANGED: [],
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: ['status'],
   CONTRACT_NOT_READY: [],
+  CONTRACT_TEXT_CHANGED: [],
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: ['keys'],
   CONTRACT_UNFILLED_PLACEHOLDER: ['fields', 'more', 'unsaved'],
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: ['source'],
@@ -343,6 +345,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_NOT_READY: /* i18n */ {
     id: 'api-error.CONTRACT_NOT_READY',
     message: 'Контракт не готовий до підпису',
+  },
+  CONTRACT_TEXT_CHANGED: /* i18n */ {
+    id: 'api-error.CONTRACT_TEXT_CHANGED',
+    message:
+      'Текст контракту змінився, поки сторінка була відкрита. Прочитайте нову версію та підпишіть її',
   },
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: /* i18n */ {
     id: 'api-error.CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
@@ -583,6 +590,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT:
     "Can't revert to draft: the contract is already {status, select, DRAFT {a draft} READY_TO_SIGN {awaiting signature} SIGNED {signed} CANCELLED {cancelled} other {in another status}}",
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
+  CONTRACT_TEXT_CHANGED:
+    'The contract text changed while this page was open. Read the new version and sign it',
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
   CONTRACT_UNFILLED_PLACEHOLDER:
     "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark “[ВПИШИ: …]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",

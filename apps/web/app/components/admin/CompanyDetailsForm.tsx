@@ -82,7 +82,7 @@ const isRequired = (key: CompanyDetailKey) => !companyDetailsSchema.shape[key].s
 /** Same trimming as the shared schema, but it also works on values the schema refuses. */
 function normalize(value: string): string {
   return value
-    .split(/\r\n?|\n/)
+    .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
     .join('\n')
@@ -344,8 +344,13 @@ export function CompanyDetailsSkeleton() {
         ))}
       </CardContent>
       <CardFooter className="justify-end">
-        {/* Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it */}
-        <Skeleton className={cn(CONTROL_CLASS, 'w-full sm:w-28')} />
+        <Skeleton
+          className={cn(
+            CONTROL_CLASS,
+            // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+            'w-full sm:w-28',
+          )}
+        />
       </CardFooter>
     </Card>
   )

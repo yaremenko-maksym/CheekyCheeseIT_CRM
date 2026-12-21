@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   COMPANY_DETAIL_KEYS,
   type CompanyDetailKey,
@@ -313,4 +314,14 @@ export function renderContractSnapshot(
   )
   const complete = unfilledKeys.length === 0 && gapSource === null
   return { snapshot, variables, unfilledKeys, gapSource, emptyCompanyKeys, complete }
+}
+
+/**
+ * Identifies everything the contract PDF prints: the preview sends it, `sign` compares it, so nobody
+ * signs a text that changed (revert, edit, ready again) after they opened the page.
+ */
+export function contractTextHash(snapshot: string, company: ContractCompanyDetails): string {
+  return createHash('sha256')
+    .update(JSON.stringify([snapshot, company]))
+    .digest('hex')
 }

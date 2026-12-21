@@ -205,7 +205,7 @@ export function useResetContractToTemplate(userId: string) {
 /**
  * Returns a function that fetches the PDF blob on demand and creates an object URL.
  * The caller is responsible for revoking the URL when done.
- * Throttle: 5 req/min — backend returns 429 if exceeded.
+ * Throttle: 20 req/min — backend returns 429 if exceeded.
  */
 export async function fetchContractPdfBlob(
   userId: string,

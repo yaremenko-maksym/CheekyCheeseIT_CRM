@@ -1,7 +1,7 @@
 import { Controller, Get, Header, HttpStatus, Res } from '@nestjs/common'
 import type { FastifyReply } from 'fastify'
 import { Throttle } from '@nestjs/throttler'
-import type { SessionUser } from '@crm/shared'
+import { CONTRACT_TEXT_HASH_HEADER, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { DatabaseService } from '../database/database.service'
@@ -10,7 +10,7 @@ import { companyDetailsForContract, withoutCompanySnapshot } from './company-det
 import { ContractPdfService } from './contract-pdf.service'
 import { safeContractFilename } from './contract-filename.util'
 import { EmployeeContractsService } from './employee-contracts.service'
-import { renderContractSnapshot } from './contract-rendering'
+import { contractTextHash, renderContractSnapshot } from './contract-rendering'
 
 /**
  * A3-1 — Self-service onboarding contract endpoints.
@@ -90,6 +90,7 @@ export class OnboardingContractController {
     await reply
       .header('Content-Type', 'application/pdf')
       .header('Content-Disposition', contentDisposition)
+      .header(CONTRACT_TEXT_HASH_HEADER, contractTextHash(snapshot, company))
       .send(pdfBuffer)
   }
 }

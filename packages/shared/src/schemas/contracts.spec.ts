@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { createI18n } from '../i18n/catalog'
 import {
+  CONTRACT_TEXT_HASH_HEADER,
   CONTRACT_VARIABLE_DESCRIPTIONS,
   CONTRACT_VARIABLE_DESCRIPTIONS_BRACED,
   customVariableSchema,
   createContractTemplateSchema,
   previewContractPdfSchema,
+  signContractSchema,
   signedContractSchema,
 } from './contracts'
 
@@ -296,5 +298,18 @@ describe('createContractTemplateSchema', () => {
     })
     expect(result.success).toBe(true)
     expect(result.data?.customVariables).toEqual([])
+  })
+})
+
+describe('signContractSchema.textHash', () => {
+  it('takes a sha256 hex, refuses anything longer and any unknown field', () => {
+    expect(signContractSchema.safeParse({ textHash: 'a'.repeat(64) }).success).toBe(true)
+    expect(signContractSchema.safeParse({ textHash: 'a'.repeat(65) }).success).toBe(false)
+    expect(signContractSchema.safeParse({ hash: 'a' }).success).toBe(false)
+  })
+
+  it('names a valid lower-case HTTP header', () => {
+    // An empty name would drop the header, and every signature would answer 409.
+    expect(CONTRACT_TEXT_HASH_HEADER).toMatch(/^x-[a-z-]+$/)
   })
 })

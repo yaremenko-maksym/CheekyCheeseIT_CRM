@@ -148,6 +148,7 @@ const SITES: Site[] = [
         userId: EMPLOYEE_ID,
         userRole: 'SENIOR',
         typedName: undefined,
+        textHash: undefined,
         ip: '127.0.0.1',
         userAgent: 'vt',
         impersonatorId: ADMIN_ID,

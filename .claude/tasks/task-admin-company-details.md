@@ -76,7 +76,8 @@ documents stay byte-identical.
   missing row the insert is `ON CONFLICT DO NOTHING` and zero rows means 409.
 - Guaranteed under lock: the details a contract was checked against are the details frozen into it — one read,
   used for both the check and the UPDATE of the locked contract row.
-- Guaranteed under lock: signing uses the snapshot of the locked contract row.
+- Guaranteed under lock: signing uses the snapshot of the locked contract row, and only if its text is the one in
+  the preview the signer opened (hash of the text and the letterhead; otherwise 409 `CONTRACT_TEXT_CHANGED`).
 - Accepted best-effort: none.
 - Helper: `CompanyDetailsService.update` (the only writer); `EmployeeContractsService.markReady` / `revert` (the only
   writers of the snapshot).
@@ -126,6 +127,8 @@ documents stay byte-identical.
 ## Assumptions
 
 - Details freeze at mark-ready, not at signing — the employee must sign what was shown · rollback: one PR.
+- Signing refuses a text that changed after the page was opened: the gap existed before, but editable details make it
+  likelier · rollback: one PR.
 - Contracts marked ready before this change keep the old constants — they were shown with them · rollback: one PR.
 - The blank check runs only at mark-ready, for every role that can mark ready (ADMIN and MANAGER) · rollback: trivial.
 - Audit rows go to `user_audit_log` with the acting admin as target, since the table requires a target user; values
@@ -151,8 +154,12 @@ documents stay byte-identical.
 - The seeded row has no contact email, registration number or bank details, because today's constants have none. From
   the deploy until an admin fills the page, a contract whose text uses one of them cannot be marked ready.
 - Order: manual SQL file → grants file → container swap. The deploy wiring commit must be merged together with the rest.
-- Rollback of the code alone is safe for the schema: the old code ignores the table and the column. A contract marked
-  ready with edited details would then be signed with the old constants, so revert such contracts to draft first.
+- Rollback: first return every contract marked ready with edited details to draft, otherwise the old code signs it with
+  the old constants. Then merge a revert PR of the application code that keeps the SQL file, its deploy wiring, the
+  Drizzle declarations and the privilege class of the table; the old code ignores the table and the column.
+- Rolling forward again after a rollback: a contract reverted and marked ready by the old code still holds its earlier
+  frozen copy, so return ready contracts to draft and mark them ready again.
+- A sign page opened before the deploy sends no text hash and gets 409; reloading the page fixes it.
 - Rollback of the schema: `ALTER TABLE employee_contracts DROP COLUMN company_details_snapshot; DROP TABLE
   company_details;`, only after the code is rolled back. This loses the edited details and the frozen copies.
 
