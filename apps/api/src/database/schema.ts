@@ -4,6 +4,7 @@
  * reads this file) see exactly the same set of tables, views, enums and relations.
  */
 export * from './schema/documents'
+export * from './schema/company-details'
 export * from './schema/enums'
 export * from './schema/users'
 export * from './schema/senior-availability'

@@ -371,6 +371,9 @@ export const employeeContracts = pgTable(
     // Keys match custom_variables[].key from the source template.
     // Stored as JSONB; defaults to {} for backward compat.
     customValues: jsonb('custom_values').$type<Record<string, string>>().notNull().default({}),
+    // The company details this contract was checked against when it was marked ready to sign.
+    // NULL for drafts and for contracts marked ready before the column existed.
+    companyDetailsSnapshot: jsonb('company_details_snapshot').$type<Record<string, string>>(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
