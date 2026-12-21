@@ -1,6 +1,7 @@
 /**
  * Documents, invoice signatures, contract templates, signed contracts, ToS, employee contracts.
  */
+import type { CompanyDetails } from '@crm/shared'
 import { relations, sql } from 'drizzle-orm'
 import {
   boolean,
@@ -373,7 +374,7 @@ export const employeeContracts = pgTable(
     customValues: jsonb('custom_values').$type<Record<string, string>>().notNull().default({}),
     // The company details this contract was checked against when it was marked ready to sign.
     // NULL for drafts and for contracts marked ready before the column existed.
-    companyDetailsSnapshot: jsonb('company_details_snapshot').$type<Record<string, string>>(),
+    companyDetailsSnapshot: jsonb('company_details_snapshot').$type<CompanyDetails>(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
