@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   COMPANY_DETAIL_KEYS,
+  COMPANY_DETAIL_LABELS,
   companyDetailsResponseSchema,
   companyDetailsSchema,
   updateCompanyDetailsSchema,
@@ -8,6 +9,28 @@ import {
   type CompanyDetailKey,
 } from './company-details'
 import { zodIssueCode } from './zod-errors'
+
+describe('COMPANY_DETAIL_LABELS', () => {
+  it('names every field, with an id taken from its key', () => {
+    expect(COMPANY_DETAIL_LABELS).toEqual({
+      companyName: { id: 'company-detail.companyName', message: 'Назва компанії' },
+      companyLegalName: { id: 'company-detail.companyLegalName', message: 'Юридична назва' },
+      companyAddress: { id: 'company-detail.companyAddress', message: 'Адреса' },
+      companyCountry: { id: 'company-detail.companyCountry', message: 'Країна' },
+      companyContactEmail: {
+        id: 'company-detail.companyContactEmail',
+        message: 'Контактний email',
+      },
+      companyRegNumber: { id: 'company-detail.companyRegNumber', message: 'Реєстраційний номер' },
+      companyVat: { id: 'company-detail.companyVat', message: 'VAT-номер' },
+      companyBank: { id: 'company-detail.companyBank', message: 'Банківські реквізити' },
+      companyAuthorityBasis: {
+        id: 'company-detail.companyAuthorityBasis',
+        message: 'Підстава повноважень',
+      },
+    })
+  })
+})
 
 const VALID: CompanyDetails = {
   companyName: 'Cheeky Cheese IT',
