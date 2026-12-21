@@ -33,8 +33,13 @@ vi.mock('sonner', () => ({
 // Mock react-router-dom / TanStack Router navigate (used by MissingFieldsBanner)
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
-  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  Link: ({ children, to }: { children: React.ReactNode; to?: string }) => (
+    <a href={to}>{children}</a>
+  ),
 }))
+
+const auth = vi.hoisted(() => ({ user: null as { role: string } | null }))
+vi.mock('@/context/auth', () => ({ useAuth: () => auth }))
 
 const mutations = vi.hoisted(() => ({ save: vi.fn(), markReady: vi.fn() }))
 
@@ -366,5 +371,72 @@ describe('ContractFillForm — custom-variable gate and submit', () => {
     } finally {
       process.off('unhandledRejection', unhandled)
     }
+  })
+})
+
+describe('ContractFillForm — empty company variable', () => {
+  const EMPTY_BANK = {
+    key: 'companyBank',
+    label: 'Банківські реквізити',
+    source: 'company' as const,
+    value: '',
+    isEmpty: true,
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    auth.user = { role: 'ADMIN' }
+    mutations.save.mockResolvedValue(undefined)
+    mutations.markReady.mockResolvedValue(undefined)
+    await loadCatalog('uk')
+  })
+
+  function renderWith(variables: ContractVariablesResponse['variables']) {
+    mockUseContractVariables.mockReturnValue({
+      data: makeVariablesResponse({ variables }),
+      isLoading: false,
+      error: null,
+    })
+    render(<ContractFillForm userId="user-uuid" savedCustomValues={{}} onReady={() => {}} />, {
+      wrapper: makeWrapper(),
+    })
+  }
+
+  it('shows it as empty with a link to the company details page for an ADMIN', () => {
+    renderWith([EMPTY_BANK])
+
+    expect(screen.getByTestId('auto-var-empty-companyBank')).toBeInTheDocument()
+    expect(screen.getByTestId('auto-var-company-hint-companyBank')).toHaveTextContent(
+      'Заповнює адміністратор на сторінці «Реквізити компанії».',
+    )
+    expect(screen.getByRole('link', { name: 'Реквізити компанії' })).toHaveAttribute(
+      'href',
+      '/admin/company',
+    )
+  })
+
+  it('shows the same hint without a link to anyone else', () => {
+    auth.user = { role: 'HR' }
+    renderWith([EMPTY_BANK])
+
+    expect(screen.getByTestId('auto-var-company-hint-companyBank')).toHaveTextContent(
+      'Заповнює адміністратор на сторінці «Реквізити компанії».',
+    )
+    expect(screen.queryByRole('link', { name: 'Реквізити компанії' })).not.toBeInTheDocument()
+  })
+
+  it('leaves the decision to the server: the button works, but nothing claims all is filled', async () => {
+    renderWith([EMPTY_BANK])
+
+    expect(screen.queryByTestId('all-fields-ready-indicator')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('contract-fill-submit-btn'))
+    await waitFor(() => expect(mutations.markReady).toHaveBeenCalledTimes(1))
+  })
+
+  it('gives no company hint for an empty profile variable', () => {
+    renderWith([{ ...EMPTY_BANK, key: 'salary', label: 'Зарплата', source: 'user' }])
+
+    expect(screen.queryByTestId('auto-var-company-hint-salary')).not.toBeInTheDocument()
+    expect(screen.getByTestId('contract-fill-submit-btn')).toBeDisabled()
   })
 })

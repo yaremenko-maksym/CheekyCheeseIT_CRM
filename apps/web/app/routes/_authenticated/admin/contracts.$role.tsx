@@ -26,6 +26,7 @@ const MarkdownDiff = lazy(() =>
   import('@/components/admin/MarkdownDiff').then((m) => ({ default: m.MarkdownDiff })),
 )
 import { VariablesPanel } from '@/components/contracts/VariablesPanel'
+import { useCompanyDetails } from '@/hooks/use-company-details'
 import {
   buildTokenHighlightExtension,
   injectTokenHighlightStyles,
@@ -253,6 +254,7 @@ function ContractEditorPage() {
     }
   }, [parsed.success, navigate])
 
+  const { data: companyDetails } = useCompanyDetails()
   const { data: template, isLoading } = useQuery<ContractTemplateRow | null>({
     queryKey: ['contract-template', role],
     queryFn: async () => {
@@ -522,6 +524,7 @@ function ContractEditorPage() {
             customVariables={customVariables}
             onCustomVariablesChange={setCustomVariables}
             onInsertToken={handleInsertToken}
+            companyDetails={companyDetails}
           />
         </div>
       </div>

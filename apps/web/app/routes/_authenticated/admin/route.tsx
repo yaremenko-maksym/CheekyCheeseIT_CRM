@@ -25,6 +25,7 @@ function AdminTemplatesRoot() {
   // load).
   const ADMIN_TABS = [
     { value: 'contracts', label: t`Контракти`, ariaLabel: t`Контракти` },
+    { value: 'company', label: t`Реквізити компанії`, ariaLabel: t`Реквізити компанії` },
     { value: 'tos', label: t`Умови використання`, ariaLabel: t`Умови використання` },
     { value: 'login-as', label: t`Увійти як`, ariaLabel: t`Увійти як` },
     { value: 'integrations', label: t`Інтеграції`, ariaLabel: t`Інтеграції` },
@@ -74,7 +75,7 @@ function AdminTemplatesRoot() {
       <PageHeader>
         {/* Animated tab navigation — pill animation via motion */}
         <div
-          className="mt-2 overflow-x-auto"
+          className="mt-2 overflow-x-auto [&_button]:min-h-11 lg:[&_button]:min-h-0"
           role="navigation"
           aria-label={t`Розділи адміністратора`}
           data-testid="admin-tabs-nav"
@@ -90,6 +91,9 @@ function AdminTemplatesRoot() {
           <span className="sr-only">
             <a data-testid="admin-templates-tab-contracts" href="/admin/contracts">
               {t`Контракти`}
+            </a>
+            <a data-testid="admin-templates-tab-company" href="/admin/company">
+              {t`Реквізити компанії`}
             </a>
             <a data-testid="admin-templates-tab-tos" href="/admin/tos">
               {t`Умови використання`}

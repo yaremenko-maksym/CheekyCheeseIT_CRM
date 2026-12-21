@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { CONTRACT_VARIABLE_DESCRIPTIONS } from '@crm/shared'
-import type { CustomVariable } from '@crm/shared'
+import { COMPANY_DETAIL_KEYS, CONTRACT_VARIABLE_DESCRIPTIONS } from '@crm/shared'
+import type { CompanyDetailKey, CompanyDetailsResponse, CustomVariable } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,7 +16,7 @@ import { AddCustomVariableDialog, DeleteCustomVariableDialog } from './AddCustom
 // ── Variable source labels (template G — `msg`, resolved via `i18n._()`) ───
 const EMPLOYEE_CARD: MessageDescriptor = msg`Профіль співробітника`
 const AUTO: MessageDescriptor = msg`Авто`
-const COMPANY_CONSTANTS: MessageDescriptor = msg`Константи компанії`
+const COMPANY_DETAILS: MessageDescriptor = msg`Реквізити компанії`
 const SYSTEM_VARIABLE_SOURCE: Partial<Record<string, MessageDescriptor>> = {
   employeeName: EMPLOYEE_CARD,
   employeeEmail: EMPLOYEE_CARD,
@@ -28,14 +29,6 @@ const SYSTEM_VARIABLE_SOURCE: Partial<Record<string, MessageDescriptor>> = {
   rnokpp: EMPLOYEE_CARD,
   phone: EMPLOYEE_CARD,
   registrationAddress: EMPLOYEE_CARD,
-  companyName: COMPANY_CONSTANTS,
-  companyLegalName: COMPANY_CONSTANTS,
-  companyAddress: COMPANY_CONSTANTS,
-  companyCountry: COMPANY_CONSTANTS,
-  companyRegNumber: COMPANY_CONSTANTS,
-  companyVat: COMPANY_CONSTANTS,
-  companyBank: COMPANY_CONSTANTS,
-  companyAuthorityBasis: COMPANY_CONSTANTS,
   walletUsdt: EMPLOYEE_CARD,
   bankUahFop: EMPLOYEE_CARD,
   preferredMethod: EMPLOYEE_CARD,
@@ -43,18 +36,31 @@ const SYSTEM_VARIABLE_SOURCE: Partial<Record<string, MessageDescriptor>> = {
   contractNumber: msg`Авто (CHK-N-YYYY)`,
 }
 
+const isCompanyKey = (key: string): key is CompanyDetailKey =>
+  (COMPANY_DETAIL_KEYS as readonly string[]).includes(key)
+
 // ── SystemVariableRow ──────────────────────────────────────────────────────
 interface SystemVariableRowProps {
   varKey: string
   description: string
+  /** Saved value of a company variable; undefined when it is not known. */
+  companyValue: string | undefined
   isUsed: boolean
   onInsert: (token: string) => void
 }
 
-function SystemVariableRow({ varKey, description, isUsed, onInsert }: SystemVariableRowProps) {
+function SystemVariableRow({
+  varKey,
+  description,
+  companyValue,
+  isUsed,
+  onInsert,
+}: SystemVariableRowProps) {
   const { t, i18n } = useLingui()
   const token = `{{${varKey}}}`
-  const source = i18n._(SYSTEM_VARIABLE_SOURCE[varKey] ?? AUTO)
+  const source = i18n._(
+    isCompanyKey(varKey) ? COMPANY_DETAILS : (SYSTEM_VARIABLE_SOURCE[varKey] ?? AUTO),
+  )
 
   return (
     <div
@@ -74,6 +80,24 @@ function SystemVariableRow({ varKey, description, isUsed, onInsert }: SystemVari
           )}
         </div>
         <p className="text-[11px] text-muted-foreground leading-snug">{description}</p>
+        {companyValue !== undefined &&
+          (companyValue.trim() ? (
+            <p
+              className="line-clamp-2 whitespace-pre-line break-words text-xs text-muted-foreground"
+              title={companyValue}
+              data-testid={`system-var-value-${varKey}`}
+            >
+              {companyValue}
+            </p>
+          ) : (
+            <Badge
+              variant="outline"
+              className="h-5 w-fit border-amber-500/50 px-1.5 text-[10px] text-amber-600 dark:text-amber-400"
+              data-testid={`system-var-empty-${varKey}`}
+            >
+              <Trans>Не заповнено</Trans>
+            </Badge>
+          ))}
         <p className="text-[10px] text-muted-foreground/60">{source}</p>
       </div>
       <Button
@@ -281,6 +305,8 @@ export interface VariablesPanelProps {
   onCustomVariablesChange: (vars: CustomVariable[]) => void
   /** Called when user clicks «Вставить» — inserts token at editor cursor */
   onInsertToken: (token: string) => void
+  /** Undefined while loading or after an error: the panel then shows no values and no "empty" marks. */
+  companyDetails?: CompanyDetailsResponse | undefined
 }
 
 export function VariablesPanel({
@@ -288,6 +314,7 @@ export function VariablesPanel({
   customVariables,
   onCustomVariablesChange,
   onInsertToken,
+  companyDetails,
 }: VariablesPanelProps) {
   const [addOpen, setAddOpen] = useState(false)
   const [prefillKey, setPrefillKey] = useState('')
@@ -415,13 +442,25 @@ export function VariablesPanel({
         {!systemCollapsed && (
           <div className="space-y-0.5">
             {systemEntries.map(([key, description]) => (
-              <SystemVariableRow
-                key={key}
-                varKey={key}
-                description={description}
-                isUsed={systemUsed.has(key)}
-                onInsert={onInsertToken}
-              />
+              <Fragment key={key}>
+                {key === COMPANY_DETAIL_KEYS[0] && (
+                  // A new tab: the editor has no unsaved-changes guard, so leaving it loses the text.
+                  <Link
+                    to="/admin/company"
+                    target="_blank"
+                    className="flex min-h-11 w-fit items-center px-2 text-xs text-primary underline-offset-4 hover:underline lg:min-h-7"
+                  >
+                    <Trans>Редагувати реквізити компанії</Trans>
+                  </Link>
+                )}
+                <SystemVariableRow
+                  varKey={key}
+                  description={description}
+                  companyValue={isCompanyKey(key) ? companyDetails?.[key] : undefined}
+                  isUsed={systemUsed.has(key)}
+                  onInsert={onInsertToken}
+                />
+              </Fragment>
             ))}
           </div>
         )}

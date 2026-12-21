@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { CheckCircle2, Loader2, User, Building2, Zap, Sliders } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -14,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/context/auth'
 import { MissingFieldsBanner } from './MissingFieldsBanner'
 import {
   useContractVariables,
@@ -47,6 +49,29 @@ const SOURCE_LABEL: Record<ContractVariableInfo['source'], MessageDescriptor> = 
 } satisfies Record<ContractVariableInfo['source'], MessageDescriptor>
 
 // ─── AutoFilledRow ─────────────────────────────────────────────────────────────
+
+/** An empty company variable is not a field of this form: say who fills it in, and where. */
+function CompanyVariableHint({ variableKey }: { variableKey: string }) {
+  const { user } = useAuth()
+  return (
+    <p
+      className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400"
+      data-testid={`auto-var-company-hint-${variableKey}`}
+    >
+      {user?.role === 'ADMIN' ? (
+        <Trans>
+          Заповнює адміністратор на сторінці «
+          <Link to="/admin/company" className="underline underline-offset-2">
+            Реквізити компанії
+          </Link>
+          ».
+        </Trans>
+      ) : (
+        <Trans>Заповнює адміністратор на сторінці «Реквізити компанії».</Trans>
+      )}
+    </p>
+  )
+}
 
 function AutoFilledRow({ variable }: { variable: ContractVariableInfo }) {
   const { i18n } = useLingui()
@@ -104,6 +129,9 @@ function AutoFilledRow({ variable }: { variable: ContractVariableInfo }) {
           </p>
           <p className="text-[11px] text-muted-foreground">{variable.label}</p>
         </div>
+      )}
+      {variable.isEmpty && variable.source === 'company' && (
+        <CompanyVariableHint variableKey={variable.key} />
       )}
     </div>
   )
@@ -167,11 +195,13 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
       if (v.source === 'custom' || v.source === 'unknown') {
         return isUnfilledContractValue(resolveCustomValue(v.key))
       }
-      return v.isEmpty
+      // Nobody can fill in a company variable here; the server refuses mark-ready with its own message.
+      return v.source !== 'company' && v.isEmpty
     })
   }, [data, resolveCustomValue])
 
   const isBlocked = missingVariables.length > 0
+  const hasEmptyCompanyVariable = autoVariables.some((v) => v.source === 'company' && v.isEmpty)
   const isBusy = saveCustomMutation.isPending || markReadyMutation.isPending
 
   const handleSubmit = useCallback(async () => {
@@ -331,7 +361,7 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
           </Tooltip>
         </TooltipProvider>
 
-        {!isBlocked && (
+        {!isBlocked && !hasEmptyCompanyVariable && (
           <span
             className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
             data-testid="all-fields-ready-indicator"
