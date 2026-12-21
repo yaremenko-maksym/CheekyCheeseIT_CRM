@@ -3,6 +3,7 @@ import * as schema from '../schema'
 import { JUNIOR_CONTRACT } from '../seed-templates/contract-junior'
 import { HR_CONTRACT } from '../seed-templates/contract-hr'
 import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
+import { LEGACY_COMPANY_DETAILS } from '../../contracts/company-details.store'
 import { ContractPdfService } from '../../contracts/contract-pdf.service'
 import { PdfGenerationService } from '../../common/pdf/pdf-generation.service'
 import { CONTRACT_BODY, TOS_BODY } from './contract-bodies'
@@ -312,6 +313,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
         signedTypedName: u.legalName,
         signedAt: u.signedAt,
         verifyUrl: `${frontendUrl}/contract/v/${sc.id}`,
+        company: LEGACY_COMPANY_DETAILS,
       })
       await db
         .update(schema.signedContracts)

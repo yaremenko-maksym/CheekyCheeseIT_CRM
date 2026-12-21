@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ContractPdfService, type GenerateContractPdfParams } from './contract-pdf.service'
 import { PdfGenerationService } from '../common/pdf/pdf-generation.service'
+import { LEGACY_COMPANY_DETAILS } from './company-details.store'
 
 /**
  * Byte pins of the contract PDF, captured on the renderer as it was before company details became
@@ -98,7 +99,7 @@ const QUOTE_BODY = [
 
 const CASES: Array<{
   name: string
-  params: GenerateContractPdfParams
+  params: Omit<GenerateContractPdfParams, 'company'>
   pages: number
   sha256: string
 }> = [
@@ -144,7 +145,10 @@ describe('contract PDF byte pins', () => {
   const service = new ContractPdfService(new PdfGenerationService())
 
   it.each(CASES)('$name', async ({ params, pages, sha256 }) => {
-    const { pdfBuffer, sha256Hash } = await service.generateContractPdf(params)
+    const { pdfBuffer, sha256Hash } = await service.generateContractPdf({
+      ...params,
+      company: LEGACY_COMPANY_DETAILS,
+    })
     expect({
       pages: (await PDFDocument.load(pdfBuffer)).getPageCount(),
       sha256: sha256Hash,

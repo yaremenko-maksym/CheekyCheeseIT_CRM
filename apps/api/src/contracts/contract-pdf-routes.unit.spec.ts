@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { CompanyDetails, SessionUser } from '@crm/shared'
+import { LEGACY_COMPANY_DETAILS } from './company-details.store'
 import { ContractTemplatesController } from './contract-templates.controller'
 import { EmployeeContractsController } from './employee-contracts.controller'
 import { OnboardingContractController } from './onboarding-contract.controller'
@@ -22,6 +23,19 @@ const contract = {
   customValues: { companyEmail: 'notices@company.test' },
 }
 
+const stored: CompanyDetails = {
+  companyName: 'Test Brand',
+  companyLegalName: 'Stored Entity LLC',
+  companyAddress: 'Stored Street 1',
+  companyCountry: 'Storedland',
+  companyContactEmail: 'contracts@example.com',
+  companyRegNumber: '',
+  companyVat: '',
+  companyBank: '',
+  companyAuthorityBasis: '',
+}
+const frozen: CompanyDetails = { ...stored, companyLegalName: 'Frozen Entity LLC' }
+
 // No `companyAccount` query in the mock: a route that still read it would throw (OD-7).
 function harness(signedRow?: Record<string, unknown>) {
   const generateContractPdf = vi.fn().mockResolvedValue({ pdfBuffer: Buffer.from('%PDF') })
@@ -31,6 +45,10 @@ function harness(signedRow?: Record<string, unknown>) {
         users: { findFirst: vi.fn().mockResolvedValue(userRow) },
         signedContracts: { findFirst: vi.fn().mockResolvedValue(signedRow) },
       },
+      // the stored company details
+      select: () => ({
+        from: () => ({ where: () => ({ limit: async () => [{ id: 1, ...stored }] }) }),
+      }),
     },
   }
   const reply = { header: vi.fn(), send: vi.fn().mockResolvedValue(undefined) }
@@ -41,6 +59,9 @@ function harness(signedRow?: Record<string, unknown>) {
 
 const sentText = (generateContractPdf: ReturnType<typeof vi.fn>) =>
   (generateContractPdf.mock.calls[0]![0] as { bodyMarkdown: string }).bodyMarkdown
+
+const sentCompany = (generateContractPdf: ReturnType<typeof vi.fn>) =>
+  (generateContractPdf.mock.calls[0]![0] as { company: unknown }).company
 
 const EXPECTED_SNAPSHOT = 'Mail notices@company.test, name Fake Signer.'
 
@@ -66,6 +87,49 @@ describe('contract PDF routes render the signed text', () => {
     expect(sentText(h.generateContractPdf)).toBe(EXPECTED_SNAPSHOT)
   })
 
+  // `contract` is READY_TO_SIGN without a snapshot: marked ready before the details were editable.
+  it.each([
+    ['DRAFT: the stored details', { status: 'DRAFT' }, stored],
+    ['READY: the frozen details', { companyDetailsSnapshot: frozen }, frozen],
+    ['READY without a snapshot: the old values', {}, LEGACY_COMPANY_DETAILS],
+  ])('both unsigned routes print one set of details — %s', async (_name, over, expected) => {
+    const row = { ...contract, ...over, bodyMarkdown: 'With {{companyLegalName}}.' }
+    const own = harness()
+    await new OnboardingContractController(
+      { getReadyForSigning: vi.fn().mockResolvedValue(row) } as never,
+      own.pdf,
+      own.db,
+    ).getOwnPdf(signer, own.reply)
+    const users = harness()
+    await new EmployeeContractsController(
+      { getActiveForUser: vi.fn().mockResolvedValue(row) } as never,
+      users.pdf,
+      users.db,
+      {} as never,
+    ).getPdf(USER_ID, signer, users.reply)
+
+    for (const h of [own, users]) {
+      expect(sentText(h.generateContractPdf)).toBe(`With ${expected.companyLegalName}.`)
+      expect(sentCompany(h.generateContractPdf)).toMatchObject({
+        companyLegalName: expected.companyLegalName,
+        companyAddress: expected.companyAddress,
+        companyCountry: expected.companyCountry,
+      })
+    }
+  })
+
+  it('GET /onboarding/contract never returns the frozen company details', async () => {
+    const h = harness()
+    const service = {
+      getReadyForSigning: vi
+        .fn()
+        .mockResolvedValue({ ...contract, companyDetailsSnapshot: frozen }),
+    }
+    const ctrl = new OnboardingContractController(service as never, h.pdf, h.db)
+
+    expect(await ctrl.getForSigning(signer)).toEqual(contract)
+  })
+
   it('both unsigned routes render the body alone, never a requisites section', async () => {
     const own = harness()
     await new OnboardingContractController(
@@ -88,13 +152,14 @@ describe('contract PDF routes render the signed text', () => {
 
   it('GET /users/:id/contract/pdf (signed) renders the stored snapshot, not live data', async () => {
     // OD-7: a copy signed before the removal keeps its requisites block byte-for-byte.
-    const stored = 'The text as signed.\n\n## Реквизиты компании\n\nIBAN UA00'
+    const storedText = 'The text as signed.\n\n## Реквизиты компании\n\nIBAN UA00'
     const h = harness({
       id: 'signed-1',
       contractNumber: 'CHK-ABC123',
       signedTypedName: 'Fake Signer',
       signedAt: new Date('2026-11-01T00:00:00Z'),
-      bodyMarkdownSnapshot: stored,
+      bodyMarkdownSnapshot: storedText,
+      variablesFilled: { companyLegalName: 'Signed Entity LLC', companyAddress: 'Signed Street 1' },
     })
     const service = {
       getActiveForUser: vi
@@ -108,7 +173,13 @@ describe('contract PDF routes render the signed text', () => {
 
     await ctrl.getPdf(USER_ID, signer, h.reply)
 
-    expect(sentText(h.generateContractPdf)).toBe(stored)
+    expect(sentText(h.generateContractPdf)).toBe(storedText)
+    // the letterhead too: the values frozen at signing, the old one where the row has none
+    expect(sentCompany(h.generateContractPdf)).toEqual({
+      companyLegalName: 'Signed Entity LLC',
+      companyAddress: 'Signed Street 1',
+      companyCountry: LEGACY_COMPANY_DETAILS.companyCountry,
+    })
   })
 
   it('POST /contracts/templates/preview-pdf renders the editor body verbatim, no requisites', async () => {
@@ -117,10 +188,13 @@ describe('contract PDF routes render the signed text', () => {
     reply.status.mockReturnValue(reply)
     reply.header.mockReturnValue(reply)
     const ctrl = new ContractTemplatesController({} as never, h.db, h.pdf)
-    const bodyMarkdown = '# Draft\n\nName {{employeeName}}.'
+    const bodyMarkdown = '# Draft\n\nName {{employeeName}}, {{companyLegalName}}.'
 
     await ctrl.previewPdf({ bodyMarkdown, role: 'SENIOR' }, reply as never)
 
     expect(sentText(h.generateContractPdf)).toBe(bodyMarkdown)
+    expect(sentCompany(h.generateContractPdf)).toMatchObject({
+      companyLegalName: 'Stored Entity LLC',
+    })
   })
 })

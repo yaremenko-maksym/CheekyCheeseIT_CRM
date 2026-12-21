@@ -2,8 +2,9 @@ import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import type { SessionUser } from '@crm/shared'
-import { contractTemplates, type EmployeeContract } from '../database/schema'
+import { COMPANY_DETAIL_KEYS, type CompanyDetails, type SessionUser } from '@crm/shared'
+import { companyDetails, contractTemplates, type EmployeeContract } from '../database/schema'
+import { LEGACY_COMPANY_DETAILS } from './company-details.store'
 import { EmployeeContractsService } from './employee-contracts.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
@@ -27,10 +28,24 @@ const makeContract = (overrides: Partial<EmployeeContract> = {}): EmployeeContra
   signedContractId: null,
   createdByUserId: 'admin-uuid',
   customValues: {},
+  companyDetailsSnapshot: null,
   createdAt: new Date('2024-01-01'),
   updatedAt: new Date('2024-01-01'),
   ...overrides,
 })
+
+/** Stored company details (fake data). */
+const storedDetails: CompanyDetails = {
+  companyName: 'Test Brand',
+  companyLegalName: 'Test Legal Entity LLC',
+  companyAddress: 'Test Street 1, Test City',
+  companyCountry: 'Testland',
+  companyContactEmail: 'contracts@example.com',
+  companyRegNumber: 'TEST-REG-000',
+  companyVat: 'TEST-VAT-000',
+  companyBank: 'Test Bank\nIBAN TEST-000',
+  companyAuthorityBasis: 'Test Charter',
+}
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -46,11 +61,27 @@ function makeDb(overrides: Record<string, unknown> = {}) {
   const lockedLimit = vi.fn(async () => [await query.employeeContracts.findFirst()])
   const lockFor = vi.fn(() => ({ limit: lockedLimit }))
   const lockWhere = vi.fn((_cond: SQL) => ({ for: lockFor }))
+  // No stored company details by default: `readCompanyDetails` then returns the old values.
+  const companyLimit = vi.fn(async (): Promise<unknown[]> => [])
+  const selectFrom = (rows: unknown[]) => ({
+    from: vi.fn((table: unknown) => ({
+      where: vi.fn().mockReturnValue({
+        limit: table === companyDetails ? companyLimit : vi.fn().mockResolvedValue(rows),
+      }),
+    })),
+  })
   const dbMethods = {
-    // `select()` (no fields) = the locked contract read; `select({...})` = the label lookup,
-    // served by the outer `db.select` mock so `mockTemplateCustomVariables` covers both.
+    // `select()` (no fields) = the locked contract read or the company details; `select({...})` =
+    // the label lookup, served by the outer `db.select` mock so `mockTemplateCustomVariables`
+    // covers both.
     select: vi.fn((fields?: unknown) =>
-      fields === undefined ? { from: () => ({ where: lockWhere }) } : outer.db.select(fields),
+      fields === undefined
+        ? {
+            from: (table: unknown) => ({
+              where: table === companyDetails ? () => ({ limit: companyLimit }) : lockWhere,
+            }),
+          }
+        : outer.db.select(fields),
     ),
     update: vi.fn().mockReturnValue({
       set: vi.fn().mockReturnValue({
@@ -68,6 +99,12 @@ function makeDb(overrides: Record<string, unknown> = {}) {
     lockFor,
     lockWhere,
     lockedLimit,
+    selectFrom,
+    /** The stored company details row. */
+    storeCompanyDetails: (details: CompanyDetails) =>
+      companyLimit.mockResolvedValue([
+        { id: 1, version: 3, updatedAt: new Date('2026-01-01'), updatedBy: null, ...details },
+      ]),
     db: {
       query,
       insert: vi.fn().mockReturnValue({
@@ -76,13 +113,7 @@ function makeDb(overrides: Record<string, unknown> = {}) {
         }),
       }),
       ...dbMethods,
-      select: vi.fn().mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([]),
-          }),
-        }),
-      }),
+      select: vi.fn().mockReturnValue(selectFrom([])),
       // Default transaction: runs the callback with the same db methods (no real rollback in unit tests)
       transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
         return cb(dbMethods)
@@ -127,13 +158,7 @@ function mockTemplateCustomVariables(
   db: ReturnType<typeof makeDb>,
   customVariables: { key: string; label?: string; defaultValue?: string }[] | null,
 ) {
-  db.db.select.mockReturnValue({
-    from: vi.fn().mockReturnValue({
-      where: vi.fn().mockReturnValue({
-        limit: vi.fn().mockResolvedValue(customVariables === null ? [] : [{ customVariables }]),
-      }),
-    }),
-  })
+  db.db.select.mockReturnValue(db.selectFrom(customVariables === null ? [] : [{ customVariables }]))
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -594,9 +619,109 @@ describe('EmployeeContractsService', () => {
       const result = await service.markReady('user-uuid', mockViewer)
       expect(result.status).toBe('READY_TO_SIGN')
     })
+
+    describe('company details', () => {
+      function setup(contract: Partial<EmployeeContract>, details: CompanyDetails) {
+        const { service, db } = makeService()
+        db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract(contract))
+        db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+        db.storeCompanyDetails(details)
+        const set = vi.fn().mockReturnValue({
+          where: vi
+            .fn()
+            .mockReturnValue({ returning: vi.fn().mockResolvedValue([makeContract()]) }),
+        })
+        db.db.update.mockReturnValue({ set })
+        return { service, db, set }
+      }
+      const BLANK_BANK_VAT = { ...storedDetails, companyBank: '', companyVat: '  ' }
+
+      it('freezes the stored details in the UPDATE that sets the status', async () => {
+        const { service, set } = setup({ bodyMarkdown: 'Bank {{companyBank}}.' }, storedDetails)
+
+        await service.markReady('user-uuid', mockViewer)
+
+        expect(set).toHaveBeenCalledTimes(1)
+        expect(set).toHaveBeenCalledWith({
+          status: 'READY_TO_SIGN',
+          companyDetailsSnapshot: storedDetails,
+          updatedAt: expect.any(Date),
+        })
+      })
+
+      it.each([
+        ['uk', '«Банківські реквізити компанії-контрагента», «VAT-номер компанії-контрагента»'],
+        ['en', "«Counterparty company's bank details», «Counterparty company's VAT number»"],
+      ] as const)(
+        'refuses 400 CONTRACT_COMPANY_DETAILS_MISSING with %s labels of the blank details the body uses',
+        async (locale, fields) => {
+          const { service, db } = setup(
+            { bodyMarkdown: 'Bank {{companyBank}}, VAT {{companyVat}}, {{companyName}}.' },
+            BLANK_BANK_VAT,
+          )
+
+          const err = await service.markReady('user-uuid', mockViewer, locale).catch((e) => e)
+
+          expect((err as HttpException).getStatus()).toBe(400)
+          const response = (err as HttpException).getResponse() as {
+            code: string
+            params: { fields: string }
+          }
+          expect(response.code).toBe('CONTRACT_COMPANY_DETAILS_MISSING')
+          expect(response.params.fields.split(', ').sort()).toEqual(fields.split(', ').sort())
+          expect(db.db.update).not.toHaveBeenCalled()
+        },
+      )
+
+      it('a blank detail the body does not use never blocks', async () => {
+        const { service, set } = setup({ bodyMarkdown: '{{companyName}}' }, BLANK_BANK_VAT)
+
+        await service.markReady('user-uuid', mockViewer)
+
+        expect(set).toHaveBeenCalledTimes(1)
+      })
+
+      it('reports unfilled fields first, then a stub in the text, then the company details', async () => {
+        const codeFor = async (bodyMarkdown: string) => {
+          const { service } = setup({ bodyMarkdown }, BLANK_BANK_VAT)
+          const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+          return ((err as HttpException).getResponse() as { code: string }).code
+        }
+
+        expect(await codeFor('{{ref}} [ВПИШИ: x] {{companyBank}}')).toBe(
+          'CONTRACT_UNFILLED_PLACEHOLDER',
+        )
+        expect(await codeFor('[ВПИШИ: x] {{companyBank}}')).toBe(
+          'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+        )
+        expect(await codeFor('{{companyBank}}')).toBe('CONTRACT_COMPANY_DETAILS_MISSING')
+      })
+    })
   })
 
   describe('revert', () => {
+    it.each(['READY_TO_SIGN', 'SIGNED'] as const)(
+      'from %s: drops the frozen company details in the UPDATE that sets DRAFT',
+      async (status) => {
+        const { service, db } = makeService()
+        db.db.query.employeeContracts.findFirst.mockResolvedValue(
+          makeContract({ status, companyDetailsSnapshot: storedDetails }),
+        )
+        const set = vi.fn().mockReturnValue({
+          where: vi
+            .fn()
+            .mockReturnValue({ returning: vi.fn().mockResolvedValue([makeContract()]) }),
+        })
+        db.db.update.mockReturnValue({ set })
+
+        await service.revert('user-uuid', status, mockViewer)
+
+        expect(set).toHaveBeenCalledWith(
+          expect.objectContaining({ status: 'DRAFT', companyDetailsSnapshot: null }),
+        )
+      },
+    )
+
     it('reverts READY_TO_SIGN → DRAFT', async () => {
       const contract = makeContract({ status: 'READY_TO_SIGN' })
       const reverted = makeContract({ status: 'DRAFT' })
@@ -1222,13 +1347,7 @@ describe('EmployeeContractsService', () => {
         ...userOver,
       })
       // select for template customVariables
-      db.db.select.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([{ customVariables: [] }]),
-          }),
-        }),
-      })
+      mockTemplateCustomVariables(db, [])
       return service
     }
 
@@ -1295,13 +1414,7 @@ describe('EmployeeContractsService', () => {
         phone: null,
         registrationAddress: null,
       })
-      db.db.select.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([{ customVariables: [] }]),
-          }),
-        }),
-      })
+      mockTemplateCustomVariables(db, [])
       const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'sharePercent')
       expect(v?.isEmpty).toBe(true)
@@ -1341,13 +1454,7 @@ describe('EmployeeContractsService', () => {
       )
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
       db.db.query.users.findFirst.mockResolvedValue({ ...baseUser, ...userOverrides })
-      db.db.select.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([{ customVariables: [] }]),
-          }),
-        }),
-      })
+      mockTemplateCustomVariables(db, [])
       return service
     }
 
@@ -1434,22 +1541,74 @@ describe('EmployeeContractsService', () => {
       )
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
       db.db.query.users.findFirst.mockResolvedValue(baseUser)
-      db.db.select.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi
-              .fn()
-              .mockResolvedValue([
-                { customVariables: [{ key: 'projectName', label: 'Project Name' }] },
-              ]),
-          }),
-        }),
-      })
+      mockTemplateCustomVariables(db, [{ key: 'projectName', label: 'Project Name' }])
       const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'projectName')
       expect(v?.source).toBe('custom')
       expect(v?.value).toBe('ACME Corp')
       expect(v?.isEmpty).toBe(false)
+    })
+  })
+
+  // ─── getContractVariables — company details ─────────────────────────────────
+
+  describe('getContractVariables — company details', () => {
+    async function companyVariables(
+      contract: Partial<EmployeeContract>,
+      details: CompanyDetails = storedDetails,
+    ) {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({
+          bodyMarkdown: COMPANY_DETAIL_KEYS.map((key) => `{{${key}}}`).join(' '),
+          ...contract,
+        }),
+      )
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      db.storeCompanyDetails(details)
+      const { variables } = await service.getContractVariables('user-uuid', mockViewer)
+      expect(variables.map((v) => [v.key, v.source])).toEqual(
+        COMPANY_DETAIL_KEYS.map((key) => [key, 'company']),
+      )
+      return {
+        values: Object.fromEntries(variables.map((v) => [v.key, v.value])),
+        empty: variables.filter((v) => v.isEmpty).map((v) => v.key),
+      }
+    }
+
+    it('a DRAFT shows the stored values, bank details with normal line breaks', async () => {
+      const { values, empty } = await companyVariables({})
+      expect(values).toEqual(storedDetails)
+      expect(empty).toEqual([])
+    })
+
+    it('a blank value is reported empty', async () => {
+      const { empty } = await companyVariables(
+        {},
+        { ...storedDetails, companyVat: '', companyBank: ' ' },
+      )
+      expect(empty).toEqual(['companyVat', 'companyBank'])
+    })
+
+    it('a READY contract shows the details frozen in it, not the stored ones', async () => {
+      const frozen = { ...storedDetails, companyLegalName: 'Frozen Entity LLC' }
+      const { values } = await companyVariables({
+        status: 'READY_TO_SIGN',
+        companyDetailsSnapshot: frozen,
+      })
+      expect(values).toEqual(frozen)
+    })
+
+    it('a READY contract without a snapshot shows the old values and an empty email', async () => {
+      const { values, empty } = await companyVariables({ status: 'READY_TO_SIGN' })
+      expect(values).toEqual({ ...LEGACY_COMPANY_DETAILS, companyContactEmail: '' })
+      expect(empty).toEqual([
+        'companyContactEmail',
+        'companyRegNumber',
+        'companyVat',
+        'companyBank',
+        'companyAuthorityBasis',
+      ])
     })
   })
 
@@ -1491,13 +1650,7 @@ describe('EmployeeContractsService', () => {
       )
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
       db.db.query.users.findFirst.mockResolvedValue({ ...baseUser, ...userOverrides })
-      db.db.select.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([{ customVariables: [] }]),
-          }),
-        }),
-      })
+      mockTemplateCustomVariables(db, [])
       return service
     }
 

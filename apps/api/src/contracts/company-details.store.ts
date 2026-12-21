@@ -1,7 +1,7 @@
 import type { CompanyDetails } from '@crm/shared'
 import { eq } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
-import { companyDetails } from '../database/schema'
+import { companyDetails, type EmployeeContract } from '../database/schema'
 
 /**
  * The details one contract is rendered with. The contact email is optional because contracts marked
@@ -44,4 +44,46 @@ export async function readCompanyDetails(
   }
   const { id: _id, version, updatedAt, updatedBy: _updatedBy, ...details } = row
   return { details, version, updatedAt }
+}
+
+/**
+ * The details one contract is rendered with: a draft (or no contract yet) follows the stored ones; a
+ * contract marked ready keeps what it was checked with. Without a snapshot it was marked ready
+ * before the details became editable, so it keeps the old values.
+ */
+export async function companyDetailsForContract(
+  db: Pick<DatabaseService['db'], 'select'>,
+  contract: Pick<EmployeeContract, 'status' | 'companyDetailsSnapshot'> | null,
+): Promise<ContractCompanyDetails> {
+  if (contract === null || contract.status === 'DRAFT')
+    return (await readCompanyDetails(db)).details
+  return contract.companyDetailsSnapshot ?? LEGACY_COMPANY_DETAILS
+}
+
+/** The company fields the PDF letterhead prints. */
+export type ContractHeaderCompany = Pick<
+  ContractCompanyDetails,
+  'companyLegalName' | 'companyAddress' | 'companyCountry'
+>
+
+/** The letterhead of a signed contract, from the values frozen in it (older rows may miss some). */
+export function signedContractCompany(variablesFilled: unknown): ContractHeaderCompany {
+  const filled = (variablesFilled ?? {}) as Record<string, unknown>
+  const pick = (key: keyof ContractHeaderCompany): string => {
+    const value = filled[key]
+    return typeof value === 'string' ? value : LEGACY_COMPANY_DETAILS[key]
+  }
+  return {
+    companyLegalName: pick('companyLegalName'),
+    companyAddress: pick('companyAddress'),
+    companyCountry: pick('companyCountry'),
+  }
+}
+
+/** A contract row for an HTTP response. The snapshot holds all company details, ADMIN-only data. */
+export function withoutCompanySnapshot(
+  contract: EmployeeContract,
+): Omit<EmployeeContract, 'companyDetailsSnapshot'> {
+  const { companyDetailsSnapshot: _snapshot, ...row } = contract
+  return row
 }

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Pool, type PoolClient } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { CONTRACT_COMPANY } from '../common/pdf/pdf.constants'
+// CONTRACT_COMPANY is gone: the old values live in LEGACY_COMPANY_DETAILS only.
+import { LEGACY_COMPANY_DETAILS } from '../contracts/company-details.store'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
 /**
@@ -140,14 +141,14 @@ describe.skipIf(!hasDatabaseUrl())('DDL: company_details and the contract snapsh
     expect(rows[0]).toMatchObject({
       id: 1,
       company_name: 'Cheeky Cheese IT',
-      company_legal_name: CONTRACT_COMPANY.legalName,
-      company_address: CONTRACT_COMPANY.address,
-      company_country: CONTRACT_COMPANY.country,
+      company_legal_name: LEGACY_COMPANY_DETAILS.companyLegalName,
+      company_address: LEGACY_COMPANY_DETAILS.companyAddress,
+      company_country: LEGACY_COMPANY_DETAILS.companyCountry,
       company_contact_email: '',
-      company_reg_number: CONTRACT_COMPANY.regNumber,
-      company_vat: CONTRACT_COMPANY.vat,
-      company_bank: CONTRACT_COMPANY.bank,
-      company_authority_basis: CONTRACT_COMPANY.authorityBasis,
+      company_reg_number: LEGACY_COMPANY_DETAILS.companyRegNumber,
+      company_vat: LEGACY_COMPANY_DETAILS.companyVat,
+      company_bank: LEGACY_COMPANY_DETAILS.companyBank,
+      company_authority_basis: LEGACY_COMPANY_DETAILS.companyAuthorityBasis,
       version: 1,
       updated_by: null,
     })

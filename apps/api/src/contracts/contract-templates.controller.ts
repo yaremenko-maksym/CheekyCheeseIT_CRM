@@ -26,6 +26,7 @@ import { Roles } from '../common/decorators/roles.decorator'
 import { RolesGuard } from '../common/guards/roles.guard'
 import { AdminWriteThrottle } from '../config/throttle-decorators'
 import { DatabaseService } from '../database/database.service'
+import { readCompanyDetails } from './company-details.store'
 import { ContractTemplatesService } from './contract-templates.service'
 import { ContractPdfService } from './contract-pdf.service'
 import { renderContractTemplate } from './contract-rendering'
@@ -114,7 +115,8 @@ export class ContractTemplatesController {
    *      empty `signedTypedName` (signature block shows «Требуется подпись» /
    *      «Awaiting signature»), `signedAt = now` (deterministic metadata only),
    *      and empty `verifyUrl` (no QR / no verify footer). Same letterhead /
-   *      legal / layout as a real contract so the preview is faithful.
+   *      legal / layout as a real contract so the preview is faithful. The letterhead
+   *      prints the stored company details.
    *
    * Streams `application/pdf` bytes via `@Res()` (bypasses the global JSON
    * serialization interceptor). `no-store` because previews are ephemeral and
@@ -137,6 +139,7 @@ export class ContractTemplatesController {
       signedTypedName: '', // unsigned → «Требуется подпись» / «Awaiting signature»
       signedAt: new Date(), // deterministic metadata only; no «Подписан» line when unsigned
       verifyUrl: '', // no QR / no verify footer in preview
+      company: (await readCompanyDetails(this.db.db)).details,
     })
 
     await reply
@@ -150,7 +153,7 @@ export class ContractTemplatesController {
    * `GET /api/contracts/templates/preview-rendered/:templateId`
    *
    * Returns the template body with all `{{placeholder}}` tokens substituted
-   * using the calling user's current profile data. This lets the onboarding
+   * using the calling user's current profile data and the stored company details. This lets the onboarding
    * wizard show a personalised preview before the user signs.
    *
    * Auth: ADMIN or HR only (SEC-12). ADMIN manages templates; HR manages
@@ -177,7 +180,8 @@ export class ContractTemplatesController {
       throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     }
 
-    const { body } = renderContractTemplate(template.bodyMarkdown, userRow, new Date())
+    const { details } = await readCompanyDetails(this.db.db)
+    const { body } = renderContractTemplate(template.bodyMarkdown, userRow, details, new Date())
     return { bodyMarkdown: body }
   }
 

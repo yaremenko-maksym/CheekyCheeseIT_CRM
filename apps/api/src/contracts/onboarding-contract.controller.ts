@@ -6,6 +6,7 @@ import { apiError } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { DatabaseService } from '../database/database.service'
 import type { User } from '../database/schema'
+import { companyDetailsForContract, withoutCompanySnapshot } from './company-details.store'
 import { ContractPdfService } from './contract-pdf.service'
 import { safeContractFilename } from './contract-filename.util'
 import { EmployeeContractsService } from './employee-contracts.service'
@@ -40,7 +41,7 @@ export class OnboardingContractController {
    */
   @Get('contract')
   async getForSigning(@CurrentUser() user: SessionUser) {
-    return this.service.getReadyForSigning(user.id)
+    return withoutCompanySnapshot(await this.service.getReadyForSigning(user.id))
   }
 
   /**
@@ -69,9 +70,11 @@ export class OnboardingContractController {
 
     // CR-L-4 (owner 2026-11-30): the preview is exactly the text `sign` will snapshot —
     // saved custom values included, never a literal `{{key}}`.
+    const company = await companyDetailsForContract(this.db.db, contract)
     const { snapshot } = renderContractSnapshot(
       contract.bodyMarkdown,
       userRow,
+      company,
       new Date(),
       (contract.customValues as Record<string, string> | null) ?? {},
     )
@@ -82,6 +85,7 @@ export class OnboardingContractController {
       signedTypedName: '',
       signedAt: null,
       verifyUrl: '',
+      company,
     })
 
     const { contentDisposition } = safeContractFilename(userRow.displayName, 'READY_TO_SIGN')

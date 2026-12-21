@@ -4,6 +4,7 @@ import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import type { ContractPdfService } from './contract-pdf.service'
+import { LEGACY_COMPANY_DETAILS } from './company-details.store'
 import type { EmployeeContractsService } from './employee-contracts.service'
 import {
   SignedContractsService,
@@ -676,6 +677,79 @@ describe('SignedContractsService', () => {
       expect(pdfSvc.generateContractPdf).toHaveBeenCalledTimes(1)
       // recordPdfSizeIfAbsent must have persisted the real buffer length.
       expect(setFn).toHaveBeenCalledWith({ pdfSizeBytes: EXPECTED_SIZE })
+    })
+
+    // The db double has no `select`: a sign that read the stored details would throw.
+    it.each([
+      [
+        'the details frozen at mark-ready',
+        {
+          ...LEGACY_COMPANY_DETAILS,
+          companyLegalName: 'Frozen Entity LLC',
+          companyContactEmail: 'contracts@example.com',
+        },
+      ],
+      ['the old values when it was marked ready without a snapshot', null],
+    ])('writes %s, also into variablesFilled', async (_name, companyDetailsSnapshot) => {
+      const expected = companyDetailsSnapshot ?? LEGACY_COMPANY_DETAILS
+      const mockDb = makeDb()
+      const service = new SignedContractsService(
+        mockDb as unknown as DatabaseService,
+        makeEmployeeContractsSvc({
+          readyContract: makeEmployeeContract({
+            // a blank company value never blocks a contract that was already marked ready
+            bodyMarkdown: 'With {{companyLegalName}}, VAT "{{companyVat}}".',
+            companyDetailsSnapshot,
+          }),
+        }),
+        makePdfSvc(),
+      )
+
+      await service.sign({
+        userId: seniorUser.id,
+        userRole: 'SENIOR',
+        typedName: '',
+        ip: null,
+        userAgent: null,
+        impersonatorId: null,
+      })
+
+      const row = mockDb.lastInsertValues()
+      expect(row?.['bodyMarkdownSnapshot']).toBe(`With ${expected.companyLegalName}, VAT "".`)
+      expect(row?.['variablesFilled']).toMatchObject(expected)
+    })
+
+    it('the eager PDF and the download print the letterhead of the signed row', async () => {
+      const inserted = makeSignedContract({
+        variablesFilled: { companyLegalName: 'Signed Entity LLC', companyCountry: 'Signedland' },
+      })
+      const letterhead = {
+        companyLegalName: 'Signed Entity LLC',
+        companyAddress: LEGACY_COMPANY_DETAILS.companyAddress,
+        companyCountry: 'Signedland',
+      }
+      const mockDb = makeDb({ insertedRow: inserted })
+      const pdfSvc = makePdfSvc()
+      const service = new SignedContractsService(
+        mockDb as unknown as DatabaseService,
+        makeEmployeeContractsSvc(),
+        pdfSvc,
+      )
+
+      await service.sign({
+        userId: seniorUser.id,
+        userRole: 'SENIOR',
+        typedName: '',
+        ip: null,
+        userAgent: null,
+        impersonatorId: null,
+      })
+      mockDb.db.query.signedContracts.findFirst.mockResolvedValue(inserted)
+
+      expect(pdfSvc.generateContractPdf).toHaveBeenCalledWith(
+        expect.objectContaining({ company: letterhead }),
+      )
+      expect((await service.getPdfData(inserted.id, seniorUser)).company).toEqual(letterhead)
     })
 
     it('eager PDF failure: sign() still resolves even when PDF generation throws', async () => {

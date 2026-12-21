@@ -13,6 +13,7 @@ import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import { signedContracts, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { companyDetailsForContract, signedContractCompany } from './company-details.store'
 import { ContractPdfService, type GenerateContractPdfParams } from './contract-pdf.service'
 import { renderContractSnapshot } from './contract-rendering'
 import { EmployeeContractsService } from './employee-contracts.service'
@@ -127,7 +128,13 @@ export class SignedContractsService {
         snapshot: body,
         variables,
         complete,
-      } = renderContractSnapshot(employeeContract.bodyMarkdown, user, signedAt, customValues)
+      } = renderContractSnapshot(
+        employeeContract.bodyMarkdown,
+        user,
+        await companyDetailsForContract(tx, employeeContract),
+        signedAt,
+        customValues,
+      )
       // CR-M-1 / SO2-M-1 / QA-HIGH-1 defence in depth: mark-ready runs the same check, but a
       // snapshot is never written with a leftover `{{key}}` or `[ВПИШИ` stub — the signer is
       // told the contract is not ready yet, before anything is written.
@@ -197,6 +204,7 @@ export class SignedContractsService {
         signedTypedName: inserted.signedTypedName,
         signedAt: new Date(inserted.signedAt),
         verifyUrl: `${frontendUrl}/contract/v/${inserted.id}`,
+        company: signedContractCompany(inserted.variablesFilled),
       }
       const { pdfBuffer } = await this.contractPdf.generateContractPdf(pdfParams)
       await this.recordPdfSizeIfAbsent(inserted.id, pdfBuffer.length)
@@ -248,6 +256,7 @@ export class SignedContractsService {
       signedTypedName: row.signedTypedName,
       signedAt: new Date(row.signedAt),
       verifyUrl: `${frontendUrl}/contract/v/${row.id}`,
+      company: signedContractCompany(row.variablesFilled),
     }
   }
 
