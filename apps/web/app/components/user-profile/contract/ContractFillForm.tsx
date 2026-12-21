@@ -59,9 +59,10 @@ function CompanyVariableHint({ variableKey }: { variableKey: string }) {
       data-testid={`auto-var-company-hint-${variableKey}`}
     >
       {user?.role === 'ADMIN' ? (
+        // A new tab: this form can hold unsaved values.
         <Trans>
           Заповнює адміністратор на сторінці «
-          <Link to="/admin/company" className="underline underline-offset-2">
+          <Link to="/admin/company" target="_blank" className="underline underline-offset-2">
             Реквізити компанії
           </Link>
           ».

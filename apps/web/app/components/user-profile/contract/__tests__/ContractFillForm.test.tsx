@@ -33,8 +33,10 @@ vi.mock('sonner', () => ({
 // Mock react-router-dom / TanStack Router navigate (used by MissingFieldsBanner)
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
-  Link: ({ children, to }: { children: React.ReactNode; to?: string }) => (
-    <a href={to}>{children}</a>
+  Link: ({ children, to, target }: { children: React.ReactNode; to?: string; target?: string }) => (
+    <a href={to} target={target}>
+      {children}
+    </a>
   ),
 }))
 
@@ -409,10 +411,9 @@ describe('ContractFillForm — empty company variable', () => {
     expect(screen.getByTestId('auto-var-company-hint-companyBank')).toHaveTextContent(
       'Заповнює адміністратор на сторінці «Реквізити компанії».',
     )
-    expect(screen.getByRole('link', { name: 'Реквізити компанії' })).toHaveAttribute(
-      'href',
-      '/admin/company',
-    )
+    const link = screen.getByRole('link', { name: 'Реквізити компанії' })
+    expect(link).toHaveAttribute('href', '/admin/company')
+    expect(link).toHaveAttribute('target', '_blank')
   })
 
   it('shows the same hint without a link to anyone else', () => {
