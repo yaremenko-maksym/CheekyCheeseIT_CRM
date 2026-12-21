@@ -71,6 +71,8 @@ const TEMPLATE_BODY = '# Контракт\n\nПідписант: {{employeeName}
 
 const dbMock = {
   db: {
+    // No stored row: the preview reads the old company values.
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     query: {
       users: {
         findFirst: vi.fn().mockResolvedValue({

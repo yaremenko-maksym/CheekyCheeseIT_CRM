@@ -1,5 +1,12 @@
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import {
+  keepCompanyDetails,
+  storeCompanyDetails,
+  TEST_COMPANY_DETAILS,
+} from '../contracts/__test-helpers__/company-details-row'
+import * as schema from '../database/schema'
 import {
   bootManagerDenyApp,
   nsId,
@@ -177,7 +184,11 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
   it('the toolbar path is refused for an HR contract, and allowed once the fill form saves', async () => {
     const hrId = nsId(NS, 0x50)
     let hrTemplateId: string | null = null
+    // The HR text uses company fields that are blank until an ADMIN fills them.
+    const db = drizzle(app.pool, { schema })
+    const restoreCompanyDetails = await keepCompanyDetails(db)
     try {
+      await storeCompanyDetails(db, TEST_COMPANY_DETAILS)
       await app.pool.query(
         `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Onboarding spec HR', 'HR')`,
         [hrId, `${hrId}@deny.test`],
@@ -225,6 +236,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
         await app.pool.query(`DELETE FROM contract_templates WHERE id = $1`, [hrTemplateId])
       }
       await app.pool.query(`DELETE FROM users WHERE id = $1`, [hrId])
+      await restoreCompanyDetails()
     }
   })
 })
