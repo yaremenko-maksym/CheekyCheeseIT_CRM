@@ -22,16 +22,16 @@ Route `/admin/company`. ADMIN only, by the same gate as the other tabs.
 
 ## States
 
-| State        | Behaviour                                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Loading      | Skeleton in the shape of a filled form; an empty optional field adds its hint line when the values arrive           |
-| Load error   | The error block other admin pages use, with a retry button                                                          |
-| Clean        | Save disabled                                                                                                       |
-| Dirty        | Save enabled, text «Є незбережені зміни»; leaving the page asks for confirmation if the app has an existing pattern |
-| Saving       | Save disabled with a spinner, fields stay readable                                                                  |
-| Saved        | Toast, form becomes clean, date updates                                                                             |
-| Field error  | Message under the field, `aria-invalid`, `aria-describedby`; focus moves to the first error                         |
-| Conflict 409 | Inline alert: another admin saved newer values; button loads them. Typed text stays until then                      |
+| State        | Behaviour                                                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------------------------- |
+| Loading      | Skeleton in the shape of a filled form; an empty optional field adds its hint line when the values arrive   |
+| Load error   | The error block other admin pages use, with a retry button                                                  |
+| Clean        | Save disabled                                                                                               |
+| Dirty        | Save enabled, text «Є незбережені зміни»; leaving the page inside the app asks for confirmation in a dialog |
+| Saving       | Save disabled with a spinner, fields stay readable                                                          |
+| Saved        | Toast, form becomes clean, date updates                                                                     |
+| Field error  | Message under the field, `aria-invalid`, `aria-describedby`; focus moves to the first error                 |
+| Conflict 409 | Inline alert: another admin saved newer values; button loads them. Typed text stays until then              |
 
 ## Layout per class
 

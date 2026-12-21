@@ -146,8 +146,10 @@ documents stay byte-identical.
   still show the values the text uses. Owner decision 2026-12-21.
 - Unsigned contract PDFs are sent with `no-store`: a cached copy could show older details than the ones mark-ready
   freezes · rollback: trivial.
-- Switching admin tabs with unsaved details gives no warning; closing or reloading the browser tab does · rollback:
-  trivial.
+- Leaving the page inside the app with unsaved details (another admin tab, the sidebar, the browser Back button) asks
+  for confirmation in a dialog; closing or reloading the browser tab asks through the browser's own prompt. The app
+  had no such pattern before; the design review asked for it, and losing typed bank details silently costs more than
+  one extra click · rollback: trivial.
 
 ## Effects on deploy and rollback
 
@@ -170,7 +172,7 @@ Real-database runs used a private scratch PostgreSQL 16, never `crm_db`.
 | AC            | Evidence                                                                                                                                                                                                                      |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1             | `company-details-ddl.integration.spec.ts` applies the file twice around an edit                                                                                                                                               |
-| 2             | Privilege class and generated files: `db-privileges.integration.spec.ts`. **Deploy wiring is a separate commit that is not on this branch yet** (see below); without it `check-prod-ddl-wiring.py` fails                      |
+| 2             | Privilege class and generated files: `db-privileges.integration.spec.ts`. deploy wiring in `deploy.yml` / `deploy-stack-on-vps.sh` (`check-prod-ddl-wiring.py` passes)                                                    |
 | 3             | `packages/shared/src/schemas/company-details.spec.ts`                                                                                                                                                                         |
 | 4, 5, 6       | Company details RBAC, audit and stale-version specs over HTTP on a real database; 12 of them fail when `@Roles` is removed                                                                                                    |
 | 7, 8, 9, 10   | Freeze integration spec (sign, edit, regenerate, compare hash; revert and mark ready again; ready before the change) and PDF byte pins                                                                                        |
@@ -191,15 +193,6 @@ An earlier whole run found one failure this change had caused, an unmocked reque
 fixed.
 
 `typecheck:specs` of the API is not run in CI and reports the same 2251 errors here and on `origin/main`.
-
-## Not on this branch yet
-
-Changes under `.github/workflows` cannot be pushed until the owner's GitHub token has the `workflow` scope. They are one
-local commit on top of this branch and **must be merged together with it**:
-
-- the SQL file in every production deploy list, before the grants file;
-- `tests/admin-company-details.spec.ts` in the `misc` E2E shard. Without it `check-e2e-shard-coverage.py` fails, and CI
-  would not run the new spec.
 
 ## Do not touch
 
