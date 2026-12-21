@@ -349,7 +349,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_TEXT_CHANGED: /* i18n */ {
     id: 'api-error.CONTRACT_TEXT_CHANGED',
     message:
-      'Текст контракту змінився, поки сторінка була відкрита. Прочитайте нову версію та підпишіть її',
+      'Текст контракту змінився, поки сторінка була відкрита. Прочитайте нову версію та підпишіть її.',
   },
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: /* i18n */ {
     id: 'api-error.CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
@@ -373,7 +373,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   COMPANY_DETAILS_STALE: /* i18n */ {
     id: 'api-error.COMPANY_DETAILS_STALE',
     message:
-      'Реквізити компанії щойно змінив інший адміністратор. Завантажте нові значення та повторіть зміни',
+      'Реквізити компанії щойно змінив інший адміністратор. Завантажте нові значення та повторіть зміни.',
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
@@ -591,7 +591,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
     "Can't revert to draft: the contract is already {status, select, DRAFT {a draft} READY_TO_SIGN {awaiting signature} SIGNED {signed} CANCELLED {cancelled} other {in another status}}",
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
   CONTRACT_TEXT_CHANGED:
-    'The contract text changed while this page was open. Read the new version and sign it',
+    'The contract text changed while this page was open. Read the new version and sign it.',
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
   CONTRACT_UNFILLED_PLACEHOLDER:
     "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark “[ВПИШИ: …]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",

@@ -2552,7 +2552,7 @@ msgstr "У складі проєкту має залишитися хоча б �
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.COMPANY_DETAILS_STALE"
-msgstr "Реквізити компанії щойно змінив інший адміністратор. Завантажте нові значення та повторіть зміни"
+msgstr "Реквізити компанії щойно змінив інший адміністратор. Завантажте нові значення та повторіть зміни."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2637,7 +2637,7 @@ msgstr "Шаблон договору не знайдено"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEXT_CHANGED"
-msgstr "Текст контракту змінився, поки сторінка була відкрита. Прочитайте нову версію та підпишіть її"
+msgstr "Текст контракту змінився, поки сторінка була відкрита. Прочитайте нову версію та підпишіть її."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

@@ -2637,7 +2637,7 @@ msgstr "Contract template not found"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEXT_CHANGED"
-msgstr "The contract text changed while this page was open. Read the new version and sign it"
+msgstr "The contract text changed while this page was open. Read the new version and sign it."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
