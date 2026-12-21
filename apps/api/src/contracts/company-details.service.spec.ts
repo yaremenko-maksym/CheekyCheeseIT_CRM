@@ -3,6 +3,7 @@ import type { CompanyDetails, JwtPayload } from '@crm/shared'
 import { captureRejection } from '../common/testing/capture-rejection'
 import type { DatabaseService } from '../database/database.service'
 import type { AuditLogService } from '../users/audit-log.service'
+import { companyDetails } from '../database/schema'
 import { changedCompanyDetailKeys, CompanyDetailsService } from './company-details.service'
 import { LEGACY_COMPANY_DETAILS } from './company-details.store'
 
@@ -31,10 +32,10 @@ function setup(version: number | null, { written = true }: { written?: boolean }
       ? []
       : [{ id: 1, ...STORED, version, updatedAt: SAVED_AT, updatedBy: ADMIN_ID }]
   const lock = vi.fn(async () => rows)
-  const select = vi.fn(() => ({
+  const select = vi.fn((_columns: unknown) => ({
     from: () => ({ where: () => ({ for: lock, limit: async () => rows }) }),
   }))
-  const returning = async () => (written ? [{ id: 1 }] : [])
+  const returning = vi.fn(async (_columns: unknown) => (written ? [{ id: 1 }] : []))
   const values = vi.fn((_row: Record<string, unknown>) => ({
     onConflictDoNothing: () => ({ returning }),
   }))
@@ -46,7 +47,7 @@ function setup(version: number | null, { written = true }: { written?: boolean }
     { db: { select, transaction } } as unknown as DatabaseService,
     { record } as unknown as AuditLogService,
   )
-  return { service, tx, lock, values, set, record }
+  return { service, tx, select, lock, returning, values, set, record }
 }
 
 async function expectStale(run: () => Promise<unknown>): Promise<void> {
@@ -118,6 +119,16 @@ describe('CompanyDetailsService.update', () => {
       expect.objectContaining({ actorId: OPERATOR_ID, targetId: OPERATOR_ID }),
       expect.anything(),
     )
+  })
+
+  it.each([
+    { name: 'the update', stored: 4 },
+    { name: 'the insert', stored: null },
+  ])('locks and returns the row id for $name', async ({ stored }) => {
+    const { service, select, returning } = setup(stored)
+    await service.update({ ...STORED, companyVat: '', expectedVersion: stored ?? 0 }, ADMIN)
+    expect(select.mock.calls[0]).toEqual([{ id: companyDetails.id }])
+    expect(returning).toHaveBeenCalledExactlyOnceWith({ id: companyDetails.id })
   })
 
   it('writes nothing when no value changed', async () => {

@@ -346,9 +346,10 @@ describe('ContractPdfService', () => {
 
     it('breaks a single over-long word by characters', async () => {
       const word = 'W'.repeat(120)
-      const lines = headerLines(
-        await drawnCalls(makeParams({ company: { ...COMPANY, companyLegalName: word } })),
+      const calls = await drawnCalls(
+        makeParams({ company: { ...COMPANY, companyLegalName: word } }),
       )
+      const lines = headerLines(calls)
 
       expect(lines.length).toBeGreaterThan(3)
       expect(
@@ -357,6 +358,21 @@ describe('ContractPdfService', () => {
           .map((c) => c.text)
           .join(''),
       ).toBe(word)
+      // A full line stops 10pt from the wordmark, with no room left for one more character.
+      const wordmark = calls.find((c) => c.text === PDF_BRAND.companyName)!
+      const limit = wordmark.opts.x + wordmark.opts.font.widthOfTextAtSize(wordmark.text, 16) + 10
+      const [full] = lines
+      expect(full!.opts.x).toBeGreaterThanOrEqual(limit)
+      expect(full!.opts.x - full!.opts.font.widthOfTextAtSize('W', LEGAL_SIZE)).toBeLessThan(limit)
+    })
+
+    it('prints a legal name that fits exactly as it was typed', async () => {
+      const companyLegalName = 'Test **Company** LLC'
+      const lines = headerLines(
+        await drawnCalls(makeParams({ company: { ...COMPANY, companyLegalName } })),
+      )
+
+      expect(lines[0]!.text).toBe(companyLegalName)
     })
   })
 
@@ -384,6 +400,11 @@ describe('ContractPdfService', () => {
       expect([two!.x, three!.x]).toEqual([PAGE_MARGIN, PAGE_MARGIN])
       expect(one!.y - two!.y).toBeCloseTo(LINE_HEIGHT, 5)
       expect(two!.y - three!.y).toBeCloseTo(LINE_HEIGHT, 5)
+    })
+
+    it('paragraph: spaces at the start of a line without a break stay', async () => {
+      const calls = await drawnCalls(makeParams({ bodyMarkdown: '   Indented' }))
+      expect(calls.find((c) => c.text === 'Indented')!.opts.x).toBeGreaterThan(PAGE_MARGIN)
     })
 
     it('bullet: the next lines keep the bullet indent', async () => {
@@ -762,6 +783,24 @@ describe('ContractPdfService', () => {
       // --- is rendered as literal text in single-column mode (no separator upgrade)
       expect(texts.some((t) => t.trim() === '---')).toBe(true)
     })
+
+    it.each(['Text | UA | EN |', '| UA | EN | text'])(
+      'a line with text outside the outer pipes is not a table row: %s',
+      async (line) => {
+        const texts = await drawnTexts(makeParams({ bodyMarkdown: `${line}\n\n---` }))
+        expect(texts.filter((t) => t === '|')).toHaveLength(3)
+        expect(texts.some((t) => t.trim() === '---')).toBe(true)
+      },
+    )
+
+    it.each(['  | UA | EN |', '| UA | EN |  '])(
+      'spaces around the outer pipes keep a table row: "%s"',
+      async (line) => {
+        const texts = await drawnTexts(makeParams({ bodyMarkdown: `${line}\n\n---` }))
+        expect(texts.some((t) => t.includes('|'))).toBe(false)
+        expect(texts.every((t) => t.trim() !== '---')).toBe(true)
+      },
+    )
 
     it('--- in bilingual (table) body is rendered as a separator, NOT drawn as text', async () => {
       const body = [

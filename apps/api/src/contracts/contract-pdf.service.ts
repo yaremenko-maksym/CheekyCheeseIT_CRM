@@ -181,6 +181,7 @@ export class ContractPdfService {
       params.company.companyAddress,
       params.company.companyCountry,
     ].flatMap((line) =>
+      // Stryker disable next-line EqualityOperator: no real text is exactly as wide as the limit
       regularFont.widthOfTextAtSize(line, legalFontSize) <= legalMaxWidth
         ? [line]
         : wrapCellLines(line, false, legalMaxWidth, regularFont, boldFont, legalFontSize).map(
