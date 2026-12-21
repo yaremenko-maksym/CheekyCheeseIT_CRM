@@ -650,8 +650,8 @@ describe('EmployeeContractsService', () => {
       })
 
       it.each([
-        ['uk', '«Банківські реквізити компанії-контрагента», «VAT-номер компанії-контрагента»'],
-        ['en', "«Counterparty company's bank details», «Counterparty company's VAT number»"],
+        ['uk', '«Банківські реквізити», «VAT-номер»'],
+        ['en', '«Bank details», «VAT number»'],
       ] as const)(
         'refuses 400 CONTRACT_COMPANY_DETAILS_MISSING with %s labels of the blank details the body uses',
         async (locale, fields) => {

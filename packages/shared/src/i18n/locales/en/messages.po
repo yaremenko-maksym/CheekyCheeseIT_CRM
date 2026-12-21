@@ -956,7 +956,6 @@ msgstr "Vacancy not found"
 msgid "Чек уже додано — він залишиться без змін. Новий додавати не потрібно."
 msgstr "A receipt is already attached and stays as is. You don't need to add a new one."
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Країна"
@@ -1436,6 +1435,10 @@ msgstr "Document archived"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Аналіз недоступний"
 msgstr "Analysis unavailable"
+
+#: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
+msgid "Заповніть на сторінці «<0>Реквізити компанії</0>»."
+msgstr "Fill it in on the “<0>Company details</0>” page."
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Великий"
@@ -4938,10 +4941,6 @@ msgstr "Person"
 msgid "Наступна версія: v{0} (поточна — v{1})"
 msgstr "Next version: v{0} (current — v{1})"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Контактний email"
-msgstr "Contact email"
-
 #. placeholder {0}: formatMonthLabel(extra.lastMonth.month, locale)
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Чистий прибуток за {0}: дохід мінус витрати та зарплати того місяця."
@@ -5588,6 +5587,51 @@ msgstr "Something broke on our side. We've been notified — try again a little 
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "{0, select, SENIOR {сеньйора} DROP {дропа} other {співробітника}}"
 msgstr "{0, select, SENIOR {senior} DROP {drop} other {employee}}"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyAddress"
+msgstr "Address"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyAuthorityBasis"
+msgstr "Authority basis"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyBank"
+msgstr "Bank details"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyContactEmail"
+msgstr "Contact email"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyCountry"
+msgstr "Country"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyLegalName"
+msgstr "Legal name"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyName"
+msgstr "Company name"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyRegNumber"
+msgstr "Registration number"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyVat"
+msgstr "VAT number"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
@@ -8088,10 +8132,6 @@ msgstr "Not ready: {reasonText}"
 msgid "Попередній період (по 30.11)"
 msgstr "Earlier period (to 30 Nov)"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Юридична назва"
-msgstr "Legal name"
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Це тимчасово. Спробуйте ще раз за кілька хвилин."
 msgstr "This is temporary. Try again in a few minutes."
@@ -8220,7 +8260,6 @@ msgstr "Bullet {bulletN}, job {position}"
 msgid "Напр.: провайдер повідомив про зміну автентифікації"
 msgstr "e.g. the provider announced an authentication change"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Назва компанії"
@@ -8413,17 +8452,12 @@ msgstr "{name}'s balance is unknown — the earlier balance could not be calcula
 msgid "Вийти"
 msgstr "Log out"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Адреса"
 msgstr "Address"
-
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Реєстраційний номер"
-msgstr "Registration number"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Оберіть, які листи отримувати. У застосунку сповіщення приходять завжди"
@@ -9027,10 +9061,6 @@ msgstr "Publish a new version (v{0})?"
 msgid "З’явилися оновлення."
 msgstr "Updates are available."
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "VAT-номер"
-msgstr "VAT number"
-
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Мідл"
 msgstr "Mid-level"
@@ -9582,10 +9612,6 @@ msgstr "Month"
 #: apps/web/app/components/projects/ProjectRow.tsx
 msgid "Відкрити проєкт {0}"
 msgstr "Open project {0}"
-
-#: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
-msgid "Заповнює адміністратор на сторінці «<0>Реквізити компанії</0>»."
-msgstr "An administrator fills this in on the “<0>Company details</0>” page."
 
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Компанія вже нарахувала вам цю суму, але ще не перерахувала — окремо від «Виплачено» вище"
@@ -11659,10 +11685,6 @@ msgstr "Application status for {0}"
 msgid "Поточний аватар"
 msgstr "Current avatar"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Підстава повноважень"
-msgstr "Authority basis"
-
 #: apps/web/app/routes/login.tsx
 msgid "Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз."
 msgstr "This link doesn't work. Open the link from the latest email — if there isn't one, ask an admin to resend the invitation."
@@ -13029,10 +13051,6 @@ msgstr "Discard"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Візуальна перевірка недоступна"
 msgstr "The visual check is unavailable"
-
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Банківські реквізити"
-msgstr "Bank details"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Не вдалося відхилити"
@@ -15829,7 +15847,7 @@ msgstr "Specify at least one setting"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.COMPANY_DETAIL_MARKUP"
-msgstr "Remove the markup characters — they would break the contract text"
+msgstr "Remove the markup: double curly braces, the characters | ` < ** and a leading # > * _ or -. It would break the contract text"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

@@ -1,7 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { CustomVariable, Locale } from '@crm/shared'
-import { CONTRACT_VARIABLE_DESCRIPTIONS, createI18n, isUnfilledContractValue } from '@crm/shared'
+import { COMPANY_DETAIL_LABELS, createI18n, isUnfilledContractValue } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { contractTemplates } from '../database/schema'
 import type { EmployeeContract, User } from '../database/schema'
@@ -75,9 +75,7 @@ export async function assertReadyToOffer(
   if (emptyCompanyKeys.length > 0) {
     const i18n = createI18n(viewerLocale)
     throw apiError('CONTRACT_COMPANY_DETAILS_MISSING', HttpStatus.BAD_REQUEST, {
-      fields: emptyCompanyKeys
-        .map((key) => `«${i18n._(CONTRACT_VARIABLE_DESCRIPTIONS[key])}»`)
-        .join(', '),
+      fields: emptyCompanyKeys.map((key) => `«${i18n._(COMPANY_DETAIL_LABELS[key])}»`).join(', '),
     })
   }
 }

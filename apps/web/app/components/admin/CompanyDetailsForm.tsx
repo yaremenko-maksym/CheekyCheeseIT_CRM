@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   COMPANY_DETAIL_KEYS,
+  COMPANY_DETAIL_LABELS,
   companyDetailsSchema,
   type CompanyDetailKey,
   type CompanyDetails,
@@ -44,18 +45,6 @@ const GROUPS: { title: MessageDescriptor; keys: CompanyDetailKey[] }[] = [
   { title: msg`Реєстрація`, keys: ['companyRegNumber', 'companyVat', 'companyAuthorityBasis'] },
   { title: msg`Банк`, keys: ['companyBank'] },
 ]
-
-const LABELS: Record<CompanyDetailKey, MessageDescriptor> = {
-  companyName: msg`Назва компанії`,
-  companyLegalName: msg`Юридична назва`,
-  companyAddress: msg`Адреса`,
-  companyCountry: msg`Країна`,
-  companyContactEmail: msg`Контактний email`,
-  companyRegNumber: msg`Реєстраційний номер`,
-  companyVat: msg`VAT-номер`,
-  companyBank: msg`Банківські реквізити`,
-  companyAuthorityBasis: msg`Підстава повноважень`,
-}
 
 const WIDE_KEYS: readonly CompanyDetailKey[] = [
   'companyAddress',
@@ -206,7 +195,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
         className={cn('min-w-0 space-y-1.5', WIDE_KEYS.includes(key) && 'md:col-span-2')}
       >
         <Label htmlFor={control.id}>
-          {i18n._(LABELS[key])}
+          {i18n._(COMPANY_DETAIL_LABELS[key])}
           {required && (
             <span className="text-destructive" aria-hidden>
               {' *'}

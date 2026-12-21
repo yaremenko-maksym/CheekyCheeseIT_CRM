@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { MessageDescriptor } from '@lingui/core'
 import { UNFILLED_PLACEHOLDER_MARKER } from './employee-contracts'
 
 /**
@@ -18,6 +19,49 @@ export const COMPANY_DETAIL_KEYS = [
 ] as const
 
 export type CompanyDetailKey = (typeof COMPANY_DETAIL_KEYS)[number]
+
+/* eslint-disable lingui/no-unlocalized-strings --
+   descriptors with explicit ids, extracted through the i18n comment (as in contracts.ts) */
+/** Field names on the company details page; the mark-ready refusal names fields the same way. */
+export const COMPANY_DETAIL_LABELS: Record<CompanyDetailKey, MessageDescriptor> = {
+  companyName: /* i18n */ {
+    id: 'company-detail.companyName',
+    message: 'Назва компанії',
+  },
+  companyLegalName: /* i18n */ {
+    id: 'company-detail.companyLegalName',
+    message: 'Юридична назва',
+  },
+  companyAddress: /* i18n */ {
+    id: 'company-detail.companyAddress',
+    message: 'Адреса',
+  },
+  companyCountry: /* i18n */ {
+    id: 'company-detail.companyCountry',
+    message: 'Країна',
+  },
+  companyContactEmail: /* i18n */ {
+    id: 'company-detail.companyContactEmail',
+    message: 'Контактний email',
+  },
+  companyRegNumber: /* i18n */ {
+    id: 'company-detail.companyRegNumber',
+    message: 'Реєстраційний номер',
+  },
+  companyVat: /* i18n */ {
+    id: 'company-detail.companyVat',
+    message: 'VAT-номер',
+  },
+  companyBank: /* i18n */ {
+    id: 'company-detail.companyBank',
+    message: 'Банківські реквізити',
+  },
+  companyAuthorityBasis: /* i18n */ {
+    id: 'company-detail.companyAuthorityBasis',
+    message: 'Підстава повноважень',
+  },
+}
+/* eslint-enable lingui/no-unlocalized-strings */
 
 const REQUIRED_KEYS: readonly CompanyDetailKey[] = [
   'companyName',

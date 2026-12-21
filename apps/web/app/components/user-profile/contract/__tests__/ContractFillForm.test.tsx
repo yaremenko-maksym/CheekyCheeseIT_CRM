@@ -432,22 +432,25 @@ describe('ContractFillForm — empty company variable', () => {
 
     expect(screen.getByTestId('auto-var-empty-companyBank')).toBeInTheDocument()
     expect(screen.getByTestId('auto-var-company-hint-companyBank')).toHaveTextContent(
-      'Заповнює адміністратор на сторінці «Реквізити компанії».',
+      'Заповніть на сторінці «Реквізити компанії».',
     )
     const link = screen.getByRole('link', { name: 'Реквізити компанії' })
     expect(link).toHaveAttribute('href', '/admin/company')
     expect(link).toHaveAttribute('target', '_blank')
   })
 
-  it.each([{ role: 'HR' }, null])('shows the same hint without a link to %o', (user) => {
-    auth.user = user
-    renderWith([EMPTY_BANK])
+  it.each([{ role: 'HR' }, null])(
+    'tells %o that the administrator fills it in, without a link',
+    (user) => {
+      auth.user = user
+      renderWith([EMPTY_BANK])
 
-    expect(screen.getByTestId('auto-var-company-hint-companyBank')).toHaveTextContent(
-      'Заповнює адміністратор на сторінці «Реквізити компанії».',
-    )
-    expect(screen.queryByRole('link', { name: 'Реквізити компанії' })).not.toBeInTheDocument()
-  })
+      expect(screen.getByTestId('auto-var-company-hint-companyBank')).toHaveTextContent(
+        'Заповнює адміністратор на сторінці «Реквізити компанії».',
+      )
+      expect(screen.queryByRole('link', { name: 'Реквізити компанії' })).not.toBeInTheDocument()
+    },
+  )
 
   it('leaves the decision to the server: the button works, but nothing claims all is filled', async () => {
     renderWith([EMPTY_BANK])

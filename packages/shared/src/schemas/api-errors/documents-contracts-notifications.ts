@@ -368,7 +368,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_COMPANY_DETAILS_MISSING: /* i18n */ {
     id: 'api-error.CONTRACT_COMPANY_DETAILS_MISSING',
     message:
-      'У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповнити їх може адміністратор на сторінці «Реквізити компанії»',
+      'У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповнити їх може адміністратор на сторінці «Реквізити компанії».',
   },
   COMPANY_DETAILS_STALE: /* i18n */ {
     id: 'api-error.COMPANY_DETAILS_STALE',

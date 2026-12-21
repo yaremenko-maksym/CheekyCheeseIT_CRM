@@ -956,7 +956,6 @@ msgstr "Вакансію не знайдено"
 msgid "Чек уже додано — він залишиться без змін. Новий додавати не потрібно."
 msgstr "Чек уже додано — він залишиться без змін. Новий додавати не потрібно."
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Країна"
@@ -1436,6 +1435,10 @@ msgstr "Документ перенесено в архів"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Аналіз недоступний"
 msgstr "Аналіз недоступний"
+
+#: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
+msgid "Заповніть на сторінці «<0>Реквізити компанії</0>»."
+msgstr "Заповніть на сторінці «<0>Реквізити компанії</0>»."
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Великий"
@@ -2564,7 +2567,7 @@ msgstr "{source, select, profile {У профілі співробітника} 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_COMPANY_DETAILS_MISSING"
-msgstr "У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповнити їх може адміністратор на сторінці «Реквізити компанії»"
+msgstr "У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповнити їх може адміністратор на сторінці «Реквізити компанії»."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -4938,10 +4941,6 @@ msgstr "Особа"
 msgid "Наступна версія: v{0} (поточна — v{1})"
 msgstr "Наступна версія: v{0} (поточна — v{1})"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Контактний email"
-msgstr "Контактний email"
-
 #. placeholder {0}: formatMonthLabel(extra.lastMonth.month, locale)
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Чистий прибуток за {0}: дохід мінус витрати та зарплати того місяця."
@@ -5588,6 +5587,51 @@ msgstr "Помилка на нашій стороні. Ми вже знаємо 
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "{0, select, SENIOR {сеньйора} DROP {дропа} other {співробітника}}"
 msgstr "{0, select, SENIOR {сеньйора} DROP {дропа} other {співробітника}}"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyAddress"
+msgstr "Адреса"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyAuthorityBasis"
+msgstr "Підстава повноважень"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyBank"
+msgstr "Банківські реквізити"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyContactEmail"
+msgstr "Контактний email"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyCountry"
+msgstr "Країна"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyLegalName"
+msgstr "Юридична назва"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyName"
+msgstr "Назва компанії"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyRegNumber"
+msgstr "Реєстраційний номер"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyVat"
+msgstr "VAT-номер"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
@@ -8088,10 +8132,6 @@ msgstr "Не готове: {reasonText}"
 msgid "Попередній період (по 30.11)"
 msgstr "Попередній період (по 30.11)"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Юридична назва"
-msgstr "Юридична назва"
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Це тимчасово. Спробуйте ще раз за кілька хвилин."
 msgstr "Це тимчасово. Спробуйте ще раз за кілька хвилин."
@@ -8220,7 +8260,6 @@ msgstr "Пункт {bulletN}, місце роботи {position}"
 msgid "Напр.: провайдер повідомив про зміну автентифікації"
 msgstr "Напр.: провайдер повідомив про зміну автентифікації"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Назва компанії"
@@ -8413,17 +8452,12 @@ msgstr "Баланс {name} невідомий — попередній бала
 msgid "Вийти"
 msgstr "Вийти"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Адреса"
 msgstr "Адреса"
-
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Реєстраційний номер"
-msgstr "Реєстраційний номер"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Оберіть, які листи отримувати. У застосунку сповіщення приходять завжди"
@@ -9027,10 +9061,6 @@ msgstr "Опублікувати нову версію (v{0})?"
 msgid "З’явилися оновлення."
 msgstr "З’явилися оновлення."
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "VAT-номер"
-msgstr "VAT-номер"
-
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Мідл"
 msgstr "Мідл"
@@ -9582,10 +9612,6 @@ msgstr "Місяць"
 #: apps/web/app/components/projects/ProjectRow.tsx
 msgid "Відкрити проєкт {0}"
 msgstr "Відкрити проєкт {0}"
-
-#: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
-msgid "Заповнює адміністратор на сторінці «<0>Реквізити компанії</0>»."
-msgstr "Заповнює адміністратор на сторінці «<0>Реквізити компанії</0>»."
 
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Компанія вже нарахувала вам цю суму, але ще не перерахувала — окремо від «Виплачено» вище"
@@ -11659,10 +11685,6 @@ msgstr "Статус відгуку кандидата {0}"
 msgid "Поточний аватар"
 msgstr "Поточний аватар"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Підстава повноважень"
-msgstr "Підстава повноважень"
-
 #: apps/web/app/routes/login.tsx
 msgid "Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз."
 msgstr "Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз."
@@ -13029,10 +13051,6 @@ msgstr "Не зберігати"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Візуальна перевірка недоступна"
 msgstr "Візуальна перевірка недоступна"
-
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Банківські реквізити"
-msgstr "Банківські реквізити"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Не вдалося відхилити"
@@ -15829,7 +15847,7 @@ msgstr "Вкажіть щонайменше одне налаштування"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.COMPANY_DETAIL_MARKUP"
-msgstr "Приберіть символи розмітки — вони зламають текст контракту"
+msgstr "Приберіть розмітку: подвійні фігурні дужки, символи | ` < ** та символи # > * _ - на початку. Вона зламає текст контракту"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

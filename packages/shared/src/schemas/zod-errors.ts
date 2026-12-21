@@ -527,7 +527,8 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   COMPANY_DETAIL_MARKUP: /* i18n */ {
     id: 'zod-error.COMPANY_DETAIL_MARKUP',
-    message: 'Приберіть символи розмітки — вони зламають текст контракту',
+    message:
+      'Приберіть розмітку: подвійні фігурні дужки, символи | ` < ** та символи # > * _ - на початку. Вона зламає текст контракту',
   },
   COMPANY_DETAIL_SINGLE_LINE: /* i18n */ {
     id: 'zod-error.COMPANY_DETAIL_SINGLE_LINE',
@@ -628,7 +629,8 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   SALARY_OR_SHARE_REQUIRED: "Enter the salary or the senior's share — at least one of the two",
   TRIAGE_EXPIRY_BEYOND_CEILING: 'Access lasts no more than 90 days — choose an earlier date',
   COMPANY_DETAIL_REQUIRED: 'Fill in this field',
-  COMPANY_DETAIL_MARKUP: 'Remove the markup characters — they would break the contract text',
+  COMPANY_DETAIL_MARKUP:
+    'Remove the markup: double curly braces, the characters | ` < ** and a leading # > * _ or -. It would break the contract text',
   COMPANY_DETAIL_SINGLE_LINE: 'Keep this field on one line — remove the line break',
 }
 
