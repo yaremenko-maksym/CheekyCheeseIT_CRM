@@ -2,13 +2,16 @@
  * Stage A L6: the create form gains «Стадія». The API creates every card in HR_SCREEN, so another
  * stage is a create followed by a move; a failed move leaves the created card in HR_SCREEN.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({ api: { post: vi.fn(), patch: vi.fn() } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+// The side-panel presentation; the not-exclusive suite runs the default (bottom sheet) one.
+vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => 'desktop' }))
 
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
@@ -40,9 +43,17 @@ function renderDialog({ isSenior = true, onClose = vi.fn() } = {}) {
 
 const created = { data: { id: 'iv-1', stage: 'HR_SCREEN' } }
 
-function fillAndSubmit(stage?: string) {
+async function openStagePicker() {
+  await userEvent.click(screen.getByLabelText('Стадія'))
+  return screen.findAllByRole('option')
+}
+
+async function fillAndSubmit(stageLabel?: string) {
   fireEvent.change(screen.getByLabelText(/Назва компанії/), { target: { value: 'Acme' } })
-  if (stage) fireEvent.change(screen.getByLabelText('Стадія'), { target: { value: stage } })
+  if (stageLabel) {
+    await openStagePicker()
+    await userEvent.click(screen.getByRole('option', { name: stageLabel }))
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Створити' }))
 }
 
@@ -58,8 +69,8 @@ describe('CreateInterviewDialog — stage field', () => {
     // catches: a default other than HR_SCREEN, or a needless move after a plain create
     vi.mocked(api.post).mockResolvedValueOnce(created)
     const { onClose, invalidate } = renderDialog()
-    expect(screen.getByLabelText('Стадія')).toHaveValue('HR_SCREEN')
-    fillAndSubmit()
+    expect(screen.getByLabelText('Стадія')).toHaveTextContent('HR-скринінг')
+    await fillAndSubmit()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(api.post).toHaveBeenCalledWith('/interviews', {
@@ -77,7 +88,7 @@ describe('CreateInterviewDialog — stage field', () => {
     vi.mocked(api.post).mockResolvedValueOnce(created)
     vi.mocked(api.patch).mockResolvedValueOnce({ data: {} })
     const { onClose } = renderDialog()
-    fillAndSubmit('TECH_INTERVIEW')
+    await fillAndSubmit('Технічна')
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(vi.mocked(api.post).mock.calls[0]?.[1]).not.toHaveProperty('stage')
@@ -94,7 +105,7 @@ describe('CreateInterviewDialog — stage field', () => {
       response: { data: { statusCode: 404, code: 'INTERVIEW_NOT_FOUND', message: 'x' } },
     })
     const { onClose, invalidate } = renderDialog()
-    fillAndSubmit('OFFER_RECEIVED')
+    await fillAndSubmit('Оффер')
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(vi.mocked(toast.error).mock.calls).toEqual([
       ['Співбесіду не знайдено. Оновіть сторінку.'],
@@ -110,26 +121,24 @@ describe('CreateInterviewDialog — stage field', () => {
       response: { data: { statusCode: 403, code: 'MANAGER_USER_NOT_EXCLUSIVE', message: 'x' } },
     })
     const { onClose, invalidate } = renderDialog()
-    fillAndSubmit('ENGLISH_CHECK')
+    await fillAndSubmit('Англійська')
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['interviews', 'seniors'] })
   })
 
-  it('does not offer HIRED or ARCHIVED; offers the other eight stages', () => {
+  it('does not offer HIRED or ARCHIVED; offers the other eight stages', async () => {
     // catches: creating straight into HIRED (skips the project flow) or ARCHIVED
     renderDialog()
-    const values = within(screen.getByLabelText('Стадія'))
-      .getAllByRole('option')
-      .map((o) => (o as HTMLOptionElement).value)
-    expect(values).toEqual([
-      'SUBMITTED',
-      'HR_SCREEN',
-      'ENGLISH_CHECK',
-      'TECH_INTERVIEW',
-      'FINAL_INTERVIEW',
-      'CLIENT_INTERVIEW',
-      'OFFER_RECEIVED',
-      'REJECTED',
+    const labels = (await openStagePicker()).map((o) => o.textContent)
+    expect(labels).toEqual([
+      'Надіслано',
+      'HR-скринінг',
+      'Англійська',
+      'Технічна',
+      'Фінальна',
+      'З клієнтом',
+      'Оффер',
+      'Відмова',
     ])
   })
 })
@@ -144,7 +153,7 @@ describe('CreateInterviewDialog — senior field', () => {
   it('is shown otherwise, defaulting to defaultSeniorId', () => {
     // catches: dropping the senior picker for HR/ADMIN in the new layout
     renderDialog({ isSenior: false })
-    expect(screen.getByLabelText('Сеньйор')).toHaveValue('senior-1')
+    expect(screen.getByLabelText('Сеньйор')).toHaveTextContent('Андрій Кравчук')
   })
 })
 
@@ -155,12 +164,23 @@ describe('CreateInterviewDialog — a failed create', () => {
       response: { data: { statusCode: 404, code: 'INTERVIEW_NOT_FOUND', message: 'x' } },
     })
     const { onClose } = renderDialog()
-    fillAndSubmit('TECH_INTERVIEW')
+    await fillAndSubmit('Технічна')
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
     expect(api.patch).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByLabelText(/Назва компанії/)).toHaveValue('Acme')
-    expect(screen.getByLabelText('Стадія')).toHaveValue('TECH_INTERVIEW')
+    expect(screen.getByLabelText('Стадія')).toHaveTextContent('Технічна')
+  })
+})
+
+describe('CreateInterviewDialog — submit without a company', () => {
+  it('sends nothing and shows the company error', async () => {
+    // catches: the footer submit (form=) bypassing validation when the field was never blurred
+    const { onClose } = renderDialog()
+    fireEvent.click(screen.getByRole('button', { name: 'Створити' }))
+    expect(await screen.findByText('Вкажіть назву компанії')).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
 
@@ -170,7 +190,7 @@ describe('CreateInterviewDialog — pending state', () => {
     let resolve: (v: typeof created) => void = () => {}
     vi.mocked(api.post).mockReturnValueOnce(new Promise((r) => (resolve = r)))
     renderDialog()
-    fillAndSubmit()
+    await fillAndSubmit()
     const button = await screen.findByRole('button', { name: 'Створити' })
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
     expect(button).toHaveAttribute('aria-disabled', 'true')

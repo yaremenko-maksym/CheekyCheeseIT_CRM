@@ -3,7 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { z } from 'zod'
-import { ChevronDown, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useLingui, Trans } from '@lingui/react/macro'
 import type { CreateInterviewDto, InterviewDto, InterviewStage } from '@crm/shared'
 import { createInterviewSchema } from '@crm/shared'
@@ -16,6 +16,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 type UserDto = {
   id: string
@@ -29,8 +36,6 @@ const DEFAULT_STAGE: InterviewStage = 'HR_SCREEN'
 // primitives-v2 §4 "Form field": 48 px tall, 16 px text.
 const FIELD = 'h-12 px-4 text-base md:text-base'
 const FIELD_ERROR = 'border-destructive focus-visible:ring-destructive/30'
-const SELECT =
-  'flex h-12 w-full appearance-none rounded-md border border-border bg-input pl-4 pr-10 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 type CreateVars = { body: CreateInterviewDto; stage: InterviewStage }
 
@@ -40,18 +45,6 @@ function FieldError({ id, error }: { id: string; error: unknown }) {
     <p id={id} className="text-xs text-destructive">
       {String(error)}
     </p>
-  )
-}
-
-function NativeSelect(props: React.ComponentProps<'select'>) {
-  return (
-    <div className="relative">
-      <select {...props} className={SELECT} />
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-      />
-    </div>
   )
 }
 
@@ -273,7 +266,6 @@ export function CreateInterviewDialog({
                   className={cn('text-muted-foreground', error && 'text-destructive')}
                 >
                   <Trans>Посилання на дзвінок</Trans>
-                  {optional}
                 </Label>
                 <Input
                   id={ids.call}
@@ -302,17 +294,18 @@ export function CreateInterviewDialog({
                 <Label htmlFor={ids.senior} className="text-muted-foreground">
                   <Trans>Сеньйор</Trans>
                 </Label>
-                <NativeSelect
-                  id={ids.senior}
-                  value={field.state.value}
-                  onChange={(e) => field.handleChange(e.target.value)}
-                >
-                  {seniors.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.displayName}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Select value={field.state.value} onValueChange={field.handleChange}>
+                  <SelectTrigger id={ids.senior} className={FIELD}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {seniors.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.displayName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
           </form.Field>
@@ -324,17 +317,21 @@ export function CreateInterviewDialog({
               <Label htmlFor={ids.stage} className="text-muted-foreground">
                 <Trans>Стадія</Trans>
               </Label>
-              <NativeSelect
-                id={ids.stage}
+              <Select
                 value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value as InterviewStage)}
+                onValueChange={(v) => field.handleChange(v as InterviewStage)}
               >
-                {CREATE_STAGES.map((s) => (
-                  <option key={s} value={s}>
-                    {i18n._(STAGE_LABEL_MESSAGES[s])}
-                  </option>
-                ))}
-              </NativeSelect>
+                <SelectTrigger id={ids.stage} className={FIELD}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CREATE_STAGES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {i18n._(STAGE_LABEL_MESSAGES[s])}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
         </form.Field>
