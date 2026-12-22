@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { formatUsd, formatUsdTick } from './format-usd'
 
 describe('formatUsd', () => {
@@ -16,6 +16,22 @@ describe('formatUsd', () => {
 
   it('keeps the minus before the dollar sign in uk', () => {
     expect(formatUsd(-1234.5, 'uk').replace(/\s/g, ' ')).toBe('−$1 234,50')
+  })
+
+  it('defaults to English, not to the locale of the machine', () => {
+    const RealNumberFormat = Intl.NumberFormat
+    // A machine set to Ukrainian: no locale tag means `uk-UA`.
+    const ukrainianMachine = vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (
+      tag = 'uk-UA',
+      options,
+    ) {
+      return new RealNumberFormat(tag, options)
+    })
+    try {
+      expect(formatUsd(1234.5)).toBe('$1,234.50')
+    } finally {
+      ukrainianMachine.mockRestore()
+    }
   })
 })
 

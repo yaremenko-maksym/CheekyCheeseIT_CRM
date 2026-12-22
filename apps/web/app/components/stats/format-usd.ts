@@ -16,14 +16,14 @@ export function formatUsd(value: number, locale: Locale = 'en'): string {
   return `${isNegativeAmount(value) ? MINUS : ''}$${digits}`
 }
 
-const TICK = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  notation: 'compact',
-  maximumSignificantDigits: 3,
-})
-
 /** Chart axis label: compact (`$950`, `$1.5K`, `−$74.7M`), so any amount fits the fixed axis width. */
 export function formatUsdTick(value: number): string {
-  return TICK.format(value).replace('-', MINUS)
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    notation: 'compact',
+    maximumSignificantDigits: 3,
+  })
+    .format(value)
+    .replace('-', MINUS)
 }
