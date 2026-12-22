@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import type { PaymentMethod, UserProfileDto } from '@crm/shared'
-import { isMonthlySalaryMissing, seniorRolesSchema, updateProfileSchema } from '@crm/shared'
+import {
+  isMonthlySalaryMissing,
+  salaryAmountFloorError,
+  seniorRolesSchema,
+  updateProfileSchema,
+} from '@crm/shared'
+import { i18n } from '@lingui/core'
+import { amountTextError } from '@/lib/amount-text-error'
 import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
 import { parseStrictAmount } from '@/lib/utils'
 import type { Currency } from '@/components/ui/amount-currency-input'
@@ -32,6 +39,8 @@ export function seniorRolesError(
  * thing (`MONTHLY_SALARY_REQUIRED`): every JUNIOR / HR has a monthly salary above zero. `raw` is the
  * form value as typed (any currency: only its sign matters). `original` is the stored user on edit:
  * like the API, a legacy JUNIOR / HR saved without a salary can still save unrelated edits.
+ *
+ * Any role: text that is not a clear number, or an amount the payload would round, is refused first.
  */
 export function monthlySalaryError(
   role: string,
@@ -39,11 +48,15 @@ export function monthlySalaryError(
   original?: { role: string; monthlySalary: unknown },
 ): string | undefined {
   // An empty field is sent as null (`payloads.ts`), so it is null here too: the shared rule tells a
-  // legacy NULL resubmitted as is from NULL -> 0 (QA-L-2). Other text parses (NaN = not a salary).
+  // legacy NULL resubmitted as is from NULL -> 0 (QA-L-2).
   const text = String(raw ?? '').trim()
-  return isMonthlySalaryMissing(role, text === '' ? null : parseStrictAmount(text), original)
-    ? translateZodCode('MONTHLY_SALARY_REQUIRED')
-    : undefined
+  const textError = amountTextError(text)
+  if (textError) return i18n._(textError)
+  const amount = text === '' ? null : parseStrictAmount(text)
+  if (isMonthlySalaryMissing(role, amount, original)) {
+    return translateZodCode('MONTHLY_SALARY_REQUIRED')
+  }
+  return translateZodMessage(amount === null ? null : salaryAmountFloorError(amount))
 }
 
 export const telegramFieldSchema = updateProfileSchema.shape.telegram.unwrap().unwrap()
