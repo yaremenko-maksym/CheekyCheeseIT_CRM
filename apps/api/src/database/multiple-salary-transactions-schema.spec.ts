@@ -100,7 +100,7 @@ describe('multipart salary — Drizzle schema contract', () => {
 
   it('prevents replayed legacy audit DDL from restoring receiver/month uniqueness after multipart salary', () => {
     expect(LEGACY_AUDIT_DDL).toMatch(
-      /DO \$\$[\s\S]*?IF to_regclass\('public\.salary_month_initializations'\) IS NULL THEN[\s\S]*?CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_salary_receiver_month[\s\S]*?END IF;[\s\S]*?\$\$;/,
+      /DO \$\$[\s\S]*?IF to_regclass\('public\.salary_month_initializations'\) IS NULL\s+AND to_regclass\('uq_transactions_salary_receiver_month'\) IS NULL THEN\s+CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_salary_receiver_month[\s\S]*?END IF;[\s\S]*?\$\$;/,
     )
   })
 

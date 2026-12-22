@@ -38,6 +38,8 @@
 --   The block returns before the lock when all three indexes exist, so the replay on every later
 --   deploy takes no lock on `transactions` (`CREATE INDEX IF NOT EXISTS` alone would: Postgres
 --   locks the table before it looks at the index name).
+--   The check compares names only. An index with one of these names and another definition counts
+--   as present. One that exists but is not valid gives a WARNING; nothing is dropped or rebuilt.
 --
 -- VERIFY
 --   SELECT indexname, indexdef FROM pg_indexes
@@ -60,7 +62,20 @@ SET LOCAL lock_timeout = '2s';
 DO $$
 DECLARE
   v_attempt integer := 0;
+  v_invalid text;
 BEGIN
+  SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
+    FROM pg_index
+   WHERE NOT indisvalid
+     AND indexrelid IN (
+       to_regclass('uq_transactions_expense_idempotency_key'),
+       to_regclass('uq_transactions_admin_transfer_idempotency_key'),
+       to_regclass('uq_transactions_company_deposit_idempotency_key')
+     );
+  IF v_invalid IS NOT NULL THEN
+    RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
+  END IF;
+
   IF to_regclass('uq_transactions_expense_idempotency_key') IS NOT NULL
      AND to_regclass('uq_transactions_admin_transfer_idempotency_key') IS NOT NULL
      AND to_regclass('uq_transactions_company_deposit_idempotency_key') IS NOT NULL THEN
