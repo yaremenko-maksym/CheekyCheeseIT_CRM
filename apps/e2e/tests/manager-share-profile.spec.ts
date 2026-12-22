@@ -31,27 +31,26 @@ test('an ADMIN sees the share of a MANAGER on his profile, no other viewer does'
   const tag = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
   const email = `e2e-mgr-share-${tag}@cheekycheese.dev`
   const card = page.getByTestId('profile-manager-share')
-  let id = ''
+
+  await loginViaApi(page, SEED_ADMIN_EMAIL)
+  const created = await page.request.post(`${REAL_API_BASE}/api/users`, {
+    data: {
+      email,
+      displayName: `E2E Manager Share ${tag}`,
+      role: 'MANAGER',
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: VALID_USDT_WALLET,
+      legalFullName: `E2E Manager Testovych ${tag}`,
+      locale: 'uk',
+      managerSharePercent: SHARE,
+    },
+  })
+  expect(created.ok(), await created.text()).toBe(true)
+  const body = (await created.json()) as { id?: string; user?: { id: string } }
+  const id = body.id ?? body.user?.id ?? ''
+  expect(id).not.toBe('')
 
   try {
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-    const created = await page.request.post(`${REAL_API_BASE}/api/users`, {
-      data: {
-        email,
-        displayName: `E2E Manager Share ${tag}`,
-        role: 'MANAGER',
-        paymentMethod: 'USDT_ERC20',
-        walletUsdtErc20: VALID_USDT_WALLET,
-        legalFullName: `E2E Manager Testovych ${tag}`,
-        locale: 'uk',
-        managerSharePercent: SHARE,
-      },
-    })
-    expect(created.ok(), await created.text()).toBe(true)
-    const body = (await created.json()) as { id?: string; user?: { id: string } }
-    id = body.id ?? body.user?.id ?? ''
-    expect(id).not.toBe('')
-
     await test.step('ADMIN: the card shows the stored share', async () => {
       await openProfile(page, `/profile/${id}`, `/api/users/${id}`)
       await expect(card).toContainText(`${SHARE}%`)
@@ -80,10 +79,8 @@ test('an ADMIN sees the share of a MANAGER on his profile, no other viewer does'
     })
   } finally {
     await loginViaApi(page, SEED_ADMIN_EMAIL)
-    if (id) {
-      const removed = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
-      // soft: a throw here would replace the failure of the test body
-      expect.soft(removed.ok(), `cleanup of user ${id}: HTTP ${removed.status()}`).toBe(true)
-    }
+    const removed = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
+    // soft: a throw here would replace the failure of the test body
+    expect.soft(removed.ok(), `cleanup of user ${id}: HTTP ${removed.status()}`).toBe(true)
   }
 })
