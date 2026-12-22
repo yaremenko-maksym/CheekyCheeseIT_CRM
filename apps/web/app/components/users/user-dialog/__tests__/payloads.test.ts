@@ -35,7 +35,11 @@ describe('computeMonthlySalaryUsd', () => {
 
   it('returns null for a non-numeric or malformed value', () => {
     expect(run('abc', 'USD', RATES)).toBeNull()
-    expect(run('1,5', 'USD', RATES)).toBeNull()
+    expect(run('1,000', 'USD', RATES)).toBeNull()
+  })
+
+  it('reads the salary like the field does: a comma is the decimal separator', () => {
+    expect(run('1000,50', 'USD', RATES)).toBe(1000.5)
   })
 
   it('returns null for a negative value', () => {
@@ -63,8 +67,8 @@ describe('computeMonthlySalaryUsd', () => {
   })
 
   it('rounds to 2 decimals for USD / USDT passthrough', () => {
-    expect(run('123.456', 'USD', RATES)).toBe(123.46)
-    expect(run('123.454', 'USDT', RATES)).toBe(123.45)
+    expect(run('1234.567', 'USD', RATES)).toBe(1234.57)
+    expect(run('1234.564', 'USDT', RATES)).toBe(1234.56)
   })
 
   it('converts UAH to USD with 2-dp rounding', () => {

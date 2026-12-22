@@ -538,36 +538,27 @@ jobs:
       #     ONLY — no dependency on each other), not its successor. It ran
       #     in PARALLEL and had already SSHed the rollback tag into
       #     /opt/crm/.env.production well before anything else could fail.
-      #   - WITHIN `copy-compose` itself, the four newest such files
-      #     (2026-08-19 through 2026-08-22 — task-senior-drop-income-
-      #     idempotency / task-settle-payout-link / task-settled-amount-
-      #     snapshot / task-invoice-signature-integrity) are copied by
-      #     unconditional `scp` steps with NO `if:` guard, placed at the
-      #     very END of that job's ~25 steps — AFTER the big first "Copy
-      #     compose files and DDL via SCP" step had already copied both
-      #     compose files and eight earlier DDL files, and after ~17 more
-      #     guarded steps had already run. A rollback target older than
-      #     2026-08-19 would fail one of those last four `scp` steps
-      #     (source file does not exist in the pinned checkout) — by which
-      #     point plenty was already on the VPS.
+      #   - WITHIN `copy-compose` itself, the step that lists the files checks
+      #     every path of its `REQUIRED=(` list before the one scp step runs,
+      #     so nothing is copied when one is absent. But by then `write-env`
+      #     may already have changed the VPS.
       #
       # Checking HERE instead — in `build`, the ONE job both `write-env`
       # and `copy-compose` `needs:` — is what actually makes "fails before
       # anything reaches the VPS" true: a failed `build` job means NEITHER
-      # dependent job ever starts. Do NOT "fix" this by adding `if:` guards
-      # to the four unconditional `scp` steps in `copy-compose` instead —
-      # that would make them silently SKIP a file the `deploy` job's own
+      # dependent job ever starts. Do NOT "fix" a refused rollback by moving
+      # a file from `REQUIRED=(` to `OPTIONAL=(` in `copy-compose` instead —
+      # that would make the copy silently SKIP a file the `deploy` job's own
       # script still hard-requires, moving the failure to the VPS itself,
       # after the containers are already mid-restart. Refusing here is
       # strictly better than either.
       #
       # This file list is a PARALLEL, MANUALLY-MAINTAINED mirror of the
-      # paths already hardcoded as unconditional in `copy-compose`'s fixed
-      # `source:` list + its four single-file unconditional `scp` steps,
-      # and in the `deploy` job's own `_FILE=` variables for the same
-      # steps — not derived from them. There is no cheaper way to ask git
-      # "which files does a workflow script consider mandatory" than naming
-      # them; a text-scan of this very file was already rejected for the
+      # `REQUIRED=(` list in `copy-compose` and of the `deploy` job's own
+      # `_FILE=` variables for the same files — not derived from them. There
+      # is no cheaper way to ask git "which files does a workflow script
+      # consider mandatory" than naming them;
+      # a text-scan of this very file was already rejected for the
       # analogous build-args question earlier in this job, for the same
       # reason (it cannot tell "legitimately optional" from "actually
       # missing" without knowing the author's intent). Whoever adds a new
@@ -590,10 +581,9 @@ jobs:
       # scripts/devops/check-backup-freshness.sh sat in copy-compose's fixed
       # `source:` list, unlisted here and in the runbook, invisible to the
       # round-4 guard because both sides agreed on the wrong thing). Round 5
-      # taught check-prod-ddl-wiring.py to additionally require this list to
-      # COVER every path named by an scp-action step in copy-compose that
-      # carries no `if:` at all — the actual source of truth, not a second
-      # hand-maintained copy of it.
+      # taught check-prod-ddl-wiring.py to additionally compare this list
+      # with what copy-compose always copies: its `REQUIRED=(` list, the
+      # actual source of truth. A file in only one of the two is red.
       #
       # `fetch-depth: 0` (full history), same reasoning and same proven
       # pattern as `copy-compose`'s own "Checkout (for compose files) —
@@ -728,6 +718,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-15_interviews_senior_index_archived_by.sql \
             apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql \
             apps/api/drizzle/manual/2026-12-21_company_details.sql \
+            apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
             scripts/devops/pg-backup.sh \
@@ -1373,8 +1364,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Every DDL-guard step further down in this job (and in the `deploy`
-      # job's SSH script) already checks `[ -f <file> ]` before applying —
+      # The OPTIONAL files of the "List …" step below (and the DDL guards in the
+      # `deploy` job's SSH script) already check `[ -f <file> ]` before applying —
       # pinning the checkout here means a file that did not exist yet AT the
       # target commit simply is not present, and those guards soft-skip it
       # exactly the way they already soft-skip a DDL file whose owning PR
@@ -1387,9 +1378,9 @@ jobs:
       # missing, on the stated assumption that "the migration file lands in
       # the SAME PR as this wiring, so it is unconditionally present in the
       # checkout by construction". Pinning to a commit OLDER than one of
-      # those wiring commits breaks that assumption — the SCP step for that
-      # specific file below has nothing to copy and this job fails LOUD,
-      # before anything reaches the VPS. That is the correct outcome:
+      # those wiring commits breaks that assumption — the "List …" step
+      # below does not find that file and this job fails LOUD, before it
+      # copies anything to the VPS. That is the correct outcome:
       # refusing a rollback this script cannot honestly represent is
       # strictly better than the silent old-code/new-schema state this fix
       # exists to prevent. In practice this only bites a rollback target
@@ -1412,2275 +1403,181 @@ jobs:
           git checkout "$TARGET"
           echo "==> Compose files + DDL will be taken from commit $(git rev-parse HEAD) (rollback target '${TARGET}')"
 
-      - name: Copy compose files and DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'docker-compose.prod.yml,docker-compose.ghcr.yml,apps/api/drizzle/manual/2026-06-29_company_account_requisites_markdown.sql,apps/api/drizzle/manual/2026-07-04_audit_hardening_constraints.sql,apps/api/drizzle/manual/2026-07-11_drop_usr_record.sql,apps/api/drizzle/manual/2026-07-13_payment_type_and_drop_pending_payout.sql,apps/api/drizzle/manual/2026-07-14_usdt_income_idempotency_index.sql,apps/api/drizzle/manual/2026-07-14_transaction_audit_log.sql,apps/api/drizzle/manual/2026-07-22_vacancies.sql,apps/api/drizzle/manual/2026-07-25_vacancy_i18n_seo.sql,scripts/devops/check-security-headers.sh,scripts/devops/check-nginx-perimeter.sh,scripts/devops/pg-backup.sh,scripts/devops/check-backup-freshness.sh'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target.
-          # docker-compose.prod.yml → /opt/crm/docker-compose.prod.yml
-          # docker-compose.ghcr.yml → /opt/crm/docker-compose.ghcr.yml
-          # apps/api/drizzle/manual/2026-06-29_company_account_requisites_markdown.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-06-29_company_account_requisites_markdown.sql
-          # apps/api/drizzle/manual/2026-07-04_audit_hardening_constraints.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-04_audit_hardening_constraints.sql
-          # apps/api/drizzle/manual/2026-07-11_drop_usr_record.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-11_drop_usr_record.sql
-          # apps/api/drizzle/manual/2026-07-13_payment_type_and_drop_pending_payout.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-13_payment_type_and_drop_pending_payout.sql
-          # apps/api/drizzle/manual/2026-07-14_usdt_income_idempotency_index.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-14_usdt_income_idempotency_index.sql
-          # apps/api/drizzle/manual/2026-07-14_transaction_audit_log.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-14_transaction_audit_log.sql
-          # apps/api/drizzle/manual/2026-07-22_vacancies.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-22_vacancies.sql
-          # apps/api/drizzle/manual/2026-07-25_vacancy_i18n_seo.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-25_vacancy_i18n_seo.sql
-          # scripts/devops/check-security-headers.sh → /opt/crm/scripts/devops/check-security-headers.sh
-          #   (security review round 1, PR #429, MED-3: the post-deploy smoke
-          #   test below runs this ON THE VPS via SSH — same 127.0.0.1-through-
-          #   nginx-directly pattern as the "landing origin health check" a few
-          #   steps below it, not the VPS filesystem's normal state, which is
-          #   compose files + DDL only.)
-          # scripts/devops/check-nginx-perimeter.sh → /opt/crm/scripts/devops/check-nginx-perimeter.sh
-          #   (security audit 2026-07-27, MED-1/MED-5: same rationale/pattern as
-          #   check-security-headers.sh immediately above — verifies nginx's
-          #   client_max_body_size + default_server catch-all on every deploy,
-          #   so a future config edit that silently reintroduces the 1 MB
-          #   default (or drops the unmatched-Host catch-all) fails the deploy
-          #   instead of shipping unnoticed.)
-          # scripts/devops/pg-backup.sh → /opt/crm/scripts/devops/pg-backup.sh
-          #   (task-infra-prod-backup-safety-net, 2026-08-03: the owner found this
-          #   file had NEVER been copied to the live VPS — combined with no cron
-          #   entry and no /etc/crm-backup.env, prod had zero DB backups since the
-          #   first deploy. This script is NOT invoked by this workflow itself —
-          #   it only needs to LAND on the VPS so the owner's manually-installed
-          #   cron (docs/runbooks/deployment.md §8) has something to run. The
-          #   `deploy` job re-asserts its execute bit on every run (see the
-          #   "Ensuring pg-backup.sh is executable" step) as a defense-in-depth
-          #   belt to scp-action's own mode-preservation.)
-          # scripts/devops/check-backup-freshness.sh → /opt/crm/scripts/devops/check-backup-freshness.sh
-          #   (task-infra-prod-backup-safety-net round 2, 2026-08-03: unlike
-          #   pg-backup.sh immediately above, this ONE runs ON THE VPS via SSH on
-          #   every deploy — same 127.0.0.1-through-nginx pattern as
-          #   check-security-headers.sh/check-nginx-perimeter.sh above, but for a
-          #   different reason: it must run where the R2 credentials scoped to
-          #   `crm-backups` actually live — /etc/crm-backup.env on the server,
-          #   deliberately NEVER a GitHub secret (the owner is splitting the
-          #   previously-shared R2 token specifically so a compromised API
-          #   container cannot read/delete backups). See that script's own header
-          #   and the "Check backup freshness on VPS (SSH)" step near the end of
-          #   this job.)
-          # The deploy step reads from those full paths via /opt/crm.
-          #
-          # incident (task-infra-vacancy-i18n-ddl, 2026-07-25): PR #422 shipped
-          # 2026-07-25_vacancy_i18n_seo.sql but this source: list was never updated to
-          # include it — the file never reached the VPS, so the "vacancy_i18n module DDL"
-          # apply step below always no-op'd via the "not found" guard... except THAT step
-          # didn't exist either, so prod's `vacancies` table never got the new columns the
-          # already-deployed API code queries, and GET /api/public/vacancies started 500ing.
-          # 2026-06-29_company_account_requisites_markdown.sql was found in the SAME audit
-          # (predates this deploy.yml's DDL-wiring convention entirely — its own header
-          # comment describes a pre-automation "owner applies manually" workflow) and is
-          # wired in now too, defense-in-depth (idempotent `ADD COLUMN IF NOT EXISTS`, so
-          # this is a safe no-op if the owner already applied it by hand). See
-          # scripts/devops/check-prod-ddl-wiring.py for the guard that now fails CI if this
-          # class of gap reappears — every file in apps/api/drizzle/manual/ must either be
-          # referenced somewhere in this workflow or be explicitly allow-listed there with a
-          # reason.
-
-      # ── Telemetry DDL — GUARDED, NOT in the fixed source: list above ────
-      # task-infra-telemetry-digest (T3, this infra-PR) merges BEFORE
-      # task-telemetry-api (T1, PR #412, feature/telemetry-api) — unlike the
-      # vacancies DDL above (whose infra-PR shipped a byte-identical copy of
-      # the .sql file itself), this DevOps PR's zone-of-write excludes
-      # apps/api/** so it CANNOT carry its own copy of
-      # apps/api/drizzle/manual/2026-07-24_telemetry.sql — that file only
-      # exists in the checkout once #412 merges. Adding it to the fixed
-      # comma-separated `source:` list above would make scp-action fail
-      # outright (no such file) on every run until then. So: check for the
-      # file first, and only scp it when present. The deploy job's Step 2f
-      # has the matching ::notice-skip guard for the "not present yet" case.
-      - name: Check for telemetry DDL file (guard until PR #412 merges)
-        id: telemetry-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-07-24_telemetry.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-07-24_telemetry.sql not found in checkout — task-telemetry-api (PR #412) has not merged to main yet. Skipping copy; deploy job Step 2f also notice-skips applying it. See scripts/devops/telemetry-digest-runbook.md."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy telemetry DDL via SCP (only if present)
-        if: steps.telemetry-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-07-24_telemetry.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-07-24_telemetry.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-24_telemetry.sql
-
-      # ── CSP reports DDL — GUARDED, same reason as telemetry above ───────
-      # task-csp-reports-and-flip: this infra-PR (Part B) is DevOps zone-of-
-      # write (apps/api/** excluded) and is written/dispatched IN PARALLEL
-      # with Part A (Coder, feature/csp-report-endpoint — the module that
-      # actually creates apps/api/drizzle/manual/2026-07-26_csp_reports.sql
-      # and the `csp_reports` table it defines). Order-independent by design
-      # (see the task file's "КОНТРАКТ" section: CSP without the endpoint
-      # just means the browser's report POST 404s harmlessly; the endpoint
-      # without CSP just never gets called) — so, same as telemetry, check
-      # for the file first and only scp it when present.
+      # One step builds the whole list and one scp step copies it: one scp call per file
+      # (about 12 s each) had made this job take about 22 minutes.
       #
-      # COORDINATION NOTE: the exact filename below
-      # (2026-07-26_csp_reports.sql) is this PR's best-effort guess at what
-      # Part A will actually name its migration (today's date + the table
-      # name, matching this repo's `YYYY-MM-DD_<slug>.sql` convention — see
-      # e.g. 2026-07-24_telemetry.sql above). The two PRs are dispatched to
-      # separate agents/branches with no shared filename handshake. If Part
-      # A's real filename differs, update the filename in THIS step and the
-      # matching deploy job step below in a follow-up commit before/after
-      # merge — scripts/devops/check-prod-ddl-wiring.py (wired into ci.yml)
-      # fails the build loudly on `main` if any apps/api/drizzle/manual/*.sql
-      # file is left unreferenced here, so a mismatch cannot silently repeat
-      # the 2026-07-25 vacancy-i18n incident this guard exists to prevent
-      # (see that script's own header comment) — it will just need a small
-      # follow-up PR to rename, not a silent gap.
-      - name: Check for CSP reports DDL file (guard until feature/csp-report-endpoint merges)
-        id: csp-reports-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-07-26_csp_reports.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-07-26_csp_reports.sql not found in checkout — task-csp-reports-and-flip Part A (feature/csp-report-endpoint) has not merged to main yet, or used a different filename (see the COORDINATION NOTE above this step). Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy CSP reports DDL via SCP (only if present)
-        if: steps.csp-reports-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-07-26_csp_reports.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-07-26_csp_reports.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-26_csp_reports.sql
-
-      # ── consumed_tx_hashes DDL — GUARDED, same reason as telemetry/CSP above ──
-      # task-onchain-payment-integrity (PR #438, fix/onchain-payment-integrity):
-      # closes a cross-path double-credit hole (a single on-chain USDT transfer
-      # could credit the company account via BOTH the payout-confirmation path
-      # AND the deposit path, since each guarded hash re-use in its OWN table,
-      # blind to the other — see the DDL file's own header for the full HOLE-2
-      # writeup). This DDL-wiring PR is dispatched separately from #438 and MUST
-      # land in `main` BEFORE OR TOGETHER WITH it — #438's own DDL file header
-      # says so explicitly ("DEPENDENCY (DevOps): ... Without that wiring the
-      # new image starts writing to a table that does not exist in prod → 500
-      # on every payout/deposit"). Until #438 merges, this file does not exist
-      # in this checkout — same GUARDED shape as telemetry/CSP reports above (a
-      # missing file here is the expected steady state, not scp-action
-      # flattening the tree).
-      - name: Check for consumed_tx_hashes DDL file (guard until PR #438 merges)
-        id: consumed-tx-hashes-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-07-27_consumed_tx_hashes.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-07-27_consumed_tx_hashes.sql not found in checkout — task-onchain-payment-integrity (PR #438) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy consumed_tx_hashes DDL via SCP (only if present)
-        if: steps.consumed-tx-hashes-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-07-27_consumed_tx_hashes.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-07-27_consumed_tx_hashes.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-07-27_consumed_tx_hashes.sql
-
-      # ── Drop-share pending-parity DDL (2 files) — GUARDED, same reason as telemetry/CSP ──
-      # task-infra-drop-share-pending-parity-ddl (this infra-PR) wires the deploy-side
-      # application of TWO manual DDL files that security-review PR #443
-      # (fix/drop-share-pending-parity) actually adds — DevOps zone-of-write excludes
-      # apps/api/**, so this PR cannot carry byte-identical copies the way e.g.
-      # 2026-07-22_vacancies.sql did. See this PR's body for the explicit merge-order note
-      # (lands BEFORE or ALONGSIDE #443, never after). A missing file here is the expected
-      # steady state until #443 merges, not an error — soft-skip via ::notice per file,
-      # mirroring telemetry's/CSP's guard above, but combined into ONE check + ONE
-      # conditional scp (not 2 check/scp pairs) to avoid unnecessary step bloat for what is
-      # otherwise the identical guard semantics repeated twice.
+      # The list is inline, not a repo script: a rollback has the OLD commit checked out here,
+      # and that commit has no such script.
       #
-      # A third file (2026-07-27_drop_share_pending_parity_backfill.sql, ONE-TIME
-      # historical-data mutation) and its de-wired deploy step used to be wired in here too.
-      # Removed 2026-08-01 (task-infra-drop-share-backfill-dewire): the first prod deploy
-      # after #443 (run 30691783655) ran the PRE-COUNT below and it printed 0 Path-B rows —
-      # nothing on prod was ever created via the pre-#443 bypass, so there was nothing to
-      # migrate, and the guarded code already live means no new such rows can appear. See
-      # scripts/devops/drop-share-pending-parity-backfill-runbook.md for the historical
-      # record (the enable procedure has been removed — there is nothing left to enable).
+      # The `[ -f ]` check is required. scp-action drops a missing path from a multi-file `source`
+      # without an error, and the deploy job would then apply the older copy left on the VPS.
       #
-      # APPLY order (marker → precount, both permanent) is enforced in the deploy job below
-      # (Steps 2k/2l) — this scp step only copies whatever is present; it does not decide
-      # what gets applied or when. See
-      # scripts/devops/drop-share-pending-parity-backfill-runbook.md for the full picture.
-      - name: Check for drop-share-pending-parity DDL files (guard until PR #443 merges)
-        id: dspp-ddl-check
+      # Adding a file: REQUIRED is the default (it lands in the same PR as its wiring), and
+      # check-prod-ddl-wiring.py then also wants it in the rollback preflight of the `build` job.
+      # OPTIONAL is for a file that a supported rollback target may not have yet: it is skipped
+      # with a notice here, and deploy-stack-on-vps.sh decides what its absence means.
+      # The order of either list does not matter: deploy-stack-on-vps.sh owns the apply order.
+      - name: List compose files, scripts and DDL to copy
+        id: copy-list
         run: |
-          FILES="apps/api/drizzle/manual/2026-07-27_drop_cascade_origin_marker.sql apps/api/drizzle/manual/2026-07-27_drop_share_pending_parity_precount.sql"
-          PRESENT=""
-          for f in $FILES; do
+          set -euo pipefail
+
+          REQUIRED=(
+            docker-compose.prod.yml
+            docker-compose.ghcr.yml
+            apps/api/drizzle/manual/2026-06-29_company_account_requisites_markdown.sql
+            apps/api/drizzle/manual/2026-07-04_audit_hardening_constraints.sql
+            apps/api/drizzle/manual/2026-07-11_drop_usr_record.sql
+            apps/api/drizzle/manual/2026-07-13_payment_type_and_drop_pending_payout.sql
+            apps/api/drizzle/manual/2026-07-14_usdt_income_idempotency_index.sql
+            apps/api/drizzle/manual/2026-07-14_transaction_audit_log.sql
+            apps/api/drizzle/manual/2026-07-22_vacancies.sql
+            apps/api/drizzle/manual/2026-07-25_vacancy_i18n_seo.sql
+            scripts/devops/check-security-headers.sh
+            scripts/devops/check-nginx-perimeter.sh
+            scripts/devops/pg-backup.sh
+            scripts/devops/check-backup-freshness.sh
+            apps/api/drizzle/manual/2026-08-19_senior_drop_income_idempotency_index.sql
+            apps/api/drizzle/manual/2026-08-21_pending_obligations_payout_request_id.sql
+            apps/api/drizzle/manual/2026-08-22_settled_amount_snapshot.sql
+            apps/api/drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql
+            apps/api/drizzle/manual/2026-09-01_approvals.sql
+            apps/api/drizzle/manual/2026-09-02_project_status.sql
+            apps/api/drizzle/manual/2026-09-01_user_emails.sql
+            apps/api/drizzle/manual/2026-09-02_user_email_invites.sql
+            apps/api/drizzle/manual/2026-09-03_pending_senior_share.sql
+            apps/api/drizzle/manual/2026-09-04_approval_status_cancelled.sql
+            apps/api/drizzle/manual/2026-09-07_notification_subjects.sql
+            apps/api/drizzle/manual/2026-09-12_notification_emails.sql
+            apps/api/drizzle/manual/2026-09-12_notification_preferences.sql
+            apps/api/drizzle/manual/2026-09-19_notification_email_skip_stale.sql
+            apps/api/drizzle/manual/2026-09-20_user_locale.sql
+            apps/api/drizzle/manual/2026-10-03_company_account_label_code.sql
+            apps/api/drizzle/manual/2026-10-05_vacancy_sourcing_schema.sql
+            apps/api/drizzle/manual/2026-10-05_vacancy_sources_seed.sql
+            apps/api/drizzle/manual/2026-10-07_meeting_recorder_integration.sql
+            apps/api/drizzle/manual/2026-10-22_interviews_call_meet_code.sql
+            apps/api/drizzle/manual/2026-10-10_salary_creation_intent.sql
+            apps/api/drizzle/manual/2026-10-08_meeting_recorder_media.sql
+            apps/api/drizzle/manual/2026-10-18_db_roles.sql
+            apps/api/drizzle/manual/2026-10-18_db_grants.sql
+            apps/api/drizzle/manual/2026-10-18_db_privileges_check.sql
+            apps/api/drizzle/manual/2026-10-17_job_opportunities_store.sql
+            apps/api/drizzle/manual/2026-10-17_job_opportunities_store_indexes.sql
+            apps/api/drizzle/manual/2026-10-18_job_queue_append_only_triggers.sql
+            apps/api/drizzle/manual/2026-10-18_job_queue_append_only_check.sql
+            apps/api/drizzle/manual/2026-10-21_job_queue_reason_redacted.sql
+            apps/api/drizzle/manual/2026-10-22_job_queue_redaction_callable.sql
+            apps/api/drizzle/manual/2026-10-24_job_run_single_flight.sql
+            apps/api/drizzle/manual/2026-10-24_job_sources_manifest_delta.sql
+            apps/api/drizzle/manual/2026-10-24_job_source_hosts.sql
+            apps/api/drizzle/manual/2026-10-24_job_sources_host_keys.sql
+            apps/api/drizzle/manual/2026-10-25_job_record_store.sql
+            apps/api/drizzle/manual/2026-10-27_transactions_tx_date_not_null.sql
+            apps/api/drizzle/manual/2026-10-31_job_bridge_deliveries.sql
+            apps/api/drizzle/manual/2026-11-01_job_source_record_inventory_misses.sql
+            apps/api/drizzle/manual/2026-11-02_job_source_records_source_id.sql
+            apps/api/drizzle/manual/2026-10-31_job_run_metrics_slowdown.sql
+            apps/api/drizzle/manual/2026-10-31_job_source_health_events.sql
+            apps/api/drizzle/manual/2026-11-02_job_sources_inventory_uniqueness.sql
+            apps/api/drizzle/manual/2026-11-04_job_queue_submissions_per_senior.sql
+            apps/api/drizzle/manual/2026-11-04_job_opportunities_evaluation_verdict.sql
+            apps/api/drizzle/manual/2026-11-05_job_opportunities_role_family.sql
+            apps/api/drizzle/manual/2026-11-05_job_opportunities_manual_team.sql
+            apps/api/drizzle/manual/2026-11-06_job_model_health.sql
+            apps/api/drizzle/manual/2026-11-14_senior_availability.sql
+            apps/api/drizzle/manual/2026-11-02_job_dirty_work_pending_partial.sql
+            apps/api/drizzle/manual/2026-11-03_job_dirty_work_partition_partial.sql
+            apps/api/drizzle/manual/2026-11-11_senior_resumes_verification.sql
+            apps/api/drizzle/manual/2026-11-16_senior_resumes_recheck_needed.sql
+            apps/api/drizzle/manual/2026-11-24_senior_resumes_header.sql
+            apps/api/drizzle/manual/2026-11-17_technical_roles.sql
+            apps/api/drizzle/manual/2026-11-18_job_opportunities_role_pending_index.sql
+            apps/api/drizzle/manual/2026-11-19_role_status_out_of_scope.sql
+            apps/api/drizzle/manual/2026-11-21_job_opportunities_salary.sql
+            apps/api/drizzle/manual/2026-11-19_interview_stage_submitted.sql
+            apps/api/drizzle/manual/2026-11-19_interviews_job_opportunity.sql
+            apps/api/drizzle/manual/2026-11-21_tailored_resumes.sql
+            apps/api/drizzle/manual/2026-11-23_remove_muse_api.sql
+            apps/api/drizzle/manual/2026-11-24_job_opportunity_relevance.sql
+            apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
+            apps/api/drizzle/manual/2026-11-25_job_queue_entries_published_at.sql
+            apps/api/drizzle/manual/2026-11-27_accountant_role_retire.sql
+            apps/api/drizzle/manual/2026-11-28_role_type_drop_accountant.sql
+            apps/api/drizzle/manual/2026-11-29_role_manager.sql
+            apps/api/drizzle/manual/2026-11-30_manager_scope_columns.sql
+            apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
+            apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql
+            apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql
+            apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
+            apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
+            apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
+            apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
+            apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
+            apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql
+            apps/api/drizzle/manual/2026-12-09_users_admin_until.sql
+            apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql
+            apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
+            apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql
+            apps/api/drizzle/manual/2026-12-15_membership_indexes.sql
+            apps/api/drizzle/manual/2026-12-15_interviews_senior_index_archived_by.sql
+            apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql
+            apps/api/drizzle/manual/2026-12-21_company_details.sql
+            apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql
+            apps/api/drizzle/manual/2026-10-04_multiple_salary_transactions_prepare.sql
+            apps/api/drizzle/manual/2026-10-04_multiple_salary_transactions_activate.sql
+          )
+          OPTIONAL=(
+            apps/api/drizzle/manual/2026-07-24_telemetry.sql
+            apps/api/drizzle/manual/2026-07-26_csp_reports.sql
+            apps/api/drizzle/manual/2026-07-27_consumed_tx_hashes.sql
+            apps/api/drizzle/manual/2026-07-27_drop_cascade_origin_marker.sql
+            apps/api/drizzle/manual/2026-07-27_drop_share_pending_parity_precount.sql
+            apps/api/drizzle/manual/2026-08-01_vacancy_salary_range.sql
+            apps/api/drizzle/manual/2026-08-01_transaction_soft_delete.sql
+            apps/api/drizzle/manual/2026-08-01_file_storage_hardening.sql
+            apps/api/drizzle/manual/2026-08-03_non_deleted_transactions_view.sql
+            apps/api/drizzle/manual/2026-08-05_salary_paid_amount.sql
+            apps/api/drizzle/manual/2026-08-05_vacancy_domain_expansion.sql
+            apps/api/drizzle/manual/2026-08-07_job_sourcing.sql
+            apps/api/drizzle/manual/2026-08-10_senior_resume_template.sql
+            apps/api/drizzle/manual/2026-08-12_job_source_budgets.sql
+            apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_column.sql
+            apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_report.sql
+            apps/api/drizzle/manual/2026-08-12_drop_obligation_company_name_snapshot.sql
+            apps/api/drizzle/manual/2026-08-18_sender_receiver_invariant.sql
+            apps/api/drizzle/manual/2026-10-24_meeting_recorder_media_purge.sql
+            apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql
+          )
+
+          PRESENT=()
+          MISSING=0
+          for f in "${REQUIRED[@]}"; do
             if [ -f "$f" ]; then
-              PRESENT="${PRESENT:+$PRESENT,}$f"
+              PRESENT+=("$f")
             else
-              echo "::notice::$f not found in checkout — PR #443 (fix/drop-share-pending-parity) has not merged to main yet. Skipping copy; the deploy job's matching steps also notice-skip applying it. See scripts/devops/drop-share-pending-parity-backfill-runbook.md."
+              echo "::error::Required file is not in this checkout: $f"
+              MISSING=1
             fi
           done
-          if [ -n "$PRESENT" ]; then
-            echo "source_list=$PRESENT" >> "$GITHUB_OUTPUT"
-            echo "any_exist=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "any_exist=false" >> "$GITHUB_OUTPUT"
+          if [ "$MISSING" -ne 0 ]; then
+            echo "::error::Nothing was copied to the VPS. On a rollback this means the target commit is older than the files above — see docs/runbooks/deployment.md §9."
+            exit 1
           fi
+          for f in "${OPTIONAL[@]}"; do
+            if [ -f "$f" ]; then
+              PRESENT+=("$f")
+            else
+              echo "::notice::Optional file is not in this checkout, not copied: $f"
+            fi
+          done
 
-      - name: Copy drop-share-pending-parity DDL via SCP (only files present)
-        if: steps.dspp-ddl-check.outputs.any_exist == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: '${{ steps.dspp-ddl-check.outputs.source_list }}'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target — whichever of the
-          # two files exist land at:
-          # /opt/crm/apps/api/drizzle/manual/2026-07-27_drop_cascade_origin_marker.sql
-          # /opt/crm/apps/api/drizzle/manual/2026-07-27_drop_share_pending_parity_precount.sql
-
-      # ── vacancy salary range DDL — GUARDED, same reason as the blocks above ──
-      # task-vacancy-salary-range (PR #459): the Coder branch adds
-      # apps/api/drizzle/manual/2026-08-01_vacancy_salary_range.sql; this wiring is
-      # DevOps zone and lands separately, so the file is absent from main until #459
-      # merges. Guarded copy + notice-skip (Step 2m below has the matching guard) makes
-      # the merge order irrelevant in BOTH directions.
-      # The columns are additive and nullable — the API tolerates their absence on read
-      # (see the schema's own `.nullish()` doc), so a deploy landing before the DDL does
-      # not 500; it just cannot serve baseSalary until this applies.
-      - name: Check for vacancy salary range DDL file (guard until PR #459 merges)
-        id: vacancy-salary-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-01_vacancy_salary_range.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-01_vacancy_salary_range.sql not found in checkout — task-vacancy-salary-range (PR #459) has not merged to main yet. Skipping copy; deploy job Step 2m also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy vacancy salary range DDL via SCP (only if present)
-        if: steps.vacancy-salary-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-01_vacancy_salary_range.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-01_vacancy_salary_range.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-01_vacancy_salary_range.sql
-
-      # ── transaction soft-delete DDL — GUARDED, same reason as the blocks above ──
-      # task-soft-delete-and-money-audit (PR #456, feature/soft-delete-money-audit): adds
-      # deleted_at / deleted_by / deletion_reason soft-delete columns to `transactions`
-      # (adminDeleteTransaction now stamps instead of running DELETE FROM transactions,
-      # restoreTransaction clears them) plus a CONCURRENTLY-built partial index supporting
-      # the new `WHERE deleted_at IS NULL` predicate every hot read now carries. This wiring
-      # is DevOps zone (apps/api/** excluded from DevOps zone-of-write) and lands separately
-      # from the Coder branch that creates the file, so a missing file here is the expected
-      # steady state until #456 merges, not an error — same guarded copy + notice-skip
-      # pattern as vacancy-salary-range immediately above (deploy job's matching step below
-      # has the mirrored guard). #456 and #462 (file storage hardening, below) do not
-      # reference each other's DDL, so wiring both independently this way makes the merge
-      # order of either PR, relative to main or to each other, irrelevant.
-      - name: Check for transaction soft-delete DDL file (guard until PR #456 merges)
-        id: transaction-soft-delete-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-01_transaction_soft_delete.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-01_transaction_soft_delete.sql not found in checkout — task-soft-delete-and-money-audit (PR #456) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy transaction soft-delete DDL via SCP (only if present)
-        if: steps.transaction-soft-delete-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-01_transaction_soft_delete.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-01_transaction_soft_delete.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-01_transaction_soft_delete.sql
-
-      # ── file storage hardening DDL — GUARDED, same reason as the blocks above ──
-      # task-file-storage-hardening (PR #462, fix/file-storage-hardening): adds a new
-      # document_access_log audit table (mirrors transaction_audit_log's shape — target_id
-      # has no FK, the audit trail must outlive the document/resume it describes) plus
-      # widens vacancy_applications.resume_s3_key / resume_size_bytes to nullable (180-day
-      # file-only resume retention purge clears both columns, keeps the application row).
-      # Same DevOps-zone reasoning as transaction soft-delete immediately above — file
-      # absent from main until #462 merges, guarded copy + notice-skip, merge order vs
-      # #456/main irrelevant either direction.
-      - name: Check for file storage hardening DDL file (guard until PR #462 merges)
-        id: file-storage-hardening-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-01_file_storage_hardening.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-01_file_storage_hardening.sql not found in checkout — task-file-storage-hardening (PR #462) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy file storage hardening DDL via SCP (only if present)
-        if: steps.file-storage-hardening-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-01_file_storage_hardening.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-01_file_storage_hardening.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-01_file_storage_hardening.sql
-
-      # ── non_deleted_transactions VIEW DDL — GUARDED, same reason as the blocks above ──
-      # task-soft-delete-and-money-audit (PR #456, feature/soft-delete-money-audit),
-      # security-review round 2 (verdict BLOCK on 4834458611/4840207923): the round-1 guard
-      # (guard FUNCTIONS + a text-scanning regression spec) was defeated 7/7 by round 2 — an
-      # unguarded second read, a substring match inside a COMMENT, joins/aliases the scanner
-      # never enumerated, and the guard call itself silently deleted from one call site while
-      # its explaining comment stayed behind. This view is the "eliminate, don't detect" fix:
-      # `SELECT * FROM non_deleted_transactions` structurally cannot return a soft-deleted row
-      # (no WHERE clause to omit — the filter IS the view's FROM target), and every list/
-      # aggregate/join read in three modules now goes through it instead of the raw table.
-      # DevOps zone-of-write excludes apps/api/**, so this wiring lands separately from the
-      # Coder branch that creates the file — same guarded copy + notice-skip pattern as every
-      # block above.
-      #
-      # ORDER MATTERS (unlike transaction soft-delete vs file storage hardening above, which
-      # are order-independent of each other): this view's `SELECT *` includes `deleted_at`,
-      # a column that only exists once 2026-08-01_transaction_soft_delete.sql has already run
-      # against this database. Applying the view before that migration fails loudly
-      # (`column "deleted_at" does not exist`) — verified empirically below (see the deploy
-      # job's matching apply step, placed AFTER Step 2n).
-      - name: Check for non_deleted_transactions view DDL file (guard until PR #456 merges)
-        id: non-deleted-tx-view-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-03_non_deleted_transactions_view.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-03_non_deleted_transactions_view.sql not found in checkout — task-soft-delete-and-money-audit (PR #456) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy non_deleted_transactions view DDL via SCP (only if present)
-        if: steps.non-deleted-tx-view-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-03_non_deleted_transactions_view.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-03_non_deleted_transactions_view.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-03_non_deleted_transactions_view.sql
-
-      # ── salary paid-amount DDL — GUARDED, same reason as the blocks above ──
-      # task-salary-pay-amount (PR #485, feature/salary-pay-amount): adds three nullable
-      # columns to `transactions` — original_amount / original_currency / exchange_rate —
-      # so paying a PENDING salary can record the amount ACTUALLY paid (`amount`/`currency`
-      # become the payment FACT) while preserving the obligation it settled (USD reporting,
-      # balances and the "projects unpaid this month" metric all depend on it). DevOps
-      # zone-of-write excludes apps/api/**, so this wiring lands separately from the Coder
-      # branch that creates the file — same guarded copy + notice-skip pattern as every block
-      # above.
-      #
-      # ORDER REQUIRED, unlike e.g. Step 2o vs Step 2n above (mutually independent): the api
-      # reads these three columns on EVERY transaction read (part of the row SELECT and the
-      # DTO) — a new image against an un-migrated DB errors on every transactions query. Per
-      # the DDL file's own header, this file MUST land before the new api image serves
-      # traffic; the deploy job's matching apply step below therefore runs before Step 3
-      # starts/updates the api and nginx containers, same placement as every DDL step in that
-      # job. The reverse order is safe: applying this file while the OLD image still runs is a
-      # no-op for it (it never references the new columns).
-      - name: Check for salary paid-amount DDL file (guard until PR #485 merges)
-        id: salary-paid-amount-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-05_salary_paid_amount.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-05_salary_paid_amount.sql not found in checkout — task-salary-pay-amount (PR #485) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy salary paid-amount DDL via SCP (only if present)
-        if: steps.salary-paid-amount-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-05_salary_paid_amount.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-05_salary_paid_amount.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-05_salary_paid_amount.sql
-
-      # ── vacancy domain expansion DDL — GUARDED, same reason as the blocks above ──
-      # feature/domains-expansion (parallel branch, not yet merged to main at the time
-      # this infra-PR lands, no PR number assigned yet): widens the `vacancy_domain`
-      # enum from its current 4 values (AI/EDTECH/ECOMMERCE/OTHER) with roughly fifteen
-      # new domain values. DevOps zone-of-write excludes apps/api/**, so this wiring
-      # lands separately from the Coder branch that creates the file — same guarded
-      # copy + notice-skip pattern as every block above.
-      #
-      # ORDER REQUIRED, and stricter than usual: this is an enum widening
-      # (`ALTER TYPE ... ADD VALUE`), not a nullable-column addition — the new API code
-      # will start WRITING values the current type does not know about the moment its
-      # image goes live. If the image ships before this DDL applies, every vacancy
-      # create/update using a new domain value fails outright (invalid input value for
-      # enum vacancy_domain), not just degrades. So, same placement discipline as every
-      # DDL step above (before Step 3 starts/updates the api and nginx containers) but
-      # called out explicitly here because the failure mode on the wrong order is a
-      # hard error, not a silent gap. The reverse order is safe: applying this file
-      # while the OLD image still runs is a no-op for it (it never writes the new
-      # values).
-      - name: Check for vacancy domain expansion DDL file (guard until feature/domains-expansion merges)
-        id: vacancy-domain-expansion-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-05_vacancy_domain_expansion.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-05_vacancy_domain_expansion.sql not found in checkout — feature/domains-expansion has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy vacancy domain expansion DDL via SCP (only if present)
-        if: steps.vacancy-domain-expansion-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-05_vacancy_domain_expansion.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-05_vacancy_domain_expansion.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-05_vacancy_domain_expansion.sql
-
-      # ── job sourcing module DDL — GUARDED, same reason as the blocks above ──────────────
-      # task-job-sourcing-slice1 (PR #493, feature/job-sourcing-slice1): semi-automatic
-      # applying to EXTERNAL vacancies collected from a third-party feed (DOU RSS), filtered
-      # per senior, shown in a modal on the kanban. Four brand-new tables + 3 new enums —
-      # fully additive, no existing table/column touched (same shape as
-      # 2026-07-22_vacancies.sql / 2026-07-24_telemetry.sql above, not an order-critical
-      # column/enum-value addition like Step 2m/2q/2r). DevOps zone-of-write excludes
-      # apps/api/**, so this wiring lands separately from the Coder branch that creates the
-      # file — same guarded copy + notice-skip pattern as every block above. This infra-PR
-      # merges BEFORE #493 per that PR's own body ("Требуется подвести DevOps (отдельным
-      # PR)") — a missing file here is the expected steady state until #493 merges, not an
-      # error.
-      - name: Check for job sourcing DDL file (guard until PR #493 merges)
-        id: job-sourcing-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-07_job_sourcing.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-07_job_sourcing.sql not found in checkout — task-job-sourcing-slice1 (PR #493) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy job sourcing DDL via SCP (only if present)
-        if: steps.job-sourcing-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-07_job_sourcing.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-07_job_sourcing.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-07_job_sourcing.sql
-
-      # ── senior resume TEMPLATE module DDL — GUARDED, same reason as the blocks above ────
-      # task-resume-template (PR #504, feature/resume-template): a rebuild of the closed
-      # #497 under a different model (a resume is a Typst LAYOUT plus structured DATA, joined
-      # by a child-process render — see that PR's own body). #497 never merged, so
-      # `senior_resumes` has never existed in production; this migration creates the table
-      # from scratch (it does not alter the #497 block above, which is dead — that source
-      # file was never merged and never will be). Two new enums + one new table — fully
-      # additive, no existing table/column touched, same shape as the telemetry/vacancies/
-      # job-sourcing module DDL above, not order-critical the way an enum-VALUE addition to
-      # an already-live enum is. DevOps zone-of-write excludes apps/api/**, so this wiring
-      # lands separately from the Coder branch that creates the file — same guarded copy +
-      # notice-skip pattern as every block above. This infra-PR merges BEFORE #504 (that PR's
-      # own body: "This file must be wired into .github/workflows/deploy.yml ... BEFORE the
-      # new image serves traffic") — a missing file here is the expected steady state until
-      # #504 merges, not an error.
-      - name: Check for senior resume template DDL file (guard until PR #504 merges)
-        id: senior-resume-template-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-10_senior_resume_template.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-10_senior_resume_template.sql not found in checkout — task-resume-template (PR #504) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy senior resume template DDL via SCP (only if present)
-        if: steps.senior-resume-template-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-10_senior_resume_template.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-10_senior_resume_template.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-10_senior_resume_template.sql
-
-      # ── job source budgets DDL — GUARDED, same reason as the blocks above ──────────────
-      # task-vacancy-matching (PR #515, feature/vacancy-matching, draft): each external job
-      # API meters requests differently (Adzuna 250/day, JSearch 200/MONTH hard cap, Jooble
-      # 500/period, DOU's RSS feed not at all) and nothing in the schema tracked that before
-      # this migration. It adds two new enums (job_source_budget_window,
-      # job_source_trigger_mode) + five columns on the existing job_sources table
-      # (budget_limit, budget_window, budget_used, budget_window_started_at, trigger_mode)
-      # plus a non-negative CHECK constraint on budget_used — fully additive, no existing
-      # column touched, same shape as the job-sourcing/senior-resume module DDL above, not
-      # an order-critical enum-VALUE addition like Step 2r. DevOps zone-of-write excludes
-      # apps/api/**, so this wiring lands separately from the Coder branch that creates the
-      # file — same guarded copy + notice-skip pattern as every block above. PR #515 is
-      # still a draft at the time this infra-PR lands — a missing file here is the expected
-      # steady state until #515 merges, not an error.
-      - name: Check for job source budgets DDL file (guard until PR #515 merges)
-        id: job-source-budgets-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-12_job_source_budgets.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-12_job_source_budgets.sql not found in checkout — task-vacancy-matching (PR #515) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy job source budgets DDL via SCP (only if present)
-        if: steps.job-source-budgets-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-12_job_source_budgets.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-12_job_source_budgets.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-12_job_source_budgets.sql
-
-      # ── admin-income drop-backfill COLUMN DDL — GUARDED, same reason as the blocks above ──
-      # task-admin-income-drop-backfill (PR #517, fix/admin-income-drop-backfill): step 1 of a
-      # documented three-file sequence (see the DDL file's own header) — a nullable, additive
-      # `source_income_transaction_id` self-FK link column on `transactions`, letting a
-      # SENIOR_PENDING_PAYOUT / DROP_PENDING_PAYOUT row point back at the ADMIN_INCOME row it
-      # was booked from. Fully additive (ADD COLUMN IF NOT EXISTS + FK), no existing column
-      # touched — same shape as the job-sourcing/senior-resume/job-source-budgets module DDL
-      # above, not order-critical the way an enum-VALUE addition to an already-live enum is
-      # (Step 2r). DevOps zone-of-write excludes apps/api/**, so this wiring lands separately
-      # from the Coder branch that creates the file — same guarded copy + notice-skip pattern
-      # as every block above. PR #517 has not merged at the time this infra-PR lands — a
-      # missing file here is the expected steady state until it does, not an error.
-      #
-      # Only 2 of PR #517's 3 files are wired here (this one + the report immediately below) —
-      # the third, `2026-08-12_admin_income_drop_backfill_apply.sql`, deliberately is NOT: it
-      # creates real financial obligations (DROP_PENDING_PAYOUT rows + pending_obligations) and
-      # is gated on the OWNER reading the report file's candidate/ambiguous list in a deploy log
-      # first — see scripts/devops/check-prod-ddl-wiring.py's KNOWN_NOT_WIRED entry for that
-      # file for the full reasoning (same "report-first, apply-only-after-go-ahead" shape as the
-      # 2026-07-27 drop-share-pending-parity precedent).
-      - name: Check for admin-income drop-backfill column DDL file (guard until PR #517 merges)
-        id: admin-income-drop-backfill-column-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_column.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_column.sql not found in checkout — task-admin-income-drop-backfill (PR #517) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy admin-income drop-backfill column DDL via SCP (only if present)
-        if: steps.admin-income-drop-backfill-column-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_column.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_column.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_column.sql
-
-      # ── admin-income drop-backfill REPORT DDL — GUARDED, same reason as the block above ──
-      # Step 2 of the 3-file sequence — 100% read-only (no CREATE/INSERT/UPDATE/DELETE of any
-      # kind; see the DDL file's own header and
-      # apps/api/src/finance/admin-income-drop-backfill.integration.spec.ts AC3, which proves
-      # row counts are unchanged before/after). Wired here for the same reason as the column
-      # file above — the owner needs its RAISE NOTICE candidate/ambiguous list to actually
-      # reach a deploy log before file 3 (the real backfill) can ever be wired in a follow-up
-      # PR. Same guard (PR #517 not merged yet) and same notice-skip shape as every block
-      # above.
-      - name: Check for admin-income drop-backfill report DDL file (guard until PR #517 merges)
-        id: admin-income-drop-backfill-report-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_report.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_report.sql not found in checkout — task-admin-income-drop-backfill (PR #517) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy admin-income drop-backfill report DDL via SCP (only if present)
-        if: steps.admin-income-drop-backfill-report-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_report.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_report.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-12_admin_income_drop_backfill_report.sql
-
-      # ── drop-obligation company-name snapshot DDL — GUARDED, same reason as the blocks above ──
-      # task-drop-sees-own-obligations (PR #523, fix/drop-sees-own-obligations): adds a
-      # nullable `company_name_snapshot` column to `transactions` — freezes
-      # `projects.companyName` onto a DROP_PENDING_PAYOUT/PAYOUT_DROP obligation row at
-      # booking time, the same "snapshot at creation" contract `drop_share_percent`/
-      # `senior_share_percent` already use on this same row (see the DDL file's own header
-      # for the full reasoning: a live join to `projects.companyName` let a later project
-      # rename silently rewrite what a drop reads as the history of money already booked
-      # under the OLD name). Fully additive, no existing column touched — same shape as the
-      # job-sourcing/senior-resume/job-source-budgets/admin-income-backfill module DDL above,
-      # not order-critical the way an enum-VALUE addition to an already-live enum is (Step
-      # 2r). DevOps zone-of-write excludes apps/api/**, so this wiring lands separately from
-      # the Coder branch that creates the file — same guarded copy + notice-skip pattern as
-      # every block above. PR #523 has not merged at the time this infra-PR lands — a missing
-      # file here is the expected steady state until it does, not an error.
-      - name: Check for drop-obligation company-name snapshot DDL file (guard until PR #523 merges)
-        id: drop-obligation-company-name-snapshot-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-12_drop_obligation_company_name_snapshot.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-12_drop_obligation_company_name_snapshot.sql not found in checkout — task-drop-sees-own-obligations (PR #523) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy drop-obligation company-name snapshot DDL via SCP (only if present)
-        if: steps.drop-obligation-company-name-snapshot-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-12_drop_obligation_company_name_snapshot.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-12_drop_obligation_company_name_snapshot.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-12_drop_obligation_company_name_snapshot.sql
-
-      # ── sender/receiver invariant DDL — GUARDED, same reason as the blocks above ──
-      # backlog A-2 (PR #568, fix/sender-receiver-invariant): adds
-      # `ck_transactions_sender_ne_receiver CHECK (sender_id <> receiver_id)` on
-      # `transactions` — no invariant anywhere previously forbade a row that pays a
-      # user to themselves. Owner confirmed zero existing `sender_id = receiver_id`
-      # rows on prod (checked twice, 2026-08-17) before this migration was written —
-      # see the DDL file's own header for the full reasoning, including why `<>` and
-      # not `IS DISTINCT FROM` (the latter would reject the common both-NULL row).
-      # Fully additive (one new CHECK constraint, no existing column touched), same
-      # shape as the job-sourcing/senior-resume/job-source-budgets/admin-income-
-      # backfill/drop-obligation-snapshot module DDL above, not order-critical the
-      # way an enum-VALUE addition to an already-live enum is (Step 2r) — the app-
-      # layer guard (`selfPayError`, added in the same PR) already rejects a
-      # self-pay write before it reaches the DB, so this constraint is defense-in-
-      # depth regardless of whether the old or new api image is running when it
-      # lands. DevOps zone-of-write excludes apps/api/**, so this wiring lands
-      # separately from the Coder branch that creates the file — same guarded copy +
-      # notice-skip pattern as every block above. PR #568 has not merged at the time
-      # this infra-PR lands — a missing file here is the expected steady state until
-      # it does, not an error (same precedent as 2026-08-01_transaction_soft_delete.sql:
-      # this wiring PR merges FIRST, the DDL file merges second).
-      - name: Check for sender/receiver invariant DDL file (guard until PR #568 merges)
-        id: sender-receiver-invariant-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-08-18_sender_receiver_invariant.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-08-18_sender_receiver_invariant.sql not found in checkout — task-sender-receiver-invariant (PR #568) has not merged to main yet. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy sender/receiver invariant DDL via SCP (only if present)
-        if: steps.sender-receiver-invariant-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-18_sender_receiver_invariant.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-18_sender_receiver_invariant.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-18_sender_receiver_invariant.sql
-
-      # backlog 73/A-3 (fix/senior-drop-income-idempotency): UNCONDITIONAL —
-      # unlike the guarded blocks above (which wire a Coder-branch migration
-      # from a SEPARATE, uncertain-merge-order PR), this migration file lands
-      # in THIS SAME PR/branch, so it is unconditionally present in the
-      # checkout by construction. This mirrors PR #367's own Step 2c, whose
-      # squash commit (2f6c53e8) carries both the migration file AND this
-      # exact deploy.yml wiring together (`--stat` shows `deploy.yml | 73 +`
-      # in that one commit) — the correct precedent, not a follow-up DevOps
-      # PR (security-review PR #587 round 1 corrected an earlier, wrong
-      # claim in this PR's own body/migration-file header that attributed
-      # #367's wiring to a separate commit).
-      - name: Copy senior/drop income idempotency DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-19_senior_drop_income_idempotency_index.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-19_senior_drop_income_idempotency_index.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-19_senior_drop_income_idempotency_index.sql
-
-      # backlog 74/B-1 (fix/settle-payout-link): UNCONDITIONAL — same shape as
-      # the senior/drop income idempotency step directly above and PR #367's
-      # own Step 2c (squash commit 2f6c53e8, `deploy.yml | 73 +` in that ONE
-      # commit) — this migration file lands in THIS SAME PR/branch, so it is
-      # unconditionally present in the checkout by construction, no cross-PR
-      # merge-order race to guard against. `.github/workflows/**` is normally
-      # DevOps's zone (not Coder's) — this edit is a deliberate, coordinator-
-      # sanctioned exception for this one file, the same exception #587
-      # round 1 granted for the step directly above, not an unreviewed
-      # zone-of-write violation.
-      - name: Copy pending_obligations payout-link DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-21_pending_obligations_payout_request_id.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-21_pending_obligations_payout_request_id.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-21_pending_obligations_payout_request_id.sql
-
-      # task-settled-amount-snapshot (Task 1 of the paid-transaction-edit-cascade
-      # decomposition — docs/architecture/2026-08-22-paid-transaction-edit-cascade.md,
-      # AC3): adds `transactions.settled_amount` / `settled_currency` /
-      # `settled_share_percent` — a monotonic snapshot of "how much of this
-      # derivative row has actually been paid", written by `settleByCompany` at
-      # the same flip that already nulls `senior_share_percent`/
-      # `drop_share_percent`. Fully additive (three new nullable columns, no
-      # existing column touched), same shape as every module-DDL block above.
-      # UNCONDITIONAL (like Step 2ab/2ac above): this migration file lands in
-      # THE SAME PR/branch as this wiring, so it is unconditionally present in
-      # the checkout by construction — no cross-PR merge-order race to guard
-      # against. `.github/workflows/**` is normally DevOps's zone-of-write, not
-      # Coder's — this is the same deliberate, task-file-sanctioned exception
-      # PR #590/#598 already established for the step directly above.
-      - name: Copy settled-amount snapshot DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-22_settled_amount_snapshot.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-22_settled_amount_snapshot.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-22_settled_amount_snapshot.sql
-
-      # task-invoice-signature-integrity (backlog 183, PR #600): same shape as
-      # the pending_obligations payout-link step above and PR #367's own Step
-      # 2c — this migration file lands in THIS SAME PR/branch, so it is
-      # unconditionally present in the checkout by construction, no
-      # cross-PR merge-order race to guard against. `.github/workflows/**` is
-      # normally DevOps's zone (not Coder's); this edit exists only because
-      # `scripts/devops/check-prod-ddl-wiring.py`'s CI gate hard-fails any new
-      # apps/api/drizzle/manual/*.sql file that is neither wired here nor
-      # listed in that script's KNOWN_NOT_WIRED — this is the wiring half of
-      # satisfying that gate (mirrors the same DEFAULT the guard's own error
-      # message names: "the pattern used for e.g. 2026-07-22_vacancies.sql").
-      - name: Copy invoice-signature void/snapshot DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-08-22_invoice_signature_void_and_snapshot.sql
-
-      # task-approvals-foundation: `approvals` table + `approval_status` enum —
-      # the foundation registry for "actions touching an employee's money or
-      # responsibility do not take effect until they agree in the CRM" (see
-      # docs/superpowers/specs/2026-09-01-notifications-and-confirmations-design.md
-      # position 3). One brand-new table + one new enum — fully additive, no
-      # existing table/column touched. Ships empty (no caller wires a real
-      # subject yet — that is a later position in the same plan), so this
-      # migration carries zero data risk.
-      #
-      # UNCONDITIONAL (like Step 2af/2ac/2ab above): the migration file lands
-      # in the SAME branch as this wiring (infra/wire-approvals-ddl branches
-      # from feat/approvals-foundation, which already carries the .sql file),
-      # so it is unconditionally present in the checkout by construction — no
-      # cross-PR merge-order race to guard against. `.github/workflows/**` is
-      # normally DevOps's zone (not Coder's); this edit exists only because
-      # `scripts/devops/check-prod-ddl-wiring.py`'s CI gate hard-fails any new
-      # apps/api/drizzle/manual/*.sql file that is neither wired here nor
-      # listed in that script's KNOWN_NOT_WIRED — this is the wiring half of
-      # satisfying that gate (mirrors the same DEFAULT the guard's own error
-      # message names: "the pattern used for e.g. 2026-07-22_vacancies.sql").
-      - name: Copy approvals foundation DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-01_approvals.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-09-01_approvals.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-01_approvals.sql
-
-      # task-project-draft-status: `projects.status` column + `visible_projects`
-      # view — position 4 of docs/superpowers/specs/2026-09-01-notifications-
-      # and-confirmations-design.md §4.2/§6. Additive column with a DEFAULT
-      # that backfills every existing project to 'ACTIVE' as part of the ADD
-      # COLUMN statement itself (no separate per-row UPDATE), plus a
-      # CREATE-OR-REPLACE view — zero data risk, same idempotency shape as
-      # 2026-09-01_approvals.sql directly above.
-      #
-      # UNCONDITIONAL (like Step 2ag/2af/2ac above): the migration file lands
-      # in the SAME PR/branch as this wiring, so it is unconditionally
-      # present in the checkout by construction — no cross-PR merge-order
-      # race to guard against. `.github/workflows/**` is normally DevOps's
-      # zone (not Coder's); this edit exists only because
-      # `scripts/devops/check-prod-ddl-wiring.py`'s CI gate hard-fails any new
-      # apps/api/drizzle/manual/*.sql file that is neither wired here nor
-      # listed in that script's KNOWN_NOT_WIRED — this is the wiring half of
-      # satisfying that gate.
-      - name: Copy project status DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-02_project_status.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-09-02_project_status.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-02_project_status.sql
-
-      # user_emails (task-notifications position 2, PR #623): the login path
-      # reads this table, so without it EVERY sign-in fails. The file and its
-      # wiring have to land in the same merge — this is not an optional extra.
-      - name: Copy user_emails DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-01_user_emails.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-09-01_user_emails.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-01_user_emails.sql
-
-      # user_email_invites (task-user-emails-invite, PR #623 position 2
-      # continued): the invite-accept branch of GET /api/auth/google/callback
-      # and the ADMIN resend endpoint both read/write this table — without
-      # it those 500 the instant an admin sets a personal email.
-      - name: Copy user_email_invites DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-02_user_email_invites.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-09-02_user_email_invites.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-02_user_email_invites.sql
-
-      # task-pending-share (position 5 of docs/superpowers/specs/2026-09-01-
-      # notifications-and-confirmations-design.md §4.3): two additive
-      # nullable columns (users.pending_senior_share_percent,
-      # projects.pending_senior_share_percent_override) — no existing
-      # column/table touched, nothing reads either column until the API
-      # code in this SAME PR ships. Zero data risk.
-      #
-      # UNCONDITIONAL (like the steps above): the migration file lands in
-      # the SAME PR/branch as this wiring, so it is unconditionally present
-      # in the checkout by construction — no cross-PR merge-order race to
-      # guard against. `.github/workflows/**` is normally DevOps's zone (not
-      # Coder's); this edit exists only because
-      # `scripts/devops/check-prod-ddl-wiring.py`'s CI gate hard-fails any
-      # new apps/api/drizzle/manual/*.sql file that is neither wired here
-      # nor listed in that script's KNOWN_NOT_WIRED — this is the wiring
-      # half of satisfying that gate, same pattern as
-      # 2026-09-02_user_email_invites.sql directly above.
-      - name: Copy pending senior share DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-03_pending_senior_share.sql'
-          target: '/opt/crm'
-          # scp-action preserves the source directory tree under target:
-          # apps/api/drizzle/manual/2026-09-03_pending_senior_share.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-03_pending_senior_share.sql
-
-      # task-648-fix-round-1 (SR-H-1): one new `approval_status` enum value
-      # (CANCELLED) — no column/table touched, nothing reads it until this
-      # same PR's code ships. Zero data risk. Same reasoning as the copy step
-      # directly above for why this wiring is Coder-authored in this PR.
-      - name: Copy approval_status CANCELLED DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-04_approval_status_cancelled.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-09-04_approval_status_cancelled.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-04_approval_status_cancelled.sql
-
-      # task-notification-types-producers (position 6): five additive nullable
-      # columns + one PARTIAL unique index on `notifications`. Nothing reads
-      # them until this same PR's image ships, and nothing is backfilled — the
-      # three pre-existing notification types keep NULL everywhere and keep
-      # rendering from their stored `link`. Zero data risk. Same reasoning as
-      # the copy steps above for why this wiring is Coder-authored in this PR
-      # (CR-H-2, code-review PR #624: the migration and its wiring ship
-      # together or prod 500s the moment the image lands).
-      - name: Copy notification subject columns DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-07_notification_subjects.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-09-07_notification_subjects.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-07_notification_subjects.sql
-
-      # task-notification-email-delivery (position 7a): two NEW tables —
-      # `notification_emails` (the outbox a notification's email is queued
-      # into, in the same transaction as the notification) and
-      # `notification_preferences` (per-user email channel switches). Both are
-      # brand-new: nothing backfilled, nothing rewritten, and no deployed code
-      # touches either until this same PR's image ships. Same reasoning as the
-      # copy steps above for why this wiring is Coder-authored in this PR
-      # (CR-H-2, code-review PR #624: the migration and its wiring ship
-      # together or prod 500s the moment the image lands).
-      - name: Copy notification email outbox DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-12_notification_emails.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-09-12_notification_emails.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-12_notification_emails.sql
-
-      - name: Copy notification preferences DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-12_notification_preferences.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-09-12_notification_preferences.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-12_notification_preferences.sql
-
-      # task-notifications-followups-api (backlog 208): one new enum label
-      # (`STALE`) on the existing `notification_email_skip_reason` type. Same
-      # reasoning as the copy steps above for why this wiring is
-      # Coder-authored in this PR (CR-H-2, code-review PR #624: the migration
-      # and its wiring ship together or prod 500s the moment the image lands
-      # — here the INSERT that writes `skip_reason = 'STALE'` would violate
-      # the enum type).
-      - name: Copy notification email STALE skip reason DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-19_notification_email_skip_stale.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-09-19_notification_email_skip_stale.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-19_notification_email_skip_stale.sql
-
-      # task-i18n-stage2 (Task 3, §4.1): ONE new column (`locale`) backed by a
-      # NEW two-value enum (`user_locale`) on `users`. Same reasoning as the
-      # copy steps above for why this wiring is Coder-authored in this PR —
-      # the migration and its wiring ship together or `/auth/me` 500s the
-      # moment this PR's image lands (sessionUserSchema now requires `locale`,
-      # and the Drizzle row has no such column without this file applied).
-      - name: Copy user locale DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-09-20_user_locale.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-09-20_user_locale.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-09-20_user_locale.sql
-
-      # ── server-text PR3: company-account counterparty label as the COMPANY code ──
-      # Idempotent data migration (UPDATE keyed on the old prose value + a
-      # fail-loud leftover check). Prod count was 0 at the time of writing, so it is
-      # a no-op guard there; it still ships so rows booked with the old prose
-      # before this deploy are converged and the AC is checkable.
-      - name: Copy company-account label code migration via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-03_company_account_label_code.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-03_company_account_label_code.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-03_company_account_label_code.sql
-
-      # ── vacancy sourcing v1: schema (enum values + queue columns + signals) THEN seed ──
-      # Two separate files on purpose: ALTER TYPE ... ADD VALUE must be committed
-      # before the seed can reference the new enum values, so they are applied by
-      # two separate psql invocations (no `-1`).
-      - name: Copy vacancy sourcing schema DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-05_vacancy_sourcing_schema.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-05_vacancy_sourcing_schema.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-05_vacancy_sourcing_schema.sql
-
-      - name: Copy vacancy sources seed via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-05_vacancy_sources_seed.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-05_vacancy_sources_seed.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-05_vacancy_sources_seed.sql
-
-      - name: Copy meeting recorder integration DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-07_meeting_recorder_integration.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-07_meeting_recorder_integration.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-07_meeting_recorder_integration.sql
-
-      - name: Copy interviews auto-match key DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-22_interviews_call_meet_code.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-22_interviews_call_meet_code.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-22_interviews_call_meet_code.sql
-
-      - name: Copy salary creation intent DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-10_salary_creation_intent.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-10_salary_creation_intent.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-10_salary_creation_intent.sql
-
-      - name: Copy meeting recorder media DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-08_meeting_recorder_media.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-08_meeting_recorder_media.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-08_meeting_recorder_media.sql
-
-      # PR #869 purge state extends the meeting-recorder media schema above.
-      # Keep this copy guarded because this job checks out the requested rollback
-      # commit: a rollback target from before the purge migration legitimately
-      # does not contain the file and must not fail in scp before deployment.
-      - name: Check for meeting recorder media purge DDL file
-        id: meeting-recorder-media-purge-ddl-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-10-24_meeting_recorder_media_purge.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-10-24_meeting_recorder_media_purge.sql not found in checkout — rollback target predates PR #869 purge state. Skipping copy; deploy job's matching step also notice-skips applying it."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy meeting recorder media purge DDL via SCP (only if present)
-        if: steps.meeting-recorder-media-purge-ddl-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-24_meeting_recorder_media_purge.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-24_meeting_recorder_media_purge.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-24_meeting_recorder_media_purge.sql
-
-      # ── least-privileged database roles (r5 Task 1.3c, ADR 2026-10-17-db-least-privilege-roles) ──
-      # Three files, three apply positions in the deploy job (roles FIRST, grants after the store
-      # DDL, privileges check after the multipart-salary prepare). Copy order is irrelevant.
-
-      - name: Copy db roles DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-18_db_roles.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-18_db_roles.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-18_db_roles.sql
-
-      - name: Copy db grants DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-18_db_grants.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-18_db_grants.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-18_db_grants.sql
-
-      - name: Copy db privileges catalog check via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-18_db_privileges_check.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-18_db_privileges_check.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-18_db_privileges_check.sql
-
-      # ── job opportunities store: part 1 (types/tables/FKs) THEN part 2 (indexes) ──
-
-      - name: Copy job opportunities store DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-17_job_opportunities_store.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-17_job_opportunities_store.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-17_job_opportunities_store.sql
-
-      - name: Copy job opportunities store indexes DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-17_job_opportunities_store_indexes.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-17_job_opportunities_store_indexes.sql
-          #   → /opt/crm/apps/api/drizzle/manual/2026-10-17_job_opportunities_store_indexes.sql
-
-      # ── job queue append-only triggers THEN the read-only catalog check (r5 Task 1.3b) ──
-
-      - name: Copy job queue append-only triggers DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-18_job_queue_append_only_triggers.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-18_job_queue_append_only_triggers.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-18_job_queue_append_only_triggers.sql
-
-      - name: Copy job queue append-only catalog check via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-18_job_queue_append_only_check.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-18_job_queue_append_only_check.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-18_job_queue_append_only_check.sql
-
-      # r5 Task 1.4b-ii. The store's fresh-create file cannot carry this change to a
-      # database that already HAS the store: its statements are guarded by NAME, so a
-      # changed CHECK predicate under an unchanged constraint name is swallowed. This
-      # file does the DROP-and-ADD. See its header.
-      - name: Copy job queue REASON_REDACTED forward DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-21_job_queue_reason_redacted.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-21_job_queue_reason_redacted.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-21_job_queue_reason_redacted.sql
-
-      # r5 Task 1.4b-iii. The redaction function's signature changes (actor added), which
-      # `CREATE OR REPLACE` cannot do on a deployed database, and SR-M-5's CHECK must reach
-      # an existing table. This file does both; it must be APPLIED after the file above and
-      # BEFORE 2026-10-18_db_grants.sql — see its header for why that order closes the
-      # window in which the old function could use the new grants.
-      - name: Copy job queue redaction-callable upgrade DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-22_job_queue_redaction_callable.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-22_job_queue_redaction_callable.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-22_job_queue_redaction_callable.sql
-
-      # r5 Task 2.5 T1 + T1b (backlog 337). Applied by deploy-stack-on-vps.sh after store
-      # part 1 and BEFORE 2026-10-18_db_grants.sql, with --single-transaction. Hard-required
-      # (listed in the rollback preflight above): a rollback target that predates the move
-      # out of manual-staged/ is refused before anything reaches the VPS.
-      - name: Copy job collection runs single-flight DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-24_job_run_single_flight.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-24_job_run_single_flight.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-24_job_run_single_flight.sql
-
-      # r5 Task 3.7 (backlog 337). Applied by deploy-stack-on-vps.sh AFTER
-      # 2026-10-17_job_opportunities_store.sql (it writes columns that file adds) and BEFORE
-      # the grants, with --single-transaction. Hard-required, same as the step above.
-      # Package B (Task 2.5 T8) adds one step per file directly below this one.
-      - name: Copy job sources manifest seed delta via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-24_job_sources_manifest_delta.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-24_job_sources_manifest_delta.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-24_job_sources_manifest_delta.sql
-
-      # r5 Task 2.5 T8. Applied by deploy-stack-on-vps.sh directly after the manifest delta
-      # (hosts first, then host keys) and BEFORE the grants, with --single-transaction.
-      # Hard-required, same as the step above.
-      - name: Copy job source hosts via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-24_job_source_hosts.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-24_job_source_hosts.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-24_job_source_hosts.sql
-
-      - name: Copy job sources host keys via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-24_job_sources_host_keys.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-24_job_sources_host_keys.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-24_job_sources_host_keys.sql
-
-      - name: Copy job record store DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-25_job_record_store.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-25_job_record_store.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-25_job_record_store.sql
-
-      # backlog 338, final step: transactions.tx_date NOT NULL. Permanent and idempotent,
-      # so it stays wired. Applied by deploy-stack-on-vps.sh before 2026-10-18_db_grants.sql,
-      # with --single-transaction; a NULL tx_date fails the deploy before the container swap.
-      # Hard-required (rollback preflight above).
-      - name: Copy tx_date NOT NULL DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-27_transactions_tx_date_not_null.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-27_transactions_tx_date_not_null.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-27_transactions_tx_date_not_null.sql
-
-      - name: Copy job bridge deliveries DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-31_job_bridge_deliveries.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-31_job_bridge_deliveries.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-31_job_bridge_deliveries.sql
-
-      - name: Copy job inventory misses DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-01_job_source_record_inventory_misses.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-01_job_source_record_inventory_misses.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-01_job_source_record_inventory_misses.sql
-
-      - name: Copy job source record source_id DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-02_job_source_records_source_id.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-02_job_source_records_source_id.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-02_job_source_records_source_id.sql
-
-      - name: Copy job run metrics slowdown DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-31_job_run_metrics_slowdown.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-31_job_run_metrics_slowdown.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-31_job_run_metrics_slowdown.sql
-
-      - name: Copy job source health events DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-31_job_source_health_events.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-10-31_job_source_health_events.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-10-31_job_source_health_events.sql
-
-      - name: Copy job sources inventory uniqueness DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-02_job_sources_inventory_uniqueness.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-02_job_sources_inventory_uniqueness.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-02_job_sources_inventory_uniqueness.sql
-
-      - name: Copy job queue submissions per senior DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-04_job_queue_submissions_per_senior.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-04_job_queue_submissions_per_senior.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-04_job_queue_submissions_per_senior.sql
-
-      - name: Copy job opportunities evaluation verdict DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-04_job_opportunities_evaluation_verdict.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-04_job_opportunities_evaluation_verdict.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-04_job_opportunities_evaluation_verdict.sql
-
-      - name: Copy job opportunities role family DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-05_job_opportunities_role_family.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-05_job_opportunities_role_family.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-05_job_opportunities_role_family.sql
-
-      - name: Copy job opportunities manual team DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-05_job_opportunities_manual_team.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-05_job_opportunities_manual_team.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-05_job_opportunities_manual_team.sql
-
-      - name: Copy job model health DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-06_job_model_health.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-06_job_model_health.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-06_job_model_health.sql
-
-      - name: Copy senior availability DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-14_senior_availability.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-14_senior_availability.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-14_senior_availability.sql
-
-      - name: Copy job dirty work pending partial index DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-02_job_dirty_work_pending_partial.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-02_job_dirty_work_pending_partial.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-02_job_dirty_work_pending_partial.sql
-
-      - name: Copy job dirty work partition partial indexes DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-03_job_dirty_work_partition_partial.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-03_job_dirty_work_partition_partial.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-03_job_dirty_work_partition_partial.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file BEFORE the grants file and before
-      # the container swap. Every senior-resume read and the extraction cron select these columns,
-      # so an image that serves traffic before it is applied answers 500 on the whole resume surface.
-      - name: Copy senior resumes verification DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-11_senior_resumes_verification.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-11_senior_resumes_verification.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-11_senior_resumes_verification.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file BEFORE the grants file and before
-      # the container swap. Every senior-resume read selects this column, so an image that serves
-      # traffic before it is applied answers 500 on the whole resume surface.
-      - name: Copy senior resumes recheck needed DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-16_senior_resumes_recheck_needed.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-16_senior_resumes_recheck_needed.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-16_senior_resumes_recheck_needed.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file after the recheck-needed file
-      # (same table) and before the container swap: the new API selects senior_resumes.header, so
-      # traffic before it is applied answers 500 on the whole resume surface.
-      - name: Copy senior resumes header DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-24_senior_resumes_header.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-24_senior_resumes_header.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-24_senior_resumes_header.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file BEFORE the grants file (the
-      # grants name job_role_classifications and fail on a missing table) and before the container
-      # swap (the new API selects users.technical_roles and the job_opportunities role columns).
-      - name: Copy technical roles DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-17_technical_roles.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-17_technical_roles.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-17_technical_roles.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file AFTER the technical roles file
-      # above, which adds the job_opportunities.role_status column this index's predicate reads;
-      # applied earlier it fails with 42703. It creates an index and no relation, so it needs no
-      # position relative to the grants file; it is applied before the container swap because the
-      # role-AI candidate scan reads it.
-      - name: Copy role PENDING index DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-18_job_opportunities_role_pending_index.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-18_job_opportunities_role_pending_index.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-18_job_opportunities_role_pending_index.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file AFTER the technical roles file
-      # and role PENDING index above; it widens the role_status CHECK on job_opportunities to include
-      # 'OUT_OF_SCOPE'. Applied before the container swap because the new API writes 'OUT_OF_SCOPE'.
-      - name: Copy role status OUT_OF_SCOPE DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-19_role_status_out_of_scope.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-19_role_status_out_of_scope.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-19_role_status_out_of_scope.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file AFTER the role status
-      # OUT_OF_SCOPE file above (file order only) and BEFORE the container swap — the new API writes
-      # the job_opportunities salary columns on every canonical write, and against the old table
-      # each write fails with 42703. Creates no relation, so it needs no position relative to the
-      # grants file.
-      - name: Copy job opportunities salary DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-21_job_opportunities_salary.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-21_job_opportunities_salary.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-21_job_opportunities_salary.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file BEFORE the interviews
-      # job-opportunity file below and BEFORE the container swap — the new API's senior-interview-card
-      # path writes stage 'SUBMITTED' when HR submits a senior to a vacancy out of the queue
-      # (task-sources-07c), and an old enum makes every such write fail with 22P02.
-      # It must stay its OWN psql invocation: Postgres allows `ALTER TYPE … ADD VALUE` inside a
-      # transaction but forbids USING the added value until that transaction commits, so no later
-      # file may share this one's transaction. Creates no relation, so it needs no position relative
-      # to the grants file. Re-runnable (ADD VALUE IF NOT EXISTS); the apply is irreversible by
-      # design — Postgres cannot drop an enum value (see the file's ROLLBACK header).
-      - name: Copy interview stage SUBMITTED DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-19_interview_stage_submitted.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-19_interview_stage_submitted.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-19_interview_stage_submitted.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file AFTER the interview stage enum
-      # file above (both halves of the task-sources-07c DDL, kept in one order) and BEFORE the
-      # container swap — the new API selects interviews.job_opportunity_id and relies on the partial
-      # unique index to reject a second interview for the same opportunity and senior. It adds a
-      # column, an FK and an index to an existing table and creates no relation, so it needs no
-      # position relative to the grants file. Re-runnable (IF NOT EXISTS throughout).
-      - name: Copy interviews job-opportunity DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-19_interviews_job_opportunity.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-19_interviews_job_opportunity.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-19_interviews_job_opportunity.sql
-
-      - name: Copy tailored resumes DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-21_tailored_resumes.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-21_tailored_resumes.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-21_tailored_resumes.sql
-
-      - name: Copy remove Muse API DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-23_remove_muse_api.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-23_remove_muse_api.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-23_remove_muse_api.sql
-
-      - name: Copy job opportunity relevance DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-24_job_opportunity_relevance.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-24_job_opportunity_relevance.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-24_job_opportunity_relevance.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file before 2026-10-18_db_grants.sql,
-      # which grants on nbu_daily_rates and fails 42P01 while the table does not exist.
-      - name: Copy NBU daily rates DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file before the container swap: the
-      # new API writes and reads job_queue_generation_entries.published_at on every queue publish
-      # and list, so traffic before it is applied answers 500 on the whole vacancy queue.
-      - name: Copy job queue entries published_at DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-25_job_queue_entries_published_at.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-25_job_queue_entries_published_at.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-25_job_queue_entries_published_at.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file before the container swap and
-      # before PR 1d's role type rebuild: it deletes the ACCOUNTANT contract templates (owner A3
-      # Q-C) and fails the deploy while any users.role or contract_templates.target_role holds
-      # ACCOUNTANT, so no stored row is left that the next API refuses to parse.
-      - name: Copy accountant role retire data step via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-27_accountant_role_retire.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-27_accountant_role_retire.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-27_accountant_role_retire.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file right after the accountant role
-      # retire data step (which leaves no row holding ACCOUNTANT) and before the container swap: the
-      # new API's shared enum has no ACCOUNTANT, and the file rebuilds the role type without it.
-      - name: Copy role type drop accountant DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-28_role_type_drop_accountant.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-28_role_type_drop_accountant.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-28_role_type_drop_accountant.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file right after the role type drop
-      # accountant rebuild and before the container swap: the new API writes and reads MANAGER.
-      - name: Copy role manager DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-29_role_manager.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-29_role_manager.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-29_role_manager.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file right after the role manager
-      # step and before the container swap: the new API reads and writes the three columns.
-      - name: Copy manager scope columns DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-11-30_manager_scope_columns.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-11-30_manager_scope_columns.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-11-30_manager_scope_columns.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file right after the manager scope
-      # columns step and before the container swap: the new API inserts telemetry batches that
-      # may carry `main_thread_stall`, and one unknown enum label fails the whole batch.
-      - name: Copy telemetry main thread stall DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file right after the telemetry main
-      # thread stall step and before the container swap: the new API writes
-      # transactions.period_month on every insert (manager-role plan PR 4).
-      - name: Copy transactions period month DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file right after the transactions
-      # period month step and before the container swap (manager-role plan PR 4b: SET NOT NULL).
-      - name: Copy transactions period month NOT NULL DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file right after the transactions
-      # period month NOT NULL step and before the container swap: the new API reads and writes the
-      # manager share columns (manager-role plan PR 5a).
-      - name: Copy manager share snapshot DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
-
-      # Expense attribution DDL (manager-role plan PR 5c): the expense_category / expense_scope
-      # enum types and the nullable transactions columns expense_category, expense_scope and
-      # salary_override_conflict. Applied after the manager share snapshot step and before the
-      # container swap: the new API reads and writes these columns.
-      - name: Copy expense attribution DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-06_expense_attribution.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
-
-      # One-time data-fix (owner decision 2026-12-05, follow-up of #1594): closes the open
-      # retained-share IOUs booked before #1594. Two files, like the multipart-salary pair: the
-      # backup file creates the (class E) backup table BEFORE the grants; the close file runs AFTER
-      # the container swap and the post-activation health check, so the #1594 API (which never books
-      # such a row again) is live. Runs once: the backup table comment is the marker; later runs
-      # print "already applied". De-wire both into KNOWN_NOT_WIRED after the prod run.
-      - name: Copy retained IOU close backup DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
-
-      - name: Copy retained IOU close data-fix via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
-
-      # Manager-role plan PR 7a. The MANAGER_PAYOUT enum label runs before the container swap (the
-      # new API names it in the company-account ledger). The cash snapshot backfill is a one-time
-      # data-fix after the swap, skipped on a rollback deploy, like the retained IOU close above.
-      # De-wire the backfill into KNOWN_NOT_WIRED after the prod run.
-      - name: Copy MANAGER_PAYOUT enum label DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
-
-      - name: Copy cash manager snapshot backfill via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql
-
-      # Manager-role plan PR 9a. Both files are idempotent schema DDL that runs on every deploy,
-      # before the container swap: the PR 9 API selects users.admin_until, so the column must exist
-      # first; the two transactions party indexes only speed up reads. admin_until applies first.
-      - name: Copy users.admin_until DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-09_users_admin_until.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-09_users_admin_until.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-09_users_admin_until.sql
-
-      - name: Copy transactions party indexes DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-09_transactions_party_indexes.sql
-
-      # Finance create idempotency (redesign plan Task 1.1, finding SR-M-2). Idempotent schema DDL that
-      # runs on every deploy, before the container swap: the new API writes the keys, and only these
-      # unique indexes stop two concurrent requests with one key from creating two money rows.
-      - name: Copy finance create idempotency indexes DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql
-
-      # Payout wallet-switch guard (company-account removal plan §5 S2, gate 1). GUARDED, unlike the
-      # unconditional steps above: plan §3.5 keeps S1 / S2 image-rollbackable until S3a, so this file
-      # is NOT in the hard-required rollback preflight list, and an unconditional scp step would make
-      # it hard-required (check-prod-ddl-wiring.py, "Preflight missing unconditional scp files").
-      # A rollback target that predates S2 has no such file: the copy skips, and the deploy script
-      # (always main's) notice-skips the apply on a rollback only. On a forward deploy the file is
-      # always in the checkout, and the script fails closed if it is missing on the VPS.
-      - name: Check for payout wallet-switch guard file (absent only on a pre-S2 rollback target)
-        id: payout-wallet-switch-guard-check
-        run: |
-          if [ -f apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql not found in checkout — the deployed commit predates company-account removal S2 (a rollback target). Skipping copy; the deploy script skips the apply on a rollback deploy only."
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Copy payout wallet-switch guard via SCP (only if present)
-        if: steps.payout-wallet-switch-guard-check.outputs.exists == 'true'
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql
-
-      # job_collection_runs.quarantined (backlog 471). Idempotent schema DDL that runs on every deploy,
-      # before the container swap: the new API names the column in the run ledger's terminal UPDATE.
-      - name: Copy job collection runs quarantined DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-15_job_collection_runs_quarantined.sql
-
-      # Membership indexes (backlog 16 index half, 369b). Idempotent; the unique active-pair index is
-      # skipped with a WARNING (the deploy continues) while prod holds a duplicate active pair.
-      - name: Copy membership indexes DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-15_membership_indexes.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-15_membership_indexes.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-15_membership_indexes.sql
-
-      # interviews(senior_id) index + interviews.archived_by (backlog 476, 468). Idempotent schema DDL
-      # that runs on every deploy, before the container swap: the new API names the column in every
-      # interviews select.
-      - name: Copy interviews senior index and archived_by DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-15_interviews_senior_index_archived_by.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-15_interviews_senior_index_archived_by.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-15_interviews_senior_index_archived_by.sql
-
-      # interviews.resubmitted_at (backlog 468). Idempotent schema DDL that runs on every deploy,
-      # before the container swap: the new API names the column in every interviews select.
-      - name: Copy interviews resubmitted_at DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql
-
-      # Order constraint: deploy-stack-on-vps.sh applies this file before 2026-10-18_db_grants.sql,
-      # which grants on company_details and fails 42P01 while the table does not exist.
-      - name: Copy company details DDL via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-12-21_company_details.sql'
-          target: '/opt/crm'
-          # apps/api/drizzle/manual/2026-12-21_company_details.sql
-          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-21_company_details.sql
-
-      # Multipart salary changes one invariant in two deploy phases. The prepare
-      # migration is backward-compatible with the currently-running API; the
-      # activate migration removes the old salary uniqueness only after the new
-      # API image is running. Both files are hard-required above so rollback to
-      # an older API is rejected before touching the VPS: once multiple rows for
-      # one receiver/month exist, the old unique constraint cannot be restored.
-      - name: Copy multipart salary prepare migration via SCP
-        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
-          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-04_multiple_salary_transactions_prepare.sql'
-          target: '/opt/crm'
+          echo "==> ${#PRESENT[@]} of $(( ${#REQUIRED[@]} + ${#OPTIONAL[@]} )) files will be copied"
+          echo "source_list=$(IFS=,; echo "${PRESENT[*]}")" >> "$GITHUB_OUTPUT"
 
-      - name: Copy multipart salary activate migration via SCP
+      # scp-action keeps the source directory tree under the target:
+      # apps/api/drizzle/manual/x.sql -> /opt/crm/apps/api/drizzle/manual/x.sql
+      - name: Copy compose files, scripts and DDL via SCP
         uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -3688,7 +1585,7 @@ jobs:
           fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: 'apps/api/drizzle/manual/2026-10-04_multiple_salary_transactions_activate.sql'
+          source: ${{ steps.copy-list.outputs.source_list }}
           target: '/opt/crm'
 
   # ── 4. Pull images + up + migrate + health-check ─────────────────────────

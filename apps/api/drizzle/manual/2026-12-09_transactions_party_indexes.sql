@@ -18,6 +18,8 @@
 --
 -- IDEMPOTENT
 --   The replay on every later deploy is a no-op: the block returns before it takes a lock.
+--   The check compares names only. An index with one of these names and another definition counts
+--   as present. One that exists but is not valid gives a WARNING; nothing is dropped or rebuilt.
 --
 -- ROLLBACK
 --   DROP INDEX IF EXISTS idx_transactions_sender_id;
@@ -31,9 +33,21 @@ SET LOCAL lock_timeout = '2s';
 DO $$
 DECLARE
   v_attempt integer := 0;
+  v_invalid text;
 BEGIN
-  IF to_regclass('idx_transactions_sender_id') IS NOT NULL
-     AND to_regclass('idx_transactions_receiver_id') IS NOT NULL THEN
+  SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
+    FROM pg_index
+   WHERE NOT indisvalid
+     AND indexrelid IN (
+       to_regclass(current_schema() || '.idx_transactions_sender_id'),
+       to_regclass(current_schema() || '.idx_transactions_receiver_id')
+     );
+  IF v_invalid IS NOT NULL THEN
+    RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
+  END IF;
+
+  IF to_regclass(current_schema() || '.idx_transactions_sender_id') IS NOT NULL
+     AND to_regclass(current_schema() || '.idx_transactions_receiver_id') IS NOT NULL THEN
     RETURN;
   END IF;
 

@@ -1623,4 +1623,157 @@ assert_red "continuation: a blank line inside the runbook's git log list -> red 
   --contains "runbook mirror line" \
   -- run_guard "$(make_mirror_case cont-runbook-blank "$MIRROR_BASE_YML" "$BLANK_RUNBOOK_MD")"
 
+# ── one copy step fed by a listing step (REQUIRED / OPTIONAL arrays) ───────────
+# copy-compose has one scp step without `if:`; its source is the output of the
+# `copy-list` step. $1 = extra REQUIRED line, $2 = extra OPTIONAL line,
+# $3 = name of the required array.
+copy_list_yml() {
+  local steps
+  steps="      - name: List files to copy
+        id: copy-list
+        run: |
+          ${3:-REQUIRED}=(
+            docker-compose.prod.yml
+            apps/api/drizzle/manual/$DDL
+            $1
+          )
+          OPTIONAL=(
+            $2
+          )
+          for f in \"\${${3:-REQUIRED}[@]}\"; do echo \"\$f\"; done
+          for f in \"\${OPTIONAL[@]}\"; do echo \"\$f\"; done
+          echo \"source_list=x\" >> \"\$GITHUB_OUTPUT\"
+      - name: Copy DDL via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          source: \${{ steps.copy-list.outputs.source_list }}
+          target: '/opt/crm'"
+  STEPS="$steps" awk '
+    /- name: Copy DDL via SCP/ { print ENVIRON["STEPS"]; skip = 1; next }
+    skip && /^  deploy:/ { skip = 0 }
+    !skip { print }
+  ' <<<"$MIRROR_BASE_YML"
+}
+
+assert_green "copy list: every REQUIRED file is in the preflight, an OPTIONAL one is not -> green, the DDL counts as copied" \
+  --contains "Copied AND applied:      1" \
+  --contains "Preflight missing unconditional scp files: 0" \
+  -- run_guard "$(make_mirror_case copylist-ok "$(copy_list_yml "" "scripts/devops/$GUARD")" "$MIRROR_MATCH_MD")"
+
+assert_red "copy list: a REQUIRED file the preflight does not require -> red, names the file" \
+  --contains "Preflight missing unconditional scp files: 1" \
+  --contains "scripts/devops/never-in-preflight.sh" \
+  -- run_guard "$(make_mirror_case copylist-uncovered "$(copy_list_yml scripts/devops/never-in-preflight.sh "")" "$MIRROR_MATCH_MD")"
+
+assert_red "copy list: the guard cannot find the REQUIRED array -> red, not an empty requirement" \
+  --contains "Preflight missing unconditional scp files: 1" \
+  --contains "steps.copy-list.outputs.source_list" \
+  -- run_guard "$(make_mirror_case copylist-unreadable "$(copy_list_yml "" "" FILES)" "$MIRROR_MATCH_MD")"
+
+# The REAL listing step of this repo's deploy.yml, run against fake checkouts.
+REAL_DEPLOY_YML="$SELF_DIR/../../../.github/workflows/deploy.yml"
+LIST_SH="$WS/copy-list.sh"
+awk '
+  /^        id: copy-list$/ { step = 1; next }
+  step && /^        run: \|$/ { body = 1; next }
+  body && /^      - / { exit }
+  body { sub(/^          /, ""); print }
+' "$REAL_DEPLOY_YML" >"$LIST_SH"
+array_files() { sed -n "/^$1=(\$/,/^)\$/p" "$LIST_SH" | sed '1d;$d; s/^ *//'; }
+
+# $1 = case name, $2 = path to leave out. Prints the step's output, then the list
+# it hands to scp, one path per line.
+run_copy_list() {
+  local root="$WS/copylist-$1" f rc
+  mkdir -p "$root"
+  while IFS= read -r f; do
+    [ "$f" = "$2" ] && continue
+    mkdir -p "$root/$(dirname "$f")"
+    : >"$root/$f"
+  done < <(array_files REQUIRED; array_files OPTIONAL)
+  : >"$root/github-output"
+  (cd "$root" && GITHUB_OUTPUT="$root/github-output" bash "$LIST_SH")
+  rc=$?
+  echo "handed to scp: $(tr ',' '\n' <"$root/github-output" | grep -c .)"
+  sed 's/^source_list=//' "$root/github-output" | tr ',' '\n' | sed 's/^/scp: /'
+  return "$rc"
+}
+TOTAL="$( (array_files REQUIRED; array_files OPTIONAL) | grep -c .)"
+FIRST_REQUIRED="$(array_files REQUIRED | sed -n 1p)"
+FIRST_OPTIONAL="$(array_files OPTIONAL | sed -n 1p)"
+
+assert_green "copy step: all files present -> all $TOTAL go to scp" \
+  --contains "handed to scp: $TOTAL" \
+  --contains "scp: $FIRST_REQUIRED" \
+  --contains "scp: $FIRST_OPTIONAL" \
+  -- run_copy_list all ""
+
+assert_red "copy step: one REQUIRED file missing -> the step fails and scp gets nothing" \
+  --contains "::error::Required file is not in this checkout: $FIRST_REQUIRED" \
+  --contains "handed to scp: 0" \
+  -- run_copy_list required-missing "$FIRST_REQUIRED"
+
+assert_green "copy step: one OPTIONAL file missing -> notice, the other $((TOTAL - 1)) go to scp" \
+  --contains "::notice::Optional file is not in this checkout, not copied: $FIRST_OPTIONAL" \
+  --contains "handed to scp: $((TOTAL - 1))" \
+  -- run_copy_list optional-missing "$FIRST_OPTIONAL"
+
+# The guard against a copy of this repo whose deploy.yml went through one awk edit.
+# $1 = case name, $2 = the path the edit is about, $3 = awk rules; in them `list` is
+# the array the current line belongs to.
+real_case() {
+  local root="$WS/real-$1" repo="$SELF_DIR/../../.."
+  mkdir -p "$root/.github" "$root/docs/runbooks" "$root/scripts" "$root/apps/api/drizzle"
+  cp -R "$repo/.github/workflows" "$root/.github/"
+  cp -R "$repo/scripts/devops" "$root/scripts/"
+  cp -R "$repo/apps/api/drizzle/manual" "$repo/apps/api/drizzle/manual-private" "$root/apps/api/drizzle/"
+  cp "$repo/docs/runbooks/deployment.md" "$root/docs/runbooks/"
+  awk -v path="$2" '
+    /^          (REQUIRED|OPTIONAL)=\($/ { list = substr($1, 1, 8) }
+    /^          \)$/ { list = "" }
+    '"$3"'
+    { print }
+  ' "$REAL_DEPLOY_YML" >"$root/.github/workflows/deploy.yml"
+  printf '%s' "$root"
+}
+
+assert_green "real deploy.yml, no edit -> green" \
+  --contains "Copy list problems: 0" \
+  -- run_guard "$(real_case unchanged "" "")"
+
+NON_SQL="$(array_files REQUIRED | grep -v '\.sql$')"
+non_sql_count() { grep -c . <<<"$NON_SQL"; }
+assert_green "the REQUIRED list names six files that are not SQL" --contains "6" -- non_sql_count
+while IFS= read -r f; do
+  assert_red "copy list: $f leaves REQUIRED, the preflight still names it -> red" \
+    --contains "in the rollback preflight but not in REQUIRED: $f" \
+    -- run_guard "$(real_case "left-$(basename "$f")" "$f" 'list == "REQUIRED" && $1 == path { next }')"
+done <<<"$NON_SQL"
+
+assert_red "copy list: a REQUIRED path twice -> red" \
+  --contains "listed 2 times: $FIRST_REQUIRED" \
+  -- run_guard "$(real_case duplicate "$FIRST_REQUIRED" 'list == "REQUIRED" && $1 == path { print }')"
+
+assert_red "copy list: an OPTIONAL path that is not in the repository -> red" \
+  --contains "OPTIONAL path is not in the repository: scripts/devops/no-such-file.sh" \
+  -- run_guard "$(real_case unknown-optional scripts/devops/no-such-file.sh \
+    '/^          OPTIONAL=/ { print; print "            " path; next }')"
+
+assert_red "copy list: a DDL file only in an array that no loop reads -> not copied" \
+  --contains "APPLIED BUT NEVER COPIED" \
+  --contains "$(basename "$FIRST_OPTIONAL")" \
+  -- run_guard "$(real_case unused-array "$FIRST_OPTIONAL" '
+    list == "OPTIONAL" && $1 == path { next }
+    /^          PRESENT=/ { print "          SPARE=("; print "            " path; print "          )" }')"
+
+assert_red "copy list: the loop over OPTIONAL is gone -> its files are not copied" \
+  --contains "APPLIED BUT NEVER COPIED" \
+  --contains "$(basename "$FIRST_OPTIONAL")" \
+  -- run_guard "$(real_case optional-no-loop "" '/for f in .*OPTIONAL/ { sub(/OPTIONAL/, "REQUIRED") }')"
+
+assert_red "copy list: REQUIRED+=( is refused" \
+  --contains "appends to a list, which this guard does not read: REQUIRED+=(" \
+  -- run_guard "$(real_case append "scripts/devops/$GUARD" \
+    '/^          PRESENT=/ { print "          REQUIRED+=(" path ")" }')"
+
 guard_test_summary "test-check-prod-ddl-wiring.sh"

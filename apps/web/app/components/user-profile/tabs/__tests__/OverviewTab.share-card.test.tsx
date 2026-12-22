@@ -149,4 +149,38 @@ describe('OverviewTab — «Доля» card role-aware display', () => {
 
     expect(screen.queryByText('Частка')).not.toBeInTheDocument()
   })
+
+  describe('MANAGER: his share of net profit', () => {
+    const renderManager = (
+      share: Partial<Pick<UserProfileDto, 'managerSharePercent'>>,
+      fields: ViewPermissions['fields'],
+    ) =>
+      render(
+        <OverviewTab
+          user={makeUser({ role: 'MANAGER', dropSharePercent: null, ...share })}
+          mode="view"
+          permissions={{ ...NO_SHARE_PERMS, fields }}
+          data={EMPTY_DATA}
+        />,
+        { wrapper: I18nTestProvider },
+      )
+
+    it.each([
+      [35, '35%'],
+      [0, '0%'],
+      [null, '—'],
+    ])('an ADMIN viewer sees %s as "%s"', (managerSharePercent, shown) => {
+      renderManager({ managerSharePercent }, { managerShare: true })
+      const card = screen.getByTestId('profile-manager-share')
+      expect(card).toHaveTextContent(`Частка чистого прибутку${shown}`)
+      // the only KPI card takes the whole row
+      expect(card.parentElement).toHaveClass('md:grid-cols-1')
+    })
+
+    it('stays hidden without the ADMIN-only flag, even if a value slips into the profile', () => {
+      renderManager({ managerSharePercent: 35 }, {})
+      expect(screen.queryByTestId('profile-manager-share')).toBeNull()
+      expect(document.body).not.toHaveTextContent('35%')
+    })
+  })
 })

@@ -24,8 +24,14 @@
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
-import { VACANCY_SALARY_CURRENCIES, VACANCY_SALARY_PERIODS } from '@crm/shared'
-import { cn, normalizeDecimalInput } from '@/lib/utils'
+import {
+  VACANCY_SALARY_CURRENCIES,
+  VACANCY_SALARY_PERIODS,
+  salaryAmountFloorError,
+} from '@crm/shared'
+import { amountTextError } from '@/lib/amount-text-error'
+import { translateZodMessage } from '@/lib/axios-utils'
+import { cn, parseStrictAmount } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -65,11 +71,12 @@ const MAX_BELOW_MIN_MSG = msg`Максимум не може бути менши
 // `form.Field`'s `validators.onBlur`, outside any component render (same
 // convention as `zodIssueRu`/`getVacancyPublishGate` in `../constants`).
 function validateAmount(value: string): string | undefined {
-  const trimmed = value.trim()
-  if (trimmed === '') return undefined
-  const n = Number(trimmed)
-  if (!Number.isFinite(n) || n <= 0) return i18n._(POSITIVE_NUMBER_MSG)
-  return undefined
+  const textError = amountTextError(value)
+  if (textError) return i18n._(textError)
+  // An empty field is NaN: no check below refuses it.
+  const n = parseStrictAmount(value)
+  if (n <= 0) return i18n._(POSITIVE_NUMBER_MSG)
+  return translateZodMessage(salaryAmountFloorError(n))
 }
 
 export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
@@ -100,7 +107,7 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
                   inputMode="decimal"
                   value={field.state.value ?? ''}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    field.handleChange(normalizeDecimalInput(e.target.value))
+                    field.handleChange(e.target.value)
                   }
                   onBlur={field.handleBlur}
                   placeholder="3000"
@@ -124,10 +131,9 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
               // as VacancyFormFields' title -> slug auto-link) — no schema-
               // level refine here, see createVacancySalaryFieldsSchema's doc
               // in packages/shared for why (breaks .partial()).
-              const minRaw = String(form.state.values.salaryMin ?? '').trim()
-              const min = minRaw === '' ? null : Number(minRaw)
-              const max = Number(value)
-              if (min !== null && Number.isFinite(min) && max < min) {
+              // An empty or unreadable minimum is NaN: no comparison.
+              const min = parseStrictAmount(String(form.state.values.salaryMin ?? ''))
+              if (parseStrictAmount(value) < min) {
                 return i18n._(MAX_BELOW_MIN_MSG)
               }
               return undefined
@@ -146,7 +152,7 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
                   inputMode="decimal"
                   value={field.state.value ?? ''}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    field.handleChange(normalizeDecimalInput(e.target.value))
+                    field.handleChange(e.target.value)
                   }
                   onBlur={field.handleBlur}
                   placeholder="5000"

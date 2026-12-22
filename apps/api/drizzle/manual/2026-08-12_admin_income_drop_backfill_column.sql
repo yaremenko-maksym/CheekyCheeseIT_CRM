@@ -78,18 +78,54 @@
 -- build until that happens — by design, same as
 -- `2026-08-05_salary_paid_amount.sql`.
 --
--- Idempotent: ADD COLUMN IF NOT EXISTS / CREATE UNIQUE INDEX IF NOT EXISTS,
--- safe to re-run on every deploy, forever. No data is read or written.
+-- Idempotent: safe to re-run on every deploy, forever. No data is read or written.
+--
+-- LOCKS (backlog 535)
+--   The deploy replays this file every time, and Postgres locks the table before it looks at an
+--   existing column or index name. So each statement runs only when its object is missing: a replay
+--   takes no lock that writers wait for. The check compares names only, not definitions. When a lock
+--   is needed, one wait is 2s and is tried ten times, so queued writers go on in between. Then the
+--   file fails.
 -- =============================================================================
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS source_income_transaction_id uuid
-    REFERENCES transactions(id) ON DELETE SET NULL;
+DO $$
+DECLARE
+  v_attempt integer := 0;
+  v_invalid text;
+BEGIN
+  PERFORM set_config('lock_timeout', '2s', true);
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_source_income_drop_link
-  ON transactions (source_income_transaction_id)
-  WHERE type IN ('DROP_PENDING_PAYOUT', 'PAYOUT_DROP')
-    AND source_income_transaction_id IS NOT NULL;
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      IF to_regclass(current_schema() || '.uq_transactions_source_income_drop_link') IS NULL THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS source_income_transaction_id uuid
+            REFERENCES transactions(id) ON DELETE SET NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_source_income_drop_link
+          ON transactions (source_income_transaction_id)
+          WHERE type IN ('DROP_PENDING_PAYOUT', 'PAYOUT_DROP')
+            AND source_income_transaction_id IS NOT NULL;
+      END IF;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'source income drop link: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
+
+  SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
+    FROM pg_index
+   WHERE NOT indisvalid
+     AND indexrelid IN (to_regclass(current_schema() || '.uq_transactions_source_income_drop_link'));
+  IF v_invalid IS NOT NULL THEN
+    RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
+  END IF;
+END
+$$;
 
 DO $$
 BEGIN

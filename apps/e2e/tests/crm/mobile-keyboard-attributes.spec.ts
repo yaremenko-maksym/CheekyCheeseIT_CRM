@@ -96,7 +96,7 @@ test.describe('Mobile keyboard attributes on a real mobile viewport — task-mob
     await expect(search).toHaveAttribute('enterkeyhint', 'search')
   })
 
-  test('create-project dialog: the rate field is a decimal money field, not type="number"', async ({
+  test('create-project dialog: the whole-number rate field gets the digits keyboard, not type="number"', async ({
     asAdmin: page,
   }) => {
     await page.setViewportSize(MOBILE_VIEWPORT)
@@ -105,11 +105,10 @@ test.describe('Mobile keyboard attributes on a real mobile viewport — task-mob
     await page.getByRole('button', { name: /новий проєкт/i }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
 
-    // MONEY — AmountCurrencyInput's «Ставка» field. AC2: type="text" +
-    // inputMode="decimal", never type="number" (which silently drops a
-    // comma-decimal value in ru/uk locales).
+    // AmountCurrencyInput's «Ставка» field takes digits only, so its keyboard has no separators;
+    // never type="number", which silently drops the text it cannot read.
     const amountInput = page.getByTestId('amount-currency-amount-input')
     await expect(amountInput).toHaveAttribute('type', 'text')
-    await expect(amountInput).toHaveAttribute('inputmode', 'decimal')
+    await expect(amountInput).toHaveAttribute('inputmode', 'numeric')
   })
 })

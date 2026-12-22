@@ -4272,6 +4272,11 @@ msgstr "The resume is being changed right now. Try deleting it again in a few se
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
+msgid "api-error.RESUME_DELETE_STORAGE_FAILED"
+msgstr "File storage is not responding, so the resume was not deleted. Try again in a minute."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_DOCX_CONTENT_TOO_LARGE"
 msgstr "The text inside the DOCX is larger than {mb} MB, which does not look like a resume."
 
@@ -5006,6 +5011,10 @@ msgstr "Awaiting payout"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Підписати рахунок"
 msgstr "Sign the invoice"
+
+#: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
+msgid "Частка чистого прибутку"
+msgstr "Share of net profit"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Видалити транзакцію?"
@@ -5779,6 +5788,10 @@ msgstr "Total: {0}"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 msgid "Усі категорії"
 msgstr "All categories"
+
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти."
+msgstr "Write only the number, for example 1000.50: no thousands separators, minus or currency."
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
@@ -11670,6 +11683,10 @@ msgstr "Insert"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Формат роботи"
 msgstr "Work format"
+
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або {decimal}."
+msgstr "“{text}” can be read two ways. Write {whole} or {decimal}."
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Частка прибутку з проєктів від {month}, мінус розрахунки менеджера."

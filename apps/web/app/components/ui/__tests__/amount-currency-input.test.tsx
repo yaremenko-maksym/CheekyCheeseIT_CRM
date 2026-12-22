@@ -1,18 +1,17 @@
 /**
  * amount-currency-input.test.tsx — task-mobile-keyboards.md AC2.
  *
- * `type="number"` silently discards a comma-decimal value in ru/uk locales
- * (the field just goes blank, no error) or truncates it — this pins the
- * fix at the component boundary (not just the `normalizeDecimalInput`
- * helper in isolation): typing `1,5` into the real rendered input must
- * reach `onAmountChange` as `"1.5"`, never `"15"` and never `""`.
+ * `type="number"` silently discards a comma-decimal value in uk locales
+ * (the field just goes blank, no error) or truncates it. The field is a text
+ * input that never rewrites what was entered: `parseStrictAmount` reads it,
+ * and text it cannot read is explained under the field.
  */
 import { useState } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
+import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 // task-i18n-stage3a (Task 1) blast-radius: `AmountCurrencyInput` now calls
@@ -76,54 +75,22 @@ describe('AmountCurrencyInput — task-mobile-keyboards.md', () => {
     expect(input).toHaveAttribute('inputMode', 'decimal')
   })
 
-  it('typing a comma decimal reaches onAmountChange as a dot decimal — not truncated, not emptied (AC2)', async () => {
-    const user = userEvent.setup()
-    const onAmountChange = vi.fn()
-    renderInput(onAmountChange)
+  it.each(['1,5', '1,000', '1,000.50', '-5', ' 12 '])(
+    '%j reaches the caller unchanged, typed and pasted alike',
+    async (text) => {
+      const user = userEvent.setup()
+      const onAmountChange = vi.fn()
+      renderInput(onAmountChange)
 
-    const input = screen.getByTestId('amount-currency-amount-input')
-    await user.type(input, '1,5')
-
-    const calls = onAmountChange.mock.calls.map((c) => c[0] as string)
-    // The final call must be the correctly-normalized value.
-    expect(calls.at(-1)).toBe('1.5')
-    // None of the intermediate calls corrupted the amount into "15" (the
-    // comma silently stripped) or "" (type="number" rejecting the comma).
-    expect(calls).not.toContain('15')
-    expect(calls.every((v) => v !== '')).toBe(true)
-  })
-
-  it('pasting a thousands-grouped amount (e.g. copied from a bank statement) resolves to the correct value, not a ~1000x misread (AC2, PR #481 round 2)', async () => {
-    const user = userEvent.setup()
-    const onAmountChange = vi.fn()
-    renderInput(onAmountChange)
-
-    const input = screen.getByTestId('amount-currency-amount-input')
-    await user.click(input)
-    await user.paste('1,000.50')
-
-    const calls = onAmountChange.mock.calls.map((c) => c[0] as string)
-    expect(calls.at(-1)).toBe('1000.50')
-    expect(calls).not.toContain('1.00050')
-  })
-
-  it('pasting a genuinely ambiguous thousands-only amount ("1,000") is left as-is — never silently resolved to 1 or guessed as 1000 (AC2, PR #481 round 3)', async () => {
-    const user = userEvent.setup()
-    const onAmountChange = vi.fn()
-    renderInput(onAmountChange)
-
-    const input = screen.getByTestId('amount-currency-amount-input')
-    await user.click(input)
-    await user.paste('1,000')
-
-    const calls = onAmountChange.mock.calls.map((c) => c[0] as string)
-    // The field shows exactly what was pasted — neither of the two
-    // plausible-but-1000x-apart readings is silently picked.
-    expect(calls.at(-1)).toBe('1,000')
-    expect(calls).not.toContain('1.000')
-    expect(calls).not.toContain('1')
-    expect(calls).not.toContain('1000')
-  })
+      const input = screen.getByTestId('amount-currency-amount-input')
+      await user.type(input, text)
+      expect(onAmountChange).toHaveBeenLastCalledWith(text)
+      await user.clear(input)
+      await user.paste(text)
+      expect(onAmountChange).toHaveBeenLastCalledWith(text)
+      expect(input).toHaveValue(text)
+    },
+  )
 
   // MUT-1 (fix-round 2): the `label`/`currencyLabel` DEFAULTS were pinned
   // to the pre-migration Russian literals (`?? 'Сумма'` / `?? 'Валюта'`).
@@ -176,36 +143,20 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
 })
 
 describe('AmountCurrencyInput — wholeNumber', () => {
-  it.each([
-    [true, '-5', '-5'],
-    [true, '1,000', '1,000'],
-    [false, '-5', '5'],
-    [false, '1,5', '1.5'],
-  ])(
-    'wholeNumber=%s: the typed text %s reaches the caller as %s',
-    async (wholeNumber, typed, got) => {
-      const onAmountChange = vi.fn()
-      renderInput(onAmountChange, wholeNumber)
-      await userEvent.setup().type(screen.getByTestId('amount-currency-amount-input'), typed)
-      expect(onAmountChange).toHaveBeenLastCalledWith(got)
-    },
-  )
-
-  it.each([
-    [false, '-', true],
-    [false, '5', false],
-    [true, '-', false],
-  ])('wholeNumber=%s: the key %s is blocked: %s', (wholeNumber, key, blocked) => {
-    renderInput(vi.fn(), wholeNumber)
-    const notPrevented = fireEvent.keyDown(screen.getByTestId('amount-currency-amount-input'), {
-      key,
-    })
-    expect(notPrevented).toBe(!blocked)
+  it('has a keyboard without separators, and leaves the message to the caller', async () => {
+    const onAmountChange = vi.fn()
+    renderInput(onAmountChange, true)
+    const input = screen.getByTestId('amount-currency-amount-input')
+    expect(input).toHaveAttribute('inputMode', 'numeric')
+    await userEvent.setup().type(input, '1,000')
+    expect(onAmountChange).toHaveBeenLastCalledWith('1,000')
+    expect(input).not.toHaveAttribute('aria-invalid')
   })
 
   it.each([
     ['1.000', 0],
     ['10', 1],
+    [' 10 ', 1],
   ])('converts digits only: %s gives %i conversion', async (amount, hints) => {
     mockApiGet.mockResolvedValueOnce({
       data: { usdUah: '41.5', usdtUah: '41.5', eurUah: '45.0', date: '20260101' },
@@ -228,13 +179,13 @@ describe('AmountCurrencyInput — wholeNumber', () => {
 })
 
 describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1)', () => {
-  function renderWithError(error?: string) {
+  function renderWithError(error?: string, amount = '', currency: Currency = 'USDT') {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={queryClient}>
         <AmountCurrencyInput
-          amount=""
-          currency="USDT"
+          amount={amount}
+          currency={currency}
           onAmountChange={() => {}}
           onCurrencyChange={() => {}}
           error={error}
@@ -250,6 +201,39 @@ describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1
     const input = renderWithError('Enter an amount')
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(input).toHaveAccessibleDescription('Enter an amount')
+  })
+
+  it.each([
+    ['1,000', 'Суму «1,000» можна прочитати по-різному. Напишіть 1000 або 1.'],
+    ['1.000', 'Суму «1.000» можна прочитати по-різному. Напишіть 1000 або 1.'],
+    ['45,500', 'Суму «45,500» можна прочитати по-різному. Напишіть 45500 або 45,5.'],
+    // Not «45.125» again: that is the text being refused.
+    ['45.125', 'Суму «45.125» можна прочитати по-різному. Напишіть 45125 або 45.1250.'],
+    [
+      '12,345,678',
+      'Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти.',
+    ],
+    ['-5', 'Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти.'],
+  ])('%s is explained by the field itself, before the error of the caller', (amount, message) => {
+    const input = renderWithError('Enter an amount', amount)
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription(message)
+    expect(screen.getByTestId('amount-error')).toHaveTextContent(message)
+  })
+
+  // CR-L-5: `99999999999` is over the limit of the caller, and a converted figure beside the refusal reads as an accepted amount.
+  it.each([
+    [undefined, '10', 1],
+    ['Too large', '99999999999', 0],
+    [undefined, '1,000', 0],
+    [undefined, '0', 0],
+  ])('error %s, amount %s: %i conversions shown', async (error, amount, hints) => {
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '41.5', usdtUah: '41.5', eurUah: '45.0', date: '20260101' },
+    })
+    renderWithError(error, amount, 'EUR')
+    await screen.findByText('1 EUR = 1.0843 USD')
+    expect(screen.queryAllByText(/≈/)).toHaveLength(hints)
   })
 
   it('carries no invalid state and no description without an error', () => {

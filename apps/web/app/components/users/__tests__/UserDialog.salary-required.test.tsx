@@ -17,6 +17,7 @@ import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@lingui/core'
+import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 
@@ -143,6 +144,13 @@ beforeEach(() => {
   mockGet.mockResolvedValue({ data: [] })
   mockPost.mockResolvedValue({ data: { ...storedJunior, id: 'new-user-1' } })
   mockPatch.mockResolvedValue({ data: storedJunior })
+})
+
+it.each(ENTERED_AMOUNTS)('the salary %s, %s: saves %s', async (text, how, sent) => {
+  render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
+  await enterAmount(salaryInput(), text, how)
+  await userEvent.setup().click(screen.getByTestId('user-dialog-submit'))
+  await expectAmountSent(mockPatch, 'monthlySalary', sent)
 })
 
 describe('UserDialog — monthly salary required (PR #1604 r1)', () => {

@@ -45,8 +45,14 @@
 -- PR; the task's own instructions call this out as a DevOps-owned follow-up.
 -- Coder does not touch `.github/workflows/**` (zone-of-write).
 --
--- Idempotent: `ADD COLUMN IF NOT EXISTS` + `CREATE INDEX CONCURRENTLY IF NOT
--- EXISTS` — safe to re-run any number of times, on every deploy, forever.
+-- Idempotent: safe to re-run any number of times, on every deploy, forever.
+--
+-- LOCKS (backlog 535)
+--   The deploy replays this file every time, and Postgres locks the table before it looks at an
+--   existing column or index name. So each statement runs only when its object is missing: a replay
+--   takes no lock that writers wait for (CONCURRENTLY never blocks them). The check compares names only, not definitions. When a lock
+--   is needed, one wait is 2s and is tried ten times, so queued writers go on in between. Then the
+--   file fails.
 --
 -- security-review PR #456 (LOW): the index below is CONCURRENTLY — a plain
 -- `CREATE INDEX` takes a SHARE lock on `transactions` for the full scan/build,
@@ -60,14 +66,41 @@
 -- (no table rewrite for a nullable column with no default) and don't need it.
 -- =============================================================================
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+DO $$
+DECLARE
+  v_attempt integer := 0;
+BEGIN
+  PERFORM set_config('lock_timeout', '2s', true);
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS deleted_by uuid REFERENCES users(id) ON DELETE SET NULL;
-
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS deletion_reason varchar(500);
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                      WHERE attrelid = 'transactions'::regclass AND attname = 'deleted_at' AND NOT attisdropped) THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                      WHERE attrelid = 'transactions'::regclass AND attname = 'deleted_by' AND NOT attisdropped) THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS deleted_by uuid REFERENCES users(id) ON DELETE SET NULL;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                      WHERE attrelid = 'transactions'::regclass AND attname = 'deletion_reason' AND NOT attisdropped) THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS deletion_reason varchar(500);
+      END IF;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'transaction soft delete columns: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
+END
+$$;
 
 -- Supports the `WHERE deleted_at IS NULL` predicate every hot read now
 -- carries (findAll's default list + every balance/summary aggregate).

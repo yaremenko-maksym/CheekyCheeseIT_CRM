@@ -79,6 +79,14 @@ error TS18003: No inputs were found in config file 'apps/api/tsconfig.spec.json'
 Check time:      0.00s
 EOF
 
+# tsc checks types after an unknown compiler option, so the check time is above zero.
+cat >"$WS/unknown-option.txt" <<'EOF'
+apps/api/tsconfig.spec.json(4,5): error TS5023: Unknown compiler option 'noSuchOption'.
+Check time:     12.34s
+EOF
+{ echo "error TS5023: Unknown compiler option 'noSuchOption'."; echo 'Check time:     12.34s'; } \
+  >"$WS/unknown-option-global.txt"
+
 grep -v '^Check time' "$WS/same.txt" >"$WS/no-check-time.txt"
 
 # Semantic errors of the TS1xxx range exist too; they do not stop the type check.
@@ -147,6 +155,14 @@ assert_red "--update after a config error -> refuse" --contains "TS18003" -- \
   run_guard "$WS/config.txt" 2 "$WS/config-baseline.json" --update
 assert_red "the refused --update wrote no baseline" --contains "baseline not found" -- \
   run_guard "$WS/same.txt" 2 "$WS/config-baseline.json"
+
+for f in unknown-option unknown-option-global; do
+  assert_red "--update after $f -> refuse" --contains "refuses a config error" --contains "TS5023" -- \
+    run_guard "$WS/$f.txt" 2 "$WS/$f-baseline.json" --update
+  assert_red "the refused --update after $f wrote no baseline" --contains "baseline not found" -- \
+    run_guard "$WS/same.txt" 2 "$WS/$f-baseline.json"
+  assert_exit_code "the normal check after $f exits 1" 1 run_guard "$WS/$f.txt" 2
+done
 
 for bad in '"2"' 0 -1 1.5 null; do
   printf '{"total": 1, "files": {"apps/api/src/a.spec.ts": %s, "apps/api/src/b.spec.ts": 1}}\n' "$bad" \

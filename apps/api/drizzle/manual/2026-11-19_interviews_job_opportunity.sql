@@ -76,15 +76,14 @@
 -- APPLY WITH (one transaction, stop on first error):
 --   psql -v ON_ERROR_STOP=1 --single-transaction \
 --     -f apps/api/drizzle/manual/2026-11-19_interviews_job_opportunity.sql
---   `SET LOCAL lock_timeout` only binds inside a transaction, and the closing check is
---   all-or-nothing only if a failure rolls back everything above it.
+--   The closing check is all-or-nothing only if a failure rolls back everything above it.
 --
 -- ORDER: APPLY 2026-11-19_interview_stage_submitted.sql FIRST. That file is independent of this
 -- one at the schema level, but the application code needs both, and the enum file is the
 -- irreversible half — if it fails, this reversible half should not have run either.
 --
--- RE-RUNNABLE: `ADD COLUMN IF NOT EXISTS`, the FK under a `pg_constraint` existence guard,
--- `CREATE UNIQUE INDEX IF NOT EXISTS`; the closing block refuses to finish unless the result is
+-- RE-RUNNABLE: each statement runs only when its column, FK or index is missing, so a replay takes
+-- no lock on `interviews` (backlog 535; that check compares names only). The closing block refuses to finish unless the result is
 -- exactly the intended state.
 --
 -- LOCKS: TAKEN NON-CONCURRENTLY, DELIBERATELY (security review round 1, SR-L-6)
@@ -97,11 +96,11 @@
 --       rolls back everything. Concurrency here would mean giving up all-or-nothing, and a
 --       half-applied schema is the worse failure — `CONCURRENTLY` can also leave an INVALID
 --       index behind on failure, which needs a manual DROP before the next attempt.
---     * the blocking window is bounded twice: `SET LOCAL lock_timeout = '10s'` (a wait that
---       exceeds it fails the apply loudly rather than queueing behind a long transaction), and
+--     * the blocking window is bounded twice: one wait for the lock is 2s and is tried ten times
+--       (queued requests go on in between, then the apply fails loudly), and
 --       `interviews` is a small table (hundreds of rows, one row per interview process).
 --   Deploy already applies this during the stack swap, so the API is being replaced anyway.
---   Revisit if `interviews` ever reaches a size where a 10s stall is not acceptable.
+--   Revisit if `interviews` ever reaches a size where the index build is not acceptable.
 --
 -- ROLLBACK (by hand, one transaction; valid only while no code reads the column):
 --   DROP INDEX IF EXISTS "uq_interviews_job_opportunity_senior";
@@ -109,24 +108,51 @@
 --   ALTER TABLE "interviews" DROP COLUMN IF EXISTS "job_opportunity_id";
 -- =============================================================================
 
-SET LOCAL lock_timeout = '10s';
-
-ALTER TABLE "interviews" ADD COLUMN IF NOT EXISTS "job_opportunity_id" uuid;
-
 DO $$
+DECLARE
+  v_attempt integer := 0;
+  v_invalid text;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint
-                  WHERE conrelid = 'interviews'::regclass
-                    AND conname = 'interviews_job_opportunity_id_job_opportunities_id_fk') THEN
-    ALTER TABLE "interviews" ADD CONSTRAINT "interviews_job_opportunity_id_job_opportunities_id_fk"
-      FOREIGN KEY ("job_opportunity_id") REFERENCES "job_opportunities"("id")
-      ON DELETE set null ON UPDATE no action;
-  END IF;
-END $$;
+  PERFORM set_config('lock_timeout', '2s', true);
 
-CREATE UNIQUE INDEX IF NOT EXISTS "uq_interviews_job_opportunity_senior"
-  ON "interviews" ("job_opportunity_id", "senior_id")
-  WHERE "job_opportunity_id" IS NOT NULL;
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                      WHERE attrelid = 'interviews'::regclass AND attname = 'job_opportunity_id' AND NOT attisdropped) THEN
+        ALTER TABLE "interviews" ADD COLUMN IF NOT EXISTS "job_opportunity_id" uuid;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                      WHERE conrelid = 'interviews'::regclass
+                        AND conname = 'interviews_job_opportunity_id_job_opportunities_id_fk') THEN
+        ALTER TABLE "interviews" ADD CONSTRAINT "interviews_job_opportunity_id_job_opportunities_id_fk"
+          FOREIGN KEY ("job_opportunity_id") REFERENCES "job_opportunities"("id")
+          ON DELETE set null ON UPDATE no action;
+      END IF;
+      IF to_regclass(current_schema() || '.uq_interviews_job_opportunity_senior') IS NULL THEN
+        CREATE UNIQUE INDEX IF NOT EXISTS "uq_interviews_job_opportunity_senior"
+          ON "interviews" ("job_opportunity_id", "senior_id")
+          WHERE "job_opportunity_id" IS NOT NULL;
+      END IF;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'interviews job opportunity: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
+
+  SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
+    FROM pg_index
+   WHERE NOT indisvalid
+     AND indexrelid IN (to_regclass(current_schema() || '.uq_interviews_job_opportunity_senior'));
+  IF v_invalid IS NOT NULL THEN
+    RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
+  END IF;
+END
+$$;
 
 -- The closing check: the intended state, exactly, or the apply fails (and, applied in one
 -- transaction, rolls back everything above it). Expected definitions are the normalised forms

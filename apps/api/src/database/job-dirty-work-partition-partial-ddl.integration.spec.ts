@@ -11,6 +11,7 @@ import {
 } from './__test-helpers__/crm-app-session'
 import { splitSqlStatements } from './manual-sql-statements'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { shortenLockTimeout } from '../test/shorten-lock-timeout'
 import { type ClaimConsumer, dirtyWorkStatements } from '../job-sourcing/ownership/dirty-work.store'
 
 /**
@@ -56,9 +57,8 @@ let pool: Pool
 
 const unqualify = (text: string, schema: string) => text.split(`${schema}.`).join('public.')
 
-async function applyFile(): Promise<void> {
-  for (const statement of splitSqlStatements(readFileSync(FILE, 'utf8')))
-    await client.query(statement)
+async function applyFile(sqlText = readFileSync(FILE, 'utf8')): Promise<void> {
+  for (const statement of splitSqlStatements(sqlText)) await client.query(statement)
 }
 
 /** The file's two `DO` blocks: the INVALID-leftover sweep and the closing check (CR-M-1). */
@@ -240,9 +240,9 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     it('a transaction open longer than the sweep lock_timeout does not fail the build (CR-M-1 of PR #1333)', async () => {
-      // Real timeouts, not scaled-down ones: the snapshot is held 12 s, past the sweep's 10 s
-      // lock_timeout and well inside the CIC's 5 min one. Under one session-wide 10 s timeout the
-      // CIC's wait for this older snapshot is cancelled and the apply fails.
+      // The first lock_timeout (10 s, the sweep's) is shortened to 1 s; the CIC keeps its own 5 min.
+      // The snapshot is held 2.5 s: past the first, well inside the second. Under one session-wide
+      // timeout the CIC's wait for this older snapshot is cancelled and the apply fails.
       const holder = await pool.connect()
       try {
         await client.query(
@@ -250,11 +250,11 @@ describe.skipIf(!hasDatabaseUrl())(
         )
         await holder.query('BEGIN ISOLATION LEVEL REPEATABLE READ')
         await holder.query(`SELECT count(*) FROM ${SCHEMA}.${TABLE}`)
-        const applying = applyFile().then(
+        const applying = applyFile(shortenLockTimeout(readFileSync(FILE, 'utf8'), '1s')).then(
           () => undefined,
           (error: Error) => error,
         )
-        await new Promise((resolve) => setTimeout(resolve, 12_000))
+        await new Promise((resolve) => setTimeout(resolve, 2_500))
         await holder.query('COMMIT')
         expect(await applying).toBeUndefined()
       } finally {

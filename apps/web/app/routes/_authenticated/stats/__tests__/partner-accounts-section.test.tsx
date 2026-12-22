@@ -165,9 +165,12 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     const heads = within(table).getAllByRole('columnheader')
     heads.slice(1, 5).forEach((h) => expect(h).toHaveClass('min-w-[6.5rem]', 'text-right'))
     for (const h of [heads[0], heads[5]]) expect(h).not.toHaveClass('min-w-[6.5rem]')
-    expect(
-      within(archivedName).getByRole('button', { name: 'Account details for Former' }),
-    ).toHaveAttribute('data-testid', `partner-account-details-${B}`)
+    // 521: the row header is read before every amount, so it is the plain name; the drill-down
+    // phrase is the button's description.
+    expect(archivedName).toHaveAccessibleName('Former')
+    const details = within(archivedName).getByRole('button', { name: 'Former' })
+    expect(details).toHaveAccessibleDescription('Account details for Former')
+    expect(details).toHaveAttribute('data-testid', `partner-account-details-${B}`)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -196,11 +199,13 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     // QA-R2-L-1: no trailing action column (it overflowed at 768); the row name opens the account.
     expect(within(archivedRow).getAllByRole('cell')).toHaveLength(4)
     expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
-    expect(
-      within(within(archivedRow).getByRole('rowheader')).getByRole('button', {
-        name: 'Account details for Former',
-      }),
-    ).toHaveAttribute('data-testid', `partner-account-details-${B}`)
+    const archivedName = within(archivedRow).getByRole('rowheader')
+    expect(archivedName).toHaveAccessibleName('Former')
+    // 522: the full-width markers cell names its manager as its header.
+    expect(markers).toHaveAttribute('headers', archivedName.id)
+    const details = within(archivedName).getByRole('button', { name: 'Former' })
+    expect(details).toHaveAccessibleDescription('Account details for Former')
+    expect(details).toHaveAttribute('data-testid', `partner-account-details-${B}`)
   })
 
   // Each marker alone earns the markers row below 80rem, not only the archived one.
@@ -253,6 +258,10 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
       'aria-describedby',
       `partner-account-markers-${A} partner-account-legacy-error-${A}`,
     )
+    const nameId = screen.getByRole('rowheader').id
+    expect(nameId).not.toBe('')
+    for (const id of [`partner-account-markers-${A}`, `partner-account-legacy-error-${A}`])
+      expect(screen.getByTestId(id)).toHaveAttribute('headers', nameId)
   })
 
   // SO-R5-1 / QA-R5-L-1: one account's rows (manager, badges, "balance unknown" message) read as one group; only its last row carries the divider.
@@ -296,7 +305,10 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
       renderSection()
       const manager = await screen.findByTestId(`partner-account-row-${A}`)
       const message = rowAfter(manager)
-      expect(within(message).getByTestId(`partner-account-legacy-error-${A}`)).toBeInTheDocument()
+      expect(within(message).getByTestId(`partner-account-legacy-error-${A}`)).toHaveAttribute(
+        'headers',
+        within(manager).getByRole('rowheader').id,
+      )
       expect(manager).toHaveClass('border-b-0')
       expect(message).not.toHaveClass('border-b-0')
     })
