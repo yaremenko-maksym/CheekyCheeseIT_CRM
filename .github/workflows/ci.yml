@@ -1300,6 +1300,10 @@ jobs:
               - 'scripts/devops/ci-schema-ddl-parity.sh'
               - 'scripts/devops/check-prod-ddl-wiring.py'
               - '.github/workflows/deploy.yml'
+              # deploy.yml dispatches to these on the VPS; the wiring parser inlines them,
+              # and deploy-stack-on-vps.sh holds the manual-DDL apply steps.
+              - 'scripts/devops/deploy-stack-on-vps.sh'
+              - 'scripts/devops/check-backup-freshness.sh'
               - '.github/workflows/ci.yml'
 
       - name: Resolve run scope
@@ -1323,24 +1327,6 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
-
-      # TEMP (SPEC-L-2 positive control; reverted before the final commit): a schema column
-      # plus the matching ADD COLUMN in the wired manual file that owns the table -> GREEN.
-      - name: TEMP positive control (schema column + wired manual file)
-        if: steps.scope.outputs.run == 'true'
-        run: |
-          python3 - <<'PY'
-          import pathlib
-          s = pathlib.Path("apps/api/src/database/schema/company-details.ts")
-          t = s.read_text()
-          anchor = "  'company_details',\n  {\n"
-          assert t.count(anchor) == 1, "anchor not found"
-          s.write_text(t.replace(anchor, anchor + "    ciPositiveControl: text('ci_positive_control'),\n"))
-          m = pathlib.Path("apps/api/drizzle/manual/2026-12-21_company_details.sql")
-          m.write_text(m.read_text() + "\nALTER TABLE company_details ADD COLUMN IF NOT EXISTS ci_positive_control text;\n")
-          PY
-          git diff --stat
-          git diff -- apps/api/drizzle/manual/2026-12-21_company_details.sql | tail -3
 
       - name: Compare base push + manual DDL with head push
         if: steps.scope.outputs.run == 'true'
