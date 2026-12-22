@@ -191,7 +191,8 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
   beforeAll(async () => {
     pool = new Pool({
       connectionString: process.env['DATABASE_URL'],
-      options: `-c search_path=${SCHEMA}`,
+      // The statement timeout ends an unbounded wait, so a regression fails its own case only.
+      options: `-c search_path=${SCHEMA} -c statement_timeout=10000`,
     })
     const { rows } = await pool.query<{ db: string }>(`SELECT current_database() AS db`)
     if (rows[0]?.db === 'crm_db') throw new Error('refusing the live database')
