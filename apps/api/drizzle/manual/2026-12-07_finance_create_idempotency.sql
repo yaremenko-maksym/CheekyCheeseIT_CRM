@@ -28,14 +28,16 @@
 -- LOCKS
 --   A plain CREATE UNIQUE INDEX takes a SHARE lock on `transactions`: reads continue, writes
 --   wait for the build (one scan of the table, three times). CONCURRENTLY is not used because
---   the deploy applies each manual file with --single-transaction. `lock_timeout` (10s,
---   transaction-local) makes a blocked deploy fail loudly instead of queueing writers; re-run.
+--   the deploy applies each manual file with --single-transaction.
+--   While the SHARE lock waits for an open writer, every new writer queues behind it (backlog
+--   535). So the wait is 2s, not one long wait: a timed-out attempt leaves the lock queue, the
+--   queued writers go on, and the block tries again a second later, ten times in all. After the
+--   tenth the deploy fails loudly with "canceling statement due to lock timeout"; re-run it.
 --
 -- IDEMPOTENT
---   `IF NOT EXISTS`: the replay on every later deploy builds nothing. It still takes the SHARE
---   lock for a moment, because Postgres locks the table before it checks the index name: behind
---   a writer that holds its transaction open longer than `lock_timeout` the replay fails with
---   "canceling statement due to lock timeout" (seen on a scratch database). Re-run the deploy.
+--   The block returns before the lock when all three indexes exist, so the replay on every later
+--   deploy takes no lock on `transactions` (`CREATE INDEX IF NOT EXISTS` alone would: Postgres
+--   locks the table before it looks at the index name).
 --
 -- VERIFY
 --   SELECT indexname, indexdef FROM pg_indexes
@@ -53,16 +55,42 @@
 --   Do NOT drop `idempotency_key`: dividend, admin income, senior and drop income share it.
 -- =============================================================================
 
-SET LOCAL lock_timeout = '10s';
+SET LOCAL lock_timeout = '2s';
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_expense_idempotency_key
-  ON public.transactions (idempotency_key)
-  WHERE type = 'EXPENSE' AND idempotency_key IS NOT NULL;
+DO $$
+DECLARE
+  v_attempt integer := 0;
+BEGIN
+  IF to_regclass('uq_transactions_expense_idempotency_key') IS NOT NULL
+     AND to_regclass('uq_transactions_admin_transfer_idempotency_key') IS NOT NULL
+     AND to_regclass('uq_transactions_company_deposit_idempotency_key') IS NOT NULL THEN
+    RETURN;
+  END IF;
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_admin_transfer_idempotency_key
-  ON public.transactions (idempotency_key)
-  WHERE type = 'ADMIN_TRANSFER' AND idempotency_key IS NOT NULL;
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      LOCK TABLE transactions IN SHARE MODE;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'finance create idempotency indexes: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_company_deposit_idempotency_key
-  ON public.transactions (idempotency_key)
-  WHERE type = 'COMPANY_DEPOSIT' AND idempotency_key IS NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_expense_idempotency_key
+    ON transactions (idempotency_key)
+    WHERE type = 'EXPENSE' AND idempotency_key IS NOT NULL;
+
+  CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_admin_transfer_idempotency_key
+    ON transactions (idempotency_key)
+    WHERE type = 'ADMIN_TRANSFER' AND idempotency_key IS NOT NULL;
+
+  CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_company_deposit_idempotency_key
+    ON transactions (idempotency_key)
+    WHERE type = 'COMPANY_DEPOSIT' AND idempotency_key IS NOT NULL;
+END
+$$;

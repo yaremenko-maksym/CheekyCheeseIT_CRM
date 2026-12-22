@@ -43,8 +43,8 @@
 -- of rows), so a plain CREATE INDEX holds its SHARE lock for milliseconds.
 --
 -- IDEMPOTENT
---   Every index is `IF NOT EXISTS`; the unique one is additionally checked by name before the
---   duplicate audit runs. The replay on every later deploy is a no-op.
+--   Every index is checked by name first, so the replay on every later deploy is a no-op and
+--   takes no lock. While duplicates keep the unique index away, each replay still runs the audit.
 --
 -- ROLLBACK
 --   DROP INDEX IF EXISTS team_members_team_user_active_uidx;
@@ -53,9 +53,48 @@
 --   DROP INDEX IF EXISTS project_members_user_idx;
 -- =============================================================================
 
--- A busy membership table must fail this deploy step loud, never queue every API query behind
--- the DDL lock (the deploy applies the file with --single-transaction).
-SET LOCAL lock_timeout = '10s';
+-- A waiting lock queues every new writer behind it, so the wait is 2s and is tried ten times
+-- (backlog 535; see LOCKS in 2026-12-07_finance_create_idempotency.sql). Then it fails loud.
+-- Both tables are locked in one attempt: a lock on the first is not held while the second waits
+-- for its next try.
+SET LOCAL lock_timeout = '2s';
+
+DO $$
+DECLARE
+  v_attempt integer := 0;
+BEGIN
+  IF to_regclass('team_members_team_user_active_uidx') IS NOT NULL
+     AND to_regclass('team_members_user_idx') IS NOT NULL
+     AND to_regclass('project_members_project_user_idx') IS NOT NULL
+     AND to_regclass('project_members_user_idx') IS NOT NULL THEN
+    RETURN;
+  END IF;
+
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      LOCK TABLE team_members, project_members IN SHARE MODE;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'membership indexes: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
+
+  IF to_regclass('team_members_user_idx') IS NULL THEN
+    CREATE INDEX team_members_user_idx ON team_members (user_id);
+  END IF;
+  IF to_regclass('project_members_project_user_idx') IS NULL THEN
+    CREATE INDEX project_members_project_user_idx ON project_members (project_id, user_id);
+  END IF;
+  IF to_regclass('project_members_user_idx') IS NULL THEN
+    CREATE INDEX project_members_user_idx ON project_members (user_id);
+  END IF;
+END
+$$;
 
 DO $$
 DECLARE
@@ -86,7 +125,3 @@ BEGIN
     WHERE left_at IS NULL;
 END
 $$;
-
-CREATE INDEX IF NOT EXISTS team_members_user_idx ON team_members (user_id);
-CREATE INDEX IF NOT EXISTS project_members_project_user_idx ON project_members (project_id, user_id);
-CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members (user_id);

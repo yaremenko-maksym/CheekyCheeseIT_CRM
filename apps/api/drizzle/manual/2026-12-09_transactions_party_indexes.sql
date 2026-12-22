@@ -17,16 +17,41 @@
 --   write lock of a plain CREATE INDEX.
 --
 -- IDEMPOTENT
---   `CREATE INDEX IF NOT EXISTS`. The replay on every later deploy is a no-op.
+--   The replay on every later deploy is a no-op: the block returns before it takes a lock.
 --
 -- ROLLBACK
 --   DROP INDEX IF EXISTS idx_transactions_sender_id;
 --   DROP INDEX IF EXISTS idx_transactions_receiver_id;
 -- =============================================================================
 
--- A busy `transactions` / `users` must fail this deploy step loud, never queue every API
--- query behind the DDL lock (the deploy applies the file with --single-transaction).
-SET LOCAL lock_timeout = '10s';
+-- A waiting lock queues every new writer behind it, so the wait is 2s and is tried ten times
+-- (backlog 535; see LOCKS in 2026-12-07_finance_create_idempotency.sql). Then it fails loud.
+SET LOCAL lock_timeout = '2s';
 
-CREATE INDEX IF NOT EXISTS idx_transactions_sender_id ON transactions (sender_id);
-CREATE INDEX IF NOT EXISTS idx_transactions_receiver_id ON transactions (receiver_id);
+DO $$
+DECLARE
+  v_attempt integer := 0;
+BEGIN
+  IF to_regclass('idx_transactions_sender_id') IS NOT NULL
+     AND to_regclass('idx_transactions_receiver_id') IS NOT NULL THEN
+    RETURN;
+  END IF;
+
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      LOCK TABLE transactions IN SHARE MODE;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'transactions party indexes: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
+
+  CREATE INDEX IF NOT EXISTS idx_transactions_sender_id ON transactions (sender_id);
+  CREATE INDEX IF NOT EXISTS idx_transactions_receiver_id ON transactions (receiver_id);
+END
+$$;
