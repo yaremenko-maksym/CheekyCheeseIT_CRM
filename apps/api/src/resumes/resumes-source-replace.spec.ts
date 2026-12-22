@@ -19,9 +19,10 @@ const PREVIOUS = `senior-resumes/${OWNER_ID}/r-1-1000`
 const LEFTOVER = `senior-resumes/${OWNER_ID}/r-1-900`
 const file = { buffer: Buffer.from('%PDF-1.4\n%unit\n'), originalname: 'cv.pdf' }
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000)
+const REPLACED = { status: 409, response: { code: 'RESUME_SOURCE_REPLACED' } }
 const dialect = new PgDialect()
-/** The source key and the status an UPDATE demands of the row; undefined when it demands none. */
-function demands(where: SQL): { key: unknown; status: unknown } {
+/** What an UPDATE demands of the row; undefined when it demands none. */
+function demands(where: SQL): { key: unknown; status: unknown; entry: unknown } {
   const { sql, params } = dialect.sqlToQuery(where)
   const bound = (predicate: RegExp) => {
     const at = predicate.exec(sql)?.[1]
@@ -30,6 +31,7 @@ function demands(where: SQL): { key: unknown; status: unknown } {
   return {
     key: bound(/"source_s3_key" IS NOT DISTINCT FROM \$(\d+)/),
     status: bound(/"senior_resumes"\."status" = \$(\d+)/),
+    entry: bound(/"extraction_run_id" IS NOT DISTINCT FROM \$(\d+)/),
   }
 }
 
@@ -43,11 +45,17 @@ function build(stored: [key: string, lastModified: Date][]) {
     templateSource: null,
     status: 'READY',
     sourceS3Key: PREVIOUS,
+    extractionRunId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   }
+  /** How the next row write goes wrong, and the read that holds the row. */
+  const write: { fault?: 'refused' | 'answer lost' | 'miss' } = {}
+  const lockedRead = vi.fn(async (_strength: string, _config: { noWait: boolean }) => [{ ...row }])
+  const read = vi.fn(async () => [{ ...row }])
   const db = {
     db: {
+      select: () => ({ from: () => ({ where: () => ({ limit: read, for: lockedRead }) }) }),
       query: {
         users: { findFirst: vi.fn(async () => OWNER) },
         seniorResumes: { findFirst: vi.fn(async () => ({ ...row })) },
@@ -55,13 +63,20 @@ function build(stored: [key: string, lastModified: Date][]) {
       update: () => ({
         set: (values: Record<string, unknown>) => ({
           where: (where: SQL) => {
-            const { key, status } = demands(where)
+            const { key, status, entry } = demands(where)
+            const { fault } = write
             const hit =
+              (fault === undefined || fault === 'answer lost') &&
+              (entry === undefined || entry === row['extractionRunId']) &&
               (key === undefined || key === row['sourceS3Key']) &&
               (status === undefined || status === row['status'])
             if (hit) Object.assign(row, values)
             const rows = hit ? [{ ...row }] : []
-            return Object.assign(Promise.resolve(), { returning: async () => rows })
+            const returning = async () => {
+              if (fault === 'refused' || fault === 'answer lost') throw new Error(fault)
+              return rows
+            }
+            return Object.assign(Promise.resolve(), { returning })
           },
         }),
       }),
@@ -88,7 +103,7 @@ function build(stored: [key: string, lastModified: Date][]) {
     {} as never,
     { toDtoFields: () => ({}), resolveMiss: () => Promise.reject(new Error('miss')) } as never,
   )
-  return { svc, row, s3, extract, extractStructure, objects }
+  return { svc, row, s3, extract, extractStructure, objects, write, read, lockedRead }
 }
 
 describe('uploadSource: superseded source objects (backlog 459)', () => {
@@ -189,7 +204,7 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
       await svc.uploadSource(hr, OWNER_ID, file as never)
       const winner = row['sourceS3Key']
       release()
-      await expect(slow).rejects.toThrow('miss')
+      await expect(slow).rejects.toMatchObject(REPLACED)
       expect(row['sourceS3Key']).toBe(winner)
       expect([...objects.keys()]).toEqual([winner])
     })
@@ -202,11 +217,61 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
       expect(objects.has(String(slowKey))).toBe(true)
       s3.delete.mockClear()
       release()
-      await expect(slow).rejects.toThrow('miss')
+      await expect(slow).rejects.toMatchObject(REPLACED)
       expect(s3.delete.mock.calls).toEqual([[slowKey]])
       expect([...objects.keys()]).toEqual([winner])
       await vi.waitFor(() => expect(extract).toHaveBeenCalled())
       expect(extract).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('a write that misses while the source stands is not reported as a replacement', async () => {
+    const { svc, write, row, objects } = build([[PREVIOUS, minutesAgo(60)]])
+    write.fault = 'miss'
+    await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toThrow('miss')
+    expect(row['sourceS3Key']).toBe(PREVIOUS)
+    expect([...objects.keys()]).toEqual([PREVIOUS])
+  })
+
+  it('a write that misses because the row is gone is not reported as a replacement', async () => {
+    const { svc, write, read } = build([])
+    write.fault = 'miss'
+    read.mockResolvedValue([])
+    await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toThrow('miss')
+  })
+
+  describe('the row write fails', () => {
+    it('the write landed and only its answer is lost: the object the row names stays', async () => {
+      const { svc, write, row, objects } = build([[PREVIOUS, minutesAgo(60)]])
+      write.fault = 'answer lost'
+      await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toThrow('answer lost')
+      expect(row['sourceS3Key']).not.toBe(PREVIOUS)
+      expect(objects.has(String(row['sourceS3Key']))).toBe(true)
+    })
+
+    it('the write did not land: the new object goes, the error stays', async () => {
+      const { svc, write, objects, lockedRead } = build([[PREVIOUS, minutesAgo(60)]])
+      write.fault = 'refused'
+      await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toThrow('refused')
+      expect([...objects.keys()]).toEqual([PREVIOUS])
+      // A write still in flight holds the row: the read must fail on it, not pass it by or wait.
+      expect(lockedRead.mock.calls).toEqual([['share', { noWait: true }]])
+    })
+
+    it('the row is gone: the new object goes', async () => {
+      const { svc, write, objects, lockedRead } = build([])
+      write.fault = 'refused'
+      lockedRead.mockResolvedValue([])
+      await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toThrow('refused')
+      expect(objects.size).toBe(0)
+    })
+
+    it('the row cannot be read either: the object stays, the first error is reported', async () => {
+      const { svc, write, objects, s3, lockedRead } = build([])
+      write.fault = 'refused'
+      lockedRead.mockRejectedValue(new Error('no connection'))
+      await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toThrow('refused')
+      expect([...objects.keys()]).toEqual([s3.upload.mock.calls[0]?.[0]])
     })
   })
 
@@ -219,23 +284,41 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
     expect(s3.listObjects).not.toHaveBeenCalled()
   })
 
-  it('a run that starts late does not take the queue entry of a newer source', async () => {
+  it('a run takes only its own queue entry, and only once', async () => {
     const { svc, row } = build([])
-    row['status'] = 'QUEUED'
+    Object.assign(row, { status: 'QUEUED', extractionRunId: 'entry-2' })
     const load = vi.fn(() => new Promise<never>(() => undefined))
-    await svc.runExtraction('r-1', LEFTOVER, load)
+    await svc.runExtraction('r-1', 'entry-1', load)
     expect(load).not.toHaveBeenCalled()
     expect(row['status']).toBe('QUEUED')
-    void svc.runExtraction('r-1', PREVIOUS, load)
+    void svc.runExtraction('r-1', 'entry-2', load)
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1))
     // The row is RUNNING now: a second worker backs off.
-    await svc.runExtraction('r-1', PREVIOUS, load)
+    await svc.runExtraction('r-1', 'entry-2', load)
     expect(load).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['file', 'text'])(
+    'a %s, then pasted text, both runs late: the text wins',
+    async (first) => {
+      const { svc, extract, extractStructure } = build([])
+      const inner = svc as unknown as { startExtraction: (...run: unknown[]) => void }
+      const start = inner.startExtraction.bind(svc)
+      const late: unknown[][] = []
+      inner.startExtraction = (...run) => void late.push(run)
+      const text = 'Senior engineer, ten years of Go and Postgres. '.repeat(20)
+      if (first === 'file') await svc.uploadSource(hr, OWNER_ID, file as never)
+      else await svc.ingestText(hr, OWNER_ID, `Older. ${text}`)
+      await svc.ingestText(hr, OWNER_ID, text)
+      for (const run of late) start(...run)
+      await vi.waitFor(() => expect(extractStructure).toHaveBeenCalled())
+      expect(extractStructure.mock.calls).toEqual([[text]])
+      expect(extract).not.toHaveBeenCalled()
+    },
+  )
+
   it('pasted text goes to the model as it is, and the stored source stays', async () => {
     const { svc, row, extract, extractStructure } = build([])
-    ;(svc as unknown as Record<string, unknown>)['stillOwnsRun'] = async () => true
     const text = 'Senior engineer, ten years of Go and Postgres. '.repeat(20)
     await svc.ingestText(hr, OWNER_ID, text)
     await vi.waitFor(() => expect(extractStructure).toHaveBeenCalledWith(text))

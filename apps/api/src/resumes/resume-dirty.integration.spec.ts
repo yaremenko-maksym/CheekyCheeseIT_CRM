@@ -236,7 +236,8 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     const text = async () => 'Senior backend engineer, Go and PostgreSQL, ten years. '.repeat(3)
     await faulted(id, () => service.runExtraction(row.id, null, text))
     expect((await rowOf(id))?.facts?.experience[0]?.technologies).toEqual(['Kafka'])
-    await q(`UPDATE senior_resumes SET status = 'QUEUED' WHERE id = $1`, [row.id])
+    const requeue = `UPDATE senior_resumes SET status = 'QUEUED', extraction_run_id = NULL WHERE id = $1`
+    await q(requeue, [row.id])
     await service.runExtraction(row.id, null, text)
     expect((await rowOf(id))?.facts?.skills).toEqual(['Go', 'Kafka'])
     expect(await dirty(id)).toEqual(RESUME_MARK)
@@ -310,14 +311,16 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
       slow.release()
       const err = await slow.answer
       expect(err?.getStatus()).toBe(409)
-      expect(err?.getResponse()).toMatchObject({ code: 'RESUME_VERIFICATION_BUSY' })
+      expect(err?.getResponse()).toMatchObject({ code: 'RESUME_SOURCE_REPLACED' })
       expect(remove.mock.calls).toEqual([[slow.key]])
       expect(await rowOf(id)).toMatchObject({ sourceS3Key: winner, status: 'FAILED' })
 
-      // A run of the superseded source that starts late must not take the newer queue entry.
-      await q(`UPDATE senior_resumes SET status = 'QUEUED' WHERE id = $1`, [row.id])
+      // A run of a superseded queue entry that starts late must not take the newer one.
+      const requeue = `UPDATE senior_resumes SET status = 'QUEUED', extraction_run_id = $2 WHERE id = $1`
+      await q(requeue, [row.id, randomUUID()])
       const load = vi.fn(async () => '')
-      await service.runExtraction(row.id, sourceS3Key, load)
+      await service.runExtraction(row.id, null, load)
+      await service.runExtraction(row.id, randomUUID(), load)
       expect(load).not.toHaveBeenCalled()
       expect((await rowOf(id))?.status).toBe('QUEUED')
     },
@@ -333,6 +336,42 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     expect(err?.getStatus()).toBe(404)
     expect(remove.mock.calls).toEqual([[slow.key]])
     expect(await rowOf(id)).toBeUndefined()
+  })
+
+  it.each([
+    ['landed', true],
+    ['did not land', false],
+    ['is still in flight', true],
+  ])('uploadSource: the write %s and the connection drops', async (how, kept) => {
+    const id = await senior(`upload-lost-${how}`)
+    const row = await resumeOf(id, { sourceS3Key: 'src-old' })
+    upload.mockClear()
+    remove.mockClear()
+    const holder = await pool.connect()
+    await holder.query('BEGIN')
+    const update = dbSvc.db.update.bind(dbSvc.db)
+    const spy = vi.spyOn(dbSvc.db, 'update').mockImplementationOnce(((table: never) => ({
+      set: (values: never) => ({
+        where: (where: never) => ({
+          returning: async () => {
+            if (how === 'landed') await update(table).set(values).where(where)
+            if (how === 'is still in flight')
+              await holder.query('SELECT 1 FROM senior_resumes WHERE id = $1 FOR UPDATE', [row.id])
+            throw new Error('Connection terminated unexpectedly')
+          },
+        }),
+      }),
+    })) as never)
+    try {
+      await expect(service.uploadSource(hr, id, file)).rejects.toThrow('Connection terminated')
+    } finally {
+      spy.mockRestore()
+      await holder.query('ROLLBACK')
+      holder.release()
+    }
+    const key = upload.mock.calls[0]?.[0]
+    expect((await rowOf(id))?.sourceS3Key).toBe(how === 'landed' ? key : 'src-old')
+    expect(remove.mock.calls).toEqual(kept ? [] : [[key]])
   })
 
   /** A tailored row of `userId` on a fresh opportunity (C3): `cols` and their SQL `values`. */

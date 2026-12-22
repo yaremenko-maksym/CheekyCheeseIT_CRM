@@ -4457,6 +4457,11 @@ msgstr "Оригінал файлу резюме не завантажено."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
+msgid "api-error.RESUME_SOURCE_REPLACED"
+msgstr "Файл не збережено: тим часом завантажили новіший. Оновіть сторінку й за потреби спробуйте ще раз."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_STAGED_TEXT_INVALID"
 msgstr "Текст не збережено: {reason, select, NON_LATIN {пишіть лише латиницею} CONTACT_IN_TEXT {приберіть ім’я, email або телефон} other {перевірте текст}}."
 
