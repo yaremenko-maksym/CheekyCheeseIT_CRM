@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { lazyRouteComponent } from '@tanstack/react-router'
-import { handlePreloadError, type PreloadErrorDeps } from './preload-error'
+import { handlePreloadError, reloadOnPreloadError, type PreloadErrorDeps } from './preload-error'
 import { PRELOAD_RELOAD_COUNT_KEY, PRELOAD_RELOAD_MAX } from './preload-reload'
 
 // What Vite's `__vitePreload` does around every dynamic import in a production build
@@ -33,7 +33,12 @@ describe('vite:preloadError handler', () => {
 
   function install(deps: Partial<PreloadErrorDeps> = {}) {
     listener = () =>
-      handlePreloadError({ storage: makeStorage(), now: () => 1_000_000, reload, ...deps })
+      handlePreloadError({
+        getStorage: () => makeStorage(),
+        now: () => 1_000_000,
+        reload,
+        ...deps,
+      })
     window.addEventListener('vite:preloadError', listener)
   }
 
@@ -57,19 +62,37 @@ describe('vite:preloadError handler', () => {
   })
 
   it('does not reload at the cap, so a genuinely broken deploy cannot loop', async () => {
-    install({ storage: makeStorage({ [PRELOAD_RELOAD_COUNT_KEY]: String(PRELOAD_RELOAD_MAX) }) })
+    install({
+      getStorage: () => makeStorage({ [PRELOAD_RELOAD_COUNT_KEY]: String(PRELOAD_RELOAD_MAX) }),
+    })
     await expect(viteDynamicImport(STALE_CHUNK)).rejects.toThrow('Unable to preload CSS')
     expect(reload).not.toHaveBeenCalled()
   })
 
+  it('neither reloads nor throws when reading window.sessionStorage itself throws', () => {
+    const reloadSpy = vi.fn()
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      reload: reloadSpy,
+    } as unknown as Location)
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError')
+    })
+    try {
+      expect(() => reloadOnPreloadError()).not.toThrow()
+      expect(reloadSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
   it('does not reload when the guard storage is unusable', async () => {
     install({
-      storage: {
+      getStorage: () => ({
         getItem: () => {
           throw new Error('SecurityError')
         },
         setItem: () => undefined,
-      },
+      }),
     })
     await expect(viteDynamicImport(STALE_CHUNK)).rejects.toThrow('Unable to preload CSS')
     expect(reload).not.toHaveBeenCalled()

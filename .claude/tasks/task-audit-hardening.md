@@ -42,6 +42,7 @@ instead of throwing). Prove or refute it with a red test before the fix.
 - B1. Fix the root cause for every lazy route, not for the two routes in the reports.
 - B2. `showPicker` failures (#140, #91, #67): find every caller, handle the documented rejections
   (`NotAllowedError`, `InvalidStateError`, `NotSupportedError`, missing method) in one shared helper.
+  B2 closed on 2026-12-22 as already fixed by #1182: it removed the only `showPicker` caller (salary-month input) on 2026-10-27, no caller remains, so no helper was added.
 - B3. #54 (wallet extension rejection): confirm from the code whether the app itself calls the wallet. If
   it does not, drop errors whose stack is only extension code from reporting, with a test that an
   application error is still reported.

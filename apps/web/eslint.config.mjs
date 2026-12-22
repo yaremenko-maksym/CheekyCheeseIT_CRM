@@ -51,21 +51,6 @@ export default [
     },
   },
   {
-    // `showPicker()` throws without a user gesture (telemetry #140, #91, #67): only the helper calls it.
-    files: ['app/**/*.{ts,tsx}'],
-    ignores: ['app/lib/native-picker.ts', 'app/**/*.{spec,test}.{ts,tsx}', 'app/**/__tests__/**'],
-    rules: {
-      'no-restricted-properties': [
-        'error',
-        {
-          property: 'showPicker',
-          message:
-            'Call openNativePicker() from lib/native-picker; it absorbs the documented rejections.',
-        },
-      ],
-    },
-  },
-  {
     // Rules of Hooks + React Compiler diagnostics (react-hooks v6+ ships them in `recommended`).
     // The compiler skips a component that breaks one of its rules instead of miscompiling it,
     // so those diagnostics are warnings: the inventory of not-yet-optimized components.

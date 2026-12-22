@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from '@tanstack/react-router'
 import { createRouter } from './router'
-import { handlePreloadError } from './lib/preload-error'
+import { reloadOnPreloadError } from './lib/preload-error'
 import {
   PRELOAD_RELOAD_COUNT_KEY,
   PRELOAD_RELOAD_RESET_MS,
@@ -35,13 +35,7 @@ import { stashPrefillFromLocation } from './lib/external-prefill'
 // (покрыта unit-тестами); здесь — обвязка вокруг sessionStorage / window.
 if (typeof window !== 'undefined') {
   // The event is deliberately not cancelled: see ./lib/preload-error.
-  window.addEventListener('vite:preloadError', () => {
-    handlePreloadError({
-      storage: sessionStorage,
-      now: Date.now,
-      reload: () => window.location.reload(),
-    })
-  })
+  window.addEventListener('vite:preloadError', reloadOnPreloadError)
 }
 
 // Deferred reload of open tabs on redeploy (a new SW takes control).

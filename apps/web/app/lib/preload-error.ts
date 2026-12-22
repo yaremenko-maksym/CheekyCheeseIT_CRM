@@ -22,18 +22,21 @@ export function isStaleChunkReloadNoise(message: string, now: number = Date.now(
 }
 
 export interface PreloadErrorDeps {
-  storage: Pick<Storage, 'getItem' | 'setItem'>
+  /** A getter, not the object: reading `window.sessionStorage` throws SecurityError when blocked. */
+  getStorage: () => Pick<Storage, 'getItem' | 'setItem'>
   now: () => number
   reload: () => void
 }
 
 /** Reloads once per stale-chunk episode; never loops (throttle, cap, storage must work). */
 export function handlePreloadError(deps: PreloadErrorDeps): void {
+  let storage: Pick<Storage, 'getItem' | 'setItem'>
   let state: { last: number; count: number }
   try {
+    storage = deps.getStorage()
     state = {
-      last: Number(deps.storage.getItem(PRELOAD_RELOAD_TS_KEY) || '0'),
-      count: Number(deps.storage.getItem(PRELOAD_RELOAD_COUNT_KEY) || '0'),
+      last: Number(storage.getItem(PRELOAD_RELOAD_TS_KEY) || '0'),
+      count: Number(storage.getItem(PRELOAD_RELOAD_COUNT_KEY) || '0'),
     }
   } catch {
     // No working guard storage (Safari private mode) → no auto-reload, or it could loop.
@@ -45,8 +48,8 @@ export function handlePreloadError(deps: PreloadErrorDeps): void {
   if (!shouldReload) return
 
   try {
-    deps.storage.setItem(PRELOAD_RELOAD_COUNT_KEY, String(nextCount))
-    deps.storage.setItem(PRELOAD_RELOAD_TS_KEY, String(now))
+    storage.setItem(PRELOAD_RELOAD_COUNT_KEY, String(nextCount))
+    storage.setItem(PRELOAD_RELOAD_TS_KEY, String(now))
   } catch {
     return
   }
@@ -56,4 +59,13 @@ export function handlePreloadError(deps: PreloadErrorDeps): void {
   // (reading 'component')"). Left alone, the import rejects with its real error.
   reloadPendingUntil = now + RELOAD_PENDING_MS
   deps.reload()
+}
+
+/** The `vite:preloadError` listener of the app (installed in client.tsx). */
+export function reloadOnPreloadError(): void {
+  handlePreloadError({
+    getStorage: () => sessionStorage,
+    now: Date.now,
+    reload: () => window.location.reload(),
+  })
 }

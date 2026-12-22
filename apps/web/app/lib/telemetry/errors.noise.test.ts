@@ -64,7 +64,7 @@ describe('stale-chunk reload noise', () => {
     vi.useFakeTimers()
     vi.setSystemTime(NOW)
     handlePreloadError({
-      storage: { getItem: () => null, setItem: () => undefined },
+      getStorage: () => ({ getItem: () => null, setItem: () => undefined }),
       now: () => NOW,
       reload: () => undefined,
     })
