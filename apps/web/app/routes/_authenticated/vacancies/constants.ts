@@ -27,6 +27,7 @@ import type {
   VacancyTranslations,
 } from '@crm/shared'
 import { VACANCY_DOMAINS, VACANCY_TRANSLATION_LOCALES } from '@crm/shared'
+import { parseStrictAmount } from '@/lib/utils'
 
 // ---------------------------------------------------------------------------
 // task-vacancy-i18n-jobposting — translation tab labels. Driven by
@@ -223,8 +224,8 @@ export function buildSalaryFieldsDto(values: VacancySalaryFormValues): {
   salaryCurrency: VacancySalaryCurrency
   salaryPeriod: VacancySalaryPeriod
 } {
-  const min = values.salaryMin.trim() === '' ? NaN : Number(values.salaryMin)
-  const max = values.salaryMax.trim() === '' ? NaN : Number(values.salaryMax)
+  const min = parseStrictAmount(values.salaryMin)
+  const max = parseStrictAmount(values.salaryMax)
   return {
     ...(Number.isFinite(min) ? { salaryMin: min } : {}),
     ...(Number.isFinite(max) ? { salaryMax: max } : {}),

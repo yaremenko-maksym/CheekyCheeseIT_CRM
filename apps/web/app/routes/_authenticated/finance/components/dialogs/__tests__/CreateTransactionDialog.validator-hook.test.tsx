@@ -51,12 +51,12 @@ describe('amount', () => {
     expect(validate()).toEqual({})
   })
 
-  it.each(['', 'abc', '0', '-5', '1,5'])('"%s" is rejected', (amount) => {
+  it.each(['', 'abc', '0', '-5', '1,000'])('"%s" is rejected', (amount) => {
     expect(validate({ amount }).amount).toBe('Вкажіть коректну суму')
   })
 
-  it('the smallest positive amount is accepted', () => {
-    expect(validate({ amount: '0.01' }).amount).toBeUndefined()
+  it.each(['0.01', '1,5'])('%s is accepted', (amount) => {
+    expect(validate({ amount }).amount).toBeUndefined()
   })
 })
 

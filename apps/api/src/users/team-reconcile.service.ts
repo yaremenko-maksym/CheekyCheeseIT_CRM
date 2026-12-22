@@ -71,7 +71,8 @@ export class TeamReconcileService {
 
     const now = new Date()
 
-    const desiredHrIds = new Set(data.hrIds ?? [])
+    // A body uuid may be uppercase; it is compared with stored (lowercase) ids below.
+    const desiredHrIds = new Set(data.hrIds?.map((id) => id.toLowerCase()))
     const currentHrIds = new Set(activeMembers.filter((m) => m.role === 'HR').map((m) => m.userId))
     // To add: desired but not currently active.
     const hrToAdd = [...desiredHrIds].filter((id) => !currentHrIds.has(id))

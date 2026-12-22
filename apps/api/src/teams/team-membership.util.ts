@@ -45,9 +45,11 @@ export const MEMBER_TARGET_ROLES: ReadonlySet<string> = new Set<string>([
 export async function addTeamMember(
   deps: TeamMembershipDeps,
   teamId: string,
-  userId: string,
+  rawUserId: string,
   currentUser: SessionUser,
 ) {
+  // Backlog 501, SO-R9-M1: the request accepts an uppercase uuid, Postgres returns them lowercase.
+  const userId = rawUserId.toLowerCase()
   const team = await loadWritableTeam(deps, teamId, currentUser)
 
   const user = await deps.db.query.users.findFirst({ where: eq(users.id, userId) })
@@ -344,9 +346,7 @@ async function assertManagerAddUnderLock(
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
     .where(and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt)))
-  // SO-R9-M1: Postgres returns uuids lowercase; `addTeamMemberSchema` accepts an uppercase body uuid.
-  const lowerUserId = userId.toLowerCase()
-  if (active.some((m) => m.userId === lowerUserId)) {
+  if (active.some((m) => m.userId === userId)) {
     throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.BAD_REQUEST)
   }
   if (locked.role === 'SENIOR' && active.some((m) => m.role === 'SENIOR')) {
@@ -409,9 +409,10 @@ export async function assertManagerStillMayAdd(
 export async function removeTeamMember(
   deps: TeamMembershipDeps,
   teamId: string,
-  userId: string,
+  rawUserId: string,
   currentUser: SessionUser,
 ) {
+  const userId = rawUserId.toLowerCase() // as in `addTeamMember`
   const team = await loadWritableTeam(deps, teamId, currentUser)
 
   // The `members` relation returns ALL rows including soft-deleted ones
@@ -449,33 +450,42 @@ export async function removeTeamMember(
   // membership entirely and skipped the audit trail (pre-deploy MEDIUM).
   // The audit insert is part of the same transaction: a rollback discards both.
   const now = new Date()
-  await deps.db.transaction(async (tx) => {
-    await tx
-      .update(teamMembers)
-      .set({ leftAt: now })
-      .where(
-        and(
-          eq(teamMembers.teamId, teamId),
-          eq(teamMembers.userId, userId),
-          isNull(teamMembers.leftAt),
-        ),
-      )
-    // security-review round 2 (authz-hardening): attribute to the real
-    // operator under impersonation — see sessionUserSchema.impersonatorId's
-    // doc for the full rationale.
-    await deps.teamAuditLogService.record(
-      {
-        actorId: currentUser.impersonatorId ?? currentUser.id,
-        targetId: teamId,
-        action: 'team_member_removed',
-        changes: {
-          userId: { before: userId, after: null },
-          role: { before: removedRole ?? null, after: null },
+  // #1744 CR-M-1: the audit row needs the team row after the membership row, and the edit of a senior
+  // (`reconcileSeniorTeamTx`) takes them the other way round.
+  await withDeadlockRetry(() =>
+    deps.db.transaction(async (tx) => {
+      const closed = await tx
+        .update(teamMembers)
+        .set({ leftAt: now })
+        .where(
+          and(
+            eq(teamMembers.teamId, teamId),
+            eq(teamMembers.userId, userId),
+            isNull(teamMembers.leftAt),
+          ),
+        )
+        .returning({ id: teamMembers.id })
+      // Closed since the read above, for example by the edit that won the deadlock: no second audit row.
+      if (closed.length === 0) throw apiError('TEAM_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
+      // security-review round 2 (authz-hardening): attribute to the real
+      // operator under impersonation — see sessionUserSchema.impersonatorId's
+      // doc for the full rationale.
+      await deps.teamAuditLogService.record(
+        {
+          actorId: currentUser.impersonatorId ?? currentUser.id,
+          targetId: teamId,
+          action: 'team_member_removed',
+          changes: {
+            userId: { before: userId, after: null },
+            role: { before: removedRole ?? null, after: null },
+          },
         },
-      },
-      tx,
-    )
-  })
+        tx,
+      )
+      // Backlog 501: a SENIOR is refused above, so this marks only a member made one since that read.
+      await markSeniorDirty(tx, userId, 'senior.team')
+    }),
+  )
 }
 
 /**
