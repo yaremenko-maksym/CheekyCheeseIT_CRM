@@ -55,7 +55,17 @@ function build(stored: [key: string, lastModified: Date][]) {
   const read = vi.fn(async () => [{ ...row }])
   const db = {
     db: {
-      select: () => ({ from: () => ({ where: () => ({ limit: read, for: lockedRead }) }) }),
+      // Only the selected columns come back, as from the database.
+      select: (columns: object) => {
+        const only = (rows: Record<string, unknown>[]) =>
+          rows.map((r) => Object.fromEntries(Object.keys(columns).map((name) => [name, r[name]])))
+        const where = () => ({
+          limit: async () => only(await read()),
+          for: async (strength: string, config: { noWait: boolean }) =>
+            only(await lockedRead(strength, config)),
+        })
+        return { from: () => ({ where }) }
+      },
       query: {
         users: { findFirst: vi.fn(async () => OWNER) },
         seniorResumes: { findFirst: vi.fn(async () => ({ ...row })) },
