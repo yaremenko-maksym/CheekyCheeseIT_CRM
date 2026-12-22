@@ -37,6 +37,13 @@
 -- salary_month_initializations, that uniqueness is retired and MUST NOT be
 -- recreated on later deploys.
 --
+-- LOCKS (backlog 535)
+--   The deploy replays this file every time, and Postgres locks the table before it looks at an
+--   existing column or index name. So each statement runs only when its object is missing: a replay
+--   takes no lock that writers wait for. The check compares names only, not definitions. When a lock
+--   is needed, one wait is 2s and is tried ten times, so queued writers go on in between. Then the
+--   file fails.
+--
 -- See also: docs/architecture/2026-07-04-audit-constraints-deploy-runbook.md
 -- =============================================================================
 
@@ -97,128 +104,156 @@
 --  GROUP BY idempotency_key
 -- HAVING count(*) > 1;
 
--- =============================================================================
--- 1. SEC-01 — salary-cron idempotency (transactions)
--- =============================================================================
--- Legacy partial unique index: at most one SALARY row per
--- (receiver_id, salary_month). Multipart salary (2026-10-04) deliberately
--- replaced this invariant with salary_month_initializations so manual salary
--- parts can share a month. deploy.yml replays this July DDL on every deploy,
--- therefore the marker table is the durable transition boundary: create the
--- legacy index only on databases that have not entered the multipart model.
-
 DO $$
+DECLARE
+  v_attempt integer := 0;
+  v_invalid text;
 BEGIN
-  IF to_regclass('public.salary_month_initializations') IS NULL THEN
-    EXECUTE $sql$
-      CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_salary_receiver_month
-        ON transactions (receiver_id, salary_month)
-        WHERE type = 'SALARY' AND salary_month IS NOT NULL
-    $sql$;
+  PERFORM set_config('lock_timeout', '2s', true);
+
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      -- 1. SEC-01 — salary-cron idempotency (transactions)
+      -- Legacy partial unique index: at most one SALARY row per
+      -- (receiver_id, salary_month). Multipart salary (2026-10-04) deliberately
+      -- replaced this invariant with salary_month_initializations so manual salary
+      -- parts can share a month. deploy.yml replays this July DDL on every deploy,
+      -- therefore the marker table is the durable transition boundary: create the
+      -- legacy index only on databases that have not entered the multipart model.
+
+      IF to_regclass('public.salary_month_initializations') IS NULL
+         AND to_regclass(current_schema() || '.uq_transactions_salary_receiver_month') IS NULL THEN
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_salary_receiver_month
+          ON transactions (receiver_id, salary_month)
+          WHERE type = 'SALARY' AND salary_month IS NOT NULL;
+      END IF;
+
+      -- 2. BIZ-11 — one PENDING obligation per source transaction (pending_obligations)
+      -- Partial unique index: a source transaction can have at most one PENDING
+      -- obligation at any time. PAID/CANCELLED rows are excluded — a source tx can
+      -- have one PAID + one new PENDING at different lifecycle stages.
+      -- Mirrors: uniqueIndex('uq_pending_obligations_source_pending')
+      --            .on(t.sourceTransactionId)
+      --            .where(sql`${t.status} = 'PENDING'`)
+      -- Source: schema.ts ~line 663; PR #332.
+
+      IF to_regclass(current_schema() || '.uq_pending_obligations_source_pending') IS NULL THEN
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_obligations_source_pending
+          ON pending_obligations (source_transaction_id)
+          WHERE status = 'PENDING';
+      END IF;
+
+      -- 3. BIZ-11 — one non-CANCELLED contract per user (employee_contracts)
+      -- Partial unique index: each user may have at most one active (non-CANCELLED)
+      -- employee contract. CANCELLED rows are excluded so a re-issued contract after
+      -- termination is valid.
+      -- Mirrors: uniqueIndex('employee_contracts_one_per_user')
+      --            .on(t.userId)
+      --            .where(sql`${t.status} != 'CANCELLED'`)
+      -- Source: schema.ts ~line 960; PR #332.
+
+      IF to_regclass(current_schema() || '.employee_contracts_one_per_user') IS NULL THEN
+        CREATE UNIQUE INDEX IF NOT EXISTS employee_contracts_one_per_user
+          ON employee_contracts (user_id)
+          WHERE status != 'CANCELLED';
+      END IF;
+
+      -- 4. BIZ-11 — one active template per target_role (contract_templates)
+      -- Partial unique index: at most one is_active=true row per target_role.
+      -- ContractTemplatesService.publish atomically deactivates the previous active
+      -- row before inserting; this index is the DB-level safety net for concurrent
+      -- publish calls.
+      -- Mirrors: uniqueIndex('uq_contract_templates_active_role')
+      --            .on(t.targetRole, t.isActive)
+      --            .where(sql`${t.isActive} = true`)
+      -- Source: schema.ts ~line 823; PR #332.
+
+      IF to_regclass(current_schema() || '.uq_contract_templates_active_role') IS NULL THEN
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_contract_templates_active_role
+          ON contract_templates (target_role, is_active)
+          WHERE is_active = true;
+      END IF;
+
+      -- 5. BIZ-11 — at most one globally active ToS version (tos_versions)
+      -- Partial unique index: at most one is_active=true row across the entire table.
+      -- TosService.publish atomically deactivates the previous active row; this index
+      -- is the DB-level race safety net.
+      -- Mirrors: uniqueIndex('uq_tos_versions_active')
+      --            .on(t.isActive)
+      --            .where(sql`${t.isActive} = true`)
+      -- Source: schema.ts ~line 877; PR #332.
+
+      IF to_regclass(current_schema() || '.uq_tos_versions_active') IS NULL THEN
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_tos_versions_active
+          ON tos_versions (is_active)
+          WHERE is_active = true;
+      END IF;
+
+      -- 6. BIZ-07 — HIRED → auto-project idempotency (interviews)
+      -- ADD COLUMN first (idempotent), then the partial unique index.
+      -- created_project_id: set the first time an interview transitions to HIRED;
+      -- subsequent HIRED transitions detect it and skip duplicate project creation.
+      -- Mirrors: createdProjectId: uuid('created_project_id').references(() => projects.id, { onDelete: 'set null' })
+      --      and uniqueIndex('uq_interviews_created_project_id')
+      --            .on(t.createdProjectId)
+      --            .where(sql`${t.createdProjectId} IS NOT NULL`)
+      -- Source: schema.ts ~line 392 + 401; PR #335.
+
+      IF to_regclass(current_schema() || '.uq_interviews_created_project_id') IS NULL THEN
+        ALTER TABLE interviews
+          ADD COLUMN IF NOT EXISTS created_project_id uuid
+            REFERENCES projects (id) ON DELETE SET NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_interviews_created_project_id
+          ON interviews (created_project_id)
+          WHERE created_project_id IS NOT NULL;
+      END IF;
+
+      -- 7. BIZ-19 — DIVIDEND_TO_ADMIN idempotency key (transactions)
+      -- ADD COLUMN first (idempotent), then the partial unique index.
+      -- idempotency_key: client-supplied UUID; the DB enforces that the same key
+      -- cannot produce two DIVIDEND_TO_ADMIN rows. NULL for all other types and
+      -- for older dividends without a key (backward-compat).
+      -- Mirrors: idempotencyKey: uuid('idempotency_key')
+      --      and uniqueIndex('uq_transactions_dividend_idempotency_key')
+      --            .on(t.idempotencyKey)
+      --            .where(sql`${t.type} = 'DIVIDEND_TO_ADMIN' AND ${t.idempotencyKey} IS NOT NULL`)
+      -- Source: schema.ts ~line 532 + 578; PR #335.
+
+      IF to_regclass(current_schema() || '.uq_transactions_dividend_idempotency_key') IS NULL THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS idempotency_key uuid;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_dividend_idempotency_key
+          ON transactions (idempotency_key)
+          WHERE type = 'DIVIDEND_TO_ADMIN' AND idempotency_key IS NOT NULL;
+      END IF;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'audit hardening constraints: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
+
+  SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
+    FROM pg_index
+   WHERE NOT indisvalid
+     AND indexrelid IN (
+       to_regclass(current_schema() || '.uq_transactions_salary_receiver_month'),
+       to_regclass(current_schema() || '.uq_pending_obligations_source_pending'),
+       to_regclass(current_schema() || '.employee_contracts_one_per_user'),
+       to_regclass(current_schema() || '.uq_contract_templates_active_role'),
+       to_regclass(current_schema() || '.uq_tos_versions_active'),
+       to_regclass(current_schema() || '.uq_interviews_created_project_id'),
+       to_regclass(current_schema() || '.uq_transactions_dividend_idempotency_key')
+     );
+  IF v_invalid IS NOT NULL THEN
+    RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
   END IF;
 END
 $$;
-
--- =============================================================================
--- 2. BIZ-11 — one PENDING obligation per source transaction (pending_obligations)
--- =============================================================================
--- Partial unique index: a source transaction can have at most one PENDING
--- obligation at any time. PAID/CANCELLED rows are excluded — a source tx can
--- have one PAID + one new PENDING at different lifecycle stages.
--- Mirrors: uniqueIndex('uq_pending_obligations_source_pending')
---            .on(t.sourceTransactionId)
---            .where(sql`${t.status} = 'PENDING'`)
--- Source: schema.ts ~line 663; PR #332.
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_obligations_source_pending
-  ON pending_obligations (source_transaction_id)
-  WHERE status = 'PENDING';
-
--- =============================================================================
--- 3. BIZ-11 — one non-CANCELLED contract per user (employee_contracts)
--- =============================================================================
--- Partial unique index: each user may have at most one active (non-CANCELLED)
--- employee contract. CANCELLED rows are excluded so a re-issued contract after
--- termination is valid.
--- Mirrors: uniqueIndex('employee_contracts_one_per_user')
---            .on(t.userId)
---            .where(sql`${t.status} != 'CANCELLED'`)
--- Source: schema.ts ~line 960; PR #332.
-
-CREATE UNIQUE INDEX IF NOT EXISTS employee_contracts_one_per_user
-  ON employee_contracts (user_id)
-  WHERE status != 'CANCELLED';
-
--- =============================================================================
--- 4. BIZ-11 — one active template per target_role (contract_templates)
--- =============================================================================
--- Partial unique index: at most one is_active=true row per target_role.
--- ContractTemplatesService.publish atomically deactivates the previous active
--- row before inserting; this index is the DB-level safety net for concurrent
--- publish calls.
--- Mirrors: uniqueIndex('uq_contract_templates_active_role')
---            .on(t.targetRole, t.isActive)
---            .where(sql`${t.isActive} = true`)
--- Source: schema.ts ~line 823; PR #332.
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_contract_templates_active_role
-  ON contract_templates (target_role, is_active)
-  WHERE is_active = true;
-
--- =============================================================================
--- 5. BIZ-11 — at most one globally active ToS version (tos_versions)
--- =============================================================================
--- Partial unique index: at most one is_active=true row across the entire table.
--- TosService.publish atomically deactivates the previous active row; this index
--- is the DB-level race safety net.
--- Mirrors: uniqueIndex('uq_tos_versions_active')
---            .on(t.isActive)
---            .where(sql`${t.isActive} = true`)
--- Source: schema.ts ~line 877; PR #332.
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_tos_versions_active
-  ON tos_versions (is_active)
-  WHERE is_active = true;
-
--- =============================================================================
--- 6. BIZ-07 — HIRED → auto-project idempotency (interviews)
--- =============================================================================
--- ADD COLUMN first (idempotent), then the partial unique index.
--- created_project_id: set the first time an interview transitions to HIRED;
--- subsequent HIRED transitions detect it and skip duplicate project creation.
--- Mirrors: createdProjectId: uuid('created_project_id').references(() => projects.id, { onDelete: 'set null' })
---      and uniqueIndex('uq_interviews_created_project_id')
---            .on(t.createdProjectId)
---            .where(sql`${t.createdProjectId} IS NOT NULL`)
--- Source: schema.ts ~line 392 + 401; PR #335.
-
-ALTER TABLE interviews
-  ADD COLUMN IF NOT EXISTS created_project_id uuid
-    REFERENCES projects (id) ON DELETE SET NULL;
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_interviews_created_project_id
-  ON interviews (created_project_id)
-  WHERE created_project_id IS NOT NULL;
-
--- =============================================================================
--- 7. BIZ-19 — DIVIDEND_TO_ADMIN idempotency key (transactions)
--- =============================================================================
--- ADD COLUMN first (idempotent), then the partial unique index.
--- idempotency_key: client-supplied UUID; the DB enforces that the same key
--- cannot produce two DIVIDEND_TO_ADMIN rows. NULL for all other types and
--- for older dividends without a key (backward-compat).
--- Mirrors: idempotencyKey: uuid('idempotency_key')
---      and uniqueIndex('uq_transactions_dividend_idempotency_key')
---            .on(t.idempotencyKey)
---            .where(sql`${t.type} = 'DIVIDEND_TO_ADMIN' AND ${t.idempotencyKey} IS NOT NULL`)
--- Source: schema.ts ~line 532 + 578; PR #335.
-
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS idempotency_key uuid;
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_dividend_idempotency_key
-  ON transactions (idempotency_key)
-  WHERE type = 'DIVIDEND_TO_ADMIN' AND idempotency_key IS NOT NULL;
 
 -- =============================================================================
 -- VERIFY: the expected row count depends on whether the multipart salary

@@ -1650,14 +1650,23 @@ queues behind it, so a long `lock_timeout` stops all writes to the table for tha
 takes the lock before it looks at the index name, so `IF NOT EXISTS` alone waits again on every deploy.
 Copy the block from `2026-12-07_finance_create_idempotency.sql`:
 
-1. Return first when every index of the file exists. The replay then takes no lock.
+1. Return first when every index of the file exists. The replay then takes no lock. The check compares
+   names only: an index with the right name and another definition counts as present. Add a `WARNING`
+   for an index that exists but is not valid (a failed `CONCURRENTLY` build leaves one). The deploy goes
+   on; rebuild that index by hand.
 2. `SET LOCAL lock_timeout = '2s'`, then `LOCK TABLE … IN SHARE MODE` in a loop of ten attempts, each
    in its own `BEGIN … EXCEPTION` block, with a pause of 1s. A timed-out attempt leaves the queue, and
    the writers behind it go on. List all tables of the file in one `LOCK TABLE`.
 3. Build the indexes after the loop. If all ten attempts fail, the file fails and the deploy stops.
 
-A file that also changes the table (`ALTER TABLE`) must ask for `ACCESS EXCLUSIVE` in the loop. Add the
-file to the cases of `manual-index-lock-wait.integration.spec.ts`.
+`2026-12-15_membership_indexes.sql` still asks for its lock on every deploy while duplicate active pairs
+exist, because it cannot create its unique index until they are resolved.
+
+A file that also changes the table (`ALTER TABLE`) runs its statements inside the attempt instead, each
+one only when its column or index is missing. Copy `2026-07-14_usdt_income_idempotency_index.sql`. Its
+timeout is set inside the block, because a file applied without `--single-transaction` has no
+transaction for `SET LOCAL` to bind to. Add every new file to the cases of
+`manual-index-lock-wait.integration.spec.ts`.
 
 ### Dropping `tailored_resumes`: delete the `tailored-resumes/` S3 prefix in the same step
 
