@@ -13,8 +13,9 @@ import {
 
 /**
  * Manager-role plan PR 7b (AC 4, 6, 8) over the real app and a real DB: the MANAGER salary write
- * paths (`POST /transactions/salary`, `PATCH /transactions/:id/pay`). A salary row is his when its
- * snapshot names him and its month is past the cutoff; he pays it only from his own pocket.
+ * paths (`POST /transactions/salary`, `PATCH /transactions/:id/pay`). Owner 2026-12-20: he creates
+ * and pays the post-cutoff salary of any active JUNIOR or HR but himself, and still pays a row of
+ * his own snapshot whatever the receiver role.
  *
  * Run (NEVER against crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa_pm7b \
@@ -181,11 +182,13 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       })
     })
 
-    it("AC 4: another manager's junior is refused by the service", async () => {
+    it("owner 2026-12-20: another manager's junior is recorded, the snapshot stays that manager's", async () => {
       const { res, body } = await createSalary(app.manager, { receiverId: JUNIOR_OTHER })
-      expect(deniedReason(res)).toBeNull()
-      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
-      expect(await rowByKey(body.idempotencyKey)).toBeUndefined()
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await rowByKey(body.idempotencyKey)).toEqual({
+        manager_id: app.otherManager.id,
+        created_by: app.manager.id,
+      })
     })
 
     it('AC 4: a legacy month (no snapshot) is refused by the service', async () => {
@@ -288,9 +291,13 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       }
     })
 
-    it("AC 4: another manager's row is refused by the service", async () => {
+    it("owner 2026-12-20: another manager's row is paid from his pocket, the snapshot stays", async () => {
       const id = await seedPending(JUNIOR_OTHER, POST_CUTOFF, app.otherManager.id)
-      await expectPayRefused(app.manager, id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      const res = await pay(app.manager, id)
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect(await q(`SELECT sender_id, manager_id FROM transactions WHERE id = $1`, [id])).toEqual(
+        [{ sender_id: app.manager.id, manager_id: app.otherManager.id }],
+      )
     })
 
     it('SR-M-2: a missing row is the same 403 as a foreign one', async () => {
@@ -419,13 +426,13 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       return (res.body as { parts: { id: string }[] }).parts.map((p) => p.id).sort()
     }
 
-    it("he sees the parts of his own snapshot, never another manager's or a legacy month", async () => {
+    it("he sees every part of a junior he may pay, another manager's too, never a legacy month", async () => {
       const mine = await seedPending(JUNIOR_MINE, MONTH, app.manager.id)
       const other = await seedPending(JUNIOR_MINE, MONTH, app.otherManager.id)
       const legacy = await seedPending(JUNIOR_MINE, LEGACY, app.manager.id)
 
-      expect(await partsOf(app.manager, MONTH)).toEqual([mine])
-      expect(await partsOf(app.otherManager, MONTH)).toEqual([other])
+      expect(await partsOf(app.manager, MONTH)).toEqual([mine, other].sort())
+      expect(await partsOf(app.otherManager, MONTH)).toEqual([mine, other].sort())
       expect(await partsOf(app.manager, LEGACY)).toEqual([])
       // ADMIN unchanged: every live part of that person and month
       expect(await partsOf(app.admin, MONTH)).toEqual([mine, other].sort())
@@ -659,8 +666,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
   // PR #1689 QA finding F7: "403 even with the junior on his project". Manager-role design
   // (2026-11-27), decision 10 / §4.4: a junior's salary belongs to the manager of ALL his ACTIVE
   // projects; a managed project next to an unmanaged one is mixed, owner-only until ADMIN sets it.
-  // Seed projects have no manager and three seed juniors sit on 2-3 of them, so a manager assigned
-  // to one of those projects hits this.
+  // Since the owner decision of 2026-12-20 that decides only the snapshot, not whether he may
+  // create the salary.
   describe('F7: a junior on his project and on an unmanaged ACTIVE project (mixed)', () => {
     beforeAll(async () => {
       await q(
@@ -670,11 +677,13 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       )
     })
 
-    it('is refused by the service scope check (no snapshot), and nothing is written', async () => {
+    it('is created since the owner decision of 2026-12-20, still with no snapshot', async () => {
       const { res, body } = await createSalary(app.manager, { receiverId: JUNIOR_MIXED })
-      expect(deniedReason(res)).toBeNull()
-      expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
-      expect(await rowByKey(body.idempotencyKey)).toBeUndefined()
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expect(await rowByKey(body.idempotencyKey)).toEqual({
+        manager_id: null,
+        created_by: app.manager.id,
+      })
     })
 
     it('is his once the other project is his too', async () => {

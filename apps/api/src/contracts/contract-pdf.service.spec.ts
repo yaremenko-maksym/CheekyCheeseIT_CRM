@@ -3,7 +3,9 @@ import { PDFDocument } from 'pdf-lib'
 
 import { ContractPdfService, type GenerateContractPdfParams } from './contract-pdf.service'
 import { PdfGenerationService, type DrawTextOptions } from '../common/pdf/pdf-generation.service'
-import { PDF_LAYOUT } from '../common/pdf/pdf.constants'
+import { PDF_BRAND, PDF_LAYOUT } from '../common/pdf/pdf.constants'
+import { LEGACY_COMPANY_DETAILS } from './company-details.store'
+import { HARD_LINE_BREAK } from './contract-rendering'
 
 // ---------------------------------------------------------------------------
 // Geometry constants (mirrors contract-pdf.service.ts TABLE_GUTTER logic)
@@ -15,6 +17,8 @@ const COL_WIDTH = (CONTENT_WIDTH - TABLE_GUTTER) / 2 // ~239.64
 const LEFT_COL_X = PAGE_MARGIN // 50
 const RIGHT_COL_X = PAGE_MARGIN + COL_WIDTH + TABLE_GUTTER // ~305.64
 const RIGHT_EDGE = PAGE_MARGIN + CONTENT_WIDTH // 545.28
+// Single-column company block x (contract-pdf.service.ts `midX`).
+const COMPANY_COL_X = PAGE_MARGIN + CONTENT_WIDTH / 2 - 10
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -28,6 +32,7 @@ function makeParams(overrides: Partial<GenerateContractPdfParams> = {}): Generat
     signedTypedName: 'Иван Иванов',
     signedAt: new Date('2026-06-04T07:00:00.000Z'),
     verifyUrl: 'http://localhost:3000/contract/v/abc-123',
+    company: LEGACY_COMPANY_DETAILS,
     ...overrides,
   }
 }
@@ -177,6 +182,7 @@ describe('ContractPdfService', () => {
       signedTypedName: '',
       signedAt: null,
       verifyUrl: '',
+      company: LEGACY_COMPANY_DETAILS,
     }
     const texts = await drawnTexts(previewParams)
     expect(texts).toContain('Підписи сторін')
@@ -198,6 +204,7 @@ describe('ContractPdfService', () => {
         signedTypedName: '',
         signedAt: null,
         verifyUrl: '',
+        company: LEGACY_COMPANY_DETAILS,
       }
     }
 
@@ -240,6 +247,29 @@ describe('ContractPdfService', () => {
       expect(first.sha256Hash).toBe(second.sha256Hash)
     })
 
+    // An unsigned preview must not claim the company already signed: no
+    // «Підписано» placeholder and no date under «2. Від CheekyCheeseIT».
+    it('unsigned preview draws no «Підписано» mark under the company', async () => {
+      const texts = await drawnTexts(makePreviewParams())
+      expect(texts).not.toContain('Підписано')
+    })
+
+    it('unsigned preview draws no company date even when signedAt is set', async () => {
+      const texts = await drawnTexts({
+        ...makePreviewParams(),
+        signedAt: new Date('2026-06-04T07:00:00.000Z'),
+      })
+      expect(texts).not.toContain('04.06.2026 07:00 UTC')
+    })
+
+    it('signed contract still draws the date under the company column', async () => {
+      const calls = await drawnCalls(makeParams())
+      const companyDateCalls = calls.filter(
+        (call) => call.text === '04.06.2026 07:00 UTC' && Math.abs(call.opts.x - COMPANY_COL_X) < 1,
+      )
+      expect(companyDateCalls).toHaveLength(1)
+    })
+
     // Part 3 — template editor preview: {{tokens}} stay VISIBLE (the body is
     // passed AS-IS, NOT through renderContractTemplate), and the appended
     // «Реквизиты компании» section renders. The unsigned signature block shows
@@ -253,6 +283,7 @@ describe('ContractPdfService', () => {
         signedTypedName: '',
         signedAt: new Date('2026-06-29T00:00:00Z'),
         verifyUrl: '',
+        company: LEGACY_COMPANY_DETAILS,
       })
       // The literal token braces survive into the drawn text (visible to admin).
       // Paragraphs are drawn token-by-token (whitespace-split), so assert on the
@@ -264,6 +295,144 @@ describe('ContractPdfService', () => {
       expect(texts).toContain('Реквизиты')
       // Unsigned signature affordance present.
       expect(texts.some((t) => t.includes('Потрібен підпис'))).toBe(true)
+    })
+  })
+
+  // ---------------------------------------------------------------------------
+  // Letterhead: the company of this contract, wrapped when it is too wide
+  // ---------------------------------------------------------------------------
+
+  describe('letterhead', () => {
+    const LEGAL_SIZE = 8
+    const COMPANY = {
+      companyLegalName: 'Test Company LLC',
+      companyAddress: 'Test Street 1',
+      companyCountry: 'Testland',
+    }
+    const headerLines = (calls: Array<{ text: string; opts: DrawTextOptions }>) =>
+      calls.filter((c) => c.opts.size === LEGAL_SIZE && c.opts.y > PDF_LAYOUT.pageHeight - 120)
+    const numberY = (calls: Array<{ text: string; opts: DrawTextOptions }>) =>
+      calls.find((c) => c.text.startsWith('Контракт №'))!.opts.y
+    const widthOf = (c: { text: string; opts: DrawTextOptions }) =>
+      c.opts.font.widthOfTextAtSize(c.text, LEGAL_SIZE)
+
+    it('prints the company from the params, right-aligned, and not the old constants', async () => {
+      const lines = headerLines(await drawnCalls(makeParams({ company: COMPANY })))
+
+      expect(lines.map((c) => c.text)).toEqual(['Test Company LLC', 'Test Street 1', 'Testland'])
+      for (const line of lines) expect(line.opts.x + widthOf(line)).toBeCloseTo(RIGHT_EDGE, 5)
+      expect(lines[0]!.opts.y - lines[1]!.opts.y).toBeCloseTo(10, 5)
+    })
+
+    it('wraps a long legal name at spaces and moves the content down by 10pt per extra line', async () => {
+      const longName = Array.from({ length: 30 }, (_, i) => `Company${i}`).join(' ')
+      const short = await drawnCalls(makeParams({ company: COMPANY }))
+      const long = await drawnCalls(
+        makeParams({ company: { ...COMPANY, companyLegalName: longName } }),
+      )
+      const lines = headerLines(long)
+
+      expect(lines.length).toBeGreaterThan(3)
+      expect(lines.map((c) => c.text).join(' ')).toBe(`${longName} Test Street 1 Testland`)
+      const wordmark = long.find((c) => c.text === PDF_BRAND.companyName)!
+      const wordmarkEnd = wordmark.opts.x + wordmark.opts.font.widthOfTextAtSize(wordmark.text, 16)
+      for (const line of lines) {
+        expect(line.opts.x).toBeGreaterThan(wordmarkEnd)
+        expect(line.opts.x + widthOf(line)).toBeCloseTo(RIGHT_EDGE, 5)
+      }
+      expect(numberY(short) - numberY(long)).toBeCloseTo((lines.length - 3) * 10, 5)
+      expect(numberY(long)).toBeLessThan(lines.at(-1)!.opts.y)
+    })
+
+    it('breaks a single over-long word by characters', async () => {
+      const word = 'W'.repeat(120)
+      const calls = await drawnCalls(
+        makeParams({ company: { ...COMPANY, companyLegalName: word } }),
+      )
+      const lines = headerLines(calls)
+
+      expect(lines.length).toBeGreaterThan(3)
+      expect(
+        lines
+          .slice(0, -2)
+          .map((c) => c.text)
+          .join(''),
+      ).toBe(word)
+      // A full line stops 10pt from the wordmark, with no room left for one more character.
+      const wordmark = calls.find((c) => c.text === PDF_BRAND.companyName)!
+      const limit = wordmark.opts.x + wordmark.opts.font.widthOfTextAtSize(wordmark.text, 16) + 10
+      const [full] = lines
+      expect(full!.opts.x).toBeGreaterThanOrEqual(limit)
+      expect(full!.opts.x - full!.opts.font.widthOfTextAtSize('W', LEGAL_SIZE)).toBeLessThan(limit)
+    })
+
+    it('prints a legal name that fits exactly as it was typed', async () => {
+      const companyLegalName = 'Test **Company** LLC'
+      const lines = headerLines(
+        await drawnCalls(makeParams({ company: { ...COMPANY, companyLegalName } })),
+      )
+
+      expect(lines[0]!.text).toBe(companyLegalName)
+    })
+  })
+
+  // ---------------------------------------------------------------------------
+  // Multi-line bank details: U+2028 inside a value starts a new line in place
+  // ---------------------------------------------------------------------------
+
+  describe('hard line break in a value', () => {
+    const BANK = ['Bank-One', 'Account-Two', 'Swift-Three'].join(HARD_LINE_BREAK)
+    const LINE_HEIGHT = 11 * 1.3
+    async function bankCalls(bodyMarkdown: string) {
+      const calls = await drawnCalls(makeParams({ bodyMarkdown }))
+      expect(calls.some((c) => c.text.includes(HARD_LINE_BREAK))).toBe(false)
+      return ['Bank-One', 'Account-Two', 'Swift-Three'].map((text) => {
+        const found = calls.filter((c) => c.text === text)
+        expect(found, text).toHaveLength(1)
+        return found[0]!.opts
+      })
+    }
+
+    it('paragraph: every line starts at the left margin, one line height apart', async () => {
+      const [one, two, three] = await bankCalls(`Bank: ${BANK}`)
+
+      expect(one!.x).toBeGreaterThan(PAGE_MARGIN)
+      expect([two!.x, three!.x]).toEqual([PAGE_MARGIN, PAGE_MARGIN])
+      expect(one!.y - two!.y).toBeCloseTo(LINE_HEIGHT, 5)
+      expect(two!.y - three!.y).toBeCloseTo(LINE_HEIGHT, 5)
+    })
+
+    it('paragraph: spaces at the start of a line without a break stay', async () => {
+      const calls = await drawnCalls(makeParams({ bodyMarkdown: '   Indented' }))
+      expect(calls.find((c) => c.text === 'Indented')!.opts.x).toBeGreaterThan(PAGE_MARGIN)
+    })
+
+    it('bullet: the next lines keep the bullet indent', async () => {
+      const [, two, three] = await bankCalls(`- Bank: ${BANK}`)
+      expect([two!.x, three!.x]).toEqual([PAGE_MARGIN + 14, PAGE_MARGIN + 14])
+    })
+
+    it.each([
+      ['left', `| ${BANK} | Right |`, LEFT_COL_X],
+      ['right', `| Left | ${BANK} |`, RIGHT_COL_X],
+    ])('table: the %s cell keeps its column and stays a table row', async (_side, row, x) => {
+      const [one, two, three] = await bankCalls(
+        ['| Українська | English |', '| --- | --- |', row].join('\n'),
+      )
+
+      for (const opts of [one!, two!, three!]) expect(opts.x).toBeCloseTo(x, 5)
+      expect(one!.y - two!.y).toBeCloseTo(LINE_HEIGHT, 5)
+      expect(two!.y - three!.y).toBeCloseTo(LINE_HEIGHT, 5)
+    })
+
+    it.each([
+      ['heading', `# ${BANK}`, 16],
+      ['subheading', `## ${BANK}`, 13],
+      ['quote', `> ${BANK}`, 11],
+    ])('%s: every line starts at the left margin in its own size', async (_kind, body, size) => {
+      const calls = await bankCalls(body)
+      expect(calls.map((o) => [o.x, o.size])).toEqual(Array(3).fill([PAGE_MARGIN, size]))
+      expect(calls[0]!.y - calls[1]!.y).toBeCloseTo(size * 1.3, 5)
     })
   })
 
@@ -615,6 +784,24 @@ describe('ContractPdfService', () => {
       expect(texts.some((t) => t.trim() === '---')).toBe(true)
     })
 
+    it.each(['Text | UA | EN |', '| UA | EN | text'])(
+      'a line with text outside the outer pipes is not a table row: %s',
+      async (line) => {
+        const texts = await drawnTexts(makeParams({ bodyMarkdown: `${line}\n\n---` }))
+        expect(texts.filter((t) => t === '|')).toHaveLength(3)
+        expect(texts.some((t) => t.trim() === '---')).toBe(true)
+      },
+    )
+
+    it.each(['  | UA | EN |', '| UA | EN |  '])(
+      'spaces around the outer pipes keep a table row: "%s"',
+      async (line) => {
+        const texts = await drawnTexts(makeParams({ bodyMarkdown: `${line}\n\n---` }))
+        expect(texts.some((t) => t.includes('|'))).toBe(false)
+        expect(texts.every((t) => t.trim() !== '---')).toBe(true)
+      },
+    )
+
     it('--- in bilingual (table) body is rendered as a separator, NOT drawn as text', async () => {
       const body = [
         '| UA | EN |',
@@ -682,6 +869,7 @@ describe('ContractPdfService', () => {
       signedTypedName: 'Иван Иванов',
       signedAt: new Date('2026-06-04T07:00:00.000Z'),
       verifyUrl: 'http://localhost:3000/contract/v/abc-123',
+      company: LEGACY_COMPANY_DETAILS,
     }
 
     /**

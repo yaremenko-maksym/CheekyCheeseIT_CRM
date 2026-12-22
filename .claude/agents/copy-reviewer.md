@@ -90,7 +90,6 @@ of six English words gives nine Russian and runs onto a third line.
 
 Applies to every task you run, on top of the rules above:
 
-- **At the start of the task invoke the skill `token-economy`** and name it in your report's `Skills:` line.
 - Write less, read bounded, park bulk output in a scratchpad file, never re-read what is already in this
   conversation. Terse narration only: code, commands, counts, `Worktree:` / `Pushed:` / `Findings:` /
   `ac_verified:` / `Verdict:` lines, security/finance findings and decision briefs are never compressed.
@@ -100,7 +99,6 @@ Applies to every task you run, on top of the rules above:
   validation, RBAC, money logic, tests the task requires, a11y or Lingui wrapping. The Context Mode `ctx_*`
   tools are NOT granted to agents (they run code outside every hook, SR-H-2 on PR #1157) — do not try to
   reach them; use `codegraph`, bounded reads and scratchpad files instead.
-- Your final report carries one line: `Token-economy: <the main saving you made | n/a (<why>)>`.
 
 ---
 

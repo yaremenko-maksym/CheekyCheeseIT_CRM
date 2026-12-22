@@ -135,6 +135,10 @@ msgstr "Select a manager"
 msgid "Нові подачі неможливі."
 msgstr "New submissions are not possible."
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Покинути сторінку «Реквізити компанії»?"
+msgstr "Leave the “Company details” page?"
+
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Введіть нотатку (до 500 символів)."
 msgstr "Enter a note (up to 500 characters)."
@@ -1179,6 +1183,10 @@ msgstr "A Ukrainian sole-proprietor bank account will be used."
 msgid "Підключено"
 msgstr "Connected"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Завантажити нові значення"
+msgstr "Load new values"
+
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Опис вакансії ще завантажується"
 msgstr "The job description is still loading"
@@ -1434,6 +1442,10 @@ msgstr "Document archived"
 msgid "Аналіз недоступний"
 msgstr "Analysis unavailable"
 
+#: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
+msgid "Заповніть на сторінці «<0>Реквізити компанії</0>»."
+msgstr "Fill it in on the “<0>Company details</0>” page."
+
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Великий"
 msgstr "Large"
@@ -1608,10 +1620,6 @@ msgstr "The active senior{0} will be unassigned from the team without being arch
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Налаштування з’явиться після оновлення застосунку"
 msgstr "The setting will appear after the app is updated"
-
-#: apps/web/app/components/contracts/VariablesPanel.tsx
-msgid "Константи компанії"
-msgstr "Company constants"
 
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Небезпечна зона"
@@ -2367,6 +2375,7 @@ msgstr "Location (optional)"
 msgid "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
 msgstr "The secret must start with whsec_ and contain 24–64 bytes of Base64"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Є незбережені зміни — якщо перейти, їх буде втрачено"
@@ -2548,6 +2557,11 @@ msgstr "The project must keep at least one member with this role"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.COMPANY_DETAILS_STALE"
+msgstr "Another administrator has just changed the company details. Load the new values and make your changes again."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_ADMIN_NOT_ALLOWED"
 msgstr "An administrator can't have an employee contract"
 
@@ -2560,6 +2574,11 @@ msgstr "Can't revert to draft: the contract is already {status, select, DRAFT {a
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
 msgstr "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark “[ВПИШИ: …]” (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_COMPANY_DETAILS_MISSING"
+msgstr "These company details are not filled in: {fields}. The contract cannot be marked ready to sign without them. Fill them in on the Company details page. Only an administrator can open it."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2620,6 +2639,11 @@ msgstr "No active contract template for this role. Add one under Contracts"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEMPLATE_NOT_FOUND"
 msgstr "Contract template not found"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_TEXT_CHANGED"
+msgstr "The contract text changed while this page was open. Read the new version and sign it."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3034,7 +3058,7 @@ msgstr "Only an admin can record this kind of entry."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE"
-msgstr "This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only on your own active projects, from December 2026."
+msgstr "This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only entries on your own active projects and salaries of active juniors and HR, from December 2026."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4762,6 +4786,7 @@ msgstr "Collection stops when the source runs out of requests, and a manual run 
 msgid "Приховані"
 msgstr "Hidden"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Залишитися"
@@ -5076,6 +5101,7 @@ msgstr "The payout has been confirmed manually"
 msgid "Адмін"
 msgstr "Admin"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
@@ -5332,6 +5358,7 @@ msgstr "No new vacancies"
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
+#: apps/web/app/routes/_authenticated/admin/company.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
@@ -5574,6 +5601,51 @@ msgid "{0, select, SENIOR {сеньйора} DROP {дропа} other {співр
 msgstr "{0, select, SENIOR {senior} DROP {drop} other {employee}}"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyAddress"
+msgstr "Address"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyAuthorityBasis"
+msgstr "Authority basis"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyBank"
+msgstr "Bank details"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyContactEmail"
+msgstr "Contact email"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyCountry"
+msgstr "Country"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyLegalName"
+msgstr "Legal name"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyName"
+msgstr "Company name"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyRegNumber"
+msgstr "Registration number"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/company-details.ts
+msgid "company-detail.companyVat"
+msgstr "VAT number"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
 msgid "contract-variable.bankUahFop"
 msgstr "Sole proprietor's UAH bank details"
@@ -5595,6 +5667,11 @@ msgstr "Counterparty company's bank details"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
+msgid "contract-variable.companyContactEmail"
+msgstr "Counterparty company's contact email"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/contracts.ts
 msgid "contract-variable.companyCountry"
 msgstr "Counterparty company's country of registration"
 
@@ -5606,7 +5683,7 @@ msgstr "Counterparty company's legal name"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
 msgid "contract-variable.companyName"
-msgstr "Company name (Cheeky Cheese IT)"
+msgstr "Company name"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/contracts.ts
@@ -6269,6 +6346,7 @@ msgstr "Join the call"
 msgid "Очікування"
 msgstr "Pending"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Є незбережені зміни"
 msgstr "You have unsaved changes"
@@ -6370,6 +6448,7 @@ msgstr "Payment type"
 msgid "Немає доступу до цієї черги"
 msgstr "No access to this queue"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Покинути"
@@ -7098,6 +7177,14 @@ msgstr "Remaining to settle now"
 msgid "https://… або mailto:…"
 msgstr "https://… or mailto:…"
 
+#: apps/web/app/components/contracts/VariablesPanel.tsx
+#: apps/web/app/routes/_authenticated/admin/company.index.tsx
+#: apps/web/app/routes/_authenticated/admin/route.tsx
+#: apps/web/app/routes/_authenticated/admin/route.tsx
+#: apps/web/app/routes/_authenticated/admin/route.tsx
+msgid "Реквізити компанії"
+msgstr "Company details"
+
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Фільтр користувачів"
 msgstr "User filter"
@@ -7105,6 +7192,10 @@ msgstr "User filter"
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Авто (100 − sharePercent)"
 msgstr "Auto (100 − sharePercent)"
+
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Не заповнено — контракт із цією змінною не можна буде позначити готовим"
+msgstr "Not filled in. A contract that uses this variable cannot be marked ready"
 
 #. placeholder {0}: versions.configVersion
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
@@ -7611,6 +7702,10 @@ msgstr "Bank account in Ukraine (sole proprietor)"
 #: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
 msgid "Завантажити резюме"
 msgstr "Download resume"
+
+#: apps/web/app/routes/_authenticated/admin/company.index.tsx
+msgid "Збережені значення діють для контрактів, які ще не надіслано на підпис."
+msgstr "Saved values apply to contracts not yet sent for signature."
 
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Назва обов’язкова"
@@ -8992,6 +9087,10 @@ msgstr "A new version of the Terms of Service was published. <0>Read →</0>"
 msgid "Хеш звільнено"
 msgstr "Hash released"
 
+#: apps/web/app/routes/_authenticated/admin/company.index.tsx
+msgid "Не вдалося завантажити реквізити компанії."
+msgstr "Could not load the company details."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "текст виходить за поле"
 msgstr "text runs past the margin"
@@ -9784,6 +9883,10 @@ msgstr "Couldn't copy the webhook URL"
 msgid "Сеньйора оновлено"
 msgstr "Senior updated"
 
+#: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
+msgid "Заповнює адміністратор на сторінці «Реквізити компанії»."
+msgstr "An administrator fills this in on the “Company details” page."
+
 #. placeholder {0}: formatDate(member.leftAt, locale, 'short')
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "дата виходу: {0}"
@@ -10337,6 +10440,10 @@ msgstr "Company account"
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Адреса реєстрації (ФОП)"
 msgstr "Registration address (Sole proprietor)"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
+msgid "Не вдалося завантажити список співробітників."
+msgstr "Could not load the employee list."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Не вдалося вимкнути."
@@ -11277,6 +11384,7 @@ msgstr "Until you confirm, <0>{currentPercent}%</0> applies."
 msgid "Динаміка за місяцями"
 msgstr "Monthly trend"
 
+#: apps/web/app/components/contracts/VariablesPanel.tsx
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeReadOnlyView.tsx
 msgid "Не заповнено"
@@ -11431,6 +11539,10 @@ msgstr "Could not confirm the payment."
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "На цій сторінці вакансію не розпізнано. Виділіть її текст і натисніть закладку ще раз або заповніть поля вручну."
 msgstr "No vacancy recognized on this page. Select its text and click the bookmark again, or fill in the fields manually."
+
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Реквізити компанії збережено"
+msgstr "Company details saved"
 
 #. placeholder {0}: formatDate(sourceDateKey, locale)
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
@@ -12875,6 +12987,7 @@ msgstr "Email in the resume header"
 msgid "Відв’язування…"
 msgstr "Unlinking…"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "Банк"
@@ -14212,6 +14325,10 @@ msgstr "Add the first entry"
 msgid "Сталася помилка. Спробуйте ще раз."
 msgstr "Something went wrong. Try again."
 
+#: apps/web/app/components/contracts/VariablesPanel.tsx
+msgid "Редагувати реквізити компанії"
+msgstr "Edit company details"
+
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Сеньйори: {names}"
 msgstr "Seniors: {names}"
@@ -14271,6 +14388,7 @@ msgstr "Download to view"
 msgid "Не вдалося прочитати файл"
 msgstr "Could not read the file"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -14778,6 +14896,10 @@ msgstr "{0, plural, one {# team available.} other {# teams available.}}"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Освіта {n}"
 msgstr "Education {n}"
+
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Останнє збереження: {savedAt}"
+msgstr "Last saved: {savedAt}"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
@@ -15342,6 +15464,10 @@ msgstr "Document awaiting signature"
 msgid "Щоб почати роботу, виконайте кілька кроків"
 msgstr "Complete a few steps to get started"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Реєстрація"
+msgstr "Registration"
+
 #: apps/web/app/components/users/CreateWizardStepper.tsx
 msgid "Дані"
 msgstr "Details"
@@ -15734,6 +15860,21 @@ msgstr "Select at least one approver"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.AT_LEAST_ONE_PREFERENCE"
 msgstr "Specify at least one setting"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.COMPANY_DETAIL_MARKUP"
+msgstr "Remove tabs, the [ВПИШИ marker and markup: double curly braces, the characters | ` < ** and a leading # > * _ or -. They would break the contract text"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.COMPANY_DETAIL_REQUIRED"
+msgstr "Fill in this field"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.COMPANY_DETAIL_SINGLE_LINE"
+msgstr "Keep this field on one line — remove the line break"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

@@ -13,6 +13,7 @@ import type {
   SalaryMonthGapReportDto,
   SalaryPartsQuery,
   SalaryPartsResponseDto,
+  SalaryRecipientsResponse,
   CascadeEditPreviewResponse,
 } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
@@ -51,12 +52,7 @@ import { roundShareAmount } from '@crm/shared'
 // file's old local-export surface — same binding as the @crm/shared import
 // above, not a second implementation.
 export { roundShareAmount }
-import {
-  isFormerPartner,
-  juniorOnHisProject,
-  managerReadScope,
-  managerSnapshotScope,
-} from './manager-money-scope.util'
+import { isFormerPartner, managerReadScope, managerSnapshotScope } from './manager-money-scope.util'
 import { managerPaidRowSql, receiptAttachActorSql } from './manager-cash-write.policy'
 import { mapTx, mapTxForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
@@ -398,7 +394,7 @@ export class TransactionsService {
         // task-counterparty-role-masking: `role` drives ADMIN-party masking in mapTx.
         sender: { columns: { displayName: true, role: true } },
         receiver: { columns: { displayName: true, role: true, archivedAt: true } },
-        project: { columns: { name: true, archivedAt: true } },
+        project: { columns: { name: true, archivedAt: true, managerId: true } },
         // Fix round 5 (SO-1): who bound the receipt, read for a MANAGER only (`isManagerOwnReceipt`).
         ...(isManager ? { receiptDocument: { columns: { uploadedBy: true } } } : {}),
       },
@@ -406,8 +402,6 @@ export class TransactionsService {
         ? {
             extras: {
               receiptAttachActorId: receiptAttachActorSql.as('receipt_attach_actor_id'),
-              // G4 (design 2026-12-12 §5.3): his junior's salary names its payee.
-              juniorOnHisProject: juniorOnHisProject(currentUser.id).as('junior_on_his_project'),
               // D-RECEIPT: his PAY entry on the row (`isManagerOwnReceipt`).
               paidByHim: managerPaidRowSql(currentUser.id).as('paid_by_him'),
             },
@@ -464,7 +458,9 @@ export class TransactionsService {
     // Apply optional filters
     if (filters?.type) result = result.filter((tx) => tx.type === filters.type)
     if (filters?.status) result = result.filter((tx) => tx.status === filters.status)
-    if (filters?.projectId) result = result.filter((tx) => tx.projectId === filters.projectId)
+    if (filters?.projectId) {
+      result = result.filter((tx) => tx.projectId === filters.projectId)
+    }
     // Item 11/12: the counterparties are stripped from a MANAGER's rows, so he cannot filter on them.
     if (filters?.seniorId && !isManager) {
       result = result.filter(
@@ -476,7 +472,11 @@ export class TransactionsService {
     }
     if (filters?.month) result = result.filter((tx) => tx.salaryMonth === filters.month)
 
-    if (isManager) return result.map((tx) => mapTxForManagerRead(tx, currentUser, formerPartner))
+    if (isManager) {
+      const rows = result.map((tx) => mapTxForManagerRead(tx, currentUser, formerPartner))
+      // Filtered again on the mapped rows: a project his row hides never matches.
+      return filters?.projectId ? rows.filter((tx) => tx.projectId === filters.projectId) : rows
+    }
     return result.map((tx) => mapTx(tx, currentUser))
   }
 
@@ -798,6 +798,11 @@ export class TransactionsService {
     query: SalaryPartsQuery,
   ): Promise<SalaryPartsResponseDto> {
     return this.salaryService.getSalaryParts(currentUser, query)
+  }
+
+  /** GET /api/finance/salary-recipients — thin delegate; the role check lives with the body. */
+  listSalaryRecipients(currentUser: SessionUser): Promise<SalaryRecipientsResponse> {
+    return this.salaryService.listSalaryRecipients(currentUser)
   }
 
   /** POST /api/finance/salary-month-backfill — delegates to SalaryPaymentService. */

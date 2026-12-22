@@ -6,12 +6,14 @@
  * coverage and to document the public contract of the extracted helper.
  */
 import { describe, expect, it } from 'vitest'
+import { COMPANY_DETAIL_KEYS } from '@crm/shared'
 import {
   buildContractVariableMap,
   renderContractSnapshot,
   renderContractTemplate,
   type ContractRenderUserContext,
 } from './contract-rendering'
+import { LEGACY_COMPANY_DETAILS, type ContractCompanyDetails } from './company-details.store'
 import { CONTRACT_BODY } from '../database/seed/contract-bodies'
 import { HR_CONTRACT } from '../database/seed-templates/contract-hr'
 import { JUNIOR_CONTRACT } from '../database/seed-templates/contract-junior'
@@ -57,6 +59,19 @@ const ALL_PLACEHOLDERS =
 
 const FIXED_DATE = new Date('2026-06-04T00:00:00Z')
 
+/** Stored details with every field filled (fake values). */
+const STORED_COMPANY: Required<ContractCompanyDetails> = {
+  companyName: 'Test Company',
+  companyLegalName: 'Test Company B.V.',
+  companyAddress: 'Test Street 1, Test City',
+  companyCountry: 'Testland',
+  companyContactEmail: 'contracts@example.com',
+  companyRegNumber: 'TEST-REG-000',
+  companyVat: 'TEST-VAT-000',
+  companyBank: 'Test Bank\nTEST-IBAN-000',
+  companyAuthorityBasis: 'test statute',
+}
+
 // ---------------------------------------------------------------------------
 // Core substitution
 // ---------------------------------------------------------------------------
@@ -67,6 +82,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ displayName: 'Alice' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('Alice')
@@ -76,6 +92,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeEmail}}',
         makeUser({ email: 'alice@cc.com' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('alice@cc.com')
@@ -90,18 +107,33 @@ describe('renderContractTemplate', () => {
         ['MANAGER', 'Manager'],
       ]
       for (const [role, label] of cases) {
-        const { body } = renderContractTemplate('{{role}}', makeUser({ role }), FIXED_DATE)
+        const { body } = renderContractTemplate(
+          '{{role}}',
+          makeUser({ role }),
+          LEGACY_COMPANY_DETAILS,
+          FIXED_DATE,
+        )
         expect(body, `role=${role}`).toBe(label)
       }
     })
 
     it('substitutes {{onboardingDate}} as YYYY-MM-DD (UTC)', () => {
-      const { body } = renderContractTemplate('{{onboardingDate}}', makeUser(), FIXED_DATE)
+      const { body } = renderContractTemplate(
+        '{{onboardingDate}}',
+        makeUser(),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(body).toBe('2026-06-04')
     })
 
     it('substitutes {{companyName}} as literal "Cheeky Cheese IT"', () => {
-      const { body } = renderContractTemplate('{{companyName}}', makeUser(), FIXED_DATE)
+      const { body } = renderContractTemplate(
+        '{{companyName}}',
+        makeUser(),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(body).toBe('Cheeky Cheese IT')
     })
 
@@ -110,6 +142,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{walletUsdt}}',
         makeUser({ walletUsdtErc20: wallet }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe(wallet)
@@ -122,7 +155,12 @@ describe('renderContractTemplate', () => {
         bankUahRnokpp: '1234567890',
         bankUahBankName: 'PrivatBank',
       })
-      const { body } = renderContractTemplate('{{bankUahFop}}', user, FIXED_DATE)
+      const { body } = renderContractTemplate(
+        '{{bankUahFop}}',
+        user,
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(body).toBe('Ivan Shevchenko, UA111111111111111111111111111, 1234567890, PrivatBank')
     })
 
@@ -133,7 +171,12 @@ describe('renderContractTemplate', () => {
         bankUahRnokpp: '1234567890',
         bankUahBankName: null,
       })
-      const { body } = renderContractTemplate('{{bankUahFop}}', user, FIXED_DATE)
+      const { body } = renderContractTemplate(
+        '{{bankUahFop}}',
+        user,
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(body).toBe('Ivan Shevchenko, 1234567890')
     })
 
@@ -141,6 +184,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{preferredMethod}}',
         makeUser({ paymentMethod: 'USDT_ERC20' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('USDT (ERC-20)')
@@ -150,6 +194,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{preferredMethod}}',
         makeUser({ paymentMethod: 'BANK_UAH_FOP' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('ФОП (UAH)')
@@ -165,6 +210,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{walletUsdt}}',
         makeUser({ walletUsdtErc20: null }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('не вказано')
@@ -174,6 +220,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{walletUsdt}}',
         makeUser({ walletUsdtErc20: '   ' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('не вказано')
@@ -188,6 +235,7 @@ describe('renderContractTemplate', () => {
           bankUahRnokpp: null,
           bankUahBankName: null,
         }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('не вказано')
@@ -197,6 +245,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{requisites}} / {{employeeEmail}}',
         makeUser({ paymentMethod: null, email: null as never }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('не вказано / не вказано')
@@ -206,6 +255,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{preferredMethod}}',
         makeUser({ paymentMethod: null }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('не вказано')
@@ -215,6 +265,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ displayName: null }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('не вказано')
@@ -231,6 +282,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ legalFullName: 'Шевченко Іван Миколайович', displayName: 'Ivan Shevchenko' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       // legalFullName takes priority over displayName (AC1)
@@ -241,6 +293,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ legalFullName: null, displayName: 'Ivan Shevchenko' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('Ivan Shevchenko')
@@ -250,6 +303,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ legalFullName: '', displayName: 'Ivan Shevchenko' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('Ivan Shevchenko')
@@ -259,6 +313,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ legalFullName: '   ', displayName: 'Ivan Shevchenko' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('Ivan Shevchenko')
@@ -268,6 +323,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ legalFullName: null, displayName: null }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('не вказано')
@@ -277,6 +333,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ legalFullName: '  Коваленко Олена  ', displayName: 'Olena' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('Коваленко Олена')
@@ -286,6 +343,7 @@ describe('renderContractTemplate', () => {
       const { variables } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ legalFullName: 'Бойко Петро Іванович', displayName: 'Petro Boiko' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(variables.employeeName).toBe('Бойко Петро Іванович')
@@ -301,6 +359,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{salary}}',
         makeUser({ monthlySalary: '800.00', salaryCurrency: 'USD' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('800 USD')
@@ -310,6 +369,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{salary}}',
         makeUser({ monthlySalary: '1200.00', salaryCurrency: 'EUR' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('1200 EUR')
@@ -319,6 +379,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{salary}}',
         makeUser({ monthlySalary: '1234.50', salaryCurrency: 'USD' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('1234.50 USD')
@@ -328,6 +389,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{salary}}',
         makeUser({ monthlySalary: null, salaryCurrency: 'USD' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('не вказано')
@@ -338,6 +400,7 @@ describe('renderContractTemplate', () => {
         '{{salary}}',
         // Drizzle numeric can return empty string for null in some paths
         makeUser({ monthlySalary: '' as unknown as null, salaryCurrency: 'USD' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('не вказано')
@@ -347,6 +410,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{salary}}',
         makeUser({ monthlySalary: '500.00', salaryCurrency: null }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('500 USD')
@@ -356,6 +420,7 @@ describe('renderContractTemplate', () => {
       const { variables } = renderContractTemplate(
         '{{salary}}',
         makeUser({ monthlySalary: '800.00', salaryCurrency: 'USD' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(variables.salary).toBe('800 USD')
@@ -368,7 +433,12 @@ describe('renderContractTemplate', () => {
 
   describe('variables snapshot', () => {
     it('returns all interpolatable keys in the variables map (including salary)', () => {
-      const { variables } = renderContractTemplate(ALL_PLACEHOLDERS, makeUser(), FIXED_DATE)
+      const { variables } = renderContractTemplate(
+        ALL_PLACEHOLDERS,
+        makeUser(),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       const keys = Object.keys(variables)
       expect(keys).toContain('employeeName')
       expect(keys).toContain('employeeEmail')
@@ -388,6 +458,7 @@ describe('renderContractTemplate', () => {
       const { body, variables } = renderContractTemplate(
         '{{employeeName}} / {{employeeEmail}}',
         user,
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe(`${variables.employeeName} / ${variables.employeeEmail}`)
@@ -403,6 +474,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         'Hello {{unknownToken}} world',
         makeUser(),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('Hello {{unknownToken}} world')
@@ -412,6 +484,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}} / {{unknownToken}}',
         makeUser({ displayName: 'Alice' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('Alice / {{unknownToken}}')
@@ -433,6 +506,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         'Name: {{employeeName}}\nWallet: {{walletUsdt}}',
         user,
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       // employeeName slot = literal string '{{walletUsdt}}' (NOT re-resolved)
@@ -445,6 +519,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         'Email: {{employeeEmail}}\nCompany: {{companyName}}',
         user,
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('Email: {{companyName}}\nCompany: Cheeky Cheese IT')
@@ -456,6 +531,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         'Name: {{employeeName}}\nSubject: {{contractSubject}}',
         user,
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
         customValues,
       )
@@ -474,6 +550,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{sharePercent}} / {{companySharePercent}}',
         user,
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('26 / 74')
@@ -484,6 +561,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{sharePercent}} / {{companySharePercent}}',
         user,
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('30 / 70')
@@ -494,6 +572,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{sharePercent}} / {{companySharePercent}}',
         user,
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('5 / 95')
@@ -504,6 +583,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{sharePercent}} / {{companySharePercent}}',
         user,
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('10 / 90')
@@ -514,6 +594,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{sharePercent}} / {{companySharePercent}}',
         user,
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       // null dropSharePercent → treated as not applicable → '' empty string
@@ -522,19 +603,29 @@ describe('renderContractTemplate', () => {
 
     it('HR: sharePercent="" (empty string — not applicable)', () => {
       const user = makeUser({ role: 'HR', seniorSharePercent: 26, dropSharePercent: null })
-      const { body } = renderContractTemplate('{{sharePercent}}', user, FIXED_DATE)
+      const { body } = renderContractTemplate(
+        '{{sharePercent}}',
+        user,
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(body).toBe('')
     })
 
     it('JUNIOR: sharePercent="" (empty string)', () => {
       const user = makeUser({ role: 'JUNIOR', seniorSharePercent: 26, dropSharePercent: null })
-      const { body } = renderContractTemplate('{{sharePercent}}', user, FIXED_DATE)
+      const { body } = renderContractTemplate(
+        '{{sharePercent}}',
+        user,
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(body).toBe('')
     })
 
     it('sharePercent and companySharePercent sum to 100 for SENIOR', () => {
       const user = makeUser({ role: 'SENIOR', seniorSharePercent: 26 })
-      const { variables } = renderContractTemplate('', user, FIXED_DATE)
+      const { variables } = renderContractTemplate('', user, LEGACY_COMPANY_DETAILS, FIXED_DATE)
       const share = Number(variables.sharePercent)
       const company = Number(variables.companySharePercent)
       expect(share + company).toBe(100)
@@ -542,7 +633,7 @@ describe('renderContractTemplate', () => {
 
     it('sharePercent and companySharePercent sum to 100 for DROP', () => {
       const user = makeUser({ role: 'DROP', dropSharePercent: 7, seniorSharePercent: 26 })
-      const { variables } = renderContractTemplate('', user, FIXED_DATE)
+      const { variables } = renderContractTemplate('', user, LEGACY_COMPANY_DETAILS, FIXED_DATE)
       const share = Number(variables.sharePercent)
       const company = Number(variables.companySharePercent)
       expect(share + company).toBe(100)
@@ -559,6 +650,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{rnokpp}}',
         makeUser({ bankUahRnokpp: '1234567890' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('1234567890')
@@ -568,6 +660,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{rnokpp}}',
         makeUser({ bankUahRnokpp: null }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('')
@@ -577,13 +670,19 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{phone}}',
         makeUser({ phone: '+380501234567' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('+380501234567')
     })
 
     it('{{phone}} resolves to "" when phone is null', () => {
-      const { body } = renderContractTemplate('{{phone}}', makeUser({ phone: null }), FIXED_DATE)
+      const { body } = renderContractTemplate(
+        '{{phone}}',
+        makeUser({ phone: null }),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(body).toBe('')
     })
 
@@ -591,6 +690,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{salaryCurrency}}',
         makeUser({ salaryCurrency: 'EUR' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('EUR')
@@ -600,6 +700,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{salaryCurrency}}',
         makeUser({ salaryCurrency: null }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('')
@@ -609,6 +710,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{registrationAddress}}',
         makeUser({ registrationAddress: 'м. Київ, вул. Хрещатик, 1' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('м. Київ, вул. Хрещатик, 1')
@@ -618,6 +720,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{registrationAddress}}',
         makeUser({ registrationAddress: null }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('')
@@ -626,40 +729,40 @@ describe('renderContractTemplate', () => {
     it('{{usrRecord}} in legacy contract body is left as-is (unknown token, no crash)', () => {
       // usrRecord was removed from the system; old saved contract bodies may still
       // contain {{usrRecord}}. The single-pass regex must leave unknown tokens unchanged.
-      const { body } = renderContractTemplate('{{usrRecord}}', makeUser({}), FIXED_DATE)
+      const { body } = renderContractTemplate(
+        '{{usrRecord}}',
+        makeUser({}),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(body).toBe('{{usrRecord}}')
     })
   })
 
-  // ---------------------------------------------------------------------------
-  // Company constants: companyRegNumber, companyVat, companyBank,
-  // companyAuthorityBasis — resolved from CONTRACT_COMPANY
-  // ---------------------------------------------------------------------------
-
-  describe('company constant variables', () => {
-    it('{{companyRegNumber}} resolves (empty string from CONTRACT_COMPANY.regNumber)', () => {
-      const { variables } = renderContractTemplate('{{companyRegNumber}}', makeUser(), FIXED_DATE)
-      // Currently '' — placeholder until owner provides real value.
-      expect(typeof variables.companyRegNumber).toBe('string')
+  describe('company variables', () => {
+    it.each(COMPANY_DETAIL_KEYS)('{{%s}} resolves from the given details', (key) => {
+      const { body } = renderContractTemplate(`{{${key}}}`, makeUser(), STORED_COMPANY, FIXED_DATE)
+      expect(body).toBe(STORED_COMPANY[key].replace('\n', '\u2028'))
     })
 
-    it('{{companyVat}} resolves as string', () => {
-      const { variables } = renderContractTemplate('{{companyVat}}', makeUser(), FIXED_DATE)
-      expect(typeof variables.companyVat).toBe('string')
-    })
-
-    it('{{companyBank}} resolves as string', () => {
-      const { variables } = renderContractTemplate('{{companyBank}}', makeUser(), FIXED_DATE)
-      expect(typeof variables.companyBank).toBe('string')
-    })
-
-    it('{{companyAuthorityBasis}} resolves as string', () => {
-      const { variables } = renderContractTemplate(
-        '{{companyAuthorityBasis}}',
+    it('leaves {{companyContactEmail}} as it is when the details have no such key', () => {
+      const { body } = renderContractTemplate(
+        'Mail {{companyContactEmail}}.',
         makeUser(),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
-      expect(typeof variables.companyAuthorityBasis).toBe('string')
+      expect(body).toBe('Mail {{companyContactEmail}}.')
+    })
+
+    it('does not substitute a token held by a company value a second time', () => {
+      const { body } = renderContractTemplate(
+        '{{companyBank}} / {{employeeName}}',
+        makeUser({ displayName: 'Alice' }),
+        { ...STORED_COMPANY, companyBank: '{{employeeName}}' },
+        FIXED_DATE,
+      )
+      expect(body).toBe('{{employeeName}} / Alice')
     })
   })
 
@@ -669,9 +772,15 @@ describe('renderContractTemplate', () => {
 
   describe('customValues parameter', () => {
     it('substitutes a custom variable from customValues', () => {
-      const { body } = renderContractTemplate('Project: {{projectName}}', makeUser(), FIXED_DATE, {
-        projectName: 'ACME Corp',
-      })
+      const { body } = renderContractTemplate(
+        'Project: {{projectName}}',
+        makeUser(),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+        {
+          projectName: 'ACME Corp',
+        },
+      )
       expect(body).toBe('Project: ACME Corp')
     })
 
@@ -681,6 +790,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ displayName: 'Alice' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
         { employeeName: 'INJECTED' },
       )
@@ -689,16 +799,28 @@ describe('renderContractTemplate', () => {
     })
 
     it('unknown token remains as-is when not in standard vars and not in customValues', () => {
-      const { body } = renderContractTemplate('{{unknownVar}}', makeUser(), FIXED_DATE, {
-        someOtherKey: 'value',
-      })
+      const { body } = renderContractTemplate(
+        '{{unknownVar}}',
+        makeUser(),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+        {
+          someOtherKey: 'value',
+        },
+      )
       expect(body).toBe('{{unknownVar}}')
     })
 
     it('unknown token is replaced when provided in customValues', () => {
-      const { body } = renderContractTemplate('{{projectDuration}}', makeUser(), FIXED_DATE, {
-        projectDuration: '6 месяцев',
-      })
+      const { body } = renderContractTemplate(
+        '{{projectDuration}}',
+        makeUser(),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+        {
+          projectDuration: '6 месяцев',
+        },
+      )
       expect(body).toBe('6 месяцев')
     })
 
@@ -706,6 +828,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
         makeUser({ displayName: 'Bob' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(body).toBe('Bob')
@@ -715,6 +838,7 @@ describe('renderContractTemplate', () => {
       const { body } = renderContractTemplate(
         '{{a}} / {{b}} / {{employeeName}}',
         makeUser({ displayName: 'Charlie' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
         { a: 'first', b: 'second' },
       )
@@ -728,27 +852,35 @@ describe('renderContractTemplate', () => {
 // ---------------------------------------------------------------------------
 
 describe('buildContractVariableMap', () => {
-  describe('company constants', () => {
-    it('companyName is always "Cheeky Cheese IT"', () => {
-      const map = buildContractVariableMap(makeUser(), FIXED_DATE)
-      expect(map.companyName).toBe('Cheeky Cheese IT')
+  describe('company details', () => {
+    it('takes every value from the given details', () => {
+      const map = buildContractVariableMap(makeUser(), STORED_COMPANY, FIXED_DATE)
+      expect(map).toMatchObject({ ...STORED_COMPANY, companyBank: 'Test Bank\u2028TEST-IBAN-000' })
     })
 
-    it('all company keys resolve to strings (not undefined)', () => {
-      const map = buildContractVariableMap(makeUser(), FIXED_DATE)
-      const companyKeys = [
-        'companyName',
-        'companyLegalName',
-        'companyAddress',
-        'companyCountry',
-        'companyRegNumber',
-        'companyVat',
-        'companyBank',
-        'companyAuthorityBasis',
-      ] as const
-      for (const k of companyKeys) {
-        expect(typeof map[k], `${k} should be string`).toBe('string')
-      }
+    it('has no companyContactEmail key when the details have none', () => {
+      const map = buildContractVariableMap(makeUser(), LEGACY_COMPANY_DETAILS, FIXED_DATE)
+      expect(map).not.toHaveProperty('companyContactEmail')
+      expect(map).toMatchObject(LEGACY_COMPANY_DETAILS)
+    })
+
+    it('ignores a key that is not a company detail', () => {
+      const details = { ...STORED_COMPANY, employeeName: 'INJECTED' }
+      const map = buildContractVariableMap(makeUser({ displayName: 'Alice' }), details, FIXED_DATE)
+      expect(map.employeeName).toBe('Alice')
+    })
+
+    it.each([
+      ['LF', 'a\nb'],
+      ['CRLF', 'a\r\nb'],
+      ['CR', 'a\rb'],
+    ])('turns a %s line break into one U+2028', (_name, companyBank) => {
+      const map = buildContractVariableMap(
+        makeUser(),
+        { ...STORED_COMPANY, companyBank },
+        FIXED_DATE,
+      )
+      expect(map.companyBank).toBe('a\u2028b')
     })
   })
 
@@ -756,6 +888,7 @@ describe('buildContractVariableMap', () => {
     it('employeeName uses legalFullName when set', () => {
       const map = buildContractVariableMap(
         makeUser({ legalFullName: 'Коваленко Олена Іванівна', displayName: 'Olena' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(map.employeeName).toBe('Коваленко Олена Іванівна')
@@ -764,6 +897,7 @@ describe('buildContractVariableMap', () => {
     it('employeeName falls back to displayName when legalFullName is null', () => {
       const map = buildContractVariableMap(
         makeUser({ legalFullName: null, displayName: 'Ivan Shevchenko' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(map.employeeName).toBe('Ivan Shevchenko')
@@ -772,58 +906,89 @@ describe('buildContractVariableMap', () => {
     it('employeeName is "не вказано" when both fields are null', () => {
       const map = buildContractVariableMap(
         makeUser({ legalFullName: null, displayName: null }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(map.employeeName).toBe('не вказано')
     })
 
     it('employeeEmail resolves from email', () => {
-      const map = buildContractVariableMap(makeUser({ email: 'alice@cc.com' }), FIXED_DATE)
+      const map = buildContractVariableMap(
+        makeUser({ email: 'alice@cc.com' }),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(map.employeeEmail).toBe('alice@cc.com')
     })
 
     it('role resolves to human-readable label', () => {
-      const map = buildContractVariableMap(makeUser({ role: 'SENIOR' }), FIXED_DATE)
+      const map = buildContractVariableMap(
+        makeUser({ role: 'SENIOR' }),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(map.role).toBe('Senior')
     })
 
     it('salary resolves to "<amount> <currency>"', () => {
       const map = buildContractVariableMap(
         makeUser({ monthlySalary: '800.00', salaryCurrency: 'USD' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(map.salary).toBe('800 USD')
     })
 
     it('salary is "не вказано" when monthlySalary is null', () => {
-      const map = buildContractVariableMap(makeUser({ monthlySalary: null }), FIXED_DATE)
+      const map = buildContractVariableMap(
+        makeUser({ monthlySalary: null }),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(map.salary).toBe('не вказано')
     })
 
     it('walletUsdt resolves from walletUsdtErc20', () => {
       const wallet = '0xABC'
-      const map = buildContractVariableMap(makeUser({ walletUsdtErc20: wallet }), FIXED_DATE)
+      const map = buildContractVariableMap(
+        makeUser({ walletUsdtErc20: wallet }),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(map.walletUsdt).toBe(wallet)
     })
 
     it('walletUsdt is "не вказано" when walletUsdtErc20 is null', () => {
-      const map = buildContractVariableMap(makeUser({ walletUsdtErc20: null }), FIXED_DATE)
+      const map = buildContractVariableMap(
+        makeUser({ walletUsdtErc20: null }),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(map.walletUsdt).toBe('не вказано')
     })
 
     it('phone resolves from phone field', () => {
-      const map = buildContractVariableMap(makeUser({ phone: '+380501234567' }), FIXED_DATE)
+      const map = buildContractVariableMap(
+        makeUser({ phone: '+380501234567' }),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(map.phone).toBe('+380501234567')
     })
 
     it('rnokpp resolves from bankUahRnokpp', () => {
-      const map = buildContractVariableMap(makeUser({ bankUahRnokpp: '1234567890' }), FIXED_DATE)
+      const map = buildContractVariableMap(
+        makeUser({ bankUahRnokpp: '1234567890' }),
+        LEGACY_COMPANY_DETAILS,
+        FIXED_DATE,
+      )
       expect(map.rnokpp).toBe('1234567890')
     })
 
     it('registrationAddress resolves from registrationAddress field', () => {
       const map = buildContractVariableMap(
         makeUser({ registrationAddress: 'м. Київ, вул. Хрещатик, 1' }),
+        LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
       expect(map.registrationAddress).toBe('м. Київ, вул. Хрещатик, 1')
@@ -832,12 +997,16 @@ describe('buildContractVariableMap', () => {
 
   describe('onboardingDate (auto)', () => {
     it('resolves to YYYY-MM-DD from signedAt', () => {
-      const map = buildContractVariableMap(makeUser(), FIXED_DATE)
+      const map = buildContractVariableMap(makeUser(), LEGACY_COMPANY_DETAILS, FIXED_DATE)
       expect(map.onboardingDate).toBe('2026-06-04')
     })
 
     it('different signedAt produces different onboardingDate', () => {
-      const map = buildContractVariableMap(makeUser(), new Date('2025-01-15T00:00:00Z'))
+      const map = buildContractVariableMap(
+        makeUser(),
+        LEGACY_COMPANY_DETAILS,
+        new Date('2025-01-15T00:00:00Z'),
+      )
       expect(map.onboardingDate).toBe('2025-01-15')
     })
   })
@@ -857,8 +1026,8 @@ describe('buildContractVariableMap', () => {
         bankUahRnokpp: '1234567890',
         registrationAddress: 'Kyiv',
       })
-      const map = buildContractVariableMap(user, FIXED_DATE)
-      const { variables } = renderContractTemplate('', user, FIXED_DATE)
+      const map = buildContractVariableMap(user, LEGACY_COMPANY_DETAILS, FIXED_DATE)
+      const { variables } = renderContractTemplate('', user, LEGACY_COMPANY_DETAILS, FIXED_DATE)
       // Every key in the rendered variables snapshot must match the map value exactly.
       for (const key of Object.keys(variables) as Array<keyof typeof variables>) {
         expect(map[key], `key: ${key}`).toBe(variables[key])
@@ -874,7 +1043,7 @@ describe('renderContractSnapshot', () => {
     b: string,
     customValues: Record<string, string>,
     user = makeUser({ legalFullName: 'Тест Тестович' }),
-  ) => renderContractSnapshot(b, user, AT, customValues)
+  ) => renderContractSnapshot(b, user, LEGACY_COMPANY_DETAILS, AT, customValues)
 
   it('lists, sorted, the custom tokens whose saved value is a stub, blank or never saved', () => {
     const out = snap(body, { share: '[ВПИШИ: число]', mail: ' ' })
@@ -911,6 +1080,42 @@ describe('renderContractSnapshot', () => {
     expect(out.snapshot).not.toContain('Реквизиты компании')
     expect(out.variables.employeeName).toBe('Тест Тестович')
     expect(out).toMatchObject({ gapSource: null, complete: true })
+  })
+
+  describe('emptyCompanyKeys', () => {
+    const user = makeUser({ legalFullName: 'Тест Тестович' })
+    const keysFor = (b: string, company: ContractCompanyDetails) =>
+      renderContractSnapshot(b, user, company, AT, {}).emptyCompanyKeys
+
+    it('lists a blank company value only when the body uses its token', () => {
+      const company = { ...STORED_COMPANY, companyBank: '', companyVat: ' ' }
+      expect(keysFor('{{companyBank}} {{companyBank}} {{companyName}}', company)).toEqual([
+        'companyBank',
+      ])
+      expect(keysFor('No tokens.', company)).toEqual([])
+    })
+
+    it('lists several in the order of the settings form', () => {
+      const company = { ...STORED_COMPANY, companyBank: '', companyContactEmail: ' ' }
+      expect(keysFor('{{companyBank}} {{companyContactEmail}}', company)).toEqual([
+        'companyContactEmail',
+        'companyBank',
+      ])
+    })
+
+    it('never lists the email of a contract whose details have no such key', () => {
+      expect(keysFor('{{companyContactEmail}}', LEGACY_COMPANY_DETAILS)).toEqual([])
+    })
+
+    it('does not make the snapshot incomplete: earlier ready contracts must still sign', () => {
+      const out = renderContractSnapshot('{{companyBank}}', user, LEGACY_COMPANY_DETAILS, AT, {})
+      expect(out).toMatchObject({
+        emptyCompanyKeys: ['companyBank'],
+        unfilledKeys: [],
+        gapSource: null,
+        complete: true,
+      })
+    })
   })
 
   // SO3-L / CR-L-2: the refusal says where the gap is — profile or body.
@@ -991,7 +1196,7 @@ describe('seed contract templates', () => {
       const body = CONTRACT_BODY[role]!
       expect(body.length).toBeGreaterThan(0)
       const filled = Object.fromEntries((declared[role] ?? []).map((cv) => [cv.key, 'fake']))
-      const out = renderContractSnapshot(body, userFor(role), AT, filled)
+      const out = renderContractSnapshot(body, userFor(role), LEGACY_COMPANY_DETAILS, AT, filled)
       expect(out.unfilledKeys).toEqual([])
       expect(out.snapshot).not.toMatch(/\{\{[a-zA-Z0-9_]+\}\}/)
       expect(out.complete).toBe(true)
@@ -1001,10 +1206,16 @@ describe('seed contract templates', () => {
   it.each(['HR', 'MANAGER'])(
     '%s with no custom values saved (toolbar path) lists every declared variable',
     (role) => {
-      const out = renderContractSnapshot(CONTRACT_BODY[role]!, userFor(role), AT, {})
+      const out = renderContractSnapshot(
+        CONTRACT_BODY[role]!,
+        userFor(role),
+        LEGACY_COMPANY_DETAILS,
+        AT,
+        {},
+      )
       // A declared key that is also a standard variable (e.g. `salaryCurrency`) resolves from
       // the profile, as in the preview, so it is never listed.
-      const standard = buildContractVariableMap(userFor(role), AT)
+      const standard = buildContractVariableMap(userFor(role), LEGACY_COMPANY_DETAILS, AT)
       expect(out.unfilledKeys).toEqual(
         declared[role]!.map((cv) => cv.key)
           .filter((key) => !(key in standard))
@@ -1016,16 +1227,28 @@ describe('seed contract templates', () => {
 
   it.each(['JUNIOR', 'HR'])('%s with its defaults saved (fill form) is complete', (role) => {
     const defaults = Object.fromEntries(declared[role]!.map((cv) => [cv.key, cv.defaultValue]))
-    expect(renderContractSnapshot(CONTRACT_BODY[role]!, userFor(role), AT, defaults).complete).toBe(
-      true,
-    )
+    expect(
+      renderContractSnapshot(
+        CONTRACT_BODY[role]!,
+        userFor(role),
+        LEGACY_COMPANY_DETAILS,
+        AT,
+        defaults,
+      ).complete,
+    ).toBe(true)
   })
 
   it('MANAGER with its defaults saved still refuses the `[ВПИШИ` stubs', () => {
     const defaults = Object.fromEntries(
       MANAGER_CONTRACT.customVariables.map((cv) => [cv.key, cv.defaultValue]),
     )
-    const out = renderContractSnapshot(CONTRACT_BODY.MANAGER!, userFor('MANAGER'), AT, defaults)
+    const out = renderContractSnapshot(
+      CONTRACT_BODY.MANAGER!,
+      userFor('MANAGER'),
+      LEGACY_COMPANY_DETAILS,
+      AT,
+      defaults,
+    )
     expect(out.unfilledKeys).toEqual(
       expect.arrayContaining(['managerSharePercent', 'privacyNoticeRef']),
     )

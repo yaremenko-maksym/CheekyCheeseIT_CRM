@@ -1,7 +1,7 @@
 ---
 name: token-economy
-description: 'Use at the start of any task and before large reads, long command output, or adding code. Cuts tokens without cutting evidence: terse narration, bounded reads, bulk output parked in files, a code-restraint ladder.'
-when_to_use: "Use at the start of any agent task, before reading a large file or running a command with long output, and before writing new code or a new dependency. Examples: 'the log is huge', 'read this whole module', 'run the full suite', 'add a helper/wrapper', 'the context is filling up', 'write the final report', 'how do I keep this cheap'."
+description: 'Use when you need detail beyond the always-on token-economy rule: windowed reads of a large file, long command output, RTK. Cuts tokens without cutting evidence: terse narration, bounded reads, bulk output parked in files, a code-restraint ladder.'
+when_to_use: "Use when the always-on token-economy rule is not enough: a large file, a command with long output, RTK behaviour. Examples: 'the log is huge', 'read this whole module', 'run the full suite', 'add a helper/wrapper', 'the context is filling up', 'write the final report', 'how do I keep this cheap'."
 allowed-tools:
   - Read
   - Grep
@@ -20,8 +20,8 @@ plugin, hook or MCP server is installed (reasons: `docs/architecture/rules-ratio
 Output is the smallest share of a session's bill, so this lever is modest — take it, do not oversell it.
 
 - Open with the action, not "I will now…". No recap of the task, no recap of the diff at the end.
-- Reports: the fixed lines first (`Worktree:`, `Pushed:`, `Findings: … (N)`, `Verdict:`, `Skills:`,
-  `Token-economy:`), then only decisions and risks.
+- Reports: the fixed lines first (`Worktree:`, `Pushed:`, `Findings: … (N)`, `Verdict:`, `Skills:`),
+  then only decisions and risks.
 - One sentence per finding where one suffices; the evidence is the command, not the adjectives.
 - **Exempt** (verbatim, complete): code, commands, paths, error text, counts, security/finance/RBAC
   findings, decision briefs, legal text, `uk`/`en` product strings.

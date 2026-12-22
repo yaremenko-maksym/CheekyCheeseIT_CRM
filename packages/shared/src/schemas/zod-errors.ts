@@ -151,6 +151,10 @@ export const ZOD_ERROR_CODES = [
   'TEXT_TOO_LONG',
   'COMPANY_NAME_REQUIRED',
   'SALARY_MONTH_FORMAT',
+  // company-details.ts — ADMIN-editable company details in contracts
+  'COMPANY_DETAIL_REQUIRED',
+  'COMPANY_DETAIL_MARKUP',
+  'COMPANY_DETAIL_SINGLE_LINE',
 ] as const
 export type ZodErrorCode = (typeof ZOD_ERROR_CODES)[number]
 
@@ -527,6 +531,19 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     id: 'zod-error.TRIAGE_EXPIRY_BEYOND_CEILING',
     message: 'Доступ діє щонайбільше 90 днів — виберіть ранішу дату',
   },
+  COMPANY_DETAIL_REQUIRED: /* i18n */ {
+    id: 'zod-error.COMPANY_DETAIL_REQUIRED',
+    message: 'Заповніть це поле',
+  },
+  COMPANY_DETAIL_MARKUP: /* i18n */ {
+    id: 'zod-error.COMPANY_DETAIL_MARKUP',
+    message:
+      'Приберіть табуляцію, позначку [ВПИШИ і розмітку: подвійні фігурні дужки, символи | ` < **, а також # > * _ - на початку. Вони зламають текст контракту',
+  },
+  COMPANY_DETAIL_SINGLE_LINE: /* i18n */ {
+    id: 'zod-error.COMPANY_DETAIL_SINGLE_LINE',
+    message: 'Поле має бути в один рядок — приберіть перенесення',
+  },
 }
 
 /**
@@ -623,6 +640,10 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   CONTRACT_DOCUMENT_PROJECT_REQUIRED: "Choose a project — a contract can't be uploaded without one",
   SALARY_OR_SHARE_REQUIRED: "Enter the salary or the senior's share — at least one of the two",
   TRIAGE_EXPIRY_BEYOND_CEILING: 'Access lasts no more than 90 days — choose an earlier date',
+  COMPANY_DETAIL_REQUIRED: 'Fill in this field',
+  COMPANY_DETAIL_MARKUP:
+    'Remove tabs, the [ВПИШИ marker and markup: double curly braces, the characters | ` < ** and a leading # > * _ or -. They would break the contract text',
+  COMPANY_DETAIL_SINGLE_LINE: 'Keep this field on one line — remove the line break',
 }
 
 /**

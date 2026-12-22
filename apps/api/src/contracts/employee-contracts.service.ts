@@ -11,6 +11,7 @@ import type {
   SessionUser,
 } from '@crm/shared'
 import {
+  COMPANY_DETAIL_KEYS,
   CONTRACT_VARIABLE_DESCRIPTIONS,
   DEFAULT_LOCALE,
   NOTIFICATION_TITLES,
@@ -24,7 +25,8 @@ import { contractTemplates, employeeContracts, tosAcceptances } from '../databas
 import type { EmployeeContract } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ContractTemplatesService } from './contract-templates.service'
-import { buildContractVariableMap } from './contract-rendering'
+import { companyDetailsForContract, readCompanyDetails } from './company-details.store'
+import { HARD_LINE_BREAK, buildContractVariableMap } from './contract-rendering'
 import { assertReadyToOffer } from './contract-ready-check'
 import { assertMayWriteUserContract, contractUserFor } from './manager-contract-access'
 
@@ -147,9 +149,13 @@ export class EmployeeContractsService {
 
   /**
    * Transition contract from DRAFT → READY_TO_SIGN.
-   * 409 if not in DRAFT status.
+   * 409 if not in DRAFT status. The company details it was checked with are frozen in the row.
    */
-  async markReady(userId: string, viewer: SessionUser): Promise<EmployeeContract> {
+  async markReady(
+    userId: string,
+    viewer: SessionUser,
+    viewerLocale: Locale = DEFAULT_LOCALE,
+  ): Promise<EmployeeContract> {
     await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     // CR-M-1 / SO2-M-1 / QA-HIGH-1: render exactly what `sign` would snapshot (same inputs,
     // same resolution as the preview) and never offer a contract for signing while it still
@@ -195,13 +201,14 @@ export class EmployeeContractsService {
         .for('update')
         .limit(1)
       if (!locked) throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
-      await assertReadyToOffer(tx, locked, user)
+      const { details } = await readCompanyDetails(tx)
+      await assertReadyToOffer(tx, locked, user, details, viewerLocale)
 
       const dedupeKey = `DOCUMENT_SIGN_REQUIRED:${locked.id}:DRAFT@${locked.updatedAt.toISOString()}`
 
       const [row] = await tx
         .update(employeeContracts)
-        .set({ status: 'READY_TO_SIGN', updatedAt: new Date() })
+        .set({ status: 'READY_TO_SIGN', companyDetailsSnapshot: details, updatedAt: new Date() })
         // CR4-L-3: concurrent calls are separated by the locked re-read above (the second one
         // waits on the row lock, then finds no DRAFT row). This predicate only restates it.
         .where(and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, 'DRAFT')))
@@ -290,6 +297,7 @@ export class EmployeeContractsService {
         .set({
           status: 'DRAFT',
           signedContractId: null,
+          companyDetailsSnapshot: null, // a draft follows the stored details again
           updatedAt: new Date(),
         })
         // SR-L-1: the status read above is unlocked. The write only applies to the status it
@@ -581,7 +589,7 @@ export class EmployeeContractsService {
    * GET /api/users/:id/contract/variables
    * Resolve all {{token}} occurrences in the contract body and classify each:
    *   user      — from user profile fields
-   *   company   — from CONTRACT_COMPANY constants
+   *   company   — from the company details this contract is rendered with
    *   auto      — computed server-side (onboardingDate)
    *   custom    — in template's customVariables list
    *   unknown   — found in body but not in any known source
@@ -643,16 +651,7 @@ export class EmployeeContractsService {
       'phone',
       'registrationAddress',
     ])
-    const COMPANY_KEYS = new Set<string>([
-      'companyName',
-      'companyLegalName',
-      'companyAddress',
-      'companyCountry',
-      'companyRegNumber',
-      'companyVat',
-      'companyBank',
-      'companyAuthorityBasis',
-    ])
+    const COMPANY_KEYS = new Set<string>(COMPANY_DETAIL_KEYS)
     const AUTO_KEYS = new Set<string>(['onboardingDate'])
 
     // Helper: determine whether a user-sourced variable value is empty
@@ -730,7 +729,8 @@ export class EmployeeContractsService {
     // shown in the list are byte-for-byte identical to what ends up in the PDF.
     // We pass `new Date()` for onboardingDate because the contract hasn't been
     // signed yet; the value is shown as a preview (not stored).
-    const resolvedMap = buildContractVariableMap(user, new Date())
+    const company = await companyDetailsForContract(this.db.db, contract)
+    const resolvedMap = buildContractVariableMap(user, company, new Date())
 
     // task-i18n-stage4-task5, fix-round 1 (COPY-H-3/CR-H-1): `CONTRACT_-
     // VARIABLE_DESCRIPTIONS` values are `MessageDescriptor`s. The reader is
@@ -764,9 +764,10 @@ export class EmployeeContractsService {
         // Empty when the source profile field is not filled.
         value = isEmpty ? '' : (resolvedMap[key as keyof typeof resolvedMap] ?? '')
       } else if (source === 'company') {
-        // Company constants are always filled — resolve from the shared map.
-        value = resolvedMap[key as keyof typeof resolvedMap] ?? ''
-        isEmpty = false
+        const resolved = resolvedMap[key as keyof typeof resolvedMap] ?? ''
+        isEmpty = !resolved.trim()
+        // Only ADMIN gets the values; other readers learn filled or not filled.
+        value = viewer.role === 'ADMIN' ? resolved.replaceAll(HARD_LINE_BREAK, '\n') : ''
       } else if (source === 'auto') {
         // Auto-computed values (e.g. onboardingDate) from the shared map.
         value =

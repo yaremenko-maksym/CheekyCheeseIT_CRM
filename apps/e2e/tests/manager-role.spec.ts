@@ -26,6 +26,7 @@ import {
   VALID_USDT_WALLET,
   loginViaApi,
   createSeniorProjectViaAPI,
+  uniqueExplorerTxUrl,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { buildMinimalPdf } from '../fixtures/minimal-pdf'
@@ -392,6 +393,122 @@ async function createSeniorWithInterview(
   createdInterviewIds.push(((await created.json()) as { id: string }).id)
   return { seniorId, email, name, companyName }
 }
+
+// Owner 2026-12-20: a MANAGER creates and pays the salary of any active JUNIOR or HR, also a junior
+// with no project, whom his own people list does not hold.
+test.describe('MANAGER role: salary of a junior with no project (real API)', () => {
+  test('he creates the salary and pays it himself', async ({ page }) => {
+    test.setTimeout(90_000)
+    const uk = await loadMessages('uk')
+    const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
+    const juniorName = `E2E Free Junior ${suffix}`
+    const createdUserIds: string[] = []
+    let salaryId = ''
+    let bodyFailed = false
+
+    try {
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      const mgr = await createOnboardedManager(page, `pay-${suffix}`, createdUserIds)
+      const juniorRes = await page.request.post(`${REAL_API_BASE}/api/users`, {
+        data: {
+          email: `e2e-free-junior-${suffix}@cheekycheese.dev`,
+          displayName: juniorName,
+          role: 'JUNIOR',
+          legalFullName: `E2E Junior Testovych ${suffix}`,
+          paymentMethod: 'USDT_ERC20',
+          walletUsdtErc20: VALID_USDT_WALLET,
+          monthlySalary: 700,
+        },
+      })
+      await expectOk(juniorRes, 'create junior')
+      const juniorBody = (await juniorRes.json()) as { id?: string; user?: { id: string } }
+      const juniorId = juniorBody.id ?? juniorBody.user?.id ?? ''
+      if (!juniorId) throw new Error(`create junior: no id in ${JSON.stringify(juniorBody)}`)
+      createdUserIds.push(juniorId)
+
+      await loginViaApi(page, mgr.email)
+
+      await test.step('the junior is outside his people list', async () => {
+        const res = await page.request.get(`${REAL_API_BASE}/api/users`)
+        expect(res.status()).toBe(200)
+        const ids = ((await res.json()) as Array<{ id: string }>).map((u) => u.id)
+        expect(ids).not.toContain(juniorId)
+      })
+
+      await test.step('UI: he creates the salary', async () => {
+        await page.goto('/finance')
+        await page.getByTestId('finance-create-transaction-button').click()
+        const dialog = page.getByTestId('create-transaction-dialog')
+        await dialog.getByTestId('create-transaction-type-salary').click()
+        await dialog.getByTestId('create-transaction-receiver-trigger').click()
+        await page.getByRole('option', { name: juniorName }).click()
+        await dialog.getByTestId('amount-currency-amount-input').fill('700')
+        const created = page.waitForResponse(
+          (r) =>
+            r.request().method() === 'POST' &&
+            new URL(r.url()).pathname === '/api/transactions/salary',
+        )
+        await dialog.getByTestId('create-transaction-submit').click()
+        const res = await created
+        expect(res.status()).toBe(201)
+        salaryId = ((await res.json()) as { id: string }).id
+        await expect(dialog).toBeHidden()
+      })
+
+      await test.step('UI: he pays it from his own pocket', async () => {
+        await page.getByTestId(`tx-row-pay-salary-${salaryId}`).click()
+        const dialog = page.getByTestId('pay-salary-dialog')
+        await expect(dialog.getByTestId(`pay-salary-account-admin-${mgr.id}`)).toContainText(
+          assertInCatalog(uk, 'З вашого особистого рахунку'),
+        )
+        await dialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
+        await dialog.getByTestId('pay-salary-submit').click()
+        await expect(dialog).toBeHidden()
+        await expect(page.getByTestId(`tx-row-pay-salary-${salaryId}`)).toHaveCount(0)
+      })
+
+      await test.step('API: the row is PAID by him to that junior', async () => {
+        await loginViaApi(page, SEED_ADMIN_EMAIL)
+        const res = await page.request.get(`${REAL_API_BASE}/api/transactions/${salaryId}`)
+        expect(res.status()).toBe(200)
+        expect(await res.json()).toMatchObject({
+          type: 'SALARY',
+          status: 'PAID',
+          senderId: mgr.id,
+          receiverId: juniorId,
+          projectId: null,
+        })
+      })
+    } catch (err) {
+      bodyFailed = true
+      throw err
+    } finally {
+      const failed: string[] = []
+      try {
+        await loginViaApi(page, SEED_ADMIN_EMAIL)
+        if (salaryId) {
+          const res = await page.request.delete(`${REAL_API_BASE}/api/transactions/${salaryId}`, {
+            data: { reason: 'e2e cleanup' },
+          })
+          if (!res.ok()) failed.push(`salary ${salaryId}: ${res.status()}`)
+        }
+        for (const id of createdUserIds) {
+          const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
+          if (!res.ok()) failed.push(`user ${id}: ${res.status()}`)
+        }
+      } catch (err) {
+        failed.push(`aborted: ${err instanceof Error ? err.message : String(err)}`)
+      }
+      if (failed.length > 0) {
+        const message = `cleanup failed: ${failed.join(', ')}`
+        // A throw here would replace the body's own failing assertion; report instead.
+        if (!bodyFailed) throw new Error(message)
+        test.info().annotations.push({ type: 'cleanup-failed', description: message })
+        console.error(message)
+      }
+    }
+  })
+})
 
 test.describe('MANAGER role (PR 3): real API', () => {
   test('he creates a junior into his project, opens his interview and contract; the other manager rows stay closed', async ({

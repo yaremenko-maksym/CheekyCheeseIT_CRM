@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { CheckCircle2, Loader2, User, Building2, Zap, Sliders } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -14,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/context/auth'
 import { MissingFieldsBanner } from './MissingFieldsBanner'
 import {
   useContractVariables,
@@ -48,6 +50,30 @@ const SOURCE_LABEL: Record<ContractVariableInfo['source'], MessageDescriptor> = 
 
 // ─── AutoFilledRow ─────────────────────────────────────────────────────────────
 
+/** An empty company variable is not a field of this form: say who fills it in, and where. */
+function CompanyVariableHint({ variableKey }: { variableKey: string }) {
+  const { user } = useAuth()
+  return (
+    <p
+      className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400"
+      data-testid={`auto-var-company-hint-${variableKey}`}
+    >
+      {user?.role === 'ADMIN' ? (
+        // A new tab: this form can hold unsaved values.
+        <Trans>
+          Заповніть на сторінці «
+          <Link to="/admin/company" target="_blank" className="underline underline-offset-2">
+            Реквізити компанії
+          </Link>
+          ».
+        </Trans>
+      ) : (
+        <Trans>Заповнює адміністратор на сторінці «Реквізити компанії».</Trans>
+      )}
+    </p>
+  )
+}
+
 function AutoFilledRow({ variable }: { variable: ContractVariableInfo }) {
   const { i18n } = useLingui()
   return (
@@ -58,10 +84,10 @@ function AutoFilledRow({ variable }: { variable: ContractVariableInfo }) {
       {/* Top row: token key + source badge + status */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-          <code className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary">
+          <code className="min-w-0 break-all rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary">
             {`{{${variable.key}}}`}
           </code>
-          <span className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
+          <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
             {SOURCE_ICON[variable.source]}
             {i18n._(SOURCE_LABEL[variable.source])}
           </span>
@@ -86,8 +112,8 @@ function AutoFilledRow({ variable }: { variable: ContractVariableInfo }) {
         )}
       </div>
 
-      {/* Resolved value — main information the admin needs to see */}
-      {variable.isEmpty ? (
+      {/* Resolved value; the API withholds a filled company value from a non-admin */}
+      {variable.isEmpty || !variable.value ? (
         <p
           className="mt-0.5 text-[11px] text-muted-foreground"
           data-testid={`auto-var-label-${variable.key}`}
@@ -104,6 +130,9 @@ function AutoFilledRow({ variable }: { variable: ContractVariableInfo }) {
           </p>
           <p className="text-[11px] text-muted-foreground">{variable.label}</p>
         </div>
+      )}
+      {variable.isEmpty && variable.source === 'company' && (
+        <CompanyVariableHint variableKey={variable.key} />
       )}
     </div>
   )
@@ -167,11 +196,14 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
       if (v.source === 'custom' || v.source === 'unknown') {
         return isUnfilledContractValue(resolveCustomValue(v.key))
       }
-      return v.isEmpty
+      // Nobody can fill in a company variable here; the server refuses mark-ready with its own message.
+      return v.source !== 'company' && v.isEmpty
     })
   }, [data, resolveCustomValue])
 
   const isBlocked = missingVariables.length > 0
+  // Stryker disable next-line ConditionalExpression: an empty variable of any other source already blocks the form, so dropping the source check changes nothing on screen.
+  const hasEmptyCompanyVariable = autoVariables.some((v) => v.source === 'company' && v.isEmpty)
   const isBusy = saveCustomMutation.isPending || markReadyMutation.isPending
 
   const handleSubmit = useCallback(async () => {
@@ -264,7 +296,7 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
               return (
                 <div key={v.key} className="space-y-1" data-testid={`custom-input-row-${v.key}`}>
                   <Label htmlFor={`cv-input-${v.key}`} className="flex items-center gap-2 text-xs">
-                    <code className="rounded bg-amber-500/15 px-1 font-mono text-[11px] text-amber-700 dark:text-amber-300">
+                    <code className="min-w-0 break-all rounded bg-amber-500/15 px-1 font-mono text-[11px] text-amber-700 dark:text-amber-300">
                       {`{{${v.key}}}`}
                     </code>
                     {v.label}
@@ -331,7 +363,7 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
           </Tooltip>
         </TooltipProvider>
 
-        {!isBlocked && (
+        {!isBlocked && !hasEmptyCompanyVariable && (
           <span
             className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
             data-testid="all-fields-ready-indicator"

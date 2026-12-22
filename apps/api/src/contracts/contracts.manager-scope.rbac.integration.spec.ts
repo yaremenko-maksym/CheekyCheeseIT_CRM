@@ -273,6 +273,27 @@ describe.skipIf(!hasDatabaseUrl())('contracts — MANAGER scope over HTTP (PR 3b
     }
   })
 
+  it('variables: A learns only filled or not filled for company fields; the ADMIN control gets values', async () => {
+    await seedDrafts()
+    await q(
+      `UPDATE employee_contracts SET body_markdown = '{{companyLegalName}} {{companyVat}}' WHERE user_id = $1`,
+      [JUN_A],
+    )
+    type Vars = { variables: { key: string; source: string; value: string; isEmpty: boolean }[] }
+    const path = `/api/users/${JUN_A}/contract/variables`
+    const admin = await app.call(app.admin, 'GET', path)
+    expect(admin.status).toBe(200)
+    const full = (admin.body as Vars).variables
+    expect(full.map((v) => [v.key, v.source])).toEqual([
+      ['companyLegalName', 'company'],
+      ['companyVat', 'company'],
+    ])
+    expect(full[0]?.value).not.toBe('')
+    const mine = await app.call(app.manager, 'GET', path)
+    expect(mine.status).toBe(200)
+    expect((mine.body as Vars).variables).toEqual(full.map((v) => ({ ...v, value: '' })))
+  })
+
   it('signed snapshots stay closed to a MANAGER, in scope or not; the ADMIN control reads them', async () => {
     for (const id of Object.values(SIGNED)) {
       for (const path of [`/api/contracts/${id}`, `/api/contracts/${id}/pdf`]) {

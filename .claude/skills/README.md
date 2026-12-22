@@ -35,7 +35,7 @@ against the disk by `scripts/architect/check-skill-registry.mjs` (CI workflow
 | `prototype`                   | A one-off prototype for one question: UI variants via `?variant=` or an HTML logic demo.                                   |
 | `external-research`           | Reconnaissance outward by primary sources → a citable file in the repository with an expiry date.                          |
 | `writing-for-agents`          | Writing and weeding documents that agents read.                                                                            |
-| `token-economy`               | Every task start; before a large read / long output / new code: terse narration, bounded reads, bulk output to a file.     |
+| `token-economy`               | Detail beyond the always-on rule (large read, long output, RTK): terse narration, bounded reads, bulk output to a file.    |
 | `decomposing-large-code`      | A safe split of a giant (the seam chosen): Mikado + characterization tests, leaves bottom-up, behavior-preserving.         |
 
 ## Reconcile this table on every plugin update

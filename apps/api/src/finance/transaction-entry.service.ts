@@ -34,6 +34,7 @@ import {
   assertManagerOwnReplay,
   assertManagerPeriodOpen,
   assertManagerProjectLive,
+  assertManagerSalaryReceiver,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH, withPeriodMonth } from './period-month.util'
@@ -233,8 +234,8 @@ export class TransactionEntryService {
     // allow-list covers every salaried role: JUNIOR, HR (salaried
     // employees), SENIOR and DROP (project-based contractors who may also
     // receive a flat salary).
-    // Manager-role plan PR 7b: a MANAGER records the salary of a junior whose snapshot for that
-    // month names him (asserted in the write below, where the snapshot is resolved).
+    // Owner 2026-12-20: a MANAGER records the salary of any active JUNIOR or HR but himself
+    // (`assertManagerSalaryReceiver`: before the reads below, and again inside the write).
     assertCashWriterRole(currentUser)
 
     if (!data.idempotencyKey) {
@@ -267,16 +268,7 @@ export class TransactionEntryService {
 
     // SR-M-2: a MANAGER gets the scope 403 before the not-found / role / archived answers below,
     // so they tell him nothing about a person outside his scope. Re-checked inside the write.
-    if (currentUser.role === 'MANAGER') {
-      const snapshot = await resolveJuniorSalaryAttribution(
-        this.db.db,
-        data.receiverId,
-        data.salaryMonth,
-      )
-      assertManagerCashScope(currentUser, [
-        { managerId: snapshot.managerId, periodMonth: data.salaryMonth },
-      ])
-    }
+    await assertManagerSalaryReceiver(this.db.db, currentUser, data.receiverId, data.salaryMonth)
 
     const receiver = await this.db.db.query.users.findFirst({
       where: eq(users.id, data.receiverId),
@@ -413,10 +405,9 @@ export class TransactionEntryService {
           data.receiverId,
           data.salaryMonth,
         )
-        // PR 7b: a throw here rolls the month marker above back with the row.
-        assertManagerCashScope(currentUser, [
-          { managerId: attribution.managerId, periodMonth: data.salaryMonth },
-        ])
+        // PR 7b: a throw here rolls the month marker above back with the row. The snapshot above
+        // never decides his right to record the salary (owner 2026-12-20), only whose profit it is.
+        await assertManagerSalaryReceiver(dbtx, currentUser, data.receiverId, data.salaryMonth)
         const [created] = await dbtx
           .insert(transactions)
           .values(

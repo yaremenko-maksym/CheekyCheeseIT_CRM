@@ -53,9 +53,13 @@ const EXCEPT = {
     'PR 7b grant — manager-cash-settle.rbac.integration.spec.ts',
   'TransactionsController.createAdminTransfer':
     'PR 7b grant — manager-cash-transfer.rbac.integration.spec.ts',
-  // QA-MED-1: a scoped read (his own post-cutoff snapshot only) behind the salary create form.
+  // QA-MED-1: a scoped read behind the salary create form: every part of a receiver and month he may
+  // record a salary for, else only the parts of his own list.
   'FinanceSummaryController.getSalaryParts':
     'PR 7b grant (scoped read) — manager-cash-salary.rbac.integration.spec.ts',
+  // Owner 2026-12-20: whom he may pay a salary, id + displayName + role only.
+  'FinanceSummaryController.listSalaryRecipients':
+    'salary recipients grant — manager-any-employee-salary.rbac.integration.spec.ts',
   // Manager-role plan PR 9a: his own partner account (summary + by id), a foreign id is 403.
   'FinanceSummaryController.getSummary':
     'PR 9 grant (his own partner account) — partner-accounts.rbac.integration.spec.ts',

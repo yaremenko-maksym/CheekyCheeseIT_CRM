@@ -51,7 +51,13 @@ vi.mock('@/components/contracts/contractTokenHighlight', () => ({
 
 // VariablesPanel — lightweight stub (we test integration of position, not panel internals)
 vi.mock('@/components/contracts/VariablesPanel', () => ({
-  VariablesPanel: () => <div data-testid="variables-panel-stub">VariablesPanel</div>,
+  VariablesPanel: ({ companyDetails }: { companyDetails?: { companyName: string } }) => (
+    <div data-testid="variables-panel-stub">VariablesPanel {companyDetails?.companyName}</div>
+  ),
+}))
+
+vi.mock('@/hooks/use-company-details', () => ({
+  useCompanyDetails: () => ({ data: { companyName: 'Test Company' } }),
 }))
 
 // MarkdownDiff — stub to avoid heavy diffing in unit tests
@@ -297,6 +303,13 @@ describe('ContractEditorPage layout', () => {
     expect(wrapper).toBeInTheDocument()
     // Must NOT be inside a grid-cols-2 element
     expect(wrapper.closest('.grid-cols-2')).toBeNull()
+  })
+
+  it('hands the saved company details to the variables panel', async () => {
+    await renderContractEditor()
+    await resolveFlushPromises()
+
+    expect(screen.getByTestId('variables-panel-stub')).toHaveTextContent('Test Company')
   })
 
   it('renders variables panel below editor', async () => {

@@ -5,6 +5,7 @@ import {
   incomeComplianceOverviewSchema,
   managerFinanceSummarySchema,
   partnerAccountsListSchema,
+  salaryRecipientsResponseSchema,
   salaryPartsResponseSchema,
   type IncomeComplianceOverviewDto,
 } from '@crm/shared'
@@ -110,6 +111,12 @@ export const financeApi = {
   // recipient (ADMIN, MANAGER). Parsed through the shared schema.
   getCashParties: () =>
     api.get<unknown>('/finance/cash-parties').then((r) => cashPartiesResponseSchema.parse(r.data)),
+
+  // Owner 2026-12-20: every active JUNIOR and HR a MANAGER may pay a salary to (id, name, role).
+  getSalaryRecipients: () =>
+    api
+      .get<unknown>('/finance/salary-recipients')
+      .then((r) => salaryRecipientsResponseSchema.parse(r.data)),
 
   // Manager-role plan PR 9: an ADMIN pays a MANAGER from own funds (ADMIN-only server-side).
   createManagerPayout: (data: CreateManagerPayoutDto) =>

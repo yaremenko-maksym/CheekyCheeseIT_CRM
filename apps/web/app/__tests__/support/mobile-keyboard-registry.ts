@@ -207,6 +207,9 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   // rationale as UserDialog's own email fields below.
   'testid:change-personal-email-input': 'EMAIL_NO_AUTOFILL',
 
+  // ---- admin/CompanyDetailsForm.tsx (the company's address, not the admin's own) ----
+  'testid:company-details-companyContactEmail': 'EMAIL_NO_AUTOFILL',
+
   // ---- users/UserDialog.tsx (admin creating/editing ANOTHER person's record) ----
   'testid:user-dialog-email': 'EMAIL_NO_AUTOFILL',
   // §4.4 — personal address, create-only. Same category as the work email
@@ -306,6 +309,11 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
  * substantive reason (checked by the guard — see module doc).
  */
 export const EXEMPT_FIELDS: Record<string, string> = {
+  // ---- admin/CompanyDetailsForm.tsx ----
+  'app/components/admin/CompanyDetailsForm.tsx#3':
+    'One node renders seven free-text company fields (names, address, country, registration and VAT numbers that mix letters and digits, authority basis); the default keyboard fits all of them.',
+  'testid:company-details-companyBank':
+    'Multi-line free text with the company bank details as printed in contracts; letters, digits and line breaks, so no keyboard type applies.',
   // ---- job-sourcing/SourceAdminControls.tsx (reset-failures dialog) ----
   'testid:job-source-reset-reason':
     'Free-text reason for an admin reset, written to the audit log; it is a sentence, not a field with a keyboard type, so no inputMode or autocomplete applies.',

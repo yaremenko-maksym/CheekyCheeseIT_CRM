@@ -39,8 +39,9 @@ import { Injectable } from '@nestjs/common'
 import { rgb } from 'pdf-lib'
 
 import { PdfGenerationService } from '../common/pdf/pdf-generation.service'
-import { PDF_COLORS, PDF_LAYOUT, PDF_BRAND, CONTRACT_COMPANY } from '../common/pdf/pdf.constants'
+import { PDF_COLORS, PDF_LAYOUT, PDF_BRAND } from '../common/pdf/pdf.constants'
 import { sha256Hex } from '../common/pdf/pdf.utils'
+import type { ContractHeaderCompany } from './company-details.store'
 import {
   BODY_SIZE,
   ensureSpace,
@@ -48,6 +49,7 @@ import {
   renderParagraph,
   renderParagraphWithBreaks,
   renderTableBlock,
+  wrapCellLines,
   type Cursor,
 } from './contract-pdf-render.util'
 
@@ -77,6 +79,11 @@ export interface GenerateContractPdfParams {
    * Empty string '' → QR and verifyUrl footer NOT rendered (unsigned preview).
    */
   verifyUrl: string
+  /**
+   * Letterhead. A signed contract passes the values frozen in it (`signedContractCompany`), so its
+   * file never changes; every other document passes `companyDetailsForContract`.
+   */
+  company: ContractHeaderCompany
 }
 
 export interface GenerateContractPdfResult {
@@ -93,9 +100,10 @@ const SIG_LINE_HEIGHT = 14
 /**
  * Returns true when a line looks like a markdown pipe-table row.
  * Pattern: optional leading whitespace, pipe, anything, pipe, optional trailing WS.
+ * Not `.*`: a cell may hold U+2028 (a line break inside a value), which `.` does not match.
  */
 function isTableRow(line: string): boolean {
-  return /^\s*\|.*\|\s*$/.test(line)
+  return /^\s*\|[^\n\r\u2029]*\|\s*$/.test(line)
 }
 
 /**
@@ -164,12 +172,26 @@ export class ContractPdfService {
     })
 
     // Legal entity block — right-aligned in the letterhead (T3).
-    const legalLines = [
-      CONTRACT_COMPANY.legalName,
-      CONTRACT_COMPANY.address,
-      CONTRACT_COMPANY.country,
-    ]
+    // A line wider than the space right of the wordmark wraps; one that fits is drawn as it is.
     const legalFontSize = 8
+    const wordmarkWidth = boldFont.widthOfTextAtSize(PDF_BRAND.companyName, wordmarkFontSize)
+    const legalMaxWidth = rightEdge - (wordmarkX + wordmarkWidth + 10)
+    const legalLines = [
+      params.company.companyLegalName,
+      params.company.companyAddress,
+      params.company.companyCountry,
+    ].flatMap((line) =>
+      // Stryker disable next-line EqualityOperator: no real text is exactly as wide as the limit
+      regularFont.widthOfTextAtSize(line, legalFontSize) <= legalMaxWidth
+        ? [line]
+        : wrapCellLines(line, false, legalMaxWidth, regularFont, boldFont, legalFontSize).map(
+            (runs) =>
+              runs
+                .map((run) => run.text)
+                .join('')
+                .trimEnd(),
+          ),
+    )
     const legalLineHeight = 10
     let legalY = markY + markSize - legalFontSize
     for (const line of legalLines) {
@@ -184,7 +206,8 @@ export class ContractPdfService {
       legalY -= legalLineHeight
     }
 
-    cursor.y -= markSize + 10
+    // The mark leaves room for three lines; each extra one pushes the content down.
+    cursor.y -= markSize + 10 + Math.max(0, legalLines.length - 3) * legalLineHeight
 
     // A3-1: show '—' when contractNumber is empty (unsigned preview).
     const isSigned = Boolean(params.signedTypedName?.trim())
@@ -532,14 +555,17 @@ export class ContractPdfService {
         color: textColor,
       })
       companyY -= SIG_LINE_HEIGHT
-      const companyDateStr = params.signedAt ? formatDateRu(params.signedAt) : 'Підписано'
-      this.pdfGen.drawText(cursor.page, companyDateStr, {
-        x: midX,
-        y: companyY,
-        font: regularFont,
-        size: 9,
-        color: mutedColor,
-      })
+      // An unsigned contract must not show a signed mark or date under the company.
+      if (isSigned) {
+        const companyDateStr = params.signedAt ? formatDateRu(params.signedAt) : 'Підписано'
+        this.pdfGen.drawText(cursor.page, companyDateStr, {
+          x: midX,
+          y: companyY,
+          font: regularFont,
+          size: 9,
+          color: mutedColor,
+        })
+      }
       companyY -= SIG_LINE_HEIGHT
 
       if (companyY < cursor.y) {

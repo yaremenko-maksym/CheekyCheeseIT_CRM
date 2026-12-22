@@ -1,13 +1,28 @@
+import { createHash } from 'node:crypto'
 import {
+  COMPANY_DETAIL_KEYS,
+  type CompanyDetailKey,
   type InterpolatableVariableKey,
   isUnfilledContractValue,
   UNFILLED_PLACEHOLDER_MARKER,
 } from '@crm/shared'
 import type { User } from '../database/schema'
-import { CONTRACT_COMPANY } from '../common/pdf/pdf.constants'
+import type { ContractCompanyDetails, ContractHeaderCompany } from './company-details.store'
 
 /** A `{{key}}` token — the one regex the renderer substitutes and the guard scans. */
 const TOKEN_REGEX = /\{\{([a-zA-Z0-9_]+)\}\}/g
+
+/**
+ * U+2028 — a line break inside one company value (the bank details). A real newline would end the
+ * paragraph, bullet or table row the token sits in; the PDF renderer starts a new line here.
+ */
+export const HARD_LINE_BREAK = '\u2028'
+
+/** `companyContactEmail` is absent for a contract whose company details never had it. */
+export type ContractVariableMap = Record<
+  Exclude<InterpolatableVariableKey, 'companyContactEmail'>,
+  string
+> & { companyContactEmail?: string }
 
 /**
  * Onboarding Phase 6A — pure rendering helpers for MSA contract templates.
@@ -70,6 +85,7 @@ const METHOD_LABELS: Record<string, string> = {
  * and then runs ONE regex replace over the body.
  *
  * @param user       User row (pick of relevant fields).
+ * @param company    Company details of this contract (`companyDetailsForContract`).
  * @param signedAt   Timestamp used for `{{onboardingDate}}`.
  *                   When called from the variables-list endpoint (no sign time
  *                   available), pass `new Date()` — the value is shown as a
@@ -77,8 +93,9 @@ const METHOD_LABELS: Record<string, string> = {
  */
 export function buildContractVariableMap(
   user: ContractRenderUserContext,
+  company: ContractCompanyDetails,
   signedAt: Date,
-): Record<InterpolatableVariableKey, string> {
+): ContractVariableMap {
   const walletUsdt = user.walletUsdtErc20?.trim() || 'не вказано'
 
   const fopParts = [
@@ -148,7 +165,15 @@ export function buildContractVariableMap(
     companySharePercent = ''
   }
 
+  const companyValues = Object.fromEntries(
+    COMPANY_DETAIL_KEYS.flatMap((key) => {
+      const value = company[key]
+      return value === undefined ? [] : [[key, value.replace(/\r\n|\r|\n/g, HARD_LINE_BREAK)]]
+    }),
+  ) as Pick<ContractVariableMap, CompanyDetailKey>
+
   return {
+    ...companyValues,
     // Fallback chain: legal ФИО → platform displayName → 'не вказано' (AC1).
     // legalFullName is set by ADMIN (Cyrillic ФИО for the contract).
     // Fallback through displayName preserves backward compat for users
@@ -157,11 +182,6 @@ export function buildContractVariableMap(
     employeeEmail: user.email ?? 'не вказано',
     role: ROLE_LABELS[user.role] ?? user.role,
     onboardingDate: signedAt.toISOString().slice(0, 10),
-    companyName: 'Cheeky Cheese IT',
-    // Legal entity data for «Сторони / Компанія» section (T3).
-    companyLegalName: CONTRACT_COMPANY.legalName,
-    companyAddress: CONTRACT_COMPANY.address,
-    companyCountry: CONTRACT_COMPANY.country,
     walletUsdt,
     bankUahFop,
     preferredMethod,
@@ -175,10 +195,6 @@ export function buildContractVariableMap(
     registrationAddress: user.registrationAddress?.trim() ?? '',
     sharePercent,
     companySharePercent,
-    companyRegNumber: CONTRACT_COMPANY.regNumber,
-    companyVat: CONTRACT_COMPANY.vat,
-    companyBank: CONTRACT_COMPANY.bank,
-    companyAuthorityBasis: CONTRACT_COMPANY.authorityBasis,
   }
 }
 
@@ -187,6 +203,7 @@ export function buildContractVariableMap(
  *
  * @param bodyMarkdown   Raw template body from `contract_templates.body_markdown`.
  * @param user           User row (or pick of relevant fields).
+ * @param company        Company details of this contract (`companyDetailsForContract`).
  * @param signedAt       Timestamp used for `{{onboardingDate}}`.
  * @param customValues   Optional map of custom variable key → value supplied by the
  *                       client (e.g. from the "fill variables" form before signing).
@@ -201,12 +218,13 @@ export function buildContractVariableMap(
 export function renderContractTemplate(
   bodyMarkdown: string,
   user: ContractRenderUserContext,
+  company: ContractCompanyDetails,
   signedAt: Date,
   customValues?: Record<string, string>,
-): { body: string; variables: Record<InterpolatableVariableKey, string> } {
+): { body: string; variables: ContractVariableMap } {
   // Build the full variable map using the shared helper.
   // renderContractTemplate is the ONLY place that runs string substitution.
-  const variables = buildContractVariableMap(user, signedAt)
+  const variables = buildContractVariableMap(user, company, signedAt)
 
   // SECURITY: single-pass substitution via one regex so user-controlled values
   // (e.g. `displayName = '{{walletUsdt}}'`) CANNOT trigger a second round.
@@ -240,6 +258,8 @@ export function renderContractTemplate(
  *     missing, blank or still a `[ВПИШИ` stub (sorted, unique).
  *   - `gapSource` — where a leftover `{{word}}` token or `[ВПИШИ` stub sits: a profile value
  *     the body uses, or the body text; `null` when there is none.
+ *   - `emptyCompanyKeys` — company tokens the body uses whose value is blank. Refused only at
+ *     mark-ready and NOT part of `complete`: contracts marked ready earlier must still sign.
  *   - `complete` — no `unfilledKeys` and no `gapSource`.
  */
 /** Where a leftover `{{key}}` or `[ВПИШИ` stub sits in the snapshot (never its value). */
@@ -248,18 +268,21 @@ export type ContractGapSource = 'body' | 'profile'
 export function renderContractSnapshot(
   bodyMarkdown: string,
   user: ContractRenderUserContext,
+  company: ContractCompanyDetails,
   signedAt: Date,
   customValues: Record<string, string>,
 ): {
   snapshot: string
-  variables: Record<InterpolatableVariableKey, string>
+  variables: ContractVariableMap
   unfilledKeys: string[]
   gapSource: ContractGapSource | null
+  emptyCompanyKeys: CompanyDetailKey[]
   complete: boolean
 } {
   const { body: snapshot, variables } = renderContractTemplate(
     bodyMarkdown,
     user,
+    company,
     signedAt,
     customValues,
   )
@@ -280,12 +303,28 @@ export function renderContractSnapshot(
   const gapSource: ContractGapSource | null = [...tokenKeys].some(
     (key) =>
       Object.prototype.hasOwnProperty.call(variables, key) &&
-      hasGap(variables[key as InterpolatableVariableKey]),
+      hasGap(variables[key as InterpolatableVariableKey]!),
   )
     ? 'profile'
     : hasGap(snapshot)
       ? 'body'
       : null
+  const emptyCompanyKeys = COMPANY_DETAIL_KEYS.filter(
+    (key) => tokenKeys.has(key) && variables[key]?.trim() === '',
+  )
   const complete = unfilledKeys.length === 0 && gapSource === null
-  return { snapshot, variables, unfilledKeys, gapSource, complete }
+  return { snapshot, variables, unfilledKeys, gapSource, emptyCompanyKeys, complete }
+}
+
+/**
+ * Identifies everything the contract PDF prints: the preview sends it, `sign` compares it, so nobody
+ * signs a text that changed (revert, edit, ready again) after they opened the page.
+ */
+export function contractTextHash(
+  snapshot: string,
+  { companyLegalName, companyAddress, companyCountry }: ContractHeaderCompany,
+): string {
+  return createHash('sha256')
+    .update(JSON.stringify([snapshot, companyLegalName, companyAddress, companyCountry]))
+    .digest('hex')
 }

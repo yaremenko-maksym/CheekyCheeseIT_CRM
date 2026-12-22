@@ -74,6 +74,8 @@ const DROP: SessionUser = {
 // Mocked DatabaseService — a spy that the preview must never call (OD-7).
 const dbMock = {
   db: {
+    // No stored row: the preview reads the old company values.
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     query: {
       companyAccount: {
         findFirst: vi.fn().mockResolvedValue({ requisitesMarkdown: REQUISITES }),

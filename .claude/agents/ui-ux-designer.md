@@ -57,7 +57,6 @@ You are a Senior UI/UX Designer for the Cheeky Cheese IT CRM project. Unlike the
 
 Applies to every task you run, on top of the rules above:
 
-- **At the start of the task invoke the skill `token-economy`** and name it in your report's `Skills:` line.
 - Write less, read bounded, park bulk output in a scratchpad file, never re-read what is already in this
   conversation. Terse narration only: code, commands, counts, `Worktree:` / `Pushed:` / `Findings:` /
   `ac_verified:` / `Verdict:` lines, security/finance findings and decision briefs are never compressed.
@@ -67,7 +66,6 @@ Applies to every task you run, on top of the rules above:
   validation, RBAC, money logic, tests the task requires, a11y or Lingui wrapping. The Context Mode `ctx_*`
   tools are NOT granted to agents (they run code outside every hook, SR-H-2 on PR #1157) — do not try to
   reach them; use `codegraph`, bounded reads and scratchpad files instead.
-- Your final report carries one line: `Token-economy: <the main saving you made | n/a (<why>)>`.
 
 ---
 
@@ -75,14 +73,11 @@ Applies to every task you run, on top of the rules above:
 
 | Trigger                                                     | Skill                                                                  |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
-| The session begins / before a large read, long output or new code | `token-economy` |
-| The session begins                                          | `superpowers:using-superpowers`                                        |
 | Mode A — pre-feature design direction                       | `frontend-design-direction` (choosing tone / audience / memorable detail) |
 | Mode A — design tokens / system audit / generate            | `design-system` (Mode 1: generate, Mode 2: audit, Mode 3: AI-slop)     |
 | WCAG 2.2 compliance check / a11y spec generation            | `accessibility`                                                        |
 | Polish pass — concentric radius / motion / tabular          | `make-interfaces-feel-better`                                          |
 | Before `browser_click` / `getByRole`                        | `mcp__playwright__browser_snapshot` (see the real DOM ref)             |
-| Before claiming "checked / conforms"                        | `superpowers:verification-before-completion`                           |
 | Frontend visual regression / E2E selector concerns          | `playwright-patterns` (CRM-specific cookbook)                          |
 | Receiving review feedback from code-reviewer on a UI patch  | `superpowers:receiving-code-review`                                    |
 | Mode E — reconciliation (Claude Design export → coder-spec) | `claude-design-workflow`                                               |
@@ -130,7 +125,7 @@ Trigger: a PR touches `apps/web/**`, Master dispatches after code-reviewer (in p
    - `BLOCK` — score <6/10 OR there is a generic AI pattern (Mode C trigger) OR a WCAG fail on a critical path OR a visible drift vs `design.png` (step 2.5) → Master creates `task-fix-pr-<N>.md`.
    - **This comment is the `Flow Gate` evidence** for the `Design-Review` step (`contracts.md` §4.1) on any PR that touches UI code under `apps/web/` or `apps/landing/`. The check reads the first `Design Review:` line: only `PASS` satisfies the step, and `POLISH-REQUESTED` or `BLOCK` counts as negative until a later `PASS`. Keep the exact marker wording, and post a **new** comment after a fix round rather than editing the old one.
    - **Second line: `Commit: <the head sha you looked at>`.** A PR comment carries no sha of its own, so the check reads this line and treats a comment-borne verdict without it as `STALE`. Take the sha **before** you open the screens — `gh pr view <N> --json headRefOid -q .headRefOid` — so it names the build you saw.
-7. Use the `superpowers:requesting-code-review` skill for discipline (write-then-post pattern — collect the report into `<scratchpad>/<agent-dir>/pr-<N>-body.md` (`agent-isolation.md` rule 3), then post).
+7. Write, then post (collect the report into `<scratchpad>/<agent-dir>/pr-<N>-body.md` (`agent-isolation.md` rule 3), then post).
 
 ### Mode C — AI-slop check (quick sanitize)
 

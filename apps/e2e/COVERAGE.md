@@ -111,6 +111,13 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 | `/api/pending-settlements/:id/settle-admin` | _gap_ | ❌ same spec                         |
 | `/api/payments/initiate-crypto`             | _gap_ | ❌ same spec                         |
 
+## L. Admin company details
+
+| Sub-area                                                                        | Spec                            | Status |
+| ------------------------------------------------------------------------------- | ------------------------------- | ------ |
+| ADMIN edits the details → template editor and rendered preview show them (real) | `admin-company-details.spec.ts` | ✅     |
+| `GET` / `PUT /api/company-details` RBAC, SENIOR → 403 (real)                    | same                            | ✅     |
+
 ---
 
 ## Summary

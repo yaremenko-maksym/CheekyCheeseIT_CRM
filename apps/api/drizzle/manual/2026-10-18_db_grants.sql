@@ -69,6 +69,7 @@ $columns$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.approvals,
   public.company_account,
+  public.company_details,
   public.consumed_tx_hashes,
   public.contract_templates,
   public.csp_reports,

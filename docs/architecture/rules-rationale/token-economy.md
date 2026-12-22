@@ -252,8 +252,11 @@ commands live in the skill, loaded on demand (progressive disclosure, `writing-f
 ## Why "mandatory for all agents" is procedural, not a hook
 
 Whether an agent read "too much" is a judgement over a transcript, not a pattern in a command; a hook
-would refuse legitimate reads. Observability is the `Token-economy:` report line plus reviewer checks
-(same device as `Worktree:` / `Pushed:`).
+would refuse legitimate reads. Observability is reviewer checks.
+
+Removed 2026-12-22 (owner-approved cleanup for Opus 5.6): the `Token-economy:` report line, its
+return-for-rework gate, and the skill call at every task start. The rule is always loaded, so the call
+loaded the same text twice, and a rework round costs more than the line could save.
 
 ## Moved from the rule 2026-10-31
 

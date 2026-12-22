@@ -241,6 +241,8 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   await page.route(new RegExp(`${API_RE}/finance/cash-parties$`), (r) =>
     jsonOk(r, [{ id: MAKSYM_ID, displayName: 'Maksym Yaremenko' }]),
   )
+  // Owner 2026-12-20: whom a MANAGER may pay a salary (id + displayName + role). Default: nobody.
+  await page.route(new RegExp(`${API_RE}/finance/salary-recipients$`), (r) => jsonOk(r, []))
   await page.route(new RegExp(`${API_RE}/finance/expenses/hints(\\?.*)?$`), (r) =>
     jsonOk(r, { projects: [], users: [] }),
   )

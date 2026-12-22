@@ -220,7 +220,7 @@ describe.each([
       return result
     },
     reject: (err: unknown) => mockPatch.mockRejectedValue(err),
-    toastText: 'Не вдалося зберегти контракт',
+    toastArgs: ['Не вдалося зберегти контракт'],
   },
   {
     name: 'useMarkContractReady',
@@ -232,7 +232,7 @@ describe.each([
       return result
     },
     reject: (err: unknown) => mockPost.mockRejectedValue(err),
-    toastText: 'Не вдалося позначити готовим',
+    toastArgs: ['Не вдалося позначити готовим', { duration: 10_000 }],
   },
   {
     name: 'useRevertContract',
@@ -244,7 +244,7 @@ describe.each([
       return result
     },
     reject: (err: unknown) => mockPost.mockRejectedValue(err),
-    toastText: 'Не вдалося повернути в чернетку',
+    toastArgs: ['Не вдалося повернути в чернетку'],
   },
   {
     name: 'useResetContractToTemplate',
@@ -256,7 +256,7 @@ describe.each([
       return result
     },
     reject: (err: unknown) => mockPost.mockRejectedValue(err),
-    toastText: 'Не вдалося скинути до шаблону',
+    toastArgs: ['Не вдалося скинути до шаблону'],
   },
   // SO9-M-1: the fifth DRAFT-only write, same 409 refetch contract as the four above.
   {
@@ -269,9 +269,9 @@ describe.each([
       return result
     },
     reject: (err: unknown) => mockPatch.mockRejectedValue(err),
-    toastText: 'Не вдалося зберегти значення змінних',
+    toastArgs: ['Не вдалося зберегти значення змінних'],
   },
-])('$name on failure', ({ run, reject, toastText }) => {
+])('$name on failure', ({ run, reject, toastArgs }) => {
   beforeEach(() => {
     mockPatch.mockReset()
     mockPost.mockReset()
@@ -289,7 +289,7 @@ describe.each([
     expect(invalidateSpy).toHaveBeenCalledTimes(2)
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['employee-contract', 'user-uuid'] })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['contract-variables', 'user-uuid'] })
-    expect(toast.error).toHaveBeenCalledWith(toastText)
+    expect(toast.error).toHaveBeenCalledWith(...toastArgs)
   })
 
   // SO8-M-2: the toast says the page already shows the current status, so the refetch must have
@@ -328,7 +328,7 @@ describe.each([
     await waitFor(() => expect(result.current.isError).toBe(true))
 
     expect(invalidateSpy).not.toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledWith(toastText)
+    expect(toast.error).toHaveBeenCalledWith(...toastArgs)
   })
 })
 

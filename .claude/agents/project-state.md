@@ -153,7 +153,7 @@ Versions — see `RULES.md` §7.
 | **JUNIOR**     | Projects where they are an active member (project_members with leftAt=NULL)             |
 | **HR**         | Their teams (SENIOR and DROP), the projects in their scope (§4.1), the interview boards of their seniors |
 | **DROP** | Payment routing: their own team, the projects they are the drop of, their own transactions |
-| **MANAGER** | The projects and teams assigned to them (`managerId`), the people in that scope (`getManagerScope`; writes only to people exclusively theirs, `isExclusivelyMine`), the cash rows recorded under them, their own partner account |
+| **MANAGER** | The projects and teams assigned to them (`managerId`), the people in that scope (`getManagerScope`; writes only to people exclusively theirs, `isExclusivelyMine`), the cash rows recorded under them, their own partner account. Creates and pays the salary of any active JUNIOR or HR except themselves, also outside that scope and for months after the legacy cutoff (`managerPayableSalaryScope`, owner 2026-12-20) |
 
 ### 3.1. Sidebar navigation (RBAC visibility)
 

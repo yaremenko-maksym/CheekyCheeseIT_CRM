@@ -84,7 +84,11 @@ function makeHarness(status = 'DRAFT', updateReturnsNothing = false) {
           // race below still reaches the UPDATE twice and its WHERE separates the two.
           select: () => ({
             from: () => ({
-              where: () => ({ for: () => ({ limit: async () => [{ ...(frozenRead ?? row) }] }) }),
+              where: () => ({
+                for: () => ({ limit: async () => [{ ...(frozenRead ?? row) }] }),
+                // the company details: no stored row
+                limit: async () => [],
+              }),
             }),
           }),
           update: () => ({

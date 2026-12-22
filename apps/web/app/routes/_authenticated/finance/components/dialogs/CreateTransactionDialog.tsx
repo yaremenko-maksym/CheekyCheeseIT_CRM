@@ -25,6 +25,7 @@ import { Label } from '@/components/ui/label'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { Textarea } from '@/components/ui/textarea'
 import { DatePickerField } from '@/components/ui/date-picker'
+import { financeApi } from '../../api'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 import { emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import {
@@ -33,6 +34,7 @@ import {
   type CreateKeyType,
   computeObligationPreviews,
   defaultSalaryMonthFor,
+  MANAGER_FIRST_WRITABLE_MONTH,
   getRate,
   needsConversion,
   type Currency,
@@ -88,7 +90,7 @@ export function CreateTransactionDialog({
   // reach this dialog (FinancePage guards them out).
   const isDrop = user?.role === 'DROP'
   // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver himself or an allowed
-  // ADMIN since manager finance parity D-INCOME / the D2 override; own non-USDT projects, and any of his USDT projects since G5) and SALARY (his scoped users). Owner 2026-12-12: also an
+  // ADMIN since manager finance parity D-INCOME / the D2 override; own non-USDT projects, and any of his USDT projects since G5) and SALARY (any active JUNIOR or HR, owner 2026-12-20). Owner 2026-12-12: also an
   // EXPENSE, which the API takes only as a PROJECT expense of his own live project.
   const isManager = user?.role === 'MANAGER'
   // task-admin-income-unified: the former separate `USDT_INCOME` type is gone
@@ -327,13 +329,16 @@ export function CreateTransactionDialog({
   // task-salary-no-admin-receiver: mirror backend allow-list via shared constant —
   // ADMIN excluded (income via shares); all salaried roles eligible.
   // SALARY_ELIGIBLE_ROLES is the single source of truth (packages/shared).
-  // PR 7b review round 1 (SO-8): a MANAGER's salary goes only to a JUNIOR of his scope (the API
-  // refuses every other recipient); his `/users` is already his scope.
-  const salaryTargets = allUsers.filter((u) =>
-    isManager
-      ? u.role === 'JUNIOR'
-      : (SALARY_ELIGIBLE_ROLES as ReadonlyArray<string>).includes(u.role),
-  )
+  // Owner 2026-12-20: a MANAGER pays any active JUNIOR or HR. His `/users` holds only his own
+  // scope, so his list comes from the API that also decides whom he may pay.
+  const salaryRecipients = useQuery({
+    queryKey: ['finance-salary-recipients'],
+    queryFn: financeApi.getSalaryRecipients,
+    enabled: open && isManager && type === 'SALARY',
+  })
+  const salaryTargets: UserOption[] = isManager
+    ? (salaryRecipients.data ?? [])
+    : allUsers.filter((u) => (SALARY_ELIGIBLE_ROLES as ReadonlyArray<string>).includes(u.role))
   const validate = useCreateTransactionValidator({
     amount,
     receipt,
@@ -577,8 +582,11 @@ export function CreateTransactionDialog({
               clearFieldError={clearFieldError}
               fieldErrors={fieldErrors}
               salaryTargets={salaryTargets}
+              salaryTargetsLoadFailed={salaryRecipients.isError}
+              onRetrySalaryTargets={() => void salaryRecipients.refetch()}
               salaryMonth={salaryMonth}
               setSalaryMonth={setSalaryMonth}
+              minMonth={isManager ? MANAGER_FIRST_WRITABLE_MONTH : undefined}
             />
           )}
 

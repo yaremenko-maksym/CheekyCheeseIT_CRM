@@ -5,6 +5,7 @@ import { Throttle } from '@nestjs/throttler'
 import { signContractSchema, type SessionUser } from '@crm/shared'
 import { SensitiveWriteThrottle } from '../config/throttle-decorators'
 import { CurrentUser } from '../auth/current-user.decorator'
+import { withoutCompanyValues } from './company-details.store'
 import { SignedContractsService } from './signed-contracts.service'
 import { ContractPdfService } from './contract-pdf.service'
 import { EmployeeContractsService } from './employee-contracts.service'
@@ -45,25 +46,31 @@ export class SignedContractsController {
   // global ceiling (see apps/api/src/config/throttle-decorators.ts).
   @Post('sign')
   @SensitiveWriteThrottle()
-  sign(@Body() body: unknown, @CurrentUser() user: SessionUser, @Req() request: FastifyRequest) {
-    const { typedName } = signContractSchema.parse(body)
+  async sign(
+    @Body() body: unknown,
+    @CurrentUser() user: SessionUser,
+    @Req() request: FastifyRequest,
+  ) {
+    const { typedName, textHash } = signContractSchema.parse(body)
     const ip = (request.ip as string | undefined) ?? null
     const userAgent = (request.headers['user-agent'] as string | undefined)?.slice(0, 1000) ?? null
 
-    return this.service.sign({
+    const signed = await this.service.sign({
       userId: user.id,
       userRole: user.role,
       typedName,
+      textHash,
       ip,
       userAgent,
       // Бэклог 212 — see signed-contracts.service.ts `sign()` doc.
       impersonatorId: user.impersonatorId ?? null,
     })
+    return withoutCompanyValues(signed)
   }
 
   @Get('me')
-  findMine(@CurrentUser() user: SessionUser) {
-    return this.service.findMine(user.id)
+  async findMine(@CurrentUser() user: SessionUser) {
+    return (await this.service.findMine(user.id)).map(withoutCompanyValues)
   }
 
   /**
@@ -84,8 +91,9 @@ export class SignedContractsController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
-    return this.service.findById(id, user)
+  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
+    const row = await this.service.findById(id, user)
+    return user.role === 'ADMIN' ? row : withoutCompanyValues(row)
   }
 
   /**

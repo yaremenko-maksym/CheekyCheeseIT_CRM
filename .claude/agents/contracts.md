@@ -151,10 +151,7 @@ The "critical-path trigger zones" references from `orchestration-routing.md`, `a
 
 Binding on every dispatch (`rules/common/token-economy.md`, skill `token-economy`, added 2026-10-24):
 
-- **Dispatch prompt:** Master includes one line — "Follow token-economy: invoke the skill at start; report
-  carries `Token-economy:`." (The agent prompts already say so; the line is the reminder at the point of use.)
-- **Acceptance:** a report without a `Token-economy: <saving | n/a (why)>` line is returned for rework, like a
-  missing `Worktree:` / `Pushed:` / `Verdict:` line. A report that restates the diff/task in prose where the
+- **Acceptance:** a report that restates the diff/task in prose where the
   fixed lines would do is a finding.
 - **Master's own turns:** tier by `model-routing.md`; no text turn on a non-terminal event; bulk output to a
   scratchpad file; breadth-first surveys are a fan-out (`orchestration-routing.md`), not Master's context.
@@ -280,7 +277,7 @@ instead of piling findings onto an old monolithic `coder` via `t3_thread_send`.
    steps, and never merge PRs or set `merge-approved`.
 8. **Final report:** `Worktree: <path> (verified)`, routing line per leaf, each leaf's acceptance
    result, outside-file changes workers reported, open questions, `Pushed: <branch> @ <sha>` (or
-   `Stage commit: <sha>`), and `Token-economy: <...>`.
+   `Stage commit: <sha>`).
 
 ### Swarm leaf worker (`Mode: swarm-leaf`)
 
@@ -300,7 +297,7 @@ Overrides the monolithic PR/push sections of `coder.md` / `autotest.md` / `devop
   spawning any sub-agents (including ECC sub-agents).
 - **Report:** `Worktree: <path> (verified)`, `Leaf commit: <sha> (branch: <branch>)`,
   `Pushed: nothing — swarm leaf (planner integrates)`, acceptance command + exact pass output,
-  outside-file changes (or `none`), `Token-economy: <...>`.
+  outside-file changes (or `none`).
 
 ### Review & Flow Gate ownership
 

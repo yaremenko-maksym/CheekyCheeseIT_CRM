@@ -9,8 +9,13 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { VariablesPanel } from '../VariablesPanel'
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+}))
 
 function renderPanel() {
   return render(
@@ -61,7 +66,8 @@ describe('VariablesPanel — system variable SOURCE column (i18n)', () => {
   it.each([
     ['employeeName', 'Профіль співробітника'],
     ['onboardingDate', 'Авто'],
-    ['companyName', 'Константи компанії'],
+    ['companyName', 'Реквізити компанії'],
+    ['companyContactEmail', 'Реквізити компанії'],
     ['companySharePercent', 'Авто (100 − sharePercent)'],
     ['requisites', 'Авто (за способом виплати)'],
     ['contractNumber', 'Авто (CHK-N-YYYY)'],

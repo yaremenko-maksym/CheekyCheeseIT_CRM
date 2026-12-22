@@ -35,15 +35,20 @@ const refused = new ForbiddenException('refused')
 
 const DB = { db: 'the-db' }
 
+/** A service row carries the frozen company details; the response must not (ADMIN-only data). */
+const serviceRow = (id: string) => ({ id, companyDetailsSnapshot: { companyVat: 'TEST-VAT-000' } })
+/** No stored company details: the old values are used. */
+const noCompanyRow = () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) })
+
 function makeController() {
   const service = {
-    getOrCreateForUser: vi.fn().mockResolvedValue('created'),
-    getActiveForUser: vi.fn().mockResolvedValue('active'),
-    updateBody: vi.fn().mockResolvedValue('updated'),
-    markReady: vi.fn().mockResolvedValue('ready'),
-    revert: vi.fn().mockResolvedValue('reverted'),
-    resetToTemplate: vi.fn().mockResolvedValue('reset'),
-    updateCustomValues: vi.fn().mockResolvedValue('values'),
+    getOrCreateForUser: vi.fn().mockResolvedValue(serviceRow('created')),
+    getActiveForUser: vi.fn().mockResolvedValue(serviceRow('active')),
+    updateBody: vi.fn().mockResolvedValue(serviceRow('updated')),
+    markReady: vi.fn().mockResolvedValue(serviceRow('ready')),
+    revert: vi.fn().mockResolvedValue(serviceRow('reverted')),
+    resetToTemplate: vi.fn().mockResolvedValue(serviceRow('reset')),
+    updateCustomValues: vi.fn().mockResolvedValue(serviceRow('values')),
     getContractVariables: vi.fn().mockResolvedValue('variables'),
   }
   const controller = new EmployeeContractsController(
@@ -72,7 +77,7 @@ describe('EmployeeContractsController.get', () => {
   it('a MANAGER with an exclusively-his user lazy-creates', async () => {
     access.managerWritesUser.mockResolvedValue(true)
     const { controller, service } = makeController()
-    await expect(controller.get(USER_ID, manager)).resolves.toBe('created')
+    await expect(controller.get(USER_ID, manager)).resolves.toEqual({ id: 'created' })
     expect(access.managerWritesUser).toHaveBeenCalledWith(DB, manager, USER_ID)
     expect(service.getOrCreateForUser).toHaveBeenCalledWith(USER_ID, manager)
   })
@@ -80,7 +85,7 @@ describe('EmployeeContractsController.get', () => {
   it('a MANAGER with a readable, not exclusive user reads without creating', async () => {
     access.managerWritesUser.mockResolvedValue(false)
     const { controller, service } = makeController()
-    await expect(controller.get(USER_ID, manager)).resolves.toBe('active')
+    await expect(controller.get(USER_ID, manager)).resolves.toEqual({ id: 'active' })
     expect(service.getActiveForUser).toHaveBeenCalledWith(USER_ID)
     expect(service.getOrCreateForUser).not.toHaveBeenCalled()
   })
@@ -88,7 +93,7 @@ describe('EmployeeContractsController.get', () => {
   it('an ADMIN lazy-creates', async () => {
     access.managerWritesUser.mockResolvedValue(false)
     const { controller, service } = makeController()
-    await expect(controller.get(USER_ID, admin)).resolves.toBe('created')
+    await expect(controller.get(USER_ID, admin)).resolves.toEqual({ id: 'created' })
     expect(service.getOrCreateForUser).toHaveBeenCalledWith(USER_ID, admin)
   })
 })
@@ -96,7 +101,7 @@ describe('EmployeeContractsController.get', () => {
 describe('EmployeeContractsController writes — the gate runs before the body parse', () => {
   const cases: [string, (c: EmployeeContractsController) => Promise<unknown>, string][] = [
     ['update', (c) => c.update(USER_ID, {}, manager), 'updateBody'],
-    ['markReady', (c) => c.markReady(USER_ID, manager), 'markReady'],
+    ['markReady', (c) => c.markReady(USER_ID, manager, 'en'), 'markReady'],
     ['revert', (c) => c.revert(USER_ID, {}, manager), 'revert'],
     ['reset', (c) => c.reset(USER_ID, manager), 'resetToTemplate'],
     ['updateCustomValues', (c) => c.updateCustomValues(USER_ID, {}, manager), 'updateCustomValues'],
@@ -116,10 +121,25 @@ describe('EmployeeContractsController writes — the gate runs before the body p
   it('markReady and reset reach the service once the gate passes', async () => {
     access.assertMayWriteUserContract.mockResolvedValue(undefined)
     const { controller, service } = makeController()
-    await expect(controller.markReady(USER_ID, manager)).resolves.toBe('ready')
-    await expect(controller.reset(USER_ID, manager)).resolves.toBe('reset')
-    expect(service.markReady).toHaveBeenCalledWith(USER_ID, manager)
+    await expect(controller.markReady(USER_ID, manager, 'en')).resolves.toEqual({ id: 'ready' })
+    await expect(controller.reset(USER_ID, manager)).resolves.toEqual({ id: 'reset' })
+    // the refusal names company details in the viewer's language
+    expect(service.markReady).toHaveBeenCalledWith(USER_ID, manager, 'en')
     expect(service.resetToTemplate).toHaveBeenCalledWith(USER_ID, manager)
+  })
+
+  it('no write returns the frozen company details', async () => {
+    access.assertMayWriteUserContract.mockResolvedValue(undefined)
+    const { controller } = makeController()
+    await expect(controller.update(USER_ID, { bodyMarkdown: '# Body' }, manager)).resolves.toEqual({
+      id: 'updated',
+    })
+    await expect(
+      controller.revert(USER_ID, { expectedStatus: 'SIGNED' }, manager),
+    ).resolves.toEqual({ id: 'reverted' })
+    await expect(
+      controller.updateCustomValues(USER_ID, { customValues: { ref: 'R-1' } }, manager),
+    ).resolves.toEqual({ id: 'values' })
   })
 })
 
@@ -187,6 +207,7 @@ describe('EmployeeContractsController.getPdf', () => {
         query: {
           users: { findFirst: vi.fn().mockResolvedValue(userRow) },
         },
+        select: noCompanyRow,
       },
     }
     const service = {
@@ -258,6 +279,7 @@ describe('EmployeeContractsController.getPdf — the rendered body a MANAGER get
         query: {
           users: { findFirst: vi.fn().mockResolvedValue(userRow) },
         },
+        select: noCompanyRow,
       },
     }
     const service = {

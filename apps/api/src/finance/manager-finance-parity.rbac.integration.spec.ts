@@ -320,9 +320,10 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
         [id],
       )
       expect(row).toEqual({ status: 'PAID', manager_id: null, sender_id: app.admin.id })
-      // SP-4: only the PAY entry keeps it in his salary-parts scope (no snapshot).
       expect(await salaryPart(app.manager, id)).toMatchObject({ id, status: 'PAID' })
-      expect(await salaryPart(app.otherManager, id)).toBeUndefined()
+      // Owner 2026-12-20: the other manager may pay this employee too, so the duplicate warning
+      // shows him the part; the row itself stays out of his list and single read (below).
+      expect(await salaryPart(app.otherManager, id)).toMatchObject({ id, status: 'PAID' })
 
       const masked = {
         id,

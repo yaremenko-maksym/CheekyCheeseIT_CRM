@@ -1,11 +1,12 @@
 import { HttpStatus } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
-import type { CustomVariable } from '@crm/shared'
-import { isUnfilledContractValue } from '@crm/shared'
+import type { CustomVariable, Locale } from '@crm/shared'
+import { COMPANY_DETAIL_LABELS, createI18n, isUnfilledContractValue } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { contractTemplates } from '../database/schema'
 import type { EmployeeContract, User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import type { ContractCompanyDetails } from './company-details.store'
 import { renderContractSnapshot } from './contract-rendering'
 
 /** QA-LOW-1: how many unfilled field labels a mark-ready refusal lists before "and N more". */
@@ -15,16 +16,21 @@ const UNFILLED_FIELDS_SHOWN = 5
  * CR-M-1 / SO2-M-1 / QA-HIGH-1: render exactly what `sign` would snapshot (same inputs, same
  * resolution as the preview) and refuse while it still holds an unfilled custom variable, a
  * leftover `{{key}}` or a `[ВПИШИ` stub. Reads `contract` as passed — the caller's locked row.
+ * `company` must be the details the caller freezes in the contract. A blank one that the text uses
+ * is refused last, named in the language of the viewer.
  */
 export async function assertReadyToOffer(
   tx: DrizzleTx,
   contract: EmployeeContract,
   user: User,
+  company: ContractCompanyDetails,
+  viewerLocale: Locale,
 ): Promise<void> {
   const customValues = (contract.customValues as Record<string, string> | null) ?? {}
-  const { unfilledKeys, gapSource } = renderContractSnapshot(
+  const { unfilledKeys, gapSource, emptyCompanyKeys } = renderContractSnapshot(
     contract.bodyMarkdown,
     user,
+    company,
     new Date(),
     customValues,
   )
@@ -64,6 +70,12 @@ export async function assertReadyToOffer(
     // SO3-L / CR-L-2: say where the stub is, never its value.
     throw apiError('CONTRACT_BODY_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST, {
       source: gapSource,
+    })
+  }
+  if (emptyCompanyKeys.length > 0) {
+    const i18n = createI18n(viewerLocale)
+    throw apiError('CONTRACT_COMPANY_DETAILS_MISSING', HttpStatus.BAD_REQUEST, {
+      fields: emptyCompanyKeys.map((key) => `«${i18n._(COMPANY_DETAIL_LABELS[key])}»`).join(', '),
     })
   }
 }

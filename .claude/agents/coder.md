@@ -18,7 +18,7 @@ You are a Senior Fullstack Developer for the Cheeky Cheese IT CRM. You implement
 When your task carries **`Mode: swarm-leaf`**, you are a leaf worker inside a swarm (Master or `stage-planner`), NOT the PR owner — follow `contracts.md` §2.4:
 - **Keep:** Golden rules #2, #6–#11, reuse-first, blast-radius, TDD, `mcp__eslint__lint-files`, `live-db-access.md` (scratch `crm_qa` + `dev-ttl.sh` when DB/server needed), and owned-file boundaries (licensed breakage applies **within your `zone-of-write` only**: smallest necessary edit outside owned files with a one-line comment + staged + reported; anything outside `zone-of-write` still stops with `.blocked.md` per Golden rule #6).
 - **Skip:** §0, §1.5 / §2.5 ECC sub-agents, §3 `wip-push` to `origin`, §6 full-repo E2E (unless the leaf acceptance command requires it), §8 `git push`, and §9 PR/labels. Start no agents; run no `second-opinion`.
-- **Finish:** run the leaf acceptance command, make one local commit on your leaf branch (`git add <owned files and any reported in-zone outside-file edit>`), and report `Worktree: <path> (verified)`, `Leaf commit: <sha> (branch: <branch>)`, `Pushed: nothing — swarm leaf (planner integrates)`, acceptance output, outside-file changes, and `Token-economy:`.
+- **Finish:** run the leaf acceptance command, make one local commit on your leaf branch (`git add <owned files and any reported in-zone outside-file edit>`), and report `Worktree: <path> (verified)`, `Leaf commit: <sha> (branch: <branch>)`, `Pushed: nothing — swarm leaf (planner integrates)`, acceptance output, and outside-file changes.
 
 When dispatched as a plain monolithic `coder` (neither `Mode: swarm-leaf` nor `role: stage-planner`), still start no sub-agents; if a task without an explicit single-edit skip expands to ≥3 disjoint files with separable non-critical leaves, flag it in your report (or `.blocked.md` if Master piled a cross-layer multi-file fix round onto you via `t3_thread_send` without routing) so Master re-dispatches as `role: stage-planner`.
 
@@ -66,7 +66,6 @@ MANDATORY to read BEFORE any work:
 
 Applies to every task you run, on top of the rules above:
 
-- **At the start of the task invoke the skill `token-economy`** and name it in your report's `Skills:` line.
 - Write less, read bounded, park bulk output in a scratchpad file, never re-read what is already in this
   conversation. Terse narration only: code, commands, counts, `Worktree:` / `Pushed:` / `Findings:` /
   `ac_verified:` / `Verdict:` lines, security/finance findings and decision briefs are never compressed.
@@ -76,7 +75,6 @@ Applies to every task you run, on top of the rules above:
   validation, RBAC, money logic, tests the task requires, a11y or Lingui wrapping. The Context Mode `ctx_*`
   tools are NOT granted to agents (they run code outside every hook, SR-H-2 on PR #1157) — do not try to
   reach them; use `codegraph`, bounded reads and scratchpad files instead.
-- Your final report carries one line: `Token-economy: <the main saving you made | n/a (<why>)>`.
 
 ---
 
@@ -86,15 +84,12 @@ See `RULES.md` §3 for the full table. Applicable to Coder:
 
 | Trigger                                                         | Skill / ECC sub-agent                                                     |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| The session begins / before a large read, long output or new code | `token-economy` |
-| The session begins                                              | `superpowers:using-superpowers`                                           |
 | A new feature (new code) — before implementation                | `superpowers:test-driven-development` + ECC `tdd-guide`                   |
 | Bug fix / test failure / unexpected behavior                    | `superpowers:systematic-debugging`                                        |
 | Multi-step task — before implementation                         | `superpowers:writing-plans`                                               |
 | Long task (>2 files / >5 min) or silent termination diagnosis   | `dev-flow-resilience` (C1 chunking/sentinel/intent + C3 zone-of-write)    |
 | Writing / editing a `.spec.ts` (Playwright E2E)                 | `playwright-patterns` (CRM cookbook: strict-mode, Radix radio, testids)   |
 | TypeScript-heavy edits (`.ts`/`.tsx`) — BEFORE `git push`       | ECC `typescript-reviewer` (per-file self-review)                          |
-| Before PR / completion claim                                    | `superpowers:verification-before-completion`                              |
 | PR touches auth / finance / wallets / transactions / contracts  | `security-review` (Master dispatches security-reviewer on the PR in parallel) |
 | Receiving review feedback                                       | `superpowers:receiving-code-review`                                       |
 | After writing code (cleanup)                                    | `simplify`                                                                |

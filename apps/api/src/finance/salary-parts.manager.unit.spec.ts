@@ -1,8 +1,9 @@
 /**
  * Manager-role plan PR 7b, QA-MED-1 + SR-M-4 / CR-M-6 / SO-1: `getSalaryParts` scopes a MANAGER
- * through his list's read predicate `managerReadScope(id, false)` itself (money scope + payable junior
- * salary + post-cutoff salaries he sent; legacy months and other managers' rows excluded; his archived
- * projects stay readable, #1615 g3), never through a hand-made copy. An ADMIN read is unscoped.
+ * through his list's read predicate `managerReadScope(id, false)` itself (money scope + the salaries he
+ * may pay + post-cutoff salaries he sent; legacy months excluded; his archived projects stay readable,
+ * #1615 g3), never through a hand-made copy. Owner 2026-12-20: for a receiver and month he may record
+ * a salary for he sees every part, so he never pays a month twice blindly. An ADMIN read is unscoped.
  * Split out of `salary-month-gap.unit.spec.ts`, which is already over the file-size limit.
  */
 import { describe, expect, it, vi } from 'vitest'
@@ -36,16 +37,23 @@ function user(role: SessionUser['role']): SessionUser {
   }
 }
 
-function capture(rows: unknown[] = []) {
-  const cap: { where?: unknown } = {}
+/** `receiver`: what the "may he record a salary for this person" read returns; `rows`: the parts. */
+function capture(rows: unknown[] = [], receiver: unknown[] = []) {
+  const cap: { where?: unknown; receiverReads: number } = { receiverReads: 0 }
   const db = {
     db: {
       select: () => ({
         from: () => ({
-          where: (w: unknown) => {
-            cap.where = w
-            return { orderBy: async () => rows }
-          },
+          where: (w: unknown) => ({
+            limit: async () => {
+              cap.receiverReads += 1
+              return receiver
+            },
+            orderBy: async () => {
+              cap.where = w
+              return rows
+            },
+          }),
         }),
       }),
     },
@@ -53,7 +61,29 @@ function capture(rows: unknown[] = []) {
   return { cap, svc: makeTransactionsService({ db: db as never }) }
 }
 
-describe('getSalaryParts — a MANAGER reads only inside managerMoneyScope (SR-M-4)', () => {
+// Owner 2026-12-20: no blind double pay. For a person he may record a salary for he sees every part
+// of the month, whoever paid it and whatever snapshot it carries.
+describe('getSalaryParts — a MANAGER and a receiver he may pay', () => {
+  it('reads every part of the receiver and month, as an ADMIN does', async () => {
+    const manager = capture([], [{ id: QUERY.receiverId }])
+    await manager.svc.getSalaryParts(user('MANAGER'), QUERY)
+    const admin = capture()
+    await admin.svc.getSalaryParts(user('ADMIN'), QUERY)
+
+    expect(compileWhere(manager.cap.where)).toEqual(compileWhere(admin.cap.where))
+    expect(manager.cap.receiverReads).toBe(1)
+    expect(admin.cap.receiverReads).toBe(0)
+  })
+
+  it('keeps his own list as the limit for a legacy month, without the receiver read', async () => {
+    const manager = capture([], [{ id: QUERY.receiverId }])
+    await manager.svc.getSalaryParts(user('MANAGER'), { ...QUERY, month: '2026-11' })
+    expect(compileWhere(manager.cap.where).sql).toContain('"transactions"."manager_id" = ')
+    expect(manager.cap.receiverReads).toBe(0)
+  })
+})
+
+describe('getSalaryParts — for any other receiver a MANAGER reads only inside his list (SR-M-4)', () => {
   it('a MANAGER read filters by a sub-select carrying the whole money-scope predicate', async () => {
     const manager = capture()
     await manager.svc.getSalaryParts(user('MANAGER'), QUERY)
@@ -63,8 +93,8 @@ describe('getSalaryParts — a MANAGER reads only inside managerMoneyScope (SR-M
       '"non_deleted_transactions"."id" in (select "id" from "transactions"',
     )
     // #1615 g3 (owner 2026-12-10): his archived projects stay readable, so the money-scope branch
-    // has no archived clause; the only ones are the G4 junior branch's own (raw aliases ra/jp/ap).
-    expect(where.sql.replace(/\b(ra|jp|ap)\.archived_at/g, '')).not.toContain('archived_at')
+    // has no archived clause; the only ones are the payable-salary branch's own (raw aliases ra/ap).
+    expect(where.sql.replace(/\b(ra|ap)\.archived_at/g, '')).not.toContain('archived_at')
     expect(where.sql).toContain('"transactions"."manager_id" = ')
     expect(where.sql).toContain('"transactions"."period_month" > ')
     expect(where.params.slice(0, 3)).toEqual(['SALARY', QUERY.receiverId, MONTH])
@@ -72,22 +102,9 @@ describe('getSalaryParts — a MANAGER reads only inside managerMoneyScope (SR-M
     expect(where.params).toContain('2026-11')
   })
 
-  // Fix round 1, SR-L-1: the parts list shows his junior's PENDING no-snapshot part his list and
-  // pay already admit (`managerJuniorSalaryScope`), so the duplicate-part warning is not blind to it.
-  it('a MANAGER read also admits his junior’s payable salary part (G4)', async () => {
-    const manager = capture()
-    await manager.svc.getSalaryParts(user('MANAGER'), QUERY)
-    const where = compileWhere(manager.cap.where)
-
-    expect(where.sql).toContain('"transactions"."manager_id" is null or')
-    expect(where.sql).toContain('jm.left_at is null')
-    expect(where.sql).toContain("ju.role = 'JUNIOR'")
-    expect(where.params).toContain('PENDING')
-  })
-
-  // Final fix wave I2: a junior part with no snapshot that he already PAID (sender = him, post-cutoff)
-  // is neither money scope (SALARY is not CASH) nor payable junior salary (not PENDING). It must still
-  // be listed, or the duplicate-part warning goes blind to it and he pays the month twice. The filter
+  // Final fix wave I2: a part with no snapshot that he already PAID (sender = him, post-cutoff) is
+  // neither money scope (SALARY is not CASH) nor a payable salary (not PENDING). It must still be
+  // listed (for a receiver whose role changed since, or an archived one), or the duplicate-part warning goes blind to it and he pays the month twice. The filter
   // is therefore his list's own read predicate, `managerReadScope(id, false)`, not a narrower copy.
   it('a MANAGER read keeps a junior part he already PAID: the filter is managerReadScope(id, false)', async () => {
     const manager = capture()

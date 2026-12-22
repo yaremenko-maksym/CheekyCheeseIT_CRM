@@ -51,7 +51,10 @@ beforeEach(async () => {
   apiGet.mockReset().mockImplementation((url: string) => {
     if (url === '/onboarding/status') return status()
     if (url === '/tos/current') return Promise.resolve({ data: { id: 't', bodyMarkdown: 'Terms' } })
-    return Promise.resolve({ data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }) })
+    return Promise.resolve({
+      data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      headers: {},
+    })
   })
 })
 afterEach(() => queryClient.clear())

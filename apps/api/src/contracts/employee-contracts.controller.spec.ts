@@ -24,6 +24,8 @@ const viewer: SessionUser = {
 
 const contractId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 
+const contractRow = { id: contractId, status: 'DRAFT', companyDetailsSnapshot: { companyVat: 'X' } }
+
 function makeController(service: Record<string, ReturnType<typeof vi.fn>>) {
   return new EmployeeContractsController(service as never, {} as never, {} as never, {} as never)
 }
@@ -53,12 +55,14 @@ describe('EmployeeContractsController.revert — required expectedStatus body (S
   it.each([['READY_TO_SIGN'], ['SIGNED']])(
     'passes expectedStatus "%s" to the service exactly as confirmed',
     async (expectedStatus) => {
-      const service = { revert: vi.fn().mockResolvedValue('reverted') }
+      const service = { revert: vi.fn().mockResolvedValue(contractRow) }
       const controller = makeController(service)
 
-      await expect(controller.revert(contractId, { expectedStatus }, viewer)).resolves.toBe(
-        'reverted',
-      )
+      // The frozen company details are ADMIN-only data: never part of the response.
+      await expect(controller.revert(contractId, { expectedStatus }, viewer)).resolves.toEqual({
+        id: contractId,
+        status: 'DRAFT',
+      })
       expect(service.revert).toHaveBeenCalledWith(contractId, expectedStatus, viewer)
     },
   )

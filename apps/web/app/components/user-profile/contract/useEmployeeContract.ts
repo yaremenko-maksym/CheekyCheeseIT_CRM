@@ -148,7 +148,8 @@ export function useMarkContractReady(userId: string) {
     },
     onError: async (err: unknown) => {
       await refetchContractOn409(qc, userId, err)
-      toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`))
+      // The refusal can name several fields to fill in: the default 4 s is too short to read it.
+      toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`), { duration: 10_000 })
     },
   })
 }
@@ -205,7 +206,7 @@ export function useResetContractToTemplate(userId: string) {
 /**
  * Returns a function that fetches the PDF blob on demand and creates an object URL.
  * The caller is responsible for revoking the URL when done.
- * Throttle: 5 req/min — backend returns 429 if exceeded.
+ * Throttle: 20 req/min — backend returns 429 if exceeded.
  */
 export async function fetchContractPdfBlob(
   userId: string,

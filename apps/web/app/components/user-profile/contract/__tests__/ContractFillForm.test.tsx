@@ -33,8 +33,15 @@ vi.mock('sonner', () => ({
 // Mock react-router-dom / TanStack Router navigate (used by MissingFieldsBanner)
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
-  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  Link: ({ children, to, target }: { children: React.ReactNode; to?: string; target?: string }) => (
+    <a href={to} target={target}>
+      {children}
+    </a>
+  ),
 }))
+
+const auth = vi.hoisted(() => ({ user: null as { role: string } | null }))
+vi.mock('@/context/auth', () => ({ useAuth: () => auth }))
 
 const mutations = vi.hoisted(() => ({ save: vi.fn(), markReady: vi.fn() }))
 
@@ -139,6 +146,29 @@ describe('ContractFillForm — AutoFilledRow displays resolved values', () => {
       expect(screen.getByTestId('auto-var-value-employeeName').textContent).toBe(
         'Коваленко Олена Іванівна',
       )
+    })
+  })
+
+  it('shows a withheld company value as filled, with its label and no value element', async () => {
+    mockUseContractVariables.mockReturnValue({
+      data: makeVariablesResponse({
+        variables: [
+          { key: 'companyBank', label: 'Bank', source: 'company', value: '', isEmpty: false },
+        ],
+      }),
+      isLoading: false,
+      error: null,
+    })
+
+    render(<ContractFillForm userId="user-uuid" savedCustomValues={{}} onReady={() => {}} />, {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auto-var-filled-companyBank')).toBeTruthy()
+      expect(screen.getByTestId('auto-var-label-companyBank').textContent).toBe('Bank')
+      expect(screen.queryByTestId('auto-var-value-companyBank')).toBeNull()
+      expect(screen.queryByTestId('auto-var-empty-companyBank')).toBeNull()
     })
   })
 
@@ -366,5 +396,80 @@ describe('ContractFillForm — custom-variable gate and submit', () => {
     } finally {
       process.off('unhandledRejection', unhandled)
     }
+  })
+})
+
+describe('ContractFillForm — empty company variable', () => {
+  const EMPTY_BANK = {
+    key: 'companyBank',
+    label: 'Банківські реквізити',
+    source: 'company' as const,
+    value: '',
+    isEmpty: true,
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    auth.user = { role: 'ADMIN' }
+    mutations.save.mockResolvedValue(undefined)
+    mutations.markReady.mockResolvedValue(undefined)
+    await loadCatalog('uk')
+  })
+
+  function renderWith(variables: ContractVariablesResponse['variables']) {
+    mockUseContractVariables.mockReturnValue({
+      data: makeVariablesResponse({ variables }),
+      isLoading: false,
+      error: null,
+    })
+    render(<ContractFillForm userId="user-uuid" savedCustomValues={{}} onReady={() => {}} />, {
+      wrapper: makeWrapper(),
+    })
+  }
+
+  it('shows it as empty with a link to the company details page for an ADMIN', () => {
+    renderWith([EMPTY_BANK])
+
+    expect(screen.getByTestId('auto-var-empty-companyBank')).toBeInTheDocument()
+    expect(screen.getByTestId('auto-var-company-hint-companyBank')).toHaveTextContent(
+      'Заповніть на сторінці «Реквізити компанії».',
+    )
+    const link = screen.getByRole('link', { name: 'Реквізити компанії' })
+    expect(link).toHaveAttribute('href', '/admin/company')
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+
+  it.each([{ role: 'HR' }, null])(
+    'tells %o that the administrator fills it in, without a link',
+    (user) => {
+      auth.user = user
+      renderWith([EMPTY_BANK])
+
+      expect(screen.getByTestId('auto-var-company-hint-companyBank')).toHaveTextContent(
+        'Заповнює адміністратор на сторінці «Реквізити компанії».',
+      )
+      expect(screen.queryByRole('link', { name: 'Реквізити компанії' })).not.toBeInTheDocument()
+    },
+  )
+
+  it('leaves the decision to the server: the button works, but nothing claims all is filled', async () => {
+    renderWith([EMPTY_BANK])
+
+    expect(screen.queryByTestId('all-fields-ready-indicator')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('contract-fill-submit-btn'))
+    await waitFor(() => expect(mutations.markReady).toHaveBeenCalledTimes(1))
+  })
+
+  it('says that all is filled when the company variable has a value', () => {
+    renderWith([{ ...EMPTY_BANK, value: 'Test Bank', isEmpty: false }])
+
+    expect(screen.getByTestId('all-fields-ready-indicator')).toBeInTheDocument()
+  })
+
+  it('gives no company hint for an empty profile variable', () => {
+    renderWith([{ ...EMPTY_BANK, key: 'salary', label: 'Зарплата', source: 'user' }])
+
+    expect(screen.queryByTestId('auto-var-company-hint-salary')).not.toBeInTheDocument()
+    expect(screen.getByTestId('contract-fill-submit-btn')).toBeDisabled()
   })
 })
