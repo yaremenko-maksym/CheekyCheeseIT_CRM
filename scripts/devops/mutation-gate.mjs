@@ -1381,7 +1381,11 @@ function runStryker(pkg, configFile, remainingMs) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [STRYKER_BIN, 'run', configFile], {
       cwd: path.join(REPO_ROOT, pkg.dir),
-      env: { ...process.env, FORCE_COLOR: '0' },
+      // GITHUB_STEP_SUMMARY emptied for Stryker only: Vitest's `github-actions` reporter
+      // (on by default under GITHUB_ACTIONS) appends a job summary on EVERY vitest run, and
+      // Stryker runs vitest once per mutant, so a whole-package sweep wrote 1-2 MB and GitHub
+      // dropped the step summary (limit 1024k). The gate's own summary() still writes it.
+      env: { ...process.env, FORCE_COLOR: '0', GITHUB_STEP_SUMMARY: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: true, // own process group → we can kill Stryker's children too
     })

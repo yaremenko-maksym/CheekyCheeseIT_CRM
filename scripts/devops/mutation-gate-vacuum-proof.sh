@@ -86,10 +86,79 @@
 # Usage:  scripts/devops/mutation-gate-vacuum-proof.sh
 # Needs:  pnpm install && pnpm --filter @crm/shared build (the sandboxed vitest
 #         run resolves @crm/shared through its built entry point).
+# Also:  scripts/devops/mutation-gate-vacuum-proof.sh --arm4-verdict <report.json> <expected-mutants>
+#             runs ONLY arm 4's verdict on an existing report, no Stryker
+#             (scripts/devops/tests/test-mutation-gate-vacuum-proof.sh uses it).
+#
+# Concurrency: 1 unless the caller sets MUTATION_CONCURRENCY. At the gate's
+# default (3 on a 4-vCPU runner) arm 4 timed out 2 of its 8 mutants on every
+# night from 2026-12-18 to 2026-12-22: both were static mutants (a full-suite
+# reload each, ~50 s alone) that ran the whole 161 s Stryker budget while one
+# other worker finished three static mutants back to back. One of the two was
+# the planted constant, which nothing reads, so the mutant did not cause it.
 set -u
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SELF_DIR/../.." && pwd)"
+export MUTATION_CONCURRENCY="${MUTATION_CONCURRENCY:-1}"
+
+PASS=0
+FAIL=0
+
+# Counts mutants by status in a Stryker JSON report. $1 = report, $2 = status.
+count_status_in() {
+  node -e '
+    const fs = require("fs")
+    const report = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
+    let n = 0
+    for (const entry of Object.values(report.files ?? {}))
+      for (const m of entry.mutants ?? []) if (m.status === process.argv[2]) n++
+    console.log(n)
+  ' "$1" "$2"
+}
+
+expect() {
+  local desc="$1" actual="$2" expected="$3"
+  if [ "$actual" = "$expected" ]; then
+    PASS=$((PASS + 1))
+    printf 'PASS  %s (%s)\n' "$desc" "$actual"
+  else
+    FAIL=$((FAIL + 1))
+    printf 'FAIL  %s — expected %s, got %s\n' "$desc" "$expected" "$actual"
+  fi
+}
+
+# Arm 4's verdict. $1 = report, $2 = how many mutants arm 1 produced (the same
+# lines, so the same mutants). Three separate questions, each with its own line,
+# so a slow run never reads as a killing test and a killing test never hides
+# behind a timeout: did the vacuum test kill anything (the negative control:
+# one Killed turns this red), did anything time out (a Timeout is neither a kill
+# nor a survival: Stryker counts it as killed, the gate would read it green),
+# and did every mutant that finished survive.
+arm4_verdict() {
+  local report="$1" expected_total="$2" killed survived timeout
+  killed="$(count_status_in "$report" Killed)"
+  survived="$(count_status_in "$report" Survived)"
+  timeout="$(count_status_in "$report" Timeout)"
+  KILLED_VACUUM="$killed"
+  SURVIVED_VACUUM="$survived"
+  TIMEOUT_VACUUM="$timeout"
+  expect "arm 4 — the vacuum test kills NOTHING" "$killed" 0
+  expect "arm 4 — no mutant timed out (a timeout is not a survival; re-run with MUTATION_CONCURRENCY=1 on an idle runner)" "$timeout" 0
+  expect "arm 4 — every mutant that finished survives it" "$survived" "$((expected_total - timeout))"
+}
+
+if [ "${1:-}" = "--arm4-verdict" ]; then
+  [ $# -eq 3 ] || {
+    echo "usage: $0 --arm4-verdict <report.json> <expected-mutants>" >&2
+    exit 2
+  }
+  arm4_verdict "$2" "$3"
+  echo "# $PASS passed, $FAIL failed"
+  [ "$FAIL" -eq 0 ] || exit 1
+  exit 0
+fi
+
 cd "$REPO_ROOT" || exit 2
 
 COMPONENT="apps/web/app/components/job-sourcing/PostingMarkdown.tsx"
@@ -144,9 +213,6 @@ if [ -z "$ADD_COMMIT" ]; then
   exit 2
 fi
 BASE="$ADD_COMMIT^"
-
-PASS=0
-FAIL=0
 
 # Line range of the render-side defence: from `MARKDOWN_URL_TRANSFORM` to the
 # closing `}` of `MARKDOWN_COMPONENTS` (so `NO_IMAGES` and the planted constant are
@@ -203,27 +269,7 @@ PY
 }
 
 # Counts mutants by status in the last report. $1 = status name.
-count_status() {
-  node -e '
-    const fs = require("fs")
-    const report = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
-    let n = 0
-    for (const entry of Object.values(report.files ?? {}))
-      for (const m of entry.mutants ?? []) if (m.status === process.argv[2]) n++
-    console.log(n)
-  ' "$REPORT" "$1"
-}
-
-expect() {
-  local desc="$1" actual="$2" expected="$3"
-  if [ "$actual" = "$expected" ]; then
-    PASS=$((PASS + 1))
-    printf 'PASS  %s (%s)\n' "$desc" "$actual"
-  else
-    FAIL=$((FAIL + 1))
-    printf 'FAIL  %s — expected %s, got %s\n' "$desc" "$expected" "$actual"
-  fi
-}
+count_status() { count_status_in "$REPORT" "$1"; }
 
 expect_at_least() {
   local desc="$1" actual="$2" minimum="$3"
@@ -295,17 +341,14 @@ cp "$VACUUM_FIXTURE" "$TEST_FILE"
 rm -f "${NEWER_DEFENCE_TESTS[@]}"
 run_gate "4/4  VACUUM test (vacuous test suite — 15 green tests)"
 RC=$?
-KILLED_VACUUM="$(count_status Killed)"
-SURVIVED_VACUUM="$(count_status Survived)"
 echo
-expect "arm 4 — gate is RED against the vacuum test"                    "$RC" 1
-expect "arm 4 — the vacuum test kills NOTHING"                          "$KILLED_VACUUM" 0
-expect "arm 4 — every defence mutant survives it"                       "$SURVIVED_VACUUM" "$((KILLED_REAL + TIMEOUT_REAL + SURVIVED_REAL))"
+expect "arm 4 — gate is RED against the vacuum test" "$RC" 1
+arm4_verdict "$REPORT" "$((KILLED_REAL + TIMEOUT_REAL + SURVIVED_REAL))"
 
 echo
 echo "######################################################################"
 [ -n "${KILLED_REAL:-}" ] && [ -n "${SURVIVED_REAL:-}" ] && echo "# real test  : killed $KILLED_REAL, survived $SURVIVED_REAL, timed out ${TIMEOUT_REAL:-?}"
-[ -n "${KILLED_VACUUM:-}" ] && [ -n "${SURVIVED_VACUUM:-}" ] && echo "# vacuum test: killed $KILLED_VACUUM, survived $SURVIVED_VACUUM"
+[ -n "${KILLED_VACUUM:-}" ] && [ -n "${SURVIVED_VACUUM:-}" ] && echo "# vacuum test: killed $KILLED_VACUUM, survived $SURVIVED_VACUUM, timed out ${TIMEOUT_VACUUM:-?}"
 echo "# $PASS passed, $FAIL failed"
 echo "######################################################################"
 
