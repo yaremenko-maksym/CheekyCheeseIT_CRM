@@ -66,7 +66,7 @@ export function StageChips({ value, counts, onChange }: StageChipsProps): React.
               'inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[15px] transition-colors',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
               checked
-                ? 'border-primary/40 bg-primary/15 text-foreground'
+                ? 'border-primary/40 bg-yellow-subtle text-foreground'
                 : 'border-border bg-card text-foreground hover:bg-accent/50',
             )}
           >

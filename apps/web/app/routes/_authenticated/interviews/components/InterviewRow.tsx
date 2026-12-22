@@ -65,7 +65,13 @@ export function InterviewRow({
       <span className="col-start-3 row-start-1 whitespace-nowrap text-right text-[13px] leading-5 tabular-nums text-muted-foreground">
         {formatInterviewWhen(interview, locale)}
       </span>
-      <div className="col-start-2 row-start-2 flex flex-wrap items-center gap-x-3 text-[13px] leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+      <div
+        className={cn(
+          'col-start-2 row-start-2 flex flex-wrap items-center gap-x-3 text-[13px] leading-5 text-muted-foreground [overflow-wrap:anywhere]',
+          // No call link: line 2 runs under the date track, as in the frames.
+          !callUrl && 'col-span-2',
+        )}
+      >
         {showSenior ? <span>{interview.seniorName}</span> : null}
         {hrName ? <span>{t`HR ${hrName}`}</span> : null}
         {isResubmitted(interview) ? (
