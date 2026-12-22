@@ -10,14 +10,10 @@
  * spec alone cannot prove the real SQL `WHERE role = 'ADMIN'` or the real
  * ThrottlerGuard actually enforce the contract).
  */
-import {
-  BadGatewayException,
-  Logger,
-  ServiceUnavailableException,
-  UnprocessableEntityException,
-} from '@nestjs/common'
+import { HttpException, Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { captureRejection } from '../common/testing/capture-rejection'
 import type { Env } from '../config/env'
 import type { DatabaseService } from '../database/database.service'
 import type { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
@@ -42,7 +38,7 @@ interface Harness {
 function makeHarness(
   opts: {
     turnstileValid?: boolean
-    admins?: { email: string }[]
+    admins?: { email: string; locale: string | null }[]
     mailerConfigured?: boolean
     sendImpl?: (input: SendEmailInput) => Promise<void>
     publicEmail?: string
@@ -60,8 +56,8 @@ function makeHarness(
         from: (_table: unknown) => ({
           where: async (_pred: unknown) =>
             opts.admins ?? [
-              { email: 'admin1@cheekycheese.tech' },
-              { email: 'admin2@cheekycheese.tech' },
+              { email: 'admin1@cheekycheese.tech', locale: 'uk' },
+              { email: 'admin2@cheekycheese.tech', locale: null },
             ],
         }),
       }),
@@ -81,6 +77,23 @@ function makeHarness(
   )
 
   return { svc, turnstile, mailer, telemetry }
+}
+
+/** The status and the coded envelope the visitor's request is answered with. */
+async function rejection(h: Harness): Promise<{ status: number; body: unknown }> {
+  const err = await captureRejection(() => h.svc.submit(VALID_FIELDS, '1.2.3.4'))
+  expect(err).toBeInstanceOf(HttpException)
+  return { status: (err as HttpException).getStatus(), body: (err as HttpException).getResponse() }
+}
+
+const SEND_FAILED = {
+  status: 502,
+  body: {
+    statusCode: 502,
+    code: 'CONTACT_SEND_FAILED',
+    params: { email: 'hr@cheekycheese.tech' },
+    message: 'Your request was not sent. Email us at hr@cheekycheese.tech',
+  },
 }
 
 describe('ContactService.submit()', () => {
@@ -116,23 +129,36 @@ describe('ContactService.submit()', () => {
     expect(h.turnstile.verify).not.toHaveBeenCalled()
   })
 
-  it('turnstile invalid → UnprocessableEntityException (422, DISTINCT from Zod validation 400 — review round 1 MED-2), mailer never called', async () => {
+  it('turnstile invalid → coded error (422, DISTINCT from Zod validation 400 — review round 1 MED-2), mailer never called', async () => {
     h = makeHarness({ turnstileValid: false })
-    await expect(h.svc.submit(VALID_FIELDS, '1.2.3.4')).rejects.toThrow(
-      UnprocessableEntityException,
-    )
+    expect(await rejection(h)).toEqual({
+      status: 422,
+      body: {
+        statusCode: 422,
+        code: 'APPLICATION_TURNSTILE_FAILED',
+        params: undefined,
+        message: 'Turnstile check failed',
+      },
+    })
     expect(h.mailer.send).not.toHaveBeenCalled()
   })
 
-  it('Resend not configured → ServiceUnavailableException with the CONTACT_PUBLIC_EMAIL fallback', async () => {
+  it('Resend not configured → coded 503 with the CONTACT_PUBLIC_EMAIL fallback', async () => {
     h = makeHarness({ mailerConfigured: false, publicEmail: 'hr@cheekycheese.tech' })
-    await expect(h.svc.submit(VALID_FIELDS, '1.2.3.4')).rejects.toThrow(ServiceUnavailableException)
-    await expect(h.svc.submit(VALID_FIELDS, '1.2.3.4')).rejects.toThrow(/hr@cheekycheese\.tech/)
+    expect(await rejection(h)).toEqual({
+      status: 503,
+      body: {
+        statusCode: 503,
+        code: 'CONTACT_FORM_UNAVAILABLE',
+        params: { email: 'hr@cheekycheese.tech' },
+        message: 'The form is temporarily unavailable. Email us at hr@cheekycheese.tech',
+      },
+    })
   })
 
-  it('no ADMIN recipients → BadGatewayException, mailer never called', async () => {
+  it('no ADMIN recipients → coded 502, mailer never called', async () => {
     h = makeHarness({ admins: [] })
-    await expect(h.svc.submit(VALID_FIELDS, '1.2.3.4')).rejects.toThrow(BadGatewayException)
+    expect(await rejection(h)).toEqual(SEND_FAILED)
     expect(h.mailer.send).not.toHaveBeenCalled()
   })
 
@@ -147,11 +173,63 @@ describe('ContactService.submit()', () => {
     expect(input.text).toContain(VALID_FIELDS.message)
   })
 
+  it('sends one letter per recipient locale, each in its own language, visitor text as typed', async () => {
+    h = makeHarness({
+      admins: [
+        { email: 'uk@cheekycheese.tech', locale: 'uk' },
+        { email: 'en@cheekycheese.tech', locale: 'en' },
+        { email: 'none@cheekycheese.tech', locale: null },
+      ],
+    })
+    await h.svc.submit({ ...VALID_FIELDS, company: 'Acme Inc' }, '1.2.3.4')
+    const inputs = h.mailer.send.mock.calls.map(([input]) => input as SendEmailInput)
+    expect(inputs).toEqual([
+      {
+        to: ['uk@cheekycheese.tech', 'none@cheekycheese.tech'],
+        subject: 'Заявка з сайту — Ivan Petrenko, Acme Inc',
+        text: `Ім’я: Ivan Petrenko\nКомпанія: Acme Inc\nEmail: ivan@example.com\n\n${VALID_FIELDS.message}`,
+        html: `<p><strong>Ім’я:</strong> Ivan Petrenko</p>\n<p><strong>Компанія:</strong> Acme Inc</p>\n<p><strong>Email:</strong> ivan@example.com</p>\n<p><strong>Повідомлення:</strong></p>\n<p>${VALID_FIELDS.message}</p>`,
+        replyTo: 'ivan@example.com',
+      },
+      {
+        to: ['en@cheekycheese.tech'],
+        subject: 'Website request — Ivan Petrenko, Acme Inc',
+        text: `Name: Ivan Petrenko\nCompany: Acme Inc\nEmail: ivan@example.com\n\n${VALID_FIELDS.message}`,
+        html: `<p><strong>Name:</strong> Ivan Petrenko</p>\n<p><strong>Company:</strong> Acme Inc</p>\n<p><strong>Email:</strong> ivan@example.com</p>\n<p><strong>Message:</strong></p>\n<p>${VALID_FIELDS.message}</p>`,
+        replyTo: 'ivan@example.com',
+      },
+    ])
+  })
+
+  it('one locale letter failing → coded 502 + telemetry, the other letter is still attempted', async () => {
+    h = makeHarness({
+      admins: [
+        { email: 'uk@cheekycheese.tech', locale: 'uk' },
+        { email: 'en@cheekycheese.tech', locale: 'en' },
+      ],
+      sendImpl: async (input) => {
+        if (input.to[0] === 'uk@cheekycheese.tech') throw new Error('Resend API HTTP 500')
+      },
+    })
+    expect(await rejection(h)).toEqual(SEND_FAILED)
+    expect(h.mailer.send.mock.calls.map(([input]) => (input as SendEmailInput).to[0])).toContain(
+      'en@cheekycheese.tech',
+    )
+    expect(h.telemetry.recordError).toHaveBeenCalledTimes(1)
+  })
+
+  it('subject without a company has no trailing separator; braces in a name stay as typed', async () => {
+    await h.svc.submit({ ...VALID_FIELDS, name: "O'Neil {company}" }, '1.2.3.4')
+    const input = h.mailer.send.mock.calls[0]![0] as SendEmailInput
+    expect(input.subject).toBe("Заявка з сайту — O'Neil {company}")
+    expect(input.text).not.toContain('Компанія')
+  })
+
   it('subject includes the company name when provided', async () => {
     await h.svc.submit({ ...VALID_FIELDS, company: 'Acme Inc' }, '1.2.3.4')
     const input = h.mailer.send.mock.calls[0]![0] as SendEmailInput
-    expect(input.subject).toBe('Заявка с сайта — Ivan Petrenko, Acme Inc')
-    expect(input.text).toContain('Компания: Acme Inc')
+    expect(input.subject).toBe('Заявка з сайту — Ivan Petrenko, Acme Inc')
+    expect(input.text).toContain('Компанія: Acme Inc')
     expect(input.html).toContain('Acme Inc')
   })
 
@@ -177,7 +255,7 @@ describe('ContactService.submit()', () => {
     expect(input.replyTo).not.toMatch(/[\r\n]/)
     // `html` legitimately joins several `<p>` lines with `\n` (this
     // service's OWN template, not user input) — so instead of asserting
-    // "no \n anywhere", assert the "Имя" line itself is a SINGLE line: the
+    // "no \n anywhere", assert the name line itself is a SINGLE line: the
     // raw CRLF the visitor submitted is gone (collapsed to a space), "Bcc:"
     // surviving as ordinary text on ONE line is expected and not itself
     // dangerous (the injection primitive is the newline, not the substring).
@@ -214,13 +292,13 @@ describe('ContactService.submit()', () => {
     expect(h.telemetry.recordError).not.toHaveBeenCalled()
   })
 
-  it('exhausts retries → BadGatewayException + logs a telemetry error (no PII)', async () => {
+  it('exhausts retries → coded 502 + logs a telemetry error (no PII)', async () => {
     h = makeHarness({
       sendImpl: async () => {
         throw new Error('Resend API HTTP 500: boom')
       },
     })
-    await expect(h.svc.submit(VALID_FIELDS, '1.2.3.4')).rejects.toThrow(BadGatewayException)
+    expect(await rejection(h)).toEqual(SEND_FAILED)
     expect(h.mailer.send).toHaveBeenCalledTimes(2)
     expect(h.telemetry.recordError).toHaveBeenCalledTimes(1)
     const call = h.telemetry.recordError.mock.calls[0]![0]
@@ -238,7 +316,7 @@ describe('ContactService.submit()', () => {
           throw new Error('Resend API HTTP 422: {"message":"Invalid `to`: rejected@example.com"}')
         },
       })
-      await expect(h.svc.submit(VALID_FIELDS, '1.2.3.4')).rejects.toThrow(BadGatewayException)
+      expect(await rejection(h)).toEqual(SEND_FAILED)
 
       expect(warnSpy.mock.calls.map(([message]) => message)).toEqual([
         'submit(): Resend send attempt 1/2 failed: Resend API HTTP 422',

@@ -2561,6 +2561,16 @@ msgid "api-error.COMPANY_DETAILS_STALE"
 msgstr "Реквізити компанії щойно змінив інший адміністратор. Завантажте нові значення та повторіть зміни."
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/applications.ts
+msgid "api-error.CONTACT_FORM_UNAVAILABLE"
+msgstr "Форма тимчасово не працює. Напишіть нам на {email}"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/applications.ts
+msgid "api-error.CONTACT_SEND_FAILED"
+msgstr "Не вдалося надіслати заявку. Напишіть нам на {email}"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_ADMIN_NOT_ALLOWED"
 msgstr "Адміністратор не може мати трудовий контракт"
@@ -6510,6 +6520,31 @@ msgstr "Налаштовано"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/ActiveProjectsCard.tsx
 msgid "Джуніора не призначено"
 msgstr "Джуніора не призначено"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.label.company"
+msgstr "Компанія"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.label.message"
+msgstr "Повідомлення"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.label.name"
+msgstr "Ім’я"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.subject"
+msgstr "Заявка з сайту — {name}"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.subject.with-company"
+msgstr "Заявка з сайту — {name}, {company}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/invite-email-registry.ts

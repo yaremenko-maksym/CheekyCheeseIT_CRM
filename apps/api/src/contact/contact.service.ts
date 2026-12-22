@@ -31,16 +31,18 @@
  *     it before interpolation, so it can never inject markup into an
  *     ADMIN's mail client.
  */
-import {
-  BadGatewayException,
-  Injectable,
-  Logger,
-  ServiceUnavailableException,
-  UnprocessableEntityException,
-} from '@nestjs/common'
+import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { eq } from 'drizzle-orm'
-import { contactRequestSchema } from '@crm/shared'
+import {
+  contactRequestSchema,
+  createI18n,
+  LOCALES,
+  renderMessage,
+  resolveLocale,
+  type Locale,
+} from '@crm/shared'
+import { apiError } from '../common/api-error'
 import { escapeHtml } from '../common/escape-html'
 import { stripCrlf } from '../common/strip-crlf'
 import type { Env } from '../config/env'
@@ -48,6 +50,7 @@ import { DatabaseService } from '../database/database.service'
 import { users } from '../database/schema'
 import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
 import { TurnstileService } from '../vacancies/turnstile.service'
+import { CONTACT_EMAIL_MESSAGES as M } from './contact-email-messages'
 import { sendWithRetry } from './mailer-retry.util'
 import { ResendMailerService, type SendEmailInput } from './resend-mailer.service'
 
@@ -101,61 +104,81 @@ export class ContactService {
     // check itself needs a retry" vs "fix this field").
     const turnstileOk = await this.turnstile.verify(fields.turnstileToken, remoteIp)
     if (!turnstileOk) {
-      throw new UnprocessableEntityException('Проверка Turnstile не пройдена — попробуйте ещё раз')
+      throw apiError('APPLICATION_TURNSTILE_FAILED', HttpStatus.UNPROCESSABLE_ENTITY)
     }
 
     // ---- 4. RESEND_API_KEY not provisioned yet — graceful degrade ----
     if (!this.mailer.isConfigured) {
-      throw new ServiceUnavailableException(
-        `Форма отправки временно недоступна — напишите нам на ${this.publicEmail}`,
-      )
+      throw apiError('CONTACT_FORM_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE, {
+        email: this.publicEmail,
+      })
     }
 
     // ---- 5. Recipients: every ADMIN user ----
     const admins = await this.db.db
-      .select({ email: users.email })
+      .select({ email: users.email, locale: users.locale })
       .from(users)
       .where(eq(users.role, 'ADMIN'))
     if (admins.length === 0) {
       this.logger.error(
         'submit(): no ADMIN recipients found in DB — cannot deliver contact request',
       )
-      throw new BadGatewayException(
-        `Не удалось отправить заявку — напишите нам на ${this.publicEmail}`,
-      )
+      throw apiError('CONTACT_SEND_FAILED', HttpStatus.BAD_GATEWAY, { email: this.publicEmail })
     }
-    const recipients = admins.map((a) => a.email)
 
     // ---- 6. Sanitize + compose (see module doc security notes) ----
     const name = stripCrlf(fields.name)
     const company = fields.company ? stripCrlf(fields.company) : undefined
     const email = stripCrlf(fields.email)
-    const subject = stripCrlf(`Заявка с сайта — ${name}${company ? `, ${company}` : ''}`)
+    const letters = LOCALES.map((locale) => ({
+      to: admins.filter((a) => resolveLocale([a.locale]) === locale).map((a) => a.email),
+      ...this.compose(locale, { name, company, email, message: fields.message }),
+      replyTo: email,
+    })).filter((letter) => letter.to.length > 0)
+
+    // ---- 7. Send (with retry), one letter per recipient locale ----
+    await Promise.all(letters.map((letter) => this.sendWithRetry(letter)))
+
+    return { ok: true }
+  }
+
+  /** The letter in the recipients' locale; the visitor's own values stay as typed. */
+  private compose(
+    locale: Locale,
+    visitor: { name: string; company: string | undefined; email: string; message: string },
+  ): Pick<SendEmailInput, 'subject' | 'text' | 'html'> {
+    const i18n = createI18n(locale)
+    const { name, company, email, message } = visitor
+    const nameLabel = renderMessage(i18n, M.nameLabel)
+    const companyLabel = renderMessage(i18n, M.companyLabel)
+    const messageLabel = renderMessage(i18n, M.messageLabel)
+    const subject = stripCrlf(
+      company
+        ? renderMessage(i18n, M.subjectWithCompany, { name, company })
+        : renderMessage(i18n, M.subject, { name }),
+    )
 
     const text = [
-      `Имя: ${name}`,
-      company ? `Компания: ${company}` : null,
+      `${nameLabel}: ${name}`,
+      company ? `${companyLabel}: ${company}` : null,
       `Email: ${email}`,
       '',
-      fields.message,
+      message,
     ]
       .filter((line): line is string => line !== null)
       .join('\n')
 
     const html = [
-      `<p><strong>Имя:</strong> ${escapeHtml(name)}</p>`,
-      company ? `<p><strong>Компания:</strong> ${escapeHtml(company)}</p>` : '',
+      `<p><strong>${escapeHtml(nameLabel)}:</strong> ${escapeHtml(name)}</p>`,
+      company ? `<p><strong>${escapeHtml(companyLabel)}:</strong> ${escapeHtml(company)}</p>` : '',
       `<p><strong>Email:</strong> ${escapeHtml(email)}</p>`,
-      '<p><strong>Сообщение:</strong></p>',
-      `<p>${escapeHtml(fields.message).replace(/\n/g, '<br />')}</p>`,
+      `<p><strong>${escapeHtml(messageLabel)}:</strong></p>`,
+      `<p>${escapeHtml(message).replace(/\n/g, '<br />')}</p>`,
     ]
       .filter(Boolean)
       .join('\n')
 
-    // ---- 7. Send (with retry) ----
-    await this.sendWithRetry({ to: recipients, subject, text, html, replyTo: email })
-
-    return { ok: true }
+    return { subject, text, html }
   }
 
   /**
@@ -182,8 +205,6 @@ export class ContactService {
       meta: { reason: failureReason },
     })
 
-    throw new BadGatewayException(
-      `Не удалось отправить заявку — напишите нам на ${this.publicEmail}`,
-    )
+    throw apiError('CONTACT_SEND_FAILED', HttpStatus.BAD_GATEWAY, { email: this.publicEmail })
   }
 }
