@@ -55,6 +55,93 @@ describe('extension errors', () => {
     reportClientError('no stack at all')
     expect(sent()).toBe(1)
   })
+
+  const EXT = '    at hook (chrome-extension://abc/inpage.js:7:1)'
+  // [name, message, stack, dropped]
+  it.each<[string, string, string, boolean]>([
+    ['extension frames only', 'e1', `Error: e1\n${EXT}`, true],
+    [
+      'extension + https app frame',
+      'e2',
+      `Error: e2\n${EXT}\n    at f (https://app.example/a.js:1:2)`,
+      false,
+    ],
+    [
+      'extension + blob: frame',
+      'e3',
+      `Error: e3\n${EXT}\n    at f (blob:http://localhost/0b1c-uuid)`,
+      false,
+    ],
+    [
+      'extension + data: frame',
+      'e3b',
+      `Error: e3b\n${EXT}\n    at f (data:text/javascript;base64,AAAA:1:2)`,
+      false,
+    ],
+    [
+      'extension + async promise frames without a URL',
+      'e4',
+      `Error: e4\n${EXT}\n    at new Promise (<anonymous>)\n    at async Promise.all (index 0)`,
+      true,
+    ],
+    [
+      'Safari extension frame',
+      'e5',
+      'ClipperError@safari-web-extension:(//3284/commons.js:22:10)',
+      true,
+    ],
+    ['Safari masked extension frame', 'e6', 'run@webkit-masked-url://hidden/:1:2', true],
+    ['Firefox app frame', 'e7', 'f@https://app.example/a.js:1:2', false],
+    [
+      'message names an extension URL, app frame below',
+      'Failed at chrome-extension://abc/x.js',
+      'Error: Failed at chrome-extension://abc/x.js\n    at f (https://app.example/a.js:1:2)',
+      false,
+    ],
+    [
+      'message names an extension URL, only at <anonymous> below',
+      'Failed again at chrome-extension://abc/x.js',
+      'Error: Failed again at chrome-extension://abc/x.js\n    at <anonymous>',
+      false,
+    ],
+    [
+      'multi-line message that looks like extension frames, no real frame URL',
+      'boom\n    at x (chrome-extension://abc/fake.js:1:1)',
+      'Error: boom\n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',
+      false,
+    ],
+    [
+      'the same through the unhandled-rejection prefix',
+      'Unhandled rejection: boom2\n    at x (chrome-extension://abc/fake.js:1:1)',
+      'Error: boom2\n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',
+      false,
+    ],
+  ])('%s', (_name, message, stack, dropped) => {
+    reportClientError(message, { stack })
+    expect(sent()).toBe(dropped ? 0 : 1)
+  })
+})
+
+describe('a chunk failure after a fresh page load', () => {
+  it('is reported when the throttle blocks the reload: the pending window is per page load', async () => {
+    vi.resetModules()
+    const { handlePreloadError: handle } = await import('../preload-error')
+    const { reportClientError: report } = await import('./errors')
+    const { sendErrorImmediate: send } = await import('./transport')
+    const NOW = 3_000_000
+    const reload = vi.fn()
+    handle({
+      getStorage: () => ({
+        getItem: (k) => (k === 'vite-preload-reload-ts' ? String(NOW - 1000) : '1'),
+        setItem: () => undefined,
+      }),
+      now: () => NOW,
+      reload,
+    })
+    expect(reload).not.toHaveBeenCalled()
+    report('Failed to fetch dynamically imported module: https://x/assets/still-broken.js')
+    expect(vi.mocked(send)).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('stale-chunk reload noise', () => {

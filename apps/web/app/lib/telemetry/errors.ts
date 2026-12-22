@@ -22,18 +22,25 @@ import { sendErrorImmediate } from './transport'
 const MESSAGE_MAX = 500
 const STACK_MAX = 8000
 
-const FRAME_LINE = /^\s*at\s|@\S+:\/\//
-const FRAME_URL = /(?:\(|@|\s)([a-z-]+):\/\/[^\s)]+/
-const EXTENSION_SCHEME = /^(chrome|moz|safari|safari-web)-extension$/
+// Chrome `    at f (url)` / Firefox + Safari `f@url`. Safari writes extension frames as
+// `f@safari-web-extension:(//id/x.js:1:2)`, with no `//` straight after the scheme.
+const FRAME_LINE = /^\s*at\s|@\S*:\S/
+const FRAME_URL = /(?:\(|@|\s)([a-z][a-z0-9+.-]*):\S/
+// Safari masks extension script URLs as `webkit-masked-url://hidden/`.
+const EXTENSION_SCHEME = /^((chrome|moz|safari|safari-web)-extension|webkit-masked-url)$/
 
 /**
  * A browser-extension script threw (a wallet's `inpage.js` rejecting its own connect, telemetry
  * #54): the app has no code there and cannot act on it. True only when the stack has at least one
- * extension frame and no frame from any other URL, so an app frame anywhere keeps it reported.
+ * extension frame and no frame from any other URL (`blob:` and `data:` included), so an app frame
+ * anywhere keeps it reported. V8 puts the message first in `stack`; it is skipped, because a
+ * multi-line message could otherwise pose as extension frames and hide an app error.
  */
-export function isExtensionOnlyStack(stack: string | undefined): boolean {
+export function isExtensionOnlyStack(stack: string | undefined, message = ''): boolean {
   if (!stack) return false
-  const schemes = stack
+  const headerEnd = message ? stack.indexOf(message) : -1
+  const frames = headerEnd === -1 ? stack : stack.slice(headerEnd + message.length)
+  const schemes = frames
     .split('\n')
     .filter((line) => FRAME_LINE.test(line))
     .map((line) => FRAME_URL.exec(line)?.[1])
@@ -106,7 +113,10 @@ export function reportClientError(
 
   const trimmedMessage = message.trim().slice(0, MESSAGE_MAX)
   if (trimmedMessage.length === 0) return
-  if (isExtensionOnlyStack(opts.stack) || isStaleChunkReloadNoise(trimmedMessage)) return
+  // `use-global-error-handlers` prefixes rejections; the stack header carries the bare message.
+  const bareMessage = message.trim().replace(/^Unhandled rejection: /, '')
+  if (isExtensionOnlyStack(opts.stack, bareMessage) || isStaleChunkReloadNoise(trimmedMessage))
+    return
 
   const key = errorDedupeKey(trimmedMessage, 'WEB')
   if (!getErrorDedupe().shouldSend(key)) return

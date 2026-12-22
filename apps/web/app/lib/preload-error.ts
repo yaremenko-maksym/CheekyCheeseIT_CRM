@@ -28,6 +28,12 @@ export interface PreloadErrorDeps {
   reload: () => void
 }
 
+/** NaN compares false against the throttle and the cap, which would switch both off; read it as 0. */
+function readGuardNumber(storage: Pick<Storage, 'getItem'>, key: string): number {
+  const value = Number(storage.getItem(key) || '0')
+  return Number.isFinite(value) ? value : 0
+}
+
 /** Reloads once per stale-chunk episode; never loops (throttle, cap, storage must work). */
 export function handlePreloadError(deps: PreloadErrorDeps): void {
   let storage: Pick<Storage, 'getItem' | 'setItem'>
@@ -35,8 +41,8 @@ export function handlePreloadError(deps: PreloadErrorDeps): void {
   try {
     storage = deps.getStorage()
     state = {
-      last: Number(storage.getItem(PRELOAD_RELOAD_TS_KEY) || '0'),
-      count: Number(storage.getItem(PRELOAD_RELOAD_COUNT_KEY) || '0'),
+      last: readGuardNumber(storage, PRELOAD_RELOAD_TS_KEY),
+      count: readGuardNumber(storage, PRELOAD_RELOAD_COUNT_KEY),
     }
   } catch {
     // No working guard storage (Safari private mode) → no auto-reload, or it could loop.

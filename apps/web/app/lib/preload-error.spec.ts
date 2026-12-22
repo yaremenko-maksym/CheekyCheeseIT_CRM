@@ -69,6 +69,23 @@ describe('vite:preloadError handler', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
+  it.each(['NaN', 'abc'])(
+    'a guard value of "%s" does not disable the throttle and the cap',
+    (garbage) => {
+      const storage = makeStorage({
+        'vite-preload-reload-ts': garbage,
+        'vite-preload-reload-count': garbage,
+      })
+      let now = 1_000_000
+      for (let i = 0; i < 8; i++) {
+        handlePreloadError({ getStorage: () => storage, now: () => now, reload })
+        now += 60_000 // past the throttle every time: only the cap can stop it
+      }
+      expect(reload.mock.calls.length).toBeLessThanOrEqual(PRELOAD_RELOAD_MAX)
+      expect(Number.isFinite(Number(storage.getItem(PRELOAD_RELOAD_COUNT_KEY)))).toBe(true)
+    },
+  )
+
   it('neither reloads nor throws when reading window.sessionStorage itself throws', () => {
     const reloadSpy = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({

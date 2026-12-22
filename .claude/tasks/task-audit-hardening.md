@@ -40,6 +40,7 @@ to a module without that export after a deploy (stale chunk, or a preload-error 
 instead of throwing). Prove or refute it with a red test before the fix.
 
 - B1. Fix the root cause for every lazy route, not for the two routes in the reports.
+  B1 accepted by Master on 2026-12-22 together with its consequence: the event is no longer cancelled, so the import rejects, and telemetry drops that chunk-load error for 10 s while the reload it started is in flight (otherwise every deploy would add telemetry noise).
 - B2. `showPicker` failures (#140, #91, #67): find every caller, handle the documented rejections
   (`NotAllowedError`, `InvalidStateError`, `NotSupportedError`, missing method) in one shared helper.
   B2 closed on 2026-12-22 as already fixed by #1182: it removed the only `showPicker` caller (salary-month input) on 2026-10-27, no caller remains, so no helper was added.
