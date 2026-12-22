@@ -61,6 +61,7 @@ SINGLE_TX_RE = re.compile(r"(?<!\S)(?:--single-transaction|-1)(?!\S)")
 
 
 def load_wiring_guard():
+    sys.dont_write_bytecode = True  # no scripts/devops/__pycache__ left in the tree
     spec = importlib.util.spec_from_file_location("prod_ddl_wiring", WIRING_GUARD)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

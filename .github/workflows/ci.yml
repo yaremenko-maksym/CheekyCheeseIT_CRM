@@ -1174,12 +1174,6 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "Production images scope: event=$EVENT run=$RUN"
 
-      - name: 'TEMP C4 negative control: drop @crm/inference from the runtime image'
-        if: steps.scope.outputs.run == 'true'
-        run: |
-          sed -i '/^COPY --from=builder --chown=node:node \/app\/prod-deploy/a RUN test -e node_modules/@crm/inference \&\& rm -rf node_modules/@crm/inference' apps/api/Dockerfile
-          grep -n 'rm -rf node_modules/@crm/inference' apps/api/Dockerfile
-
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: steps.scope.outputs.run == 'true'
 
@@ -1315,44 +1309,12 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
 
-      - name: 'TEMP C4 negative control: a schema column without a manual file'
-        if: steps.scope.outputs.run == 'true'
-        run: |
-          python3 - <<'PY'
-          p = 'apps/api/src/database/schema/company-details.ts'
-          s = open(p).read()
-          old = "  'company_details',\n  {\n"
-          assert s.count(old) == 1, 'anchor not found'
-          open(p, 'w').write(s.replace(old, old + "    ciNegativeControl: text('ci_negative_control'),\n"))
-          PY
-          grep -n ci_negative_control apps/api/src/database/schema/company-details.ts
-
       - name: Compare base push + manual DDL with head push
         if: steps.scope.outputs.run == 'true'
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
           PARITY_WORK_DIR: ${{ runner.temp }}/ddl-parity
         run: PARITY_BASE_SHA="$(git rev-parse HEAD^1)" scripts/devops/ci-schema-ddl-parity.sh
-
-      - name: 'TEMP probe: every wired manual file on a head-push database'
-        if: steps.scope.outputs.run == 'true'
-        continue-on-error: true
-        env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: |
-          pg() { docker exec -i "$PG_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U crm_user "$@"; }
-          pg -d postgres -c "CREATE DATABASE crm_parity_probe"
-          DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_parity_probe pnpm --filter @crm/api db:push > /dev/null
-          pg -d crm_parity_probe < apps/api/drizzle/manual/2026-10-18_db_roles.sql
-          python3 scripts/devops/check-schema-ddl-parity.py plan --all > "$RUNNER_TEMP/all.tsv"
-          ok=0; bad=0
-          while IFS=$'\t' read -r tx name; do
-            f=(); [ "$tx" = 1 ] && f=(--single-transaction)
-            if pg -d crm_parity_probe "${f[@]}" < "apps/api/drizzle/manual/$name" > "$RUNNER_TEMP/probe.log" 2>&1; then ok=$((ok+1)); else bad=$((bad+1)); echo "FAILED $name: $(grep -m2 ERROR "$RUNNER_TEMP/probe.log" | tr '\n' ' ')"; fi
-          done < "$RUNNER_TEMP/all.tsv"
-          echo "probe: ok=$ok failed=$bad"
-          docker exec "$PG_CONTAINER" pg_dump --schema-only --no-owner --no-privileges -U crm_user -d crm_parity_probe > "$RUNNER_TEMP/probe.sql"
-          python3 scripts/devops/check-schema-ddl-parity.py compare "$RUNNER_TEMP/probe.sql" "$RUNNER_TEMP/ddl-parity/crm_parity_head.sql" || true
 
       - name: Skipped (no schema or manual DDL changes)
         if: steps.scope.outputs.run != 'true'
