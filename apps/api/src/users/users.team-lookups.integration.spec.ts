@@ -75,6 +75,7 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [own])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [own])
     await q(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [ids])
     await q(`DELETE FROM user_emails WHERE user_id = ANY($1::uuid[])`, [ids])
     await q(`DELETE FROM user_audit_log WHERE target_id = ANY($1::uuid[])`, [ids])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids])
@@ -222,11 +223,16 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
 
     await q(`UPDATE team_members SET left_at = now() WHERE user_id = $1`, [id])
     await app.signContracts([id])
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active`,
+      [id],
+    )
     const who = { id, email: CREATED_EMAIL, role: 'SENIOR' as const }
     const rejoin = (over: object) =>
       app.call(who, 'POST', '/api/users/me/rejoin-team', { teamMode: 'CREATE_NEW', ...over })
     const wrong = await rejoin(notHr)
-    expect(wrong.status).toBe(400)
+    expect(wrong.status, JSON.stringify(wrong.body)).toBe(400)
     expect(codeOf(wrong.body)).toBe('TEAM_HR_MEMBER_MUST_BE_HR')
 
     const back = await rejoin({ hrIds })
