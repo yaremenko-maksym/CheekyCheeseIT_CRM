@@ -2411,6 +2411,8 @@ describe('the auth-scheme pass: prose survives, separator shapes are caught (332
     ['x-auth-token: abcd1234', `x-auth-token: ${REDACTED}`],
     ['X-Access-Token=abcd1234', `X-Access-Token=${REDACTED}`],
     ['echo X-Token: abcd1234 end', `echo X-Token: ${REDACTED} end`],
+    // No `-` before `token`, so the scheme pass has no word boundary: only the header pass sees it.
+    ['x-authtoken: abcd1234', `x-authtoken: ${REDACTED}`],
   ])('redacts an X-…-Token header value in %j', (text, expected) => {
     expect(redactText(text, [])).toBe(expected)
   })
