@@ -79,7 +79,9 @@ _Avoid_: «аппрув дохода», «подтверждение плате�
 **Settlement** (product term: «Расчёт»; settle):
 Closing an obligation by a payment. It triggers a cascade: a closing transaction, a recomputation
 of balances, a snapshot of the amount at the moment of settlement.
-_Avoid_: «погашение», «закрытие долга», «выплата» (the latter already has its own meaning — `PAYOUT`)
+_Avoid_: «погашение», «закрытие долга», «выплата» (the latter already has its own meaning — `PAYOUT`).
+The ban is on calling the settle process itself a payout. An amount that has actually reached the
+recipient may be called "paid out" («выплачено»).
 
 **Drop share** (product term: «Доля дропа»; `dropShare`, `resolveDropShare`):
 The percentage of a project due to the drop. Taken from the project settings, can be overridden

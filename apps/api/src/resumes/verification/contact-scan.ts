@@ -80,12 +80,14 @@ function escapeRegExp(value: string): string {
  * fragment such as `son` still refuses: accepted. The gate scan also keeps each run of two or more
  * parts after the first, both ways, when the run has three letters or more, so two short parts that
  * form the whole surname still refuse (`Ivan Li`, ZWSP, `Yu` refuses `Li Yu` and `Yu Li`; round 9,
- * SR-M-2). A run is any ordered subsequence, adjacent or not, and its parts may be joined by a dash,
- * a comma, a period, an underscore or a middle dot (`RUN_GAP`; `Li-Yu`, `Li, Bo`; backlog 453, fix 10). Runs grow with 2^parts, and the stored name is
- * HR-edited, so past `MAX_RUN_PARTS` split parts the gate takes no runs and drops no short fragment:
- * round 7's stricter gate, linear in the part count and fail-closed (round 9, Addendum A). The
- * redaction reads a digit next to a name as an edge (`Petrenko1990`, backlog 453d); the gate keeps
- * main's token, in which a digit is part of the word.
+ * SR-M-2). A run is any ordered subsequence, adjacent or not, and its parts may be joined by
+ * punctuation (`RUN_GAP`; `Li-Yu`, `Li, Bo`, `Li / Yu`; backlog 453, 456). The orders with the first
+ * part take the same joiners (`Li, Ivan`; `Li - Yu` of `Li`, ZWSP, `Yu Chen`; backlog 457): their
+ * whitespace form always refused, and the first name alone still passes. Runs grow with 2^parts, and
+ * the stored name is HR-edited, so past `MAX_RUN_PARTS` split parts the gate takes no runs and drops
+ * no short fragment: round 7's stricter gate, linear in the part count and fail-closed (round 9,
+ * Addendum A). A digit next to a name is an edge (`Petrenko1990`) for the redaction always (backlog
+ * 453d), for the gate from `GATE_DIGIT_EDGE_LETTERS` on (backlog 457).
  */
 /** A last name part is a lone source from two letters on, in both passes (main's rule). */
 const isSurnameSource = (part: string): boolean => part.replace(/\P{L}/gu, '').length >= 2
@@ -122,12 +124,20 @@ function splitNameRuns(parts: readonly string[], inText: (part: string) => boole
 }
 
 /**
- * Between the parts of a gate run: `CONTACT_NAME_GAP`, or one dash, comma, period, underscore or
- * middle dot with optional whitespace around it (`Li-Yu`, `Li, Yu`, `Li–Yu`, `Li.Yu`; backlog 453a).
- * The dash family is U+2010-U+2015 and U+2212; `/` and `;` stay out (no false-positive measure yet).
+ * Between the parts of a gate run: whitespace as in `CONTACT_NAME_GAP`, and any number of joiners
+ * (`Li-Yu`, `Li, Yu`, `Li / Yu`, `Li -- Yu`, `Li ... Yu`; backlog 453a, 456). The dashes are
+ * U+2010-U+2015, U+2212 and the four NFKC does not fold: U+058A, U+2E3A, U+2E3B, U+301C. One class
+ * under one star, so it stays linear. Each joiner was measured for false positives (PR body); the
+ * colon stays out, because `label: value` is ordinary prose (`CI: a`).
  * In the one capture group, so an empty match still has to sit on a gap.
  */
-const RUN_GAP = String.raw`((?:\s|\\[nrt])*(?:[\-‐-―−,._·](?:\s|\\[nrt])*)?)`
+const RUN_GAP = String.raw`((?:[\s\-‐-―−\u058A\u2E3A\u2E3B\u301C,._·\/;|+~]|\\[nrt])*)`
+
+/**
+ * Letters a gate source needs before a digit next to it is an edge (backlog 457). Shorter surnames
+ * are the stems of ordinary technical words (`SHA256`, `Win32`, `ng2`), so they keep main's token.
+ */
+const GATE_DIGIT_EDGE_LETTERS = 4
 
 /**
  * A part as a regex source in the script it is stored in: normalised like the text, so a name with
@@ -201,7 +211,9 @@ function readingSources(
           : []),
       ].filter((part) => !shortFragments || part.replace(/\P{L}/gu, '').length >= 3)
       return [
-        ...splitNameOrders(parts).map(join),
+        ...splitNameOrders(parts).map((order) =>
+          runs ? toSources(order).join(RUN_GAP) : join(order),
+        ),
         ...(runs ? splitNameRuns(parts, inText) : []).map((run) => toSources(run).join(RUN_GAP)),
         ...lone.map(toLone),
       ].filter(Boolean)
@@ -244,8 +256,8 @@ const latinLone = (part: string): string =>
     : storedSource(part)
 
 /**
- * The most name sources the REDACTION builds from one context before it gives up on the field and
- * redacts it whole (backlog 466). A stored name is user-settable and splits on an invisible
+ * The most name sources the redaction builds from one context before both passes give up on the
+ * field: the redaction redacts it whole, the gate refuses it whole (backlog 466). A stored name is user-settable and splits on an invisible
  * character, so its parts — and with them the orders and lone parts of the split reading — grow with
  * the field length: at the 255-character `displayName` cap a name of two-letter parts joined by
  * zero-width spaces builds 510 sources, each a regex run over the whole field, which measured about
@@ -255,9 +267,9 @@ const latinLone = (part: string): string =>
  *
  * Past the cap the field is redacted WHOLE, the same fail-closed exit `MAX_REDACTION_PASSES` takes:
  * dropping sources instead would stop matching the very split parts the cap is reached by, which is
- * the leak direction. The gate scan is NOT capped: it refuses a submission, so flagging past a cap
- * would refuse honest text (owner rule: no widening of `scanContacts`), and dropping sources there
- * would fail it open. Its own cost is bounded by `MAX_RUN_PARTS`; the rest is backlog 466's open half.
+ * the leak direction. The gate refuses the field for the same reason (owner decision, backlog 466).
+ * Both passes decide on the redaction's count, so a name caps in both or in neither, and the count
+ * holds no runs: they depend on the text and have their own bound, `MAX_RUN_PARTS`.
  */
 export const MAX_NAME_SOURCES = 128
 
@@ -279,38 +291,44 @@ export function nameSources(
   failClosed: boolean,
   scanned: string,
 ): { sources: string[]; capped: boolean } {
-  const stored = readingSources(
-    ctx.fullName,
-    failClosed,
-    scanned,
-    (parts) => parts.map(storedSource),
-    storedSource,
-    ctx,
-  )
-  if (!failClosed) return { sources: stored, capped: false }
+  const stored = (closed: boolean): string[] =>
+    readingSources(
+      ctx.fullName,
+      closed,
+      scanned,
+      (parts) => parts.map(storedSource),
+      storedSource,
+      ctx,
+    )
   // No guard on "does any part read as Latin": for a Latin stored name (or Cyrillic the table does
   // not read) the Latin sources fall back to `storedSource` for every part, so the second reading
   // repeats the stored sources and its duplicate spans merge away. Skipping it would be a saving
   // with no behaviour, and the only mutants that saving produces are ones no assertion can see.
   // The budget is counted on the very parts the sources are built from, after the same
   // normalisation (NFKC turns a fullwidth apostrophe into an optional piece).
-  const sources = [
-    ...stored,
-    ...readingSources(ctx.fullName, failClosed, scanned, latinSources, latinLone, ctx),
+  const redacted = [
+    ...stored(true),
+    ...readingSources(ctx.fullName, true, scanned, latinSources, latinLone, ctx),
   ]
-  return sources.length > MAX_NAME_SOURCES
-    ? { sources: [], capped: true }
-    : { sources, capped: false }
+  if (redacted.length > MAX_NAME_SOURCES) return { sources: [], capped: true }
+  return { sources: failClosed ? redacted : stored(false), capped: false }
 }
 
 /**
- * The handle as a `findWholeTokens` source, with any `@`s in front: `ivan_dev` is not in
- * `ivan_dev2` or `xivan_dev`, but `@@ivan_dev` and `x@ivan_dev` hit. A handle equal to a skill
- * word redacts that word too: availability, not a leak.
+ * The handle with any `@`s in front. A match starts only at the first two `@`s of a run: a later
+ * start adds no character, and trying each one is quadratic in the run (backlog 458). The second is
+ * needed because a word character bars the first (`x@@ivan_dev`).
+ */
+const handleRun = (handle: string): string => `(?<!@@)@*${escapeRegExp(handle)}`
+
+/**
+ * The handle as a `findWholeTokens` source: `ivan_dev` is not in `ivan_dev2` or `xivan_dev`, but
+ * `@@ivan_dev` and `x@ivan_dev` hit. A handle equal to a skill word redacts that word too:
+ * availability, not a leak.
  */
 function telegramSource(telegram: string | null | undefined): string | null {
   const handle = normaliseTelegramHandle(telegram && normaliseContactText(telegram).text)
-  return !handle ? null : `@*${escapeRegExp(handle)}`
+  return !handle ? null : handleRun(handle)
 }
 
 /**
@@ -422,7 +440,7 @@ export function mainSpans(nfc: string, ctx: ContactContext): Span[] {
   const spans = patternSpans(plain, ctx)
   const handle = normaliseTelegramHandle(ctx.telegram)
   if (handle) {
-    for (const m of plain.matchAll(new RegExp(`(?<!\\w)@*${escapeRegExp(handle)}(?!\\w)`, 'giu'))) {
+    for (const m of plain.matchAll(new RegExp(`(?<!\\w)${handleRun(handle)}(?!\\w)`, 'giu'))) {
       spans.push({ kind: 'telegram', start: m.index, end: m.index + m[0].length })
     }
   }
@@ -498,19 +516,19 @@ function findSpans(
       rawSpans.push(foldedSpan('telegram', folded, span, normText.length))
     }
   }
-  // the redaction reads a digit as an edge too (backlog 453d); the gate keeps main's token
-  const nameKind = failClosed ? 'redactedName' : 'name'
   const { sources, capped } = nameSources(ctx, failClosed, folded.text)
-  // Past the cap the whole field is one span: the name is still removed, and no source is run over
-  // the text (backlog 466). Only the redaction caps — see the note above `MAX_NAME_SOURCES`. A field
-  // with no non-whitespace character holds no contact to remove, so it is left as it is: a blank
-  // field answering `[REDACTED]` reads as a redacted contact that was never there (round 1, CR-M-1).
+  // Past the cap the whole field is one span: the name is still removed (or the field refused), and
+  // no source is run over the text (backlog 466, see the note above `MAX_NAME_SOURCES`). A field
+  // with no non-whitespace character holds no contact, so it is left as it is: a blank field
+  // answering `[REDACTED]` reads as a redacted contact that was never there (round 1, CR-M-1).
   if (capped) {
     if (text.trim() === '') return []
-    // Stryker disable next-line StringLiteral: equivalent — only the redaction caps, and it reads the offsets, never the kind: `scanContacts`, the one consumer of a hit's kind, runs with failClosed false and never caps
     return [{ kind: 'name', start: 0, end: text.length }]
   }
   for (const source of sources) {
+    // a source of several parts counts the letters of its gap (`s`, `n`, `r`, `t`) and always passes
+    const digitEdge = failClosed || source.replace(/\P{L}/gu, '').length >= GATE_DIGIT_EDGE_LETTERS
+    const nameKind = digitEdge ? 'redactedName' : 'name'
     for (const span of findWholeTokens(folded.text, folded.gaps, source, nameKind)) {
       rawSpans.push(foldedSpan('name', folded, span, normText.length))
     }
@@ -585,7 +603,8 @@ function findSpans(
  * matches BOTH edge parts alone, so the surname is redacted and not only the given name; nothing
  * narrows that back to one edge, and the owner's own given name goes with it. Every
  * other context, `scanContacts` and main's arm keep the last part only. Past `MAX_NAME_SOURCES`
- * sources `redactContacts` redacts the field whole (backlog 466).
+ * sources `redactContacts` redacts the field whole and `scanContacts` reports it whole as a name
+ * (backlog 466).
  */
 export function scanContacts(text: string, ctx: ContactContext): ContactHit[] {
   const norm = normaliseContactText(text)

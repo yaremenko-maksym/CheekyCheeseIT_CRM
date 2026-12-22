@@ -202,7 +202,7 @@ jobs:
           grep -q 'io.containerd.snapshotter.v1' /tmp/driver-status.json
 
       - name: Start a throwaway local registry (stands in for GHCR)
-        run: docker run -d -p 5000:5000 --name local-registry registry:2
+        run: docker run -d -p 5000:5000 --name local-registry mirror.gcr.io/library/registry:2
 
       - name: 'Reproduce the VPS path: build, push to a registry, pull it back'
         working-directory: services/signal-plus
