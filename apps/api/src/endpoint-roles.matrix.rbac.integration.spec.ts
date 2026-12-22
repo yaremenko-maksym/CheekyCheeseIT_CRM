@@ -34,6 +34,9 @@ const NS = 'e0d40001-0d04'
 const PROBE_CODE = 'ROLES_MATRIX_PROBE_REACHED'
 const PROBE_STATUS = 418
 const DENIED_CODE = 'FORBIDDEN_INSUFFICIENT_ROLE'
+// No @Roles (an ACCESS_EXCEPTIONS entry), and /api/notifications is not an OnboardingGuard bypass path,
+// so reaching its probe means the session passed JwtAuthGuard, OnboardingGuard and RolesGuard.
+const ONBOARDED_ANY_ROLE_HANDLER = 'NotificationsController.list'
 
 // ADMIN and MANAGER come seeded by the harness; these are the other roles.
 const EXTRA_ROLES = ['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const
@@ -131,12 +134,16 @@ describe.skipIf(!hasDatabaseUrl())('endpoint role matrix over HTTP (audit §D4)'
   it('every role is onboarded and passes the guards on a route open to it', async () => {
     const failures: string[] = []
     for (const role of ROLES) {
-      const key = Object.keys(pin).find((k) => pin[k]!.split(',').includes(role))
-      if (!key) {
-        failures.push(`${role}: no pinned handler admits it`)
+      // A role that no @Roles list names (JUNIOR) is proven on a handler without @Roles instead.
+      const key =
+        Object.keys(pin).find((k) => pin[k]!.split(',').includes(role)) ??
+        ONBOARDED_ANY_ROLE_HANDLER
+      const route = routesOf(key)[0]
+      if (!route) {
+        failures.push(`${role}: ${key} is not served`)
         continue
       }
-      const res = await call(sessions.get(role)!, routesOf(key)[0]!)
+      const res = await call(sessions.get(role)!, route)
       if (res.status !== PROBE_STATUS || codeOf(res) !== PROBE_CODE)
         failures.push(`${role} on ${key}: ${show(res)}`)
     }
