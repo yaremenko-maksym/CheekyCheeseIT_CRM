@@ -24,7 +24,7 @@ import { Trans } from '@lingui/react/macro'
 import type { HiredProjectDto, InterviewDto, InterviewStage } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
-import { getUserFacingErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -232,6 +232,10 @@ function InterviewsPage() {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
       refreshBoardSeniorsOnNotExclusive(queryClient, error)
       toast.error(getUserFacingErrorMessage(error))
+      // CR-M-2: another hire made the project first; the list shows it, the dialog keeps the values.
+      if (getApiErrorCode(error) === 'INTERVIEW_PROJECT_ALREADY_EXISTS') {
+        void queryClient.invalidateQueries({ queryKey: ['projects'] })
+      }
     },
     onSuccess: (_updated, variables) => {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
@@ -279,13 +283,9 @@ function InterviewsPage() {
     if (draggedCard.stage === targetStage && oldIndex === targetIndex) return
 
     // QA-M-40: a hire that creates a project asks for it first. Nothing moves until Save; Cancel
-    // leaves the card in its column. A card that already has its project moves plainly.
-    if (
-      targetStage === 'HIRED' &&
-      draggedCard.stage !== 'HIRED' &&
-      canCreateProject &&
-      !draggedCard.createdProjectId
-    ) {
+    // leaves the card in its column. A card that already has its project moves plainly. CR-L-1: a
+    // reorder inside HIRED of a card without a project creates one too, so it asks as well.
+    if (targetStage === 'HIRED' && canCreateProject && !draggedCard.createdProjectId) {
       setHiredDndState({
         interview: draggedCard,
         seniorName: draggedCard.seniorName,

@@ -109,6 +109,7 @@ function MemberPicker({
 /**
  * QA-M-40: the hire dialog opens BEFORE the move. Save hands its values to `onHire`, which sends the
  * one move to HIRED that creates the project with them; Cancel moves and creates nothing.
+ * CR-L-3: while the hire is in flight the dialog cannot be closed, so its answer has a place to land.
  */
 export function CreateProjectFromHiredDialog({
   open,
@@ -203,10 +204,10 @@ export function CreateProjectFromHiredDialog({
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        if (!v) onClose()
+        if (!v && !isPending) onClose()
       }}
     >
-      <CrmDialogContent data-testid="create-project-from-hired-dialog">
+      <CrmDialogContent data-testid="create-project-from-hired-dialog" closeDisabled={isPending}>
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Створити проєкт — {seniorName}</Trans>
@@ -431,7 +432,7 @@ export function CreateProjectFromHiredDialog({
           </div>
         </CrmDialogBody>
         <CrmDialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose} disabled={isPending}>
             <Trans>Скасувати</Trans>
           </Button>
           <Button onClick={() => void form.handleSubmit()} disabled={isPending}>

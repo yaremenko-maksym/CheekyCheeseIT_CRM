@@ -438,27 +438,39 @@ describe('/interviews — a drop into HIRED', () => {
     invalidate.mockRestore()
   })
 
-  it('a card already in HIRED, reordered inside the column, moves plainly with no dialog', async () => {
+  // CR-L-1 (#1746): a reorder inside HIRED of a card with no project would create a rate 0
+  // project behind the user's back; it opens the dialog like any other drop into HIRED.
+  async function reorderHiredCard(extra: Record<string, unknown>) {
     vi.mocked(useAuth).mockReturnValue({
       user: { id: 'user-uuid-1', role: 'ADMIN' },
       isLoading: false,
     } as ReturnType<typeof useAuth>)
     const card = { seniorId: 's-1', seniorName: 'Anna', stage: 'HIRED' }
     const interviews = [
-      { ...card, id: 'i-1', position: 0 },
-      { ...card, id: 'i-2', position: 1 },
+      { ...card, ...extra, id: 'i-1', position: 0 },
+      { ...card, id: 'i-2', position: 1, createdProjectId: 'p-2' },
     ]
     vi.mocked(api.get).mockImplementation((url: string) =>
       Promise.resolve({
         data: url === '/interviews/seniors' ? [{ id: 's-1', displayName: 'Anna' }] : interviews,
       }),
     )
-    vi.mocked(api.patch).mockResolvedValueOnce({ data: { id: 'i-1' } })
     renderPage()
     await waitFor(() => expect(seen.columns.HIRED).toEqual(['i-1', 'i-2']))
     await act(async () => {
       dnd.drop?.({ active: { id: 'i-1' }, over: { id: 'i-2' } } as unknown as DragEndEvent)
     })
+  }
+
+  it('a HIRED card without a project, reordered inside the column, opens the dialog and moves nothing', async () => {
+    await reorderHiredCard({})
+    expect(await screen.findByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('a HIRED card with its project, reordered inside the column, moves plainly with no dialog', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: { id: 'i-1' } })
+    await reorderHiredCard({ createdProjectId: 'p-0' })
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith('/interviews/i-1/move', {
         stage: 'HIRED',
@@ -466,5 +478,74 @@ describe('/interviews — a drop into HIRED', () => {
       }),
     )
     expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument()
+  })
+
+  // CR-M-2 (#1746) + QA: the card got its project elsewhere (another hire, or this user's own
+  // first Save whose answer was lost). The server refuses with 409; the dialog stays open with
+  // the typed values, the text sends the user to the project, and the board and projects refresh.
+  const PROJECT_EXISTS = {
+    response: {
+      status: 409,
+      data: { statusCode: 409, code: 'INTERVIEW_PROJECT_ALREADY_EXISTS', message: 'x' },
+    },
+  }
+  const PROJECT_EXISTS_TEXT = 'Проєкт для цього кандидата вже існує. Перевірте його дані в проєкті.'
+  const refreshesOf = (spy: { mock: { calls: unknown[][] } }, key: unknown[]) =>
+    spy.mock.calls.filter(
+      ([filters]) => JSON.stringify(filters) === JSON.stringify({ queryKey: key }),
+    ).length
+
+  it('a 409 on Save keeps the dialog open, says the project exists, and refreshes both lists', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    boardWith({})
+    vi.mocked(api.patch).mockRejectedValueOnce(PROJECT_EXISTS)
+    await dropIntoHired()
+    await screen.findByTestId('create-project-from-hired-dialog-stub')
+
+    let hired: unknown = 'unset'
+    await act(async () => {
+      hired = await seen.hire?.onHire(PROJECT)
+    })
+
+    expect(hired).toBeNull()
+    expect(toast.error).toHaveBeenCalledWith(PROJECT_EXISTS_TEXT)
+    expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+    await waitFor(() => expect(refreshesOf(invalidate, ['projects'])).toBe(1))
+    expect(refreshesOf(invalidate, ['interviews', 's-1'])).toBeGreaterThanOrEqual(1)
+    invalidate.mockRestore()
+  })
+
+  it('a Save whose answer was lost, pressed again with changed values, gets the 409 text and stays open', async () => {
+    boardWith({})
+    vi.mocked(api.patch)
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockRejectedValueOnce(PROJECT_EXISTS)
+    await dropIntoHired()
+    await screen.findByTestId('create-project-from-hired-dialog-stub')
+
+    await act(async () => {
+      await seen.hire?.onHire(PROJECT)
+    })
+    expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+
+    let hired: unknown = 'unset'
+    await act(async () => {
+      hired = await seen.hire?.onHire({ ...PROJECT, rate: 2000 })
+    })
+
+    expect(hired).toBeNull()
+    expect(api.patch).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(api.patch).mock.calls[1]?.[1]).toEqual({
+      stage: 'HIRED',
+      position: 0,
+      project: { ...PROJECT, rate: 2000 },
+    })
+    expect(toast.error).toHaveBeenLastCalledWith(PROJECT_EXISTS_TEXT)
+    // Only the user's own Cancel closes it.
+    expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+    act(() => seen.hire?.onClose())
+    await waitFor(() =>
+      expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument(),
+    )
   })
 })

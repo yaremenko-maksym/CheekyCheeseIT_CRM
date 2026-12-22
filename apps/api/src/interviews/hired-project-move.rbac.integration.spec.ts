@@ -25,8 +25,10 @@ const SENIOR = nsId(NS, 10)
 const SENIOR_B = nsId(NS, 11)
 const HR_A = nsId(NS, 12)
 const HR_B = nsId(NS, 13)
-const USERS = [SENIOR, SENIOR_B, HR_A, HR_B]
-const SENIORS = [SENIOR, SENIOR_B]
+// SR-L-1: archived, created by the MANAGER of the helper, so exclusively his.
+const SENIOR_ARCH = nsId(NS, 14)
+const USERS = [SENIOR, SENIOR_B, HR_A, HR_B, SENIOR_ARCH]
+const SENIORS = [SENIOR, SENIOR_B, SENIOR_ARCH]
 const TEAM_A = nsId(NS, 20)
 const TEAM_B = nsId(NS, 21)
 const TEAMS = [TEAM_A, TEAM_B]
@@ -36,6 +38,7 @@ const INT_SENIOR = nsId(NS, 42)
 const INT_LOGO = nsId(NS, 43)
 const INT_STAGE = nsId(NS, 44)
 const INT_ADMIN = nsId(NS, 45)
+const INT_ARCH = nsId(NS, 46)
 const SCAN_DOC = nsId(NS, 50)
 const DOMAIN = '@hired-move.spec'
 
@@ -81,6 +84,12 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
         interviewId,
       ])
     ).rows[0] as { stage: string; project: string | null }
+  const membersOf = async (projectId: string | null) =>
+    (
+      await q(`SELECT user_id FROM project_members WHERE project_id = $1 ORDER BY user_id`, [
+        projectId,
+      ])
+    ).rows.map((r: { user_id: string }) => r.user_id)
   const move = (who: Session, interviewId: string, stage: string, project?: unknown) =>
     app.call(who, 'PATCH', `/api/interviews/${interviewId}/move`, {
       stage,
@@ -121,6 +130,11 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
         role,
       ])
     }
+    await q(
+      `INSERT INTO users (id, email, display_name, role, created_by_id, archived_at)
+       VALUES ($1, $2, 'Hired move archived SENIOR', 'SENIOR', $3, now())`,
+      [SENIOR_ARCH, `${SENIOR_ARCH}${DOMAIN}`, app.manager.id],
+    )
     // Every session must pass the onboarding guard, or a 403 would prove nothing about the move.
     await app.signContracts(USERS)
     await q(
@@ -141,6 +155,10 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [teamId, userId])
     }
+    await q(`INSERT INTO interviews (id, senior_id, company_name) VALUES ($1, $2, 'Seed Co')`, [
+      INT_ARCH,
+      SENIOR_ARCH,
+    ])
     for (const id of [INT_FLOW, INT_RACE, INT_SENIOR, INT_LOGO, INT_STAGE, INT_ADMIN]) {
       await q(`INSERT INTO interviews (id, senior_id, company_name) VALUES ($1, $2, 'Seed Co')`, [
         id,
@@ -184,26 +202,51 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
     expect(asked.rows.map((r: { a: string }) => r.a)).toEqual([SENIOR])
   })
 
-  it('a re-hire keeps the one project and does not overwrite what it holds', async () => {
+  it('CR-M-2: a stale re-hire with a project is a 409; nothing moves, the project keeps its values', async () => {
     const before = (await cardOf(INT_FLOW)).project
+    const membersBefore = await membersOf(before)
     expect((await move(hr, INT_FLOW, 'REJECTED')).status).toBe(200)
     const rehired = await move(hr, INT_FLOW, 'HIRED', { ...PROJECT, rate: 9999, name: 'Other' })
-    expect(rehired.status).toBe(200)
-    expect((rehired.body as { createdProjectId: string }).createdProjectId).toBe(before)
+    expect([rehired.status, codeOf(rehired.body)]).toEqual([
+      409,
+      'INTERVIEW_PROJECT_ALREADY_EXISTS',
+    ])
+    expect(await cardOf(INT_FLOW)).toEqual({ stage: 'REJECTED', project: before })
     const rows = await projectsOf(SENIOR)
     expect(rows).toHaveLength(1)
     expect([Number(rows[0]?.rate), rows[0]?.name]).toEqual([1500, PROJECT.name])
+    expect(await membersOf(before)).toEqual(membersBefore)
+
+    // A re-hire without `project` stays as it was: the card goes back to the one project.
+    const plain = await move(hr, INT_FLOW, 'HIRED')
+    expect(plain.status).toBe(200)
+    expect((plain.body as { createdProjectId: string }).createdProjectId).toBe(before)
+    expect(await projectsOf(SENIOR)).toHaveLength(1)
   })
 
-  it('two parallel hires with a project make one project', async () => {
+  it('CR-M-2: of two parallel hires with a project, one wins and the other is a 409', async () => {
+    const second = { ...PROJECT, name: 'Second hire', rate: 7777 }
     const [a, b] = await Promise.all([
       move(app.admin, INT_RACE, 'HIRED', PROJECT),
-      move(app.admin, INT_RACE, 'HIRED', PROJECT),
+      move(app.admin, INT_RACE, 'HIRED', second),
     ])
-    expect([a.status, b.status]).toEqual([200, 200])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    const [won, lost] = a.status === 200 ? [PROJECT, b] : [second, a]
+    expect(codeOf(lost.body)).toBe('INTERVIEW_PROJECT_ALREADY_EXISTS')
     const rows = await projectsOf(SENIOR_B)
     expect(rows).toHaveLength(1)
-    expect(Number(rows[0]?.rate)).toBe(1500)
+    expect([rows[0]?.name, Number(rows[0]?.rate)]).toEqual([won.name, won.rate])
+    expect(await cardOf(INT_RACE)).toEqual({ stage: 'HIRED', project: rows[0]?.id })
+    // The members are the winner's seed only: the refused hire added nobody.
+    const members = await membersOf(rows[0]?.id ?? null)
+    expect(new Set(members).size).toBe(members.length)
+  })
+
+  it('SR-L-1: a MANAGER cannot hire with a project for an archived senior, as POST /projects', async () => {
+    const res = await move(app.manager, INT_ARCH, 'HIRED', PROJECT)
+    expect([res.status, codeOf(res.body)]).toEqual([400, 'ARCHIVED_USER_CANNOT_JOIN_PROJECT'])
+    expect(await cardOf(INT_ARCH)).toEqual({ stage: 'HR_SCREEN', project: null })
+    expect(await projectsOf(SENIOR_ARCH)).toHaveLength(0)
   })
 
   it('a role that may not create a project cannot send one; its plain move works as before', async () => {

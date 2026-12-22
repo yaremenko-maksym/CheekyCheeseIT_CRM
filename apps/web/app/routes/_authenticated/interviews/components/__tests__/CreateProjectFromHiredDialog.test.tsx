@@ -147,16 +147,27 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
           answer = resolve
         }),
     )
-    renderDialog(vi.fn(), onHire)
+    const onClose = vi.fn()
+    renderDialog(onClose, onHire)
     await screen.findByRole('option', { name: 'Olena HR' })
 
     submit()
 
     const busy = await screen.findByRole('button', { name: 'Створення…' })
     expect(busy).toBeDisabled()
+    // CR-L-3: the answer must have a dialog to land in, so nothing closes it meanwhile.
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeDisabled()
+    expect(screen.getByTestId('dialog-close')).toBeDisabled()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+
     answer(null)
     const idle = await screen.findByRole('button', { name: 'Створити проєкт' })
     expect(idle).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeEnabled()
+    expect(screen.getByTestId('dialog-close')).toBeEnabled()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
 

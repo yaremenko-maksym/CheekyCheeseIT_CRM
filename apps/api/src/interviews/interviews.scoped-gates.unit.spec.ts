@@ -488,24 +488,79 @@ describe('InterviewsService.update — the card and its call key are taken from 
 describe('QA-M-40: a move with the hire dialog values passes the project gates first', () => {
   const PROJECT = { name: 'P', rate: 1500 } as never
 
-  function withProjects(assertMayCreateFromInterview: () => Promise<void>) {
+  function withProjects(
+    assertMayCreateFromInterview: () => Promise<void>,
+    linkedProjectId: string | null = null,
+  ) {
     const built = service({ interviewSeniorId: IN_SCOPE })
     const projects = { assertMayCreateFromInterview: vi.fn(assertMayCreateFromInterview) }
+    // CR-M-2: the card's linked project, read under the board lock.
+    const tx = built.tx as unknown as { select: unknown }
+    tx.select = vi.fn(() => ({
+      from: () => ({
+        where: () => (
+          built.calls.push('linked'),
+          Promise.resolve([{ createdProjectId: linkedProjectId }])
+        ),
+      }),
+    }))
     const db = (built.svc as unknown as { db: unknown }).db
     const svc = new InterviewsService(db as never, projects as never, built.accessPolicy as never)
     return { ...built, svc, projects }
   }
+  const run = (p: Promise<unknown>) =>
+    p.catch((e: unknown) => {
+      if (e !== STOP) throw e
+    })
 
   it('the gate runs after the board access check, with the senior and the values', async () => {
     const { svc, projects, accessPolicy, calls } = withProjects(async () => undefined)
     const actor = viewer('HR')
-    await svc
-      .move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, actor)
-      .catch((e: unknown) => {
-        if (e !== STOP) throw e
-      })
+    await run(svc.move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, actor))
     expect(accessPolicy.assertUpdateAccess).toHaveBeenCalled()
     expect(projects.assertMayCreateFromInterview).toHaveBeenCalledWith(IN_SCOPE, PROJECT, actor)
+    expect(calls).toEqual(['lock', 'board', 'linked', 'update'])
+  })
+
+  it('CR-M-2: a card that already has a project refuses the values with 409, nothing written', async () => {
+    const { svc, calls } = withProjects(async () => undefined, 'p-1')
+    const err = await svc
+      .move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, viewer('HR'))
+      .catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(409)
+    expect(codeOf(err)).toBe('INTERVIEW_PROJECT_ALREADY_EXISTS')
+    expect(calls).toEqual(['lock', 'board', 'linked'])
+  })
+
+  it('CR-M-2: a plain move of a card with a project never reads the link before writing', async () => {
+    const { svc, calls } = withProjects(async () => undefined, 'p-1')
+    await run(svc.move('int-1', { stage: 'HIRED', position: 0 } as never, viewer('HR')))
+    expect(calls).toEqual(['lock', 'board', 'update'])
+  })
+
+  const archivedSenior = (calls: string[], archivedAt: Date | null) =>
+    lockMock.mockImplementation(async () => (calls.push('lock'), { role: 'SENIOR', archivedAt }))
+
+  it('SR-L-1: a MANAGER sending the values for an archived senior is 400, before the board lock', async () => {
+    const { svc, calls } = withProjects(async () => undefined)
+    archivedSenior(calls, new Date())
+    const err = await svc
+      .move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, viewer('MANAGER'))
+      .catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(400)
+    expect(codeOf(err)).toBe('ARCHIVED_USER_CANNOT_JOIN_PROJECT')
+    expect(calls).toEqual(['lock'])
+  })
+
+  it.each([
+    ['a plain move for an archived senior', undefined, new Date()],
+    ['the values for a live senior', PROJECT, null],
+  ])('SR-L-1: a MANAGER with %s goes on to the write', async (_label, project, archivedAt) => {
+    const { svc, calls } = withProjects(async () => undefined)
+    archivedSenior(calls, archivedAt)
+    await run(
+      svc.move('int-1', { stage: 'HIRED', position: 0, project } as never, viewer('MANAGER')),
+    )
     expect(calls).toContain('update')
   })
 

@@ -89,6 +89,10 @@ export function InterviewDetailSheet({
     void queryClient.invalidateQueries({ queryKey: ['interviews', interview.seniorId] })
     refreshBoardSeniorsOnNotExclusive(queryClient, error)
     toast.error(getUserFacingErrorMessage(error))
+    // CR-M-2: another hire made the project first; the list shows it, the dialog keeps the values.
+    if (getApiErrorCode(error) === 'INTERVIEW_PROJECT_ALREADY_EXISTS') {
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    }
     if (getApiErrorCode(error) === 'INTERVIEW_NOT_FOUND') {
       setConfirmDelete(false)
       if (!form.state.isDirty) onClose()

@@ -139,6 +139,41 @@ describe('InterviewDetailSheet — the «Найнято» button', () => {
     expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
   })
 
+  // CR-M-2 (#1746): only the "project already exists" refusal refreshes the project lists.
+  it.each([
+    [
+      'a 409 «project exists» refreshes the project lists',
+      409,
+      'INTERVIEW_PROJECT_ALREADY_EXISTS',
+      1,
+    ],
+    ['another refusal leaves them alone', 404, 'INTERVIEW_NOT_FOUND', 0],
+  ])('%s, and the dialog stays open', async (_, status, code, refreshed) => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    vi.mocked(api.patch).mockRejectedValueOnce({
+      response: { status, data: { statusCode: status, code, message: 'x' } },
+    })
+    renderSheet(INTERVIEW, true)
+    await clickHired()
+    await screen.findByTestId('create-project-from-hired-dialog-stub')
+
+    let hired: InterviewDto | null | undefined
+    await act(async () => {
+      hired = await seen.hire?.onHire(PROJECT)
+    })
+
+    expect(hired).toBeNull()
+    expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['interviews', INTERVIEW.seniorId] }),
+    )
+    const projectRefreshes = invalidate.mock.calls.filter(
+      ([filters]) => JSON.stringify(filters) === JSON.stringify({ queryKey: ['projects'] }),
+    )
+    expect(projectRefreshes).toHaveLength(refreshed)
+    invalidate.mockRestore()
+  })
+
   it.each([
     ['a role that cannot create a project', INTERVIEW, false],
     [
