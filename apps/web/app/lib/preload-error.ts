@@ -6,6 +6,21 @@ import {
   PRELOAD_RELOAD_TS_KEY,
 } from './preload-reload'
 
+// Chrome / Firefox / Safari wording of a failed dynamic import, plus Vite's own CSS preload error.
+const CHUNK_LOAD_FAILURE =
+  /^(Unhandled rejection: )?(Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS)/
+
+const RELOAD_PENDING_MS = 10_000
+let reloadPendingUntil = 0
+
+/**
+ * The import error that a stale-chunk reload started a moment ago is about to wipe out.
+ * Telemetry skips exactly this; every other error, in that window or outside it, is reported.
+ */
+export function isStaleChunkReloadNoise(message: string, now: number = Date.now()): boolean {
+  return now < reloadPendingUntil && CHUNK_LOAD_FAILURE.test(message)
+}
+
 export interface PreloadErrorDeps {
   storage: Pick<Storage, 'getItem' | 'setItem'>
   now: () => number
@@ -13,7 +28,7 @@ export interface PreloadErrorDeps {
 }
 
 /** Reloads once per stale-chunk episode; never loops (throttle, cap, storage must work). */
-export function handlePreloadError(event: Event, deps: PreloadErrorDeps): void {
+export function handlePreloadError(deps: PreloadErrorDeps): void {
   let state: { last: number; count: number }
   try {
     state = {
@@ -36,6 +51,9 @@ export function handlePreloadError(event: Event, deps: PreloadErrorDeps): void {
     return
   }
 
-  event.preventDefault()
+  // No preventDefault(): it makes Vite's preload helper resolve the import to `undefined`, and
+  // every lazy caller then crashes on that (the router: "Cannot read properties of undefined
+  // (reading 'component')"). Left alone, the import rejects with its real error.
+  reloadPendingUntil = now + RELOAD_PENDING_MS
   deps.reload()
 }

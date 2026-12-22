@@ -13,6 +13,7 @@
 import axios from 'axios'
 import { reportErrorSchema, type ReportErrorDto } from '@crm/shared'
 import { stripQueryString } from '../axios-utils'
+import { isStaleChunkReloadNoise } from '../preload-error'
 import { currentAppVersion, isTelemetryEnabled } from './config'
 import { errorDedupeKey } from './error-dedupe'
 import { getErrorDedupe } from './state'
@@ -20,6 +21,25 @@ import { sendErrorImmediate } from './transport'
 
 const MESSAGE_MAX = 500
 const STACK_MAX = 8000
+
+const FRAME_LINE = /^\s*at\s|@\S+:\/\//
+const FRAME_URL = /(?:\(|@|\s)([a-z-]+):\/\/[^\s)]+/
+const EXTENSION_SCHEME = /^(chrome|moz|safari|safari-web)-extension$/
+
+/**
+ * A browser-extension script threw (a wallet's `inpage.js` rejecting its own connect, telemetry
+ * #54): the app has no code there and cannot act on it. True only when the stack has at least one
+ * extension frame and no frame from any other URL, so an app frame anywhere keeps it reported.
+ */
+export function isExtensionOnlyStack(stack: string | undefined): boolean {
+  if (!stack) return false
+  const schemes = stack
+    .split('\n')
+    .filter((line) => FRAME_LINE.test(line))
+    .map((line) => FRAME_URL.exec(line)?.[1])
+    .filter((scheme): scheme is string => scheme !== undefined)
+  return schemes.length > 0 && schemes.every((scheme) => EXTENSION_SCHEME.test(scheme))
+}
 
 /**
  * Turns an arbitrary caught/uncaught JS value into what's safe to hand to
@@ -86,6 +106,7 @@ export function reportClientError(
 
   const trimmedMessage = message.trim().slice(0, MESSAGE_MAX)
   if (trimmedMessage.length === 0) return
+  if (isExtensionOnlyStack(opts.stack) || isStaleChunkReloadNoise(trimmedMessage)) return
 
   const key = errorDedupeKey(trimmedMessage, 'WEB')
   if (!getErrorDedupe().shouldSend(key)) return

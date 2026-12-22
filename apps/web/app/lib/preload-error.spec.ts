@@ -15,7 +15,8 @@ function viteDynamicImport<T>(baseModule: () => Promise<T>): Promise<T | undefin
   })
 }
 
-const STALE_CHUNK = () => Promise.reject(new Error('Unable to preload CSS for /assets/team-old.css'))
+const STALE_CHUNK = () =>
+  Promise.reject(new Error('Unable to preload CSS for /assets/team-old.css'))
 
 function makeStorage(initial: Record<string, string> = {}) {
   const map = new Map(Object.entries(initial))
@@ -30,8 +31,8 @@ describe('vite:preloadError handler', () => {
   let listener: (e: Event) => void
 
   function install(deps: Partial<PreloadErrorDeps> = {}) {
-    listener = (e) =>
-      handlePreloadError(e, { storage: makeStorage(), now: () => 1_000_000, reload, ...deps })
+    listener = () =>
+      handlePreloadError({ storage: makeStorage(), now: () => 1_000_000, reload, ...deps })
     window.addEventListener('vite:preloadError', listener)
   }
 
