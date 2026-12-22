@@ -383,6 +383,28 @@ describe('StatsPage — economic data', () => {
     await user.hover(icon)
   }
 
+  it.each(['uk', 'en'] as const)(
+    'a negative total reads minus, then the dollar sign, on every KPI card (%s)',
+    async (locale) => {
+      await loadCatalog(locale)
+      try {
+        setup('ADMIN', {
+          totalIncome: -1,
+          totalExpenses: -2,
+          totalSalaries: -3,
+          netBalance: -67985724,
+          monthly: [{ month: '2026-06', income: -4, expenses: 0, salaries: 0, profit: -5 }],
+        })
+        const text = screen.getByTestId('stats-page-admin').textContent ?? ''
+        for (const amount of ['1.00', '2.00', '3.00', '67,985,724.00', '4.00', '5.00'])
+          expect(text).toContain(`−$${amount}`)
+        expect(text).not.toContain('$-')
+      } finally {
+        await loadCatalog('uk')
+      }
+    },
+  )
+
   it('primary income hint tooltip', async () => {
     setup('ADMIN')
     await hoverHint('Загальний дохід')
