@@ -34,7 +34,7 @@ import { detectMimeFromBuffer } from '../documents/compression.service'
 const inflateAsync = promisify(inflate)
 
 /** Max entries we are willing to walk in a DOCX zip central directory. */
-const MAX_ZIP_ENTRIES = 2000
+export const MAX_ZIP_ENTRIES = 2000
 /**
  * Max total UNCOMPRESSED size of a DOCX. A DOCX is a zip, so its on-disk size
  * says nothing about what it expands to: a few-KB "zip bomb" can decompress
