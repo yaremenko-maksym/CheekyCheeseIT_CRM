@@ -29,12 +29,21 @@ const UK_LABELS = [
   'Відмова',
 ]
 
-function setup(current: InterviewStage = 'TECH_INTERVIEW') {
+function setup(current: InterviewStage = 'TECH_INTERVIEW', companyName?: string) {
   const onPick = vi.fn<(stage: InterviewStage) => void>()
   const onOpenChange = vi.fn<(open: boolean) => void>()
-  render(<StagePicker open onOpenChange={onOpenChange} current={current} onPick={onPick} />, {
-    wrapper: I18nTestProvider,
-  })
+  render(
+    <StagePicker
+      open
+      onOpenChange={onOpenChange}
+      current={current}
+      onPick={onPick}
+      companyName={companyName}
+    />,
+    {
+      wrapper: I18nTestProvider,
+    },
+  )
   return { onPick, onOpenChange }
 }
 
@@ -50,6 +59,18 @@ beforeAll(async () => {
 describe.each<DeviceClass>(['desktop', 'mobile'])('StagePicker (%s)', (cls) => {
   beforeEach(() => {
     device = cls
+  })
+
+  it('names the card being moved under the title when companyName is given', () => {
+    // catches: the company line from the frames missing, so the user cannot see which card the picker moves.
+    setup('TECH_INTERVIEW', 'Northwind Pay')
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Northwind Pay')
+  })
+
+  it('has no description without companyName', () => {
+    // catches: an empty description node read out as a blank line by a screen reader.
+    setup()
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('')
   })
 
   it('titles the dialog «Перемістити на стадію»', () => {

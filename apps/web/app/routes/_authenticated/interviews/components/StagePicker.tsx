@@ -11,6 +11,7 @@ export interface StagePickerProps {
   onOpenChange: (open: boolean) => void
   current: InterviewStage
   onPick: (stage: InterviewStage) => void // called for a stage other than `current`; the picker then closes itself
+  companyName?: string | undefined // the card being moved, shown under the title as in the move-* frames
 }
 
 // Focus the current row on mount: committed before the dialog's focus scope mounts, so it keeps it.
@@ -25,6 +26,7 @@ export function StagePicker({
   onOpenChange,
   current,
   onPick,
+  companyName,
 }: StagePickerProps): React.JSX.Element {
   const { i18n } = useLingui()
 
@@ -39,6 +41,7 @@ export function StagePicker({
       onOpenChange={onOpenChange}
       side="center"
       title={<Trans>Перемістити на стадію</Trans>}
+      description={companyName}
       footer={
         <ResponsiveSheetClose
           className={cn(
