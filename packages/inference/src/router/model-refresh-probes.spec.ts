@@ -135,23 +135,23 @@ describe('probe hygiene: refresh and chain check alike (SR-M-3)', () => {
     expect(PROBE_PAUSE_MS).toBe(6_000)
   })
 
-  it('probes current models first, then candidates by the largest effective context', async () => {
-    const [SMALL, LARGE] = ids(2)
+  it('probes current models first, then candidates by turn, whatever context they claim', async () => {
+    const [FILLS, CLAIMS] = ids(2)
     const w = refreshWorld({
       routes: [{ ...GEMINI, models: [G1], contextTokens: 100_000 }],
       listing: {
         gemini: geminiListing([
           [G1, BIG],
-          [SMALL!, 50_000],
-          [LARGE!, 90_000],
+          [FILLS!, 100_000],
+          [CLAIMS!, 9_000_000],
         ]),
       },
     })
     // The rotation of two candidates starts at the first one on this day.
     w.clock.ms = noonOf('2026-11-05')
     await runDailyModelRefresh(w.deps)
-    expect(w.chatModels()).toEqual([G1, LARGE, SMALL])
-    expect(w.fileList('gemini')).toEqual([G1, LARGE, SMALL])
+    expect(w.chatModels()).toEqual([G1, FILLS, CLAIMS])
+    expect(w.fileList('gemini')).toEqual([G1, FILLS, CLAIMS])
   })
 
   it('the daily job sends Groq no chat request, only its listing', async () => {

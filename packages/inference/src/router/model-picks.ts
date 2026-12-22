@@ -12,13 +12,6 @@ import {
 } from './state'
 
 /**
- * The floor of a managed model's context window (§3.4). It covers a page extraction, whose input the
- * API cuts to the smallest hosted window (`EXTRACTION_INPUT_CONTEXT_TOKENS`, 8 000 in the deploy).
- * It does not cover a longer worker prompt: the router fits that to the route's window, not the model's.
- */
-export const MIN_MANAGED_CONTEXT = 16_000
-
-/**
  * The smallest OpenRouter model (billions of parameters, read from its id) the daily pick may add:
  * a 1.7B free model failed every real call with `INVALID_OUTPUT` (prod 2026-12-02). An id with no
  * size token stays allowed; a model already on the list is not removed by this floor.
@@ -236,7 +229,8 @@ const STATUS_RANK: Record<ModelVerdict, number> = { alive: 0, transient: 1, unkn
 /**
  * VCF's `pickLiveModels` with the CRM order (SR-H-1). Dead and too-small models go; existing
  * entries keep their order; probed new candidates go to the tail, by status then context. Only a
- * model just promoted moves above older ones. An unprobed candidate is not added.
+ * model just promoted moves above older ones. An unprobed candidate is not added. `minContext` is
+ * the route's window: the router fits a prompt to that window, so a smaller model could not hold it.
  */
 export function pickLiveModels(args: {
   current: readonly string[]
@@ -272,19 +266,18 @@ export type ListedEntry = { id: string; context?: number | undefined; active?: b
  * Cloudflare and OpenRouter): current ids still listed and active, plus at most one addition, the largest-context
  * chat model inside the provider's checked-in family. These additions are never chat-probed, so the
  * family pattern (and, for Cloudflare, the listing's deprecation and price filter) vouches for them. A current id with
- * no reported context stays (only the route window bounds it); an addition must report one.
+ * no reported context stays; an addition must report one. A model smaller than the route's window
+ * goes: the router fits a prompt to that window, not to the model's.
  */
 export function pickListedModels(args: {
   provider: 'groq' | 'cloudflare' | 'openrouter'
   current: readonly string[]
   listing: readonly ListedEntry[]
   routeWindow: number
-  minContext: number
 }): string[] {
-  const { current, listing, routeWindow, minContext } = args
+  const { current, listing, routeWindow } = args
   const fits = (m: ListedEntry): boolean =>
-    m.active === true &&
-    effectiveContext(m.context ?? Number.POSITIVE_INFINITY, routeWindow) >= minContext
+    m.active === true && (m.context ?? Number.POSITIVE_INFINITY) >= routeWindow
   const live = listing.filter(fits)
   const liveIds = new Set(live.map((m) => m.id))
   const currentIds = new Set(current)
