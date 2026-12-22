@@ -4,7 +4,6 @@ import {
   applyProbeDay,
   classifyModelStatus,
   effectiveContext,
-  MIN_MANAGED_CONTEXT,
   nextBusy,
   nextProbation,
   pickListedModels,
@@ -401,6 +400,7 @@ describe('restNonAlive: the next-day retry', () => {
 })
 
 describe('pickLiveModels (SR-H-1 order)', () => {
+  const WINDOW = 16_000
   const pick = (
     args: Partial<Parameters<typeof pickLiveModels>[0]> & {
       facts?: ReadonlyMap<string, ModelFacts>
@@ -411,7 +411,7 @@ describe('pickLiveModels (SR-H-1 order)', () => {
       candidates: [],
       facts: new Map(),
       promotedNow: new Set(),
-      minContext: MIN_MANAGED_CONTEXT,
+      minContext: WINDOW,
       ...args,
     })
   const alive = (context = 32_000): ModelFacts => ({ verdict: 'alive', context })
@@ -440,13 +440,13 @@ describe('pickLiveModels (SR-H-1 order)', () => {
     ])
   })
 
-  it('removes a model under the context floor', () => {
+  it('removes a model under the route window', () => {
     expect(
       pick({
         current: ['small', 'big'],
         facts: new Map([
-          ['small', { context: MIN_MANAGED_CONTEXT - 1 }],
-          ['big', { context: MIN_MANAGED_CONTEXT }],
+          ['small', { context: WINDOW - 1 }],
+          ['big', { context: WINDOW }],
         ]),
       }),
     ).toEqual(['big'])
@@ -468,7 +468,7 @@ describe('pickLiveModels (SR-H-1 order)', () => {
         candidates: ['dead', 'small'],
         facts: new Map<string, ModelFacts>([
           ['dead', { verdict: 'dead', context: 32_000 }],
-          ['small', { verdict: 'alive', context: MIN_MANAGED_CONTEXT - 1 }],
+          ['small', { verdict: 'alive', context: WINDOW - 1 }],
         ]),
       }),
     ).toEqual([])
@@ -560,13 +560,13 @@ describe('isPromoted (the reader rule)', () => {
 })
 
 describe('pickListedModels (SR-H-1)', () => {
+  const WINDOW = 32_000
   const pick = (args: Partial<Parameters<typeof pickListedModels>[0]>) =>
     pickListedModels({
       provider: 'groq',
       current: [],
       listing: [],
-      routeWindow: 32_000,
-      minContext: MIN_MANAGED_CONTEXT,
+      routeWindow: WINDOW,
       ...args,
     })
   const live = (id: string, context = 32_000) => ({ id, context, active: true })
@@ -659,26 +659,13 @@ describe('pickListedModels (SR-H-1)', () => {
     ).toEqual([])
   })
 
-  it('removes an id under the floor, and keeps a current one with no reported context', () => {
+  it('removes an id under the route window, and keeps a current one with no reported context', () => {
     expect(
       pick({
         current: ['openai/gpt-oss-a', 'openai/gpt-oss-b'],
-        listing: [
-          live('openai/gpt-oss-a', MIN_MANAGED_CONTEXT - 1),
-          { id: 'openai/gpt-oss-b', active: true },
-        ],
+        listing: [live('openai/gpt-oss-a', WINDOW - 1), { id: 'openai/gpt-oss-b', active: true }],
       }),
     ).toEqual(['openai/gpt-oss-b'])
-  })
-
-  it('removes a current id with no reported context once the route window is under the floor', () => {
-    expect(
-      pick({
-        current: ['openai/gpt-oss-a'],
-        listing: [{ id: 'openai/gpt-oss-a', active: true }],
-        routeWindow: MIN_MANAGED_CONTEXT - 1,
-      }),
-    ).toEqual([])
   })
 
   it('removes an inactive current id with no reported context', () => {
@@ -699,23 +686,28 @@ describe('pickListedModels (SR-H-1)', () => {
     ).toEqual(['openai/gpt-oss-a'])
   })
 
-  it('keeps an id exactly at the floor', () => {
+  it('keeps an id exactly at the route window', () => {
     expect(
       pick({
         current: ['openai/gpt-oss-a'],
-        listing: [live('openai/gpt-oss-a', MIN_MANAGED_CONTEXT)],
+        listing: [live('openai/gpt-oss-a', WINDOW)],
       }),
     ).toEqual(['openai/gpt-oss-a'])
   })
 
-  it('caps a reported context to the route window before the floor check', () => {
+  it('takes a small route window as it is: a model that fills it stays or joins', () => {
     expect(
       pick({
-        current: ['openai/gpt-oss-a'],
-        listing: [live('openai/gpt-oss-a', 2_000_000)],
-        routeWindow: MIN_MANAGED_CONTEXT - 1,
+        current: ['openai/gpt-oss-a', 'openai/gpt-oss-b'],
+        listing: [
+          live('openai/gpt-oss-a', 131_072),
+          { id: 'openai/gpt-oss-b', active: true },
+          live('openai/gpt-oss-20b', 8_000),
+          live('openai/gpt-oss-120b', 7_999),
+        ],
+        routeWindow: 8_000,
       }),
-    ).toEqual([])
+    ).toEqual(['openai/gpt-oss-a', 'openai/gpt-oss-b', 'openai/gpt-oss-20b'])
   })
 
   it('adds at most one new id: the largest context inside the family, at the tail', () => {
@@ -726,7 +718,7 @@ describe('pickListedModels (SR-H-1)', () => {
           live('openai/gpt-oss-a'),
           live('openai/gpt-oss-20b', 40_000),
           live('openai/gpt-oss-120b', 90_000),
-          live('openai/gpt-oss-8b', 20_000),
+          live('openai/gpt-oss-8b', 36_000),
         ],
       }),
     ).toEqual(['openai/gpt-oss-a', 'openai/gpt-oss-120b'])
@@ -747,7 +739,7 @@ describe('pickListedModels (SR-H-1)', () => {
       pick({
         listing: [
           { id: 'openai/gpt-oss-a', context: 32_000, active: false },
-          live('openai/gpt-oss-b', MIN_MANAGED_CONTEXT - 1),
+          live('openai/gpt-oss-b', WINDOW - 1),
         ],
       }),
     ).toEqual([])
@@ -765,7 +757,7 @@ describe('pickListedModels (SR-H-1)', () => {
     ['first', ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']],
     ['last', ['openai/gpt-oss-20b', 'openai/gpt-oss-120b']],
   ])('adds the largest context wherever the listing puts it (%s)', (_label, order) => {
-    const context = (id: string) => (id === 'openai/gpt-oss-120b' ? 32_000 : 16_000)
+    const context = (id: string) => (id === 'openai/gpt-oss-120b' ? 64_000 : 32_000)
     const listing = order.map((id) => live(id, context(id)))
     expect(pick({ current: [], listing })).toEqual(['openai/gpt-oss-120b'])
   })
