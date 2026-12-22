@@ -20,7 +20,7 @@
 
 import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
@@ -207,6 +207,26 @@ describe.skipIf(!hasDatabaseUrl())(
       await service.removeMember(TEAM_ID, JUNIOR_ID, adminActor)
       // Second removal of the already-removed member: it is no longer ACTIVE.
       await expect(service.removeMember(TEAM_ID, JUNIOR_ID, adminActor)).rejects.toThrow()
+    })
+
+    // Backlog 501: the route and the body accept an uppercase uuid.
+    it('removes and re-adds a member given by an uppercase id', async () => {
+      const db = drizzle(pool!, { schema })
+      const activeRows = () =>
+        db
+          .select()
+          .from(teamMembers)
+          .where(
+            and(
+              eq(teamMembers.teamId, TEAM_ID),
+              eq(teamMembers.userId, JUNIOR_ID),
+              isNull(teamMembers.leftAt),
+            ),
+          )
+      await service.removeMember(TEAM_ID, JUNIOR_ID.toUpperCase(), adminActor)
+      expect(await activeRows()).toHaveLength(0)
+      await service.addMember(TEAM_ID, JUNIOR_ID.toUpperCase(), adminActor)
+      expect(await activeRows()).toHaveLength(1)
     })
 
     it('AC2d: last ACTIVE HR guard counts only active rows (soft-deleted HR ignored)', async () => {

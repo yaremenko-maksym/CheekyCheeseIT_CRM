@@ -45,9 +45,11 @@ export const MEMBER_TARGET_ROLES: ReadonlySet<string> = new Set<string>([
 export async function addTeamMember(
   deps: TeamMembershipDeps,
   teamId: string,
-  userId: string,
+  rawUserId: string,
   currentUser: SessionUser,
 ) {
+  // Backlog 501, SO-R9-M1: the request accepts an uppercase uuid, Postgres returns them lowercase.
+  const userId = rawUserId.toLowerCase()
   const team = await loadWritableTeam(deps, teamId, currentUser)
 
   const user = await deps.db.query.users.findFirst({ where: eq(users.id, userId) })
@@ -344,9 +346,7 @@ async function assertManagerAddUnderLock(
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
     .where(and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt)))
-  // SO-R9-M1: Postgres returns uuids lowercase; `addTeamMemberSchema` accepts an uppercase body uuid.
-  const lowerUserId = userId.toLowerCase()
-  if (active.some((m) => m.userId === lowerUserId)) {
+  if (active.some((m) => m.userId === userId)) {
     throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.BAD_REQUEST)
   }
   if (locked.role === 'SENIOR' && active.some((m) => m.role === 'SENIOR')) {
@@ -409,9 +409,10 @@ export async function assertManagerStillMayAdd(
 export async function removeTeamMember(
   deps: TeamMembershipDeps,
   teamId: string,
-  userId: string,
+  rawUserId: string,
   currentUser: SessionUser,
 ) {
+  const userId = rawUserId.toLowerCase() // as in `addTeamMember`
   const team = await loadWritableTeam(deps, teamId, currentUser)
 
   // The `members` relation returns ALL rows including soft-deleted ones
@@ -475,6 +476,8 @@ export async function removeTeamMember(
       },
       tx,
     )
+    // Backlog 501: a SENIOR is refused above, so this marks only a member made one since that read.
+    await markSeniorDirty(tx, userId, 'senior.team')
   })
 }
 
