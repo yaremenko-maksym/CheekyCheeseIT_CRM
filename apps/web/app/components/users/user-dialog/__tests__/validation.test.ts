@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Currency } from '@/components/ui/amount-currency-input'
 import type { Role } from '../../constants'
 
 const apiGet = vi.hoisted(() => vi.fn())
@@ -15,9 +14,7 @@ import {
   rnokppPattern,
   seniorRolesError,
   telegramFieldSchema,
-  toUsd,
   usdtWalletPattern,
-  type ExchangeRates,
 } from '../validation'
 
 beforeEach(() => apiGet.mockReset())
@@ -34,24 +31,6 @@ describe('defaultPaymentMethod', () => {
   }
   it.each(Object.entries(EXPECTED) as [Role, string][])('%s -> %s', (role, expected) => {
     expect(defaultPaymentMethod(role)).toBe(expected)
-  })
-})
-
-describe('toUsd', () => {
-  const rates: ExchangeRates = { usdUah: '40', usdtUah: '39', eurUah: '44', date: '2026-01-01' }
-
-  it('passes USD and USDT through unchanged', () => {
-    expect(toUsd(123.45, 'USD', rates)).toBe(123.45)
-    expect(toUsd(123.45, 'USDT', rates)).toBe(123.45)
-  })
-  it('converts EUR via eurUah / usdUah', () => {
-    expect(toUsd(100, 'EUR', rates)).toBeCloseTo(110, 10)
-  })
-  it('converts UAH by dividing by usdUah', () => {
-    expect(toUsd(400, 'UAH', rates)).toBe(10)
-  })
-  it('returns the amount for an unknown currency', () => {
-    expect(toUsd(7, 'XXX' as Currency, rates)).toBe(7)
   })
 })
 
@@ -147,7 +126,7 @@ describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SA
 
   it.each([
     ['1,000', 'Суму «1,000» можна прочитати по-різному. Напишіть 1000 або 1.'],
-    ['abc', 'Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти.'],
+    ['abc', 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'],
     ['0,001', 'Сума занадто мала — мінімум 0.01'],
     ['1000.555', 'Не більше 2 знаків після крапки — інакше суму буде округлено'],
   ])('any role: %s is refused with its reason', (raw, message) => {

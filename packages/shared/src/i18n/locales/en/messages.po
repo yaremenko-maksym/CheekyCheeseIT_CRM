@@ -5784,10 +5784,6 @@ msgstr "Total: {0}"
 msgid "Усі категорії"
 msgstr "All categories"
 
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти."
-msgstr "Write only the number, for example 1000.50: no thousands separators, minus or currency."
-
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
 msgstr "+{alsoSeen} on other sources"
@@ -8138,7 +8134,7 @@ msgstr "section headings out of order"
 msgid "Підтвердження: прибрати співробітника зі складу проєкту."
 msgstr "Confirm removing the member from the project."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/lib/amount-text-error.ts
 msgid "Вкажіть коректну суму"
 msgstr "Enter a valid amount"
 
@@ -12126,6 +12122,10 @@ msgstr "Text"
 msgid "Посада"
 msgstr "Position"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Зараз немає курсу {salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD."
+msgstr "There is no {salaryCurrency} rate right now, so nothing was saved. Try again or enter the amount in USD."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Вже розраховано"
 msgstr "Already settled"
@@ -13910,6 +13910,10 @@ msgstr "· No senior assigned"
 msgid "Не вдалося завантажити команди."
 msgstr "Could not load teams."
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти."
+msgstr "Write only the number, for example 1000.50 or 1 000.50: no minus or currency."
+
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
@@ -14348,11 +14352,6 @@ msgstr "Seniors: {names}"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Максимум не може бути меншим за мінімум"
 msgstr "Maximum cannot be less than minimum"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
-msgid "Некоректна сума"
-msgstr "Invalid amount"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/upload-document-dialog.tsx
