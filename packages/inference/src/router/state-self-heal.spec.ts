@@ -32,13 +32,13 @@ const DAY = '2026-11-04'
 
 const doc = (s: object) => JSON.stringify({ ...EMPTY_ROUTE_STATE, ...s })
 
-async function load(text: string | undefined) {
+async function load(text: string | undefined, nowMs = NOON) {
   const fs = fakeFs(text === undefined ? {} : { [PATH]: text })
   const events: StateEvent[] = []
   const port = await createFileRouteStatePort({
     path: PATH,
     fs,
-    now: () => NOON,
+    now: () => nowMs,
     onEvent: (e) => events.push(e),
   })
   return { fs, port, events }
@@ -141,6 +141,68 @@ describe('self-heal records in the route-state file (SR-M-6, SR-M-9)', () => {
     const { port, events } = await load(doc({ ...bad, spent: [] }))
     expect(port.snapshot()).toEqual(EMPTY_ROUTE_STATE)
     expect(events).toEqual([{ type: 'STATE_RESET', store: 'route-state', reason: 'invalid' }])
+  })
+
+  describe('a stamp that is no real day, or later than tomorrow', () => {
+    const TOMORROW = '2026-11-05'
+    const FAR = '2999-01-01'
+    const GOOD = 'gemini-3.0-flash'
+    const dropped = (count: number) => [
+      { type: 'STATE_ENTRIES_DROPPED', store: 'route-state', count },
+    ]
+    const openrouter = (day: string) => ({
+      provider: 'openrouter',
+      auth: true,
+      creditDay: day,
+      spentDay: day,
+      ownCap: { day, requests: 3, tokens: 4 },
+    })
+
+    it.each(['9999-99-99', FAR, '2026-02-30', '2026-11-06'])(
+      '%s drops only the records that carry it',
+      async (day) => {
+        const { port, events } = await load(
+          doc({
+            spent: [held({ day }), held({ model: GOOD })],
+            probation: [probation({ lastProbeDay: day }), probation({ model: GOOD })],
+            busy: [busy({ lastProbeDay: day }), busy({ model: GOOD })],
+            busyDead: [held({ day }), held({ model: GOOD })],
+            providers: [{ provider: 'groq', auth: true }],
+          }),
+        )
+        expect(port.snapshot()).toEqual({
+          ...EMPTY_ROUTE_STATE,
+          spent: [held({ model: GOOD })],
+          probation: [probation({ model: GOOD })],
+          busy: [busy({ model: GOOD })],
+          busyDead: [held({ model: GOOD })],
+          providers: [{ provider: 'groq', auth: true }],
+        })
+        expect(events).toEqual(dropped(4))
+      },
+    )
+
+    it.each([
+      ['at noon', NOON],
+      ['at midnight, a whole day before it', Date.parse(DAY)],
+    ])('tomorrow is accepted everywhere, %s', async (_label, nowMs) => {
+      const records = {
+        spent: [held({ day: TOMORROW })],
+        probation: [probation({ lastProbeDay: TOMORROW })],
+        busy: [busy({ lastProbeDay: TOMORROW })],
+        busyDead: [held({ day: TOMORROW })],
+        providers: [openrouter(TOMORROW)],
+      }
+      const { port, events } = await load(doc(records), nowMs)
+      expect(port.snapshot()).toEqual({ ...EMPTY_ROUTE_STATE, ...records })
+      expect(events).toEqual([])
+    })
+
+    it('a provider bit keeps blocking, for today instead of for ever', async () => {
+      const { port, events } = await load(doc({ providers: [openrouter(FAR)] }))
+      expect(port.snapshot().providers).toEqual([openrouter(DAY)])
+      expect(events).toEqual(dropped(3))
+    })
   })
 
   it('keeps the records across a write, and two concurrent changes both survive', async () => {

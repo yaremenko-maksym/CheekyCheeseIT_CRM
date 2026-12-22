@@ -3,14 +3,19 @@ import { MANAGED_LIST_TARGET } from './managed-models'
 import { modelSizeB } from './router'
 import {
   BUSY_DEAD_DAYS,
+  BUSY_DEAD_REPROBE_DAYS,
+  DAY_MS,
   PROMOTION_STREAK,
   type BusyDeadEntry,
   type BusyEntry,
   type ProbationEntry,
 } from './state'
 
-/** The floor of a managed model's context window; a model under it cannot take a chunk (§3.4). */
-// shortcut: fixed floor, tie to local chunk size when 5.4c-6 lands
+/**
+ * The floor of a managed model's context window (§3.4). It covers a page extraction, whose input the
+ * API cuts to the smallest hosted window (`EXTRACTION_INPUT_CONTEXT_TOKENS`, 8 000 in the deploy).
+ * It does not cover a longer worker prompt: the router fits that to the route's window, not the model's.
+ */
 export const MIN_MANAGED_CONTEXT = 16_000
 
 /**
@@ -112,11 +117,13 @@ export function applyProbeDay(args: {
   for (const { model, verdict, busy429 } of args.answers) {
     if (held.some((r) => r.model === model)) {
       held = held.filter((r) => r.model !== model)
+      // The record that marked a next-day retry: whatever this answer is, the retry is spent.
+      probation = probation.filter((r) => r.model !== model)
       if (verdict === 'alive') {
         verdicts.set(model, 'alive')
         if (!args.pinned.includes(model)) {
           probation = [
-            ...probation.filter((r) => r.model !== model),
+            ...probation,
             { provider: 'gemini', model, aliveStreak: 0, lastProbeDay: args.today },
           ]
         }
@@ -172,9 +179,14 @@ export function withheldPromotions(
  * and left the list while another survived rests too, and a transient or unknown one stays on the
  * list unstamped. When nothing survives the caller passes the unchanged list, so no served entry is
  * stamped and a proof probe stays possible (CR3-M-1).
+ *
+ * An entry of `before` that a dead answer took off the list gets one next-day retry: its stamp is
+ * dated so that it falls due tomorrow, and a zero-streak probation record marks it as a retry.
  */
 export function restNonAlive(args: {
   answers: readonly ProbeAnswer[]
+  /** The list this run started from. */
+  before: readonly string[]
   list: readonly string[]
   held: readonly BusyDeadEntry[]
   probation: readonly ProbationEntry[]
@@ -185,16 +197,30 @@ export function restNonAlive(args: {
       .filter((a) => a.verdict !== 'alive' && !a.busy429 && !args.list.includes(a.model))
       .map((a) => a.model),
   )
+  const retried = args.answers
+    .filter((a) => a.verdict === 'dead' && resting.has(a.model) && args.before.includes(a.model))
+    .map((a) => a.model)
+  const dueTomorrow = new Date(Date.parse(args.today) - (BUSY_DEAD_REPROBE_DAYS - 1) * DAY_MS)
+    .toISOString()
+    .slice(0, 10)
   return {
     held: [
       ...args.held.filter((r) => !resting.has(r.model)),
       ...[...resting].map((model): BusyDeadEntry => ({
         provider: 'gemini',
         model,
-        day: args.today,
+        day: retried.includes(model) ? dueTomorrow : args.today,
       })),
     ],
-    probation: args.probation.filter((r) => !resting.has(r.model)),
+    probation: [
+      ...args.probation.filter((r) => !resting.has(r.model)),
+      ...retried.map((model): ProbationEntry => ({
+        provider: 'gemini',
+        model,
+        aliveStreak: 0,
+        lastProbeDay: args.today,
+      })),
+    ],
   }
 }
 

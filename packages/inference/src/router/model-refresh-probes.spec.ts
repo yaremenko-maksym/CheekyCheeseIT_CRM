@@ -11,6 +11,7 @@ import {
   managedDoc,
   NEW,
   NOON,
+  noonOf,
   Q1,
   Q2,
   refreshWorld,
@@ -146,6 +147,8 @@ describe('probe hygiene: refresh and chain check alike (SR-M-3)', () => {
         ]),
       },
     })
+    // The rotation of two candidates starts at the first one on this day.
+    w.clock.ms = noonOf('2026-11-05')
     await runDailyModelRefresh(w.deps)
     expect(w.chatModels()).toEqual([G1, LARGE, SMALL])
     expect(w.fileList('gemini')).toEqual([G1, LARGE, SMALL])
