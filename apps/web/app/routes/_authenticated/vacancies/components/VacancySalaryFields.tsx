@@ -71,9 +71,9 @@ const MAX_BELOW_MIN_MSG = msg`Максимум не може бути менши
 // `form.Field`'s `validators.onBlur`, outside any component render (same
 // convention as `zodIssueRu`/`getVacancyPublishGate` in `../constants`).
 function validateAmount(value: string): string | undefined {
-  if (value.trim() === '') return undefined
   const textError = amountTextError(value)
   if (textError) return i18n._(textError)
+  // An empty field is NaN: no check below refuses it.
   const n = parseStrictAmount(value)
   if (n <= 0) return i18n._(POSITIVE_NUMBER_MSG)
   return translateZodMessage(salaryAmountFloorError(n))

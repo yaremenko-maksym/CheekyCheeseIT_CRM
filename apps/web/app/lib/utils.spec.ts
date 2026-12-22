@@ -36,6 +36,7 @@ describe('parseStrictAmount: the amount as typed, or NaN', () => {
     ['5.', 5],
     [',5', 0.5],
     ['.5', 0.5],
+    [',25', 0.25],
     // three or more decimals are legal for USDT when there is one reading only
     ['0,125', 0.125],
     ['0.001', 0.001],
@@ -47,6 +48,7 @@ describe('parseStrictAmount: the amount as typed, or NaN', () => {
     // both separators: the last one is the decimal one, US and EU
     ['1,000.50', 1000.5],
     ['1.000,50', 1000.5],
+    ['12.345,50', 12345.5],
     ['1,000,000.50', 1000000.5],
     ['1.000.000,50', 1000000.5],
     ['1,000.', 1000],
@@ -80,6 +82,9 @@ describe('parseStrictAmount: the amount as typed, or NaN', () => {
     // groups that are not groups
     '12,34.56',
     '1234,567.80',
+    '1234.567,80',
+    '1234 567',
+    '0 1 000',
     '1,000.50,20',
     '1.000,50.20',
     '0,001.50',

@@ -6,10 +6,10 @@ import { AMBIGUOUS_AMOUNT, amountFieldText, parseStrictAmount } from './utils'
 export function amountTextError(value: string): MessageDescriptor | undefined {
   const text = value.trim()
   if (text === '' || !Number.isNaN(parseStrictAmount(text))) return undefined
-  const [, int, separator, fraction] = AMBIGUOUS_AMOUNT.exec(text) ?? []
-  if (int && separator && fraction) {
-    const whole = `${int}${fraction}`
-    const decimal = amountFieldText(`${int}.${fraction}`).replace('.', separator)
+  if (AMBIGUOUS_AMOUNT.test(text)) {
+    const whole = text.replace(/[.,]/, '')
+    const point = amountFieldText(text.replace(',', '.'))
+    const decimal = text.includes(',') ? point.replace('.', ',') : point
     return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або ${decimal}.`
   }
   return msg`Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти.`

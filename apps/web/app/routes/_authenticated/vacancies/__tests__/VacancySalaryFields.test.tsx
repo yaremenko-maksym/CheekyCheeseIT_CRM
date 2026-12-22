@@ -89,6 +89,7 @@ describe('VacancySalaryFields — max-below-min cross-check (CI-MUT, fix-round A
   it.each([
     ['1000,75', '1000,50', 1],
     ['1000,50', '1000,75', 0],
+    ['1000,50', '1000.5', 0],
     ['1,000', '5', 0],
   ])('min %s, max %s: %i cross-check errors', (salaryMin, text, count) => {
     renderHarness({ salaryMin })

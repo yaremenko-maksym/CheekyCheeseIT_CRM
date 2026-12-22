@@ -56,7 +56,7 @@ export function monthlySalaryError(
   if (isMonthlySalaryMissing(role, amount, original)) {
     return translateZodCode('MONTHLY_SALARY_REQUIRED')
   }
-  return translateZodMessage(amount === null ? null : salaryAmountFloorError(amount))
+  return translateZodMessage(salaryAmountFloorError(amount ?? 0))
 }
 
 export const telegramFieldSchema = updateProfileSchema.shape.telegram.unwrap().unwrap()
