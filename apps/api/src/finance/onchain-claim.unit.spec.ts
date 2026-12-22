@@ -1169,13 +1169,16 @@ describe('assertIncomeLinkFree — a SENIOR or DROP income link (#1721)', () => 
     ).resolves.toBeUndefined()
   })
 
-  it.each([MALFORMED, H1])('the stored link %s is no new evidence: nothing is read', async (link) => {
-    const h = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: 'sal-1' } })
-    await expect(
-      h.svcClaim.assertIncomeLinkFree(link, SENIOR, stored(link)),
-    ).resolves.toBeUndefined()
-    expect(h.consumedFindFirst).not.toHaveBeenCalled()
-  })
+  it.each([MALFORMED, H1])(
+    'the stored link %s is no new evidence: nothing is read',
+    async (link) => {
+      const h = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: 'sal-1' } })
+      await expect(
+        h.svcClaim.assertIncomeLinkFree(link, SENIOR, stored(link)),
+      ).resolves.toBeUndefined()
+      expect(h.consumedFindFirst).not.toHaveBeenCalled()
+    },
+  )
 
   it.each(['SENIOR_INCOME', 'DROP_INCOME'])(
     'attach-receipt and the ADMIN edit apply it to a %s, which still claims nothing',
@@ -1206,7 +1209,6 @@ describe('consumedRefusal — who learns that the holder is deleted (#1697, crit
     expect(err.getResponse()).toMatchObject({ code: 'FINANCE_TX_HASH_HELD_BY_DELETED' })
     expect(h.consumedFindFirst).not.toHaveBeenCalled()
   })
-
 
   const DELETED_AT = new Date('2026-12-18T09:30:00.000Z')
   const holder = (over: Record<string, unknown> = {}) => ({

@@ -566,39 +566,72 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       (await q(`SELECT 1 FROM transactions WHERE id = $1 AND deleted_at IS NOT NULL`, [id]))
         .length === 1
 
-    it.each(SHAPES)('%s claims its transfer, or stays deleted if it is spent', async (type, seed) => {
+    it.each(SHAPES)(
+      '%s claims its transfer, or stays deleted if it is spent',
+      async (type, seed) => {
+        const hash = newHash()
+        const id = await seed(hash)
+        expect(await activeClaims(hash)).toEqual([])
+        okay(await restore(id))
+        expect(await activeClaims(hash)).toEqual(claimOf(id, type))
+
+        const spent = newHash()
+        const salary = await paidSalary(spent)
+        const late = await seed(spent)
+        expect(refusalOf(await restore(late))).toEqual(RESTORE_CONSUMED)
+        expect(await isDeleted(late)).toBe(true)
+        expect(await activeClaims(spent)).toEqual(claimOf(salary))
+      },
+    )
+
+    /** Production has such rows (#1688): the hash is only in the link, and two may share it. */
+    it('two paid salaries that share one unclaimed transfer stay editable and restorable', async () => {
+      const link = linkOf(newHash())
+      const ids = [await seedSalary(), await seedSalary()]
+      for (const id of ids) {
+        okay(await pay(app.admin, id, {}))
+        await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, link])
+      }
+      for (const id of ids) {
+        okay(await app.call(app.admin, 'PATCH', url(id, '/admin-edit'), { notes: 'checked' }))
+        okay(await remove(id))
+        okay(await restore(id))
+        expect(await rowOf(id)).toMatchObject({ status: 'PAID', receipt_external_url: link })
+        expect(await isDeleted(id)).toBe(false)
+      }
+    })
+
+    it('an income with a recorded but unclaimed hash is edited, deleted and restored', async () => {
       const hash = newHash()
-      const id = await seed(hash)
-      expect(await activeClaims(hash)).toEqual([])
+      const id = await seedIncome(linkOf(hash))
+      await q(`DELETE FROM consumed_tx_hashes WHERE reference_id = $1`, [id])
+      okay(await app.call(app.admin, 'PATCH', url(id, '/admin-edit'), { notes: 'checked' }))
+      okay(await remove(id))
       okay(await restore(id))
-      expect(await activeClaims(hash)).toEqual(claimOf(id, type))
-
-      const spent = newHash()
-      const salary = await paidSalary(spent)
-      const late = await seed(spent)
-      expect(refusalOf(await restore(late))).toEqual(RESTORE_CONSUMED)
-      expect(await isDeleted(late)).toBe(true)
-      expect(await activeClaims(spent)).toEqual(claimOf(salary))
+      expect(await activeClaims(hash)).toEqual(claimOf(id, 'ADMIN_INCOME'))
     })
 
-    it.each(SHAPES)('%s races a payout for one transfer: exactly one takes it', async (type, seed) => {
-      const hash = newHash()
-      const id = await seed(hash)
-      const payout = await seedPayout()
-      const [restored, confirmed] = await race(hash, [
-        () => restore(id),
-        () => confirm(payout, hash),
-      ])
-      const restoreWon = restored!.status < 300
-      expect(confirmed!.status < 300).toBe(!restoreWon)
-      expect(refusalOf(restoreWon ? confirmed! : restored!)).toEqual(
-        restoreWon ? CONSUMED : RESTORE_CONSUMED,
-      )
-      expect(await isDeleted(id)).toBe(!restoreWon)
-      expect(await activeClaims(hash)).toEqual(
-        restoreWon ? claimOf(id, type) : claimOf(payout, 'PAYOUT'),
-      )
-    })
+    it.each(SHAPES)(
+      '%s races a payout for one transfer: exactly one takes it',
+      async (type, seed) => {
+        const hash = newHash()
+        const id = await seed(hash)
+        const payout = await seedPayout()
+        const [restored, confirmed] = await race(hash, [
+          () => restore(id),
+          () => confirm(payout, hash),
+        ])
+        const restoreWon = restored!.status < 300
+        expect(confirmed!.status < 300).toBe(!restoreWon)
+        expect(refusalOf(restoreWon ? confirmed! : restored!)).toEqual(
+          restoreWon ? CONSUMED : RESTORE_CONSUMED,
+        )
+        expect(await isDeleted(id)).toBe(!restoreWon)
+        expect(await activeClaims(hash)).toEqual(
+          restoreWon ? claimOf(id, type) : claimOf(payout, 'PAYOUT'),
+        )
+      },
+    )
   })
 
   describe('who holds the hash (criteria 7 and 18)', () => {

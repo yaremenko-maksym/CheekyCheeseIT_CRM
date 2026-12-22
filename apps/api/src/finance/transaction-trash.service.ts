@@ -208,10 +208,11 @@ export class TransactionTrashService {
         throw apiError('FINANCE_TRANSACTION_NOT_DELETED', HttpStatus.BAD_REQUEST)
       }
       const settlement = restoredSettlement(restored)
-      // Legacy rows carry the hash only in the receipt link (#1688).
+      // Legacy rows carry the hash only in the receipt link (#1688). Such a SALARY stays unclaimed,
+      // as it was: two of them may share one transfer, and the second must still come back.
       const txHash =
         normalizeOnChainTxHash(restored.txHash) ??
-        normalizeOnChainTxHash(restored.receiptExternalUrl)
+        (restored.type === 'SALARY' ? null : normalizeOnChainTxHash(restored.receiptExternalUrl))
       if (settlement && txHash && settlementConsumesTransfer(settlement)) {
         reclaimed = await this.claimRestoredTxHash(
           dbtx,
@@ -237,9 +238,9 @@ export class TransactionTrashService {
 
   /**
    * QA-LOW-3 (#1689 fix round 2): an ADMIN may release the hash of a deleted record (an income, a
-   * salary since #1697, a deposit since #1688), and another record may spend that transfer before this one comes back.
-   * The restored row claims its hash again, or the restore is refused: one transfer never has two
-   * live rows.
+   * salary since #1697, a deposit), and another record may spend that transfer before this one
+   * comes back. The restored row claims its hash again, or the restore is refused: a transfer
+   * claimed by one record never has a second live row.
    */
   private async claimRestoredTxHash(
     dbtx: DrizzleTx,

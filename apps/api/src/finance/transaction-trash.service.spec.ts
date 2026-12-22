@@ -166,7 +166,6 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
   const LINK = `https://etherscan.io/tx/${HASH.toUpperCase().replace('0X', '0x')}`
   it.each([
     ['an income', 'ADMIN_INCOME', { txHash: null, receiptExternalUrl: LINK }],
-    ['a paid salary', 'SALARY', { txHash: null, receiptExternalUrl: LINK }],
     ['a deposit', 'COMPANY_DEPOSIT', { txHash: null, receiptExternalUrl: LINK }],
     ['a deposit with a recorded hash', 'COMPANY_DEPOSIT', {}],
     // The recorded hash wins over a link that names another transfer.
@@ -289,6 +288,7 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     ['an income with a synthetic marker', { txHash: '0xMANUAL-1' }],
     ['an income with a malformed stored hash', { txHash: `0x${'a'.repeat(63)}` }],
     ['a salary without a hash', { type: 'SALARY', txHash: null }],
+    ['a paid salary with only a link', { type: 'SALARY', txHash: null, receiptExternalUrl: LINK }],
     ['a salary not paid yet', { type: 'SALARY', status: 'PENDING' }],
     ['a deposit not credited yet', { type: 'COMPANY_DEPOSIT', status: 'PENDING' }],
     ['a senior income', { type: 'SENIOR_INCOME', txHash: null, receiptExternalUrl: LINK }],

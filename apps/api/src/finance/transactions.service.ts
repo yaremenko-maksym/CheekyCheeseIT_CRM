@@ -334,8 +334,7 @@ export class TransactionsService {
     const seniorId = filters?.seniorId?.toLowerCase()
     const projectId = filters?.projectId?.toLowerCase()
     // An absent filter stays undefined (undefined !== id yields undefined).
-    const otherParty =
-      isManager && partyUserId !== currentUser.id ? partyUserId : undefined
+    const otherParty = isManager && partyUserId !== currentUser.id ? partyUserId : undefined
     // Former partner history (design 2026-12-12 §5.1): resolved once, server-side; read only.
     const formerPartner =
       isManager && !otherParty && (await isFormerPartner(this.db.db, currentUser.id))
