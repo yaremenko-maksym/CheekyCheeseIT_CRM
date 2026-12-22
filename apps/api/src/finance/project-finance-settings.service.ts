@@ -74,19 +74,25 @@ export class ProjectFinanceSettingsService {
         await lockUserRowFirst(tx, currentUser.id) // `updated_by`
         const project = await lockProjectDecision(tx, projectId)
         if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+        // SO-1: a field left out changes nothing, null puts the default back, a value is written.
+        // A left-out share takes the projects row's value (what the senior income reads), so the
+        // two rows never split, and a row split by an older call is repaired.
+        const share =
+          data.seniorSharePercentOverride === undefined
+            ? project.seniorSharePercentOverride
+            : data.seniorSharePercentOverride
         // Owner decision 2026-12-03: no senior share on a manager-owned project. A form that re-sends
-        // the stored value (saving the junior salary) still passes. The upsert replaces the settings
-        // row, so an omitted override writes null: that is a change too (CR-M-2).
-        if ((data.seniorSharePercentOverride ?? null) !== project.seniorSharePercentOverride) {
+        // the stored value or leaves it out (saving the junior salary) still passes.
+        if (share !== project.seniorSharePercentOverride) {
           assertSeniorShareSettable(project, currentUser)
         }
 
         const fsValues = {
-          seniorSharePercentOverride: data.seniorSharePercentOverride ?? null,
-          juniorSalaryOverride:
-            data.juniorSalaryOverride !== undefined && data.juniorSalaryOverride !== null
-              ? String(data.juniorSalaryOverride)
-              : null,
+          seniorSharePercentOverride: share,
+          ...(data.juniorSalaryOverride !== undefined && {
+            juniorSalaryOverride:
+              data.juniorSalaryOverride === null ? null : String(data.juniorSalaryOverride),
+          }),
           updatedBy: currentUser.id,
           updatedAt: new Date(),
         }
