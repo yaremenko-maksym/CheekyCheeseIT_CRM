@@ -207,7 +207,7 @@ export function CreateProjectFromHiredDialog({
         if (!v && !isPending) onClose()
       }}
     >
-      <CrmDialogContent data-testid="create-project-from-hired-dialog" closeDisabled={isPending}>
+      <CrmDialogContent data-testid="create-project-from-hired-dialog" busy={isPending}>
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Створити проєкт — {seniorName}</Trans>
