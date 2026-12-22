@@ -68,11 +68,41 @@ import { Controller, Get, Module } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { DEFAULT_RESUME_LAYOUT, EMPTY_RESUME_CONTENT } from '@crm/shared'
+import {
+  DEFAULT_RESUME_LAYOUT,
+  EMPTY_RESUME_CONTENT,
+  RESUME_DOCX_MIME,
+  RESUME_LIMITS,
+  RESUME_PDF_MIME,
+  resumeContentSchema,
+  resumeTemplateNameSchema,
+} from '@crm/shared'
+import {
+  buildPdfSharedContentStream,
+  buildPdfWithRawContentStream,
+  buildZip,
+  repeatedBuffer,
+} from '../test/resume-fixtures'
 import { slowTemplate } from '../test/resume-render-fixtures'
 import { assertTypstAvailable } from '../test/typst-availability'
-import { inspectDocxZip } from './resume-source.util'
 import {
+  inspectDocxZip,
+  inspectPdfContent,
+  MAX_DOCX_PARSED_BYTES,
+  MAX_DOCX_UNCOMPRESSED_BYTES,
+  MAX_PDF_CONTENT_BYTES,
+  MAX_PDF_PAGES,
+  MAX_PDF_TEXT_OPERATORS,
+  MAX_ZIP_ENTRIES,
+  type ResumeSourceMime,
+} from './resume-source.util'
+import {
+  EXTRACTION_TIMEOUT_MS,
+  ResumeTextExtractionService,
+} from './resume-text-extraction.service'
+import {
+  createSpawnRunner,
+  RENDER_TIMEOUT_MS,
   ResumeTypstService,
   type ResumeRenderInput,
   type TypstRunner,
@@ -558,4 +588,128 @@ describe('AC3 — API responsiveness during a resume render', () => {
     // catastrophic: one request spans the entire render.
     expect(measurement.worst).toBeGreaterThan(LATENCY_BUDGET_MS)
   }, 120_000)
+})
+
+/**
+ * Backlog 32: the densest input the limiters admit against the deadline it must fit.
+ *
+ * The kernel measures the cost: the child gets `deadline / COST_MARGIN` CPU seconds and is killed
+ * past it, so a loaded machine cannot change the verdict; the wall clock is lifted to
+ * `LOAD_PROOF_MS` for the same reason. The production heap and address-space limits stay in force.
+ */
+describe('densest admitted input against its deadline (backlog 32)', () => {
+  // Measured 2026-12-22 on a Mac: DOCX 7.2 CPU-s and PDF 6.6 of 60 s, render 0.7 of 20 s.
+  const COST_MARGIN = 2
+  const LOAD_PROOF_MS = 240_000
+  const cpuBudget = (deadlineMs: number): number => Math.floor(deadlineMs / 1000 / COST_MARGIN)
+
+  const extractWithinBudget = (document: Buffer, mime: ResumeSourceMime): Promise<string> =>
+    new ResumeTextExtractionService().extract(document, mime, {
+      cpuSeconds: cpuBudget(EXTRACTION_TIMEOUT_MS),
+      timeoutMs: LOAD_PROOF_MS,
+    })
+
+  it('a DOCX at the parsed, unpacked and entry caps at once', async () => {
+    const paragraph = '<w:p/>'
+    const head =
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:body><w:p><w:r><w:t>densest</w:t></w:r></w:p>'
+    const tail = '</w:body></w:document>'
+    const types =
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="xml" ContentType="application/xml"/></Types>'
+    const room = MAX_DOCX_PARSED_BYTES - head.length - tail.length - types.length
+    const body = head + paragraph.repeat(Math.floor(room / paragraph.length)) + tail
+    const images = MAX_ZIP_ENTRIES - 2
+    const image = Buffer.alloc(
+      Math.floor((MAX_DOCX_UNCOMPRESSED_BYTES - MAX_DOCX_PARSED_BYTES) / images),
+    )
+    image.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) // PNG: unpacked, never parsed
+    const docx = buildZip([
+      { name: '[Content_Types].xml', data: Buffer.from(types), deflate: true },
+      { name: 'word/document.xml', data: Buffer.from(body), deflate: true },
+      ...Array.from({ length: images }, (_, i) => ({
+        name: `word/media/image${i}.png`,
+        data: image,
+        deflate: true,
+      })),
+    ])
+
+    const { actualParsedBytes, actualUncompressedBytes } = await inspectDocxZip(docx)
+    expect(actualParsedBytes).toBeGreaterThan(MAX_DOCX_PARSED_BYTES * 0.99)
+    expect(actualUncompressedBytes).toBeGreaterThan(MAX_DOCX_UNCOMPRESSED_BYTES * 0.99)
+
+    expect(await extractWithinBudget(docx, RESUME_DOCX_MIME)).toBe('densest')
+  }, 300_000)
+
+  it('a PDF at the page and text-operator caps', async () => {
+    const probe = await inspectPdfContent(buildPdfSharedContentStream(1, 100), 1)
+    const chargedPerRun = probe.textOperators / 100
+    const runs = Math.floor(MAX_PDF_TEXT_OPERATORS / MAX_PDF_PAGES / chargedPerRun)
+    const pdf = buildPdfSharedContentStream(MAX_PDF_PAGES, runs)
+
+    const { amplifiedOperators } = await inspectPdfContent(pdf, MAX_PDF_PAGES)
+    expect(amplifiedOperators).toBeGreaterThan(MAX_PDF_TEXT_OPERATORS * 0.99)
+
+    expect(await extractWithinBudget(pdf, RESUME_PDF_MIME)).toContain('lorem ipsum dolor')
+  }, 300_000)
+
+  it('a PDF page at the content-byte cap', async () => {
+    // One page only: a stream shared by N pages is charged once but parsed N times, and at this
+    // cap that does NOT fit the deadline. The sandbox kill is what bounds it.
+    const pdf = buildPdfWithRawContentStream(repeatedBuffer('q Q ', MAX_PDF_CONTENT_BYTES - 1024))
+
+    const { contentBytes } = await inspectPdfContent(pdf, 1)
+    expect(contentBytes).toBeGreaterThan(MAX_PDF_CONTENT_BYTES * 0.99)
+
+    expect(await extractWithinBudget(pdf, RESUME_PDF_MIME)).toBe('')
+  }, 300_000)
+
+  it.each(resumeTemplateNameSchema.options)(
+    'the largest content the schema accepts, template %s',
+    async (templateName) => {
+      let unique = 0
+      // Every string differs, or Typst's layout cache would make the document look cheap.
+      const text = (length: number): string =>
+        `${(unique += 1)} ${'lorem ipsum dolor sit amet '.repeat(length)}`.slice(0, length - 1) +
+        'x'
+      const short = (): string => text(RESUME_LIMITS.shortText)
+      const list = <T>(length: number, item: () => T): T[] => Array.from({ length }, item)
+      const content = resumeContentSchema.parse({
+        summary: text(RESUME_LIMITS.summary),
+        skills: list(RESUME_LIMITS.skills, short),
+        experience: list(RESUME_LIMITS.experience, () => ({
+          company: short(),
+          role: short(),
+          period: short(),
+          bullets: list(RESUME_LIMITS.bulletsPerExperience, () => text(RESUME_LIMITS.bullet)),
+        })),
+        education: list(RESUME_LIMITS.education, () => ({
+          institution: short(),
+          degree: short(),
+          period: short(),
+        })),
+        languages: list(RESUME_LIMITS.languages, () => ({ name: short(), level: short() })),
+        links: list(RESUME_LIMITS.links, () => ({
+          label: short(),
+          url: `https://example.com/${unique}`,
+        })),
+      })
+
+      const spawnRunner = createSpawnRunner(LOAD_PROOF_MS)
+      const cpuCapped: TypstRunner = (bin, args, options) => {
+        const cpu = String(cpuBudget(RENDER_TIMEOUT_MS))
+        const script = 'ulimit -t "$1"; shift; exec "$@"'
+        return spawnRunner('/bin/sh', ['-c', script, 'sh', cpu, bin, ...args], options)
+      }
+      const pdf = await new ResumeTypstService(cpuCapped).render({
+        ...renderInput(''),
+        content,
+        templateName,
+        templateSource: null,
+      })
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+    },
+    300_000,
+  )
 })

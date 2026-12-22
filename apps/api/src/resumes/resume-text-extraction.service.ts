@@ -154,7 +154,11 @@ export const EXTRACTION_CPU_SECONDS = 90
  * 40-page academic CV — an order of magnitude under the old nominal 1 GiB, and
  * a reminder that the address-space number never described memory at all.
  *
- * 768 MiB is ~3x the worst measured. A real ceiling on real heap: exceed it and
+ * That was not the worst case. A crafted DOCX that fills every budget at once
+ * needs between 512 and 576 MB (measured 2026-12-22 on macOS), and even denser
+ * XML can exceed this ceiling; such a file is refused as unreadable.
+ *
+ * A real ceiling on real heap: exceed it and
  * V8 raises a JavaScript OOM that the worker reports as a failed extraction,
  * rather than a C++ abort that says nothing.
  */
