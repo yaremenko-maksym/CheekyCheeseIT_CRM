@@ -10,8 +10,8 @@ import { LedgerFixtures, LedgerKit, SpecCatalog, specRegistry } from '../../test
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import { ageRun } from '../../test/run-aging'
 import { JobRunLedger } from '../ownership/job-run-ledger'
+import { AccountMeterError } from './account-meter.binding'
 import {
-  AccountMeterError,
   createAccountMeter,
   lockAccountMeters,
   settleDeadAttemptReservations,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { RUN_ATTEMPT_PREFIX } from '../ownership/run-ownership'
-import { type AccountMeterBinding, type MeterDb, createAccountMeter } from './account-meter.store'
+import { type AccountMeterBinding } from './account-meter.binding'
+import { type MeterDb, createAccountMeter } from './account-meter.store'
 
 /**
  * r5 Task 2.5 T7 — a RUN attempt's meter binding must name its run. Without a run id the binding
