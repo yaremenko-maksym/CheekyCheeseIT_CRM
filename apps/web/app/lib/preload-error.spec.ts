@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { lazyRouteComponent } from '@tanstack/react-router'
 import { handlePreloadError, reloadOnPreloadError, type PreloadErrorDeps } from './preload-error'
-import { PRELOAD_RELOAD_COUNT_KEY, PRELOAD_RELOAD_MAX } from './preload-reload'
+import {
+  PRELOAD_RELOAD_COUNT_KEY,
+  PRELOAD_RELOAD_MAX,
+  PRELOAD_RELOAD_TS_KEY,
+} from './preload-reload'
 
 // What Vite's `__vitePreload` does around every dynamic import in a production build
 // (vite/src/node/plugins/importAnalysisBuild.ts): a failed import dispatches a cancelable
@@ -99,6 +103,26 @@ describe('vite:preloadError handler', () => {
       expect(reloadSpy).not.toHaveBeenCalled()
     } finally {
       vi.restoreAllMocks()
+    }
+  })
+
+  it('reloadOnPreloadError reloads through the real sessionStorage, clock and location.reload', () => {
+    const reloadSpy = vi.fn()
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      reload: reloadSpy,
+    } as unknown as Location)
+    sessionStorage.clear()
+    try {
+      reloadOnPreloadError()
+      expect(reloadSpy).toHaveBeenCalledTimes(1)
+      expect(sessionStorage.getItem(PRELOAD_RELOAD_COUNT_KEY)).toBe('1')
+      // a real ms-epoch, not NaN or 0
+      expect(Number(sessionStorage.getItem(PRELOAD_RELOAD_TS_KEY))).toBeGreaterThan(
+        1_700_000_000_000,
+      )
+    } finally {
+      vi.restoreAllMocks()
+      sessionStorage.clear()
     }
   })
 

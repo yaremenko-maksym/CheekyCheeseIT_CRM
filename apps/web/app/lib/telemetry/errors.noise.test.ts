@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { handlePreloadError } from '../preload-error'
+import { handlePreloadError, isStaleChunkReloadNoise } from '../preload-error'
 import { reportClientError } from './errors'
 import { sendErrorImmediate } from './transport'
 
@@ -116,6 +116,48 @@ describe('extension errors', () => {
       'Error: boom2\n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',
       false,
     ],
+    [
+      'Firefox stack (no message header), message text inside an app frame',
+      'index',
+      'onAccountsChanged@https://app.example.com/assets/index-abc.js:10:5\nemit@moz-extension://id/inpage.js:3:4',
+      false,
+    ],
+    [
+      'Safari stack (no message header), message text inside an app frame',
+      'https',
+      'onAccountsChanged@https://app.example.com/a.js:10:5\nemit@safari-web-extension:(//id/inpage.js:3:4)',
+      false,
+    ],
+    [
+      'Firefox stack, message is the full app script URL',
+      'https://app.example.com/assets/index-abc.js',
+      'onAccountsChanged@https://app.example.com/assets/index-abc.js:10:5\nemit@moz-extension://id/inpage.js:3:4',
+      false,
+    ],
+    [
+      'message absent from a headerless stack and longer than its first frame',
+      'a message that is much longer than the single frame line of this stack',
+      'f@moz-extension://id/inpage.js:1:2',
+      true,
+    ],
+    [
+      'a non-frame line that names an https URL is not a frame',
+      'some other message',
+      'Error: see https://docs.example.com/x\n    at hook (chrome-extension://abc/i.js:1:1)',
+      true,
+    ],
+    [
+      'a stack whose header is the message alone (empty error name)',
+      'boom4\n    at x (chrome-extension://abc/fake.js:1:1)',
+      'boom4\n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',
+      false,
+    ],
+    [
+      'leading whitespace in the message before the rejection prefix',
+      '  Unhandled rejection: boom3\n    at x (chrome-extension://abc/fake.js:1:1)',
+      'Error: boom3\n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',
+      false,
+    ],
   ])('%s', (_name, message, stack, dropped) => {
     reportClientError(message, { stack })
     expect(sent()).toBe(dropped ? 0 : 1)
@@ -166,6 +208,12 @@ describe('stale-chunk reload noise', () => {
   ])('drops "%s" while the reload is in flight', (message) => {
     reportClientError(message)
     expect(sent()).toBe(0)
+  })
+
+  it('the 10 s window is exclusive at its end', () => {
+    const msg = 'Importing a module script failed.'
+    expect(isStaleChunkReloadNoise(msg, NOW + 10_000 - 1)).toBe(true)
+    expect(isStaleChunkReloadNoise(msg, NOW + 10_000)).toBe(false)
   })
 
   it('still reports an application error while the reload is in flight', () => {

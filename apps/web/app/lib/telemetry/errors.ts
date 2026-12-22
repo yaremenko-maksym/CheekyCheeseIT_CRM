@@ -27,6 +27,7 @@ const STACK_MAX = 8000
 const FRAME_LINE = /^\s*at\s|@\S*:\S/
 const FRAME_URL = /(?:\(|@|\s)([a-z][a-z0-9+.-]*):\S/
 // Safari masks extension script URLs as `webkit-masked-url://hidden/`.
+const BARE_ERROR_NAME = /^[\w$.]*(: )?$/
 const EXTENSION_SCHEME = /^((chrome|moz|safari|safari-web)-extension|webkit-masked-url)$/
 
 /**
@@ -38,8 +39,13 @@ const EXTENSION_SCHEME = /^((chrome|moz|safari|safari-web)-extension|webkit-mask
  */
 export function isExtensionOnlyStack(stack: string | undefined, message = ''): boolean {
   if (!stack) return false
-  const headerEnd = message ? stack.indexOf(message) : -1
-  const frames = headerEnd === -1 ? stack : stack.slice(headerEnd + message.length)
+  const at = stack.indexOf(message)
+  // Stryker disable next-line ConditionalExpression: on a miss (-1), `slice(0, -1)` is a bare error name only for a stack that holds no frame at all, so forcing `true` cannot change the verdict (checked by hand, not asserted).
+  const found = at !== -1
+  // Only a bare error name ("TypeError: ") before the match makes it a header; a match inside a
+  // frame (Firefox and Safari stacks have no header) must not cut that frame away.
+  const isHeader = found && BARE_ERROR_NAME.test(stack.slice(0, at))
+  const frames = isHeader ? stack.slice(at + message.length) : stack
   const schemes = frames
     .split('\n')
     .filter((line) => FRAME_LINE.test(line))

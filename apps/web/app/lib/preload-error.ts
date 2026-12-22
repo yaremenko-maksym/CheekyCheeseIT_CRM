@@ -30,7 +30,7 @@ export interface PreloadErrorDeps {
 
 /** NaN compares false against the throttle and the cap, which would switch both off; read it as 0. */
 function readGuardNumber(storage: Pick<Storage, 'getItem'>, key: string): number {
-  const value = Number(storage.getItem(key) || '0')
+  const value = Number(storage.getItem(key))
   return Number.isFinite(value) ? value : 0
 }
 
