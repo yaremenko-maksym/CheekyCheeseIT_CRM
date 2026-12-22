@@ -1224,11 +1224,9 @@ What happens inside the `build` job on this run (in order of steps):
    `UNCONDITIONAL` there). Before this check the same thing was discovered only
    DEEP inside the `deploy` job, ALREADY AFTER `write-env` (an adjacent,
    not the next job — both carry only `needs: build`, run
-   IN PARALLEL) had overwritten `.env.production` on the VPS, and already after
-   `copy-compose` had copied to the VPS everything that EXISTS at this
-   commit (only the 4 newest unconditional files at the end of the
-   ~25-step job actually check their presence — by the failure of the
-   `scp` itself, not by an explicit check). Fails here — means `write-env` and
+   IN PARALLEL) had overwritten `.env.production` on the VPS. (`copy-compose`
+   also checks its `REQUIRED` list before its one `scp` step, so it copies nothing
+   when a file is absent, but that is too late for `write-env`.) Fails here — means `write-env` and
    `copy-compose` do not start at all (both `needs: build`), and nothing truly goes
    to the VPS. See the next subsection on how to find out IN ADVANCE
    how far back you can roll today with this step, without waiting for
@@ -1405,10 +1403,9 @@ CORRESPONDS to the requested image tag. The practical consequence:
   lists in this same round). `check-prod-ddl-wiring.py` now also compares the
   preflight list against the actual set of paths that `copy-compose` always
   copies (its `REQUIRED` list, and any literal `source:` of an `scp` step without
-  `if:`) — the preflight list must
-  COVER them (a superset, not exact equality: the list itself may name a file
-  that is not in any `scp`, if it is unconditionally present by
-  some other path). The syntactic fact "REQUIRED or OPTIONAL list, is there an `if:`" is all
+  `if:`): a file in the preflight list but not in `REQUIRED`, or in `REQUIRED` but not in the
+  preflight list, is red. So are a path listed twice, an `OPTIONAL` path that is not in the
+  repository, and an append such as `REQUIRED+=(`. The syntactic fact "REQUIRED or OPTIONAL list, is there an `if:`" is all
   that is checked here; the gate does not infer the semantics of "conditional in essence".
 
 - **The schema, meanwhile, is NOT rolled back — and in the general case cannot be.**
