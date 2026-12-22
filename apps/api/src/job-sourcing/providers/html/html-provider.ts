@@ -37,7 +37,6 @@ import {
 } from './html-ports'
 import type { HtmlSourceType } from './html-source-types'
 import {
-  DEFAULT_HTML_LIMITS,
   type HtmlLimits,
   type StageStatus,
   type HtmlDiscoveryReport,
@@ -76,6 +75,17 @@ export type { HtmlLimits, HtmlProviderDeps } from './html-provider.types'
  */
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
+
+const DEFAULT_HTML_LIMITS: HtmlLimits = {
+  maxPages: 5,
+  maxItemsPerPage: 100,
+  maxListingBytes: 2 * 1024 * 1024,
+  maxDetails: 15,
+  maxDetailBytes: 1024 * 1024,
+  maxTotalBytes: 8 * 1024 * 1024,
+  revisitAfterMs: 72 * 60 * 60 * 1000,
+  retryAfterMs: 6 * 60 * 60 * 1000,
+}
 
 /** What `admit` lets through: the checked URL and the robots answer it was admitted under. */
 interface Admitted {
