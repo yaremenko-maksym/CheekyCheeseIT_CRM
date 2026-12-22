@@ -16,10 +16,10 @@
 --
 -- LOCKS (backlog 535)
 --   The deploy replays this file every time, and Postgres locks the table before it looks at an
---   existing column or index name. So the first block runs a statement only when its object is missing: a replay
---   takes no lock that writers wait for. The check compares names only, not definitions. When a lock
---   is needed, one wait is 2s and is tried ten times, so queued writers go on in between. Then the
---   file fails.
+--   existing column or index name. So a statement runs only when its object is missing: a replay
+--   takes no table lock that writers wait for. The check compares names only, not definitions. When a
+--   lock is needed, one wait is 2s and is tried ten times, so queued writers go on in between. Then
+--   the file fails.
 -- =============================================================================
 
 -- idempotency_key predates this feature in application code, but keep this
@@ -34,6 +34,7 @@ DO $$
 DECLARE
   v_attempt integer := 0;
   v_invalid text;
+  v_domain text := '''MANUAL'', ''CRON'', ''ADJUSTED''';
 BEGIN
   PERFORM set_config('lock_timeout', '2s', true);
 
@@ -41,16 +42,65 @@ BEGIN
     v_attempt := v_attempt + 1;
     BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                      WHERE attrelid = 'transactions'::regclass AND attname = 'idempotency_key' AND NOT attisdropped) THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS idempotency_key uuid;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute
                       WHERE attrelid = 'transactions'::regclass AND attname = 'salary_origin' AND NOT attisdropped) THEN
         ALTER TABLE transactions
           ADD COLUMN IF NOT EXISTS salary_origin varchar(8);
       END IF;
-      IF to_regclass('uq_transactions_salary_idempotency_key') IS NULL THEN
-        ALTER TABLE transactions
-          ADD COLUMN IF NOT EXISTS idempotency_key uuid;
+      IF to_regclass(current_schema() || '.uq_transactions_salary_idempotency_key') IS NULL THEN
         CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_salary_idempotency_key
           ON transactions (idempotency_key)
           WHERE type = 'SALARY' AND idempotency_key IS NOT NULL;
+      END IF;
+
+      -- Defense in depth: the new API marks operator-created salary parts MANUAL,
+      -- and every such write must carry an intent key. Legacy/old-API rows keep
+      -- salary_origin NULL and remain valid during the rolling prepare phase; CRON
+      -- rows also remain keyless by design.
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'ck_transactions_manual_salary_idempotency_key'
+          AND conrelid = 'transactions'::regclass
+      ) THEN
+        ALTER TABLE transactions
+          ADD CONSTRAINT ck_transactions_manual_salary_idempotency_key
+          CHECK (
+            type <> 'SALARY'
+            OR salary_origin IS DISTINCT FROM 'MANUAL'
+            OR idempotency_key IS NOT NULL
+          ) NOT VALID;
+      END IF;
+
+      -- SR-795-L-3 (task-retro-salary-ledger-integrity, 2026-10-24). Value domain for
+      -- salary_origin. The column shipped as a bare varchar(8), which accepts any
+      -- 8-character string: a stored 'Manual' or 'cron' satisfies neither the
+      -- automatic-component predicate nor the month-accounting one, so the row goes
+      -- invisible to cron idempotency AND to the gap report at the same time, silently.
+      -- Mirrors `ck_transactions_salary_origin_domain` in schema.ts; the list is the
+      -- `SalaryOrigin` union in @crm/shared. NULL stays legal (rows written before the
+      -- column existed). Added pre-swap on purpose: the previous API image writes only
+      -- MANUAL and CRON, both inside the domain.
+      -- CR-M-2: the domain list is written ONCE, in `v_domain` above. SQL cannot
+      -- import the TypeScript union, so `multiple-salary-transactions-schema.spec.ts`
+      -- reconciles this literal against `salaryOriginSchema.options` and asserts the
+      -- file contains exactly one copy of it.
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'ck_transactions_salary_origin_domain'
+          AND conrelid = 'transactions'::regclass
+      ) THEN
+        EXECUTE format(
+          'ALTER TABLE transactions
+             ADD CONSTRAINT ck_transactions_salary_origin_domain
+             CHECK (salary_origin IS NULL OR salary_origin IN (%s)) NOT VALID',
+          v_domain
+        );
       END IF;
       EXIT;
     EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
@@ -65,32 +115,9 @@ BEGIN
   SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
     FROM pg_index
    WHERE NOT indisvalid
-     AND indexrelid IN (to_regclass('uq_transactions_salary_idempotency_key'));
+     AND indexrelid IN (to_regclass(current_schema() || '.uq_transactions_salary_idempotency_key'));
   IF v_invalid IS NOT NULL THEN
     RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
-  END IF;
-END
-$$;
-
--- Defense in depth: the new API marks operator-created salary parts MANUAL,
--- and every such write must carry an intent key. Legacy/old-API rows keep
--- salary_origin NULL and remain valid during the rolling prepare phase; CRON
--- rows also remain keyless by design.
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_constraint
-    WHERE conname = 'ck_transactions_manual_salary_idempotency_key'
-      AND conrelid = 'transactions'::regclass
-  ) THEN
-    ALTER TABLE transactions
-      ADD CONSTRAINT ck_transactions_manual_salary_idempotency_key
-      CHECK (
-        type <> 'SALARY'
-        OR salary_origin IS DISTINCT FROM 'MANUAL'
-        OR idempotency_key IS NOT NULL
-      ) NOT VALID;
   END IF;
 END
 $$;
@@ -114,60 +141,15 @@ BEGIN
 END
 $$;
 
--- SR-795-L-3 (task-retro-salary-ledger-integrity, 2026-10-24). Value domain for
--- salary_origin. The column shipped as a bare varchar(8), which accepts any
--- 8-character string: a stored 'Manual' or 'cron' satisfies neither the
--- automatic-component predicate nor the month-accounting one, so the row goes
--- invisible to cron idempotency AND to the gap report at the same time, silently.
--- Mirrors `ck_transactions_salary_origin_domain` in schema.ts; the list is the
--- `SalaryOrigin` union in @crm/shared. NULL stays legal (rows written before the
--- column existed). Added pre-swap on purpose: the previous API image writes only
--- MANUAL and CRON, both inside the domain.
--- CR-M-2: the domain list is written ONCE, in `v_domain` below, and both the
--- constraint and its validation precondition are built from it. An earlier
--- edition of this file hand-typed the three values twice — the same
--- one-predicate-many-copies defect CR-795-M-7 is about, reappearing in SQL,
--- where the two copies could drift apart with nothing to notice. SQL cannot
--- import the TypeScript union, so `multiple-salary-transactions-schema.spec.ts`
--- reconciles this literal against `salaryOriginSchema.options` and asserts the
--- file contains exactly one copy of it.
+-- The same for the salary_origin domain: a historical out-of-domain value leaves the
+-- constraint NOT VALID and must not fail the deploy. VALIDATE itself says whether the
+-- table is clean, so the domain list is not needed here.
 DO $$
-DECLARE
-  v_domain text := '''MANUAL'', ''CRON'', ''ADJUSTED''';
-  v_clean boolean;
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_constraint
-    WHERE conname = 'ck_transactions_salary_origin_domain'
-      AND conrelid = 'transactions'::regclass
-  ) THEN
-    EXECUTE format(
-      'ALTER TABLE transactions
-         ADD CONSTRAINT ck_transactions_salary_origin_domain
-         CHECK (salary_origin IS NULL OR salary_origin IN (%s)) NOT VALID',
-      v_domain
-    );
-  END IF;
-
-  -- NOT VALID for the same reason as the CHECK above: an environment that
-  -- somehow holds an out-of-domain value must not turn this deploy into a
-  -- failed one. PostgreSQL enforces the CHECK on every new and updated row
-  -- regardless, so the defect cannot spread; validate as soon as the table is
-  -- clean. The precondition is the constraint's own predicate, negated, built
-  -- from the same `v_domain` — so the two can never disagree about what the
-  -- domain is.
-  EXECUTE format(
-    'SELECT NOT EXISTS (
-       SELECT 1 FROM transactions
-        WHERE salary_origin IS NOT NULL AND salary_origin NOT IN (%s))',
-    v_domain
-  ) INTO STRICT v_clean;
-
-  IF v_clean THEN
-    ALTER TABLE transactions
-      VALIDATE CONSTRAINT ck_transactions_salary_origin_domain;
-  END IF;
+  ALTER TABLE transactions
+    VALIDATE CONSTRAINT ck_transactions_salary_origin_domain;
+EXCEPTION WHEN check_violation THEN
+  RAISE NOTICE 'ck_transactions_salary_origin_domain stays NOT VALID: %', SQLERRM;
 END
 $$;
 
@@ -210,16 +192,40 @@ BEGIN
 END
 $$;
 
-CREATE TABLE IF NOT EXISTS salary_month_initializations (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  receiver_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  salary_month varchar(7) NOT NULL,
-  initialized_by uuid REFERENCES users(id) ON DELETE SET NULL,
-  initialized_at timestamptz NOT NULL DEFAULT now()
-);
+-- The foreign keys of a new table lock `users`, and the index locks the table itself.
+DO $$
+DECLARE
+  v_attempt integer := 0;
+BEGIN
+  PERFORM set_config('lock_timeout', '2s', true);
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_salary_month_initializations_receiver_month
-  ON salary_month_initializations (receiver_id, salary_month);
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      IF to_regclass(current_schema() || '.salary_month_initializations') IS NULL THEN
+        CREATE TABLE IF NOT EXISTS salary_month_initializations (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          receiver_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          salary_month varchar(7) NOT NULL,
+          initialized_by uuid REFERENCES users(id) ON DELETE SET NULL,
+          initialized_at timestamptz NOT NULL DEFAULT now()
+        );
+      END IF;
+      IF to_regclass(current_schema() || '.uq_salary_month_initializations_receiver_month') IS NULL THEN
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_salary_month_initializations_receiver_month
+          ON salary_month_initializations (receiver_id, salary_month);
+      END IF;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'salary month initializations: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
+END
+$$;
 
 -- Preserve the pre-multipart contract for every historical month. Before this
 -- feature, ANY salary row occupied the unique receiver/month slot and therefore

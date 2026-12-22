@@ -123,7 +123,7 @@ BEGIN
       -- legacy index only on databases that have not entered the multipart model.
 
       IF to_regclass('public.salary_month_initializations') IS NULL
-         AND to_regclass('uq_transactions_salary_receiver_month') IS NULL THEN
+         AND to_regclass(current_schema() || '.uq_transactions_salary_receiver_month') IS NULL THEN
         CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_salary_receiver_month
           ON transactions (receiver_id, salary_month)
           WHERE type = 'SALARY' AND salary_month IS NOT NULL;
@@ -138,7 +138,7 @@ BEGIN
       --            .where(sql`${t.status} = 'PENDING'`)
       -- Source: schema.ts ~line 663; PR #332.
 
-      IF to_regclass('uq_pending_obligations_source_pending') IS NULL THEN
+      IF to_regclass(current_schema() || '.uq_pending_obligations_source_pending') IS NULL THEN
         CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_obligations_source_pending
           ON pending_obligations (source_transaction_id)
           WHERE status = 'PENDING';
@@ -153,7 +153,7 @@ BEGIN
       --            .where(sql`${t.status} != 'CANCELLED'`)
       -- Source: schema.ts ~line 960; PR #332.
 
-      IF to_regclass('employee_contracts_one_per_user') IS NULL THEN
+      IF to_regclass(current_schema() || '.employee_contracts_one_per_user') IS NULL THEN
         CREATE UNIQUE INDEX IF NOT EXISTS employee_contracts_one_per_user
           ON employee_contracts (user_id)
           WHERE status != 'CANCELLED';
@@ -169,7 +169,7 @@ BEGIN
       --            .where(sql`${t.isActive} = true`)
       -- Source: schema.ts ~line 823; PR #332.
 
-      IF to_regclass('uq_contract_templates_active_role') IS NULL THEN
+      IF to_regclass(current_schema() || '.uq_contract_templates_active_role') IS NULL THEN
         CREATE UNIQUE INDEX IF NOT EXISTS uq_contract_templates_active_role
           ON contract_templates (target_role, is_active)
           WHERE is_active = true;
@@ -184,7 +184,7 @@ BEGIN
       --            .where(sql`${t.isActive} = true`)
       -- Source: schema.ts ~line 877; PR #332.
 
-      IF to_regclass('uq_tos_versions_active') IS NULL THEN
+      IF to_regclass(current_schema() || '.uq_tos_versions_active') IS NULL THEN
         CREATE UNIQUE INDEX IF NOT EXISTS uq_tos_versions_active
           ON tos_versions (is_active)
           WHERE is_active = true;
@@ -200,7 +200,7 @@ BEGIN
       --            .where(sql`${t.createdProjectId} IS NOT NULL`)
       -- Source: schema.ts ~line 392 + 401; PR #335.
 
-      IF to_regclass('uq_interviews_created_project_id') IS NULL THEN
+      IF to_regclass(current_schema() || '.uq_interviews_created_project_id') IS NULL THEN
         ALTER TABLE interviews
           ADD COLUMN IF NOT EXISTS created_project_id uuid
             REFERENCES projects (id) ON DELETE SET NULL;
@@ -220,7 +220,7 @@ BEGIN
       --            .where(sql`${t.type} = 'DIVIDEND_TO_ADMIN' AND ${t.idempotencyKey} IS NOT NULL`)
       -- Source: schema.ts ~line 532 + 578; PR #335.
 
-      IF to_regclass('uq_transactions_dividend_idempotency_key') IS NULL THEN
+      IF to_regclass(current_schema() || '.uq_transactions_dividend_idempotency_key') IS NULL THEN
         ALTER TABLE transactions
           ADD COLUMN IF NOT EXISTS idempotency_key uuid;
         CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_dividend_idempotency_key
@@ -241,13 +241,13 @@ BEGIN
     FROM pg_index
    WHERE NOT indisvalid
      AND indexrelid IN (
-       to_regclass('uq_transactions_salary_receiver_month'),
-       to_regclass('uq_pending_obligations_source_pending'),
-       to_regclass('employee_contracts_one_per_user'),
-       to_regclass('uq_contract_templates_active_role'),
-       to_regclass('uq_tos_versions_active'),
-       to_regclass('uq_interviews_created_project_id'),
-       to_regclass('uq_transactions_dividend_idempotency_key')
+       to_regclass(current_schema() || '.uq_transactions_salary_receiver_month'),
+       to_regclass(current_schema() || '.uq_pending_obligations_source_pending'),
+       to_regclass(current_schema() || '.employee_contracts_one_per_user'),
+       to_regclass(current_schema() || '.uq_contract_templates_active_role'),
+       to_regclass(current_schema() || '.uq_tos_versions_active'),
+       to_regclass(current_schema() || '.uq_interviews_created_project_id'),
+       to_regclass(current_schema() || '.uq_transactions_dividend_idempotency_key')
      );
   IF v_invalid IS NOT NULL THEN
     RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;

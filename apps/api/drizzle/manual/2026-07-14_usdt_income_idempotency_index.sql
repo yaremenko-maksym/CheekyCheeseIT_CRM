@@ -59,7 +59,7 @@ BEGIN
   LOOP
     v_attempt := v_attempt + 1;
     BEGIN
-      IF to_regclass('uq_transactions_admin_income_idempotency_key') IS NULL THEN
+      IF to_regclass(current_schema() || '.uq_transactions_admin_income_idempotency_key') IS NULL THEN
         ALTER TABLE transactions
           ADD COLUMN IF NOT EXISTS idempotency_key uuid;
         CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_admin_income_idempotency_key
@@ -79,7 +79,7 @@ BEGIN
   SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
     FROM pg_index
    WHERE NOT indisvalid
-     AND indexrelid IN (to_regclass('uq_transactions_admin_income_idempotency_key'));
+     AND indexrelid IN (to_regclass(current_schema() || '.uq_transactions_admin_income_idempotency_key'));
   IF v_invalid IS NOT NULL THEN
     RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
   END IF;

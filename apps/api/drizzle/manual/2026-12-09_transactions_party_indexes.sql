@@ -39,15 +39,15 @@ BEGIN
     FROM pg_index
    WHERE NOT indisvalid
      AND indexrelid IN (
-       to_regclass('idx_transactions_sender_id'),
-       to_regclass('idx_transactions_receiver_id')
+       to_regclass(current_schema() || '.idx_transactions_sender_id'),
+       to_regclass(current_schema() || '.idx_transactions_receiver_id')
      );
   IF v_invalid IS NOT NULL THEN
     RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
   END IF;
 
-  IF to_regclass('idx_transactions_sender_id') IS NOT NULL
-     AND to_regclass('idx_transactions_receiver_id') IS NOT NULL THEN
+  IF to_regclass(current_schema() || '.idx_transactions_sender_id') IS NOT NULL
+     AND to_regclass(current_schema() || '.idx_transactions_receiver_id') IS NOT NULL THEN
     RETURN;
   END IF;
 

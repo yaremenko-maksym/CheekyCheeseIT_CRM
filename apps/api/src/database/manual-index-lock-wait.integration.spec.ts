@@ -17,10 +17,13 @@ import { splitSqlStatements } from './manual-sql-statements'
  * The cases compare ORDER, not durations: the queued writer must finish while the slow
  * transaction is still open. With one long wait it finishes only after the file has failed.
  *
- * ISOLATION: own schema with stub tables; the real files run there through `search_path`.
+ * ISOLATION: own schema with stub tables; the real files run there through `search_path`. A second
+ * schema later in the path has an index with every name, so a file that looks a name up along the
+ * whole path finds the wrong one and builds nothing.
  */
 const DIR = join(__dirname, '..', '..', 'drizzle', 'manual')
 const SCHEMA = 'ddl_manual_index_lock_wait'
+const DECOY_SCHEMA = `${SCHEMA}_decoy`
 
 interface ManualFile {
   file: string
@@ -135,11 +138,10 @@ const FILES: ManualFile[] = [
 
 let pool: Pool
 
-/** Replaces the one shipped `from`; a file without exactly one would skip its case silently. */
-function replaceOnce(sql: string, from: string, to: string): string {
-  const parts = sql.split(from)
-  if (parts.length !== 2) throw new Error(`expected exactly one ${from}, found ${parts.length - 1}`)
-  return parts.join(to)
+/** Replaces every shipped `from`; a file without one would skip its case silently. */
+function replaceShipped(sql: string, from: string, to: string): string {
+  if (!sql.includes(from)) throw new Error(`expected ${from} in the file`)
+  return sql.split(from).join(to)
 }
 
 /** Applies the file the way the deploy does, with shorter waits. */
@@ -150,8 +152,8 @@ async function applyFile(
   pause = '1',
 ): Promise<void> {
   let sql = readFileSync(join(DIR, file), 'utf8').split('public.').join(`${SCHEMA}.`)
-  sql = replaceOnce(sql, `'2s'`, `'${wait}'`)
-  sql = replaceOnce(sql, 'pg_sleep(1)', `pg_sleep(${pause})`)
+  sql = replaceShipped(sql, `'2s'`, `'${wait}'`)
+  sql = replaceShipped(sql, 'pg_sleep(1)', `pg_sleep(${pause})`)
   const statements = splitSqlStatements(sql)
   if (singleTransaction) await client.query('BEGIN')
   try {
@@ -178,7 +180,7 @@ async function untilLockWaits(table: string): Promise<void> {
     const { rowCount } = await pool.query(
       `SELECT 1 FROM pg_locks
         WHERE relation = $1::regclass
-          AND mode IN ('ShareLock', 'AccessExclusiveLock') AND NOT granted`,
+          AND mode IN ('ShareLock', 'ShareRowExclusiveLock', 'AccessExclusiveLock') AND NOT granted`,
       [`${SCHEMA}.${table}`],
     )
     if (rowCount) return
@@ -187,12 +189,24 @@ async function untilLockWaits(table: string): Promise<void> {
   throw new Error(`no session waits for a lock on ${table}`)
 }
 
+/** Takes the lock an open writer holds, on every stub table and every table a file created. */
+async function writeToEveryTable(client: PoolClient): Promise<void> {
+  const { rows } = await pool.query<{ tablename: string }>(
+    `SELECT tablename FROM pg_tables WHERE schemaname = $1`,
+    [SCHEMA],
+  )
+  expect(rows.length).toBeGreaterThan(0)
+  for (const { tablename } of rows) {
+    await client.query(`LOCK TABLE ${SCHEMA}.${tablename} IN ROW EXCLUSIVE MODE`)
+  }
+}
+
 describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded', () => {
   beforeAll(async () => {
     pool = new Pool({
       connectionString: process.env['DATABASE_URL'],
       // The statement timeout ends an unbounded wait, so a regression fails its own case only.
-      options: `-c search_path=${SCHEMA} -c statement_timeout=10000`,
+      options: `-c search_path=${SCHEMA},${DECOY_SCHEMA} -c statement_timeout=10000`,
     })
     const { rows } = await pool.query<{ db: string }>(`SELECT current_database() AS db`)
     if (rows[0]?.db === 'crm_db') throw new Error('refusing the live database')
@@ -218,11 +232,17 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
       CREATE TABLE tos_versions (is_active boolean);
       CREATE TABLE team_members (team_id uuid, user_id uuid, left_at timestamptz);
       CREATE TABLE project_members (project_id uuid, user_id uuid, left_at timestamptz);
+      DROP SCHEMA IF EXISTS ${DECOY_SCHEMA} CASCADE;
+      CREATE SCHEMA ${DECOY_SCHEMA};
+      CREATE TABLE ${DECOY_SCHEMA}.decoy (v int);
+      ${FILES.flatMap(({ indexes }) => indexes)
+        .map((name) => `CREATE INDEX ${name} ON ${DECOY_SCHEMA}.decoy (v);`)
+        .join('\n')}
     `)
   })
 
   afterAll(async () => {
-    await pool?.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`)
+    await pool?.query(`DROP SCHEMA IF EXISTS ${SCHEMA}, ${DECOY_SCHEMA} CASCADE`)
     await pool?.end()
   })
 
@@ -260,7 +280,7 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
   )
 
   it.each(FILES)(
-    '$file: a replay needs no lock, so an open writer does not hold it up',
+    '$file: a replay needs no lock, so open writers on every table do not hold it up',
     async (manual) => {
       if (manual.setup) await pool.query(manual.setup)
       const slow = await pool.connect()
@@ -268,7 +288,7 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
       try {
         await applyFile(deploy, manual)
         await slow.query('BEGIN')
-        await slow.query(`INSERT INTO ${manual.table} DEFAULT VALUES`)
+        await writeToEveryTable(slow)
         await deploy.query(`SET statement_timeout = '1s'`)
         await deploy.query(`SET lock_timeout = '300ms'`)
         await expect(applyFile(deploy, manual, '300ms')).resolves.toBeUndefined()
@@ -311,6 +331,75 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
     },
     40_000,
   )
+
+  // The first lock of a file is covered above. These objects come later in the salary file.
+  it.each([
+    [
+      'ck_transactions_manual_salary_idempotency_key',
+      'ALTER TABLE transactions DROP CONSTRAINT ck_transactions_manual_salary_idempotency_key',
+    ],
+    [
+      'ck_transactions_salary_origin_domain',
+      'ALTER TABLE transactions DROP CONSTRAINT ck_transactions_salary_origin_domain',
+    ],
+    [
+      'uq_salary_month_initializations_receiver_month',
+      'DROP INDEX uq_salary_month_initializations_receiver_month',
+    ],
+  ])('the salary file waits in short attempts when only %s is missing', async (_name, drop) => {
+    const manual = FILES.find(({ file }) => file.endsWith('_salary_transactions_prepare.sql'))!
+    await pool.query(manual.setup!)
+    const slow = await pool.connect()
+    const deploy = await pool.connect()
+    try {
+      await applyFile(deploy, manual)
+      await pool.query(drop)
+      await slow.query('BEGIN')
+      await writeToEveryTable(slow)
+      await expect(applyFile(deploy, manual, '20ms', '0')).rejects.toMatchObject({ code: '55P03' })
+      await slow.query('COMMIT')
+      await applyFile(deploy, manual)
+    } finally {
+      await slow.query('ROLLBACK')
+      slow.release()
+      deploy.release()
+    }
+  })
+
+  it('a deadlock ends one attempt, and the next one applies the file', async () => {
+    const manual = FILES.find(({ file }) => file.endsWith('_interviews_job_opportunity.sql'))!
+    const writer = await pool.connect()
+    const deploy = await pool.connect()
+    const retries: string[] = []
+    const onNotice = (notice: { message?: string | undefined }): void => {
+      if (notice.message?.includes('trying again')) retries.push(notice.message)
+    }
+    deploy.on('notice', onNotice)
+    try {
+      // Postgres aborts the session that finds the cycle first: the deploy, after 3s.
+      await writer.query(`SET deadlock_timeout = '60s'`)
+      await deploy.query(`SET deadlock_timeout = '3s'`)
+      await writer.query('BEGIN')
+      await writer.query('INSERT INTO job_opportunities VALUES (gen_random_uuid())')
+      // The file locks `interviews` for its column, then needs `job_opportunities` for the key.
+      const applied = applyFile(deploy, manual, '8s')
+      applied.catch(() => undefined)
+      await untilLockWaits('job_opportunities')
+      await writer.query('INSERT INTO interviews DEFAULT VALUES')
+      await writer.query('COMMIT')
+
+      await applied
+      expect(retries).toHaveLength(1)
+      expect(await indexNames()).toEqual(manual.indexes)
+    } finally {
+      deploy.off('notice', onNotice)
+      await writer.query('ROLLBACK')
+      await writer.query('RESET deadlock_timeout')
+      await deploy.query('RESET deadlock_timeout')
+      writer.release()
+      deploy.release()
+    }
+  }, 40_000)
 
   it.each(FILES)('$file: an index that is not valid is reported', async (manual) => {
     // A failed CONCURRENTLY build is how Postgres leaves such an index behind. Only the name

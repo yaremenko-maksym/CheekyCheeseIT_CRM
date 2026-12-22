@@ -68,17 +68,17 @@ BEGIN
     FROM pg_index
    WHERE NOT indisvalid
      AND indexrelid IN (
-       to_regclass('uq_transactions_expense_idempotency_key'),
-       to_regclass('uq_transactions_admin_transfer_idempotency_key'),
-       to_regclass('uq_transactions_company_deposit_idempotency_key')
+       to_regclass(current_schema() || '.uq_transactions_expense_idempotency_key'),
+       to_regclass(current_schema() || '.uq_transactions_admin_transfer_idempotency_key'),
+       to_regclass(current_schema() || '.uq_transactions_company_deposit_idempotency_key')
      );
   IF v_invalid IS NOT NULL THEN
     RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
   END IF;
 
-  IF to_regclass('uq_transactions_expense_idempotency_key') IS NOT NULL
-     AND to_regclass('uq_transactions_admin_transfer_idempotency_key') IS NOT NULL
-     AND to_regclass('uq_transactions_company_deposit_idempotency_key') IS NOT NULL THEN
+  IF to_regclass(current_schema() || '.uq_transactions_expense_idempotency_key') IS NOT NULL
+     AND to_regclass(current_schema() || '.uq_transactions_admin_transfer_idempotency_key') IS NOT NULL
+     AND to_regclass(current_schema() || '.uq_transactions_company_deposit_idempotency_key') IS NOT NULL THEN
     RETURN;
   END IF;
 

@@ -31,12 +31,12 @@ BEGIN
   LOOP
     v_attempt := v_attempt + 1;
     BEGIN
-      IF to_regclass('idx_transactions_salary_receiver_month') IS NULL THEN
+      IF to_regclass(current_schema() || '.idx_transactions_salary_receiver_month') IS NULL THEN
         CREATE INDEX IF NOT EXISTS idx_transactions_salary_receiver_month
           ON transactions (receiver_id, salary_month)
           WHERE type = 'SALARY' AND salary_month IS NOT NULL;
       END IF;
-      IF to_regclass('uq_transactions_salary_receiver_month') IS NOT NULL THEN
+      IF to_regclass(current_schema() || '.uq_transactions_salary_receiver_month') IS NOT NULL THEN
         DROP INDEX IF EXISTS uq_transactions_salary_receiver_month;
       END IF;
       EXIT;
@@ -52,7 +52,7 @@ BEGIN
   SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
     FROM pg_index
    WHERE NOT indisvalid
-     AND indexrelid IN (to_regclass('idx_transactions_salary_receiver_month'));
+     AND indexrelid IN (to_regclass(current_schema() || '.idx_transactions_salary_receiver_month'));
   IF v_invalid IS NOT NULL THEN
     RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
   END IF;
