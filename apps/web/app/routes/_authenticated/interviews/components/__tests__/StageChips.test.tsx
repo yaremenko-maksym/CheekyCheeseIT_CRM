@@ -1,0 +1,108 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { InterviewStage } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { ALL_STAGES } from '../../constants'
+import { StageChips } from '../StageChips'
+
+const COUNTS = Object.fromEntries(ALL_STAGES.map((stage, i) => [stage, i])) as Record<
+  InterviewStage,
+  number
+>
+
+function Controlled({
+  initial,
+  onChange,
+}: {
+  initial: InterviewStage
+  onChange: (s: InterviewStage) => void
+}) {
+  const [value, setValue] = useState(initial)
+  return (
+    <StageChips
+      value={value}
+      counts={COUNTS}
+      onChange={(stage) => {
+        onChange(stage)
+        setValue(stage)
+      }}
+    />
+  )
+}
+
+function renderChips(initial: InterviewStage, onChange = vi.fn()) {
+  render(<Controlled initial={initial} onChange={onChange} />, { wrapper: I18nTestProvider })
+  return onChange
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+})
+
+describe('StageChips', () => {
+  it('is a radiogroup named «Стадія» with one radio per stage, each with its count', () => {
+    // catches: a missing stage chip (ARCHIVED cards vanish on the phone) or a chip without its count
+    renderChips('SUBMITTED')
+    const group = screen.getByRole('radiogroup', { name: 'Стадія' })
+    expect(group).toBeInTheDocument()
+    const radios = screen.getAllByRole('radio')
+    expect(radios).toHaveLength(10)
+    expect(screen.getByRole('radio', { name: 'Надіслано 0' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Архів 9' })).toBeInTheDocument()
+  })
+
+  it('marks only the value chip as checked', () => {
+    // catches: the selected chip not exposed to assistive tech (aria-checked stuck on the first chip)
+    renderChips('TECH_INTERVIEW')
+    expect(screen.getByRole('radio', { name: /Технічна/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getAllByRole('radio', { checked: true })).toHaveLength(1)
+  })
+
+  it('keeps only the checked chip in the tab order', () => {
+    // catches: ten tab stops in the chip row instead of one roving stop
+    renderChips('ENGLISH_CHECK')
+    const tabbable = screen.getAllByRole('radio').filter((r) => r.tabIndex === 0)
+    expect(tabbable).toHaveLength(1)
+    expect(tabbable[0]).toHaveAccessibleName(/Англійська/)
+  })
+
+  it('ArrowRight selects the next stage, moves focus to it and scrolls it into view', async () => {
+    // catches: arrow keys that move focus without selecting, or select a chip left off-screen
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    const user = userEvent.setup()
+    const onChange = renderChips('SUBMITTED')
+    await user.click(screen.getByRole('radio', { name: /Надіслано/ }))
+    onChange.mockClear()
+    await user.keyboard('{ArrowRight}')
+    expect(onChange).toHaveBeenCalledWith('HR_SCREEN')
+    const next = screen.getByRole('radio', { name: /HR-скринінг/ })
+    expect(next).toHaveFocus()
+    expect(next).toHaveAttribute('aria-checked', 'true')
+    expect(scroll.mock.contexts).toContain(next)
+    scroll.mockRestore()
+  })
+
+  it('ArrowLeft from the first stage wraps to the last; Home and End jump to the ends', async () => {
+    // catches: keyboard navigation stopping (or throwing) at the ends of the row
+    const user = userEvent.setup()
+    const onChange = renderChips('SUBMITTED')
+    screen.getByRole('radio', { name: /Надіслано/ }).focus()
+    await user.keyboard('{ArrowLeft}')
+    expect(onChange).toHaveBeenLastCalledWith('ARCHIVED')
+    expect(screen.getByRole('radio', { name: /Архів/ })).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(onChange).toHaveBeenLastCalledWith('SUBMITTED')
+    await user.keyboard('{End}')
+    expect(onChange).toHaveBeenLastCalledWith('ARCHIVED')
+  })
+
+  it('clicking a chip selects that stage', async () => {
+    // catches: a pointer tap that does not change the stage on touch devices
+    const user = userEvent.setup()
+    const onChange = renderChips('SUBMITTED')
+    await user.click(screen.getByRole('radio', { name: /Відмова/ }))
+    expect(onChange).toHaveBeenCalledWith('REJECTED')
+  })
+})
