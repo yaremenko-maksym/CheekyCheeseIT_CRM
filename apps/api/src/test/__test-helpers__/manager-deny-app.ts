@@ -83,7 +83,15 @@ export interface ManagerDenyApp {
 /** `<namespace>-<suffix 12 hex>` — namespace is `xxxxxxxx-xxxx`. */
 export const nsId = (ns: string, n: number) => `${ns}-4000-8000-${n.toString(16).padStart(12, '0')}`
 
-export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
+export interface BootOptions {
+  /** Runs on the app before `app.init()`, while global enhancers can still be bound. */
+  beforeInit?: (app: NestFastifyApplication) => void
+}
+
+export async function bootManagerDenyApp(
+  ns: string,
+  options: BootOptions = {},
+): Promise<ManagerDenyApp> {
   const url = process.env['DATABASE_URL']
   if (!url) throw new Error('bootManagerDenyApp needs DATABASE_URL (a scratch DB)')
   assertNotLiveDb(url, 'manager-deny-app')
@@ -124,6 +132,7 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } })
   app.useGlobalFilters(new ZodExceptionFilter() as never)
   app.setGlobalPrefix('api')
+  options.beforeInit?.(app)
   await app.init()
   await app.getHttpAdapter().getInstance().ready()
   const jwt = app.get(JwtService, { strict: false })

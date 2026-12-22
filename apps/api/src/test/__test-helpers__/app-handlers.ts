@@ -1,4 +1,6 @@
 import 'reflect-metadata'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Type } from '@nestjs/common'
 import {
   GUARDS_METADATA,
@@ -6,6 +8,7 @@ import {
   MODULE_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants'
+import { ROLES_KEY } from '../../common/decorators/roles.decorator'
 
 /**
  * Every HTTP handler reachable from a root module's `@Module` graph, read from decorator metadata
@@ -86,3 +89,34 @@ export function guardsOf(h: Pick<Handler, 'ctor' | 'handler'>): unknown[] {
     ...((Reflect.getMetadata(GUARDS_METADATA, h.ctor) ?? []) as unknown[]),
   ]
 }
+
+/**
+ * `Controller.method` -> its sorted roles joined by `,`, for every handler whose `@Roles` list
+ * `rolesGuard` enforces. Keys sorted, so the map serialises to a stable file.
+ */
+export function roleLists(
+  handlers: readonly Handler[],
+  rolesGuard: unknown,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const h of [...handlers].sort((a, b) => a.key.localeCompare(b.key))) {
+    const roles = metadataOf<string[]>(ROLES_KEY, h) ?? []
+    if (roles.length > 0 && guardsOf(h).includes(rolesGuard))
+      out[h.key] = [...roles].sort().join(',')
+  }
+  return out
+}
+
+/**
+ * The reviewed role lists. `endpoint-access.decisions.unit.spec.ts` fails when the code drifts
+ * from this file, and the HTTP matrix takes each handler's denied roles from it, so a widened
+ * `@Roles` shows up both as a diff here and as a real non-403. Rewrite it with
+ * `UPDATE_ENDPOINT_ROLES_PIN=1 pnpm exec vitest run src/endpoint-access.decisions.unit.spec.ts`.
+ */
+export const ROLES_PIN_FILE = join(__dirname, 'endpoint-roles.pin.json')
+
+export const readRolesPin = (): Record<string, string> =>
+  JSON.parse(readFileSync(ROLES_PIN_FILE, 'utf8')) as Record<string, string>
+
+export const writeRolesPin = (lists: Record<string, string>): void =>
+  writeFileSync(ROLES_PIN_FILE, JSON.stringify(lists, null, 2) + '\n')

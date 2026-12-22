@@ -13,7 +13,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { RolesGuard } from './common/guards/roles.guard'
 import { ROLES_KEY } from './common/decorators/roles.decorator'
 import { IS_PUBLIC_KEY } from './auth/public.decorator'
-import { collectHandlers, guardsOf, metadataOf } from './test/__test-helpers__/app-handlers'
+import {
+  ROLES_PIN_FILE,
+  collectHandlers,
+  guardsOf,
+  metadataOf,
+  readRolesPin,
+  roleLists,
+  writeRolesPin,
+} from './test/__test-helpers__/app-handlers'
 
 // `AppModule` validates env the moment it is evaluated (same reasoning as
 // `manager-deny.roles-sweep.unit.spec.ts`). Nothing is instantiated, so nothing connects.
@@ -31,8 +39,8 @@ const EXCEPTIONS_FILE = 'ACCESS_EXCEPTIONS in apps/api/src/endpoint-access.decis
 
 /**
  * `reason` says who may call the handler and what they get. `enforcedBy` is the function whose body
- * makes that decision (`Class.method`, or `module-file.function` for a free function). `'under review'` marks a handler whose access is reviewed
- * separately.
+ * makes that decision (`Class.method`, or `module-file.function` for a free function).
+ * `'under review'` marks a handler whose access is reviewed separately.
  */
 type AccessException = { reason: string; enforcedBy: `${string}.${string}` } | 'under review'
 
@@ -511,11 +519,7 @@ const excepted = handlers.filter((h) => h.key in ACCESS_EXCEPTIONS)
 
 describe('endpoint access decisions (audit §D1, §D2)', () => {
   it(`reads a non-empty handler set from the AppModule graph (handlers=${handlers.length} role-gated=${roleGated.length} public=${publicOnes.length} exceptions=${excepted.length})`, () => {
-    // A broken walk would make every assertion below vacuous.
-    console.info(
-      `[endpoint-access] handlers=${handlers.length} role-gated=${roleGated.length} ` +
-        `public=${publicOnes.length} exceptions=${excepted.length}`,
-    )
+    // A broken walk would make every assertion below vacuous. The counts are in the title.
     expect(handlers.length).toBeGreaterThan(250)
     expect(roleGated.length).toBeGreaterThan(0)
   })
@@ -555,5 +559,23 @@ describe('endpoint access decisions (audit §D1, §D2)', () => {
       return []
     })
     expect(stale).toEqual([])
+  })
+
+  it('every enforced @Roles list matches the reviewed pin', () => {
+    const live = roleLists(handlers, RolesGuard)
+    if (process.env['UPDATE_ENDPOINT_ROLES_PIN'] === '1') writeRolesPin(live)
+    const pin = readRolesPin()
+    const drift = [...new Set([...Object.keys(live), ...Object.keys(pin)])]
+      .sort()
+      .filter((key) => live[key] !== pin[key])
+      .map(
+        (key) => `${key}: code has [${live[key] ?? 'no @Roles'}], pin has [${pin[key] ?? 'none'}]`,
+      )
+    expect(
+      drift,
+      `role lists drifted from ${ROLES_PIN_FILE}; if the change is intended, rerun with ` +
+        'UPDATE_ENDPOINT_ROLES_PIN=1 and commit the pin diff for review',
+    ).toEqual([])
+    expect(Object.keys(pin)).toHaveLength(roleGated.length)
   })
 })
