@@ -3,6 +3,7 @@
  * Expected values are hand-written literals.
  */
 import { describe, expect, it, vi } from 'vitest'
+import { updateProjectSchema } from '@crm/shared'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import {
   assertFinanceFieldsAllowed,
@@ -218,6 +219,16 @@ describe('buildProjectUpdateData', () => {
       undefined,
     )
     expect(withDoc.logoDocumentId).toBe('doc')
+  })
+
+  // The edit dialog sends both logo fields whenever one of them changed.
+  it.each([
+    [null, null],
+    ['0b9c2f0e-6f43-4d0b-9c39-2f3f1c1f0a11', null],
+    [null, 'https://x.example/logo.png'],
+  ])('a request with both logo fields writes them as sent: %s, %s', (doc, link) => {
+    const sent = { logoDocumentId: doc, logoExternalUrl: link }
+    expect(buildProjectUpdateData(updateProjectSchema.parse(sent), undefined)).toMatchObject(sent)
   })
 
   it('drop override and dropId are written only when defined (null clears)', () => {

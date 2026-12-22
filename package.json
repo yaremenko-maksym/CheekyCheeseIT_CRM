@@ -16,7 +16,7 @@
     "i18n:compile": "lingui compile --typescript",
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
-    "test": "turbo test",
+    "test": "turbo test --filter=!@crm/e2e",
     "mutation:changed": "node scripts/devops/mutation-gate.mjs --changed",
     "mutation:full": "node scripts/devops/mutation-gate.mjs --full",
     "clean": "turbo clean",

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { clearToastsAfterEach } from '@/test/toasts'
 import { UploadDocumentDialog } from '../upload-document-dialog'
 
 // task-i18n-stage3a (Task 1) blast-radius: this dialog renders the shared
@@ -14,6 +15,8 @@ import { UploadDocumentDialog } from '../upload-document-dialog'
 beforeEach(async () => {
   await loadCatalog('uk')
 })
+
+clearToastsAfterEach()
 
 // Mock the upload hook so the dialog doesn't try to hit the network during
 // interaction tests. We assert on the props passed in by the dialog.

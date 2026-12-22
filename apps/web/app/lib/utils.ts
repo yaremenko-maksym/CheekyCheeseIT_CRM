@@ -102,3 +102,8 @@ export function parseStrictAmount(value: string): number {
   const trimmed = value.trim()
   return /^-?\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : NaN
 }
+
+/** Digits only: `1,000`, `1.000`, `1 000` and `-5` are `NaN`, so the caller refuses them instead of guessing. */
+export function parseWholeNumber(value: string): number {
+  return /^\d+$/.test(value) ? Number(value) : NaN
+}

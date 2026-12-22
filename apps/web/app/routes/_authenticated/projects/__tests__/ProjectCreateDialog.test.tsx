@@ -10,7 +10,9 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const { post } = vi.hoisted(() => ({ post: vi.fn() }))
+const { post, toastError } = vi.hoisted(() => ({ post: vi.fn(), toastError: vi.fn() }))
+
+vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }))
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn().mockResolvedValue({ data: [] }), post },
@@ -32,10 +34,12 @@ let dialogOpen = true
 function Harness({
   canEditPaymentType,
   canEditSeniorShare,
+  seniorUsers,
   dropUsers,
 }: {
   canEditPaymentType: boolean
   canEditSeniorShare: boolean
+  seniorUsers: typeof SENIORS | undefined
   dropUsers: { id: string; displayName: string }[]
 }) {
   const [showCreate, setShow] = useState(true)
@@ -57,7 +61,7 @@ function Harness({
       createMutation={createMutation}
       canEditPaymentType={canEditPaymentType}
       canEditSeniorShare={canEditSeniorShare}
-      seniorUsers={SENIORS}
+      seniorUsers={seniorUsers}
       dropUsers={dropUsers}
     />
   )
@@ -67,6 +71,7 @@ function mount(
   opts: {
     canEditPaymentType?: boolean
     canEditSeniorShare?: boolean
+    seniorUsers?: typeof SENIORS | undefined
     dropUsers?: typeof DROPS
   } = {},
 ) {
@@ -78,6 +83,7 @@ function mount(
         <Harness
           canEditPaymentType={opts.canEditPaymentType ?? true}
           canEditSeniorShare={opts.canEditSeniorShare ?? true}
+          seniorUsers={'seniorUsers' in opts ? opts.seniorUsers : SENIORS}
           dropUsers={opts.dropUsers ?? []}
         />
       </I18nTestProvider>
@@ -292,6 +298,64 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     expect(screen.getByTestId('image-upload-field-url-input')).toHaveValue('https://a.test/l.png')
   })
 
+  // QA-M-20 (PR #1724)
+  it('a logo URL typed and then left for the file mode is dropped from the form', () => {
+    mount()
+    fireEvent.click(screen.getByTestId('image-upload-field-mode-url'))
+    const input = screen.getByTestId('image-upload-field-url-input')
+    fireEvent.change(input, { target: { value: 'https://b.test/ghost.png' } })
+    fireEvent.blur(input)
+    expect(screen.getByTestId('image-upload-field-reset')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('image-upload-field-mode-file'))
+    expect(screen.queryByTestId('image-upload-field-reset')).not.toBeInTheDocument()
+    expect(form().state.values.logoExternalUrl).toBeNull()
+  })
+
+  // QA-M-21 (PR #1724)
+  it('a refused create says why, keeps the dialog open and the typed values', async () => {
+    post.mockRejectedValue({
+      response: {
+        status: 403,
+        data: {
+          statusCode: 403,
+          code: 'PROJECT_NOT_IN_YOUR_TEAMS',
+          message: 'Project is not in your teams',
+        },
+      },
+    })
+    mount()
+    fillRequired()
+    await submitAndGetBody()
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
+    expect(toastError).toHaveBeenCalledWith('Немає доступу: проєкт не належить вашим командам')
+    expect(dialogOpen).toBe(true)
+    expect(screen.getByPlaceholderText('TechCorp AI')).toHaveValue(' Acme ')
+    expect(screen.getByRole('button', { name: 'Створити' })).toBeEnabled()
+  })
+
+  it('a create that fails without a reason gets the general text', async () => {
+    post.mockRejectedValue({})
+    mount()
+    fillRequired()
+    await submitAndGetBody()
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('Не вдалося зберегти — спробуйте ще раз'),
+    )
+  })
+
+  // QA-M-22 (PR #1724)
+  it('says that there are no seniors only when the list is known to be empty', () => {
+    mount({ seniorUsers: [] })
+    expect(screen.getByText('Немає сеньйорів')).toBeInTheDocument()
+    cleanup()
+    mount({ seniorUsers: undefined })
+    expect(seniorSelect().options).toHaveLength(1)
+    expect(screen.queryByText('Немає сеньйорів')).not.toBeInTheDocument()
+    cleanup()
+    mount()
+    expect(screen.queryByText('Немає сеньйорів')).not.toBeInTheDocument()
+  })
+
   it('stores a logo picked through the upload field in the form', () => {
     mount()
     setValue('logoDocumentId', 'doc-1')
@@ -402,6 +466,8 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     setValue('dropId', DROP_ID)
     expect(screen.queryByTestId('create-project-senior-share')).toBeNull()
     expect(screen.getByTestId('create-project-senior-share-readonly')).toHaveTextContent('20%')
+    // CR-L-2: no control has the id, so the label must not point at one.
+    expect(screen.getByText('Частка сеньйора (%)')).not.toHaveAttribute('for')
     const body = await submitAndGetBody()
     expect(body.dropId).toBe(DROP_ID)
     expect('seniorSharePercentOverride' in body).toBe(false)
@@ -450,6 +516,8 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     expect(message.tagName).toBe('P')
     expect(message.className).toContain('text-xs text-destructive')
     expect(senior).toHaveClass('border-destructive')
+    expect(senior).toHaveAttribute('aria-invalid', 'true')
+    expect(senior).toHaveAccessibleDescription('Виберіть сеньйора')
     expect(senior.className).not.toContain('border-input')
     expect(screen.getByText('Сеньйор').className).toContain('text-destructive')
     fireEvent.change(senior, { target: { value: SENIOR_ID } })
@@ -477,5 +545,49 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     expect(dialogOpen).toBe(false)
     expect(form().state.values.name).toBe('')
     expect(post).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Стек технологій', 'techStack', '500'],
+    ['Склад команди', 'teamSize', '100'],
+    ['Бенефіти', 'benefits', '500'],
+    ['Перегляд зарплати', 'salaryReview', '255'],
+    ['Корпоративна техніка', 'corpTech', '255'],
+    ['Загальні нотатки', 'notesGeneral', '1000'],
+  ] as const)('the label "%s" names the %s field, limited to %s characters', (label, name, max) => {
+    mount()
+    const field = screen.getByLabelText(label)
+    expect(field).toHaveAttribute('maxlength', max)
+    fireEvent.change(field, { target: { value: 'typed' } })
+    expect(form().state.values[name]).toBe('typed')
+  })
+})
+
+describe('ProjectCreateDialog — every label names its control (QA-L-1)', () => {
+  it('ties each label to its control', () => {
+    mount({ dropUsers: DROPS })
+    setValue('dropId', DROP_ID)
+    expect(screen.getByRole('group', { name: 'Логотип компанії' })).toBe(
+      screen.getByTestId('create-project-logo'),
+    )
+    setValue('name', 'My project')
+    setValue('companyName', 'My company')
+    setValue('startDate', '2026-12-20')
+    expect(screen.getByLabelText('Назва проєкту')).toHaveValue('My project')
+    expect(screen.getByLabelText('Компанія')).toHaveValue('My company')
+    expect(screen.getByLabelText('Домен').tagName).toBe('SELECT')
+    expect(screen.getByLabelText('Сеньйор')).toBe(seniorSelect())
+    expect(screen.getByLabelText('Дроп (опційно)')).toBe(
+      screen.getByTestId('create-project-drop-select'),
+    )
+    expect(screen.getByLabelText('Частка сеньйора (%)')).toBe(
+      screen.getByTestId('create-project-senior-share'),
+    )
+    expect(screen.getByLabelText('Ставка')).toBe(screen.getByTestId('amount-currency-amount-input'))
+    expect(screen.getByRole('combobox', { name: 'Валюта' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Дата початку')).toHaveValue('2026-12-20')
+    expect(screen.getByLabelText('Тип оплати')).toBe(
+      screen.getByTestId('project-payment-type-trigger'),
+    )
   })
 })

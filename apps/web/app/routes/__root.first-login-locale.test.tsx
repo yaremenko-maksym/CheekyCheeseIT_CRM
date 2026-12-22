@@ -123,7 +123,7 @@ describe('first login — the server locale applies without destroying user stat
     // has already run with the commit that showed the input: one call means no remount is coming.
     expect(activateLocale).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId<HTMLInputElement>('probe-input').value).toBe('typed by the user')
-    expect(interactiveMounts).toBe(1)
+    await waitFor(() => expect(interactiveMounts).toBe(1)) // counted in an effect, after the commit
   })
 
   it('renders the page at once, with no activation, when the session locale already matches', async () => {
@@ -132,7 +132,7 @@ describe('first login — the server locale applies without destroying user stat
 
     await screen.findByTestId('probe-input')
     expect(activateLocale).not.toHaveBeenCalled()
-    expect(interactiveMounts).toBe(1)
+    await waitFor(() => expect(interactiveMounts).toBe(1)) // counted in an effect, after the commit
   })
 
   it('releases the pending UI when the session catalog fails to load, keeping the old locale', async () => {
@@ -141,6 +141,6 @@ describe('first login — the server locale applies without destroying user stat
 
     await screen.findByTestId('probe-input')
     expect(i18n.locale).toBe('en')
-    expect(interactiveMounts).toBe(1)
+    await waitFor(() => expect(interactiveMounts).toBe(1)) // counted in an effect, after the commit
   })
 })

@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { api } from '@/lib/axios'
-import { cn, normalizeDecimalInput } from '@/lib/utils'
+import { cn, normalizeDecimalInput, parseWholeNumber } from '@/lib/utils'
 
 export const CURRENCIES = ['USDT', 'USD', 'EUR', 'UAH'] as const
 export type Currency = (typeof CURRENCIES)[number]
@@ -59,6 +59,7 @@ export function AmountCurrencyInput({
   disabled,
   disableCurrency,
   disableAmount,
+  wholeNumber,
   error,
   errorTestId,
 }: {
@@ -87,6 +88,11 @@ export function AmountCurrencyInput({
    * currency `<Select>`.
    */
   disableAmount?: boolean
+  /**
+   * The amount takes digits only. The typed text reaches the caller unchanged, so that the caller
+   * can refuse it (`parseWholeNumber`): `1,000` must not turn into 1, nor `-5` into 5.
+   */
+  wholeNumber?: boolean
   /** Inline validation message rendered under the amount input. */
   error?: string | undefined
   /** data-testid for the error <p> (caller-supplied for E2E). */
@@ -108,6 +114,8 @@ export function AmountCurrencyInput({
   // currently inherit too.
   // QA-M-1: the error describes the amount input, so a blocked submit can focus it (`focusFirstInvalid`).
   const errorId = useId()
+  const amountId = useId()
+  const currencyId = useId()
   const resolvedLabel = label ?? i18n._(msg`Сума`)
   const resolvedCurrencyLabel = currencyLabel ?? i18n._(msg`Валюта`)
   const needsRate = currency === 'EUR' || currency === 'UAH' || currency === 'USD'
@@ -129,7 +137,7 @@ export function AmountCurrencyInput({
     enabled: needsRate,
   })
 
-  const amountNum = typeof amount === 'string' ? parseFloat(amount) : amount
+  const amountNum = (wholeNumber ? parseWholeNumber : parseFloat)(String(amount))
   const convertedUsd =
     rates && !isNaN(amountNum) && amountNum > 0
       ? toUsd(amountNum, currency, rates).toFixed(2)
@@ -139,11 +147,16 @@ export function AmountCurrencyInput({
     <div className="space-y-2">
       <div className="grid grid-cols-[1fr_110px] gap-3">
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">{resolvedLabel}</Label>
+          <Label htmlFor={amountId} className="text-xs text-muted-foreground">
+            {resolvedLabel}
+          </Label>
           <Input
+            id={amountId}
             value={amount}
-            onChange={(e) => onAmountChange(normalizeDecimalInput(e.target.value))}
-            onKeyDown={(e) => e.key === '-' && e.preventDefault()}
+            onChange={(e) =>
+              onAmountChange(wholeNumber ? e.target.value : normalizeDecimalInput(e.target.value))
+            }
+            onKeyDown={(e) => !wholeNumber && e.key === '-' && e.preventDefault()}
             placeholder={placeholder}
             type="text"
             inputMode="decimal"
@@ -155,13 +168,15 @@ export function AmountCurrencyInput({
           />
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">{resolvedCurrencyLabel}</Label>
+          <Label htmlFor={currencyId} className="text-xs text-muted-foreground">
+            {resolvedCurrencyLabel}
+          </Label>
           <Select
             value={currency}
             onValueChange={(v) => onCurrencyChange(v as Currency)}
             disabled={(disabled ?? false) || (disableCurrency ?? false)}
           >
-            <SelectTrigger className="h-9 text-sm">
+            <SelectTrigger id={currencyId} className="h-9 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

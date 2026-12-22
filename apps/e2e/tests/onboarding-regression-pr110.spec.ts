@@ -739,29 +739,23 @@ test.describe('RBAC — onboarding gate', () => {
     await expect(page).toHaveURL(CRM_ROOT, { timeout: 5000 })
   })
 
-  // PRODUCT DEFECT, not a stale spec: an unboarded JUNIOR landing on `/` crashes the app in
-  // the production build (React error #185 «Maximum update depth exceeded», error boundary
-  // «Щось пішло не так») instead of being redirected to /onboarding — 13 of 15 isolated runs
-  // fail, and the real stack reproduces it (seed user ivan.petrenko: empty <main> on
-  // /project, no redirect). Kept as a visible `fixme` (reported as skipped on every run)
-  // rather than deleted or loosened; remove `.fixme` when the product fix lands.
-  // Same defect is fixme'd in onboarding-flow.spec.ts.
-  // Tracked in .claude/tasks/BACKLOG-followups.md as «An unboarded JUNIOR crashes the production build»
-  // (referenced by title: the entry number has been renumbered repeatedly). A gitignored .blocked.md is NOT
-  // a durable owner.
-  test.fixme('Unboarded JUNIOR: редиректится в wizard', async ({ asJuniorPage: page }) => {
-    await mockUnboardedStatus(page, {
-      ...STATUS_UNBOARDED,
-      contractTemplate: { ...CONTRACT_TEMPLATE, targetRole: 'JUNIOR' },
-    })
-    // A3-4: mock PDF endpoint so sign form loads without 404.
-    await mockContractTemplate(page, { ...CONTRACT_TEMPLATE, targetRole: 'JUNIOR' })
-    await mockContractPdf(page)
+  // The role guard (root → /project) once raced the onboarding gate and crashed the
+  // production build with React #185, so both entry points are covered.
+  for (const path of ['/', '/project']) {
+    test(`Unboarded JUNIOR on ${path}: goes to the wizard`, async ({ asJuniorPage: page }) => {
+      await mockUnboardedStatus(page, {
+        ...STATUS_UNBOARDED,
+        contractTemplate: { ...CONTRACT_TEMPLATE, targetRole: 'JUNIOR' },
+      })
+      // A3-4: mock PDF endpoint so sign form loads without 404.
+      await mockContractTemplate(page, { ...CONTRACT_TEMPLATE, targetRole: 'JUNIOR' })
+      await mockContractPdf(page)
 
-    await page.goto('/')
-    await expect(page).toHaveURL(/\/onboarding/, { timeout: 8000 })
-    await expect(page.getByTestId('onboarding-title')).toBeVisible({ timeout: 6000 })
-  })
+      await page.goto(path)
+      await expect(page).toHaveURL(/\/onboarding/, { timeout: 8000 })
+      await expect(page.getByTestId('onboarding-title')).toBeVisible({ timeout: 6000 })
+    })
+  }
 
   test('Unboarded HR: редиректится в wizard', async ({ page }) => {
     // Direct mockAuthAs — mirrors onboarding-flow.spec.ts pattern for HR.

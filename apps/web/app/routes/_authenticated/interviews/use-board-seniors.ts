@@ -25,13 +25,16 @@ export const BOARD_SENIORS_QUERY_KEY = ['interviews', 'seniors'] as const
  * `enabled` is the caller's role gate (ADMIN/HR see the selector; SENIOR
  * doesn't need it — the backend would answer with just themselves, but the
  * page never renders a `<select>` for SENIOR in the first place).
+ *
+ * The create-project form offers the same seniors: `POST /projects` refuses the others. It passes a
+ * `staleTime` of 0, so that each opening of the form sees a team change made meanwhile.
  */
-export function useBoardSeniors(enabled: boolean) {
+export function useBoardSeniors(enabled: boolean, staleTime = 5 * 60_000) {
   return useQuery<BoardSeniorDto[]>({
     queryKey: BOARD_SENIORS_QUERY_KEY,
     queryFn: () => api.get<BoardSeniorDto[]>('/interviews/seniors').then((r) => r.data),
     enabled,
-    staleTime: 5 * 60_000,
+    staleTime,
   })
 }
 

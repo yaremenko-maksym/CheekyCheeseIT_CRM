@@ -1,4 +1,10 @@
 import { test, expect, PROJECTS, USERS, mockAuthAs, API_GLOB } from './fixtures'
+import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+
+let uk: Awaited<ReturnType<typeof loadMessages>>
+test.beforeAll(async () => {
+  uk = await loadMessages('uk')
+})
 
 test.describe('Projects page', () => {
   // ---------------------------------------------------------------------------
@@ -244,83 +250,35 @@ test.describe('Projects page', () => {
       await dialog.locator('select').nth(1).selectOption({ label: 'Senior Dev' })
       await dialog.getByPlaceholder('5000').fill('3000')
 
-      // Fill new metadata fields
-      // Each optional field is filled only when the dialog actually renders it,
-      // and whether it WAS filled is remembered so the assertions further down
-      // can be unconditional. Previously both halves were hedged — fill-if-
-      // visible, then `if (body.techStack) expect(...)` — so a build that
-      // stopped sending these fields entirely satisfied the test by asserting
-      // nothing. Pinning the expected value to `filledX` also makes the absent
-      // case an assertion instead of a silent skip. (task-lint-teeth)
-      const techStackField = dialog
-        .getByPlaceholder(/стек технологій/i)
-        .or(dialog.locator('input[name*="tech"]').or(dialog.locator('textarea[name*="tech"]')))
-      const filledTechStack = await techStackField.isVisible()
-      if (filledTechStack) {
-        await techStackField.fill('React, TypeScript, Node.js')
-      }
-
-      const teamSizeField = dialog
-        .getByPlaceholder(/склад команди/i)
-        .or(dialog.locator('input[name*="team"]'))
-      const filledTeamSize = await teamSizeField.isVisible()
-      if (filledTeamSize) {
-        await teamSizeField.fill('5-7 developers')
-      }
-
-      const benefitsField = dialog
-        .getByPlaceholder(/benefi|бенефіт/i)
-        .or(dialog.locator('textarea[name*="benefit"]'))
-      const filledBenefits = await benefitsField.isVisible()
-      if (filledBenefits) {
-        await benefitsField.fill('Medical insurance, flexible schedule')
-      }
+      // Optional metadata fields, addressed by their visible labels.
+      await dialog.getByLabel(assertInCatalog(uk, 'Стек технологій')).fill('React, TypeScript')
+      await dialog.getByLabel(assertInCatalog(uk, 'Склад команди')).fill('5-7 developers')
+      await dialog.getByLabel(assertInCatalog(uk, 'Бенефіти')).fill('Medical insurance')
+      await dialog.getByLabel(assertInCatalog(uk, 'Перегляд зарплати')).fill('Every 6 months')
+      await dialog.getByLabel(assertInCatalog(uk, 'Корпоративна техніка')).fill('MacBook Pro')
+      await dialog.getByLabel(assertInCatalog(uk, 'Загальні нотатки')).fill('Starts in January')
 
       // task-drop-share-e2e (Flow 0): paymentType moved from a free-text
       // Input to a 3-value enum Select (ADR 2026-07-13-payment-type-income-
       // routing D1) — pick an option via the Select instead of `.fill()`.
-      // The trigger is always present (unlike the other optional metadata
-      // inputs above), so no `isVisible()` guard is needed.
       await dialog.getByTestId('project-payment-type-trigger').click()
       await page.getByRole('option', { name: 'USDT', exact: true }).click()
-
-      const salaryReviewField = dialog
-        .getByPlaceholder(/перегляд зп/i)
-        .or(dialog.locator('input[name*="salary"]'))
-      const filledSalaryReview = await salaryReviewField.isVisible()
-      if (filledSalaryReview) {
-        await salaryReviewField.fill('Every 6 months')
-      }
 
       await page.getByRole('button', { name: 'Створити' }).click()
 
       const req = await postReq
       const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
-      expect(body).toMatchObject({ name: 'Test Project', companyName: 'Test Company' })
-
-      // Metadata fields: each must carry exactly what was typed into it, or be
-      // empty if the dialog never offered the field. Unconditional, so a
-      // regression that drops a FILLED field from the payload now fails.
-      //
-      // `?? null` normalises the two equivalent "no value" shapes the form can
-      // send — key omitted, or key present with an explicit null. Worth
-      // recording why that matters: with the old `if (body.techStack) expect(…)`
-      // guard these three assertions never ran at all. This dialog does not
-      // render the optional metadata inputs in the mocked E2E environment, so
-      // the payload carries `null` for all of them and the `if` was always
-      // false — the test reported PASS while checking nothing about metadata.
-      // That is the exact defect class this task exists to remove, and it only
-      // came to light because the assertion was made unconditional.
-      // (task-lint-teeth)
-      expect(body.techStack ?? null).toBe(filledTechStack ? 'React, TypeScript, Node.js' : null)
-      expect(body.teamSize ?? null).toBe(filledTeamSize ? '5-7 developers' : null)
-      expect(body.benefits ?? null).toBe(
-        filledBenefits ? 'Medical insurance, flexible schedule' : null,
-      )
-      // paymentType is always sent now (defaults to 'FOP', explicitly set to
-      // 'USDT' above) — no longer an optional free-text field.
-      expect(body.paymentType).toBe('USDT')
-      expect(body.salaryReview ?? null).toBe(filledSalaryReview ? 'Every 6 months' : null)
+      expect(body).toMatchObject({
+        name: 'Test Project',
+        companyName: 'Test Company',
+        techStack: 'React, TypeScript',
+        teamSize: '5-7 developers',
+        benefits: 'Medical insurance',
+        paymentType: 'USDT',
+        salaryReview: 'Every 6 months',
+        corpTech: 'MacBook Pro',
+        notesGeneral: 'Starts in January',
+      })
     })
 
     test('edit project dialog shows and updates metadata fields', async ({ asAdmin: page }) => {
@@ -356,38 +314,72 @@ test.describe('Projects page', () => {
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
 
-      // Look for edit button (could be "Редактировать" or an edit icon).
-      //
-      // `test.skip(condition, reason)` instead of wrapping the whole body in
-      // `if (await editButton.isVisible())` (task-lint-teeth): with the body
-      // behind an `if`, a build that stopped rendering the edit button — or any
-      // of the fields below — ran zero assertions and still reported PASS. The
-      // runtime skip reports the same situation as SKIPPED, which is what it
-      // actually is, and lets every assertion below be unconditional.
-      const editButton = page
+      await page
         .getByRole('button', { name: /редагув/i })
         .or(page.getByTitle(/редагув/i))
-      const hasEditButton = await editButton.isVisible()
-      test.skip(!hasEditButton, 'project detail did not render an edit button in this build')
-
-      await editButton.click()
-      await expect(page.getByRole('dialog')).toBeVisible()
-
+        .click()
       const dialog = page.getByRole('dialog')
 
-      // Verify metadata fields are pre-filled
-      const techStackField = dialog
-        .getByPlaceholder(/стек технологій/i)
-        .or(dialog.locator('input[name*="tech"]').or(dialog.locator('textarea[name*="tech"]')))
-      const teamSizeField = dialog
-        .getByPlaceholder(/склад команди/i)
-        .or(dialog.locator('input[name*="team"]'))
-      const hasMetadataFields =
-        (await techStackField.isVisible()) && (await teamSizeField.isVisible())
-      test.skip(!hasMetadataFields, 'edit dialog did not render the metadata fields in this build')
+      const techStack = dialog.getByLabel(assertInCatalog(uk, 'Стек технологій'))
+      const notes = dialog.getByLabel(assertInCatalog(uk, 'Загальні нотатки'))
+      await expect(techStack).toHaveValue('Vue.js, Python')
+      await expect(dialog.getByLabel(assertInCatalog(uk, 'Склад команди'))).toHaveValue(
+        '3-4 developers',
+      )
+      await expect(notes).toHaveValue('Great project with modern stack')
 
-      await expect(techStackField).toHaveValue('Vue.js, Python')
-      await expect(teamSizeField).toHaveValue('3-4 developers')
+      await techStack.fill('React, Go')
+      await notes.fill('Moved to React')
+      const patchReq = page.waitForRequest(
+        (req) => req.url().includes('/projects/') && req.method() === 'PATCH',
+      )
+      await dialog.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
+      // Only what was typed: a field left alone must not overwrite a newer value (QA-M-1).
+      expect(JSON.parse((await patchReq).postData() ?? '{}')).toEqual({
+        techStack: 'React, Go',
+        notesGeneral: 'Moved to React',
+      })
+    })
+
+    test('long links and unbroken text wrap inside the details card', async ({ asAdmin: page }) => {
+      const link = `https://example.com/${'a'.repeat(160)}`
+      await page.route(`${API_GLOB}/projects/${PROJECTS[0]!.id}`, (r) =>
+        r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ...PROJECTS[0],
+            techStack: 'b'.repeat(200),
+            teamSize: 'c'.repeat(100),
+            benefits: link,
+            salaryReview: 'd'.repeat(200),
+            corpTech: 'e'.repeat(200),
+            notesGeneral: `Docs: ${link}`,
+          }),
+        }),
+      )
+      for (const width of [320, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto(`/projects/${PROJECTS[0]!.id}`)
+        for (const start of ['bbb', 'ccc', link, 'ddd', 'eee', 'Docs: ']) {
+          const value = page.getByText(new RegExp(`^${start.slice(0, 24)}`))
+          await expect(value).toBeVisible()
+          const { right, cardRight } = await value.evaluate((el) => {
+            // The text itself, not its box: text that does not wrap leaves the box.
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            const card = el.closest('[data-slot="card"], .rounded-lg, .rounded-xl')
+            if (!card) throw new Error('the value is in no card')
+            return {
+              right: range.getBoundingClientRect().right,
+              cardRight: card.getBoundingClientRect().right,
+            }
+          })
+          expect(right, `${start.slice(0, 24)} leaves the card at ${width}px`).toBeLessThanOrEqual(
+            cardRight,
+          )
+        }
+      }
     })
 
     test('metadata fields respect character limits (varchar constraints)', async ({
@@ -399,34 +391,17 @@ test.describe('Projects page', () => {
 
       const dialog = page.getByRole('dialog')
 
-      // Test character limits based on schema: tech_stack varchar(500), notes_general varchar(1000).
-      // Runtime skip rather than `if (isVisible)` around the assertions — see
-      // the note on the edit-dialog test above. A dialog missing both fields
-      // used to make this test pass while checking no limit at all.
-      // (task-lint-teeth)
-      const techStackField = dialog
-        .getByPlaceholder(/стек технологій/i)
-        .or(dialog.locator('input[name*="tech"]').or(dialog.locator('textarea[name*="tech"]')))
-      const notesField = dialog
-        .getByPlaceholder(/приміт|notes/i)
-        .or(dialog.locator('textarea[name*="notes"]'))
-      const hasLimitFields = (await techStackField.isVisible()) && (await notesField.isVisible())
-      test.skip(
-        !hasLimitFields,
-        'create dialog did not render the tech-stack / notes fields in this build',
-      )
+      // Limits of the shared schema. Keystrokes go through `maxLength`; `fill()`
+      // sets the value directly and would skip it.
+      const techStack = dialog.getByLabel(assertInCatalog(uk, 'Стек технологій'))
+      await techStack.fill('A'.repeat(499))
+      await techStack.pressSequentially('BCD')
+      await expect(techStack).toHaveValue(`${'A'.repeat(499)}B`)
 
-      const longText = 'A'.repeat(600) // Exceeds 500 char limit
-      await techStackField.fill(longText)
-      await techStackField.blur()
-      // Should show validation error or truncate
-      expect((await techStackField.inputValue()).length).toBeLessThanOrEqual(500)
-
-      const veryLongText = 'A'.repeat(1100) // Exceeds 1000 char limit
-      await notesField.fill(veryLongText)
-      await notesField.blur()
-      // Should show validation error or truncate
-      expect((await notesField.inputValue()).length).toBeLessThanOrEqual(1000)
+      const notes = dialog.getByLabel(assertInCatalog(uk, 'Загальні нотатки'))
+      await notes.fill('A'.repeat(999))
+      await notes.pressSequentially('BCD')
+      await expect(notes).toHaveValue(`${'A'.repeat(999)}B`)
     })
 
     test('metadata fields are displayed in project detail view', async ({ asAdmin: page }) => {

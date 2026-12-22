@@ -95,6 +95,7 @@ export function ShareSlider({
   min = 1,
   max = 100,
   inputTestId,
+  inputId,
   role = 'SENIOR',
 }: {
   value: number
@@ -107,6 +108,8 @@ export function ShareSlider({
   min?: number
   max?: number
   inputTestId?: string
+  /** `id` of the number input, for the `htmlFor` of the caller's label. */
+  inputId?: string
   role?: ShareSliderRole
 }) {
   const { i18n, t } = useLingui()
@@ -144,6 +147,7 @@ export function ShareSlider({
           aria-label={ariaLabel}
         />
         <input
+          id={inputId}
           type="number"
           inputMode="numeric"
           min={min}
