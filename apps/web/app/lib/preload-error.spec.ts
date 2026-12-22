@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { lazyRouteComponent } from '@tanstack/react-router'
+import { handlePreloadError, type PreloadErrorDeps } from './preload-error'
+import { PRELOAD_RELOAD_COUNT_KEY, PRELOAD_RELOAD_MAX } from './preload-reload'
+
+// What Vite's `__vitePreload` does around every dynamic import in a production build
+// (vite/src/node/plugins/importAnalysisBuild.ts): a failed import dispatches a cancelable
+// `vite:preloadError` and rethrows only when nobody called preventDefault().
+function viteDynamicImport<T>(baseModule: () => Promise<T>): Promise<T | undefined> {
+  return baseModule().catch((err: unknown) => {
+    const event = new Event('vite:preloadError', { cancelable: true })
+    window.dispatchEvent(event)
+    if (!event.defaultPrevented) throw err
+    return undefined
+  })
+}
+
+const STALE_CHUNK = () => Promise.reject(new Error('Unable to preload CSS for /assets/team-old.css'))
+
+function makeStorage(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial))
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+  }
+}
+
+describe('vite:preloadError handler', () => {
+  let reload: ReturnType<typeof vi.fn<() => void>>
+  let listener: (e: Event) => void
+
+  function install(deps: Partial<PreloadErrorDeps> = {}) {
+    listener = (e) =>
+      handlePreloadError(e, { storage: makeStorage(), now: () => 1_000_000, reload, ...deps })
+    window.addEventListener('vite:preloadError', listener)
+  }
+
+  beforeEach(() => {
+    reload = vi.fn<() => void>()
+  })
+  afterEach(() => window.removeEventListener('vite:preloadError', listener))
+
+  it('a stale route chunk reloads once and surfaces the import error, never an undefined module', async () => {
+    install()
+    // The route code the router plugin generates: lazyRouteComponent(() => import('./x?tsr-split=component'), 'component')
+    const Lazy = lazyRouteComponent(() => viteDynamicImport(STALE_CHUNK), 'component' as never)
+    await (Lazy as unknown as { preload: () => Promise<void> }).preload()
+
+    // Old code: preventDefault() made the import resolve undefined, so the router threw
+    // "Cannot read properties of undefined (reading 'component')" (telemetry #241 / #200).
+    expect(() => (Lazy as unknown as (p: object) => unknown)({})).toThrow(
+      'Unable to preload CSS for /assets/team-old.css',
+    )
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not reload at the cap, so a genuinely broken deploy cannot loop', async () => {
+    install({ storage: makeStorage({ [PRELOAD_RELOAD_COUNT_KEY]: String(PRELOAD_RELOAD_MAX) }) })
+    await expect(viteDynamicImport(STALE_CHUNK)).rejects.toThrow('Unable to preload CSS')
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('does not reload when the guard storage is unusable', async () => {
+    install({
+      storage: {
+        getItem: () => {
+          throw new Error('SecurityError')
+        },
+        setItem: () => undefined,
+      },
+    })
+    await expect(viteDynamicImport(STALE_CHUNK)).rejects.toThrow('Unable to preload CSS')
+    expect(reload).not.toHaveBeenCalled()
+  })
+})
