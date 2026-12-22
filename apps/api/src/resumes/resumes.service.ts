@@ -117,7 +117,7 @@ const DELETE_RACE_ATTEMPTS = 3
 export const BASE_ERASE_TIMEOUT_MS = 5_000
 
 /** A source object younger than this may belong to an upload that has not written its row yet. */
-export const SOURCE_CLEANUP_GRACE_MS = 10 * 60 * 1000
+const SOURCE_CLEANUP_GRACE_MS = 10 * 60 * 1000
 
 /** A locked `tailored_resumes` row whose run or render a worker still owns (C3). */
 const isTailoredBusy = (t: Record<string, unknown>): boolean =>

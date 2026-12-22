@@ -3,9 +3,9 @@
  * upload. Nothing cites it any more, and it holds the senior's personal data.
  */
 import { Logger } from '@nestjs/common'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_RESUME_LAYOUT, type SessionUser } from '@crm/shared'
-import { SeniorResumesService, SOURCE_CLEANUP_GRACE_MS } from './resumes.service'
+import { SeniorResumesService } from './resumes.service'
 
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -71,21 +71,25 @@ function build(stored: [key: string, lastModified: Date][]) {
 }
 
 describe('uploadSource: superseded source objects (backlog 459)', () => {
-  afterEach(() => vi.restoreAllMocks())
+  // a fixed clock, so an object can sit exactly on the ten-minute grace
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
 
   it('deletes the previous source and an older one whose delete had failed', async () => {
     const { svc, row, objects } = build([
       [PREVIOUS, minutesAgo(60)],
-      [LEFTOVER, minutesAgo(120)],
+      [LEFTOVER, new Date(minutesAgo(10).getTime() - 1)],
     ])
     await svc.uploadSource(hr, OWNER_ID, file as never)
     expect([...objects.keys()]).toEqual([row.sourceS3Key])
   })
 
   it('keeps an object of a parallel upload, one of unknown age, a rendered PDF and another row', async () => {
-    const recent = new Date(Date.now() - SOURCE_CLEANUP_GRACE_MS + 5_000)
     const kept: [string, Date][] = [
-      [`senior-resumes/${OWNER_ID}/r-1-2000`, recent],
+      [`senior-resumes/${OWNER_ID}/r-1-2000`, minutesAgo(10)],
       [`senior-resumes/${OWNER_ID}/r-1-2001`, new Date(0)],
       [`senior-resumes/${OWNER_ID}/pdf/r-1-fp.pdf`, minutesAgo(120)],
       [`senior-resumes/${OWNER_ID}/r-10-900`, minutesAgo(120)],
