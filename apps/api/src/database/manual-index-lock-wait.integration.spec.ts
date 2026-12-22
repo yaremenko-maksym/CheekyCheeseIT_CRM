@@ -290,7 +290,7 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
       const slow = await pool.connect()
       const deploy = await pool.connect()
       const retries: string[] = []
-      const onNotice = (notice: { message?: string }): void => {
+      const onNotice = (notice: { message?: string | undefined }): void => {
         if (notice.message?.includes('trying again')) retries.push(notice.message)
       }
       deploy.on('notice', onNotice)
@@ -326,7 +326,10 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
 
     const deploy = await pool.connect()
     const warnings: string[] = []
-    const onNotice = (notice: { severity?: string; message?: string }): void => {
+    const onNotice = (notice: {
+      severity?: string | undefined
+      message?: string | undefined
+    }): void => {
       if (notice.severity === 'WARNING' && notice.message) warnings.push(notice.message)
     }
     deploy.on('notice', onNotice)
