@@ -45,6 +45,7 @@ import { useTeamSelection } from './user-dialog/useTeamSelection'
 export { WizardStep2 }
 import { buildUserDialogDefaults } from './user-dialog/form-defaults'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { convertAmount } from '@/routes/_authenticated/finance/constants'
 import {
   buildCreateDropPayload,
   buildCreateUserPayload,
@@ -162,9 +163,11 @@ export function UserDialog(props: UserDialogProps) {
   const form = useForm({
     defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
     // UX-M-2: after a failed submit, take the user to the first invalid control.
-    onSubmitInvalid: () => {
+    onSubmitInvalid: ({ value }) => {
       // The salary may be refused for want of a rate: ask for it again before the next try.
-      if (!exchangeRates) void queryClient.invalidateQueries({ queryKey: ['exchange-rate'] })
+      if (convertAmount(1, value.salaryCurrency, 'USD', exchangeRates) === null) {
+        void queryClient.invalidateQueries({ queryKey: ['exchange-rate'] })
+      }
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: async ({ value }) => {

@@ -54,8 +54,12 @@ describe('VacancySalaryFields — validateAmount boundary (CI-MUT, fix-round A)'
 
   it.each([
     ['1,000', 'Суму «1,000» можна прочитати по-різному. Напишіть 1000 або 1.'],
-    ['-5', 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'],
+    [
+      '-5',
+      'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.',
+    ],
     ['1000.555', 'Не більше 2 знаків після крапки — інакше суму буде округлено'],
+    ['10000000.01', 'Сума не може перевищувати 10 000 000'],
   ])('%s on blur stays in the field and is refused with its reason', (text, message) => {
     renderHarness()
     const min = screen.getByTestId('vacancy-form-salary-min')
@@ -63,6 +67,14 @@ describe('VacancySalaryFields — validateAmount boundary (CI-MUT, fix-round A)'
     fireEvent.blur(min)
     expect(min).toHaveValue(text)
     expect(screen.getByText(message)).toBeInTheDocument()
+  })
+
+  it('the largest amount the API takes is accepted', () => {
+    renderHarness()
+    const min = screen.getByTestId('vacancy-form-salary-min')
+    fireEvent.change(min, { target: { value: '10000000' } })
+    fireEvent.blur(min)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('a positive value on blur: no error, label stays the plain class', () => {

@@ -184,7 +184,7 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
       await user.click(screen.getByTestId('user-dialog-submit'))
 
       expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
-        `Зараз немає курсу ${currency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD.`,
+        `Зараз немає курсу ${currency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD.`,
       )
       expect(salaryInput()).toHaveValue('40000')
       expect(mockPatch).not.toHaveBeenCalled()
@@ -204,6 +204,48 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
       })
     },
   )
+
+  it('a loaded rate that is not usable is asked for again', async () => {
+    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
+      queryKey[0] === 'exchange-rate' ? loaded({ ...RATES, usdUah: '0' }) : loaded(),
+    )
+    const user = userEvent.setup()
+    render(
+      <UserDialog
+        mode="edit"
+        user={{ ...storedJunior, salaryCurrency: 'UAH' } as never}
+        onClose={vi.fn()}
+      />,
+    )
+    await user.click(screen.getByTestId('user-dialog-submit'))
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      'Зараз немає курсу UAH',
+    )
+    expect(mockPatch).not.toHaveBeenCalled()
+    expect(useQueryClient().invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['exchange-rate'],
+    })
+  })
+
+  it('a new person without a rate: refused, nothing is created', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+    await user.type(screen.getByTestId('user-dialog-email'), 'test@example.com')
+    await user.type(screen.getByTestId('user-dialog-name'), 'Тест Тестов')
+    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Тестов Тест Тестович')
+    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
+    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
+    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
+    await user.type(salaryInput(), '40000')
+    await user.click(screen.getByRole('combobox', { name: 'Валюта' }))
+    await user.click(await screen.findByRole('option', { name: 'UAH' }))
+    await user.click(screen.getByTestId('wizard-next-btn'))
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      'Зараз немає курсу UAH, тому нічого не збережено.',
+    )
+    expect(salaryInput()).toHaveValue('40000')
+    expect(mockPost).not.toHaveBeenCalled()
+  })
 
   it('with a rate loaded, a refused save does not ask for it again', async () => {
     vi.mocked(useQuery).mockImplementation(({ queryKey }) =>

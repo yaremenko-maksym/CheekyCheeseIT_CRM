@@ -27,6 +27,7 @@ import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
 import {
   VACANCY_SALARY_CURRENCIES,
+  VACANCY_SALARY_MAX,
   VACANCY_SALARY_PERIODS,
   salaryAmountFloorError,
 } from '@crm/shared'
@@ -77,6 +78,9 @@ function validateAmount(value: string): string | undefined {
   // An empty field is NaN: no check below refuses it.
   const n = parseStrictAmount(value)
   if (n <= 0) return i18n._(POSITIVE_NUMBER_MSG)
+  if (n > VACANCY_SALARY_MAX) {
+    return i18n._(msg`Сума не може перевищувати ${i18n.number(VACANCY_SALARY_MAX)}`)
+  }
   return translateZodMessage(salaryAmountFloorError(n))
 }
 

@@ -1711,6 +1711,10 @@ msgstr "Restore transaction?"
 msgid "Цей обліковий запис Google вже використовується для входу з іншої адреси. Зверніться до адміністратора."
 msgstr "This Google account is already used to sign in with a different email address. Contact an admin."
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Зараз немає курсу {salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD."
+msgstr "There is no {salaryCurrency} rate right now, so nothing was saved. Try again or enter the amount in USD."
+
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Файл завеликий — оберіть файл менше {maxSize}"
 msgstr "The file is too large — choose a file under {maxSize}"
@@ -7857,6 +7861,10 @@ msgstr "Select the projects and income entries to include in the payout request.
 msgid "Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою періодичністю ми їх збираємо. Відкрийте джерело, щоб побачити історію запусків і подій."
 msgstr "The health of external vacancy sources: what is healthy now, how fresh the data is, and how often we collect it. Open a source to see its run and event history."
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом."
+msgstr "Write only the number, for example 1000.50 or 1 000.50: no minus or currency. Separate thousands with a space."
+
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Документ підписано"
 msgstr "Document signed"
@@ -9593,6 +9601,11 @@ msgstr "Vacancy link"
 #: apps/web/app/routes/login.tsx
 msgid "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
 msgstr "Your access to the CRM has been turned off. If this is a mistake, contact an admin."
+
+#. placeholder {0}: i18n.number(VACANCY_SALARY_MAX)
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
+msgid "Сума не може перевищувати {0}"
+msgstr "Amount cannot exceed {0}"
 
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "Ліміт джерела вичерпано"
@@ -12170,10 +12183,6 @@ msgstr "Text"
 msgid "Посада"
 msgstr "Position"
 
-#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
-msgid "Зараз немає курсу {salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD."
-msgstr "There is no {salaryCurrency} rate right now, so nothing was saved. Try again or enter the amount in USD."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Вже розраховано"
 msgstr "Already settled"
@@ -13961,10 +13970,6 @@ msgstr "· No senior assigned"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Не вдалося завантажити команди."
 msgstr "Could not load teams."
-
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти."
-msgstr "Write only the number, for example 1000.50 or 1 000.50: no minus or currency."
 
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/team/index.tsx

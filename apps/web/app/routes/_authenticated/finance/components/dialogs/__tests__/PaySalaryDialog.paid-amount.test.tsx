@@ -191,6 +191,27 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
     }
   })
 
+  it('a rate that arrives after the amount was typed leaves the typed amount', async () => {
+    const get = vi.mocked(api.get)
+    const served = get.getMockImplementation()!
+    let arrive = () => {}
+    const late = new Promise<{ data: unknown }>((resolve) => {
+      arrive = () => resolve({ data: RATES })
+    })
+    get.mockImplementation((url: string) =>
+      url.includes('/finance/exchange-rate') ? late : served(url),
+    )
+    try {
+      renderDialog()
+      fireEvent.change(amountInput(), { target: { value: '700' } })
+      arrive()
+      expect(await screen.findByTestId('pay-salary-expected-amount')).toHaveTextContent('722,89')
+      expect(amountInput().value).toBe('700')
+    } finally {
+      get.mockImplementation(served)
+    }
+  })
+
   it('omits the conversion row when paying a USD obligation in USDT (1:1 relabel)', async () => {
     renderDialog(TX_USD)
     await waitFor(() => expect(amountInput().value).toBe('500.00'))
@@ -303,6 +324,28 @@ describe('PaySalaryDialog — deviation warning (AC5)', () => {
 
 describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () => {
   beforeEach(() => paySalaryMock.mockClear())
+
+  it('blocks an empty amount and asks for it', async () => {
+    renderDialog()
+    await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+    fireEvent.change(amountInput(), { target: { value: '' } })
+    expect(screen.queryByTestId('pay-salary-amount-error')).not.toBeInTheDocument()
+    await fillPayment()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-amount-error')).toHaveTextContent(
+      'Вкажіть суму виплати',
+    )
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('an amount that is there is not asked for when the payer is missing', async () => {
+    renderDialog()
+    await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Оберіть рахунок, з якого оплачено')).toBeInTheDocument()
+    expect(screen.queryByTestId('pay-salary-amount-error')).not.toBeInTheDocument()
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
 
   it('blocks a zero amount', async () => {
     renderDialog()

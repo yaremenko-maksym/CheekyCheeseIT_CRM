@@ -239,7 +239,6 @@ export function PaySalaryDialog({
     // keeps this state in sync with the CURRENT validity on every submit
     // attempt, not just the ones that fail.
     setReceiptError(receiptErr ? (translateZodMessage(receiptErr) ?? receiptErr) : null)
-    // Stryker disable next-line StringLiteral,ConditionalExpression: the amount field is prefilled by the rate-derived expectation the instant `tx`/rates resolve, so no case in PaySalaryDialog.test.tsx / PaySalaryDialog.paid-amount.test.tsx reaches submit with a genuinely empty field to observe this text.
     if (!hasAmountInput) setAmountSubmitError(t`Вкажіть суму виплати`)
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)

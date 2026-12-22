@@ -55,7 +55,7 @@ export function FinanceSection({
     const error = monthlySalaryError(salaryRole(formRole), monthlySalary, original)
     if (error) return error
     return Number.isNaN(computeMonthlySalaryUsd({ monthlySalary, salaryCurrency, exchangeRates }))
-      ? t`Зараз немає курсу ${salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD.`
+      ? t`Зараз немає курсу ${salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD.`
       : undefined
   }
   return (

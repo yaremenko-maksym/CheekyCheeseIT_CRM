@@ -17,7 +17,7 @@ export function amountTextError(value: string): MessageDescriptor | undefined {
     const decimal = text.includes(',') ? point.replace('.', ',') : point
     return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або ${decimal}.`
   }
-  return msg`Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.`
+  return msg`Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.`
 }
 
 /** Why the API would refuse this transaction amount, with the limit it breaks; `null` when it is fine. */
