@@ -8,13 +8,14 @@ import {
   JobSourceBudgetContentionError,
   JobSourceBudgetExhaustedError,
 } from './source-budget.error'
-import { JobSourcingService, type BudgetedSource } from './job-sourcing.service'
+import { JobSourcingService } from './job-sourcing.service'
+import type { BudgetedSource } from './job-sourcing.collector'
 import { BRIDGE_FLAG_VALUES, bridgeConfig, fakeBridgeLedger } from './bridge-flag.test-helper'
 
 /**
  * Backlog #61 — `chargeBudget`'s tail branch used to throw
  * `JobSourceBudgetExhaustedError` UNCONDITIONALLY once `CHARGE_BUDGET_MAX_ATTEMPTS`
- * (3, private to job-sourcing.service.ts — hence the literal `3` everywhere
+ * (3, private to job-sourcing.collector.ts — hence the literal `3` everywhere
  * below, not an import of it) ran out, without checking whether the row it
  * had JUST re-read actually WAS exhausted. Real contention (several writers
  * losing the compare-and-set against each other, never against a spent
