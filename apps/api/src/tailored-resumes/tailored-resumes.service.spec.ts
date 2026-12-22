@@ -39,6 +39,7 @@ const { TailoredResumesService, rowDto, detailDto, pdfAnswer } =
 
 const OPP = '0b5e0000-0000-4000-8000-0000000000a1'
 const S1 = '0b5e0000-0000-4000-8000-000000000001'
+const S2 = '0b5e0000-0000-4000-8000-000000000002'
 const ROW = '0b5e0000-0000-4000-8000-0000000000f1'
 const RUN = '0b5e0000-0000-4000-8000-0000000000e1'
 const TEAM = { kind: 'TEAM', teamId: '0b5e0000-0000-4000-8000-0000000000c1' } as const
@@ -63,7 +64,7 @@ const verification = {
 }
 
 type Rows = Record<string, unknown>[]
-type Answers = { tailored?: Rows; people?: Rows; pending?: Rows }
+type Answers = { tailored?: Rows; people?: Rows; pending?: Rows; texts?: Rows }
 
 function fakeDb(a: Answers = {}) {
   const sqls: string[] = []
@@ -75,6 +76,7 @@ function fakeDb(a: Answers = {}) {
     if (/FROM tailored_resumes/.test(text)) return { rows: a.tailored ?? [] }
     if (/FROM users u/.test(text)) return { rows: a.people ?? [] }
     if (/FROM job_dirty_work/.test(text)) return { rows: a.pending ?? [] }
+    if (/FROM senior_resumes/.test(text)) return { rows: a.texts ?? [] }
     return { rows: [] }
   })
   const tx = { execute }
@@ -87,7 +89,7 @@ const person = (over: Record<string, unknown> = {}) => ({
   display_name: 'Tara Prep',
   version: 3,
   verification_status: 'VERIFIED',
-  content,
+  text_latin: true,
   ...over,
 })
 
@@ -140,7 +142,7 @@ beforeEach(() => {
 })
 
 describe('rowDto', () => {
-  const base = { version: 3, verificationStatus: 'VERIFIED', content }
+  const base = { version: 3, verificationStatus: 'VERIFIED', textLatin: true }
   const tara = { displayName: 'Tara', base }
   const published = {
     runStatus: 'SUCCEEDED',
@@ -482,13 +484,21 @@ describe('generate (POST)', () => {
 
   it('no base resume is 422 NO_VERIFIED_RESUME; an unverified base too', async () => {
     const none = make({
-      people: [person({ version: null, verification_status: null, content: null })],
+      people: [person({ version: null, verification_status: null, text_latin: null })],
     })
     expect((await fail(none.svc.generate(hr, OPP, S1, body))).body).toMatchObject({
       params: { eligibility: 'NO_VERIFIED_RESUME' },
     })
     const draft = make({ people: [person({ verification_status: 'DRAFT' })] })
     expect((await fail(draft.svc.generate(hr, OPP, S1, body))).status).toBe(422)
+  })
+
+  it('POST uses a computed answer without storing it: no lock on the base resume', async () => {
+    const texts = [{ user_id: S1, content, verified_at: '2026-12-01 10:00:00+00' }]
+    const { svc, db } = make({ people: [person({ text_latin: null })], texts })
+    startRun.mockResolvedValueOnce({ kind: 'STARTED', rowId: ROW, runId: RUN })
+    expect(await svc.generate(hr, OPP, S1, body)).toEqual({ runId: RUN })
+    expect(db.sqls.some((s) => /UPDATE senior_resumes/.test(s))).toBe(false)
   })
 
   it('a malformed senior id or a gone opportunity is the uniform 404', async () => {
@@ -628,6 +638,60 @@ describe('list (batch GET)', () => {
     expect(tailored).toHaveLength(1)
     expect(tailored[0]).toMatch(new RegExp(`^SELECT ${STATE} FROM tailored_resumes`))
     expect(tailored[0]).not.toMatch(/SELECT \*|cover_letter|verification|content,/)
+  })
+
+  it('backlog 489: the people read answers from the stored flag and never selects the resume text', async () => {
+    const { svc, db } = make({
+      people: [person(), person({ id: S2, text_latin: false })],
+    })
+    visibleSeniors.mockResolvedValueOnce([S1, S2])
+    const rows = await svc.list(hr, OPP, { seniorIds: [S1, S2] })
+    expect(rows.map((r) => r.eligibility)).toEqual(['READY', 'NON_ENGLISH'])
+    const people = db.sqls.filter((q) => /FROM users u/.test(q))
+    expect(people).toHaveLength(1)
+    expect(people[0]).not.toMatch(/content/)
+    expect(people[0]).toMatch(
+      /CASE WHEN r\.verified_text_latin_at = r\.verified_at THEN r\.verified_text_latin END\s+AS text_latin/,
+    )
+    expect(db.sqls.some((q) => /FROM senior_resumes|UPDATE/.test(q))).toBe(false)
+  })
+
+  it('a verified base with no stored answer: its text is read once and the answer stored', async () => {
+    const { svc, db } = make({
+      people: [person({ text_latin: null }), person({ id: S2, text_latin: null })],
+      texts: [
+        { user_id: S1, content, verified_at: '2026-12-01 10:00:00+00' },
+        {
+          user_id: S2,
+          content: { ...content, summary: 'Інженер' },
+          verified_at: '2026-12-02 10:00:00+00',
+        },
+      ],
+    })
+    visibleSeniors.mockResolvedValueOnce([S1, S2])
+    const rows = await svc.list(hr, OPP, { seniorIds: [S1, S2] })
+    expect(rows.map((r) => r.eligibility)).toEqual(['READY', 'NON_ENGLISH'])
+    const read = db.sqls.findIndex((q) => /FROM senior_resumes/.test(q))
+    expect(db.sqls[read]).toMatch(/verification_status = 'VERIFIED'/)
+    expect(db.params[read]).toEqual([JSON.stringify([S1, S2])])
+    const stored = db.params.filter((_, i) => /^UPDATE senior_resumes/.test(db.sqls[i] ?? ''))
+    expect(stored).toEqual([
+      [true, S1, '2026-12-01 10:00:00+00'],
+      [false, S2, '2026-12-02 10:00:00+00'],
+    ])
+  })
+
+  it('an unverified base or a missing one is never read for its text', async () => {
+    const { svc, db } = make({
+      people: [
+        person({ verification_status: 'DRAFT', text_latin: null }),
+        person({ id: S2, version: null, verification_status: null, text_latin: null }),
+      ],
+    })
+    visibleSeniors.mockResolvedValueOnce([S1, S2])
+    const rows = await svc.list(hr, OPP, { seniorIds: [S1, S2] })
+    expect(rows.map((r) => r.eligibility)).toEqual(['NO_VERIFIED_RESUME', 'NO_VERIFIED_RESUME'])
+    expect(db.sqls.some((q) => /FROM senior_resumes/.test(q))).toBe(false)
   })
 
   it('Sonnet 2: published comes from the read flag, not from the text', async () => {
@@ -836,7 +900,7 @@ describe('detail and pdf (GET)', () => {
 
   it('detail: a senior whose resume is gone has no base, so a published variant changed', async () => {
     const { svc } = make({
-      people: [person({ version: null, verification_status: null, content: null })],
+      people: [person({ version: null, verification_status: null, text_latin: null })],
       tailored: [{ ...published, base_version: 0 }],
     })
     expect(await svc.detail(hr, OPP, S1, undefined)).toMatchObject({
@@ -938,7 +1002,6 @@ describe('edit (PUT)', () => {
 })
 
 describe('list (batch GET) from an HR union (task-hr-queue-all-teams)', () => {
-  const S2 = '0b5e0000-0000-4000-8000-000000000002'
   const SEES = { kind: 'TEAM', teamId: '0b5e0000-0000-4000-8000-0000000000c2' } as const
   const BLIND = { kind: 'TEAM', teamId: '0b5e0000-0000-4000-8000-0000000000c3' } as const
 
