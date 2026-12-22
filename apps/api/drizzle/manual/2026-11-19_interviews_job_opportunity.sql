@@ -129,7 +129,7 @@ BEGIN
           FOREIGN KEY ("job_opportunity_id") REFERENCES "job_opportunities"("id")
           ON DELETE set null ON UPDATE no action;
       END IF;
-      IF to_regclass('uq_interviews_job_opportunity_senior') IS NULL THEN
+      IF to_regclass(current_schema() || '.uq_interviews_job_opportunity_senior') IS NULL THEN
         CREATE UNIQUE INDEX IF NOT EXISTS "uq_interviews_job_opportunity_senior"
           ON "interviews" ("job_opportunity_id", "senior_id")
           WHERE "job_opportunity_id" IS NOT NULL;
@@ -147,7 +147,7 @@ BEGIN
   SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
     FROM pg_index
    WHERE NOT indisvalid
-     AND indexrelid IN (to_regclass('uq_interviews_job_opportunity_senior'));
+     AND indexrelid IN (to_regclass(current_schema() || '.uq_interviews_job_opportunity_senior'));
   IF v_invalid IS NOT NULL THEN
     RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
   END IF;
