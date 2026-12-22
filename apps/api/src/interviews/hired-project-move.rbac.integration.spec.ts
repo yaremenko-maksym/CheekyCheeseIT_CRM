@@ -1,0 +1,249 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import {
+  bootManagerDenyApp,
+  nsId,
+  type ManagerDenyApp,
+  type Session,
+} from '../test/__test-helpers__/manager-deny-app'
+
+/**
+ * QA-M-40 of #1724 over the real app: one hire makes exactly one project, holding what the user
+ * entered in the hire dialog.
+ *
+ * The dialog opens BEFORE the move and its values travel in the move itself
+ * (`PATCH /interviews/:id/move` with `project`), so the project the move creates (BIZ-07) is born
+ * with the real name, rate and currency, and the web sends no `POST /projects` of its own.
+ * `project` carries the gates of `POST /projects`: the roles that may create a project, the HR's
+ * own team, a real LOGO document. A re-hire keeps the project and what it holds.
+ *
+ * Projects are counted in SQL, never through an HR read (HR does not see drafts).
+ */
+
+const NS = 'b3b16016-0016'
+const SENIOR = nsId(NS, 10)
+const SENIOR_B = nsId(NS, 11)
+const HR_A = nsId(NS, 12)
+const HR_B = nsId(NS, 13)
+const USERS = [SENIOR, SENIOR_B, HR_A, HR_B]
+const SENIORS = [SENIOR, SENIOR_B]
+const TEAM_A = nsId(NS, 20)
+const TEAM_B = nsId(NS, 21)
+const TEAMS = [TEAM_A, TEAM_B]
+const INT_FLOW = nsId(NS, 40)
+const INT_RACE = nsId(NS, 41)
+const INT_SENIOR = nsId(NS, 42)
+const INT_LOGO = nsId(NS, 43)
+const INT_STAGE = nsId(NS, 44)
+const INT_ADMIN = nsId(NS, 45)
+const SCAN_DOC = nsId(NS, 50)
+const DOMAIN = '@hired-move.spec'
+
+const hr: Session = { id: HR_A, email: `${HR_A}${DOMAIN}`, role: 'HR' }
+const hrOther: Session = { id: HR_B, email: `${HR_B}${DOMAIN}`, role: 'HR' }
+const senior: Session = { id: SENIOR, email: `${SENIOR}${DOMAIN}`, role: 'SENIOR' }
+
+const PROJECT = {
+  name: 'Hired move project',
+  companyName: 'Hired move client',
+  domain: 'AI / ML',
+  logoDocumentId: null,
+  logoExternalUrl: null,
+  rate: 1500,
+  currency: 'USD',
+  startDate: '2026-12-01T00:00:00.000Z',
+}
+
+describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project (QA-M-40)', () => {
+  let app: ManagerDenyApp
+
+  const q = (sql: string, params: unknown[] = []) => app.pool.query(sql, params)
+  const codeOf = (body: unknown) => (body as { code?: string } | undefined)?.code
+  const projectsOf = async (seniorId: string) =>
+    (
+      await q(
+        `SELECT id, name, company_name, domain, rate, currency, status FROM projects
+         WHERE senior_id = $1`,
+        [seniorId],
+      )
+    ).rows as {
+      id: string
+      name: string
+      company_name: string
+      domain: string
+      rate: string
+      currency: string
+      status: string
+    }[]
+  const cardOf = async (interviewId: string) =>
+    (
+      await q(`SELECT stage, created_project_id AS project FROM interviews WHERE id = $1`, [
+        interviewId,
+      ])
+    ).rows[0] as { stage: string; project: string | null }
+  const move = (who: Session, interviewId: string, stage: string, project?: unknown) =>
+    app.call(who, 'PATCH', `/api/interviews/${interviewId}/move`, {
+      stage,
+      position: 0,
+      ...(project === undefined ? {} : { project }),
+    })
+
+  async function cleanup(): Promise<void> {
+    const ids = (
+      await q(`SELECT id FROM projects WHERE senior_id = ANY($1::uuid[])`, [SENIORS])
+    ).rows.map((r: { id: string }) => r.id)
+    await q(`DELETE FROM interviews WHERE senior_id = ANY($1::uuid[])`, [SENIORS])
+    await q(`DELETE FROM approvals WHERE subject_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM project_audit_log WHERE target_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [USERS])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM documents WHERE id = $1`, [SCAN_DOC])
+    await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [USERS])
+    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
+  }
+
+  beforeAll(async () => {
+    app = await bootManagerDenyApp(NS)
+    await cleanup()
+    for (const [id, role] of [
+      [SENIOR, 'SENIOR'],
+      [SENIOR_B, 'SENIOR'],
+      [HR_A, 'HR'],
+      [HR_B, 'HR'],
+    ] as const) {
+      await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
+        id,
+        `${id}${DOMAIN}`,
+        `Hired move ${role}`,
+        role,
+      ])
+    }
+    // Every session must pass the onboarding guard, or a 403 would prove nothing about the move.
+    await app.signContracts(USERS)
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT u, t.id FROM tos_versions t, unnest($1::uuid[]) AS u WHERE t.is_active
+       ON CONFLICT DO NOTHING`,
+      [USERS],
+    )
+    await q(`INSERT INTO teams (id, name) VALUES ($1, 'Hired move A'), ($2, 'Hired move B')`, [
+      TEAM_A,
+      TEAM_B,
+    ])
+    for (const [teamId, userId] of [
+      [TEAM_A, SENIOR],
+      [TEAM_A, HR_A],
+      [TEAM_B, SENIOR_B],
+      [TEAM_B, HR_B],
+    ]) {
+      await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [teamId, userId])
+    }
+    for (const id of [INT_FLOW, INT_RACE, INT_SENIOR, INT_LOGO, INT_STAGE, INT_ADMIN]) {
+      await q(`INSERT INTO interviews (id, senior_id, company_name) VALUES ($1, $2, 'Seed Co')`, [
+        id,
+        id === INT_RACE || id === INT_ADMIN ? SENIOR_B : SENIOR,
+      ])
+    }
+    await q(
+      `INSERT INTO documents (id, owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
+       VALUES ($1, $2, 'SCAN', 'scan.png', 'spec/scan.png', 1, 'image/png', $2)`,
+      [SCAN_DOC, HR_A],
+    )
+  }, 120_000)
+
+  afterAll(async () => {
+    if (!app) return
+    await cleanup()
+    await app.close()
+  })
+
+  it('HR: the whole hire leaves exactly one project, linked, born with the dialog values', async () => {
+    const moved = await move(hr, INT_FLOW, 'HIRED', PROJECT)
+    expect(moved.status).toBe(200)
+    const projectId = (moved.body as { createdProjectId: string | null }).createdProjectId
+
+    const rows = await projectsOf(SENIOR)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      id: projectId,
+      name: PROJECT.name,
+      company_name: PROJECT.companyName,
+      domain: 'AI / ML',
+      currency: 'USD',
+      status: 'DRAFT',
+    })
+    expect(Number(rows[0]?.rate)).toBe(1500)
+    expect((await cardOf(INT_FLOW)).project).toBe(projectId)
+    // The senior is asked to approve the real project, not a rate of 0.
+    const asked = await q(`SELECT approver_user_id AS a FROM approvals WHERE subject_id = $1`, [
+      projectId,
+    ])
+    expect(asked.rows.map((r: { a: string }) => r.a)).toEqual([SENIOR])
+  })
+
+  it('a re-hire keeps the one project and does not overwrite what it holds', async () => {
+    const before = (await cardOf(INT_FLOW)).project
+    expect((await move(hr, INT_FLOW, 'REJECTED')).status).toBe(200)
+    const rehired = await move(hr, INT_FLOW, 'HIRED', { ...PROJECT, rate: 9999, name: 'Other' })
+    expect(rehired.status).toBe(200)
+    expect((rehired.body as { createdProjectId: string }).createdProjectId).toBe(before)
+    const rows = await projectsOf(SENIOR)
+    expect(rows).toHaveLength(1)
+    expect([Number(rows[0]?.rate), rows[0]?.name]).toEqual([1500, PROJECT.name])
+  })
+
+  it('two parallel hires with a project make one project', async () => {
+    const [a, b] = await Promise.all([
+      move(app.admin, INT_RACE, 'HIRED', PROJECT),
+      move(app.admin, INT_RACE, 'HIRED', PROJECT),
+    ])
+    expect([a.status, b.status]).toEqual([200, 200])
+    const rows = await projectsOf(SENIOR_B)
+    expect(rows).toHaveLength(1)
+    expect(Number(rows[0]?.rate)).toBe(1500)
+  })
+
+  it('a role that may not create a project cannot send one; its plain move works as before', async () => {
+    const refused = await move(senior, INT_SENIOR, 'HIRED', PROJECT)
+    expect(refused.status).toBe(403)
+    expect((await cardOf(INT_SENIOR)).stage).not.toBe('HIRED')
+
+    // BIZ-07 unchanged: a hire without `project` still creates the draft, at rate 0.
+    const plain = await move(senior, INT_SENIOR, 'HIRED')
+    expect(plain.status).toBe(200)
+    const created = (await projectsOf(SENIOR)).find(
+      (p) => p.id === (plain.body as { createdProjectId: string }).createdProjectId,
+    )
+    expect(Number(created?.rate)).toBe(0)
+  })
+
+  it('an HR of another team cannot hire with a project', async () => {
+    const res = await move(hrOther, INT_STAGE, 'HIRED', PROJECT)
+    expect(res.status).toBe(403)
+    expect((await cardOf(INT_STAGE)).stage).not.toBe('HIRED')
+  })
+
+  it('a document that is not a logo is refused and the card is not hired', async () => {
+    const res = await move(hr, INT_LOGO, 'HIRED', { ...PROJECT, logoDocumentId: SCAN_DOC })
+    expect([res.status, codeOf(res.body)]).toEqual([400, 'LOGO_DOCUMENT_WRONG_CATEGORY'])
+    expect(await cardOf(INT_LOGO)).toEqual({ stage: 'HR_SCREEN', project: null })
+  })
+
+  it('a project with any stage other than HIRED is a 400', async () => {
+    const res = await move(hr, INT_STAGE, 'OFFER_RECEIVED', PROJECT)
+    expect(res.status).toBe(400)
+    expect((await cardOf(INT_STAGE)).stage).toBe('HR_SCREEN')
+  })
+
+  it('ADMIN hires another team with a project the same way', async () => {
+    const res = await move(app.admin, INT_ADMIN, 'HIRED', { ...PROJECT, currency: 'EUR' })
+    expect(res.status).toBe(200)
+    const created = (await projectsOf(SENIOR_B)).find(
+      (p) => p.id === (res.body as { createdProjectId: string }).createdProjectId,
+    )
+    expect(created?.currency).toBe('EUR')
+  })
+})

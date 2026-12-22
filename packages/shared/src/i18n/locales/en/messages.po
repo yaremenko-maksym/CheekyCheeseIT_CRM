@@ -16043,6 +16043,11 @@ msgstr "Couldn't save the settings — refresh the page"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.PROJECT_ONLY_WITH_HIRED"
+msgstr "Project details can be sent only with a move to Hired"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.PROJECT_RATE_RANGE"
 msgstr "Enter a whole number from 1 to 2,147,483,647"
 

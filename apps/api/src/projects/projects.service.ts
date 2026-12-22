@@ -11,6 +11,7 @@ import type {
   ArchiveImpact,
   CreateProjectDto,
   DropProjectDto,
+  HiredProjectDto,
   PendingSeniorShare,
   SessionUser,
   UpdateProjectDto,
@@ -289,7 +290,18 @@ export class ProjectsService {
     return this.read.findOne(id, currentUser)
   }
 
-  async create(data: CreateProjectDto, currentUser: SessionUser) {
+  /** Who may create a project at all: the caller gates of `create()`, shared with the hire door. */
+  private async assertMayCreateProject(
+    data: Pick<
+      CreateProjectDto,
+      | 'seniorId'
+      | 'dropId'
+      | 'seniorSharePercentOverride'
+      | 'dropSharePercentOverride'
+      | 'paymentType'
+    >,
+    currentUser: SessionUser,
+  ): Promise<void> {
     // Field-scoped RBAC, the same gate as update() (owner OQ-3: a MANAGER sets both shares, not
     // paymentType); runs BEFORE the create-role check so an HR caller gets the more-specific 403.
     const role = currentUser.role
@@ -301,6 +313,29 @@ export class ProjectsService {
     // Manager-role plan PR 3 (design §5, AC 6): a MANAGER places only people exclusively his. Runs
     // before any lookup (review round 2, SO-4): an id outside his scope is a 403, never a 404 / 400.
     await this.access.assertManagerMayStaff([data.seniorId, data.dropId], currentUser)
+  }
+
+  /**
+   * QA-M-40: the gates `create()` runs, for the project a move to HIRED creates from the hire
+   * dialog's values (`PATCH /interviews/:id/move` with `project`). The senior is the interview's,
+   * so it exists and is a senior; there is never a drop. Runs before the move's transaction, so a
+   * refusal leaves the card where it was.
+   */
+  async assertMayCreateFromInterview(
+    seniorId: string,
+    project: HiredProjectDto,
+    currentUser: SessionUser,
+  ): Promise<void> {
+    await this.assertMayCreateProject({ seniorId, dropId: null }, currentUser)
+    if (currentUser.role !== 'MANAGER') {
+      await this.access.assertHrCanManageProject({ seniorId, dropId: null }, currentUser)
+    }
+    await assertLogoDocument(this.db.db, project.logoDocumentId, null)
+  }
+
+  async create(data: CreateProjectDto, currentUser: SessionUser) {
+    const role = currentUser.role
+    await this.assertMayCreateProject(data, currentUser)
 
     const senior = await this.db.db.query.users.findFirst({
       where: eq(users.id, data.seniorId),
@@ -805,8 +840,9 @@ export class ProjectsService {
     interview: Interview & { senior: User | null },
     currentUser: SessionUser,
     tx?: DrizzleTx,
+    project?: HiredProjectDto,
   ) {
-    return this.interviewSeed.createFromInterview(interview, currentUser, tx)
+    return this.interviewSeed.createFromInterview(interview, currentUser, tx, project)
   }
 
   /**

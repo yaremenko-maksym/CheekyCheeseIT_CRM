@@ -388,6 +388,10 @@ export class InterviewsService {
     if (!interview) throw apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND)
 
     await this.accessPolicy.assertUpdateAccess(interview, currentUser)
+    // QA-M-40: the hire dialog's values pass create()'s gates before anything moves.
+    if (dto.project) {
+      await this.projects.assertMayCreateFromInterview(interview.seniorId, dto.project, currentUser)
+    }
 
     const newStage = dto.stage
     const newPosition = dto.position
@@ -476,7 +480,13 @@ export class InterviewsService {
       // is the DB-level backstop for concurrent races.
       let projectId: string | null = refreshed.createdProjectId ?? null
       if (newStage === 'HIRED' && projectId === null) {
-        const project = await this.projects.createFromInterview(refreshed, currentUser, tx)
+        // QA-M-40: decided under the board lock; a linked project is never overwritten.
+        const project = await this.projects.createFromInterview(
+          refreshed,
+          currentUser,
+          tx,
+          dto.project,
+        )
         projectId = project?.id ?? null
         // Persist the linked project id on the interview row so subsequent
         // HIRED transitions are no-ops for project creation.

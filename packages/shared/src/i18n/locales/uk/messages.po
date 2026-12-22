@@ -16043,6 +16043,11 @@ msgstr "Не вдалося зберегти налаштування — оно
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.PROJECT_ONLY_WITH_HIRED"
+msgstr "Дані проєкту можна передати лише під час переходу в «Найнято»"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.PROJECT_RATE_RANGE"
 msgstr "Введіть ціле число від 1 до 2 147 483 647"
 

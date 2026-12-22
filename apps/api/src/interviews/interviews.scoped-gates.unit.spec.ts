@@ -484,3 +484,52 @@ describe('InterviewsService.update — the card and its call key are taken from 
     })
   })
 })
+
+describe('QA-M-40: a move with the hire dialog values passes the project gates first', () => {
+  const PROJECT = { name: 'P', rate: 1500 } as never
+
+  function withProjects(assertMayCreateFromInterview: () => Promise<void>) {
+    const built = service({ interviewSeniorId: IN_SCOPE })
+    const projects = { assertMayCreateFromInterview: vi.fn(assertMayCreateFromInterview) }
+    const db = (built.svc as unknown as { db: unknown }).db
+    const svc = new InterviewsService(db as never, projects as never, built.accessPolicy as never)
+    return { ...built, svc, projects }
+  }
+
+  it('the gate runs after the board access check, with the senior and the values', async () => {
+    const { svc, projects, accessPolicy, calls } = withProjects(async () => undefined)
+    const actor = viewer('HR')
+    await svc
+      .move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, actor)
+      .catch((e: unknown) => {
+        if (e !== STOP) throw e
+      })
+    expect(accessPolicy.assertUpdateAccess).toHaveBeenCalled()
+    expect(projects.assertMayCreateFromInterview).toHaveBeenCalledWith(IN_SCOPE, PROJECT, actor)
+    expect(calls).toContain('update')
+  })
+
+  it('a refused gate moves nothing: no transaction is opened', async () => {
+    const { svc, calls } = withProjects(async () => {
+      throw new ForbiddenException()
+    })
+    await expect(
+      svc.move(
+        'int-1',
+        { stage: 'HIRED', position: 0, project: PROJECT } as never,
+        viewer('SENIOR'),
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException)
+    expect(calls).toEqual([])
+  })
+
+  it('a plain move never asks the project gates', async () => {
+    const { svc, projects } = withProjects(async () => undefined)
+    await svc
+      .move('int-1', { stage: 'HIRED', position: 0 } as never, viewer('SENIOR'))
+      .catch((e: unknown) => {
+        if (e !== STOP) throw e
+      })
+    expect(projects.assertMayCreateFromInterview).not.toHaveBeenCalled()
+  })
+})
