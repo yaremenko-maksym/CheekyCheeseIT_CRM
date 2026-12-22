@@ -10,6 +10,7 @@ import type { PDFDocument, PDFFont, PDFPage, Color } from 'pdf-lib'
 
 import type { PdfGenerationService } from '../common/pdf/pdf-generation.service'
 import { PDF_LAYOUT } from '../common/pdf/pdf.constants'
+import { HARD_LINE_BREAK } from './contract-rendering'
 
 /** The single PdfGenerationService capability the layout primitives need. */
 export type TextDrawer = Pick<PdfGenerationService, 'drawText'>
@@ -57,10 +58,11 @@ function isSeparatorRow(cells: string[]): boolean {
  */
 /**
  * Split text into alternating non-whitespace / whitespace tokens (whitespace
- * runs are preserved as their own tokens for width calculation).
+ * runs are preserved as their own tokens for width calculation). A hard line
+ * break (U+2028, which `\s` also matches) is always a token of its own.
  */
 function tokenize(text: string): string[] {
-  return text.match(/\s+|\S+/g) ?? []
+  return text.match(/\u2028|[^\S\u2028]+|\S+/g) ?? []
 }
 
 /** True for a non-empty token made only of whitespace (tokens are never empty). */
@@ -315,6 +317,7 @@ export function drawCellLine(
  * Word-level wrap: tries to fit whole tokens. When a single token is wider
  * than `colWidth`, it is broken character-by-character so long wallet
  * addresses, IBANs, and URLs never overflow the column.
+ * A hard line break always starts a new line.
  */
 export function wrapCellLines(
   cellText: string,
@@ -322,6 +325,7 @@ export function wrapCellLines(
   colWidth: number,
   regularFont: PDFFont,
   boldFont: PDFFont,
+  size: number = BODY_SIZE,
 ): Array<{ text: string; bold: boolean }[]> {
   const parsedRuns = parseInlineBold(cellText)
   const lines: Array<{ text: string; bold: boolean }[]> = []
@@ -342,7 +346,11 @@ export function wrapCellLines(
     const tokens = tokenize(run.text)
 
     for (const token of tokens) {
-      const tokenWidth = font.widthOfTextAtSize(token, BODY_SIZE)
+      if (token === HARD_LINE_BREAK) {
+        pushCurrentLine()
+        continue
+      }
+      const tokenWidth = font.widthOfTextAtSize(token, size)
 
       // Skip leading whitespace when at the start of a new line.
       if (lineWidth === 0 && isWhitespaceToken(token)) continue
@@ -364,7 +372,7 @@ export function wrapCellLines(
         let charBufWidth = 0
 
         for (const ch of token) {
-          const chWidth = font.widthOfTextAtSize(ch, BODY_SIZE)
+          const chWidth = font.widthOfTextAtSize(ch, size)
           if (charBufWidth + chWidth > colWidth && charBuf.length > 0) {
             lines.push([{ text: charBuf, bold: run.bold }])
             charBuf = ''
@@ -420,11 +428,21 @@ export function renderParagraph(
   const maxRight = opts.rightEdge
   ensureSpace(pdfDoc, cursor, lineHeight)
   let x = startX
+  let afterHardBreak = false
 
   for (const run of runs) {
     const font = opts.forceBold || run.bold ? opts.boldFont : opts.regularFont
     const tokens = tokenize(run.text)
     for (const token of tokens) {
+      if (token === HARD_LINE_BREAK) {
+        cursor.y -= lineHeight
+        ensureSpace(pdfDoc, cursor, lineHeight)
+        x = startX
+        afterHardBreak = true
+        continue
+      }
+      if (afterHardBreak && isWhitespaceToken(token)) continue
+      afterHardBreak = false
       const tokenWidth = font.widthOfTextAtSize(token, opts.size)
       if (x + tokenWidth > maxRight && x > startX) {
         cursor.y -= lineHeight

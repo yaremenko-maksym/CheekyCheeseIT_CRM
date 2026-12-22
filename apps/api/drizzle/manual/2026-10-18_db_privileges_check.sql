@@ -53,6 +53,7 @@ BEGIN
   WITH declared_relations(relation, cls, optional) AS (VALUES
     ('approvals', 'A', false),
     ('company_account', 'A', false),
+    ('company_details', 'A', false),
     ('consumed_tx_hashes', 'A', false),
     ('contract_templates', 'A', false),
     ('csp_reports', 'A', false),
@@ -185,6 +186,7 @@ BEGIN
   WITH declared_relations(relation, cls, optional) AS (VALUES
     ('approvals', 'A', false),
     ('company_account', 'A', false),
+    ('company_details', 'A', false),
     ('consumed_tx_hashes', 'A', false),
     ('contract_templates', 'A', false),
     ('csp_reports', 'A', false),
@@ -486,6 +488,7 @@ BEGIN
   WITH declared_relations(relation, cls, optional) AS (VALUES
     ('approvals', 'A', false),
     ('company_account', 'A', false),
+    ('company_details', 'A', false),
     ('consumed_tx_hashes', 'A', false),
     ('contract_templates', 'A', false),
     ('csp_reports', 'A', false),
@@ -699,6 +702,7 @@ BEGIN
   WITH declared_relations(relation, cls, optional) AS (VALUES
     ('approvals', 'A', false),
     ('company_account', 'A', false),
+    ('company_details', 'A', false),
     ('consumed_tx_hashes', 'A', false),
     ('contract_templates', 'A', false),
     ('csp_reports', 'A', false),
@@ -1147,7 +1151,7 @@ $check$;
 DO $ok$
 BEGIN
   RAISE NOTICE 'db-privileges check passed: % relations classified, roles %, %, %',
-    92, 'crm_app', 'crm_collector', 'crm_retention_owner';
+    93, 'crm_app', 'crm_collector', 'crm_retention_owner';
 END
 $ok$;
 

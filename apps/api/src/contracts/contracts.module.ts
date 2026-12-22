@@ -3,6 +3,9 @@ import { AuthModule } from '../auth/auth.module'
 import { DatabaseModule } from '../database/database.module'
 import { PdfModule } from '../common/pdf/pdf.module'
 import { NotificationsModule } from '../notifications/notifications.module'
+import { UsersModule } from '../users/users.module'
+import { CompanyDetailsController } from './company-details.controller'
+import { CompanyDetailsService } from './company-details.service'
 import { ContractTemplatesController } from './contract-templates.controller'
 import { ContractTemplatesService } from './contract-templates.service'
 import { EmployeeContractsController } from './employee-contracts.controller'
@@ -22,18 +25,27 @@ import { ContractPdfService } from './contract-pdf.service'
 @Module({
   // task-notification-types-producers (позиция 6): EmployeeContractsService —
   // производитель «ждёт решения: документ на подпись».
-  imports: [DatabaseModule, forwardRef(() => AuthModule), PdfModule, NotificationsModule],
+  // UsersModule exports AuditLogService, which CompanyDetailsService writes its audit row through.
+  imports: [
+    DatabaseModule,
+    forwardRef(() => AuthModule),
+    PdfModule,
+    NotificationsModule,
+    UsersModule,
+  ],
   controllers: [
     ContractTemplatesController,
     SignedContractsController,
     EmployeeContractsController,
     OnboardingContractController,
+    CompanyDetailsController,
   ],
   providers: [
     ContractTemplatesService,
     SignedContractsService,
     ContractPdfService,
     EmployeeContractsService,
+    CompanyDetailsService,
   ],
   exports: [ContractTemplatesService, SignedContractsService, EmployeeContractsService],
 })

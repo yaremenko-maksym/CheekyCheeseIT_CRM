@@ -26,6 +26,11 @@ import { RolesGuard } from '../common/guards/roles.guard'
 import { DatabaseService } from '../database/database.service'
 import type { User } from '../database/schema'
 import { RequestLocale } from '../i18n/request-locale'
+import {
+  companyDetailsForContract,
+  signedContractCompany,
+  withoutCompanySnapshot,
+} from './company-details.store'
 import { ContractPdfService } from './contract-pdf.service'
 import { safeContractFilename } from './contract-filename.util'
 import { renderContractSnapshot } from './contract-rendering'
@@ -82,10 +87,10 @@ export class EmployeeContractsController {
     await assertMayReadUserContract(this.db, viewer, id)
     // ADMIN (or a MANAGER for an exclusively-his user): lazy-create DRAFT if needed.
     if (viewer.role === 'ADMIN' || (await managerWritesUser(this.db, viewer, id))) {
-      return this.service.getOrCreateForUser(id, viewer)
+      return withoutCompanySnapshot(await this.service.getOrCreateForUser(id, viewer))
     }
     // Owner self or a MANAGER reading: no lazy-create (ADMIN or his exclusive MANAGER creates it).
-    return this.service.getActiveForUser(id)
+    return withoutCompanySnapshot(await this.service.getActiveForUser(id))
   }
 
   /**
@@ -101,7 +106,7 @@ export class EmployeeContractsController {
   ) {
     await assertMayWriteUserContract(this.db, viewer, id)
     const { bodyMarkdown } = updateEmployeeContractSchema.parse(body)
-    return this.service.updateBody(id, bodyMarkdown, viewer)
+    return withoutCompanySnapshot(await this.service.updateBody(id, bodyMarkdown, viewer))
   }
 
   /**
@@ -109,9 +114,13 @@ export class EmployeeContractsController {
    * Transition DRAFT → READY_TO_SIGN.
    */
   @Post(':id/contract/ready')
-  async markReady(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() viewer: SessionUser) {
+  async markReady(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() viewer: SessionUser,
+    @RequestLocale() locale: Locale,
+  ) {
     await assertMayWriteUserContract(this.db, viewer, id)
-    return this.service.markReady(id, viewer)
+    return withoutCompanySnapshot(await this.service.markReady(id, viewer, locale))
   }
 
   /**
@@ -130,7 +139,7 @@ export class EmployeeContractsController {
   ) {
     await assertMayWriteUserContract(this.db, viewer, id)
     const { expectedStatus } = revertContractSchema.parse(body)
-    return this.service.revert(id, expectedStatus, viewer)
+    return withoutCompanySnapshot(await this.service.revert(id, expectedStatus, viewer))
   }
 
   /**
@@ -140,7 +149,7 @@ export class EmployeeContractsController {
   @Post(':id/contract/reset')
   async reset(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() viewer: SessionUser) {
     await assertMayWriteUserContract(this.db, viewer, id)
-    return this.service.resetToTemplate(id, viewer)
+    return withoutCompanySnapshot(await this.service.resetToTemplate(id, viewer))
   }
 
   /**
@@ -156,7 +165,7 @@ export class EmployeeContractsController {
   ) {
     await assertMayWriteUserContract(this.db, viewer, id)
     const { customValues } = updateCustomValuesSchema.parse(body)
-    return this.service.updateCustomValues(id, customValues, viewer)
+    return withoutCompanySnapshot(await this.service.updateCustomValues(id, customValues, viewer))
   }
 
   /**
@@ -191,14 +200,12 @@ export class EmployeeContractsController {
    * withheld; a SIGNED snapshot is refused to him (`assertNotManagerOnSignedSnapshot`).
    * @Roles() — override the class roles — the owner may read his own; access enforced below.
    *
-   * Cache: private, max-age=60 — lets reloads reuse the browser cache instead
-   * of re-rendering the (expensive) PDF, preventing the 429 that rapid reloads
-   * hit under no-store. `private` keeps it per-browser; 60s bounds staleness.
-   * Throttle: 20 req/min (covers hard-refreshes that bypass the browser cache).
+   * Cache: no-store — a cached draft could show other company details than mark-ready freezes.
+   * Throttle: 20 req/min.
    */
   @Get(':id/contract/pdf')
   @Roles() // override the class roles — owner, ADMIN or MANAGER-in-scope enforced below
-  @Header('Cache-Control', 'private, max-age=60')
+  @Header('Cache-Control', 'no-store, private')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async getPdf(
     @Param('id', ParseUUIDPipe) id: string,
@@ -237,6 +244,7 @@ export class EmployeeContractsController {
         signedTypedName: signed.signedTypedName ?? '',
         signedAt: new Date(signed.signedAt),
         verifyUrl: `${frontendUrl}/contract/v/${signed.id}`,
+        company: signedContractCompany(signed.variablesFilled),
       }
       signedContractIdForSize = signed.id
     } else {
@@ -245,9 +253,11 @@ export class EmployeeContractsController {
       // CR-L-4: the same text `sign` will snapshot — the owner reaches this route for his own
       // contract too.
       const customValues = (contract.customValues as Record<string, string> | null) ?? {}
+      const company = await companyDetailsForContract(this.db.db, contract)
       const { snapshot } = renderContractSnapshot(
         contract.bodyMarkdown,
         contractUserFor(userRow, requester),
+        company,
         new Date(),
         customValues,
       )
@@ -258,6 +268,7 @@ export class EmployeeContractsController {
         signedTypedName: '',
         signedAt: null,
         verifyUrl: '',
+        company,
       }
     }
 

@@ -727,6 +727,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-15_membership_indexes.sql \
             apps/api/drizzle/manual/2026-12-15_interviews_senior_index_archived_by.sql \
             apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql \
+            apps/api/drizzle/manual/2026-12-21_company_details.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
             scripts/devops/pg-backup.sh \
@@ -3646,6 +3647,21 @@ jobs:
           target: '/opt/crm'
           # apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql
+
+      # Order constraint: deploy-stack-on-vps.sh applies this file before 2026-10-18_db_grants.sql,
+      # which grants on company_details and fails 42P01 while the table does not exist.
+      - name: Copy company details DDL via SCP
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-21_company_details.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-21_company_details.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-21_company_details.sql
 
       # Multipart salary changes one invariant in two deploy phases. The prepare
       # migration is backward-compatible with the currently-running API; the

@@ -47,6 +47,8 @@ export const auditActionSchema = z.enum([
   // "log in as". Written by `denyUnderImpersonation` with the code and route only; actor is the
   // real operator, target the impersonated employee.
   'impersonation_denied',
+  // Company details edited by ADMIN on the company details page.
+  'company_details_update',
 ])
 
 export const auditChangeSchema = z.object({

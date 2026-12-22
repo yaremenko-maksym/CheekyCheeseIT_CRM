@@ -68,9 +68,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'CONTRACT_STATUS_CHANGED',
   'CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
   'CONTRACT_NOT_READY',
+  'CONTRACT_TEXT_CHANGED',
   'CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
   'CONTRACT_UNFILLED_PLACEHOLDER',
   'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+  'CONTRACT_COMPANY_DETAILS_MISSING',
+  'COMPANY_DETAILS_STALE',
   'EMPLOYEE_CONTRACT_NOT_FOUND',
   'ADMIN_DOES_NOT_SIGN_CONTRACTS',
   'LEGAL_NAME_REQUIRED',
@@ -155,9 +158,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   CONTRACT_STATUS_CHANGED: [],
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: ['status'],
   CONTRACT_NOT_READY: [],
+  CONTRACT_TEXT_CHANGED: [],
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: ['keys'],
   CONTRACT_UNFILLED_PLACEHOLDER: ['fields', 'more', 'unsaved'],
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: ['source'],
+  CONTRACT_COMPANY_DETAILS_MISSING: ['fields'],
+  COMPANY_DETAILS_STALE: [],
   EMPLOYEE_CONTRACT_NOT_FOUND: [],
   ADMIN_DOES_NOT_SIGN_CONTRACTS: [],
   LEGAL_NAME_REQUIRED: [],
@@ -340,6 +346,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.CONTRACT_NOT_READY',
     message: 'Контракт не готовий до підпису',
   },
+  CONTRACT_TEXT_CHANGED: /* i18n */ {
+    id: 'api-error.CONTRACT_TEXT_CHANGED',
+    message:
+      'Текст контракту змінився, поки сторінка була відкрита. Прочитайте нову версію та підпишіть її.',
+  },
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: /* i18n */ {
     id: 'api-error.CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
     message: 'У шаблоні немає таких змінних: {keys}',
@@ -353,6 +364,16 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER',
     message:
       '{source, select, profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання',
+  },
+  CONTRACT_COMPANY_DETAILS_MISSING: /* i18n */ {
+    id: 'api-error.CONTRACT_COMPANY_DETAILS_MISSING',
+    message:
+      'У реквізитах компанії не заповнено: {fields}. Без них контракт не можна позначити готовим до підписання. Заповніть їх на сторінці «Реквізити компанії». Вона доступна лише адміністратору.',
+  },
+  COMPANY_DETAILS_STALE: /* i18n */ {
+    id: 'api-error.COMPANY_DETAILS_STALE',
+    message:
+      'Реквізити компанії щойно змінив інший адміністратор. Завантажте нові значення та повторіть зміни.',
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
@@ -569,11 +590,17 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT:
     "Can't revert to draft: the contract is already {status, select, DRAFT {a draft} READY_TO_SIGN {awaiting signature} SIGNED {signed} CANCELLED {cancelled} other {in another status}}",
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
+  CONTRACT_TEXT_CHANGED:
+    'The contract text changed while this page was open. Read the new version and sign it.',
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
   CONTRACT_UNFILLED_PLACEHOLDER:
     "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark “[ВПИШИ: …]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
   CONTRACT_BODY_UNFILLED_PLACEHOLDER:
     "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark “[ВПИШИ: …]” (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
+  CONTRACT_COMPANY_DETAILS_MISSING:
+    'These company details are not filled in: {fields}. The contract cannot be marked ready to sign without them. Fill them in on the Company details page. Only an administrator can open it.',
+  COMPANY_DETAILS_STALE:
+    'Another administrator has just changed the company details. Load the new values and make your changes again.',
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
   ADMIN_DOES_NOT_SIGN_CONTRACTS:
     "An administrator doesn't sign a contract — there's nothing to sign",

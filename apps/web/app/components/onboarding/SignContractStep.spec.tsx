@@ -137,6 +137,7 @@ describe('SignContractStep', () => {
     // Default: api.get resolves with a Blob — component won't enter error state.
     vi.mocked(api.get).mockResolvedValue({
       data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      headers: { 'x-contract-text-hash': 'hash-1' },
     })
 
     // URL.createObjectURL / revokeObjectURL not available in happy-dom.
@@ -377,6 +378,39 @@ describe('SignContractStep', () => {
       expect(toast.info).not.toHaveBeenCalled()
     })
 
+    // CR-H-1: the contract was reverted, changed and marked ready again while the page was open.
+    it('CONTRACT_TEXT_CHANGED loads the new text and asks for consent again', async () => {
+      vi.mocked(api.post).mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'CONTRACT_TEXT_CHANGED', message: 'x' },
+        },
+      })
+      render(<SignContractStep />, { wrapper })
+      await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalled())
+      vi.mocked(api.get).mockResolvedValue({
+        data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+        headers: { 'x-contract-text-hash': 'hash-2' },
+      })
+
+      await clickSign()
+
+      await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(2))
+      expect(api.post).toHaveBeenLastCalledWith('/contracts/sign', { textHash: 'hash-1' })
+      const notice = screen.getByRole('alert')
+      expect(notice).toHaveTextContent(i18n._(API_ERROR_MESSAGES.CONTRACT_TEXT_CHANGED))
+      expect(notice).toHaveFocus()
+      expect(notice).toHaveAttribute('tabindex', '-1')
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(screen.getByTestId('confirm-checkbox')).not.toBeChecked()
+      expect(screen.getByTestId('sign-button')).toBeDisabled()
+
+      await clickSign()
+      await waitFor(() =>
+        expect(api.post).toHaveBeenLastCalledWith('/contracts/sign', { textHash: 'hash-2' }),
+      )
+    })
+
     it('ADMIN_DOES_NOT_SIGN_CONTRACTS shows the admin-info toast, not the generic error', async () => {
       vi.mocked(api.post).mockRejectedValue({
         response: {
@@ -408,6 +442,7 @@ describe('SignContractStep', () => {
       await clickSign()
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося підписати контракт'))
+      expect(screen.queryByTestId('contract-text-changed-alert')).not.toBeInTheDocument()
     })
   })
 })

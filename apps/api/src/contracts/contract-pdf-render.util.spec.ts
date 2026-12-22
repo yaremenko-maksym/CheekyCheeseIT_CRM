@@ -14,6 +14,7 @@ import {
   type Cursor,
   type TextDrawer,
 } from './contract-pdf-render.util'
+import { HARD_LINE_BREAK } from './contract-rendering'
 
 // Hand-computed geometry (A4: 595.28 x 841.89, margin 50, content 495.28).
 const PAGE_W = 595.28
@@ -442,6 +443,68 @@ describe('renderParagraph', () => {
     expect(drawn[3]!.page).toBe(pageId(c))
     expect(drawn[0]!.page).not.toBe(pageId(c))
     expect(c.y).toBeCloseTo(TOP_Y - 13, 6)
+  })
+})
+
+describe('hard line break (U+2028)', () => {
+  const BR = HARD_LINE_BREAK
+  const opts = {
+    size: 10,
+    forceBold: false,
+    indent: 14,
+    regularFont,
+    boldFont,
+    color: TEXT,
+    leftX: LEFT_X,
+    rightEdge: LEFT_X + 200,
+  }
+
+  it('renderParagraph starts a new line and keeps the indent and the bold run', () => {
+    const c = makeCursor(500)
+    renderParagraph(pdfGen, doc, c, parseInlineBold(`a **b${BR} c** d`), opts)
+
+    expect(
+      drawn.filter((d) => d.text.trim() !== '').map((d) => [d.text, d.x, d.y, d.font]),
+    ).toEqual([
+      ['a', LEFT_X + 14, 500, 'regular'],
+      ['b', LEFT_X + 14 + 10, 500, 'bold'],
+      ['c', LEFT_X + 14, 487, 'bold'],
+      ['d', LEFT_X + 14 + 6 + 5, 487, 'regular'],
+    ])
+    expect(c.y).toBe(474)
+  })
+
+  it('renderParagraph opens a new page when the next line does not fit', () => {
+    const c = makeCursor(135)
+    renderParagraph(pdfGen, doc, c, [{ text: `a${BR}b`, bold: false }], opts)
+
+    expect(drawn.map((d) => [d.text, d.page, d.y])).toEqual([
+      ['a', 0, 135],
+      ['b', 1, TOP_Y],
+    ])
+  })
+
+  it('wrapCellLines starts a new line, keeps the bold run and drops spaces around the break', () => {
+    const lines = wrapCellLines(`a **b${BR} c** d`, false, 200, regularFont, boldFont)
+
+    expect(lines).toEqual([
+      [
+        { text: 'a', bold: false },
+        { text: ' ', bold: false },
+        { text: 'b', bold: true },
+      ],
+      [
+        { text: 'c', bold: true },
+        { text: ' ', bold: false },
+        { text: 'd', bold: false },
+      ],
+    ])
+  })
+
+  it('wrapCellLines measures with the given font size', () => {
+    // 4 characters * 0.5 * size: 22pt wide at 11, 16pt at 8.
+    expect(wrapCellLines('aaaa bbbb', false, 36, regularFont, boldFont)).toHaveLength(2)
+    expect(wrapCellLines('aaaa bbbb', false, 36, regularFont, boldFont, 8)).toHaveLength(1)
   })
 })
 

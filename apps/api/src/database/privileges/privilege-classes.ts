@@ -181,6 +181,9 @@ export const PRIVILEGE_CLASSES: Record<PrivilegeClass, readonly string[]> = {
   A: [
     'approvals',
     'company_account',
+    // Company requisites printed in contracts: an ADMIN edits the one row, so the API updates it.
+    // Declared in schema/company-details.ts; created by manual/2026-12-21_company_details.sql.
+    'company_details',
     'consumed_tx_hashes',
     'contract_templates',
     'csp_reports',

@@ -3292,6 +3292,31 @@ docker compose \
   < "$RETAINED_IOU_CLOSE_BACKUP_FILE"
 echo "==> retained IOU close backup table applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-21_company_details.sql
+# Creates company_details (one row, seeded only when absent, so edited values survive a replay) and
+# the nullable employee_contracts.company_details_snapshot column. MUST precede the grants file: its
+# grant names the table unconditionally and fails 42P01 on a missing one. MUST also precede the
+# container swap: the new API reads both objects; the old API ignores them. One transaction (SET
+# LOCAL lock_timeout). Idempotent. VERBOSITY=terse: an error drops DETAIL, which can carry the
+# company's bank details into the public Actions log.
+COMPANY_DETAILS_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-21_company_details.sql"
+
+if [ ! -f "$COMPANY_DETAILS_FILE" ]; then
+  echo "ERROR: DDL file not found at $COMPANY_DETAILS_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying company details (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+  < "$COMPANY_DETAILS_FILE"
+echo "==> company details applied successfully"
+
 # ── database privilege grants (r5 Task 1.3c) ──
 # INVARIANT: every file in this script that creates a table, view or sequence is applied
 # BEFORE this one. The multipart-salary PREPARE file (the last relation-creating file

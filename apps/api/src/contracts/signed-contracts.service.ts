@@ -13,8 +13,9 @@ import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import { signedContracts, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { companyDetailsForContract, signedContractCompany } from './company-details.store'
 import { ContractPdfService, type GenerateContractPdfParams } from './contract-pdf.service'
-import { renderContractSnapshot } from './contract-rendering'
+import { contractTextHash, renderContractSnapshot } from './contract-rendering'
 import { EmployeeContractsService } from './employee-contracts.service'
 
 /**
@@ -50,6 +51,7 @@ export class SignedContractsService {
     userId,
     userRole,
     typedName: _typedName,
+    textHash,
     ip,
     userAgent,
     impersonatorId,
@@ -58,6 +60,8 @@ export class SignedContractsService {
     userRole: SessionUser['role']
     /** @deprecated Ignored — resolved server-side from legalFullName (spec §4.3 Option A). */
     typedName: string | undefined
+    /** `contractTextHash` of the preview the signer read. */
+    textHash: string | undefined
     ip: string | null
     userAgent: string | null
     /**
@@ -119,6 +123,7 @@ export class SignedContractsService {
       // customised per-employee) as the snapshot source — not the raw template.
       // Pass customValues so ADMIN- or MANAGER-filled custom variables are baked into the
       // signed snapshot (Screen 2).
+      const company = await companyDetailsForContract(tx, employeeContract)
       const customValues = (employeeContract.customValues as Record<string, string> | null) ?? {}
       // OD-7: new snapshots carry no company requisites section. Existing signed rows are
       // never re-rendered (only new signings flow through here), so a stored copy that
@@ -127,12 +132,22 @@ export class SignedContractsService {
         snapshot: body,
         variables,
         complete,
-      } = renderContractSnapshot(employeeContract.bodyMarkdown, user, signedAt, customValues)
+      } = renderContractSnapshot(
+        employeeContract.bodyMarkdown,
+        user,
+        company,
+        signedAt,
+        customValues,
+      )
       // CR-M-1 / SO2-M-1 / QA-HIGH-1 defence in depth: mark-ready runs the same check, but a
       // snapshot is never written with a leftover `{{key}}` or `[ВПИШИ` stub — the signer is
       // told the contract is not ready yet, before anything is written.
       if (!complete) {
         throw apiError('CONTRACT_NOT_READY', HttpStatus.CONFLICT)
+      }
+      // CR-H-1: the page may be older than the row (reverted, edited, ready again).
+      if (textHash !== contractTextHash(body, company)) {
+        throw apiError('CONTRACT_TEXT_CHANGED', HttpStatus.CONFLICT)
       }
 
       // T4: generate CHK-<6 uppercase hex> (e.g. CHK-7F3A9C).
@@ -197,6 +212,7 @@ export class SignedContractsService {
         signedTypedName: inserted.signedTypedName,
         signedAt: new Date(inserted.signedAt),
         verifyUrl: `${frontendUrl}/contract/v/${inserted.id}`,
+        company: signedContractCompany(inserted.variablesFilled),
       }
       const { pdfBuffer } = await this.contractPdf.generateContractPdf(pdfParams)
       await this.recordPdfSizeIfAbsent(inserted.id, pdfBuffer.length)
@@ -248,6 +264,7 @@ export class SignedContractsService {
       signedTypedName: row.signedTypedName,
       signedAt: new Date(row.signedAt),
       verifyUrl: `${frontendUrl}/contract/v/${row.id}`,
+      company: signedContractCompany(row.variablesFilled),
     }
   }
 

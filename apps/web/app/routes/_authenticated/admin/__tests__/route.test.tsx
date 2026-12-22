@@ -118,11 +118,25 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
     )
     // The company-account tab was removed with the company account itself.
     expect(screen.queryByRole('button', { name: 'Компанія' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Реквізити компанії' })).toHaveTextContent(
+      'Реквізити компанії',
+    )
     expect(screen.getByRole('button', { name: 'Увійти як' })).toHaveTextContent('Увійти як')
     expect(screen.getByRole('button', { name: 'Інтеграції' })).toHaveTextContent('Інтеграції')
     // U7: the «Джерела» tab carries a distinct aria-label («Джерела вакансій») from its
     // visible text («Джерела») — assert both so a mutated label or ariaLabel fails.
     expect(screen.getByRole('button', { name: 'Джерела вакансій' })).toHaveTextContent('Джерела')
+  })
+
+  it('puts the company details tab right after the contract templates tab', () => {
+    render(<AdminTemplatesRoot />)
+
+    const names = screen.getAllByRole('button').map((button) => button.textContent)
+    expect(names.slice(0, 2)).toEqual(['Контракти', 'Реквізити компанії'])
+    expect(screen.getByTestId('admin-templates-tab-company')).toHaveAttribute(
+      'href',
+      '/admin/company',
+    )
   })
 
   it('renders the Outlet for child routes', () => {
@@ -136,6 +150,7 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
   // the real path.
   it.each([
     ['contracts', 'Контракти'],
+    ['company', 'Реквізити компанії'],
     ['tos', 'Умови використання'],
     ['login-as', 'Увійти як'],
     ['integrations', 'Інтеграції'],
@@ -161,6 +176,7 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
   //   - `startsWith` → `endsWith`: identical result on an EXACT path match
   //     (both true) — needs a NESTED path (below) to differ.
   it.each([
+    ['/admin/company', 'Реквізити компанії'],
     ['/admin/tos', 'Умови використання'],
     ['/admin/login-as', 'Увійти як'],
     ['/admin/integrations', 'Інтеграції'],
@@ -223,6 +239,9 @@ describe('AdminTemplatesRoot — ADMIN tab bar', () => {
     expect(screen.getByTestId('admin-templates-tab-login-as')).toHaveTextContent('Увійти як')
     expect(screen.getByTestId('admin-templates-tab-integrations')).toHaveTextContent('Інтеграції')
     expect(screen.getByTestId('admin-templates-tab-sources')).toHaveTextContent('Джерела')
+    expect(screen.getByTestId('admin-templates-tab-company')).toHaveTextContent(
+      'Реквізити компанії',
+    )
     expect(screen.queryByTestId('admin-templates-tab-wallet')).not.toBeInTheDocument()
   })
 })

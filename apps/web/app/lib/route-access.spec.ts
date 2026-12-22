@@ -115,6 +115,7 @@ describe('route-access · isRouteAllowed (JUNIOR lockdown — task §4)', () => 
     '/interviews',
     '/stats',
     '/admin/contracts',
+    '/admin/company',
   ]
   for (const path of juniorForbidden) {
     it(`JUNIOR denied: ${path}`, () => {
@@ -138,6 +139,13 @@ describe('route-access · isRouteAllowed (JUNIOR lockdown — task §4)', () => 
 })
 
 describe('route-access · isRouteAllowed (other roles not broken)', () => {
+  it('the company details page is ADMIN only', () => {
+    for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const) {
+      expect(isRouteAllowed('/admin/company', role), role).toBe(false)
+    }
+    expect(isRouteAllowed('/admin/company', 'ADMIN')).toBe(true)
+  })
+
   it('ADMIN allowed everywhere in map', () => {
     for (const path of [
       '/projects',
@@ -147,6 +155,7 @@ describe('route-access · isRouteAllowed (other roles not broken)', () => {
       '/interviews',
       '/stats',
       '/admin/tos/new',
+      '/admin/company',
       '/', // consolidated dashboard root
     ]) {
       expect(isRouteAllowed(path, 'ADMIN')).toBe(true)
