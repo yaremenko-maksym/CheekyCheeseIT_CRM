@@ -2339,6 +2339,10 @@ msgstr "Remove from the project?"
 msgid "Перейти до Фінансів"
 msgstr "Go to Finance"
 
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Не вдалося скопіювати скрипт. Спробуйте ще раз або додайте закладку на комп’ютері."
+msgstr "Could not copy the script. Try again, or add the bookmark on a computer."
+
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Середній дохід / міс."
 msgstr "Average income / mo."
@@ -11229,6 +11233,10 @@ msgstr "Resume deleted (retention period expired)"
 msgid "Потрібно щонайменше 5 навичок разом із технологіями з досвіду"
 msgstr "Add at least 5 skills, counting the technologies from the jobs"
 
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Додайте будь-яку сторінку в закладки: меню «⋮» → «☆». Потім відкрийте «⋮» → «Закладки», знайдіть її там і відкрийте для редагування."
+msgstr "Bookmark any page: the “⋮” menu → “☆”. Then open “⋮” → “Bookmarks”, find it there and open it for editing."
+
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
@@ -13061,6 +13069,10 @@ msgstr "Refresh access"
 msgid "Власна"
 msgstr "Custom"
 
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Почніть вводити «До CRM» в адресному рядку й виберіть закладку серед підказок. CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
+msgstr "Start typing “To CRM” in the address bar and pick the bookmark from the suggestions. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
+
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Ще не запускалося"
 msgstr "Not run yet"
@@ -13803,6 +13815,10 @@ msgstr "Skills (comma-separated)"
 #: apps/web/app/components/ui/phone-input.tsx
 msgid "Номер телефону"
 msgstr "Phone number"
+
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Додайте будь-яку сторінку в закладки кнопкою поширення (квадрат зі стрілкою вгору). Потім відкрийте закладки, увімкніть редагування й виберіть її."
+msgstr "Bookmark any page with the share button (a square with an arrow pointing up). Then open your bookmarks, turn on editing and pick it."
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Назва банку (необов’язково)"

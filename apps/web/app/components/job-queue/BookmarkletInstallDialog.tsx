@@ -6,10 +6,18 @@ import { Button } from '@/components/ui/button'
 import { CrmDialogBody, CrmDialogContent, CrmDialogHeader } from '@/components/ui/crm-dialog'
 import { Dialog, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 
-type Browser = 'chromium' | 'firefox' | 'safari'
+type Browser = 'chromium' | 'firefox' | 'safari' | 'android' | 'ios'
 
-/** Which bookmark manager the steps describe; Edge, Opera and Brave are Chromium. */
-export function browserOf(userAgent: string): Browser {
+/**
+ * Which bookmark manager the steps describe; Edge, Opera and Brave are Chromium. A phone or a tablet
+ * has neither the shortcut nor the bookmarks bar, whatever the browser. An iPad names itself a Mac,
+ * and only its touch screen tells them apart.
+ */
+export function browserOf(userAgent: string, touchPoints = 0): Browser {
+  if (/Android/.test(userAgent)) return 'android'
+  if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1)) {
+    return 'ios'
+  }
   if (/Firefox\//.test(userAgent)) return 'firefox'
   if (/Safari\//.test(userAgent) && !/Chrome\/|Chromium\/|Edg\//.test(userAgent)) return 'safari'
   return 'chromium'
@@ -40,8 +48,9 @@ export function BookmarkletInstallDialog({ open, onOpenChange }: BookmarkletInst
 function InstallContent() {
   const { t } = useLingui()
   const script = bookmarkletFor(window.location.origin)
-  const browser = browserOf(navigator.userAgent)
-  const mac = /Mac|iPhone|iPad/.test(navigator.userAgent)
+  const browser = browserOf(navigator.userAgent, navigator.maxTouchPoints)
+  const phone = browser === 'android' || browser === 'ios'
+  const mac = /Mac/.test(navigator.userAgent)
   const mod = mac ? 'Cmd' : 'Ctrl'
   // Chrome on a Mac opens its bookmark manager with Cmd+Option+B, not Cmd+Shift+O
   const managerKeys = mac ? 'Cmd+Option+B' : 'Ctrl+Shift+O'
@@ -51,7 +60,9 @@ function InstallContent() {
       await navigator.clipboard.writeText(script)
     } catch {
       toast.error(
-        t`Не вдалося скопіювати скрипт. Перетягніть посилання «До CRM» на панель закладок.`,
+        phone
+          ? t`Не вдалося скопіювати скрипт. Спробуйте ще раз або додайте закладку на комп’ютері.`
+          : t`Не вдалося скопіювати скрипт. Перетягніть посилання «До CRM» на панель закладок.`,
       )
       return
     }
@@ -118,29 +129,47 @@ function InstallContent() {
                 </Trans>
               </li>
             )}
+            {browser === 'android' && (
+              <li>
+                <Trans>
+                  Додайте будь-яку сторінку в закладки: меню «⋮» → «☆». Потім відкрийте «⋮» →
+                  «Закладки», знайдіть її там і відкрийте для редагування.
+                </Trans>
+              </li>
+            )}
+            {browser === 'ios' && (
+              <li>
+                <Trans>
+                  Додайте будь-яку сторінку в закладки кнопкою поширення (квадрат зі стрілкою
+                  вгору). Потім відкрийте закладки, увімкніть редагування й виберіть її.
+                </Trans>
+              </li>
+            )}
             <li>
               <Trans>
                 Назва — «До CRM», а в поле адреси вставте скопійований скрипт. Збережіть.
               </Trans>
             </li>
           </ol>
-          <p className="text-muted-foreground">
-            <Trans>Або перетягніть «До CRM» на панель закладок:</Trans>
-            <a
-              // React refuses a javascript: href, so the attribute is set on the element directly.
-              ref={(el) => el?.setAttribute('href', script)}
-              data-testid="bookmarklet-drag-link"
-              draggable
-              onClick={(e) => {
-                e.preventDefault()
-                toast.info(t`Перетягніть «До CRM» на панель закладок, а не клацайте.`)
-              }}
-              className="ml-2 inline-flex min-h-11 items-center gap-1 rounded-md border px-2 font-medium text-foreground sm:min-h-8"
-            >
-              <Bookmark aria-hidden="true" className="size-4" />
-              <Trans>До CRM</Trans>
-            </a>
-          </p>
+          {!phone && (
+            <p className="text-muted-foreground">
+              <Trans>Або перетягніть «До CRM» на панель закладок:</Trans>
+              <a
+                // React refuses a javascript: href, so the attribute is set on the element directly.
+                ref={(el) => el?.setAttribute('href', script)}
+                data-testid="bookmarklet-drag-link"
+                draggable
+                onClick={(e) => {
+                  e.preventDefault()
+                  toast.info(t`Перетягніть «До CRM» на панель закладок, а не клацайте.`)
+                }}
+                className="ml-2 inline-flex min-h-11 items-center gap-1 rounded-md border px-2 font-medium text-foreground sm:min-h-8"
+              >
+                <Bookmark aria-hidden="true" className="size-4" />
+                <Trans>До CRM</Trans>
+              </a>
+            </p>
+          )}
         </section>
         <section className="flex flex-col gap-3" data-testid="bookmarklet-how-it-works">
           <h3 className="font-medium">
@@ -156,10 +185,18 @@ function InstallContent() {
               </Trans>
             </li>
             <li>
-              <Trans>
-                Натисніть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує
-                спливні вікна, дозвольте їх для сайту вакансії.
-              </Trans>
+              {browser === 'android' ? (
+                <Trans>
+                  Почніть вводити «До CRM» в адресному рядку й виберіть закладку серед підказок. CRM
+                  відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для
+                  сайту вакансії.
+                </Trans>
+              ) : (
+                <Trans>
+                  Натисніть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує
+                  спливні вікна, дозвольте їх для сайту вакансії.
+                </Trans>
+              )}
             </li>
             <li>
               <Trans>
