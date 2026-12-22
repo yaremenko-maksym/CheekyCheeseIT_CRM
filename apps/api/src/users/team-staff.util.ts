@@ -23,7 +23,8 @@ export async function assertTeamStaffRoles(
     .from(users)
     .where(and(inArray(users.id, ids), isNull(users.archivedAt)))
   const roleById = new Map(rows.map((r) => [r.id, r.role]))
-  if (hrIds.some((id) => roleById.get(id) !== 'HR')) {
+  // A body uuid may be uppercase; the database returns it in lowercase.
+  if (hrIds.some((id) => roleById.get(id.toLowerCase()) !== 'HR')) {
     throw apiError('TEAM_HR_MEMBER_MUST_BE_HR', HttpStatus.BAD_REQUEST)
   }
 }

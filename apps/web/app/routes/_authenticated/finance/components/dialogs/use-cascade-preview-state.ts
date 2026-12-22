@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { amountsDiffer, type TransactionDto } from '@crm/shared'
-import { parseStrictAmount } from '@/lib/utils'
+import { amountFieldText, parseStrictAmount } from '@/lib/utils'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { financeApi } from '../../api'
 import {
@@ -36,7 +36,7 @@ export function useCascadePreviewState(tx: TransactionDto | null, amount: string
   // Per-`tx` reset of the two states owned here (the dialog resets the rest).
   useEffect(() => {
     if (!tx) return
-    setDebouncedAmount(parseFloat(tx.amount).toString())
+    setDebouncedAmount(amountFieldText(tx.amount))
     setCascadePanelEngaged(false)
   }, [tx])
 

@@ -106,6 +106,20 @@ describe('UsersController user writes — what a MANAGER gets back (review round
   })
 })
 
+// Backlog 501: `ParseUUIDPipe` passes an uppercase id, the session holds the stored lowercase one.
+describe('UsersController archive — nobody archives himself', () => {
+  it.each([ADMIN, MANAGER])('$role: refused for his own id in any case', async (me) => {
+    for (const id of [me.id, me.id.toUpperCase()]) {
+      await expect(controller.archiveUser(me, id)).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'CANNOT_ARCHIVE_YOURSELF' },
+      })
+    }
+    expect(access.assertArchiveCascadeInScope).not.toHaveBeenCalled()
+    expect(svc.archive).not.toHaveBeenCalled()
+  })
+})
+
 describe('UsersController user writes — MANAGER gate', () => {
   it('every write asks the scope gate with his id and the target first', async () => {
     await controller.updateUser(MANAGER, T, { displayName: 'New name' })

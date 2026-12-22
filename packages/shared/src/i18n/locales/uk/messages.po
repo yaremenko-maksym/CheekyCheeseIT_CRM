@@ -5790,6 +5790,10 @@ msgstr "Всього: {0}"
 msgid "Усі категорії"
 msgstr "Усі категорії"
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти."
+msgstr "Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти."
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
 msgstr "+{alsoSeen} на інших джерелах"
@@ -11705,6 +11709,10 @@ msgstr "Вставити"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Формат роботи"
 msgstr "Формат роботи"
+
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або {decimal}."
+msgstr "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або {decimal}."
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Частка прибутку з проєктів від {month}, мінус розрахунки менеджера."

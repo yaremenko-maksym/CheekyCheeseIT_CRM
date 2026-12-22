@@ -521,6 +521,13 @@ export async function currentDerivedVersion(
  * drop, then the team row (round 11, SR-R11-M-1); on an ADMIN/HR add the team row is taken FOR KEY
  * SHARE by the membership write's FK, not FOR UPDATE; then the membership row, notifications, then
  * this lock).
+ *
+ * Accepted exceptions (backlog 502):
+ * - `removeTeamMember` writes the membership row before its audit row takes the team row, the edit of
+ *   a senior (`reconcileSeniorTeamTx`) the other way round. Both retry a deadlock.
+ * - `createFromInterview` calls this before its approval, notification and member inserts. The lock
+ *   key is the id of a project no other transaction can see yet, so nobody waits for it.
+ * - `lockProjectStaff` answers the exclusivity 403, not 404, for a senior deleted since the first read.
  */
 export async function enqueueDerivedDirty(
   tx: SqlExecutor,

@@ -139,10 +139,20 @@ describe('seniorRolesError (shared SENIOR role floor, SENIOR_MIN_ROLES)', () => 
 describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SALARY_REQUIRED)', () => {
   const REQUIRED_UK = 'Вкажіть місячну зарплату більше нуля для джуніора та HR'
 
-  it.each(['JUNIOR', 'HR'])('flags a new %s with an empty, zero or non-numeric salary', (role) => {
-    for (const raw of ['', '0', '0.00', '   ', 'abc', null, undefined]) {
+  it.each(['JUNIOR', 'HR'])('flags a new %s with an empty or zero salary', (role) => {
+    for (const raw of ['', '0', '0.00', '   ', null, undefined]) {
       expect(monthlySalaryError(role, raw)).toBe(REQUIRED_UK)
     }
+  })
+
+  it.each([
+    ['1,000', 'Суму «1,000» можна прочитати по-різному. Напишіть 1000 або 1.'],
+    ['abc', 'Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти.'],
+    ['0,001', 'Сума занадто мала — мінімум 0.01'],
+    ['1000.555', 'Не більше 2 знаків після крапки — інакше суму буде округлено'],
+  ])('any role: %s is refused with its reason', (raw, message) => {
+    expect(monthlySalaryError('JUNIOR', raw)).toBe(message)
+    expect(monthlySalaryError('MANAGER', raw)).toBe(message)
   })
 
   it('passes a new JUNIOR / HR with a salary above zero, and any other role without one', () => {

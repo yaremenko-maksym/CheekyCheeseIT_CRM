@@ -469,7 +469,7 @@ export class UsersController {
     // Himself (PR 7a); owner A2 2026-12-06: a readable-role user's rows of his snapshot; else [].
     if (currentUser.role === 'MANAGER') {
       if (!this.transactionsService) return []
-      if (id !== currentUser.id) {
+      if (id.toLowerCase() !== currentUser.id) {
         const target = await this.usersService.findById(id)
         if (!target || !MANAGER_READABLE_TARGET_ROLES.has(target.role)) return []
       }
@@ -758,7 +758,10 @@ export class UsersController {
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    if (id === currentUser.id) throw apiError('CANNOT_ARCHIVE_YOURSELF', HttpStatus.FORBIDDEN)
+    // Backlog 501: `ParseUUIDPipe` passes an uppercase uuid, the session holds the stored lowercase one.
+    if (id.toLowerCase() === currentUser.id) {
+      throw apiError('CANNOT_ARCHIVE_YOURSELF', HttpStatus.FORBIDDEN)
+    }
     // AC 5: the archive cascade must stay inside his scope (`manager-user-writes.ts`).
     if (currentUser.role === 'MANAGER') {
       await this.accessService.assertArchiveCascadeInScope(currentUser.id, id)

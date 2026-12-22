@@ -15,7 +15,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { api } from '@/lib/axios'
-import { cn, normalizeDecimalInput, parseWholeNumber } from '@/lib/utils'
+import { amountTextError } from '@/lib/amount-text-error'
+import { cn, parseStrictAmount, parseWholeNumber } from '@/lib/utils'
 
 export const CURRENCIES = ['USDT', 'USD', 'EUR', 'UAH'] as const
 export type Currency = (typeof CURRENCIES)[number]
@@ -60,11 +61,12 @@ export function AmountCurrencyInput({
   disableCurrency,
   disableAmount,
   wholeNumber,
-  error,
+  error: callerError,
   errorTestId,
 }: {
   amount: string | number
   currency: Currency
+  /** The text exactly as entered. */
   onAmountChange: (v: string) => void
   onCurrencyChange: (v: Currency) => void
   label?: string
@@ -89,8 +91,9 @@ export function AmountCurrencyInput({
    */
   disableAmount?: boolean
   /**
-   * The amount takes digits only. The typed text reaches the caller unchanged, so that the caller
-   * can refuse it (`parseWholeNumber`): `1,000` must not turn into 1, nor `-5` into 5.
+   * The amount takes digits only: the caller reads it with `parseWholeNumber` and passes its own `error`.
+   * Without this prop the caller reads it with `parseStrictAmount`, and text that is not a clear
+   * number is explained here.
    */
   wholeNumber?: boolean
   /** Inline validation message rendered under the amount input. */
@@ -137,11 +140,11 @@ export function AmountCurrencyInput({
     enabled: needsRate,
   })
 
-  const amountNum = (wholeNumber ? parseWholeNumber : parseFloat)(String(amount))
+  const textError = wholeNumber ? undefined : amountTextError(String(amount))
+  const error = textError ? i18n._(textError) : callerError
+  const amountNum = (wholeNumber ? parseWholeNumber : parseStrictAmount)(String(amount))
   const convertedUsd =
-    rates && !isNaN(amountNum) && amountNum > 0
-      ? toUsd(amountNum, currency, rates).toFixed(2)
-      : null
+    rates && !error && amountNum > 0 ? toUsd(amountNum, currency, rates).toFixed(2) : null
 
   return (
     <div className="space-y-2">
@@ -153,13 +156,10 @@ export function AmountCurrencyInput({
           <Input
             id={amountId}
             value={amount}
-            onChange={(e) =>
-              onAmountChange(wholeNumber ? e.target.value : normalizeDecimalInput(e.target.value))
-            }
-            onKeyDown={(e) => !wholeNumber && e.key === '-' && e.preventDefault()}
+            onChange={(e) => onAmountChange(e.target.value)}
             placeholder={placeholder}
             type="text"
-            inputMode="decimal"
+            inputMode={wholeNumber ? 'numeric' : 'decimal'}
             disabled={disabled || disableAmount}
             data-testid="amount-currency-amount-input"
             aria-invalid={error ? true : undefined}

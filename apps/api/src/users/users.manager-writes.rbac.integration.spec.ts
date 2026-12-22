@@ -309,6 +309,18 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
       }
       expect(await userRow(mgrA.id)).toEqual(before)
     })
+
+    // Backlog 501 (SR-R10-L-2): the route accepts an uppercase uuid, the session holds a lowercase one.
+    it.each(['MANAGER', 'ADMIN'])(
+      '%s: cannot archive himself by his uppercase id',
+      async (role) => {
+        const self = role === 'ADMIN' ? app.admin : mgrA
+        const res = await app.call(self, 'DELETE', `/api/users/${self.id.toUpperCase()}`)
+        expect(res.status).toBe(403)
+        expect(codeOf(res.body)).toBe('CANNOT_ARCHIVE_YOURSELF')
+        expect((await userRow(self.id)).archived_at).toBeNull()
+      },
+    )
   })
 
   describe('role, salary, note on an exclusively-his user', () => {
