@@ -879,8 +879,8 @@ Recover or write off is the owner's per-row decision.
 wrote, from the backup table. De-wire the close step first. Never drop the backup table: it is the
 rollback source.
 
-**After the prod run.** De-wire both files into `KNOWN_NOT_WIRED` (and out of the SCP steps and both
-hard-required lists), as was done for `2026-10-25_tx_date_kyiv_backfill.sql` above.
+**After the prod run.** De-wire both files into `KNOWN_NOT_WIRED` (and out of the `copy-compose` list and
+both hard-required lists), as was done for `2026-10-25_tx_date_kyiv_backfill.sql` above.
 
 ### 5.3 S2 payout wallet-switch guard: refuses the first S2 deploy until payouts are clear
 
@@ -921,8 +921,8 @@ nothing changed, re-run the deploy.
 
 **Rollback.** Image rollback is safe: the index and its comment are harmless to the pre-S2 image, so
 leave them in place. The file is not in the hard-required rollback lists (plan §3.5 keeps S1 / S2
-rollbackable until S3a). The copy step runs only when the deployed commit has the file. The deploy
-script always comes from `main`, so on a rollback to a pre-S2 commit it skips the step when the file is
+rollbackable until S3a). It is in the OPTIONAL list of `copy-compose`, so it is copied only when the
+deployed commit has it. The deploy script always comes from `main`, so on a rollback to a pre-S2 commit it skips the step when the file is
 absent on the VPS. A forward deploy without the file fails. The VPS keeps files from earlier deploys:
 after a successful S2 deploy a leftover file only prints the marker NOTICE. Known gap: if the first S2
 deploy refused (no marker) and the owner then rolls back to a pre-S2 image, the leftover file runs
@@ -1403,11 +1403,12 @@ CORRESPONDS to the requested image tag. The practical consequence:
   and `scripts/devops/check-backup-freshness.sh` were absent from both lists,
   while remaining in the fixed `source:` of the first `scp` step (added to both
   lists in this same round). `check-prod-ddl-wiring.py` now also compares the
-  preflight list against the actual set of paths from the UNCONDITIONAL
-  (no `if:`) `scp` steps of `copy-compose` — the preflight list must
+  preflight list against the actual set of paths that `copy-compose` always
+  copies (its `REQUIRED` list, and any literal `source:` of an `scp` step without
+  `if:`) — the preflight list must
   COVER them (a superset, not exact equality: the list itself may name a file
   that is not in any `scp`, if it is unconditionally present by
-  some other path). The syntactic fact "is there an `if:`" is all
+  some other path). The syntactic fact "REQUIRED or OPTIONAL list, is there an `if:`" is all
   that is checked here; the gate does not infer the semantics of "conditional in essence".
 
 - **The schema, meanwhile, is NOT rolled back — and in the general case cannot be.**

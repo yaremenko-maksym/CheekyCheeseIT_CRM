@@ -20,7 +20,7 @@
 
 import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
@@ -208,6 +208,78 @@ describe.skipIf(!hasDatabaseUrl())(
       // Second removal of the already-removed member: it is no longer ACTIVE.
       await expect(service.removeMember(TEAM_ID, JUNIOR_ID, adminActor)).rejects.toThrow()
     })
+
+    // Backlog 501: the route and the body accept an uppercase uuid.
+    it('removes and re-adds a member given by an uppercase id', async () => {
+      const db = drizzle(pool!, { schema })
+      const activeRows = () =>
+        db
+          .select()
+          .from(teamMembers)
+          .where(
+            and(
+              eq(teamMembers.teamId, TEAM_ID),
+              eq(teamMembers.userId, JUNIOR_ID),
+              isNull(teamMembers.leftAt),
+            ),
+          )
+      await service.removeMember(TEAM_ID, JUNIOR_ID.toUpperCase(), adminActor)
+      expect(await activeRows()).toHaveLength(0)
+      await service.addMember(TEAM_ID, JUNIOR_ID.toUpperCase(), adminActor)
+      expect(await activeRows()).toHaveLength(1)
+    })
+
+    // Review of #1744, CR-M-1: the edit of the senior locks the team row, then closes the membership
+    // row; a removal writes the membership row, then its audit row needs the team row.
+    it.each([
+      { edit: 'ROLLBACK', outcome: 'ok', audits: 1 },
+      { edit: 'COMMIT', outcome: 'TEAM_MEMBER_NOT_FOUND', audits: 0 },
+    ])(
+      'a removal in a deadlock with a senior edit runs again ($edit: $outcome)',
+      async ({ edit, outcome, audits }) => {
+        const db = drizzle(pool!, { schema })
+        const senior = await pool!.connect()
+        try {
+          await senior.query('BEGIN')
+          await senior.query('SELECT 1 FROM teams WHERE id = $1 FOR UPDATE', [TEAM_ID])
+          const { rows } = await senior.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+          const removal = service.removeMember(TEAM_ID, HR2_ID, adminActor).then(
+            () => 'ok',
+            (err: { response?: { code?: string } }) => err.response?.code ?? String(err),
+          )
+          await expect
+            .poll(
+              async () =>
+                (
+                  await pool!.query(
+                    'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+                    [rows[0]!.pid],
+                  )
+                ).rowCount,
+              { timeout: 10_000 },
+            )
+            .toBe(1)
+          // Closes the circle. The removal waits longer, so Postgres picks it.
+          await senior.query(
+            'UPDATE team_members SET left_at = now() WHERE team_id = $1 AND user_id = $2',
+            [TEAM_ID, HR2_ID],
+          )
+          await senior.query(edit)
+          expect(await removal).toBe(outcome)
+        } finally {
+          await senior.query('ROLLBACK')
+          senior.release()
+        }
+        const [row] = await db
+          .select()
+          .from(teamMembers)
+          .where(and(eq(teamMembers.teamId, TEAM_ID), eq(teamMembers.userId, HR2_ID)))
+        expect(row!.leftAt).not.toBeNull()
+        expect(
+          await db.select().from(teamAuditLog).where(eq(teamAuditLog.targetId, TEAM_ID)),
+        ).toHaveLength(audits)
+      },
+    )
 
     it('AC2d: last ACTIVE HR guard counts only active rows (soft-deleted HR ignored)', async () => {
       // Remove HR2 (soft-delete). HR1 is now the last ACTIVE HR.

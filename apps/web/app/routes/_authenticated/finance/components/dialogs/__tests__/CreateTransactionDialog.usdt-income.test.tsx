@@ -47,6 +47,7 @@ import { act, render, screen, within, fireEvent, waitFor } from '@testing-librar
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { kyivToday, roundShareAmount } from '@crm/shared'
+import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 // ── Mutable auth persona ─────────────────────────────────────────────────────
@@ -389,6 +390,20 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
       notes: null,
       txDate: kyivToday(),
     })
+  })
+
+  it.each(ENTERED_AMOUNTS)('the amount %s, %s: sends %s', async (text, how, sent) => {
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await selectProject('FOP Own Project')
+    await selectReceiver('Admin Two')
+    await enterAmount(screen.getByPlaceholderText('0.00'), text, how)
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/receipt.png' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await expectAmountSent(createAdminIncomeMock, 'amount', sent)
   })
 
   it('USDT project → declareUsdtProjectIncome, createAdminIncome NEVER called (AC4 invariant)', async () => {

@@ -29,13 +29,14 @@ import {
 } from './__test-helpers__/router-harness'
 import { MANAGED_LIST_TARGET } from './managed-models'
 import { MIN_MANAGED_CONTEXT } from './model-picks'
-import { runDailyModelRefresh, runStartupModelRefresh } from './model-refresh'
+import { runDailyModelRefresh, runProviderRefresh, runStartupModelRefresh } from './model-refresh'
 import {
   EMPTY_ROUTE_STATE,
   isProviderBlocked,
   markAuth,
   markRetired,
   markSpent,
+  MAX_MODEL_RECORDS,
   PROMOTION_STREAK,
   providerDay,
   setStaleModels,
@@ -112,7 +113,8 @@ describe('selection order (SR-H-1)', () => {
       },
       managed: managedDoc({ gemini: [G1] }),
     })
-    await runDailyModelRefresh(w.deps)
+    // The rotation of three candidates starts at the first one on this day.
+    await runOn(w, [DAYS[2]!])
     expect(w.chatModels()).toEqual([G1, A, B, C])
     expect(w.fileList('gemini')).toEqual([G1, A, B, C])
   })
@@ -402,6 +404,8 @@ describe('promotion only after N consecutive alive days (SR-M-9)', () => {
         ]),
       },
     })
+    // The rotation of two candidates starts at the first one on this day.
+    w.clock.ms = noonOf(DAYS[1]!)
     const r = await runDailyModelRefresh(w.deps)
     expect(w.chatModels()).toEqual([G1, NEW])
     expect(r.providers[0]).toEqual({ provider: 'gemini', outcome: 'skipped', reason: 'CAP' })
@@ -773,6 +777,11 @@ describe('what a probe proves', () => {
     w.net.chat = (s) => (s.model === NEW ? { status: 404, body: 'x' } : ALIVE)
     await runOn(w, [DAYS[1]!])
     expect(w.fileList('gemini')).toEqual([G1, G2])
+    // It was listed, so a zero streak marks its one next-day retry; the second 404 drops that too.
+    expect(w.state.snapshot().probation).toEqual([
+      { provider: 'gemini', model: NEW, aliveStreak: 0, lastProbeDay: DAYS[1] },
+    ])
+    await runOn(w, [DAYS[2]!])
     expect(w.state.snapshot().probation).toEqual([])
   })
 
@@ -911,13 +920,18 @@ describe('what a probe proves', () => {
         routes: GEMINI_ONLY,
         listing: { gemini: listed },
         managed: managedDoc({ gemini: full }),
+        state: {
+          ...EMPTY_ROUTE_STATE,
+          busy: [{ provider: 'gemini', model: held, busyDays: 2, lastProbeDay: '2026-11-03' }],
+        },
         chat: (s) => (s.model === held ? busy : ALIVE),
       })
-      await runOn(w, daysFrom(0, 3))
+      // Two days apart: the rotation of two candidates starts at `held` on both.
+      await runOn(w, daysFrom(1, 1))
       expect(w.state.snapshot().busyDead?.map((r) => r.model)).toEqual([held])
       const before = w.chatModels().length
       await runOn(w, daysFrom(3, 1))
-      expect(w.chatModels().slice(before)).toEqual([...full, NEW])
+      expect(w.chatModels().slice(before)).toEqual([G1, G2, ...full.slice(0, 3), NEW])
     })
 
     it('a held re-probe waits behind every other candidate', async () => {
@@ -1053,7 +1067,8 @@ describe('what a probe proves', () => {
   it('at the record cap, the records of list entries outlive those of mere candidates', async () => {
     const id = (n: number) => `gemini-${n}.0-flash`
     const [a, b, c, f] = [4, 5, 6, 3].map(id) as [string, string, string, string]
-    const offList = [7, 8, 9, 10, 11, 12, 13, 14].map(id)
+    // With the list's three and `f`, one record more than the cap.
+    const offList = Array.from({ length: MAX_MODEL_RECORDS - 3 }, (_, i) => id(i + 7))
     const record = (model: string) => ({
       provider: 'gemini' as const,
       model,
@@ -1408,8 +1423,9 @@ describe('a candidate that never answers alive gives up its probe slot (CR2-M-1)
     string,
     string,
   ]
+  // From a day the rotation of two and of three candidates starts at the first one: a blocker.
   const THIRTY = Array.from({ length: 30 }, (_, i) =>
-    new Date(Date.UTC(2026, 10, 4 + i)).toISOString().slice(0, 10),
+    new Date(Date.UTC(2026, 10, 9 + i)).toISOString().slice(0, 10),
   )
   const FIRST_DAY = THIRTY[0] as string
   /** One rest of seven UTC days per probe over thirty days, plus the first. */
@@ -1482,7 +1498,8 @@ describe('a candidate that never answers alive gives up its probe slot (CR2-M-1)
     const w = world([a, b, c, d, X], [X], DEAD)
     await runOn(w, THIRTY)
     expect(w.fileList('gemini')).toEqual([a, b, c, d, HEALTHY])
-    expect(probesOf(w, X)).toBeLessThanOrEqual(MAX_BLOCKER_PROBES)
+    // A listed entry gets one next-day retry on top of the weekly re-probes.
+    expect(probesOf(w, X)).toBeLessThanOrEqual(MAX_BLOCKER_PROBES + 1)
   })
 
   it('a rested id that later answers alive comes back through probation', async () => {
@@ -1653,8 +1670,9 @@ describe('the head of the list stays put once every id is placed (SPEC3-M-1)', (
     string,
   ]
   const FIVE = [a, b, c, d, e]
+  // The rotation of the two new ids starts at X on the day both promote.
   const THIRTY = Array.from({ length: 30 }, (_, i) =>
-    new Date(Date.UTC(2026, 10, 4 + i)).toISOString().slice(0, 10),
+    new Date(Date.UTC(2026, 10, 5 + i)).toISOString().slice(0, 10),
   )
   const fullRecord = (model: string) => ({
     provider: 'gemini' as const,
@@ -1688,5 +1706,244 @@ describe('the head of the list stays put once every id is placed (SPEC3-M-1)', (
     )
     expect(changes).toEqual([PROMOTION_STREAK - 1])
     expect(w.fileList('gemini')).toEqual([X, Y, a, b, c])
+  })
+})
+
+describe('every candidate gets a probe slot over time (backlog 355)', () => {
+  const ids = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => `gemini-${from + i}.0-flash`)
+  const FIVE = ids(100, 5)
+  const HEALTHY = 'gemini-1.3-flash'
+  const BUSY: Reply = { status: 429, body: '{"error":{"code":429}}' }
+  const NOT_FOUND: Reply = { status: 404, body: '{}' }
+  const daysOf = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      new Date(Date.UTC(2026, 10, 4 + i)).toISOString().slice(0, 10),
+    )
+  const world = (
+    candidates: readonly string[],
+    chat: (model: string) => Reply = () => ALIVE,
+    list: readonly string[] = FIVE,
+  ) =>
+    refreshWorld({
+      routes: GEMINI_ONLY,
+      managed: managedDoc({ gemini: list }),
+      // Entries the self-heal placed: their streaks are full, so none counts as a new promotion.
+      state: {
+        ...EMPTY_ROUTE_STATE,
+        probation: list.map((model) => ({
+          provider: 'gemini' as const,
+          model,
+          aliveStreak: PROMOTION_STREAK,
+          lastProbeDay: '2026-11-01',
+        })),
+      },
+      listing: { gemini: geminiListing([...list, ...candidates].map((id) => [id, BIG])) },
+      chat: (s) => chat(s.model),
+    })
+  type World = ReturnType<typeof refreshWorld>
+  /** The models probed on each day. */
+  const probesByDay = async (w: World, days: readonly string[]) => {
+    const out: string[][] = []
+    for (const day of days) {
+      const before = w.chatModels().length
+      await runOn(w, [day])
+      out.push(w.chatModels().slice(before))
+    }
+    return out
+  }
+  const promotedIn = (w: World) => w.ofType('MODEL_PROMOTED').map((e) => e.model)
+  const unprobed = (w: World) => w.ofType('MODEL_CANDIDATES_UNPROBED')
+
+  it('sixty always-busy ids ahead of a healthy one, 150 days: the healthy one is promoted', async () => {
+    const blockers = ids(10, 60)
+    const w = world([...blockers, HEALTHY], (m) => (blockers.includes(m) ? BUSY : ALIVE))
+    const byDay = await probesByDay(w, daysOf(150))
+    // One spare slot a day over 61 candidates, so its turn comes within 61 days.
+    expect(byDay.slice(0, 61).flat()).toContain(HEALTHY)
+    expect(promotedIn(w)).toEqual([HEALTHY])
+    expect(w.fileList('gemini')).toContain(HEALTHY)
+    for (const probed of byDay) expect(probed.length).toBeLessThanOrEqual(6)
+  })
+
+  it('five listed and two new ids, thirty days: both new ids promote, once each', async () => {
+    const two = ids(10, 2)
+    const w = world(two)
+    await runOn(w, daysOf(30))
+    expect(promotedIn(w).sort()).toEqual(two)
+    expect(w.fileList('gemini')?.slice(0, 2).sort()).toEqual(two)
+  })
+
+  it('a started streak keeps its slot until it is full', async () => {
+    const w = world(ids(10, 7))
+    const spare = (await probesByDay(w, daysOf(PROMOTION_STREAK))).map((probed) => probed.at(-1))
+    expect(new Set(spare).size).toBe(1)
+    expect(w.fileList('gemini')?.[0]).toBe(spare[0])
+  })
+
+  it('fifteen new healthy ids: each promotes once, an evicted one never again', async () => {
+    const candidates = ids(10, 15)
+    const w = world(candidates)
+    await runOn(w, daysOf(150))
+    const promoted = promotedIn(w)
+    expect(new Set(promoted).size).toBe(promoted.length)
+    expect(promoted).toEqual(expect.arrayContaining(candidates))
+  })
+
+  it('a daily run reports how many eligible candidates it never probed', async () => {
+    const w = world(ids(10, 4))
+    await runOn(w, daysOf(1))
+    expect(unprobed(w)).toEqual([
+      { type: 'MODEL_CANDIDATES_UNPROBED', provider: 'gemini', count: 3 },
+    ])
+  })
+
+  it('a stopped daily run counts the candidates only, not the listed models it left out', async () => {
+    const w = world(ids(10, 2), () => ({ status: 401, body: 'x' }))
+    await runOn(w, daysOf(1))
+    expect(w.chatModels()).toHaveLength(1)
+    expect(unprobed(w)).toEqual([
+      { type: 'MODEL_CANDIDATES_UNPROBED', provider: 'gemini', count: 2 },
+    ])
+  })
+
+  it('says nothing when every eligible candidate was probed', async () => {
+    const all = world(ids(10, 1))
+    await runOn(all, daysOf(1))
+    expect(unprobed(all)).toEqual([])
+    const [called, rest] = ids(10, 2) as [string, string]
+    const w = world([called, rest])
+    w.deps.hadOkCall = (_p, m) => m === called
+    await runOn(w, daysOf(1))
+    expect(unprobed(w)).toEqual([])
+  })
+
+  it('a heal, a start-up refresh and a listing-only provider report nothing unprobed', async () => {
+    const w = refreshWorld({
+      routes: [GEMINI, GROQ],
+      managed: managedDoc({ gemini: [G1, G2], groq: [Q1] }),
+      listing: { gemini: WITH_NEW },
+      state: markAuth('gemini')(EMPTY_ROUTE_STATE),
+    })
+    await runProviderRefresh(w.deps, 'gemini')
+    await runStartupModelRefresh(w.deps)
+    expect(w.chatModels()).toEqual([G1])
+    await runDailyModelRefresh(w.deps)
+    expect(unprobed(w)).toEqual([])
+  })
+
+  describe('one next-day retry after a single 404 on a listed entry', () => {
+    const X = 'gemini-1.1-flash'
+    const NINE = daysOf(9)
+    const THREE = FIVE.slice(0, 3)
+    /** `X` answers 404 on the first `downDays` days, then alive. */
+    const downFor = (downDays: number, list: readonly string[], more: readonly string[] = []) => {
+      const w: World = world(
+        more,
+        (m) =>
+          m === X && w.clock.ms < noonOf(NINE[0]!) + downDays * 86_400_000 ? NOT_FOUND : ALIVE,
+        list,
+      )
+      return w
+    }
+
+    it('alive the next day: it is back on the list', async () => {
+      const w = downFor(1, [...THREE, X])
+      await runOn(w, NINE.slice(0, 1))
+      expect(w.fileList('gemini')).toEqual(THREE)
+      expect(w.state.snapshot().busyDead?.map((r) => r.model)).toEqual([X])
+      await runOn(w, NINE.slice(1, 2))
+      expect(w.fileList('gemini')).toEqual([...THREE, X])
+      expect(w.state.snapshot().busyDead).toEqual([])
+    })
+
+    it('a second 404 in a row holds it for seven days', async () => {
+      const w = downFor(9, [...THREE, X])
+      const byDay = await probesByDay(w, NINE)
+      expect(byDay.flatMap((probed, i) => (probed.includes(X) ? [i] : []))).toEqual([0, 1, 8])
+      expect(w.state.snapshot().busyDead).toEqual([{ provider: 'gemini', model: X, day: NINE[8] }])
+    })
+
+    it('a busy retry holds it for seven days too, with no priority left', async () => {
+      const w = downFor(1, [...THREE, X])
+      await runOn(w, NINE.slice(0, 1))
+      w.net.chat = (s) => (s.model === X ? BUSY : ALIVE)
+      await runOn(w, NINE.slice(1, 2))
+      const s = w.state.snapshot()
+      expect(s.busyDead).toEqual([{ provider: 'gemini', model: X, day: NINE[1] }])
+      expect(s.probation?.map((r) => r.model)).not.toContain(X)
+    })
+
+    it('goes ahead of the waiting candidates, which fill the rest of the day', async () => {
+      const w = downFor(1, [...FIVE.slice(0, 4), X], ids(10, 8))
+      const [, next] = await probesByDay(w, NINE.slice(0, 2))
+      expect(next).toContain(X)
+      expect(next).toHaveLength(6)
+    })
+
+    it('a pinned entry comes back with no probation record', async () => {
+      const w = refreshWorld({
+        routes: GEMINI_ONLY,
+        chat: (s) => (s.model === G2 ? NOT_FOUND : ALIVE),
+      })
+      await runOn(w, NINE.slice(0, 1))
+      expect(w.fileList('gemini')).toEqual([G1])
+      w.net.chat = () => ALIVE
+      await runOn(w, NINE.slice(1, 2))
+      expect(w.fileList('gemini')).toEqual([G1, G2])
+      expect(w.state.snapshot().probation).toEqual([])
+    })
+  })
+})
+
+describe('held entries and a failing disk at the edges (backlog 356)', () => {
+  const held = (model: string, day: string) => ({ provider: 'gemini' as const, model, day })
+
+  it('every listed id held: the start-up refresh probes nothing, fails closed and keeps AUTH', async () => {
+    const managed = managedDoc({ gemini: [G1, G2] })
+    const w = refreshWorld({
+      routes: GEMINI_ONLY,
+      managed,
+      state: markAuth('gemini')({
+        ...EMPTY_ROUTE_STATE,
+        busyDead: [held(G1, DAYS[0]!), held(G2, DAYS[0]!)],
+      }),
+    })
+    const r = await runStartupModelRefresh(w.deps)
+    expect(r.providers[0]).toEqual({
+      provider: 'gemini',
+      outcome: 'failed',
+      reason: 'NOTHING_SURVIVED',
+    })
+    expect(w.chats()).toEqual([])
+    expect(w.fileText()).toBe(managed)
+    expect(isProviderBlocked(w.state.snapshot(), 'gemini', DAYS[0]!)).toBe(true)
+  })
+
+  it('a held id listed without a context comes due; a too small or never held one does not', async () => {
+    const [SMALL, FRESH] = ['gemini-1.1-flash', 'gemini-1.2-flash'] as [string, string]
+    const w = refreshWorld({
+      routes: GEMINI_ONLY,
+      managed: managedDoc({ gemini: [G1] }),
+      listing: {
+        gemini: geminiListing([[G1, BIG], [G2], [SMALL, MIN_MANAGED_CONTEXT - 1], [FRESH]]),
+      },
+      state: {
+        ...EMPTY_ROUTE_STATE,
+        busyDead: [held(G2, '2026-10-01'), held(SMALL, '2026-10-01')],
+      },
+    })
+    await runOn(w, [DAYS[0]!])
+    expect(w.chatModels()).toEqual([G1, G2])
+    expect(w.fileList('gemini')).toEqual([G1, G2])
+  })
+
+  it('an unreadable list file: the refresh reports WRITE and the other list survives', async () => {
+    const managed = managedDoc({ gemini: [G1], groq: [Q2] })
+    const w = refreshWorld({ routes: GEMINI_ONLY, managed })
+    w.fs.openError = 'EIO'
+    const r = await runDailyModelRefresh(w.deps)
+    expect(r.providers[0]).toEqual({ provider: 'gemini', outcome: 'failed', reason: 'WRITE' })
+    expect(w.fileText()).toBe(managed)
   })
 })

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common'
+import { Module, type OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { AuthModule } from '../auth/auth.module'
 import type { Env } from '../config/env'
@@ -10,6 +10,7 @@ import {
 } from './admin/job-source-admin.controller'
 import { JobSourceAdminService } from './admin/job-source-admin.service'
 import { DouRssProvider } from './dou.provider'
+import { warmRoleClassifier } from './funnel/role-classifier'
 import { JobAvailabilityReconciliationCronService } from './job-availability-reconciliation.cron'
 import { JobMatchReconciliationCronService } from './job-match-reconciliation.cron'
 import { JobQueueActionRetentionCronService } from './job-queue-action-retention.cron'
@@ -205,4 +206,8 @@ import { VacancyRetentionCronService } from './vacancy-retention.cron'
   ],
   exports: [JobSourcingService, JobQueueScopeService],
 })
-export class JobSourcingModule {}
+export class JobSourcingModule implements OnModuleInit {
+  onModuleInit(): void {
+    warmRoleClassifier()
+  }
+}

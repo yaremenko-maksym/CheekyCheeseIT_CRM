@@ -105,7 +105,8 @@ export type ManagedListWriter = (p: HostedProvider, ids: readonly string[]) => P
 /**
  * The one writer of the managed-list file (§3.2): a promise queue re-reads the file, keeps the
  * other provider's valid list and replaces the file atomically. An empty or invalid list is never
- * written (never wipe, §3.4). An invalid file on disk gives the other provider no list to keep.
+ * written (never wipe, §3.4). An invalid file on disk gives the other provider no list to keep; an
+ * unreadable one may hold a good list, so the write is refused.
  */
 export function createManagedListWriter(opts: {
   path: string
@@ -117,6 +118,10 @@ export function createManagedListWriter(opts: {
   const write = async (p: HostedProvider, ids: readonly string[]): Promise<boolean> => {
     if (ids.length === 0) return false
     const read = await readStateText(fs, opts.path)
+    if (read.kind === 'unreadable') {
+      emit({ type: 'STATE_WRITE_FAILED', store: 'managed-list' })
+      return false
+    }
     const existing =
       // Stryker disable next-line ConditionalExpression: equivalent for `true`, an absent text parses to null and fails the schema; `false` is covered by the keeps-the-other-provider spec
       read.kind === 'text' ? managedListSchema.safeParse(parseJsonOrNull(read.text)) : null
@@ -132,7 +137,7 @@ export function createManagedListWriter(opts: {
       return false
     }
     // Outside the try: a throwing observer is not a failed write.
-    if (read.kind === 'oversized' || read.kind === 'unreadable') {
+    if (read.kind === 'oversized') {
       emit({ type: 'STATE_RESET', store: 'managed-list', reason: read.kind })
     }
     return true

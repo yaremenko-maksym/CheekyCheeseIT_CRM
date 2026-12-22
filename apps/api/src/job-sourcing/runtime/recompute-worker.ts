@@ -219,18 +219,26 @@ export class RecomputeWorker {
 }
 
 /** One transaction under the store's lock timeout, re-run as a whole on contention. */
-function inTx<T>(db: MeterDb, work: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+function inTx<T>(
+  db: MeterDb,
+  lockTimeoutMs: number,
+  work: (tx: SqlExecutor) => Promise<T>,
+): Promise<T> {
   return withLockRetry(() =>
     db.transaction(async (tx) => {
-      await setLockTimeout(tx, STORE_LOCK_TIMEOUT_MS)
+      await setLockTimeout(tx, lockTimeoutMs)
       return work(tx)
     }, READ_COMMITTED),
   )
 }
 
 /** SOURCE_RECORD: resolve at the current observation, then complete, atomically. */
-function resolveSourceRecord(db: MeterDb, work: ClaimedDirtyWork): Promise<CompleteOutcome> {
-  return inTx(db, async (tx) => {
+function resolveSourceRecord(
+  db: MeterDb,
+  lockTimeoutMs: number,
+  work: ClaimedDirtyWork,
+): Promise<CompleteOutcome> {
+  return inTx(db, lockTimeoutMs, async (tx) => {
     const { rows } = await tx.execute(
       sql`SELECT observation_seq FROM job_source_record_heads WHERE source_record_id = ${work.entityId}::uuid`,
     )
@@ -315,12 +323,13 @@ function scopeGatedRoles(
  */
 function recomputeOpportunity(
   db: MeterDb,
+  lockTimeoutMs: number,
   work: ClaimedDirtyWork,
   batch: RecomputeBatch,
   onDemandTypes: readonly JobSourceType[],
   roleAiEnabled: boolean,
 ): Promise<CompleteOutcome> {
-  return inTx(db, async (tx) => {
+  return inTx(db, lockTimeoutMs, async (tx) => {
     const { rows } = await tx.execute(
       // NO KEY UPDATE (CR-M-4): conflicts with the canonical store's FOR UPDATE and with another
       // worker, but not with the FOR KEY SHARE an FK insert (source link, triage grant) takes.
@@ -406,16 +415,18 @@ export function createRecomputeSteps(
   onDemandTypes: readonly JobSourceType[] = [],
   /** Senior roles 4.4: `JOB_ROLE_AI_ENABLED`. Off by default, like the flag itself. */
   roleAiEnabled = false,
+  /** Only a spec shortens it (backlog 495). */
+  lockTimeoutMs = STORE_LOCK_TIMEOUT_MS,
 ): RecomputeSteps {
   return {
     claim: (owner, batchSize, freshOnly) =>
       claimDirtyBatch(db, { owner, batchSize, consumer: 'MATCH', freshOnly }),
     process: (work, batch) => {
-      if (work.entityKind === 'SOURCE_RECORD') return resolveSourceRecord(db, work)
+      if (work.entityKind === 'SOURCE_RECORD') return resolveSourceRecord(db, lockTimeoutMs, work)
       if (work.entityKind === 'OPPORTUNITY')
-        return recomputeOpportunity(db, work, batch, onDemandTypes, roleAiEnabled)
+        return recomputeOpportunity(db, lockTimeoutMs, work, batch, onDemandTypes, roleAiEnabled)
       // SENIOR / EXCLUSION / PROJECT_CLIENT (S5): enqueue the opportunities, then complete.
-      return inTx(db, async (tx) => (await fanOutDirty(tx, work, fanout)).outcome)
+      return inTx(db, lockTimeoutMs, async (tx) => (await fanOutDirty(tx, work, fanout)).outcome)
     },
     fail: (work, code, opts) => failDirty(db, work, code, opts),
   }

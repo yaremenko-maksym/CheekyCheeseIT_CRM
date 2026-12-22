@@ -59,12 +59,12 @@ describe('addTeamMember', () => {
 
   it('404 USER_NOT_FOUND, looking the user up by id', async () => {
     const m = makeDeps({ team: team([{ userId: 'hr-1', role: 'HR' }]), user: undefined })
-    await expect(addTeamMember(m.deps, 'T1', 'u-X', hr)).rejects.toMatchObject(
+    await expect(addTeamMember(m.deps, 'T1', 'U-9', hr)).rejects.toMatchObject(
       refusal(404, 'USER_NOT_FOUND'),
     )
     const q = render((m.usersFind.mock.calls[0]![0] as { where: SQL }).where)
     expect(q.sql).toBe('"users"."id" = $1')
-    expect(q.params).toEqual(['u-X'])
+    expect(q.params).toEqual(['u-9'])
   })
 
   it('400 TEAM_ADMIN_CANNOT_BE_MEMBER', async () => {
@@ -872,6 +872,39 @@ describe('removeTeamMember', () => {
       },
     })
     expect(m.record.mock.calls[0]![1]).toBe(m.tx)
+  })
+
+  // Backlog 501: the route accepts an uppercase uuid, the stored one is lowercase.
+  it('an uppercase userId removes the member; the update and the audit row carry the stored id', async () => {
+    const m = makeDeps({ team: team([{ userId: 'j1', role: 'JUNIOR' }]) })
+    await removeTeamMember(m.deps, 'T1', 'J1', admin)
+    expect(render(m.updates[0]!.where).params).toEqual(['T1', 'j1'])
+    expect(m.record.mock.calls[0]![0]).toMatchObject({
+      changes: { userId: { before: 'j1', after: null } },
+    })
+  })
+
+  it('404 and no audit row when the row was closed since the read', async () => {
+    const m = makeDeps({ team: team([{ userId: 'j1', role: 'JUNIOR' }]), alreadyBack: true })
+    vi.mocked(markSeniorDirty).mockClear()
+    await expect(removeTeamMember(m.deps, 'T1', 'j1', admin)).rejects.toMatchObject(
+      refusal(404, 'TEAM_MEMBER_NOT_FOUND'),
+    )
+    expect(m.record).not.toHaveBeenCalled()
+    expect(markSeniorDirty).not.toHaveBeenCalled()
+  })
+
+  it('marks the removed user dirty in the same tx, after the membership write and the audit row', async () => {
+    const m = makeDeps({ team: team([{ userId: 'j1', role: 'JUNIOR' }]) })
+    vi.mocked(markSeniorDirty)
+      .mockReset()
+      .mockImplementationOnce(async () => {
+        expect(m.updates).toHaveLength(1)
+        expect(m.record).toHaveBeenCalledTimes(1)
+        return false
+      })
+    await removeTeamMember(m.deps, 'T1', 'J1', admin)
+    expect(vi.mocked(markSeniorDirty).mock.calls).toEqual([[m.tx, 'j1', 'senior.team']])
   })
 
   it('audit role is null for a member row with no joined user; actor is the caller when not impersonating', async () => {

@@ -30,6 +30,7 @@ import { releasesUnit, withinReserve } from './router'
 import {
   clearByProof,
   clearRetired,
+  DAY_MS,
   isBusyDead,
   isBusyDeadReprobeDue,
   isCreditHeldUntilProof,
@@ -39,6 +40,7 @@ import {
   markStartupRefresh,
   needsProofProbe,
   PROBE_CAP,
+  PROMOTION_STREAK,
   providerDay,
   providerRecord,
   setJobFailed,
@@ -81,6 +83,8 @@ export type ModelRefreshEvent =
   | { type: 'MODEL_PROBED'; provider: HostedProvider; model: string; verdict: ModelVerdict }
   | { type: 'MODEL_PROMOTED'; provider: HostedProvider; model: string }
   | { type: 'MODEL_LIST_STALE'; provider: HostedProvider; models: string[] }
+  /** A daily probing run ended with this many eligible candidates it never probed. */
+  | { type: 'MODEL_CANDIDATES_UNPROBED'; provider: HostedProvider; count: number }
   | ({ type: 'MODEL_REFRESH_PROVIDER'; job: ModelRefreshJob } & ProviderOutcome)
   | { type: 'MODEL_REFRESH_FAILED'; job: ModelRefreshJob }
 
@@ -263,17 +267,46 @@ export async function probeAll(
   return { answers, rejected, stopped: null }
 }
 
-/** New Gemini ids with a reported context over the floor, largest effective context first. */
+/**
+ * Off-list Gemini ids over the context floor in probe order: a due retry of an entry that just left
+ * the list, then a started streak, then the others from a start that moves one place a UTC day, then
+ * the due re-probes of held ids, so a held id cannot take another candidate's slot.
+ */
 function geminiCandidates(
   listed: readonly ListedModel[],
   current: readonly string[],
   routeWindow: number,
+  s: RouteState,
+  today: string,
 ): string[] {
   const context = (m: ListedModel): number => effectiveContext(m.context ?? 0, routeWindow)
-  return listed
-    .filter((m) => !current.includes(m.id) && context(m) >= MIN_MANAGED_CONTEXT)
+  const ids = listed
+    .filter((m) => !current.includes(m.id))
+    // A held id with no reported context still comes due, or it would stay held for ever.
+    .filter((m) =>
+      m.context === undefined ? isBusyDead(s, m.id) : context(m) >= MIN_MANAGED_CONTEXT,
+    )
     .sort((a, b) => context(b) - context(a))
     .map((m) => m.id)
+  // Rotated before the split, held ids included: a hold then never shifts another id's turn.
+  const start = (Date.parse(today) / DAY_MS) % ids.length
+  const turn = [...ids.slice(start), ...ids.slice(0, start)]
+  const streak = (m: string): number | undefined =>
+    s.probation?.find((r) => r.model === m)?.aliveStreak
+  const started = (m: string): boolean => {
+    const days = streak(m) ?? 0
+    return days > 0 && days < PROMOTION_STREAK
+  }
+  const free = turn.filter((m) => !isBusyDead(s, m))
+  const due = turn.filter((m) => isBusyDeadReprobeDue(s, m, today))
+  // Only a list entry's first 404 leaves a held id its probation record (`restNonAlive`).
+  const isRetry = (m: string): boolean => streak(m) !== undefined
+  return [
+    ...due.filter(isRetry),
+    ...free.filter(started),
+    ...free.filter((m) => !started(m)),
+    ...due.filter((m) => !isRetry(m)),
+  ]
 }
 
 /**
@@ -320,13 +353,10 @@ async function refreshProvider(
   // The reader falls back to the pinned list, which may name a held model: a verdict still wins here.
   const managed = await deps.managedModels(p, route.models)
   const current = managed.filter((m) => !isBusyDead(before, m))
-  const listed =
-    p === 'gemini' ? geminiCandidates(listing.models, current, route.contextTokens) : []
-  // A held model's due re-probe waits behind every other candidate, so it cannot take their slot.
-  const candidates = [
-    ...listed.filter((m) => !isBusyDead(before, m)),
-    ...listed.filter((m) => isBusyDeadReprobeDue(before, m, today)),
-  ]
+  const candidates =
+    p === 'gemini'
+      ? geminiCandidates(listing.models, current, route.contextTokens, before, today)
+      : []
   const eligible = [...current, ...candidates].filter(
     (m) => !isSpent(before, p, m, spentDay) && deps.hadOkCall?.(p, m) !== true,
   )
@@ -344,6 +374,14 @@ async function refreshProvider(
     vetted: managed,
     ...(proofProbe ? { proofRetry: current.filter((m) => !isSpent(before, p, m, spentDay)) } : {}),
   })
+
+  const unprobed = eligible.filter(
+    (m) => candidates.includes(m) && !answers.some((a) => a.model === m),
+  ).length
+  // A heal and a start-up run probe few or none on purpose, so only the daily sweep says it.
+  if (maxProbes === PROBE_CAP && unprobed > 0) {
+    deps.onEvent({ type: 'MODEL_CANDIDATES_UNPROBED', provider: p, count: unprobed })
+  }
 
   const after = deps.state.snapshot()
   const day = applyProbeDay({
@@ -399,6 +437,7 @@ async function refreshProvider(
     ]
     const rested = restNonAlive({
       answers,
+      before: current,
       // Never wipe: an empty `next` is not written, so the file still serves `current` (§3.4).
       list: next.length === 0 ? current : next,
       held: day.held,
@@ -407,7 +446,11 @@ async function refreshProvider(
     })
     recorded = await deps.state.update(
       setModelRecords(
-        kept(rested.probation),
+        // A zero streak says no more than no record, so at the cap it goes before a real streak.
+        kept([
+          ...rested.probation.filter((r) => r.aliveStreak === 0),
+          ...rested.probation.filter((r) => r.aliveStreak > 0),
+        ]),
         kept(day.busy),
         rested.held.filter((r) => known.has(r.model)),
       ),

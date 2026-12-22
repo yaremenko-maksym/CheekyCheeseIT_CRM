@@ -347,8 +347,7 @@ Permissions-Policy) — они остаются enforcing независимо �
   "enforcing").
 - `.github/workflows/deploy.yml` — top-level `env: CRM_CSP_MODE:` (single
   source of truth) + nginx build-arg + post-deploy smoke-test env-passthrough
-  - guarded `csp_reports` DDL apply step (copy-compose "Check for CSP
-    reports DDL file" + deploy job "Step 2i").
+  - guarded `csp_reports` DDL apply step (copy-compose OPTIONAL list + deploy job "Step 2i").
 - `scripts/devops/check-security-headers.sh` — guard, гоняется на каждом
   деплое (`deploy.yml`, FATAL шаг «Smoke test — security headers»).
   Derives the expected header name from `CRM_CSP_MODE` (no separate

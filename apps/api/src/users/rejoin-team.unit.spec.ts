@@ -94,10 +94,11 @@ function makeHarness(opts: HarnessOpts = {}) {
             probes.push({ on, where: c.sql, params: c.params, logLen: log.length })
             return Promise.resolve(
               c.params
+                // Postgres compares uuids without case and prints them in lowercase.
+                .map((param) => String(param).toLowerCase())
                 .map((id) => ({
-                  id: id as string,
-                  role:
-                    (id as string) in staff ? staff[id as string] : defaultStaffRole(id as string),
+                  id,
+                  role: id in staff ? staff[id] : defaultStaffRole(id),
                 }))
                 .filter((r) => r.role !== null),
             )
@@ -471,6 +472,13 @@ describe('UsersService.rejoinTeam — CREATE_NEW team-staff role invariant (SR-M
       code('TEAM_HR_MEMBER_MUST_BE_HR', 400),
     )
     nothingWritten(h)
+  })
+
+  it('accepts the id of an HR written in uppercase', async () => {
+    const h = makeHarness()
+    await expect(rejoin(h, { teamMode: 'CREATE_NEW', hrIds: ['HR-1'] })).resolves.toEqual({
+      teamId: NEW_TEAM_ID,
+    })
   })
 
   it('valid HRs: ONE probe (non-archived ids, de-duplicated) before the transaction, team created with them', async () => {

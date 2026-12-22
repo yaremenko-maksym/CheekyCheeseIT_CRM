@@ -418,6 +418,17 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
     expect(h.record).toHaveBeenCalledTimes(1)
   })
 
+  it('an uppercase hrIds entry is the member the database returns in lowercase', async () => {
+    const h = makeHarness([
+      membership,
+      TEAM_ROW,
+      actives([{ userId: 'hr-1', id: 'tm-1', role: 'HR' }]),
+    ])
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['HR-1'] }, 'a', ADMIN)
+    expect(h.probes).toEqual([])
+    expect(h.log.filter((e) => e.op !== 'select')).toEqual([])
+  })
+
   it('hrIds removals share one `now` for leftAt', async () => {
     const h = makeHarness([
       membership,

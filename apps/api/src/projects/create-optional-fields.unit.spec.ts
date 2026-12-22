@@ -18,6 +18,7 @@ import { HrAccessService } from '../common/hr-access.service'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
+import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 // The team-manager lookup of PR 3 is a real-DB query (manager-scope.integration.spec.ts); the
 // hand-rolled db mocks here do not model it.
@@ -97,11 +98,13 @@ function buildHarness() {
   const usersService = {}
   const hrAccess = new HrAccessService(db as never)
   const approvals = { proposeInTx: makeProposeInTxStub() }
+  const notifications = makeNotificationsStub()
   const service = buildProjectsService(db as never, {
     projectAuditLogService: auditLog as never,
     usersService: usersService as never,
     hrAccess,
     approvals: approvals as never,
+    notifications,
   })
   /** The calls of the settings write, each with whether the creating transaction was still open. */
   const settingsWrites: { args: unknown[]; inTransaction: boolean }[] = []
@@ -111,7 +114,14 @@ function buildHarness() {
   vi.spyOn(shareChange, 'syncFinanceSettingsOverride').mockImplementation(async (...args) => {
     settingsWrites.push({ args, inTransaction })
   })
-  return { service, approvals, tx, settingsWrites, getCapturedValues: () => capturedValues }
+  return {
+    service,
+    approvals,
+    notifications,
+    tx,
+    settingsWrites,
+    getCapturedValues: () => capturedValues,
+  }
 }
 
 describe('ProjectsService.create — optional field mapping (pre-existing, relocated by Д1)', () => {
@@ -167,6 +177,18 @@ describe('ProjectsService.create — optional field mapping (pre-existing, reloc
     expect(getCapturedValues()!['status']).toBe('DRAFT')
     // r5 4.6 S5 (CR-M-2): the new project is marked PROJECT_CLIENT-dirty inside the create tx.
     expect(vi.mocked(markProjectClientDirty).mock.calls.at(-1)?.[2]).toBe('project.create')
+  })
+
+  // Backlog 502: approval and notification inserts lock `users` rows, so they come before the
+  // advisory lock of the dirty mark (the order `enqueueDerivedDirty` documents).
+  it('marks the project dirty only after the approval and the notification inserts', async () => {
+    const { service, approvals, notifications } = buildHarness()
+    vi.mocked(markProjectClientDirty).mockClear()
+    await service.create(MINIMAL_DTO, ADMIN)
+    const [mark] = vi.mocked(markProjectClientDirty).mock.invocationCallOrder
+    expect(approvals.proposeInTx.mock.invocationCallOrder[0]).toBeLessThan(mark!)
+    const notified = vi.mocked(notifications.createManyInTx).mock.invocationCallOrder[0]
+    expect(notified).toBeLessThan(mark!)
   })
 
   it('Д1: the approval is proposed to exactly [seniorId] when there is no drop', async () => {
