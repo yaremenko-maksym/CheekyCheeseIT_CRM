@@ -139,7 +139,13 @@ export function makeDeps(opts: {
       set: (set: unknown) => ({
         where: (where: SQL) => {
           updates.push({ table, set, where })
-          return { returning: async () => (opts.alreadyBack ? [] : [{ id: 'row' }]) }
+          return {
+            returning: async (fields?: Record<string, unknown>) => {
+              // Postgres refuses the statement that an empty column list gives.
+              if (fields && Object.keys(fields).length === 0) throw new Error('syntax error')
+              return opts.alreadyBack ? [] : [{ id: 'row' }]
+            },
+          }
         },
       }),
     }),
