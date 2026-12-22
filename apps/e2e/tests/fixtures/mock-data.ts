@@ -253,22 +253,36 @@ export function toMember<
   }
 }
 
+/**
+ * A team roster row as `GET /teams` sends it (team-mapping.util `mapRosterMember`): a uuid row id,
+ * `phone` / `telegram`, and no `leftAt` (only active members are sent). The row id reuses the user
+ * id with a different first digit, a mock-only uuid.
+ */
+function teamMember(
+  user: Parameters<typeof toMember>[0] & { phone: string | null; telegram: string | null },
+) {
+  return {
+    ...toMember(user),
+    id: `e${user.id.slice(1)}`,
+    phone: user.phone,
+    telegram: user.telegram,
+  }
+}
+
 export const TEAMS = [
   {
-    id: 'team-1-id',
+    id: 'b1000000-0000-4000-8000-000000000001',
     name: 'Alpha Team',
     // Drop role - phase 1: `type` field added to TeamDto schema. Existing
     // senior-team fixtures carry the default 'SENIOR' value so legacy specs
     // remain a no-op regression.
     type: 'SENIOR' as const,
     notes: null,
+    seniorSharePercentOverride: null,
     createdAt: '2024-01-10T00:00:00.000Z',
     updatedAt: '2024-01-10T00:00:00.000Z',
     archivedAt: null,
-    members: [
-      { ...toMember(USERS.hr), leftAt: null },
-      { ...toMember(USERS.senior), leftAt: null },
-    ],
+    members: [teamMember(USERS.hr), teamMember(USERS.senior)],
   },
 ]
 
@@ -284,29 +298,23 @@ export const TEAMS = [
  * the team to remove the senior member.
  */
 export const DROP_TEAM = {
-  id: 'drop-team-1-id',
+  id: 'b1000000-0000-4000-8000-000000000002',
   name: 'Drop Team Alpha',
   type: 'DROP' as const,
   notes: null,
+  seniorSharePercentOverride: null,
   createdAt: '2024-02-01T00:00:00.000Z',
   updatedAt: '2024-02-01T00:00:00.000Z',
   archivedAt: null,
-  members: [
-    { ...toMember(USERS.drop), leftAt: null },
-    { ...toMember(USERS.hr), leftAt: null },
-    { ...toMember(USERS.senior), leftAt: null },
-  ],
+  members: [teamMember(USERS.drop), teamMember(USERS.hr), teamMember(USERS.senior)],
 }
 
 /** Drop-team variant with NO active senior — used by AC2 (join) + AC4 (assign). */
 export const DROP_TEAM_VACANT = {
   ...DROP_TEAM,
-  id: 'drop-team-vacant-id',
+  id: 'b1000000-0000-4000-8000-000000000003',
   name: 'Drop Team Vacant',
-  members: [
-    { ...toMember(USERS.drop), leftAt: null },
-    { ...toMember(USERS.hr), leftAt: null },
-  ],
+  members: [teamMember(USERS.drop), teamMember(USERS.hr)],
 }
 
 /**

@@ -5,6 +5,7 @@ import { mockCoreRoutes } from './mock-routes-core'
 import { mockProjectRoutes } from './mock-routes-projects'
 import { mockFinanceRoutes } from './mock-routes-finance'
 import { mockMiscRoutes } from './mock-routes-misc'
+import { assertMockContract } from './route-helpers'
 
 // ---------------------------------------------------------------------------
 // Mock all API calls for a given authenticated user
@@ -51,6 +52,12 @@ export const test = base.extend<Fixtures>({
   context: async ({ context }, use) => {
     await context.addInitScript(BOOKMARKLET_USED)
     await use(context)
+  },
+  // A `jsonValid` mock that broke its contract fails the test here, even if the throw in the
+  // route handler only left the request hanging (route-helpers.ts `assertMockContract`).
+  page: async ({ page }, use) => {
+    await use(page)
+    assertMockContract(page)
   },
   asAdmin: async ({ page }, use) => {
     await mockAuthAs(page, USERS.admin)

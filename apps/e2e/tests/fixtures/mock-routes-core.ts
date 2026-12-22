@@ -10,11 +10,26 @@ import {
   type MockUser,
 } from './mock-data'
 import { buildAdminViewingUser, buildSelfView } from './view-builders'
-import { API_GLOB, API_RE, jsonOk, noContent } from './route-helpers'
+import { API_GLOB, API_RE, jsonOk, jsonValid, noContent } from './route-helpers'
+// By path, like fixtures/job-queue.ts: apps/e2e has no @crm/shared dependency.
+import { sessionUserSchema } from '../../../../packages/shared/src/schemas/auth'
+import { notificationsListResponseSchema } from '../../../../packages/shared/src/schemas/notifications'
+import { pendingResponseSchema } from '../../../../packages/shared/src/schemas/pending'
+import {
+  balanceSchema,
+  pendingSettlementListResponseSchema,
+} from '../../../../packages/shared/src/schemas/finance/payout'
+import { userWithPermissionsResponseSchema } from '../../../../packages/shared/src/schemas/users'
+import { archiveImpactSchema } from '../../../../packages/shared/src/schemas/projects'
+import { seniorAvailabilityResponseSchema } from '../../../../packages/shared/src/schemas/senior-availability'
+import { teamSchema } from '../../../../packages/shared/src/schemas/teams'
 
 export async function mockCoreRoutes(page: Page, user: MockUser) {
-  // Auth
-  await page.route(`${API_GLOB}/auth/me`, (r) => jsonOk(r, user))
+  // Auth — the API answers with `sessionUserSchema.parse(...)` (auth.controller), so the
+  // fixture user's profile-only fields (telegram, techStack, ...) never reach the browser.
+  await page.route(`${API_GLOB}/auth/me`, (r) =>
+    jsonValid(r, sessionUserSchema, sessionUserSchema.parse(user)),
+  )
   await page.route(`${API_GLOB}/auth/logout`, (r) => noContent(r))
 
   // Notifications (Round 4 — Invoice Signing Epic) — NotificationsBell mounts
@@ -28,7 +43,7 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   await page.route(new RegExp(`${API_RE}/notifications/read-all$`), (r) => noContent(r))
   await page.route(new RegExp(`${API_RE}/notifications/([^/?]+)/read$`), (r) => noContent(r))
   await page.route(new RegExp(`${API_RE}/notifications(\\?.*)?$`), (r) =>
-    jsonOk(r, { items: [], unreadCount: 0 }),
+    jsonValid(r, notificationsListResponseSchema, { items: [], unreadCount: 0 }),
   )
 
   // task-pending-screen, PR #667 fix-round 5 — NavSidebar mounts
@@ -44,22 +59,36 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   // pending.ts. Mock is role-agnostic (empty for everyone) — specs for the
   // /pending screen itself (pending.spec.ts) use loginViaApi, not this mock.
   await page.route(new RegExp(`${API_RE}/pending(\\?.*)?$`), (r) =>
-    jsonOk(r, { mine: [], proposedByMe: [] }),
+    jsonValid(r, pendingResponseSchema, { mine: [], proposedByMe: [] }),
   )
 
   // task-drop-company-debt-and-invoices. Senior IOUs are owed by the
   // company — DROP no longer has any debts. Replaced
   // `/pending-settlements/drop` with `/pending-settlements/admin`.
   await page.route(new RegExp(`${API_RE}/pending-settlements/senior(\\?.*)?$`), (r) =>
-    jsonOk(r, []),
+    jsonValid(r, pendingSettlementListResponseSchema, []),
   )
-  await page.route(new RegExp(`${API_RE}/pending-settlements/admin(\\?.*)?$`), (r) => jsonOk(r, []))
+  await page.route(new RegExp(`${API_RE}/pending-settlements/admin(\\?.*)?$`), (r) =>
+    jsonValid(r, pendingSettlementListResponseSchema, []),
+  )
 
+  // balance.service always sends its fixed breakdown keys and `stale`; `breakdown` is a free-form
+  // record in the schema, so only the API code says which keys are real.
   await page.route(new RegExp(`${API_RE}/balances/admin/([^/?]+)(\\?.*)?$`), (r) =>
-    jsonOk(r, { balance: 0, currency: 'USD', breakdown: {} }),
+    jsonValid(r, balanceSchema, {
+      balance: 0,
+      currency: 'USD',
+      breakdown: { income: 0, dividends: 0, expenses: 0 },
+      stale: false,
+    }),
   )
   await page.route(new RegExp(`${API_RE}/balances/senior/([^/?]+)(\\?.*)?$`), (r) =>
-    jsonOk(r, { balance: 0, currency: 'USD', breakdown: {} }),
+    jsonValid(r, balanceSchema, {
+      balance: 0,
+      currency: 'USD',
+      breakdown: { crypto_income: 0, paid_income: 0, platform_income: 0, expenses: 0 },
+      stale: false,
+    }),
   )
 
   // Users — register specific sub-routes before the generic one
@@ -67,7 +96,7 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   await page.route(`${API_GLOB}/users/me`, (r) =>
     r.request().method() === 'PATCH'
       ? jsonOk(r, { ...user, ...(JSON.parse(r.request().postData() ?? '{}') as object) })
-      : jsonOk(r, buildSelfView(user)),
+      : jsonValid(r, userWithPermissionsResponseSchema, buildSelfView(user)),
   )
   // /users/me/requisites — PATCH for self requisites update
   await page.route(`${API_GLOB}/users/me/requisites`, (r) =>
@@ -81,6 +110,8 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   await page.route(new RegExp(`${API_RE}/users/([^/?]+)/archive-impact$`), (r) => {
     const targetId = r.request().url().split('/').slice(-2, -1)[0]
     const target = ALL_USERS.find((u) => u.id === targetId) ?? user
+    // user-archive.service getArchiveImpact always sends `pendingTransactions`, and `projectNames`
+    // beside a SENIOR's `projectsCount`.
     const impact = (() => {
       switch (target.role) {
         case 'SENIOR':
@@ -90,18 +121,35 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
             isPaired: true,
             teamName: 'Alpha Team',
             projectsCount: 2,
+            projectNames: ['AI Platform v2', 'EdTech Portal'],
             juniorsAffected: 1,
             hrAccountantsOnTeam: 2,
+            pendingTransactions: [],
           }
         case 'HR':
-          return { type: 'user' as const, role: 'HR' as const, teamsCount: 1 }
+          return {
+            type: 'user' as const,
+            role: 'HR' as const,
+            teamsCount: 1,
+            pendingTransactions: [],
+          }
         case 'JUNIOR':
-          return { type: 'user' as const, role: 'JUNIOR' as const, projectsCount: 1 }
+          return {
+            type: 'user' as const,
+            role: 'JUNIOR' as const,
+            projectsCount: 1,
+            pendingTransactions: [],
+          }
         default:
-          return { type: 'user' as const, role: 'ADMIN' as const, noDependencies: true }
+          return {
+            type: 'user' as const,
+            role: 'ADMIN' as const,
+            noDependencies: true,
+            pendingTransactions: [],
+          }
       }
     })()
-    return jsonOk(r, impact)
+    return jsonValid(r, archiveImpactSchema, impact)
   })
 
   // /users/:id/unarchive — pair-unarchive for SENIOR, single for others
@@ -127,7 +175,11 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   // /users/:id/availability — the senior-availability card on a senior's overview: never set
   // on GET; a PUT is echoed back (the shape is the request body)
   await page.route(new RegExp(`${API_RE}/users/([^/?]+)/availability$`), (r) =>
-    jsonOk(r, r.request().method() === 'PUT' ? r.request().postDataJSON() : null),
+    jsonValid(
+      r,
+      seniorAvailabilityResponseSchema,
+      r.request().method() === 'PUT' ? r.request().postDataJSON() : null,
+    ),
   )
 
   // /users/:id — profile shell expects UserWithPermissionsResponse shape for view mode
@@ -138,7 +190,7 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
       return jsonOk(r, { ...found, ...(JSON.parse(r.request().postData() ?? '{}') as object) })
     }
     // GET — return UserWithPermissionsResponse; viewer is `user`, target is `found`
-    return jsonOk(r, buildAdminViewingUser(found))
+    return jsonValid(r, userWithPermissionsResponseSchema, buildAdminViewingUser(found))
   })
   // Drop role - phase 1 (AC1): POST /api/users/drops creates a DROP user
   // AND atomically provisions a drop-team. Response shape per spec:
@@ -166,11 +218,12 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
 
   // Drop role - phase 1 (AC7): POST /api/users/me/rejoin-team — teamless
   // SENIOR rejoins via CREATE_NEW (auto-team) or JOIN_DROP_TEAM (existing
-  // drop-team). 204 no-content is plenty for the dialog; the real API
-  // returns 200 with details, but neither path is asserted by the UI.
+  // drop-team). The API answers `{ teamId }` (rejoin-team.service); no
+  // `@crm/shared` schema covers it, so it stays a raw mock.
   await page.route(new RegExp(`${API_RE}/users/me/rejoin-team$`), (r) => {
     if (r.request().method() !== 'POST') return r.fallback()
-    return jsonOk(r, { ok: true })
+    const body = (r.request().postDataJSON() ?? {}) as { dropTeamId?: string }
+    return jsonOk(r, { teamId: body.dropTeamId ?? TEAMS[0]!.id })
   })
 
   // /users — supports `?archived=true|false` filter
@@ -215,15 +268,15 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     return r.request().method() === 'DELETE'
       ? noContent(r)
       : r.request().method() === 'GET'
-        ? jsonOk(r, team)
+        ? jsonValid(r, teamSchema, team)
         : jsonOk(r, { ...team, ...(JSON.parse(r.request().postData() ?? '{}') as object) })
   })
   await page.route(`${API_GLOB}/teams`, (r) =>
     r.request().method() === 'POST'
       ? jsonOk(r, { ...TEAMS[0], id: 'new-team-id', name: 'New Team' }, 201)
-      : jsonOk(r, TEAMS),
+      : jsonValid(r, teamSchema.array(), TEAMS),
   )
   // The user dialog seeds a SENIOR edit from live and archived teams (PR #1571 CR-M-1); the glob
   // above does not match a query string. The fixture has no archived teams, so the list is the same.
-  await page.route(`${API_GLOB}/teams?archived=all`, (r) => jsonOk(r, TEAMS))
+  await page.route(`${API_GLOB}/teams?archived=all`, (r) => jsonValid(r, teamSchema.array(), TEAMS))
 }
