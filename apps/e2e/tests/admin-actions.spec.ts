@@ -80,7 +80,7 @@ test.describe('Admin actions on user profile', () => {
     await expect(dialog).toBeVisible()
     // UserDialog edit-mode heading — task-i18n-stage3b-pr3 (Step 5): migrated.
     await expect(
-      dialog.getByRole('heading', { name: assertInCatalog(uk, 'Редагувати користувача') }),
+      dialog.getByRole('heading', { name: assertInCatalog(uk, 'Редагувати'), exact: true }),
     ).toBeVisible()
     // Role select prefilled with JUNIOR = 'Джуніор'
     const roleTrigger = dialog.locator('[data-testid="user-dialog-role-trigger"]')

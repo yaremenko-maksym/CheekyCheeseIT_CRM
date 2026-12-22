@@ -2,8 +2,7 @@
  * PR #1604 round 1 — the monthly-salary rule at the dialog level.
  *
  * QA-M-1: a save blocked by the salary rule takes the user to the salary input.
- * SO1 SO-1: after the wizard's first POST, «Далее» sends a PATCH without `role`, so the API judges the
- * role the user was created with; the dialog must judge that role too, not the one picked since.
+ * SO1 SO-1: a refused POST created nothing, so the next press is judged by the role picked since.
  */
 import {
   fireEvent,
@@ -17,6 +16,7 @@ import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@lingui/core'
+import type { UserProfileDto } from '@crm/shared'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
@@ -70,7 +70,16 @@ vi.mock('@/components/user-profile/contract/ContractEditor', () => ({
 vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
   ContractActionBar: () => <div data-testid="contract-action-bar-mock" />,
 }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+vi.mock('../user-dialog/useEditingUser', () => ({
+  // The user in the prop is the full profile, already loaded.
+  useEditingUser: ({ listUser }: { listUser: UserProfileDto | null }) => ({
+    editingUser: listUser,
+    fullProfileLoadedId: listUser?.id ?? null,
+    loadFailed: false,
+    retryLoad: vi.fn(),
+  }),
+}))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // Real mutation lifecycle (onSuccess sets the wizard's created user id); aux queries return nothing.
 vi.mock('@tanstack/react-query', async (importOriginal) => {
@@ -109,6 +118,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { UserDialog } from '../UserDialog'
+import { saveEdit, submitCreate } from './form-actions'
 
 const loaded = (data?: unknown) => ({ data, isLoading: false, error: null }) as never
 
@@ -153,7 +163,7 @@ beforeEach(() => {
 it.each(ENTERED_AMOUNTS)('the salary %s, %s: saves %s', async (text, how, sent) => {
   render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
   await enterAmount(salaryInput(), text, how)
-  await userEvent.setup().click(screen.getByTestId('user-dialog-submit'))
+  await saveEdit(userEvent.setup())
   await expectAmountSent(mockPatch, 'monthlySalary', sent)
 })
 
@@ -396,43 +406,10 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
 
     await user.clear(salaryInput())
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
 
     await waitFor(() => expect(salaryInput()).toHaveFocus())
     expect(salaryInput()).toHaveAttribute('aria-invalid', 'true')
-    expect(mockPatch).not.toHaveBeenCalled()
-  })
-
-  it('SO-1: back in the wizard, a created JUNIOR picked as MANAGER with a cleared salary is refused, no PATCH', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await user.type(screen.getByTestId('user-dialog-email'), 'test@example.com')
-    await user.type(screen.getByTestId('user-dialog-name'), 'Тест Тестов')
-    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Тестов Тест Тестович')
-    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
-    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
-    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
-    await user.type(salaryInput(), '1000')
-    await user.click(screen.getByTestId('wizard-next-btn'))
-    await waitFor(
-      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-      { timeout: 3000 },
-    )
-
-    await user.click(screen.getByTestId('wizard-back-btn'))
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-    await user.click(screen.getByTestId('user-dialog-role-trigger'))
-    const listbox = await screen.findByRole('listbox')
-    await user.click(
-      within(listbox).getByRole('option', { name: i18n._(ROLE_LABEL_MESSAGES.MANAGER) }),
-    )
-    await user.clear(salaryInput())
-    await user.click(screen.getByTestId('wizard-next-btn'))
-
-    expect(await screen.findByTestId('user-monthly-salary-error')).toBeInTheDocument()
     expect(mockPatch).not.toHaveBeenCalled()
   })
 
@@ -448,7 +425,7 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
     await user.type(salaryInput(), '1000')
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
 
     await user.click(screen.getByTestId('user-dialog-role-trigger'))
@@ -458,10 +435,13 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     )
     // nothing was created, so the form is judged as a MANAGER create: no salary, the share instead
     expect(screen.queryByTestId('amount-currency-amount-input')).toBeNull()
-    fireEvent.change(screen.getByRole('slider', { name: 'Частка менеджера у відсотках' }), {
-      target: { value: '40' },
-    })
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    fireEvent.change(
+      screen.getByRole('slider', { name: 'Частка менеджера у відсотках', hidden: true }),
+      {
+        target: { value: '40' },
+      },
+    )
+    await submitCreate(user)
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2))
     expect(mockPost.mock.calls[1]?.[1]).toMatchObject({ role: 'MANAGER', managerSharePercent: 40 })

@@ -24,7 +24,12 @@ type UseEditingUserArgs = {
  * then the user id.
  */
 export function useEditingUser({ isEdit, open, listUser }: UseEditingUserArgs) {
-  const { data: fullProfile } = useUser(listUser?.id, isEdit && open && !!listUser?.id)
+  const {
+    data: fullProfile,
+    isError,
+    isFetching,
+    refetch,
+  } = useUser(listUser?.id, isEdit && open && !!listUser?.id)
   const editingUser: UserProfileDto | null = useMemo(() => {
     if (!isEdit || !listUser) return null
     // buildProfileView returns `{ user, permissions, data }`; `.user` is the
@@ -39,5 +44,10 @@ export function useEditingUser({ isEdit, open, listUser }: UseEditingUserArgs) {
   const fullProfileLoadedId =
     fullProfile?.user && fullProfile.user.id === listUser?.id ? fullProfile.user.id : null
 
-  return { editingUser, fullProfileLoadedId }
+  return {
+    editingUser,
+    fullProfileLoadedId,
+    loadFailed: isError && !isFetching && fullProfileLoadedId === null,
+    retryLoad: () => void refetch(),
+  }
 }

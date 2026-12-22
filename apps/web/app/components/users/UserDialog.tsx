@@ -1,512 +1,746 @@
 import { useForm, useStore } from '@tanstack/react-form'
-import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { Info } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Pencil, UserPlus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
-import {
-  adminUpdateUserSchema,
-  createDropSchema,
-  createUserSchema,
-  managerCreateDropSchema,
-  managerCreateUserSchema,
-} from '@crm/shared'
-import { toast } from 'sonner'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useEmployeeContract } from '@/components/user-profile/contract/useEmployeeContract'
 import { useAuth } from '@/context/auth'
-import {
-  CrmDialogBody,
-  CrmDialogContent,
-  CrmDialogHeader,
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/crm-dialog'
-import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
-import { cn } from '@/lib/utils'
-import { CreateWizardStepper } from './CreateWizardStepper'
-import { WizardStep2 } from './user-dialog/WizardStep2'
-import { WizardStep3 } from './user-dialog/WizardStep3'
-import { ContactsSection } from './user-dialog/ContactsSection'
-import { FinanceSection } from './user-dialog/FinanceSection'
-import { PaymentRequisitesSection } from './user-dialog/PaymentRequisitesSection'
-import { TeamSection } from './user-dialog/TeamSection'
-import { IdentitySection } from './user-dialog/IdentitySection'
-import { TechStackSection } from './user-dialog/TechStackSection'
-import { ContractDataSection } from './user-dialog/ContractDataSection'
-import { EmailChangeWarningDialog } from './user-dialog/EmailChangeWarningDialog'
-import { UserDialogFooter } from './user-dialog/UserDialogFooter'
-import { useCreateWizard } from './user-dialog/useCreateWizard'
-import { useUserDialogMutations } from './user-dialog/useUserDialogMutations'
-import { useEditingUser } from './user-dialog/useEditingUser'
-import { useUserDialogData } from './user-dialog/useUserDialogData'
-import { useTeamSelection } from './user-dialog/useTeamSelection'
-
-// Re-exported so existing test imports from '../UserDialog' keep resolving.
-export { WizardStep2 }
-import { buildUserDialogDefaults } from './user-dialog/form-defaults'
+import { useReloadGuard } from '@/hooks/use-reload-guard'
+import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
-import { convertAmount } from '@/routes/_authenticated/finance/constants'
+import { CreateWizardStepper } from './CreateWizardStepper'
+import { FormIssuesContext, type FormIssues } from './form-issues'
+import { ContactsSection } from './user-dialog/ContactsSection'
+import { ContractDataSection } from './user-dialog/ContractDataSection'
+import { ContractStep } from './user-dialog/ContractStep'
+import { CreateResult } from './user-dialog/CreateResult'
+import { firstBrokenStep, issuesUpTo, type CreateStep } from './user-dialog/create-steps'
+import { FinanceSection } from './user-dialog/FinanceSection'
+import { FormAlert } from './user-dialog/FormAlert'
+import { buildUserDialogDefaults, isFormChanged } from './user-dialog/form-defaults'
+import { IdentitySection, RoleField } from './user-dialog/IdentitySection'
+import { moneyChanges, type MoneyChange } from './user-dialog/money-changes'
+import { PaymentRequisitesSection } from './user-dialog/PaymentRequisitesSection'
+import { createRequest, editRequest, type EditRequest } from './user-dialog/requests'
+import { TeamSection } from './user-dialog/TeamSection'
+import { TechStackSection } from './user-dialog/TechStackSection'
+import { useEditingUser } from './user-dialog/useEditingUser'
+import { useTeamSelection } from './user-dialog/useTeamSelection'
+import { useUserDialogData } from './user-dialog/useUserDialogData'
 import {
-  buildCreateDropPayload,
-  buildCreateUserPayload,
-  buildEditUpdatePayload,
-  buildWizardUpdatePayload,
-  managerShareChange,
-} from './user-dialog/payloads'
+  ContractNotReadyError,
+  createFailure,
+  isUnknownOutcome,
+  ManagerShareNotSavedError,
+  useUserDialogMutations,
+} from './user-dialog/useUserDialogMutations'
+import { EmailConfirm, LeaveConfirm, MoneyConfirm } from './user-dialog/UserFormConfirms'
+import { UserFormPanel, type PanelAction } from './user-dialog/UserFormPanel'
 
 type CommonProps = {
-  mode: 'create' | 'edit'
   onClose: () => void
-  /** Restrict role choices to SENIOR-only (HR creating senior). create mode. */
-  hrOnly?: boolean
+  /** The page leaves room for the form at its right edge (the users list from 1440). */
+  docked?: boolean
 }
 
-type CreateProps = CommonProps & { mode: 'create'; open: boolean; user?: never }
-type EditProps = CommonProps & { mode: 'edit'; user: UserProfileDto | null; open?: never }
+type CreateProps = CommonProps & {
+  mode: 'create'
+  open: boolean
+  /** Restrict role choices to SENIOR-only (HR creating senior). */
+  hrOnly?: boolean
+  user?: never
+}
+type EditProps = CommonProps & {
+  mode: 'edit'
+  user: UserProfileDto | null
+  open?: never
+  hrOnly?: never
+}
 
 export type UserDialogProps = CreateProps | EditProps
 
 /**
- * Sectioned user CRUD dialog. 6 sections in a single vertical scroll:
- *   1. Identity (email + name + role)
- *   2. Contacts (telegram + phone)
- *   3. Tech stack
- *   4. Finance (SENIOR ShareSlider | non-SENIOR monthly salary with currency)
- *   5. Payment requisites (USDT / Bank UAH FOP)
- *   6. Team (SENIOR HR multiselect; JUNIOR initial project (create) / current projects read-only (edit))
- *
- * Sticky footer: role badge (left) + Cancel/Submit (right).
- *
- * Edit mode now allows email changes (ut-9) — with a confirm dialog warning
- * about Google OAuth breakage. ADMIN cannot edit another ADMIN (ut-10), cannot
- * change their own role (ut-11), and ADMIN is removed from Create's role
- * dropdown (ut-12).
+ * The user form. Every open, and every other user, starts a fresh one; the last user stays while
+ * the container slides out.
  */
 export function UserDialog(props: UserDialogProps) {
+  const open = props.mode === 'create' ? props.open : props.user !== null
+  const [opens, setOpens] = useState(0)
+  const [wasOpen, setWasOpen] = useState(false)
+  const [lastUser, setLastUser] = useState<UserProfileDto | null>(null)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    // Stryker disable next-line ConditionalExpression,ArithmeticOperator: equivalent, every open only needs a key of its own, and a closed form shows nothing
+    if (open) setOpens(opens + 1)
+  }
+  if (props.user && props.user !== lastUser) setLastUser(props.user)
+  // Stryker disable next-line ConditionalExpression: equivalent, a form that is not open asks for nothing and shows nothing; this saves its mount
+  if (opens === 0) return null
+  return (
+    <UserForm
+      key={`${opens}-${lastUser?.id}`}
+      open={open}
+      listUser={lastUser}
+      hrOnly={props.hrOnly ?? false}
+      docked={props.docked ?? false}
+      onClose={props.onClose}
+    />
+  )
+}
+
+// 44 px controls on a phone and a tablet, whatever the shared component's own height is.
+const CONTROLS =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+  'min-w-0 space-y-6 max-lg:[&_input:not([type=range])]:h-11 max-lg:[&_[role=combobox]]:h-11 max-lg:[&_[role=radio]]:min-h-11'
+
+type Confirm =
+  { kind: 'leave' } | { kind: 'email' | 'money'; request: EditRequest; money: MoneyChange[] }
+
+/**
+ * Create: three steps with one POST at the end, then the result and, on demand, the contract.
+ * Edit: one form; a changed email and changed money are confirmed before the PATCH.
+ */
+function UserForm({
+  open,
+  listUser,
+  hrOnly,
+  docked,
+  onClose,
+}: {
+  open: boolean
+  listUser: UserProfileDto | null
+  hrOnly: boolean
+  docked: boolean
+  onClose: () => void
+}) {
   const { t } = useLingui()
-  const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const { user: me } = useAuth()
-  const isCreate = props.mode === 'create'
-  const isEdit = props.mode === 'edit'
-  const open = isCreate ? props.open : !!props.user
-  const listUser = isEdit ? props.user : null
-
-  const { editingUser, fullProfileLoadedId } = useEditingUser({ isEdit, open, listUser })
-
-  const hrOnly = isCreate ? !!props.hrOnly : false
-  // manager-role plan PR 3: a MANAGER creates through the MANAGER create API — §5 roles, no payout
-  // requisites or personal email, and no contract wizard (its endpoints are ADMIN-only).
+  const isEdit = listUser !== null
+  const isCreate = !isEdit
+  const isAdmin = me?.role === 'ADMIN'
+  // manager-role plan PR 3: a MANAGER creates through the MANAGER create API, §5 roles, no payout
+  // requisites or personal email, and no contract step (its endpoints are ADMIN-only).
   const managerViewer = isCreate && me?.role === 'MANAGER'
 
-  // ── Wizard state (create-mode only) ─────────────────────────────────────
-  const {
-    currentStep,
-    setCurrentStep,
-    createdUserId,
-    setCreatedUserId,
-    hasContract,
-    setHasContract,
-    wizardContractBody,
-    setWizardContractBody,
-    wizardContractDirty,
-    setWizardContractDirty,
-    handleWizardSaveDraft,
-  } = useCreateWizard({
-    isCreate,
+  const { editingUser, fullProfileLoadedId, loadFailed, retryLoad } = useEditingUser({
+    isEdit,
     open,
-    queryClient,
-    onClose: props.onClose,
-    draftSavedMessage: t`Користувача створено, контракт збережено як чернетку`,
+    listUser,
   })
-
-  // ut-11: SENIOR/ADMIN locked for self-ADMIN edit. We compute it once and
-  // reuse in the Role select + footer hint.
+  // Until the full profile is there, a save would write empty requisites over the stored ones.
+  const loaded = isCreate || fullProfileLoadedId !== null
+  // ut-11: an ADMIN cannot change his own role.
   const isSelfAdminEdit =
-    isEdit && !!editingUser && !!me && editingUser.id === me.id && editingUser.role === 'ADMIN'
+    editingUser !== null && editingUser.id === me?.id && editingUser.role === 'ADMIN'
 
-  // ── Auxiliary data: HR / project / team queries + derived lists ──
-  const {
-    exchangeRates,
-    allTeams,
-    hrUsers,
-    vacantDropTeams,
-    juniorActiveProjects,
-    availableJuniorProjects,
-  } = useUserDialogData({ open, isCreate, isEdit, editingUser })
-
-  // ── Mutations ────────────────────────────────────────────────────────────
-  const {
-    createMutation,
-    createDropMutation,
-    wizardUpdateMutation,
-    markReadyMutation,
-    updateMutation,
-  } = useUserDialogMutations({
-    queryClient,
-    createdUserId,
-    setCreatedUserId,
-    setCurrentStep,
-    setHasContract,
+  const data = useUserDialogData({ open, isCreate, isEdit, editingUser })
+  const team = useTeamSelection({
     editingUser,
-    onClose: props.onClose,
-    closeOnCreate: managerViewer,
+    allTeams: data.allTeams,
+    hrUsers: data.hrUsers,
+    isCreate,
+    isEdit,
+    open,
+  })
+  const [hrTouched, setHrTouched] = useState(false)
+
+  const [step, setStep] = useState<CreateStep>(1)
+  /** The last step «Далі» was pressed on; the issues up to it are shown and follow every change. */
+  const [checkedStep, setCheckedStep] = useState<0 | CreateStep>(0)
+  const [createdUserId, setCreatedUserId] = useState<string | null>(null)
+  const [onContract, setOnContract] = useState(false)
+  const [typedContract, setTypedContract] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState<Confirm | null>(null)
+
+  const contract = useEmployeeContract(onContract && createdUserId ? createdUserId : undefined)
+  const noTemplate = getApiErrorCode(contract.error) === 'CONTRACT_TEMPLATE_MISSING'
+
+  const { createMutation, contractMutation, updateMutation } = useUserDialogMutations({
+    managerViewer,
+    editingId: listUser?.id,
+    createdUserId,
+    onCreated: setCreatedUserId,
+    onClose,
   })
 
-  // ── Form ─────────────────────────────────────────────────────────────────
-  // SO1 SO-1: after the wizard's first POST, «Далее» PATCHes without `role`, so the API judges the
-  // row as created; the salary rule in FinanceSection judges the same row.
-  const [createdRow, setCreatedRow] = useState<Pick<
-    UserProfileDto,
-    'role' | 'monthlySalary'
-  > | null>(null)
+  const initial = buildUserDialogDefaults(editingUser, { hrOnly })
+  const form = useForm({ defaultValues: initial })
+  const value = useStore(form.store, (s) => s.values)
+  const changed = isFormChanged(value, initial) || hrTouched
 
-  // A refused save asked for the rate. The user sees the converted amount before it is saved, so the
-  // rate does not send the form by itself; it only says that the save is still to be done.
-  // Stryker disable next-line BooleanLiteral: equivalent — the `[open]` effect below clears it at mount, before the effect that reads it.
-  const rateAsked = useRef(false)
-  const lacksRate = (currency: string) => convertAmount(1, currency, 'USD', exchangeRates) === null
+  // The full profile fills what the list row does not carry (requisites, salary, legal data).
+  useEffect(() => {
+    form.reset(initial)
+    // Only when the profile lands: a reset on another change would wipe what was typed since.
+  }, [fullProfileLoadedId])
 
-  const form = useForm({
-    defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
-    // UX-M-2: after a failed submit, take the user to the first invalid control.
-    onSubmitInvalid: ({ value }) => {
-      // The salary may be refused for want of a rate: ask for it again before the next try.
-      if (lacksRate(value.salaryCurrency)) {
-        rateAsked.current = true
-        void queryClient.invalidateQueries({ queryKey: ['exchange-rate'] })
-      }
-      requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
-    },
-    onSubmit: async ({ value }) => {
-      // The salary passed its check, so a rate that comes later is no news.
-      rateAsked.current = false
-      const isSenior = value.role === 'SENIOR'
-      const isDrop = value.role === 'DROP'
-      const hrIds = selectedHrIdsRef.current
-
-      if (isCreate && isDrop) {
-        // DROP creation hits the dedicated endpoint which atomically
-        // provisions both the user and the drop-team. HR is mandatory (≥1).
-        // We surface an inline error under the HR multiselect AND a
-        // field-specific toast so the user sees *which* field blocked submit
-        // even if their eyes are off the form.
-        if (hrIds.length === 0) {
-          setHrError(translateZodCode('HR_REQUIRED_MIN'))
-          toast.error(translateZodCode('HR_REQUIRED_MIN'))
-          return
-        }
-        const payload = buildCreateDropPayload(value, { hrIds })
-        const result = (managerViewer ? managerCreateDropSchema : createDropSchema).safeParse(
-          payload,
-        )
-        if (!result.success) {
-          toast.error(translateZodIssue(result.error.issues[0]))
-          return
-        }
-        createDropMutation.mutate(result.data)
-        return
-      }
-
-      if (isCreate) {
-        // A3-3 AC6: if user was already created (createdUserId set after first
-        // successful POST), «Далее» from step 1 must PATCH — not POST again.
-        // This handles the «Назад» → edit → «Далее» flow without 409 duplicate.
-        if (createdUserId !== null) {
-          const updatePayload = buildWizardUpdatePayload(value, {
-            hrIds,
-            exchangeRates,
-          })
-          const updateResult = adminUpdateUserSchema.safeParse(updatePayload)
-          if (!updateResult.success) {
-            toast.error(translateZodIssue(updateResult.error.issues[0]))
-            return
-          }
-          wizardUpdateMutation.mutate(updateResult.data)
-          return
-        }
-
-        // Drop role - phase 1 (AC3): when JOIN_DROP_TEAM, HR is
-        // sourced from the existing drop-team — local pickers stay hidden
-        // and we skip the «HR required» guard. CREATE_NEW retains the
-        // legacy validation 1:1.
-        const isJoinDropTeam = isSenior && value.teamMode === 'JOIN_DROP_TEAM'
-        if (isSenior && !isJoinDropTeam && hrIds.length === 0) {
-          // Same inline + toast pair as the DROP branch — see comment above.
-          // Toast names the field so the user knows what blocked submit.
-          setHrError(translateZodCode('HR_REQUIRED_MIN'))
-          toast.error(translateZodCode('HR_REQUIRED_MIN'))
-          return
-        }
-        if (isJoinDropTeam && !value.dropTeamId) {
-          toast.error(translateZodCode('DROP_TEAM_ID_REQUIRED'))
-          return
-        }
-
-        const payload = buildCreateUserPayload(value, {
-          hrIds,
-          exchangeRates,
-        })
-        // The MANAGER schema strips what he may not set (requisites, personal email).
-        const result = (managerViewer ? managerCreateUserSchema : createUserSchema).safeParse(
-          payload,
-        )
-        if (!result.success) {
-          // Surface the first issue inline + as a single toast — the form
-          // fields keep their own per-field error indicators below.
-          toast.error(translateZodIssue(result.error.issues[0]))
-          return
-        }
-        setCreatedRow({
-          role: result.data.role,
-          // Stryker disable next-line ConditionalExpression,StringLiteral: the rule reads the created salary only as set or unset, and a JUNIOR / HR create always carries one, so its spelling cannot be observed
-          monthlySalary: String(result.data.monthlySalary ?? '') || null,
-        })
-        createMutation.mutate(result.data)
-      } else {
-        // Edit
-        const payload = buildEditUpdatePayload(value, {
-          editingUser,
-          hrIds,
-          exchangeRates,
-          seededTeam: seededTeamRef.current,
-        })
-        const result = adminUpdateUserSchema.safeParse(payload)
-        if (!result.success) {
-          toast.error(translateZodIssue(result.error.issues[0]))
-          return
-        }
-        // The manager share has its own ADMIN-only endpoint; only a changed value is sent. A
-        // non-ADMIN viewer never receives the stored share, so `managerShareChange` gives him none.
-        updateMutation.mutate({
-          ...result.data,
-          managerSharePercent: managerShareChange(value, editingUser),
-        })
-      }
-    },
-  })
-
-  // A MANAGER has no contract: his create is one step, like a create by a MANAGER viewer. Once the
-  // wizard has created the row, its stored role decides (the wizard PATCH sends no role).
-  const formRole = useStore(form.store, (s) => s.values.role)
-  const oneStepCreate =
-    // Stryker disable next-line OptionalChaining: createdRow is set by the same submit before createdUserId (set only on that create's success), so it is never null here; `?.` only satisfies the type
-    managerViewer || ((createdUserId && createdRow?.role) || formRole) === 'MANAGER'
-
-  // ── Team selection (SENIOR/DROP HR) ─────────────────────────
-  // Must stay after `useUserDialogData` (reads its lists).
-  const { selectedHrIds, hrError, setHrError, handleHrChange, selectedHrIdsRef, seededTeamRef } =
-    useTeamSelection({
+  // ── What blocks the form, and what the last request ended with ────────────
+  const body = useRef<HTMLDivElement>(null)
+  const checkEdit = () =>
+    editingUser &&
+    editRequest(value, {
       editingUser,
-      allTeams,
-      hrUsers,
-      isCreate,
-      isEdit,
-      open,
+      hrIds: team.selectedHrIds,
+      exchangeRates: data.exchangeRates,
+      seededTeam: team.seededTeamRef.current,
+      canSetManagerShare: isAdmin,
+    })
+  const checkCreate = (from = value) =>
+    createRequest(from, {
+      hrIds: team.selectedHrIds,
+      exchangeRates: data.exchangeRates,
+      managerViewer,
     })
 
-  // ut-9: Email change warning. We delay the form-level update until the admin
-  // confirms; cancel reverts the field to the original email.
-  const [pendingEmailChange, setPendingEmailChange] = useState<string | null>(null)
-  const originalEmail = editingUser?.email ?? ''
+  const failure = createMutation.isError
+    ? createFailure(createMutation.error, createMutation.variables.afterUnknown)
+    : null
+  // A refused address is news only while it is the one in the form.
+  const otherAddresses =
+    createMutation.isError && createMutation.variables.addresses !== addressesOf(value)
+  const shownFailure =
+    otherAddresses && (failure === 'email-taken' || failure === 'address-taken') ? null : failure
+  const emailRefused =
+    // Stryker disable next-line ConditionalExpression: equivalent, without an error there is no refusal either; it narrows `variables`
+    updateMutation.isError &&
+    ['email-taken', 'address-taken'].includes(createFailure(updateMutation.error, false)) &&
+    updateMutation.variables.email === value.email
 
-  // Re-seed form when editing user changes (dialog reopens for different user).
-  // `form.reset(defaults)` is idiomatic TanStack Form re-seed — clears touched/dirty
-  // state between edit sessions, unlike per-field setFieldValue which preserves them.
-  // Deps are intentionally limited to `editingUser?.id` + `isEdit`: `form` is
-  // stable and re-running on every prop change would clobber user edits in-flight.
-  useEffect(() => {
-    if (isEdit && editingUser) {
-      // QA-M-1 (#1571): the same values as the `useForm` defaults above — a reset that disagrees with
-      // them is undone by the next render of the untouched form.
-      // Stryker disable next-line ObjectLiteral: `hrOnly` only feeds the role fallback for a null user; here `editingUser` is non-null (guarded above) so the role always comes from the user and the opts object is unobservable (and hrOnly is false in this mode-locked edit instance anyway)
-      form.reset(buildUserDialogDefaults(editingUser, { hrOnly }))
-    }
-    // Re-seed when the edited user changes AND when the full profile finishes
-    // loading (slim list → full /:id). `fullProfileLoadedId` flips from null to
-    // the user id once GET /api/users/:id resolves, so the requisite / salary /
-    // FOP-PII fields (absent from the slim list) get prefilled into the form.
-    // `form` is stable and intentionally excluded (re-running on every form
-    // change would clobber edits in progress).
-  }, [editingUser?.id, isEdit, fullProfileLoadedId])
-
-  useEffect(() => {
-    rateAsked.current = false
-  }, [open])
-  useEffect(() => {
-    if (!rateAsked.current) return
-    if (lacksRate(form.state.values.salaryCurrency)) return
-    rateAsked.current = false
-    toast.info(
-      t`Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз.`,
-    )
-  }, [exchangeRates])
-
-  const handleClose = () => {
-    if (isCreate) {
-      form.reset()
-      setCurrentStep(1)
-      setCreatedUserId(null)
-      setHasContract(false)
-    }
-    props.onClose()
+  const issues: FormIssues = {
+    ...(checkedStep !== 0 &&
+      // Stryker disable next-line OptionalChaining: equivalent, an edit always has its user; the type does not say so
+      (isCreate ? issuesUpTo(checkCreate().issues, checkedStep) : checkEdit()?.issues)),
+    ...(emailRefused && { email: t`Цей email уже зайнятий. Введіть інший` }),
   }
 
-  const isPending =
-    createMutation.isPending ||
-    updateMutation.isPending ||
-    createDropMutation.isPending ||
-    wizardUpdateMutation.isPending ||
-    markReadyMutation.isPending
-  const submitLabel = isCreate
-    ? createMutation.isPending || createDropMutation.isPending
-      ? t`Створюємо…`
-      : // Rendered only for a MANAGER create (one step); other creates show the wizard's buttons.
-        t`Створити`
-    : updateMutation.isPending
-      ? t`Зберігаємо…`
-      : t`Зберегти`
+  const busy = createMutation.isPending || updateMutation.isPending || contractMutation.isPending
+  // While nobody knows whether the user exists, a resend must carry exactly what was sent.
+  const frozen = busy || !loaded || failure === 'unknown' || failure === 'exists'
+  const contractChanged =
+    // Stryker disable next-line OptionalChaining: equivalent, there is a typed text only over a loaded one
+    typedContract !== null && typedContract !== contract.data?.bodyMarkdown
+  const dirty = createdUserId ? contractChanged : changed && failure !== 'exists'
+  useReloadGuard(open && (dirty || busy), 'dirty-form')
 
-  // ── Render ───────────────────────────────────────────────────────────────
+  const showFirstIssue = () => requestAnimationFrame(() => focusFirstInvalid(body.current))
+
+  // ── Actions ───────────────────────────────────────────────────────────────
+  const create = (from = value) => {
+    const checked = checkCreate(from)
+    if (checked.request) {
+      createMutation.mutate({
+        request: checked.request,
+        addresses: addressesOf(from),
+        afterUnknown: false,
+      })
+      return
+    }
+    setCheckedStep(3)
+    setStep(firstBrokenStep(checked.issues) ?? 3)
+    showFirstIssue()
+  }
+
+  const next = () => {
+    setCheckedStep(step)
+    if (firstBrokenStep(issuesUpTo(checkCreate().issues, step)) === null) {
+      setStep((step + 1) as CreateStep)
+    } else {
+      showFirstIssue()
+    }
+  }
+
+  const createWithoutPersonal = () => {
+    form.setFieldValue('personalEmail', '')
+    create({ ...value, personalEmail: '' })
+  }
+
+  const startWithOtherEmail = () => {
+    createMutation.reset()
+    form.setFieldValue('email', '')
+    setCheckedStep(0)
+    setStep(1)
+    // After the stepper has taken the focus for the new step.
+    requestAnimationFrame(() =>
+      // Stryker disable next-line OptionalChaining: equivalent, the press comes from the mounted form
+      body.current?.querySelector<HTMLElement>('[data-testid="user-dialog-email"]')?.focus(),
+    )
+  }
+
+  const save = () => {
+    setCheckedStep(3)
+    // Stryker disable next-line OptionalChaining: equivalent, an edit always has its user; the type does not say so
+    const request = checkEdit()?.request
+    if (!request || !editingUser || emailRefused) {
+      showFirstIssue()
+      return
+    }
+    const money = moneyChanges(request, value, editingUser)
+    if (request.email !== undefined) setConfirm({ kind: 'email', request, money })
+    else confirmMoney(request, money)
+  }
+  const confirmMoney = (request: EditRequest, money: MoneyChange[]) => {
+    if (money.length > 0) {
+      setConfirm({ kind: 'money', request, money })
+      return
+    }
+    setConfirm(null)
+    updateMutation.mutate(request)
+  }
+
+  const endContract = (ready: boolean) =>
+    contractMutation.mutate({ body: contractChanged ? typedContract : null, ready })
+
+  const requestClose = () => {
+    if (busy) return
+    if (dirty) setConfirm({ kind: 'leave' })
+    else onClose()
+  }
+
+  const showInList = () => {
+    onClose()
+    void navigate({ to: '/users', search: { q: value.email, status: 'all' } })
+  }
+
+  // ── Footer ────────────────────────────────────────────────────────────────
+  const onResult = createdUserId !== null && (!onContract || noTemplate)
+  const lastStep = isCreate && (managerViewer || step === 3)
+  let primary: PanelAction
+  let secondary: PanelAction | undefined
+  if (onResult) {
+    primary = { label: <Trans>Готово</Trans>, onClick: onClose, testId: 'user-create-done' }
+    if (!noTemplate) {
+      secondary = {
+        label: <Trans>Додати контракт</Trans>,
+        onClick: () => setOnContract(true),
+        testId: 'user-create-add-contract',
+      }
+    }
+  } else if (createdUserId) {
+    const ready = contractMutation.variables?.ready
+    const waiting = contract.data === undefined || busy
+    primary = {
+      label: <Trans>Позначити готовим до підписання</Trans>,
+      onClick: () => endContract(true),
+      testId: 'wizard-mark-ready-btn',
+      pending: contractMutation.isPending && ready,
+      disabled: waiting,
+    }
+    secondary = {
+      label: <Trans>Зберегти чернетку</Trans>,
+      onClick: () => endContract(false),
+      testId: 'wizard-save-draft-btn',
+      pending: contractMutation.isPending && !ready,
+      disabled: waiting,
+    }
+  } else if (isEdit) {
+    primary = {
+      label: <Trans>Зберегти</Trans>,
+      onClick: save,
+      testId: 'user-dialog-submit',
+      pending: updateMutation.isPending,
+      disabled: !loaded,
+    }
+  } else if (shownFailure === 'email-taken') {
+    primary = {
+      label: <Trans>Почати з іншим email</Trans>,
+      onClick: startWithOtherEmail,
+      testId: 'user-create-other-email',
+    }
+  } else if (shownFailure === 'exists') {
+    primary = {
+      label: <Trans>Показати в списку</Trans>,
+      onClick: showInList,
+      testId: 'user-create-show-in-list',
+    }
+  } else if (shownFailure === 'unknown') {
+    primary = {
+      label: <Trans>Спробувати ще раз</Trans>,
+      // The same request: the first one may have been carried out.
+      onClick: () =>
+        createMutation.variables &&
+        createMutation.mutate({ ...createMutation.variables, afterUnknown: true }),
+      testId: 'user-create-retry',
+    }
+  } else if (lastStep) {
+    primary = {
+      label:
+        value.role === 'DROP' ? <Trans>Створити дропа</Trans> : <Trans>Створити користувача</Trans>,
+      onClick: () => create(),
+      testId: 'user-dialog-submit',
+      pending: createMutation.isPending,
+      track: 'user-create',
+    }
+  } else {
+    primary = { label: <Trans>Далі</Trans>, onClick: next, testId: 'wizard-next-btn' }
+  }
+  const back: PanelAction | undefined =
+    // Only a create has steps after the first.
+    !createdUserId && !managerViewer && step > 1 && shownFailure !== 'exists'
+      ? {
+          label: <Trans>Назад</Trans>,
+          onClick: () => setStep((step - 1) as CreateStep),
+          testId: 'wizard-back-btn',
+          disabled: busy,
+        }
+      : undefined
+
+  const on = (at: CreateStep) => isEdit || managerViewer || step === at
+  const sections = { form, isCreate }
+  // Stryker disable next-line ObjectLiteral,StringLiteral: equivalent, a create asks neither of the two questions that read it
+  const stored = editingUser ?? { displayName: '', email: '' }
+
   return (
     <>
-      <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-        <CrmDialogContent maxWidth="sm:max-w-lg" data-testid="user-dialog">
-          <CrmDialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              {isCreate ? (
-                <>
-                  <UserPlus className="h-4 w-4" />
-                  <Trans>Новий користувач</Trans>
-                </>
-              ) : (
-                <>
-                  <Pencil className="h-4 w-4" />
-                  <Trans>Редагувати користувача</Trans>
-                </>
-              )}
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              <Trans>Створення або редагування користувача</Trans>
-            </DialogDescription>
-          </CrmDialogHeader>
-
-          <CrmDialogBody>
-            {/* ── Wizard Stepper (create-mode only) ─────────────────────── */}
-            {isCreate && !oneStepCreate && (
-              <div className="px-1 pt-2">
-                <CreateWizardStepper current={currentStep} />
-              </div>
-            )}
-
-            {/* ── Step 2: Contract editor (create wizard) ────────────────── */}
-            {isCreate && currentStep === 2 && createdUserId && (
-              <WizardStep2
-                userId={createdUserId}
-                onHasContract={setHasContract}
-                body={wizardContractBody}
-                onBodyChange={(v) => {
-                  setWizardContractBody(v)
-                  setWizardContractDirty(true)
-                }}
-                isDirty={wizardContractDirty}
+      <UserFormPanel
+        open={open}
+        onRequestClose={requestClose}
+        busy={busy}
+        docked={docked}
+        dirty={dirty}
+        title={isCreate ? t`Створення` : t`Редагувати`}
+        description={isCreate ? t`Новий користувач` : t`Редагувати користувача`}
+        // After a request has been sent there is nothing left to cancel.
+        closeLabel={
+          createdUserId || busy || failure !== null || updateMutation.isError
+            ? t`Закрити`
+            : t`Скасувати`
+        }
+        status={busy ? (createMutation.isPending ? t`Створюємо` : t`Зберігаємо`) : null}
+        back={back}
+        secondary={secondary}
+        primary={primary}
+      >
+        <div ref={body}>
+          {onResult ? (
+            <CreateResult value={value} teams={data.dropTeamsForJoin} noTemplate={noTemplate} />
+          ) : createdUserId ? (
+            <>
+              {contractMutation.isError ? (
+                <ContractFailure
+                  key={contractMutation.submittedAt}
+                  error={contractMutation.error}
+                />
+              ) : null}
+              <ContractStep
+                body={typedContract ?? contract.data?.bodyMarkdown ?? null}
+                loadFailed={contract.isError}
+                onRetry={() => void contract.refetch()}
+                onBodyChange={setTypedContract}
+                readOnly={busy}
               />
-            )}
+            </>
+          ) : (
+            <FormIssuesContext value={issues}>
+              {shownFailure ? (
+                <CreateFailureAlert
+                  key={createMutation.submittedAt}
+                  failure={shownFailure}
+                  error={createMutation.error}
+                  drop={value.role === 'DROP'}
+                  email={value.email}
+                  personalEmail={value.role === 'DROP' ? '' : value.personalEmail}
+                  onOtherEmail={startWithOtherEmail}
+                  onWithoutPersonal={createWithoutPersonal}
+                />
+              ) : null}
+              {updateMutation.isError && !emailRefused ? (
+                <EditFailureAlert key={updateMutation.submittedAt} error={updateMutation.error} />
+              ) : null}
+              {loadFailed ? (
+                <FormAlert
+                  testId="user-edit-load-failed"
+                  title={<Trans>Не вдалося завантажити профіль</Trans>}
+                  actions={[
+                    {
+                      label: <Trans>Повторити</Trans>,
+                      onClick: retryLoad,
+                      testId: 'user-edit-retry-load',
+                    },
+                  ]}
+                >
+                  <Trans>Показано лише дані зі списку. Зберегти можна після завантаження.</Trans>
+                </FormAlert>
+              ) : null}
+              {isCreate && !managerViewer ? <CreateWizardStepper current={step} /> : null}
+              {/* Every step stays mounted, so what was typed and its messages survive «Назад». */}
+              <fieldset disabled={frozen} className={CONTROLS}>
+                <div hidden={!on(1)} className="space-y-6">
+                  <IdentitySection {...sections} hideTitle={isCreate} managerViewer={managerViewer}>
+                    {isEdit ? (
+                      <RoleField
+                        {...sections}
+                        editingUser={editingUser}
+                        isSelfAdminEdit={isSelfAdminEdit}
+                      />
+                    ) : null}
+                  </IdentitySection>
+                  <ContactsSection form={form} />
+                </div>
+                <div hidden={!on(2)} className="space-y-6">
+                  {isCreate ? (
+                    <RoleField {...sections} hrOnly={hrOnly} managerViewer={managerViewer} />
+                  ) : null}
+                  {isCreate && value.role === 'DROP' ? (
+                    <p
+                      data-testid="user-dialog-drop-note"
+                      className="flex gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm"
+                    >
+                      <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                      <Trans>
+                        Дропу не зберігаються особистий email і мова інтерфейсу з кроку «Особа».
+                        Якщо обрати іншу роль, вони повернуться.
+                      </Trans>
+                    </p>
+                  ) : null}
+                  {isCreate ? <TeamSection {...sections} {...teamProps()} /> : null}
+                  <TechStackSection form={form} />
+                </div>
+                <div hidden={!on(3)} className="space-y-6">
+                  {loaded ? (
+                    <>
+                      <ContractDataSection {...sections} />
+                      <FinanceSection
+                        {...sections}
+                        canSetManagerShare={isAdmin}
+                        editingUser={editingUser}
+                      />
+                      {managerViewer ? null : <PaymentRequisitesSection form={form} />}
+                    </>
+                  ) : loadFailed ? null : (
+                    <div className="space-y-4" data-testid="user-edit-loading">
+                      <Skeleton className="h-11 w-full" />
+                      <Skeleton className="h-11 w-full" />
+                      <Skeleton className="h-11 w-full" />
+                    </div>
+                  )}
+                  {isEdit ? <TeamSection {...sections} {...teamProps()} /> : null}
+                </div>
+              </fieldset>
+            </FormIssuesContext>
+          )}
+        </div>
+      </UserFormPanel>
 
-            {/* ── Step 3: Confirm (create wizard) ───────────────────────── */}
-            {isCreate && currentStep === 3 && (
-              <WizardStep3
-                hasContract={hasContract}
-                onSaveDraft={handleWizardSaveDraft}
-                onMarkReady={() => markReadyMutation.mutate()}
-                isMarkingReady={markReadyMutation.isPending}
-                onBack={() => setCurrentStep(2)}
-              />
-            )}
-
-            {/* ── Step 1 form (or edit form) — hidden at wizard steps 2/3 ─ */}
-            <div className={cn('grid gap-3 py-2', isCreate && currentStep !== 1 && 'hidden')}>
-              {/* ── Section 1: Identity ─────────────────────────────────── */}
-              <IdentitySection
-                form={form}
-                isCreate={isCreate}
-                isEdit={isEdit}
-                editingUser={editingUser}
-                hrOnly={hrOnly}
-                managerViewer={managerViewer}
-                isSelfAdminEdit={isSelfAdminEdit}
-                originalEmail={originalEmail}
-                onEmailChangeIntent={setPendingEmailChange}
-              />
-
-              {/* ── Section 1.5: Contract data (non-ADMIN only) ─────────── */}
-              <ContractDataSection form={form} isCreate={isCreate} />
-
-              {/* ── Section 2: Contacts ─────────────────────────────────── */}
-              <ContactsSection form={form} />
-
-              {/* ── Section 3: Profession (Tech stack) ──────────────────── */}
-              <TechStackSection form={form} editingUser={editingUser} />
-
-              {/* ── Section 4: Finance ──────────────────────────────────── */}
-              <FinanceSection
-                form={form}
-                isCreate={isCreate}
-                exchangeRates={exchangeRates}
-                canSetManagerShare={me?.role === 'ADMIN'}
-                editingUser={
-                  editingUser ??
-                  (createdUserId && createdRow
-                    ? { id: createdUserId, pendingSeniorShare: null, ...createdRow }
-                    : null)
-                }
-              />
-
-              {!managerViewer && <PaymentRequisitesSection form={form} />}
-
-              <TeamSection
-                form={form}
-                isCreate={isCreate}
-                isEdit={isEdit}
-                hrUsers={hrUsers}
-                selectedHrIds={selectedHrIds}
-                handleHrChange={handleHrChange}
-                hrError={hrError}
-                vacantDropTeams={vacantDropTeams}
-                availableJuniorProjects={availableJuniorProjects}
-                juniorActiveProjects={juniorActiveProjects}
-                onClose={props.onClose}
-              />
-            </div>
-            {/* end step-1 form grid */}
-          </CrmDialogBody>
-
-          <UserDialogFooter
-            form={form}
-            // A MANAGER create is one step: the footer shows the plain submit button.
-            isCreate={isCreate && !oneStepCreate}
-            currentStep={currentStep}
-            setCurrentStep={setCurrentStep}
-            isPending={isPending}
-            submitLabel={submitLabel}
-            createPending={createMutation.isPending}
-            onClose={handleClose}
-          />
-        </CrmDialogContent>
-      </Dialog>
-
-      {/* ut-9: Email change warning. Confirms or reverts the email field. */}
-      <EmailChangeWarningDialog
-        pendingEmailChange={pendingEmailChange}
-        editingUser={editingUser}
-        originalEmail={originalEmail}
-        onCancel={() => {
-          form.setFieldValue('email', originalEmail)
-          setPendingEmailChange(null)
-        }}
-        // Stryker disable next-line ArrowFunction: equivalent mutant — Radix AlertDialogAction also fires onOpenChange(false), whose onDismiss clears the same state, so no assertion can tell a no-op onConfirm apart (kept verbatim from the pre-extraction handler)
-        onConfirm={() => setPendingEmailChange(null)}
-        onDismiss={() => setPendingEmailChange(null)}
+      <LeaveConfirm
+        open={open && confirm?.kind === 'leave'}
+        reason={
+          createdUserId
+            ? 'contract'
+            : isEdit
+              ? // Stryker disable next-line StringLiteral: equivalent, `edit` is the reason the question falls back to
+                'edit'
+              : failure === 'unknown'
+                ? 'unknown'
+                : 'create'
+        }
+        email={value.email}
+        onStay={() => setConfirm(null)}
+        onLeave={onClose}
+      />
+      <EmailConfirm
+        open={open && confirm?.kind === 'email'}
+        name={stored.displayName}
+        was={stored.email}
+        now={value.email}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() =>
+          // Stryker disable next-line ConditionalExpression,OptionalChaining: equivalent, this button is there only for that question; it narrows the type
+          confirm?.kind === 'email' && confirmMoney(confirm.request, confirm.money)
+        }
+      />
+      <MoneyConfirm
+        open={open && confirm?.kind === 'money'}
+        name={stored.displayName}
+        // Stryker disable next-line ArrayDeclaration: equivalent, the closed question draws no rows
+        changes={confirm?.kind === 'money' ? confirm.money : []}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() =>
+          // Stryker disable next-line ConditionalExpression,OptionalChaining: equivalent, this button is there only for that question; it narrows the type
+          confirm?.kind === 'money' && confirmMoney(confirm.request, [])
+        }
       />
     </>
+  )
+
+  function teamProps() {
+    return {
+      isEdit,
+      hrUsers: data.hrUsers,
+      selectedHrIds: team.selectedHrIds,
+      handleHrChange: (ids: string[]) => {
+        setHrTouched(true)
+        team.setSelectedHrIds(ids)
+      },
+      hrError: issues.hrIds,
+      vacantDropTeams: data.vacantDropTeams,
+      availableJuniorProjects: data.availableJuniorProjects,
+      juniorActiveProjects: data.juniorActiveProjects,
+      onClose: requestClose,
+    }
+  }
+}
+
+function CreateFailureAlert({
+  failure,
+  error,
+  drop,
+  email,
+  personalEmail,
+  onOtherEmail,
+  onWithoutPersonal,
+}: {
+  failure: NonNullable<ReturnType<typeof createFailure>>
+  error: unknown
+  drop: boolean
+  email: string
+  personalEmail: string
+  onOtherEmail: () => void
+  onWithoutPersonal: () => void
+}) {
+  const { t } = useLingui()
+  if (failure === 'exists') {
+    return (
+      <FormAlert
+        tone="notice"
+        testId="user-create-exists"
+        title={<Trans>Схоже, цього користувача вже створено</Trans>}
+      >
+        <Trans>
+          Користувач з email {email} уже є в списку. Перевірте його, перш ніж створювати ще раз.
+        </Trans>
+      </FormAlert>
+    )
+  }
+  if (failure === 'unknown') {
+    return (
+      <FormAlert
+        testId="user-create-unknown"
+        title={
+          drop ? (
+            <Trans>Невідомо, чи дропа створено</Trans>
+          ) : (
+            <Trans>Невідомо, чи користувача створено</Trans>
+          )
+        }
+      >
+        <Trans>
+          Відповідь не надійшла. Введене залишилось у формі. Другого користувача з цим email
+          створити не можна: якщо його вже створено, «Спробувати ще раз» це покаже.
+        </Trans>
+      </FormAlert>
+    )
+  }
+  if (failure === 'email-taken') {
+    return (
+      <FormAlert testId="user-create-email-taken" title={<Trans>Цей email уже зайнятий</Trans>}>
+        <Trans>
+          Нічого не створено: користувач з email {email} уже є. Введене залишилось у формі.
+        </Trans>
+      </FormAlert>
+    )
+  }
+  if (failure === 'address-taken') {
+    return (
+      <FormAlert
+        testId="user-create-address-taken"
+        title={<Trans>Адреса вже належить іншому користувачу</Trans>}
+        actions={[
+          {
+            label: <Trans>Почати з іншим email</Trans>,
+            onClick: onOtherEmail,
+            testId: 'user-create-other-email',
+          },
+          ...(personalEmail
+            ? [
+                {
+                  label: <Trans>Створити без особистого email</Trans>,
+                  onClick: onWithoutPersonal,
+                  testId: 'user-create-without-personal',
+                },
+              ]
+            : []),
+        ]}
+      >
+        {personalEmail ? (
+          <Trans>
+            Нічого не створено. {email} або особистий email {personalEmail} уже використовує інший
+            користувач. Введене залишилось у формі.
+          </Trans>
+        ) : (
+          <Trans>
+            Нічого не створено. {email} уже використовує інший користувач. Введене залишилось у
+            формі.
+          </Trans>
+        )}
+      </FormAlert>
+    )
+  }
+  return (
+    <FormAlert
+      testId="user-create-failed"
+      title={
+        drop ? (
+          <Trans>Не вдалося створити дропа</Trans>
+        ) : (
+          <Trans>Не вдалося створити користувача</Trans>
+        )
+      }
+    >
+      {getApiErrorMessage(error, t`Сервер відхилив запит.`)}{' '}
+      <Trans>Нічого не створено, введене залишилось у формі.</Trans>
+    </FormAlert>
+  )
+}
+
+/** Both addresses of a request: a refusal of them is over once either is changed. */
+function addressesOf(value: { email: string; personalEmail: string }): string {
+  return `${value.email} ${value.personalEmail}`
+}
+
+function EditFailureAlert({ error }: { error: unknown }) {
+  const { t } = useLingui()
+  if (error instanceof ManagerShareNotSavedError) {
+    return (
+      <FormAlert
+        testId="user-edit-share-failed"
+        title={<Trans>Профіль збережено, але частку менеджера не збережено</Trans>}
+      >
+        {getApiErrorMessage(error.original, t`Спробуйте зберегти частку ще раз`)}
+      </FormAlert>
+    )
+  }
+  if (isUnknownOutcome(error)) {
+    return (
+      <FormAlert testId="user-edit-unknown" title={<Trans>Невідомо, чи зміни збережено</Trans>}>
+        <Trans>Відповідь не надійшла. Введене залишилось у формі, збережіть ще раз.</Trans>
+      </FormAlert>
+    )
+  }
+  return (
+    <FormAlert testId="user-edit-failed" title={<Trans>Не вдалося зберегти зміни</Trans>}>
+      {getApiErrorMessage(error, t`Дані залишилися у формі, спробуйте ще раз.`)}
+    </FormAlert>
+  )
+}
+
+function ContractFailure({ error }: { error: unknown }) {
+  const { t } = useLingui()
+  return error instanceof ContractNotReadyError ? (
+    <FormAlert
+      testId="user-contract-ready-failed"
+      title={<Trans>Не вдалося позначити контракт готовим до підписання</Trans>}
+    >
+      {getApiErrorMessage(error.original, t`Текст збережено як чернетку. Спробуйте ще раз.`)}
+    </FormAlert>
+  ) : (
+    <FormAlert
+      testId="user-contract-save-failed"
+      title={<Trans>Не вдалося зберегти контракт</Trans>}
+    >
+      {getApiErrorMessage(error, t`Текст залишився в редакторі. Спробуйте ще раз.`)}
+    </FormAlert>
   )
 }

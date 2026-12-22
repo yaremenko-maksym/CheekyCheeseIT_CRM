@@ -86,11 +86,14 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-vi.mock('@/hooks/use-user-profile', () => ({
-  // useUser(id, enabled) — the dialog merges this over the slim list-item.
-  // Return "no data yet" so the form falls back to the passed-in `user` prop
-  // (which already carries every field for this test — no slim/full split).
-  useUser: () => ({ data: undefined, isLoading: false, error: null }),
+vi.mock('../user-dialog/useEditingUser', () => ({
+  // The user in the prop is the full profile, already loaded.
+  useEditingUser: ({ listUser }: { listUser: UserProfileDto | null }) => ({
+    editingUser: listUser,
+    fullProfileLoadedId: listUser?.id ?? null,
+    loadFailed: false,
+    retryLoad: vi.fn(),
+  }),
 }))
 
 // Real useMutation pass-through (mirrors UserDialog.create-wizard.test.tsx) so
@@ -130,6 +133,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 import { UserDialog } from '../UserDialog'
+import { saveEdit } from './form-actions'
 
 const dropUser: UserProfileDto = {
   id: 'drop-1',
@@ -190,7 +194,7 @@ describe('UserDialog — edit-mode DROP share % persists on submit (prod bug rep
     fireEvent.blur(shareInput)
     expect(shareInput).toHaveValue(10)
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
 
     await waitFor(() => {
       expect(mockPatch).toHaveBeenCalled()
@@ -221,7 +225,7 @@ describe('UserDialog — edit-mode SENIOR share % persists on submit (regression
     fireEvent.blur(shareInput)
     expect(shareInput).toHaveValue(30)
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
 
     await waitFor(() => {
       expect(mockPatch).toHaveBeenCalled()

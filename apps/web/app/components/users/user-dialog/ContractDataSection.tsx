@@ -3,8 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import { z } from 'zod'
 import { CONTRACT_ROLES } from '@crm/shared'
 import { Input } from '@/components/ui/input'
-import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
-import { cn } from '@/lib/utils'
+import { translateZodIssue } from '@/lib/axios-utils'
 import { Field, Section } from '../section'
 
 // TanStack Form render props require many generics — same suppression as
@@ -45,51 +44,32 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                   if (r.success) return undefined
                   return translateZodIssue(r.error.issues[0])
                 },
-                // A3-3 AC6 / bug #2: surface superRefine error on submit attempt
-                // for contract-eligible roles (SENIOR/HR/JUNIOR/DROP/MANAGER).
-                // This fires when form.handleSubmit() is called and makes the
-                // red border + error text visible without requiring blur first.
-                onSubmit: ({ value }) => {
-                  if (isCreate && CONTRACT_ROLES.has(role) && !value.trim()) {
-                    return translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT')
-                  }
-                  return undefined
-                },
               }}
             >
               {(field) => {
-                // Show inline error in two cases:
-                // 1. onBlur validator fired (field was touched + dirty)
-                // 2. onSubmit validator fired (user clicked «Далее» without
-                //    filling legalFullName for a contract-eligible role).
-                //    TanStack Form populates errorMap.onSubmit after handleSubmit.
-                const blurErr =
-                  // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only onBlur validator bails on !isDirty and runs only on blur (isTouched), so `errorMap.onBlur` can exist only when the field is both touched and dirty; the gate cannot change what is rendered
-                  field.state.meta.isTouched && field.state.meta.isDirty
-                    ? (field.state.meta.errorMap.onBlur as string | undefined)
-                    : undefined
-                const submitErr = field.state.meta.errorMap.onSubmit as string | undefined
-                const err = submitErr ?? blurErr
-                const showError = !!err
+                // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validator bails on !isDirty and runs only on blur (isTouched); the gate cannot change what is rendered
+                const showError = field.state.meta.isTouched && field.state.meta.isDirty
+                const err = showError ? field.state.meta.errors[0] : undefined
                 return (
                   <Field
                     label={t`Юридичне ПІБ`}
-                    error={showError ? err : undefined}
+                    name="legalFullName"
+                    error={err}
+                    required={isCreate && CONTRACT_ROLES.has(role)}
                     hint={t`Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові.`}
                   >
-                    <Input
-                      placeholder={t`Іваненко Іван Іванович`}
-                      value={field.state.value}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      onBlur={field.handleBlur}
-                      aria-invalid={showError ? true : undefined}
-                      autoCapitalize="words"
-                      autoComplete="off"
-                      className={cn(
-                        showError && 'border-destructive focus-visible:ring-destructive/30',
-                      )}
-                      data-testid="user-dialog-legal-full-name"
-                    />
+                    {(control) => (
+                      <Input
+                        {...control}
+                        placeholder={t`Іваненко Іван Іванович`}
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        autoCapitalize="words"
+                        autoComplete="off"
+                        data-testid="user-dialog-legal-full-name"
+                      />
+                    )}
                   </Field>
                 )
               }}
@@ -100,15 +80,19 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
               {(field) => (
                 <Field
                   label={t`Адреса реєстрації (ФОП)`}
+                  name="registrationAddress"
                   hint={t`Ця адреса підставляється в текст контракту`}
                 >
-                  <Input
-                    placeholder={t`м. Київ, вул. Хрещатик, 1`}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    data-testid="user-dialog-registration-address"
-                  />
+                  {(control) => (
+                    <Input
+                      {...control}
+                      placeholder={t`м. Київ, вул. Хрещатик, 1`}
+                      value={field.state.value}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      onBlur={field.handleBlur}
+                      data-testid="user-dialog-registration-address"
+                    />
+                  )}
                 </Field>
               )}
             </form.Field>

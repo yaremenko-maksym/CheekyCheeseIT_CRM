@@ -56,6 +56,7 @@ import type { Page } from '@playwright/test'
 import { card, cardSenior, mockJobQueue, MOCK_IDS } from '../fixtures/job-queue'
 import type { QueueCardSenior } from '../fixtures/job-queue'
 import { SENIOR_ROLES, pickRoles } from './fixtures/senior-roles'
+import { openCreateForm, pickRole, toStep } from './fixtures/user-form'
 
 /**
  * The state a profile test starts from and restores. Set, never read: a seeded senior holds none
@@ -169,9 +170,7 @@ async function openMockedCard(page: Page, seniors: QueueCardSenior[]): Promise<v
 }
 
 test.describe('Senior technical roles — forms, surfaces and the backend floor', () => {
-  test('ADMIN creates a SENIOR with roles; the users list shows the role chips', async ({
-    page,
-  }) => {
+  test('ADMIN creates a SENIOR with roles; the users list names them', async ({ page }) => {
     const uk = await loadMessages('uk')
     const email = uniqueEmail('admin')
     await loginViaApi(page, SEED_ADMIN_EMAIL)
@@ -179,16 +178,13 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
     expect(hr, `seed HR ${SEED_EMAILS.hrA} must exist`).not.toBeNull()
     await page.goto('/users')
 
-    await expect(page.getByTestId('users-list')).toBeVisible()
-    await page.getByTestId('users-create-button').click()
-    await page.getByPlaceholder('user@cheekycheese.dev').fill(email)
-    await page.getByTestId('user-dialog-name').fill('Roles Five E2E')
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
-    await page.getByTestId('user-dialog-legal-full-name').fill('Ролі П’ять Тестовий')
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'), { email, name: 'Roles Five E2E' })
     await pickRoles(page)
-    await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
     await pickHr(page, hr!.id)
+    await toStep(page, 3)
+    await page.getByTestId('user-dialog-legal-full-name').fill('Ролі П’ять Тестовий')
+    await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
 
     const created = page.waitForResponse(
       (res) =>
@@ -196,7 +192,7 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
         res.request().method() === 'POST' &&
         res.status() < 400,
     )
-    await page.getByTestId('wizard-next-btn').click()
+    await page.getByTestId('user-dialog-submit').click()
 
     const body = (await (await created).json()) as { id: string; technicalRoles?: string[] }
     const id = body.id
@@ -204,13 +200,13 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
       // The API stored exactly what the form collected, in canonical order.
       expect(await rolesOf(page, id)).toEqual([...SENIOR_ROLES])
 
-      // And the list renders one chip per role on that senior's row.
+      // And that senior's row names them: the first one, the rest folds into «Ще N» by the width.
       await page.goto('/users')
       const row = page.getByTestId(`user-row-${id}`)
       await expect(row).toBeVisible()
-      for (const role of SENIOR_ROLES) {
-        await expect(row.getByTestId(`role-chip-${role}`)).toBeVisible()
-      }
+      await expect(row.getByTestId('user-chip').first()).toHaveText(
+        assertInCatalog(uk, 'Бекенд-розробник'),
+      )
     } finally {
       await archiveUserViaApi(page, id)
     }
@@ -230,16 +226,13 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
     // a toast assertion would not prove.
     const posts = createRequests(page)
 
-    await page.getByTestId('users-create-button').click()
-    await page.getByPlaceholder('user@cheekycheese.dev').fill(uniqueEmail('noroles'))
-    await page.getByTestId('user-dialog-name').fill('No Roles E2E')
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
-    await page.getByTestId('user-dialog-legal-full-name').fill('Без Ролей Тестовий')
-    await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'), {
+      email: uniqueEmail('noroles'),
+      name: 'No Roles E2E',
+    })
     await pickHr(page, hr!.id)
-    // Every other required field is filled — including the HR the wizard also demands — so the
-    // roles floor is the only thing left that can block the submit.
+    // Everything else the step asks for is there, so only the roles can hold it.
     await page.getByTestId('wizard-next-btn').click()
 
     const error = page.getByTestId('roles-section-error')

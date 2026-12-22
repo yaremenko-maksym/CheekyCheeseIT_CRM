@@ -197,7 +197,7 @@ describe('RolesSection', () => {
   it('search matches the group name', async () => {
     const user = await setup()
     await user.click(screen.getByTestId('roles-section-add-trigger'))
-    await user.type(screen.getByPlaceholderText('Пошук ролі…'), 'Мобільна')
+    await user.type(screen.getByPlaceholderText('Пошук ролі'), 'Мобільна')
     expect(options().map((o) => o.dataset['testid'])).toEqual([
       'roles-section-option-IOS_ENGINEER',
       'roles-section-option-ANDROID_ENGINEER',

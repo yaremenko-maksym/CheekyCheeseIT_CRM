@@ -9,6 +9,7 @@ import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { Button } from '@/components/ui/button'
 import { ArchiveUserConfirmDialog } from '@/components/users/ArchiveUserConfirmDialog'
+import { cn } from '@/lib/utils'
 import { UserDialog } from '@/components/users/UserDialog'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { useRoleGuard } from '@/hooks/use-role-guard'
@@ -106,7 +107,6 @@ function UsersPageContent({
   const { i18n } = useLingui()
   const locale = useLocale()
   const [createOpen, setCreateOpen] = useState(false)
-  const [createKey, setCreateKey] = useState(0)
   const [editUser, setEditUser] = useState<UserProfileDto | null>(null)
   const [archiveUser, setArchiveUser] = useState<UserProfileDto | null>(null)
   // Manual focus restoration for the create-dialog: since the dialog is opened
@@ -150,8 +150,7 @@ function UsersPageContent({
   )
 
   const openCreate = () => {
-    // Stryker disable next-line ArithmeticOperator: equivalent, any new key remounts the create dialog
-    setCreateKey((k) => k + 1)
+    setEditUser(null)
     setCreateOpen(true)
   }
   // No layout ever draws another status's rows: while the kept previous data stands in for an
@@ -172,11 +171,14 @@ function UsersPageContent({
     onRetry: () => void refetch(),
     onEdit: (user: UserProfileDto, opener?: string) => {
       rowOpener.current = opener ?? null
+      setCreateOpen(false)
       setEditUser(user)
     },
     // The handler's own check: a row whose archive is refused (the viewer's) never opens the confirmation.
     onArchive: (user: UserProfileDto, opener?: string) => {
       rowOpener.current = opener ?? null
+      setCreateOpen(false)
+      setEditUser(null)
       setArchiveUser(archiveTarget(user, meId))
     },
   }
@@ -240,12 +242,20 @@ function UsersPageContent({
   )
 
   return (
-    <div className="flex flex-col h-full">
+    <div
+      className={cn(
+        // Stryker disable ConditionalExpression,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout
+        'flex h-full flex-col',
+        // The docked form is 480 px wide at the right edge of the window, over the page's own padding.
+        (createOpen || editUser) && 'min-[90rem]:pr-[480px]',
+        // Stryker restore ConditionalExpression,LogicalOperator,StringLiteral
+      )}
+    >
       <ByDevice mobile={touchList('mobile')} tablet={touchList('tablet')} desktop={desktop} />
 
       <UserDialog
         mode="create"
-        key={createKey}
+        docked
         open={createOpen}
         onClose={() => {
           setCreateOpen(false)
@@ -254,7 +264,7 @@ function UsersPageContent({
           requestAnimationFrame(() => createTriggerRef.current?.focus())
         }}
       />
-      <UserDialog mode="edit" user={editUser} onClose={closeRowContainer} />
+      <UserDialog mode="edit" docked user={editUser} onClose={closeRowContainer} />
       <ArchiveUserConfirmDialog
         user={archiveUser}
         // The undo is the archived row's own restore, so it has that row's gate.

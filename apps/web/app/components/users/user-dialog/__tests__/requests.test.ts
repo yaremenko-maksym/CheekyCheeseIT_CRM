@@ -1,0 +1,367 @@
+/** What blocks the user form and what it sends (slice 4b): requests, create steps, money changes. */
+import { beforeEach, describe, expect, it } from 'vitest'
+import { i18n } from '@lingui/core'
+import type { UserProfileDto } from '@crm/shared'
+import { translateZodCode } from '@/lib/axios-utils'
+import { loadCatalog } from '@/test/i18n'
+import { firstBrokenStep, issuesUpTo } from '../create-steps'
+import { buildUserDialogDefaults } from '../form-defaults'
+import { moneyChanges, type MoneyChange } from '../money-changes'
+import { createRequest, editRequest, type UserFormValue } from '../requests'
+
+const HR = '11111111-1111-4111-8111-111111111111'
+const TEAM = '22222222-2222-4222-8222-222222222222'
+const WALLET = `0x${'a'.repeat(40)}`
+const IBAN = `UA${'1'.repeat(27)}`
+const RATES = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '20261222' }
+
+beforeEach(() => loadCatalog('uk'))
+
+const filled = (over: Partial<UserFormValue> = {}): UserFormValue => ({
+  ...buildUserDialogDefaults(null, { hrOnly: false }),
+  email: 'daryna@example.com',
+  displayName: 'Дарина Ярошенко',
+  legalFullName: 'Ярошенко Дарина Іванівна',
+  monthlySalary: '1000',
+  bankUahRecipient: 'Ярошенко Дарина',
+  bankUahIban: IBAN,
+  bankUahRnokpp: '1234567890',
+  walletUsdtErc20: WALLET,
+  technicalRoles: ['BACKEND_ENGINEER'] as unknown as UserFormValue['technicalRoles'],
+  ...over,
+})
+const create = (over: Partial<UserFormValue> = {}, hrIds = [HR], managerViewer = false) =>
+  createRequest(filled(over), { hrIds, exchangeRates: RATES, managerViewer })
+
+describe('createRequest', () => {
+  it.each(['JUNIOR', 'HR', 'SENIOR'] as const)('%s: a filled form is a user request', (role) => {
+    const { issues, request } = create({ role })
+    expect(issues).toEqual({})
+    expect(request).toMatchObject({ kind: 'user', body: { role, email: 'daryna@example.com' } })
+  })
+
+  it('DROP: a filled form is a drop request with his HR', () => {
+    expect(create({ role: 'DROP' }).request).toMatchObject({ kind: 'drop', body: { hrIds: [HR] } })
+  })
+
+  it('names every empty required field of a new JUNIOR at once', () => {
+    const { issues, request } = createRequest(buildUserDialogDefaults(null, { hrOnly: false }), {
+      hrIds: [],
+      exchangeRates: RATES,
+      managerViewer: false,
+    })
+    expect(request).toBeNull()
+    expect(issues).toEqual({
+      email: translateZodCode('EMAIL_REQUIRED'),
+      displayName: translateZodCode('DISPLAY_NAME_MIN'),
+      legalFullName: translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT'),
+      monthlySalary: translateZodCode('MONTHLY_SALARY_REQUIRED'),
+      bankUahRecipient: translateZodCode('RECIPIENT_NAME_MIN'),
+      bankUahIban: translateZodCode('IBAN_FORMAT'),
+      bankUahRnokpp: translateZodCode('RNOKPP_FORMAT'),
+    })
+  })
+
+  it.each([
+    ['SENIOR', {}, true],
+    ['DROP', {}, true],
+    ['SENIOR', { teamMode: 'JOIN_DROP_TEAM', dropTeamId: TEAM }, false],
+    ['JUNIOR', {}, false],
+    ['HR', {}, false],
+  ] as const)('%s %o without an HR: blocked %s', (role, over, blocked) => {
+    const { issues } = create({ role, ...over }, [])
+    expect(issues.hrIds).toBe(blocked ? translateZodCode('HR_REQUIRED_MIN') : undefined)
+  })
+
+  it('joining a drop team needs the team, and only then', () => {
+    const message = translateZodCode('DROP_TEAM_ID_REQUIRED')
+    expect(create({ role: 'SENIOR', teamMode: 'JOIN_DROP_TEAM' }).issues).toEqual({
+      dropTeamId: message,
+    })
+    // The mode picked before the role was changed back does not count.
+    expect(create({ role: 'JUNIOR', teamMode: 'JOIN_DROP_TEAM' }).issues).toEqual({})
+  })
+
+  it('a SENIOR needs a technical role', () => {
+    expect(create({ role: 'SENIOR', technicalRoles: [] }).issues).toEqual({
+      technicalRoles: translateZodCode('SENIOR_MIN_ROLES'),
+    })
+  })
+
+  it('a MANAGER target needs a share above zero, and no legal name', () => {
+    expect(create({ role: 'MANAGER', legalFullName: '' }).issues).toEqual({
+      managerSharePercent: translateZodCode('MANAGER_SHARE_REQUIRED'),
+    })
+    expect(create({ role: 'MANAGER', legalFullName: '', managerSharePercent: 40 }).issues).toEqual(
+      {},
+    )
+  })
+
+  it.each(['JUNIOR', 'DROP'] as const)('a MANAGER viewer sends no payout details (%s)', (role) => {
+    const { issues, request } = create(
+      { role, personalEmail: 'own@example.com', bankUahIban: '' },
+      [HR],
+      true,
+    )
+    expect(issues).toEqual({})
+    for (const key of ['paymentMethod', 'bankUahRecipient', 'personalEmail']) {
+      expect(request?.body).not.toHaveProperty(key)
+    }
+  })
+
+  it('a phone that is not a number is refused; a bare country code is an empty field', () => {
+    expect(create({ phone: '+380123' as UserFormValue['phone'] }).issues).toEqual({
+      phone: translateZodCode('PHONE_INVALID'),
+    })
+    expect(create({ phone: '+380' as UserFormValue['phone'] }).issues).toEqual({})
+  })
+})
+
+const stored = (over: Partial<UserProfileDto> = {}) =>
+  ({
+    id: 'u1',
+    email: 'oleh@example.com',
+    displayName: 'Олег Ткач',
+    role: 'JUNIOR',
+    telegram: null,
+    phone: null,
+    techStack: [],
+    technicalRoles: [],
+    seniorSharePercent: 26,
+    monthlySalary: '1000.00',
+    salaryCurrency: 'USD',
+    paymentMethod: 'BANK_UAH_FOP',
+    bankUahRecipient: 'Ткач Олег',
+    bankUahIban: IBAN,
+    bankUahRnokpp: '1234567890',
+    legalFullName: 'Ткач Олег Петрович',
+    ...over,
+  }) as unknown as UserProfileDto
+
+const edit = (user: UserProfileDto, over: Partial<UserFormValue> = {}, admin = true) => {
+  const value = { ...buildUserDialogDefaults(user, { hrOnly: false }), ...over }
+  const checked = editRequest(value, {
+    editingUser: user,
+    hrIds: [],
+    exchangeRates: RATES,
+    seededTeam: null,
+    canSetManagerShare: admin,
+  })
+  return { ...checked, value, user }
+}
+
+describe('editRequest', () => {
+  it('an untouched form is a request without email or payout details', () => {
+    const { issues, request } = edit(stored())
+    expect(issues).toEqual({})
+    expect(request).not.toHaveProperty('email')
+    expect(request).not.toHaveProperty('paymentMethod')
+    expect(request?.managerSharePercent).toBeUndefined()
+  })
+
+  it('a cleared email, name and salary are named', () => {
+    expect(edit(stored(), { email: ' ', displayName: '', monthlySalary: '' })).toMatchObject({
+      request: null,
+      issues: {
+        email: translateZodCode('EMAIL_REQUIRED'),
+        displayName: translateZodCode('DISPLAY_NAME_MIN'),
+        monthlySalary: translateZodCode('MONTHLY_SALARY_REQUIRED'),
+      },
+    })
+  })
+
+  it('legacy rows without a salary or roles still save other fields', () => {
+    expect(edit(stored({ monthlySalary: null })).issues).toEqual({})
+    expect(edit(stored({ role: 'SENIOR', paymentMethod: 'USDT_ERC20' })).issues).toEqual({})
+  })
+
+  it('a SENIOR who had roles cannot lose them all', () => {
+    const user = stored({ role: 'SENIOR', technicalRoles: ['BACKEND_ENGINEER'] as never })
+    expect(edit(user, { technicalRoles: [] }).issues).toEqual({
+      technicalRoles: translateZodCode('SENIOR_MIN_ROLES'),
+    })
+  })
+
+  it('the salary rule rests while the form shows a share instead', () => {
+    expect(edit(stored(), { role: 'DROP', monthlySalary: '' }).issues).toEqual({})
+    const roles = ['BACKEND_ENGINEER'] as unknown as UserFormValue['technicalRoles']
+    expect(
+      edit(stored(), { role: 'SENIOR', monthlySalary: '', technicalRoles: roles }).issues,
+    ).toEqual({})
+  })
+
+  it('a manager share: an ADMIN must set it, another viewer never sees or sends it', () => {
+    const user = stored({ role: 'MANAGER', managerSharePercent: null })
+    expect(edit(user).issues).toEqual({
+      managerSharePercent: translateZodCode('MANAGER_SHARE_REQUIRED'),
+    })
+    expect(edit(user, {}, false).issues).toEqual({})
+    expect(edit(user, { managerSharePercent: 30 }).request?.managerSharePercent).toBe(30)
+  })
+})
+
+describe('moneyChanges', () => {
+  const changes = (user: UserProfileDto, over: Partial<UserFormValue> = {}) => {
+    const { request, value, issues } = edit(user, over)
+    expect(issues).toEqual({})
+    const text = (v: MoneyChange['was']) => (v !== null && typeof v === 'object' ? i18n._(v) : v)
+    return moneyChanges(request!, value, user).map((c) => [c.field, text(c.was), text(c.now)])
+  }
+  // Intl puts a no-break space in amounts.
+  const plain = (rows: unknown[][]) =>
+    rows.map((row) => row.map((c) => (typeof c === 'string' ? c.replace(/\s/g, ' ') : c)))
+
+  it('nothing money-like changed: no question', () => {
+    expect(changes(stored(), { displayName: 'Олег Ткаченко', phone: '' })).toEqual([])
+    // Typed back to the same number.
+    expect(changes(stored(), { monthlySalary: '1000' })).toEqual([])
+  })
+
+  it('the salary as typed, in its own currency', () => {
+    const [row] = plain(changes(stored(), { monthlySalary: '48000', salaryCurrency: 'UAH' }))
+    expect(row?.[0]).toBe('monthlySalary')
+    expect(row?.[1]).toMatch(/1 ?000/)
+    expect(row?.[2]).toMatch(/48 ?000/)
+  })
+
+  it('a row says in words what it is', () => {
+    const { request, value } = edit(stored(), { monthlySalary: '1500' })
+    const user = stored({ salaryCurrency: null as never })
+    const [row] = moneyChanges(request!, value, user)
+    expect(i18n._(row!.label)).toBe('Місячна зарплата')
+    // No stored currency means the default one.
+    expect(row!.was).toBe(moneyChanges(request!, value, stored())[0]!.was)
+    const all = moneyChanges(
+      {
+        monthlySalary: 1,
+        seniorSharePercent: 41,
+        dropSharePercent: 42,
+        managerSharePercent: 43,
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: WALLET,
+      } as never,
+      value,
+      stored(),
+    )
+    expect(all.map((c) => i18n._(c.label))).toEqual([
+      'Місячна зарплата',
+      'Частка сеньйора',
+      'Частка дропа',
+      'Частка менеджера',
+      'Спосіб виплати',
+      'Гаманець USDT (ERC-20)',
+    ])
+    const bank = moneyChanges(
+      {
+        paymentMethod: 'BANK_UAH_FOP',
+        bankUahRecipient: 'а',
+        bankUahIban: 'б',
+        bankUahRnokpp: 'в',
+      } as never,
+      value,
+      stored(),
+    )
+    expect(bank.map((c) => i18n._(c.label))).toEqual(['ПІБ отримувача (ФОП)', 'IBAN', 'РНОКПП'])
+  })
+
+  it('money that is not in the request is not a question', () => {
+    const { value } = edit(stored(), { monthlySalary: '1500' })
+    const user = stored({ dropSharePercent: 5, managerSharePercent: 30 })
+    expect(moneyChanges({} as never, value, user)).toEqual([])
+  })
+
+  it('a salary that was never set', () => {
+    expect(changes(stored({ monthlySalary: null }), { monthlySalary: '500' })[0]?.[1]).toBeNull()
+  })
+
+  it('shares: senior, drop and manager', () => {
+    expect(
+      changes(stored({ role: 'SENIOR', paymentMethod: 'USDT_ERC20' }), { seniorSharePercent: 40 }),
+    ).toEqual([['seniorSharePercent', '26%', '40%']])
+    expect(changes(stored({ role: 'DROP', dropSharePercent: 5 }), { dropSharePercent: 7 })).toEqual(
+      [['dropSharePercent', '5%', '7%']],
+    )
+    expect(
+      changes(stored({ role: 'MANAGER', managerSharePercent: null }), { managerSharePercent: 30 }),
+    ).toEqual([['managerSharePercent', null, '30%']])
+  })
+
+  it('another payout method: the method and where the money now goes', () => {
+    expect(changes(stored(), { paymentMethod: 'USDT_ERC20', walletUsdtErc20: WALLET })).toEqual([
+      ['paymentMethod', 'ФОП (UAH)', 'USDT ERC-20'],
+      ['walletUsdtErc20', null, WALLET],
+    ])
+  })
+
+  it('bank details one by one; the bank name alone is not a question', () => {
+    const other = `UA${'2'.repeat(27)}`
+    expect(
+      changes(stored(), {
+        bankUahRecipient: 'Ткач О. П.',
+        bankUahIban: other,
+        bankUahRnokpp: '0987654321',
+      }),
+    ).toEqual([
+      ['bankUahRecipient', 'Ткач Олег', 'Ткач О. П.'],
+      ['bankUahIban', IBAN, other],
+      ['bankUahRnokpp', '1234567890', '0987654321'],
+    ])
+    expect(changes(stored(), { bankUahBankName: 'Банк' })).toEqual([])
+  })
+
+  it('the first method and details of a user who had none', () => {
+    const user = stored({
+      paymentMethod: null,
+      bankUahRecipient: null,
+      bankUahIban: null,
+      bankUahRnokpp: null,
+    })
+    expect(
+      changes(user, {
+        bankUahRecipient: 'Ткач Олег',
+        bankUahIban: IBAN,
+        bankUahRnokpp: '1234567890',
+      }),
+    ).toEqual([
+      ['paymentMethod', null, 'ФОП (UAH)'],
+      ['bankUahRecipient', null, 'Ткач Олег'],
+      ['bankUahIban', null, IBAN],
+      ['bankUahRnokpp', null, '1234567890'],
+    ])
+  })
+})
+
+describe('create steps', () => {
+  const all = Object.fromEntries(
+    [
+      'displayName',
+      'email',
+      'personalEmail',
+      'locale',
+      'telegram',
+      'phone',
+      'role',
+      'teamMode',
+      'dropTeamId',
+      'hrIds',
+      'projectId',
+      'techStack',
+      'technicalRoles',
+      'monthlySalary',
+      'form',
+    ].map((field) => [field, 'x']),
+  )
+
+  it('a step shows its own issues and those before it', () => {
+    expect(Object.keys(issuesUpTo(all, 1))).toEqual(Object.keys(all).slice(0, 6))
+    expect(Object.keys(issuesUpTo(all, 2))).toEqual(Object.keys(all).slice(0, 13))
+    expect(issuesUpTo(all, 3)).toEqual(all)
+  })
+
+  it('the flow goes back to the first step with an issue', () => {
+    expect(firstBrokenStep({})).toBeNull()
+    expect(firstBrokenStep({ monthlySalary: 'x' })).toBe(3)
+    expect(firstBrokenStep({ monthlySalary: 'x', hrIds: 'x' })).toBe(2)
+    expect(firstBrokenStep(all)).toBe(1)
+  })
+})

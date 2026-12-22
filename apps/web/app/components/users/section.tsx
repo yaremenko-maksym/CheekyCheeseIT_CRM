@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { cn } from '@/lib/utils'
 import { Label } from '@/components/ui/label'
+import { useFieldIssue } from './form-issues'
 
 /**
  * Generic section wrapper for sectioned dialogs
@@ -12,19 +13,24 @@ import { Label } from '@/components/ui/label'
 export function Section({
   title,
   children,
-  className,
+  hideTitle,
 }: {
   title: string
   children: React.ReactNode
-  className?: string
+  /** The step name above already says it: the heading stays for screen readers. */
+  hideTitle?: boolean | undefined
 }) {
   const headingId = useId()
   return (
-    <section
-      aria-labelledby={headingId}
-      className={cn('rounded-md border border-border/60 bg-muted/20 p-3 space-y-3', className)}
-    >
-      <h3 id={headingId} className="text-xs font-medium text-muted-foreground">
+    <section aria-labelledby={headingId} className="space-y-3">
+      <h3
+        id={headingId}
+        className={cn(
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+          'text-xs font-medium uppercase tracking-wide text-muted-foreground',
+          hideTitle && 'sr-only',
+        )}
+      >
         {title}
       </h3>
       {children}
@@ -32,43 +38,76 @@ export function Section({
   )
 }
 
+/** What a `Field` gives its control: the label, the hint and the error are tied to it. */
+export interface FieldControl {
+  id: string
+  'aria-invalid': true | undefined
+  'aria-describedby': string | undefined
+}
+
 export function Field({
   label,
-  error,
+  name,
+  error: ownError,
   required,
   hint,
-  hintId,
-  errorId,
   children,
 }: {
   label: string
+  /** Form field: shows its issue from `FormIssuesContext` and keeps the room for the message. */
+  name?: string | undefined
   error?: string | undefined
-  /** `id` of the error line, for the control's `aria-describedby`. */
-  errorId?: string | undefined
   required?: boolean | undefined
-  /** Inline helper text below the label — shown before/instead of error. */
+  /** Helper text under the control; an error takes its place without moving the next field. */
   hint?: string | undefined
-  /** `id` of the hint line, for the control's `aria-describedby`. */
-  hintId?: string | undefined
-  children: React.ReactNode
+  /** A control that takes `FieldControl`, or a group that names itself. */
+  children: React.ReactNode | ((control: FieldControl) => React.ReactNode)
 }) {
+  const id = useId()
+  const messageId = `${id}message`
+  const issue = useFieldIssue(name)
+  const error = ownError ?? issue
+  const wired = typeof children === 'function'
   return (
     <div className="grid gap-1.5">
-      <Label className={cn(error && 'text-destructive')}>
+      <Label
+        {...(wired && { htmlFor: id })}
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the message and `aria-invalid` say it
+        className={cn('text-muted-foreground', error && 'text-destructive')}
+      >
         {label}
         {required && <span className="ml-0.5 text-destructive">*</span>}
       </Label>
-      {children}
-      {error ? (
-        // A field wired by `errorId` (the tech stack) announces its error when it appears.
-        <p id={errorId} role={errorId ? 'alert' : undefined} className="text-xs text-destructive">
-          {error}
-        </p>
-      ) : hint ? (
-        <p id={hintId} className="text-xs text-muted-foreground">
-          {hint}
-        </p>
-      ) : null}
+      {wired
+        ? children({
+            id,
+            'aria-invalid': error ? true : undefined,
+            'aria-describedby': error || hint ? messageId : undefined,
+          })
+        : children}
+      <div
+        // Stryker disable next-line ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout
+        className={cn('grid text-xs', name ? 'min-h-8' : 'empty:hidden')}
+      >
+        {hint ? (
+          <p
+            {...(!error && { id: messageId })}
+            className={cn(
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              'text-muted-foreground [grid-area:1/1]',
+              // The hidden hint keeps its lines, so an error moves nothing.
+              error && 'invisible',
+            )}
+          >
+            {hint}
+          </p>
+        ) : null}
+        {error ? (
+          <p id={messageId} className="text-destructive [grid-area:1/1]">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }

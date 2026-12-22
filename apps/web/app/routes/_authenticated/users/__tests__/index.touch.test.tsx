@@ -5,7 +5,7 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useEffect, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
@@ -37,7 +37,6 @@ const { address, navigateMock, apiGet, apiDelete, dialog } = vi.hoisted(() => {
     apiGet: vi.fn(),
     apiDelete: vi.fn(),
     dialog: {
-      createMounts: 0,
       /** Mount the real archive confirmation instead of its stub. */
       realArchive: false,
       /** Mount the real edit dialog instead of its stub. */
@@ -126,9 +125,6 @@ vi.mock('@/components/users/UserDialog', async (orig) => {
     user?: { displayName: string } | null
     onClose: () => void
   }) => {
-    useEffect(() => {
-      if (mode === 'create') dialog.createMounts += 1
-    }, [mode])
     if (mode === 'edit')
       return user ? (
         <div role="dialog" aria-label="edit-stub">
@@ -223,7 +219,6 @@ beforeEach(async () => {
   apiGet.mockResolvedValue({ data: [USER] })
   navigateMock.mockClear()
   address.search = {}
-  dialog.createMounts = 0
   dialog.realArchive = false
   dialog.realEdit = false
   apiDelete.mockReset()
@@ -247,18 +242,16 @@ describe('/users on a phone', () => {
     expect(screen.getByRole('button', { name: 'Додати користувача' }).textContent).toBe('')
   })
 
-  it('opens a fresh create dialog from the add button, every time', async () => {
+  it('opens the create dialog from the add button, every time', async () => {
     renderRoute(375)
     await screen.findByTestId('user-row-u-1')
     expect(screen.queryByRole('dialog', { name: 'create-stub' })).not.toBeInTheDocument()
-    expect(dialog.createMounts).toBe(1)
     await userEvent.click(screen.getByRole('button', { name: 'Додати користувача' }))
     expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument()
-    expect(dialog.createMounts).toBe(2)
     await userEvent.click(screen.getByRole('button', { name: 'close-stub' }))
     expect(screen.queryByRole('dialog', { name: 'create-stub' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Додати користувача' }))
-    expect(dialog.createMounts).toBe(3)
+    expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument()
   })
 
   it('refetches the list from the retry button after a failed load', async () => {
@@ -295,15 +288,13 @@ describe.each([1024, 1440])('/users on a desktop at %i px', (width) => {
 })
 
 describe('/users on a desktop', () => {
-  it('opens a fresh create dialog from the labelled add button', async () => {
+  it('opens the create dialog from the labelled add button', async () => {
     renderRoute(1280)
     await screen.findByTestId('user-row-u-1')
     const add = screen.getByRole('button', { name: 'Додати користувача' })
     expect(add.textContent).toBe('Додати користувача')
-    expect(dialog.createMounts).toBe(1)
     await userEvent.click(add)
     expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument()
-    expect(dialog.createMounts).toBe(2)
     await userEvent.click(screen.getByRole('button', { name: 'close-stub' }))
     expect(screen.queryByRole('dialog', { name: 'create-stub' })).not.toBeInTheDocument()
     await waitFor(() => expect(add).toHaveFocus())
@@ -521,6 +512,26 @@ describe('/users on a desktop', () => {
     expect(screen.getByRole('alertdialog', { name: 'archive-stub' })).toHaveTextContent(
       'Олена Коваль',
     )
+  })
+
+  // The docked create form leaves the list in view, so both can be pressed while it is open.
+  it('editing or archiving a user closes the create form', async () => {
+    apiGet.mockResolvedValue({ data: [USER, HR] })
+    dialog.rawArchive = USER
+    renderRoute(1280)
+    await screen.findByTestId('user-row-h-1')
+    const create = () => screen.queryByRole('dialog', { name: 'create-stub' })
+    const add = screen.getByRole('button', { name: 'Додати користувача' })
+    await userEvent.click(add)
+    expect(create()).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('user-row-edit-h-1'))
+    expect(screen.getByRole('dialog', { name: 'edit-stub' })).toBeInTheDocument()
+    expect(create()).toBeNull()
+    await userEvent.click(add)
+    expect(screen.queryByRole('dialog', { name: 'edit-stub' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'raw-archive' }))
+    expect(screen.getByRole('alertdialog', { name: 'archive-stub' })).toBeInTheDocument()
+    expect(create()).toBeNull()
   })
 
   // SOL-U3-L-6: an ordinary background refetch keeps the rows and says the table is busy.

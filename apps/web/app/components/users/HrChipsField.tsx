@@ -79,7 +79,7 @@ export function HrChipsField({
     return (
       <Field label="HR" required={required} error={error}>
         <p className="text-xs text-muted-foreground italic">
-          {emptyStateText ?? <Trans>HR ще немає — спершу додайте HR</Trans>}
+          {emptyStateText ?? <Trans>HR ще немає. Спершу додайте HR</Trans>}
         </p>
       </Field>
     )
@@ -125,7 +125,7 @@ export function HrChipsField({
                             type="button"
                             onClick={() => onChange(selectedIds.filter((id) => id !== u.id))}
                             aria-label={t`Прибрати ${u.displayName}`}
-                            className="ml-0.5 rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
+                            className="relative ml-0.5 rounded-full p-0.5 text-muted-foreground after:absolute after:-inset-3 lg:pointer-fine:after:inset-0 transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
                             data-testid={`user-dialog-hr-remove-${u.id}`}
                           >
                             <X className="h-3.5 w-3.5" />
@@ -152,7 +152,7 @@ export function HrChipsField({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 gap-1 text-xs"
+                className="h-11 gap-1 text-xs lg:pointer-fine:h-7"
                 data-testid="user-dialog-hr-add-trigger"
               >
                 <Plus className="h-3.5 w-3.5" /> <Trans>Додати HR</Trans>
@@ -160,7 +160,7 @@ export function HrChipsField({
             </PopoverTrigger>
             <PopoverContent className="w-72 p-0" align="start">
               <Command>
-                <CommandInput placeholder={t`Пошук за ім’ям або email…`} />
+                <CommandInput placeholder={t`Пошук за ім’ям або email`} />
                 <CommandList>
                   <CommandEmpty>
                     <Trans>Нічого не знайдено</Trans>

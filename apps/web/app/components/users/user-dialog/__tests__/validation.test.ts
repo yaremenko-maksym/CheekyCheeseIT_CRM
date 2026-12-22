@@ -10,7 +10,6 @@ import {
   ibanPattern,
   managerShareError,
   monthlySalaryError,
-  phoneFieldSchema,
   rnokppPattern,
   seniorRolesError,
   telegramFieldSchema,
@@ -77,10 +76,6 @@ describe('field schemas', () => {
     const bad = telegramFieldSchema.safeParse('ab')
     expect(bad.success).toBe(false)
     expect(bad.error?.issues[0]?.message).toBe('zod.TELEGRAM_FORMAT')
-  })
-  it('phoneFieldSchema caps at 30 characters', () => {
-    expect(phoneFieldSchema.safeParse('1'.repeat(30)).success).toBe(true)
-    expect(phoneFieldSchema.safeParse('1'.repeat(31)).success).toBe(false)
   })
 })
 

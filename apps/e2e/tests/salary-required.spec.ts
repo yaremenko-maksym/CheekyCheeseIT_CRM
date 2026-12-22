@@ -8,6 +8,7 @@
 
 import { test, expect, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { fillPerson, openCreateForm, toStep } from './fixtures/user-form'
 
 const REQUIRED = 'Вкажіть місячну зарплату більше нуля для джуніора та HR'
 
@@ -32,14 +33,12 @@ test.describe('Create user — monthly salary required for JUNIOR / HR', () => {
     })
 
     await page.goto('/users')
-    // A click before the list renders is lost and the dialog never opens.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-    await page.getByTestId('users-create-button').click()
+    await openCreateForm(page)
     const dialog = page.getByTestId('user-dialog')
 
     // The admin create form defaults to JUNIOR.
-    await page.getByPlaceholder('user@cheekycheese.dev').fill('junior-salary@cheekycheese.dev')
-    await page.getByTestId('user-dialog-name').fill('Salary Junior')
+    await fillPerson(page, { email: 'junior-salary@cheekycheese.dev', name: 'Salary Junior' })
+    await toStep(page, 3)
     await page.getByTestId('user-dialog-legal-full-name').fill('Джуніор Тестовий Іванович')
     // Everything else a JUNIOR needs, so the salary is the only thing missing.
     await page.getByTestId('user-dialog-registration-address').fill('м. Київ, вул. Хрещатик, 1')
@@ -53,14 +52,14 @@ test.describe('Create user — monthly salary required for JUNIOR / HR', () => {
       .filter({ hasText: assertInCatalog(uk, 'Місячна зарплата') })
     await expect(salaryLabel).toHaveText(/\*$/)
 
-    await page.getByTestId('wizard-next-btn').click()
+    await page.getByTestId('user-dialog-submit').click()
     const error = dialog.getByTestId('user-monthly-salary-error')
     await expect(error).toHaveText(assertInCatalog(uk, REQUIRED))
     expect(posts).toHaveLength(0)
 
     await dialog.getByTestId('amount-currency-amount-input').fill('900')
     await expect(error).toHaveCount(0)
-    await page.getByTestId('wizard-next-btn').click()
+    await page.getByTestId('user-dialog-submit').click()
 
     await expect.poll(() => posts.length).toBe(1)
     expect(posts[0]).toMatchObject({ role: 'JUNIOR', email: 'junior-salary@cheekycheese.dev' })

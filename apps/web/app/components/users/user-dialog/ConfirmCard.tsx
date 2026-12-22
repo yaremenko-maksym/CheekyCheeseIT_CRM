@@ -1,0 +1,93 @@
+import type React from 'react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { cn } from '@/lib/utils'
+
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+const BUTTON = 'mt-0 h-auto min-h-11 w-full whitespace-normal lg:pointer-fine:min-h-9'
+
+/**
+ * A question above the user form: a card at the bottom edge on a phone, a centred dialog from 640.
+ * The focus starts on the safe answer, and Escape gives it.
+ */
+export function ConfirmCard({
+  open,
+  title,
+  description,
+  children,
+  safe,
+  act,
+  destructive,
+  wide,
+  onSafe,
+  onAct,
+  testId,
+}: {
+  open: boolean
+  title: React.ReactNode
+  description: React.ReactNode
+  children?: React.ReactNode
+  safe: React.ReactNode
+  act: React.ReactNode
+  destructive?: boolean
+  wide?: boolean
+  onSafe: () => void
+  onAct: () => void
+  /** Of the card; its buttons are `{testId}-safe` and `{testId}-act`. */
+  testId: string
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !next && onSafe()}>
+      <AlertDialogContent
+        className={cn(
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+          'bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-lg bg-card p-5 sm:bottom-auto sm:top-[50%] sm:translate-y-[-50%]',
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+          wide ? 'sm:max-w-[520px]' : 'sm:max-w-[420px]',
+        )}
+        data-testid={testId}
+      >
+        <div className="space-y-1.5 text-center sm:text-left">
+          <AlertDialogTitle className="text-base">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="[overflow-wrap:anywhere]">
+            {description}
+          </AlertDialogDescription>
+        </div>
+        <div className="min-h-0 overflow-y-auto">{children}</div>
+        {/* Equal halves from 640; on a phone the action stands above the way back. */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <AlertDialogCancel
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+            className={cn(BUTTON, 'order-2 sm:order-1 sm:mt-0')}
+            data-testid={`${testId}-safe`}
+          >
+            {safe}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={(e) => {
+              // Radix would also report a close here, which is the safe answer.
+              e.preventDefault()
+              onAct()
+            }}
+            className={cn(
+              BUTTON,
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              'order-1 sm:order-2',
+              // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
+              destructive && 'bg-destructive text-white hover:bg-destructive/90',
+            )}
+            data-testid={`${testId}-act`}
+          >
+            {act}
+          </AlertDialogAction>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}

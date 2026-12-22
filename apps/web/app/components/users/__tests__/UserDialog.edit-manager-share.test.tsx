@@ -71,11 +71,14 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-vi.mock('@/hooks/use-user-profile', () => ({
-  // useUser(id, enabled) — the dialog merges this over the slim list-item.
-  // Return "no data yet" so the form falls back to the passed-in `user` prop
-  // (which already carries every field for this test — no slim/full split).
-  useUser: () => ({ data: undefined, isLoading: false, error: null }),
+vi.mock('../user-dialog/useEditingUser', () => ({
+  // The user in the prop is the full profile, already loaded.
+  useEditingUser: ({ listUser }: { listUser: UserProfileDto | null }) => ({
+    editingUser: listUser,
+    fullProfileLoadedId: listUser?.id ?? null,
+    loadFailed: false,
+    retryLoad: vi.fn(),
+  }),
 }))
 
 // Real useMutation pass-through (mirrors UserDialog.create-wizard.test.tsx) so
@@ -115,6 +118,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 import { UserDialog } from '../UserDialog'
+import { saveEdit } from './form-actions'
 
 const managerUser = {
   id: 'manager-1',
@@ -163,7 +167,7 @@ describe("UserDialog — edit a MANAGER's share of net profit", () => {
 
     fireEvent.change(shareInput()!, { target: { value: '45' } })
     fireEvent.blur(shareInput()!)
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
 
     await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(2))
     const [url, body] = mockPatch.mock.calls[0] as [string, Record<string, unknown>]
@@ -179,7 +183,7 @@ describe("UserDialog — edit a MANAGER's share of net profit", () => {
   it('ADMIN: an unchanged share sends only the user PATCH', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="edit" user={managerUser} onClose={vi.fn()} />)
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
 
     await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1))
     expect(mockPatch.mock.calls[0]?.[0]).toBe('/users/manager-1')
@@ -191,7 +195,7 @@ describe("UserDialog — edit a MANAGER's share of net profit", () => {
     render(<UserDialog mode="edit" user={unset} onClose={vi.fn()} />)
     expect(shareInput()).toHaveValue(0)
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
     expect(await screen.findByText(shareError)).toBeTruthy()
     expect(mockPatch).not.toHaveBeenCalled()
   })
@@ -208,7 +212,7 @@ describe("UserDialog — edit a MANAGER's share of net profit", () => {
     )
     expect(shareInput()).toBeNull()
 
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
     await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1))
     expect(mockPatch.mock.calls[0]?.[0]).toBe('/users/manager-1')
   })

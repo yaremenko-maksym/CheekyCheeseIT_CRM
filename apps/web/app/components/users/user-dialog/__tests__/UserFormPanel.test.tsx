@@ -1,0 +1,183 @@
+/** The container of the user form: what is reachable, what closes it, where the focus starts. */
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { UserFormPanel, type UserFormPanelProps } from '../UserFormPanel'
+
+const setWidth = (width: number) =>
+  (
+    window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }
+  ).happyDOM.setViewport({ width })
+
+const onRequestClose = vi.fn()
+const onPrimary = vi.fn()
+
+function panel({ children, ...props }: Partial<UserFormPanelProps> = {}) {
+  return (
+    <I18nTestProvider>
+      <UserFormPanel
+        open
+        onRequestClose={onRequestClose}
+        busy={false}
+        docked
+        dirty={false}
+        title="Створення"
+        description="Новий користувач"
+        closeLabel="Скасувати"
+        status={null}
+        primary={{ label: 'Далі', onClick: onPrimary, testId: 'primary' }}
+        {...props}
+      >
+        {children ?? (
+          <>
+            <input disabled data-testid="locked" />
+            <input data-testid="name" />
+          </>
+        )}
+      </UserFormPanel>
+    </I18nTestProvider>
+  )
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  setWidth(1440)
+  await loadCatalog('uk')
+})
+
+describe('UserFormPanel', () => {
+  it.each([1280, 1440])('at %i the focus starts in the first field that can be typed in', (w) => {
+    setWidth(w)
+    render(panel())
+    expect(screen.getByTestId('name')).toHaveFocus()
+  })
+
+  it('on a tablet it does not, so no keyboard opens by itself', () => {
+    setWidth(768)
+    render(panel())
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveFocus()
+  })
+
+  it('with no field yet the focus is still inside', () => {
+    render(panel({ children: <p>Завантаження</p> }))
+    expect(screen.getByTestId('dialog-close')).toHaveFocus()
+  })
+
+  it('beside the list a press outside asks only when something would be lost', () => {
+    const { rerender } = render(panel())
+    expect(screen.queryByTestId('user-dialog-guard')).toBeNull()
+    rerender(panel({ dirty: true }))
+    fireEvent.click(screen.getByTestId('user-dialog-guard'))
+    expect(onRequestClose).toHaveBeenCalledTimes(1)
+    rerender(panel({ dirty: true, busy: true }))
+    fireEvent.click(screen.getByTestId('user-dialog-guard'))
+    expect(onRequestClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('the guard stands under the form, in whatever order they joined the page', () => {
+    const { rerender } = render(panel())
+    rerender(panel({ dirty: true }))
+    expect(screen.getByTestId('user-dialog-guard')).toHaveClass('z-40')
+    expect(screen.getByTestId('user-dialog')).toHaveClass('z-41')
+  })
+
+  it.each([
+    ['closed', 1440, { open: false, dirty: true }],
+    ['not docked', 1440, { docked: false, dirty: true }],
+    ['no room to dock', 1280, { dirty: true }],
+  ])('no guard: %s', (_, width, props) => {
+    setWidth(width)
+    render(panel(props))
+    expect(screen.queryByTestId('user-dialog-guard')).toBeNull()
+  })
+
+  it('takes its place beside the list as soon as the window has room for it', () => {
+    setWidth(1280)
+    render(panel({ dirty: true }))
+    expect(screen.queryByTestId('user-dialog-guard')).toBeNull()
+    act(() => setWidth(1440))
+    expect(screen.getByTestId('user-dialog-guard')).toBeInTheDocument()
+  })
+
+  it('stops listening to the window with the same listener', () => {
+    const query = window.matchMedia('(min-width: 90rem)')
+    const added = vi.spyOn(query, 'addEventListener')
+    const removed = vi.spyOn(query, 'removeEventListener')
+    const media = vi.spyOn(window, 'matchMedia').mockReturnValue(query)
+    const { unmount } = render(panel())
+    unmount()
+    media.mockRestore()
+    expect(added).toHaveBeenCalled()
+    expect(added.mock.calls.every(([type]) => type === 'change')).toBe(true)
+    expect(removed.mock.calls).toEqual(expect.arrayContaining(added.mock.calls))
+  })
+
+  it.each([
+    [768, 'Скасувати'],
+    [1280, 'Закрити'],
+  ])('at %i the way out is marked while busy, and does nothing', (width, name) => {
+    setWidth(width)
+    const { rerender } = render(panel())
+    const out = screen.getByRole('button', { name: width === 768 ? 'Скасувати' : 'Закрити' })
+    expect(out).toHaveAccessibleName(name)
+    expect(out).not.toHaveAttribute('aria-disabled')
+    rerender(panel({ busy: true }))
+    expect(out).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(out)
+    expect(onRequestClose).not.toHaveBeenCalled()
+  })
+
+  it('an action says it waits or cannot be pressed, and nothing when it can', () => {
+    const { rerender } = render(panel())
+    const primary = screen.getByTestId('primary')
+    expect(primary).not.toHaveAttribute('aria-disabled')
+    expect(primary).not.toHaveAttribute('aria-busy')
+    const action = { label: 'Далі', onClick: onPrimary, testId: 'primary' }
+    rerender(panel({ primary: { ...action, disabled: true } }))
+    expect(primary).toHaveAttribute('aria-disabled', 'true')
+    expect(primary).not.toHaveAttribute('aria-busy')
+    rerender(panel({ primary: { ...action, pending: true } }))
+    expect(primary).toHaveAttribute('aria-disabled', 'true')
+    expect(primary).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(primary)
+    expect(onPrimary).not.toHaveBeenCalled()
+  })
+
+  it('the key hint is on the desktop button, and gives way to a second action', () => {
+    const { rerender } = render(panel())
+    expect(screen.getByTestId('primary')).toHaveTextContent('ДаліCtrl ↵')
+    expect(screen.getByTestId('user-dialog-cancel')).toHaveTextContent('Скасувати')
+    rerender(panel({ secondary: { label: 'Чернетка', onClick: vi.fn(), testId: 'second' } }))
+    expect(screen.getByTestId('primary')).toHaveTextContent(/^Далі$/)
+    expect(screen.getByTestId('second')).toBeInTheDocument()
+    expect(screen.queryByTestId('user-dialog-cancel')).toBeNull()
+  })
+
+  it.each([375, 768])('at %i a second action stands under the first', (width) => {
+    setWidth(width)
+    const { rerender } = render(panel())
+    expect(screen.queryByTestId('second')).toBeNull()
+    rerender(panel({ secondary: { label: 'Чернетка', onClick: vi.fn(), testId: 'second' } }))
+    expect(screen.getByTestId('second')).toBeInTheDocument()
+  })
+
+  it('a phone has the sheet, not the side panel', () => {
+    setWidth(375)
+    render(panel())
+    expect(screen.queryByTestId('user-dialog-cancel')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [768, 1],
+    [1440, 0],
+  ])('at %i a press outside asks to close %i times', async (width, times) => {
+    setWidth(width)
+    render(panel())
+    // Radix starts to listen after the press that opened it is over.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+    expect(onRequestClose).toHaveBeenCalledTimes(times)
+  })
+})

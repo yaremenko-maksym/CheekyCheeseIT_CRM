@@ -35,10 +35,8 @@ type UseTeamSelectionArgs = {
 }
 
 /**
- * SENIOR/DROP team controls for UserDialog: the HR multiselect
- * selection state, the inline HR error, the stale-closure refs read by the
- * parent's onSubmit, and the effect that seeds all of it (create defaults /
- * edit-from-active-team).
+ * The HRs picked in the form and what seeds them: the only HR there is (create), or the team a
+ * SENIOR edit writes to (edit).
  */
 export function useTeamSelection({
   editingUser,
@@ -50,23 +48,6 @@ export function useTeamSelection({
 }: UseTeamSelectionArgs) {
   // SENIOR-only team controls (HR multiselect)
   const [selectedHrIds, setSelectedHrIds] = useState<string[]>([])
-  // Drop role - phase 1 fix (AC6): inline validation error shown under the
-  // HR multiselect. Set when submit fails the «HR ≥ 1» guard; cleared as
-  // soon as the user adds an HR (handled via `handleHrChange` below) so the
-  // red error message doesn't linger after the user fixed the issue.
-  const [hrError, setHrError] = useState<string | undefined>(undefined)
-  // Wrapping setter so we clear the error optimistically when the user
-  // edits the selection — matches `touched` semantics in TanStack Form.
-  const handleHrChange = (next: string[]) => {
-    setSelectedHrIds(next)
-    if (hrError && next.length > 0) setHrError(undefined)
-  }
-
-  // Refs to avoid stale-closure in onSubmit
-  const selectedHrIdsRef = useRef(selectedHrIds)
-  useEffect(() => {
-    selectedHrIdsRef.current = selectedHrIds
-  }, [selectedHrIds])
 
   // Server snapshot of the seeded team; null until an edit has seeded (teams loading, create).
   const seededTeamRef = useRef<SeededTeamSnapshot | null>(null)
@@ -95,12 +76,5 @@ export function useTeamSelection({
     }
   }, [allTeams, editingUser?.id, hrUsers.length, isEdit, isCreate, open])
 
-  return {
-    selectedHrIds,
-    hrError,
-    setHrError,
-    handleHrChange,
-    selectedHrIdsRef,
-    seededTeamRef,
-  }
+  return { selectedHrIds, setSelectedHrIds, seededTeamRef }
 }

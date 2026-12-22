@@ -8,7 +8,7 @@ import type {
 } from '@crm/shared'
 import { type Currency } from '@/components/ui/amount-currency-input'
 import { type Role } from '../constants'
-import { defaultPaymentMethod } from './validation'
+import { defaultPaymentMethod, isPhoneEmpty } from './validation'
 
 /**
  * The share pre-filled when a NEW senior is created (owner decision 2026-11-28), and the
@@ -97,4 +97,14 @@ export function buildUserDialogDefaults(
     // ФОП юридические данные для контракта
     registrationAddress: editingUser?.registrationAddress ?? '',
   }
+}
+
+type FormValues = ReturnType<typeof buildUserDialogDefaults>
+
+/** Is there input to lose? The phone input writes its country code on mount; that is not input. */
+export function isFormChanged(value: FormValues, initial: FormValues): boolean {
+  const comparable = (v: FormValues) =>
+    // Stryker disable next-line StringLiteral: equivalent, any one mark for «no number» on both sides
+    JSON.stringify({ ...v, phone: isPhoneEmpty(v.phone) ? '' : v.phone })
+  return comparable(value) !== comparable(initial)
 }

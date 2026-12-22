@@ -154,6 +154,13 @@ describe('useTeamSelection seed effect', () => {
     expect(result.current.selectedHrIds).toEqual(['h2'])
   })
 
+  it('keeps the seeded team apart from a changed selection', () => {
+    const { result } = render(editArgs([team([member('s1', 'SENIOR'), member('h1', 'HR')])]))
+    act(() => result.current.setSelectedHrIds(['h7', 'h8']))
+    expect(result.current.selectedHrIds).toEqual(['h7', 'h8'])
+    expect(result.current.seededTeamRef.current).toEqual({ hrIds: ['h1'] })
+  })
+
   it('clears previous selection when the team disappears', () => {
     const { result, rerender } = render(
       editArgs([team([member('s1', 'SENIOR'), member('h1', 'HR')])]),
@@ -202,27 +209,5 @@ describe('useTeamSelection seed effect', () => {
   it('create: does not seed while the dialog is closed', () => {
     const { result } = render(createArgs({ open: false, hrUsers: [user({ id: 'h1' })] }))
     expect(result.current.selectedHrIds).toEqual([])
-  })
-})
-
-describe('useTeamSelection handlers and refs', () => {
-  it('handleHrChange updates ids and clears hrError only for a non-empty selection', () => {
-    const { result } = render(createArgs())
-    act(() => result.current.setHrError('err'))
-    expect(result.current.hrError).toBe('err')
-    act(() => result.current.handleHrChange([]))
-    expect(result.current.hrError).toBe('err')
-    act(() => result.current.handleHrChange(['h9']))
-    expect(result.current.selectedHrIds).toEqual(['h9'])
-    expect(result.current.hrError).toBeUndefined()
-  })
-
-  it('refs track the latest selection (seeded and user-changed)', () => {
-    const { result } = render(editArgs([team([member('s1', 'SENIOR'), member('h1', 'HR')])]))
-    expect(result.current.selectedHrIdsRef.current).toEqual(['h1'])
-    act(() => {
-      result.current.handleHrChange(['h7', 'h8'])
-    })
-    expect(result.current.selectedHrIdsRef.current).toEqual(['h7', 'h8'])
   })
 })

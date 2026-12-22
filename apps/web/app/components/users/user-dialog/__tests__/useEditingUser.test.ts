@@ -110,4 +110,18 @@ describe('useEditingUser', () => {
     renderHook(() => useEditingUser({ isEdit: false, open: true, listUser: slim }))
     expect(useUserMock).toHaveBeenLastCalledWith('u-1', false)
   })
+
+  it('has failed only when nobody is asking and the profile is not there', () => {
+    const state = (over: object, isEdit = true) => {
+      useUserMock.mockReturnValue({ data: undefined, isError: true, isFetching: false, ...over })
+      return renderHook(() =>
+        useEditingUser({ isEdit, open: true, listUser: isEdit ? dto({}) : null }),
+      ).result.current.loadFailed
+    }
+    expect(state({})).toBe(true)
+    expect(state({ isError: false })).toBe(false)
+    expect(state({ isFetching: true })).toBe(false)
+    // A failed refresh over a loaded profile.
+    expect(state({ data: { user: dto({}) } })).toBe(false)
+  })
 })

@@ -1,6 +1,7 @@
 import { test, expect, USERS, mockAuthAs, API_RE } from '../../fixtures'
 import type { Locator, Page } from '@playwright/test'
 import { loadMessages, assertInCatalog } from '../../../fixtures/catalog'
+import { fillPerson, openCreateForm, pickRole, toStep } from '../../fixtures/user-form'
 
 /**
  * E2E for /users PR 2 refactor:
@@ -146,25 +147,27 @@ test.describe('Users page refactor (PR 2)', () => {
   })
 
   test.describe('Sectioned dialogs', () => {
-    test('Create dialog shows all 5 sections', async ({ asAdmin: page }) => {
+    test('Create dialog shows its sections step by step', async ({ asAdmin: page }) => {
       const uk = await loadMessages('uk')
       await page.goto('/users')
-      // Let the list settle first: a click/Enter on «Добавить» before the page has finished
-      // loading can be lost (the dialog never opens) — the flake class behind the
-      // «Modal Escape» / TechAutocomplete reds.
-      await expect(page.getByTestId('users-list')).toBeVisible()
-      await page.getByTestId('users-create-button').click()
+      await openCreateForm(page)
       const dialog = page.getByTestId('user-dialog')
       await expect(dialog).toBeVisible()
-      await expect(dialog.getByText(assertInCatalog(uk, 'Основне'), { exact: true })).toBeVisible()
-      await expect(dialog.getByText(assertInCatalog(uk, 'Контакти'), { exact: true })).toBeVisible()
-      await expect(dialog.getByText(assertInCatalog(uk, 'Професія'), { exact: true })).toBeVisible()
-      await expect(dialog.getByText(assertInCatalog(uk, 'Фінанси'), { exact: true })).toBeVisible()
-      // Section 5 "Команда" only visible for SENIOR/JUNIOR. Default role is JUNIOR.
-      await expect(dialog.getByText('Команда', { exact: true })).toBeVisible()
+      const section = (title: string) =>
+        dialog.getByRole('heading', { level: 3, name: assertInCatalog(uk, title), exact: true })
+      await expect(section('Контакти')).toBeVisible()
+      await fillPerson(page)
+      await toStep(page, 2)
+      await expect(section('Професія')).toBeVisible()
+      // "Команда" is only there for SENIOR/JUNIOR. Default role is JUNIOR.
+      await expect(section('Команда')).toBeVisible()
+      await toStep(page, 3)
+      await expect(section('Фінанси')).toBeVisible()
+      await expect(section('Реквізити для виплат')).toBeVisible()
+      await expect(section('Дані для контракту')).toBeVisible()
     })
 
-    test('Edit dialog email is editable and shows OAuth warning on change (ut-9)', async ({
+    test('Edit dialog email is editable and shows OAuth warning on save (ut-9)', async ({
       asAdmin: page,
     }) => {
       await page.goto('/users')
@@ -174,24 +177,19 @@ test.describe('Users page refactor (PR 2)', () => {
       // current value.
       await expect(emailInput).toBeVisible()
       await expect(emailInput).toHaveValue('senior@cheekycheese.dev')
-      // Changing the email to a different valid address triggers the OAuth
-      // warning AlertDialog on blur.
+      // A new address is confirmed before the save (it may break his Google sign-in).
+      await expect(emailInput).toBeEnabled()
       await emailInput.fill('senior-changed@cheekycheese.dev')
-      await emailInput.blur()
+      await page.getByTestId('user-dialog-submit').click()
       await expect(page.getByTestId('email-change-warning')).toBeVisible()
     })
 
     test('Create SENIOR shows the HR multiselect (ut-16)', async ({ asAdmin: page }) => {
       const uk = await loadMessages('uk')
       await page.goto('/users')
-      // Let the list settle first: a click/Enter on «Добавить» before the page has finished
-      // loading can be lost (the dialog never opens) — the flake class behind the
-      // «Modal Escape» / TechAutocomplete reds.
-      await expect(page.getByTestId('users-list')).toBeVisible()
-      await page.getByTestId('users-create-button').click()
+      await openCreateForm(page)
       // Switch role to SENIOR
-      await page.getByTestId('user-dialog-role-trigger').click()
-      await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+      await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
       // ut-16: container test-id preserved for both Create and Edit.
       await expect(page.getByTestId('user-dialog-hr-multiselect')).toBeVisible()
     })
@@ -339,12 +337,14 @@ test.describe('Users page refactor (PR 2)', () => {
           r.fulfill({ json: { type: 'user', role: 'HR', teamsCount: 0, pendingTransactions: [] } }),
         )
         let finishDelete: () => void = () => {}
+        // Made before the request: an answer allowed early must not be lost.
+        const allowed = new Promise<void>((resolve) => (finishDelete = resolve))
         const deletes: string[] = []
         const restores: string[] = []
         await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}$`), async (r) => {
           if (r.request().method() !== 'DELETE') return r.fallback()
           deletes.push(r.request().url())
-          await new Promise<void>((resolve) => (finishDelete = resolve))
+          await allowed
           return r.fulfill({ json: {} })
         })
         page.on('request', (r) => {
@@ -662,35 +662,17 @@ test.describe('Users page refactor (PR 2)', () => {
       asAdmin: page,
     }) => {
       await page.goto('/users')
-      // Let the list settle first: a click/Enter on «Добавить» before the page has finished
-      // loading can be lost (the dialog never opens) — the flake class behind the
-      // «Modal Escape» / TechAutocomplete reds.
-      await expect(page.getByTestId('users-list')).toBeVisible()
-      await page.getByTestId('users-create-button').click()
+      await openCreateForm(page)
       await expect(page.getByRole('dialog')).toBeVisible()
 
-      // First field — Email — should be focusable.
-      const emailInput = page.getByTestId('user-dialog-email')
-      await emailInput.focus()
-      await expect(emailInput).toBeFocused()
-
-      // Tab → personal-email input (§4.4 — create-only, cross-checked
-      // against the work email right above it; deliberately placed between
-      // the two email fields so the two are visually and tab-order adjacent).
+      // The first field takes the focus on open, then the source order.
+      await expect(page.getByTestId('user-dialog-name')).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(page.getByTestId('user-dialog-email')).toBeFocused()
+      // §4.4 — create only, checked against the work email right above it.
       await page.keyboard.press('Tab')
       await expect(page.getByTestId('user-dialog-personal-email')).toBeFocused()
-
-      // Tab → Name input (next focusable field in source order).
-      await page.keyboard.press('Tab')
-      await expect(page.getByTestId('user-dialog-name')).toBeFocused()
-
-      // Tab → Role select trigger.
-      await page.keyboard.press('Tab')
-      await expect(page.getByTestId('user-dialog-role-trigger')).toBeFocused()
-
-      // A3-3: create mode renders wizard-next-btn («Далее») instead of
-      // user-dialog-submit. Walk Tab until we land on it (focus trap stays
-      // inside the dialog so this terminates within 30 presses).
+      // Walk on to «Далі» (the focus trap stays inside the dialog, so 30 presses are enough).
       const nextBtn = page.getByTestId('wizard-next-btn')
       for (let i = 0; i < 30; i++) {
         await page.keyboard.press('Tab')
@@ -710,18 +692,16 @@ test.describe('Users page refactor (PR 2)', () => {
     //   deterministic signal emitted in the same React commit that mounts the
     //   listbox — waiting for it eliminates the race (verified 20/20 locally).
 
-    test('TechAutocomplete: Escape closes dropdown but NOT the dialog; Escape elsewhere closes it', async ({
+    test('TechAutocomplete: Escape closes dropdown but NOT the dialog; Escape elsewhere asks to leave', async ({
       asAdmin: page,
     }) => {
       await page.goto('/users')
-      // Let the list settle first: a click/Enter on «Добавить» before the page has finished
-      // loading can be lost (the dialog never opens) — the flake class behind the
-      // «Modal Escape» / TechAutocomplete reds.
-      await expect(page.getByTestId('users-list')).toBeVisible()
-      await page.getByTestId('users-create-button').click()
+      await openCreateForm(page)
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
+      await fillPerson(page)
+      await toStep(page, 2)
       const techInput = dialog.locator('input[placeholder*="вводити"]').first()
       await techInput.focus()
       await techInput.fill('Re')
@@ -744,22 +724,22 @@ test.describe('Users page refactor (PR 2)', () => {
       await page.keyboard.press('Escape')
       await page.waitForTimeout(400)
       await expect(dialog).toHaveAttribute('data-state', 'open')
-      await page.getByTestId('user-dialog-name').focus()
+      // From another control it asks first: the form has a typed person.
+      await page.getByTestId('user-dialog-role-trigger').focus()
       await page.keyboard.press('Escape')
-      await expect(dialog).toBeHidden()
+      await page.getByTestId('user-dialog-leave-act').click()
+      await expect(page.getByTestId('user-dialog')).toBeHidden()
     })
 
     test('TechAutocomplete: ArrowDown navigates and Enter commits a suggestion', async ({
       asAdmin: page,
     }) => {
       await page.goto('/users')
-      // Let the list settle first: a click/Enter on «Добавить» before the page has finished
-      // loading can be lost (the dialog never opens) — the flake class behind the
-      // «Modal Escape» / TechAutocomplete reds.
-      await expect(page.getByTestId('users-list')).toBeVisible()
-      await page.getByTestId('users-create-button').click()
+      await openCreateForm(page)
       await expect(page.getByRole('dialog')).toBeVisible()
 
+      await fillPerson(page)
+      await toStep(page, 2)
       const techSection = page.getByRole('dialog').locator('input[placeholder*="вводити"]').first()
       await techSection.focus()
       await techSection.fill('Re')
@@ -782,13 +762,11 @@ test.describe('Users page refactor (PR 2)', () => {
 
     test('TechAutocomplete: Tab commits the highlighted suggestion', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      // Let the list settle first: a click/Enter on «Добавить» before the page has finished
-      // loading can be lost (the dialog never opens) — the flake class behind the
-      // «Modal Escape» / TechAutocomplete reds.
-      await expect(page.getByTestId('users-list')).toBeVisible()
-      await page.getByTestId('users-create-button').click()
+      await openCreateForm(page)
       await expect(page.getByRole('dialog')).toBeVisible()
 
+      await fillPerson(page)
+      await toStep(page, 2)
       const techSection = page.getByRole('dialog').locator('input[placeholder*="вводити"]').first()
       await techSection.focus()
       await techSection.fill('Ja')
@@ -804,11 +782,7 @@ test.describe('Users page refactor (PR 2)', () => {
 
     test('PhoneInput shows inline error on blur for invalid number', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      // Let the list settle first: a click/Enter on «Добавить» before the page has finished
-      // loading can be lost (the dialog never opens) — the flake class behind the
-      // «Modal Escape» / TechAutocomplete reds.
-      await expect(page.getByTestId('users-list')).toBeVisible()
-      await page.getByTestId('users-create-button').click()
+      await openCreateForm(page)
       await expect(page.getByRole('dialog')).toBeVisible()
 
       // PhoneInput is `react-phone-number-input` — the underlying text input
@@ -840,14 +814,9 @@ test.describe('Users page refactor (PR 2)', () => {
     test('HR add popover opens and lists remaining HRs (ut-16)', async ({ asAdmin: page }) => {
       const uk = await loadMessages('uk')
       await page.goto('/users')
-      // Let the list settle first: a click/Enter on «Добавить» before the page has finished
-      // loading can be lost (the dialog never opens) — the flake class behind the
-      // «Modal Escape» / TechAutocomplete reds.
-      await expect(page.getByTestId('users-list')).toBeVisible()
-      await page.getByTestId('users-create-button').click()
+      await openCreateForm(page)
       // Switch role to SENIOR to surface HR multiselect.
-      await page.getByTestId('user-dialog-role-trigger').click()
-      await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+      await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
       const addTrigger = page.getByTestId('user-dialog-hr-add-trigger')
       const count = await addTrigger.count()
@@ -855,7 +824,7 @@ test.describe('Users page refactor (PR 2)', () => {
 
       await addTrigger.click()
       await expect(
-        page.getByPlaceholder(assertInCatalog(uk, 'Пошук за ім’ям або email…')),
+        page.getByPlaceholder(assertInCatalog(uk, 'Пошук за ім’ям або email')),
       ).toBeVisible()
     })
 
@@ -1079,6 +1048,11 @@ test.describe('Users desktop table geometry', () => {
         await expect(page.getByTestId('users-list')).toBeVisible()
         const cells = page.getByTestId('user-tech')
         await expect(cells).toHaveCount(TECH_ROWS.length)
+        // The chips are fitted to the measured text, so once more when the web font replaces the fallback.
+        await page.evaluate(() => document.fonts.ready.then(() => undefined))
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        )
         // Collected, then asserted once: which chips are cut and which rows fold depends on the width.
         const broken: string[] = []
         for (const [row, cell] of (await cells.all()).slice(0, -1).entries()) {

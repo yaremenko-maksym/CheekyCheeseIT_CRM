@@ -352,7 +352,8 @@ function ArchiveDialog({
           </DialogTitle>
           <DialogDescription className="sr-only">{description}</DialogDescription>
         </CrmDialogHeader>
-        <CrmDialogBody className="pb-2">{body}</CrmDialogBody>
+        {/* One height for every state: the impact arrives (or fails) without moving the buttons. */}
+        <CrmDialogBody className="h-60 flex-none pb-2">{body}</CrmDialogBody>
         {/* Always there, two lines on a phone and one above it, so the notice moves nothing. */}
         <div role="status" className="min-h-10 shrink-0 px-6 text-sm text-amber-300 sm:min-h-5">
           {status}

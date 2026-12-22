@@ -17,11 +17,12 @@
 import { test, expect, USERS, TEAMS, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { pickRoles } from './fixtures/senior-roles'
+import { openCreateForm, pickRole, toStep } from './fixtures/user-form'
 
 const VALID_USDT_WALLET = '0x' + '0'.repeat(40)
 
 test.describe('Senior creation — CREATE_NEW default (AC3 regression)', () => {
-  test('default radio is «Створити свою команду» and CREATE_NEW HR chip is auto-selected', async ({
+  test('default radio is «Своя команда» and CREATE_NEW HR chip is auto-selected', async ({
     asAdmin: page,
   }) => {
     const uk = await loadMessages('uk')
@@ -35,12 +36,9 @@ test.describe('Senior creation — CREATE_NEW default (AC3 regression)', () => {
       }),
     )
     await page.goto('/users')
-    // A click before the list renders is lost and the dialog never opens.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-    await page.getByTestId('users-create-button').click()
+    await openCreateForm(page)
 
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
     const dialog = page.getByTestId('user-dialog')
     await expect(dialog.getByTestId('user-dialog-team-mode-create-new')).toBeVisible()
@@ -51,7 +49,7 @@ test.describe('Senior creation — CREATE_NEW default (AC3 regression)', () => {
     await expect(dialog.getByTestId('user-dialog-drop-team-trigger')).toHaveCount(0)
   })
 
-  test('explicit click on «Створити свою команду» keeps the CREATE_NEW path active', async ({
+  test('explicit click on «Своя команда» keeps the CREATE_NEW path active', async ({
     asAdmin: page,
   }) => {
     const uk = await loadMessages('uk')
@@ -63,18 +61,15 @@ test.describe('Senior creation — CREATE_NEW default (AC3 regression)', () => {
       }),
     )
     await page.goto('/users')
-    // A click before the list renders is lost and the dialog never opens.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
     const dialog = page.getByTestId('user-dialog')
     // Belt-and-braces: explicitly tap the default radio. The test exists
     // to capture the regression where a future refactor inverts the
     // default — clicking the label should never leave the dialog in a
     // broken state.
-    await dialog.getByText(assertInCatalog(uk, 'Створити свою команду')).click()
+    await dialog.getByTestId('user-dialog-team-mode-create-new').click()
 
     await expect(dialog.getByTestId(`user-dialog-hr-chip-${USERS.hr.id}`)).toBeVisible()
     // Drop-team selector must not surface.
@@ -101,28 +96,21 @@ test.describe('Senior creation — CREATE_NEW default (AC3 regression)', () => {
         !req.url().includes('/users/me') &&
         req.method() === 'POST',
     )
-
-    // A click before the list renders is lost and the dialog never opens.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-    await page.getByTestId('users-create-button').click()
-    await page.getByPlaceholder('user@cheekycheese.dev').fill('senior-default@cheekycheese.dev')
-    await page.getByTestId('user-dialog-name').fill('Default Senior')
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
-
-    // A3-3: legalFullName is required for contract-eligible roles (SENIOR included).
-    await page.getByTestId('user-dialog-legal-full-name').fill('Сеніор Тестовий Іванович')
-
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'), {
+      email: 'senior-default@cheekycheese.dev',
+      name: 'Default Senior',
+    })
     // A SENIOR needs at least one technical role (`SENIOR_MIN_ROLES`).
     await pickRoles(page)
+    await toStep(page, 3)
+    // Everyone who signs a contract needs a legal name.
+    await page.getByTestId('user-dialog-legal-full-name').fill('Сеніор Тестовий Іванович')
 
     // SENIOR is USDT-only — fill the wallet so the shared refine passes.
     await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
 
-    // Create mode is a 3-step wizard: step 1 «Далі» (wizard-next-btn) submits
-    // POST /api/users (`user-dialog-submit` only exists in edit mode). Submit
-    // without touching the team-mode radio: the default is CREATE_NEW.
-    await page.getByTestId('wizard-next-btn').click()
+    await page.getByTestId('user-dialog-submit').click()
 
     const req = await postReq
     const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>

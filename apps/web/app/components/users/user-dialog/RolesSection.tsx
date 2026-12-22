@@ -116,7 +116,7 @@ export function RolesSection({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 gap-1 text-xs"
+                className="h-11 gap-1 text-xs lg:pointer-fine:h-8"
                 disabled={disabled}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? errorId : undefined}
@@ -139,7 +139,7 @@ export function RolesSection({
                   pendingHighlight.current = undefined
                 }}
               >
-                <CommandInput placeholder={t`Пошук ролі…`} />
+                <CommandInput placeholder={t`Пошук ролі`} />
                 <CommandList ref={listRef} className="max-h-[min(20rem,50dvh)]">
                   <CommandEmpty>
                     <Trans>Нічого не знайдено</Trans>

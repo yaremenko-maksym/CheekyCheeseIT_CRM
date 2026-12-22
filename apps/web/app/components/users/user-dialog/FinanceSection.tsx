@@ -2,20 +2,17 @@ import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Percent } from 'lucide-react'
 import {
-  MAX_TRANSACTION_AMOUNT,
   SALARY_AMOUNT_DECIMAL_PLACES,
   SALARY_REQUIRED_ROLES,
   type UserProfileDto,
 } from '@crm/shared'
 import { PendingShareEditNotice } from '@/components/pending-share/cancel-pending-share'
-import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
+import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { ShareSlider } from '@/components/ui/share-slider'
 import { translateZodCode } from '@/lib/axios-utils'
-import { convertAmount } from '@/routes/_authenticated/finance/constants'
+import { useFieldIssue } from '../form-issues'
 import { Field, Section } from '../section'
 import { NEW_SENIOR_SHARE_PERCENT } from './form-defaults'
-import { computeMonthlySalaryUsd } from './payloads'
-import { managerShareError, monthlySalaryError, type ExchangeRates } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -27,11 +24,8 @@ interface FinanceSectionProps {
   form: Pick<AnyForm, 'Field' | 'Subscribe'>
   isCreate: boolean
   editingUser:
-    | (Pick<UserProfileDto, 'id' | 'pendingSeniorShare'> &
-        Partial<Pick<UserProfileDto, 'role' | 'monthlySalary'>>)
+    | (Pick<UserProfileDto, 'id' | 'pendingSeniorShare'> & Partial<Pick<UserProfileDto, 'role'>>)
     | null
-  /** Today's rates: a salary in EUR / UAH is saved in USD, so without them it is refused. */
-  exchangeRates: ExchangeRates | undefined
   /** ADMIN viewer: only he sees and sets a MANAGER's share of net profit (#1578 SR-H-1). */
   canSetManagerShare?: boolean
 }
@@ -46,27 +40,16 @@ export function FinanceSection({
   form,
   isCreate,
   editingUser,
-  exchangeRates,
   canSetManagerShare = false,
 }: FinanceSectionProps) {
   const { t } = useLingui()
-  // The stored row an edit starts from: a legacy JUNIOR / HR without a salary may resubmit as is.
-  const original = editingUser?.role
-    ? { role: editingUser.role, monthlySalary: editingUser.monthlySalary }
-    : undefined
-  // SO1 SO-1: an update PATCH sends no `role` (`payloads.ts`), so the API judges the stored role; the
-  // salary rule here does too. Only a create writes the role picked in the form.
-  const salaryRole = (formRole: string) => original?.role ?? formRole
-  const salaryError = (formRole: string, monthlySalary: unknown, salaryCurrency: Currency) => {
-    const error = monthlySalaryError(salaryRole(formRole), monthlySalary, original)
-    if (error) return error
-    return Number.isNaN(computeMonthlySalaryUsd({ monthlySalary, salaryCurrency, exchangeRates }))
-      ? t`Зараз немає курсу ${salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD.`
-      : undefined
-  }
+  const salaryIssue = useFieldIssue('monthlySalary')
+  const managerShareIssue = useFieldIssue('managerSharePercent')
+  // SO1 SO-1: an update PATCH sends no `role`, so the stored role decides what a person is paid by.
+  const salaryRole = (formRole: string) => editingUser?.role ?? formRole
   return (
-    <form.Subscribe selector={(s) => [s.values.role as string, s.submissionAttempts] as const}>
-      {([role, attempts]) => (
+    <form.Subscribe selector={(s) => s.values.role as string}>
+      {(role) => (
         <Section title={t`Фінанси`}>
           {role === 'SENIOR' ? (
             <form.Field
@@ -181,24 +164,20 @@ export function FinanceSection({
             // task-manager-share-slider: a MANAGER has no salary (judged by the stored role, like the salary). A non-ADMIN viewer gets nothing
             // here, so no validator is mounted that he could not satisfy.
             canSetManagerShare && (
-              <form.Field
-                name="managerSharePercent"
-                validators={{ onSubmit: ({ value }) => managerShareError(value) }}
-              >
+              <form.Field name="managerSharePercent">
                 {(field) => {
-                  const err = attempts > 0 ? managerShareError(field.state.value) : undefined
                   return (
                     <Field
                       label={t`Частка менеджера (%)`}
                       hint={t`Скільки чистого прибутку отримує менеджер`}
-                      error={err}
+                      error={managerShareIssue}
                       required
                     >
                       <ShareSlider
                         value={field.state.value ?? 0}
                         onChange={(v) => field.handleChange(v)}
                         onBlur={field.handleBlur}
-                        error={!!err}
+                        error={!!managerShareIssue}
                         min={0}
                         role="MANAGER"
                         inputTestId="user-manager-share-input"
@@ -209,13 +188,7 @@ export function FinanceSection({
               </form.Field>
             )
           ) : (
-            <form.Field
-              name="monthlySalary"
-              validators={{
-                onSubmit: ({ value, fieldApi }) =>
-                  salaryError(role, value, fieldApi.form.getFieldValue('salaryCurrency')),
-              }}
-            >
+            <form.Field name="monthlySalary">
               {(field) => (
                 <form.Field name="salaryCurrency">
                   {(curField) => (
@@ -232,21 +205,7 @@ export function FinanceSection({
                         currencyLabel={t`Валюта`}
                         placeholder="0"
                         maxDecimals={SALARY_AMOUNT_DECIMAL_PLACES}
-                        // The salary is limited in USD, after the conversion.
-                        maxAmount={
-                          convertAmount(
-                            MAX_TRANSACTION_AMOUNT,
-                            'USD',
-                            curField.state.value,
-                            exchangeRates,
-                          ) ?? Infinity
-                        }
-                        // Recomputed after the first submit, so the message follows every change.
-                        error={
-                          attempts > 0
-                            ? salaryError(role, field.state.value, curField.state.value)
-                            : undefined
-                        }
+                        error={salaryIssue}
                         errorTestId="user-monthly-salary-error"
                       />
                     </Field>
