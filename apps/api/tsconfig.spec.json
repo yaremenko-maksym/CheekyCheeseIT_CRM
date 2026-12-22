@@ -1,21 +1,30 @@
 // backlog #14 — apps/api/tsconfig.json excludes **/*.spec.ts and
 // **/*.test.ts from typecheck, so a spec constructing a service with a
-// wrong/missing dependency (review #455, teams.archive.spec.ts:159 — fixed
-// in this PR) or any other type error inside a spec is never caught by
-// `pnpm typecheck`. This project extends the same compilerOptions and
-// points ONLY at spec/test files.
+// wrong/missing dependency (review #455, teams.archive.spec.ts:159) or any
+// other type error inside a spec is never caught by `pnpm typecheck`. This
+// project extends the same compilerOptions and points ONLY at spec/test files.
 //
-// Deliberately NOT wired into `pnpm typecheck`, `pnpm test`, or CI yet:
-// measured baseline on 2026-08-17 was 307 errors across 77 files — see the
-// PR body for the full count and the decision not to fix all of them (and
-// not to flip this into a blocking gate) in this PR. Run it by hand —
-// `pnpm --filter @crm/api typecheck:specs` — to see the current count and
-// work through it incrementally; each spec fixed shrinks the remaining set.
-// Flip this into the blocking `typecheck` script (or CI) only once the
-// count is at/near zero — enabling it before that would redden a
-// currently-green main, which is backwards (git-policy.md's push-order rule).
+// Wired into CI as a RATCHET (backlog 14, 180, 271; 2026-12-15), not a plain
+// gate: `scripts/devops/check-spec-typecheck-ratchet.mjs` runs
+// `tsc --noEmit -p apps/api/tsconfig.spec.json` and compares per-file error
+// counts against the committed `scripts/devops/spec-typecheck-baseline.json`.
+// CI (`quality_core`, step "Spec typecheck ratchet (apps/api)") fails when a
+// file gains an error — a clean file gets one, or a count rises above its
+// baseline. A drop only prints a notice; record it with
+// `node scripts/devops/check-spec-typecheck-ratchet.mjs --update` (the only way
+// the baseline changes). Measured 2026-12-15: 2346 errors in 518 files before
+// adding the vitest globals types below, 1873 errors in 509 files after;
+// 1763 errors in 475 files on 2026-12-22, when CI started to enforce it.
+//
+// `types`: api vitest runs with `globals: true` and some specs use
+// describe/it/expect without importing them, so the vitest globals types are
+// needed here. `node` is listed because setting `types` stops automatic
+// inclusion of every @types package (the base configs set no `types`).
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vitest/globals"]
+  },
   "exclude": ["node_modules", "dist"],
   "include": ["src/**/*.spec.ts", "src/**/*.test.ts"]
 }
