@@ -46,6 +46,23 @@ bash scripts/check-lessons-cap.sh || true
 . "$(dirname "$0")/../scripts/devops/lib/ensure-node.sh"
 
 
+# Backlog 166: every check below reads the working tree, but the push sends the commit.
+# An uncommitted edit made the result falsely red or falsely green. Refuse when a tracked
+# file differs from HEAD, or when an untracked file sits where the checks read it (apps/,
+# packages/). Called before the checks, and again after them: an edit made DURING the run
+# has the same effect.
+require_committed_tree() {
+  dirty="$(git status --porcelain --untracked-files=no && git ls-files --others --exclude-standard -- apps packages)"
+  [ -z "$dirty" ] || {
+    echo "pre-push: REFUSING — $1, so the checks do not describe the commit you push:" >&2
+    printf '%s\n' "$dirty" >&2
+    echo "pre-push: commit these edits (a 'wip:' commit is enough) or stash them, then push again." >&2
+    exit 1
+  }
+}
+DIRTY_BEFORE="the working tree has uncommitted edits"
+DIRTY_AFTER="files changed while the checks were running"
+
 # Backlog 384: CI re-extracts the Lingui catalogs and fails on a difference, so a
 # text edit without `pnpm i18n:extract` passed this hook and failed there. About ten
 # seconds. Compared with HEAD, because only a committed catalog is pushed.
@@ -70,6 +87,7 @@ ensure_route_tree() {
 # below adds) — one function, three callers, instead of three copies that
 # could drift out of sync with each other.
 run_full_suite() {
+  require_committed_tree "$DIRTY_BEFORE"
   ensure_node
   check_catalogs
   ensure_route_tree
@@ -79,7 +97,13 @@ run_full_suite() {
   # causing contract-pdf / compression / phone-input tests to time out even
   # though they pass in isolation. Sequential runs are ~30 s slower on an
   # idle machine but deterministic under any load. (2026-06-14 fix, PR #206)
-  pnpm --filter @crm/shared test && pnpm --filter @crm/api test && pnpm --filter @crm/web test && pnpm --filter @crm/landing test
+  # One command per line: `set -e` ignores a failure inside an `&&` chain that is not the
+  # function's last command.
+  pnpm --filter @crm/shared test
+  pnpm --filter @crm/api test
+  pnpm --filter @crm/web test
+  pnpm --filter @crm/landing test
+  require_committed_tree "$DIRTY_AFTER"
 }
 
 if [ "${PREPUSH_FULL:-0}" = "1" ]; then
@@ -135,6 +159,7 @@ fi
 #
 # Product code is in the diff, so turbo is about to run: pin the runtime first
 # (ensure_node, defined above -- switches to the project's Node 22 or refuses).
+require_committed_tree "$DIRTY_BEFORE"
 ensure_node
 
 # The files that `lingui.config.ts` extracts from, and the catalogs themselves.
@@ -198,3 +223,4 @@ pnpm exec turbo run typecheck --filter="...[$base]" --concurrency=1
 # dependents included -- see run_full_suite above) for anyone who wants the
 # old dependents-included local test run before opening a cross-package PR.
 pnpm exec turbo run test --filter="[$base]" --filter="!@crm/e2e" --concurrency=1
+require_committed_tree "$DIRTY_AFTER"

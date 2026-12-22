@@ -85,6 +85,9 @@ fi
 if [ "$args" = "i18n:extract" ] && [ -n "${FAKE_PNPM_EXTRACT:-}" ]; then
   echo "a new message" >> "$FAKE_PNPM_EXTRACT"
 fi
+case "$args" in
+  *" test"*) [ -z "${FAKE_PNPM_EDIT_IN_TEST:-}" ] || echo "an edit" >> "$FAKE_PNPM_EDIT_IN_TEST" ;;
+esac
 exit 0'
 guard_test_shim "$WS" pnpm "$PNPM_SHIM"
 
@@ -304,6 +307,53 @@ assert_green "no route tree, but nothing that typechecks web -> no build" \
 assert_green "a route tree is there -> no build" \
   --not-contains "pnpm build" \
   -- run_hook "$(make_repo c4i-routetree-present "apps/web/app/foo.test.tsx apps/web/app/routeTree.gen.ts")"
+
+# ── case 4j (backlog 166): the checks read the working tree, the push sends the commit ──
+# $1 and $2 as in make_repo, $3 = a file to edit or create after the commit.
+dirty_repo() {
+  local root
+  root="$(make_repo "$1" "$2")"
+  mkdir -p "$(dirname "$root/$3")"
+  echo "an uncommitted edit" >>"$root/$3"
+  printf '%s' "$root"
+}
+
+assert_red "a tracked file differs from the commit -> refused before any check, and named" \
+  --contains "REFUSING" \
+  --contains "apps/api/src/foo.ts" \
+  --contains "commit these edits" \
+  --not-contains "pnpm " \
+  -- run_hook "$(dirty_repo c4j-tracked "apps/api/src/foo.ts" "apps/api/src/foo.ts")"
+
+assert_red "an untracked spec under apps/ (vitest would run it) -> refused" \
+  --contains "apps/api/src/new.spec.ts" \
+  --not-contains "pnpm " \
+  -- run_hook "$(dirty_repo c4k-untracked "apps/api/src/foo.ts" "apps/api/src/new.spec.ts")"
+
+assert_red "uncommitted edits in a full-suite run -> refused as well" \
+  --contains "REFUSING" \
+  --not-contains "pnpm " \
+  -- run_hook "$(dirty_repo c4l-full "pnpm-lock.yaml" "README.md")"
+
+assert_green "an untracked file outside apps/ and packages/ (a screenshot, a note) -> not a reason to refuse" \
+  --contains "turbo run test --filter=" \
+  -- run_hook "$(dirty_repo c4m-note "apps/api/src/foo.ts" "notes.txt")"
+
+assert_green "docs-only push with uncommitted edits -> nothing is checked, nothing is refused" \
+  --contains "no product code in diff" \
+  -- run_hook "$(dirty_repo c4n-docs "docs/notes.md" "docs/notes.md")"
+
+export FAKE_PNPM_EDIT_IN_TEST="apps/api/src/foo.ts"
+assert_red "a file edited while the scoped tests run -> refused at the end" \
+  --contains "turbo run test --filter=" \
+  --contains "files changed while the checks were running" \
+  -- run_hook "$(make_repo c4o-edit-scoped "apps/api/src/foo.ts")"
+
+assert_red "a file edited while the full suite runs -> refused at the end" \
+  --contains "@crm/landing test" \
+  --contains "files changed while the checks were running" \
+  -- run_hook "$(make_repo c4p-edit-full "pnpm-lock.yaml apps/api/src/foo.ts")"
+unset FAKE_PNPM_EDIT_IN_TEST
 
 # ── case 5: PREPUSH_FULL=1 -> full suite regardless of diff, turbo never called
 export PREPUSH_FULL=1
