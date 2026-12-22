@@ -4272,6 +4272,11 @@ msgstr "Резюме саме зараз змінюється. Повторіт�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
+msgid "api-error.RESUME_DELETE_STORAGE_FAILED"
+msgstr "Сховище файлів не відповідає, тому резюме не видалено. Спробуйте ще раз за хвилину."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_DOCX_CONTENT_TOO_LARGE"
 msgstr "Текст усередині DOCX більший за {mb} МБ — це не схоже на резюме."
 

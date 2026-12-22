@@ -83,6 +83,8 @@ const FACTS: ResumeFacts = {
   links: [{ label: 'GitHub', url: 'https://github.com/resume-dirty-unit' }],
 }
 
+const deleteOrThrow = vi.fn(async (_key: string): Promise<void> => undefined)
+
 let pool: Pool
 let dbSvc: DatabaseService
 let service: SeniorResumesService
@@ -143,6 +145,7 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     const s3 = {
       upload: vi.fn().mockResolvedValue(undefined),
       delete: vi.fn().mockResolvedValue(undefined),
+      deleteOrThrow,
       listObjects: vi.fn().mockResolvedValue({ objects: [], nextContinuationToken: undefined }),
       getObject: vi.fn(),
     }
@@ -255,6 +258,23 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     await service.deleteResume(hr, id)
     expect(await rowOf(id)).toBeUndefined()
     expect(await dirty(id)).toEqual(RESUME_MARK)
+  })
+
+  it('deleteResume while storage is down: 503 and the row stays; the retry deletes it (backlog 490)', async () => {
+    const id = await senior('delete-storage')
+    await resumeOf(id)
+    await q(`UPDATE senior_resumes SET source_s3_key = 'src-490' WHERE user_id = $1`, [id])
+    deleteOrThrow.mockRejectedValueOnce(new Error('R2 unavailable'))
+    await expect(service.deleteResume(hr, id)).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'RESUME_DELETE_STORAGE_FAILED' },
+    })
+    expect((await rowOf(id))?.sourceS3Key).toBe('src-490')
+    expect(await dirty(id)).toEqual([])
+
+    await service.deleteResume(hr, id)
+    expect(await rowOf(id)).toBeUndefined()
+    expect(deleteOrThrow.mock.calls.map((c) => c[0])).toEqual(['src-490', 'src-490'])
   })
 
   /** A tailored row of `userId` on a fresh opportunity (C3): `cols` and their SQL `values`. */

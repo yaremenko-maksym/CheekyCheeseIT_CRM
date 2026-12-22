@@ -4272,6 +4272,11 @@ msgstr "The resume is being changed right now. Try deleting it again in a few se
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
+msgid "api-error.RESUME_DELETE_STORAGE_FAILED"
+msgstr "File storage is not responding, so the resume was not deleted. Try again in a minute."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_DOCX_CONTENT_TOO_LARGE"
 msgstr "The text inside the DOCX is larger than {mb} MB, which does not look like a resume."
 

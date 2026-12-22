@@ -116,6 +116,9 @@ const DELETE_RACE_ATTEMPTS = 3
  */
 export const BASE_ERASE_TIMEOUT_MS = 5_000
 
+/** A source object younger than this may belong to an upload that has not written its row yet. */
+export const SOURCE_CLEANUP_GRACE_MS = 10 * 60 * 1000
+
 /** A locked `tailored_resumes` row whose run or render a worker still owns (C3). */
 const isTailoredBusy = (t: Record<string, unknown>): boolean =>
   isTailoredActive(t['run_status']) || isTailoredActive(t['pdf_status'])
@@ -479,6 +482,14 @@ export class SeniorResumesService {
       } catch {
         this.logger.warn(`Superseded resume source not deleted: ${previousKey}`)
       }
+      // A source whose delete failed, now or at an earlier replacement, goes too (backlog 459).
+      const cutoff = Date.now() - SOURCE_CLEANUP_GRACE_MS
+      await this.deleteUnder(
+        row.id,
+        `senior-resumes/${targetUserId}/${row.id}-`,
+        // Epoch 0 is a missing LastModified: unknown age, keep it.
+        (o) => o.key !== key && o.lastModified.getTime() > 0 && o.lastModified.getTime() < cutoff,
+      )
     }
 
     this.startExtraction(row.id, () => this.extraction.extract(file.buffer, detected))
@@ -609,9 +620,16 @@ export class SeniorResumesService {
         // timeout rolls the transaction back and leaves the row, and the erase can be retried; a
         // refusal above leaves every object. Bounded, because the tailored rows stay locked.
         const bounded = { timeoutMs: BASE_ERASE_TIMEOUT_MS }
-        if (key) await this.s3.deleteOrThrow(key, bounded)
-        if (pdfKey) await this.s3.deleteOrThrow(pdfKey, bounded)
-        if (stagedKey) await this.s3.deleteOrThrow(stagedKey, bounded)
+        try {
+          if (key) await this.s3.deleteOrThrow(key, bounded)
+          if (pdfKey) await this.s3.deleteOrThrow(pdfKey, bounded)
+          if (stagedKey) await this.s3.deleteOrThrow(stagedKey, bounded)
+        } catch (err: unknown) {
+          this.logger.error(
+            `Resume ${row.id}: storage erase failed, row kept: ${err instanceof Error ? err.message : 'unknown'}`,
+          )
+          throw apiError('RESUME_DELETE_STORAGE_FAILED', HttpStatus.SERVICE_UNAVAILABLE)
+        }
         const gone = await tx
           .delete(seniorResumes)
           .where(
@@ -660,15 +678,19 @@ export class SeniorResumesService {
   }
 
   /**
-   * Delete every object under `prefix`. A failure is logged and swallowed, like `s3.delete`:
-   * the row is already gone, and the orphan sweep takes what is left.
+   * Delete every object under `prefix` that `doomed` accepts. A failure is logged and swallowed,
+   * like `s3.delete`: no row cites these objects, and the orphan sweep takes what is left.
    */
-  private async deleteUnder(resumeId: string, prefix: string): Promise<void> {
+  private async deleteUnder(
+    resumeId: string,
+    prefix: string,
+    doomed: (object: { key: string; lastModified: Date }) => boolean = () => true,
+  ): Promise<void> {
     try {
       let token: string | undefined
       do {
         const page = await this.s3.listObjects(token, prefix)
-        for (const { key } of page.objects) await this.s3.delete(key)
+        for (const object of page.objects) if (doomed(object)) await this.s3.delete(object.key)
         token = page.nextContinuationToken
       } while (token)
     } catch (err: unknown) {
