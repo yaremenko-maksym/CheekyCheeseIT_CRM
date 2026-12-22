@@ -85,9 +85,10 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
   const id = useId()
   // A correction re-checks both fields (the maximum is compared with the minimum), but only
   // where an error already shows: a first value is judged on blur.
+  // `!`: both fields below are always rendered together, so their meta exists.
   const recheckErrors = () => {
     for (const name of ['salaryMin', 'salaryMax']) {
-      if (form.getFieldMeta(name)?.errorMap.onBlur) void form.validateField(name, 'blur')
+      if (form.getFieldMeta(name)!.errorMap.onBlur) void form.validateField(name, 'blur')
     }
   }
   return (

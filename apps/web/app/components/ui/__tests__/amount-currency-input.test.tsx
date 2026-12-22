@@ -39,12 +39,14 @@ function AmountHarness({
   onAmountChange,
   wholeNumber,
   error,
+  initialAmount = '',
 }: {
   onAmountChange: (v: string) => void
   wholeNumber: boolean
   error?: string | undefined
+  initialAmount?: string | undefined
 }) {
-  const [amount, setAmount] = useState('')
+  const [amount, setAmount] = useState(initialAmount)
   return (
     <AmountCurrencyInput
       amount={amount}
@@ -60,11 +62,21 @@ function AmountHarness({
   )
 }
 
-function renderInput(onAmountChange: (v: string) => void, wholeNumber = false, error?: string) {
+function renderInput(
+  onAmountChange: (v: string) => void,
+  wholeNumber = false,
+  error?: string,
+  initialAmount?: string,
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
-      <AmountHarness onAmountChange={onAmountChange} wholeNumber={wholeNumber} error={error} />
+      <AmountHarness
+        onAmountChange={onAmountChange}
+        wholeNumber={wholeNumber}
+        error={error}
+        initialAmount={initialAmount}
+      />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
@@ -216,6 +228,27 @@ describe('AmountCurrencyInput — a thousands group still being typed (CR-L-2)',
     expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
     await user.type(input, '0')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a space before an unfinished group does not make it an error', async () => {
+    const user = userEvent.setup()
+    renderInput(() => {})
+    const input = screen.getByTestId('amount-currency-amount-input')
+    await user.type(input, ' 1 0')
+    expect(input).toHaveValue(' 1 0')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('moving the cursor inside an unfinished group does not make it an error', async () => {
+    const user = userEvent.setup()
+    renderInput(() => {})
+    await user.type(screen.getByTestId('amount-currency-amount-input'), '1 0{ArrowLeft}')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('an unfinished group nobody is typing is an error from the start', () => {
+    renderInput(() => {}, false, undefined, '1 0')
+    expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
   })
 
   it('other unreadable text is an error at once', async () => {
