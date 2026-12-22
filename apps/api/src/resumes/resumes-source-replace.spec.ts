@@ -3,6 +3,8 @@
  * upload. Nothing cites it any more, and it holds the senior's personal data.
  */
 import { Logger } from '@nestjs/common'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_RESUME_LAYOUT, type SessionUser } from '@crm/shared'
 import { SeniorResumesService } from './resumes.service'
@@ -17,6 +19,13 @@ const PREVIOUS = `senior-resumes/${OWNER_ID}/r-1-1000`
 const LEFTOVER = `senior-resumes/${OWNER_ID}/r-1-900`
 const file = { buffer: Buffer.from('%PDF-1.4\n%unit\n'), originalname: 'cv.pdf' }
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000)
+const dialect = new PgDialect()
+/** The source key an UPDATE demands of the row; undefined when it demands none. */
+function demandedKey(where: SQL): unknown {
+  const { sql, params } = dialect.sqlToQuery(where)
+  const at = /"source_s3_key" IS NOT DISTINCT FROM \$(\d+)/.exec(sql)?.[1]
+  return at === undefined ? undefined : params[Number(at) - 1]
+}
 
 function build(stored: [key: string, lastModified: Date][]) {
   const row: Record<string, unknown> = {
@@ -39,9 +48,12 @@ function build(stored: [key: string, lastModified: Date][]) {
       },
       update: () => ({
         set: (values: Record<string, unknown>) => ({
-          where: () => {
-            Object.assign(row, values)
-            return Object.assign(Promise.resolve(), { returning: async () => [{ ...row }] })
+          where: (where: SQL) => {
+            const key = demandedKey(where)
+            const hit = key === undefined || key === row['sourceS3Key']
+            if (hit) Object.assign(row, values)
+            const rows = hit ? [{ ...row }] : []
+            return Object.assign(Promise.resolve(), { returning: async () => rows })
           },
         }),
       }),
@@ -65,7 +77,7 @@ function build(stored: [key: string, lastModified: Date][]) {
     {} as never,
     { extract } as never,
     {} as never,
-    { toDtoFields: () => ({}) } as never,
+    { toDtoFields: () => ({}), resolveMiss: () => Promise.reject(new Error('miss')) } as never,
   )
   return { svc, row, s3, extract, objects }
 }
@@ -142,6 +154,70 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
       await vi.waitFor(() => expect(extract).toHaveBeenCalledTimes(1))
       await finish()
     })
+  })
+
+  describe('storage stalls between the upload and the row write (CR-H-2)', () => {
+    /** An upload whose object is stored, but whose storage call has not returned yet. */
+    async function stalledUpload() {
+      const h = build([[PREVIOUS, minutesAgo(60)]])
+      let release = () => {}
+      const stored = new Promise<void>((reached) => {
+        h.s3.upload.mockImplementationOnce((key) => {
+          h.objects.set(key, new Date())
+          reached()
+          return new Promise((resolve) => (release = () => resolve(undefined)))
+        })
+      })
+      const slow = h.svc.uploadSource(hr, OWNER_ID, file as never)
+      await stored
+      const slowKey = h.s3.upload.mock.calls[0]?.[0]
+      return { ...h, slow, slowKey, release: () => release() }
+    }
+
+    it('12 minutes later the newer source stands, and the stalled upload fails', async () => {
+      const { svc, row, objects, slow, release } = await stalledUpload()
+      vi.setSystemTime(Date.now() + 12 * 60_000)
+      await svc.uploadSource(hr, OWNER_ID, file as never)
+      const winner = row['sourceS3Key']
+      release()
+      await expect(slow).rejects.toThrow('miss')
+      expect(row['sourceS3Key']).toBe(winner)
+      expect([...objects.keys()]).toEqual([winner])
+    })
+
+    it('in the same millisecond the loser deletes only its own object and extracts nothing', async () => {
+      const { svc, row, s3, extract, objects, slow, slowKey, release } = await stalledUpload()
+      await svc.uploadSource(hr, OWNER_ID, file as never)
+      const winner = row['sourceS3Key']
+      expect(slowKey).not.toBe(winner)
+      expect(objects.has(String(slowKey))).toBe(true)
+      s3.delete.mockClear()
+      release()
+      await expect(slow).rejects.toThrow('miss')
+      expect(s3.delete.mock.calls).toEqual([[slowKey]])
+      expect([...objects.keys()]).toEqual([winner])
+      await vi.waitFor(() => expect(extract).toHaveBeenCalled())
+      expect(extract).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('a first upload has nothing to clean up', async () => {
+    const { svc, row, s3 } = build([])
+    row['sourceS3Key'] = null
+    await svc.uploadSource(hr, OWNER_ID, file as never)
+    expect(row['sourceS3Key']).toBe(s3.upload.mock.calls[0]?.[0])
+    expect(s3.delete).not.toHaveBeenCalled()
+    expect(s3.listObjects).not.toHaveBeenCalled()
+  })
+
+  it('a run that starts late does not take the queue entry of a newer source', async () => {
+    const { svc, row } = build([])
+    const load = vi.fn(() => new Promise<never>(() => undefined))
+    await svc.runExtraction('r-1', LEFTOVER, load)
+    expect(load).not.toHaveBeenCalled()
+    expect(row['status']).toBe('READY')
+    void svc.runExtraction('r-1', PREVIOUS, load)
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1))
   })
 
   it('a failed listing does not fail an upload that is already stored', async () => {

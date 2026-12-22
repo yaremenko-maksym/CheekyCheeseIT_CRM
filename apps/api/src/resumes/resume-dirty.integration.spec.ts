@@ -84,6 +84,9 @@ const FACTS: ResumeFacts = {
 }
 
 const deleteOrThrow = vi.fn(async (_key: string): Promise<void> => undefined)
+const upload = vi.fn(async (_key: string): Promise<void> => undefined)
+const remove = vi.fn(async (_key: string): Promise<void> => undefined)
+const file = { buffer: Buffer.from('%PDF-1.4\n%unit\n'), originalname: 'cv.pdf' } as never
 
 let pool: Pool
 let dbSvc: DatabaseService
@@ -143,8 +146,8 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
       db: drizzle(pool, { schema }),
     })
     const s3 = {
-      upload: vi.fn().mockResolvedValue(undefined),
-      delete: vi.fn().mockResolvedValue(undefined),
+      upload,
+      delete: remove,
       deleteOrThrow,
       listObjects: vi.fn().mockResolvedValue({ objects: [], nextContinuationToken: undefined }),
       getObject: vi.fn(),
@@ -231,10 +234,10 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     const kafka = [{ ...FACTS.experience[0]!, technologies: ['Kafka'] }]
     const row = await resumeOf(id, { status: 'QUEUED', facts: { ...FACTS, experience: kafka } })
     const text = async () => 'Senior backend engineer, Go and PostgreSQL, ten years. '.repeat(3)
-    await faulted(id, () => service.runExtraction(row.id, text))
+    await faulted(id, () => service.runExtraction(row.id, null, text))
     expect((await rowOf(id))?.facts?.experience[0]?.technologies).toEqual(['Kafka'])
     await q(`UPDATE senior_resumes SET status = 'QUEUED' WHERE id = $1`, [row.id])
-    await service.runExtraction(row.id, text)
+    await service.runExtraction(row.id, null, text)
     expect((await rowOf(id))?.facts?.skills).toEqual(['Go', 'Kafka'])
     expect(await dirty(id)).toEqual(RESUME_MARK)
   })
@@ -243,7 +246,7 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     const id = await senior('extract-noop')
     const row = await resumeOf(id, { status: 'QUEUED' })
     const text = async () => 'Senior backend engineer, Go and PostgreSQL, ten years. '.repeat(3)
-    await service.runExtraction(row.id, text)
+    await service.runExtraction(row.id, null, text)
     // The facts landed: `facts.skills` moved, and the matcher reads neither it nor an empty
     // `technologies`, so the read set (`content.skills` = Go) is the one it already had.
     expect((await rowOf(id))?.facts?.skills).toEqual(['Go', 'Kafka'])
@@ -275,6 +278,61 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     await service.deleteResume(hr, id)
     expect(await rowOf(id)).toBeUndefined()
     expect(deleteOrThrow.mock.calls.map((c) => c[0])).toEqual(['src-490', 'src-490'])
+  })
+
+  /** An upload of `id` whose storage call returns only on `release`. */
+  async function stalledUpload(id: string) {
+    upload.mockClear()
+    remove.mockClear()
+    let release = () => {}
+    upload.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
+    const answer = service.uploadSource(hr, id, file).then(
+      () => null,
+      (e: unknown) => e as { getStatus: () => number; getResponse: () => unknown },
+    )
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(1))
+    return { key: upload.mock.calls[0]?.[0], answer, release: () => release() }
+  }
+
+  it.each([null, 'src-old'])(
+    'uploadSource: an upload that read source %s and stalled loses to a newer one (CR-H-2)',
+    async (sourceS3Key) => {
+      const id = await senior(`upload-race-${sourceS3Key}`)
+      const row = await resumeOf(id, { sourceS3Key })
+      const slow = await stalledUpload(id)
+      await service.uploadSource(hr, id, file)
+      // The fake extractor fails the winner's run: wait, so it does not outlive the test.
+      await vi.waitFor(async () => expect((await rowOf(id))?.status).toBe('FAILED'))
+      const winner = (await rowOf(id))?.sourceS3Key
+      expect(winner).toBe(upload.mock.calls[1]?.[0])
+      remove.mockClear()
+
+      slow.release()
+      const err = await slow.answer
+      expect(err?.getStatus()).toBe(409)
+      expect(err?.getResponse()).toMatchObject({ code: 'RESUME_VERIFICATION_BUSY' })
+      expect(remove.mock.calls).toEqual([[slow.key]])
+      expect(await rowOf(id)).toMatchObject({ sourceS3Key: winner, status: 'FAILED' })
+
+      // A run of the superseded source that starts late must not take the newer queue entry.
+      await q(`UPDATE senior_resumes SET status = 'QUEUED' WHERE id = $1`, [row.id])
+      const load = vi.fn(async () => '')
+      await service.runExtraction(row.id, sourceS3Key, load)
+      expect(load).not.toHaveBeenCalled()
+      expect((await rowOf(id))?.status).toBe('QUEUED')
+    },
+  )
+
+  it('uploadSource: the resume is deleted while the upload stalls: 404, and its object goes (CR-H-2)', async () => {
+    const id = await senior('upload-deleted')
+    await resumeOf(id)
+    const slow = await stalledUpload(id)
+    await service.deleteResume(hr, id)
+    slow.release()
+    const err = await slow.answer
+    expect(err?.getStatus()).toBe(404)
+    expect(remove.mock.calls).toEqual([[slow.key]])
+    expect(await rowOf(id)).toBeUndefined()
   })
 
   /** A tailored row of `userId` on a fresh opportunity (C3): `cols` and their SQL `values`. */
