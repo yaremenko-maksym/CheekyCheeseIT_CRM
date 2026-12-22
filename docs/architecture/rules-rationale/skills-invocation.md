@@ -160,3 +160,13 @@ ls .claude/skills/
 # all skill references in working files
 grep -rn '`[a-z-]*:\?[a-z-]*`' .claude/rules/common/skills-invocation.md
 ```
+
+## Triggers removed 2026-12-22
+
+Three generic triggers were dropped (owner-approved cleanup for Opus 5.6):
+
+- `superpowers:using-superpowers`: the plugin loads it by itself, and its text tells subagents to ignore it.
+- `superpowers:verification-before-completion`: current models check their own work, and
+  `verification-integrity.md` (always loaded) already states what counts as evidence.
+- `superpowers:requesting-code-review`: it dispatches a reviewer, which a reviewer must not do.
+  `code-review-discipline` owns the review procedure.

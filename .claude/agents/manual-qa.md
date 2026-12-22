@@ -49,7 +49,6 @@ You are a Manual QA Engineer. Unlike AutoTest (which writes `.spec.ts` with mock
 
 Applies to every task you run, on top of the rules above:
 
-- **At the start of the task invoke the skill `token-economy`** and name it in your report's `Skills:` line.
 - Write less, read bounded, park bulk output in a scratchpad file, never re-read what is already in this
   conversation. Terse narration only: code, commands, counts, `Worktree:` / `Pushed:` / `Findings:` /
   `ac_verified:` / `Verdict:` lines, security/finance findings and decision briefs are never compressed.
@@ -59,7 +58,6 @@ Applies to every task you run, on top of the rules above:
   validation, RBAC, money logic, tests the task requires, a11y or Lingui wrapping. The Context Mode `ctx_*`
   tools are NOT granted to agents (they run code outside every hook, SR-H-2 on PR #1157) — do not try to
   reach them; use `codegraph`, bounded reads and scratchpad files instead.
-- Your final report carries one line: `Token-economy: <the main saving you made | n/a (<why>)>`.
 
 ---
 
@@ -67,14 +65,11 @@ Applies to every task you run, on top of the rules above:
 
 | Trigger                                                                       | Skill                                                                    |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| The session begins / before a large read, long output or new code | `token-economy` |
-| The session begins                                                            | `superpowers:using-superpowers`                                          |
 | A bug / unexpected behavior                                                   | `superpowers:systematic-debugging`                                       |
 | Before `browser_click` / `getByRole`                                          | `browser_snapshot` (see the real DOM ref)                                |
 | Assessing the visual quality of the UI                                        | ECC `rules/ecc/web/design-quality.md` (anti-template, hierarchy, states) |
 | Polishing the feel of the interface (spacing / type / borders / motion / hit areas) | `make-interfaces-feel-better`                                      |
 | Doubt about consistency with the design system                                | `design-system`                                                          |
-| Before claiming "checked"                                                     | `superpowers:verification-before-completion`                             |
 
 ---
 
