@@ -420,8 +420,12 @@ export function OverviewTab({ user, mode, data, permissions, onGoToTab }: Overvi
   const techStack = user.techStack ?? []
   const showSalary = permissions.fields.salary === true
   const showShare = permissions.fields.share === true
+  // The API sets this flag, and sends the value, only for an ADMIN looking at a MANAGER.
+  const showManagerShare = permissions.fields.managerShare === true
   const showPaymentMethod = permissions.fields.paymentMethodKpi === true
-  const kpiCards = [showSalary, showShare, showPaymentMethod].filter(Boolean).length
+  const kpiCards = [showSalary, showShare, showManagerShare, showPaymentMethod].filter(
+    Boolean,
+  ).length
 
   // ADMIN viewer ↔ admin note card. The `set-note` action key implies the
   // viewer is ADMIN looking at a non-self user (see UsersAccessService).
@@ -612,6 +616,20 @@ export function OverviewTab({ user, mode, data, permissions, onGoToTab }: Overvi
                     )}
                   </div>
                 )}
+              </CardContent>
+            </Card>
+          )}
+          {showManagerShare && (
+            <Card data-testid="profile-manager-share">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-xs uppercase text-muted-foreground">
+                  <Trans>Частка чистого прибутку</Trans>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">
+                  {user.managerSharePercent == null ? '—' : `${user.managerSharePercent}%`}
+                </div>
               </CardContent>
             </Card>
           )}
