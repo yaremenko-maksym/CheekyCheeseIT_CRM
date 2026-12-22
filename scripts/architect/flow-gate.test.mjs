@@ -628,6 +628,37 @@ test('CR-M-3: a later security-reviewer BLOCK (template body) defeats an earlier
   assert.equal(status(r, 'Security-Review'), 'rejected')
 })
 
+test('a security BLOCK on a diff outside every zone fails the gate until a later APPROVE', () => {
+  const block = rv('Security Review: BLOCK', { at: '2026-10-21T11:00:00Z' })
+  const run = (...extra) => ev(good({ reviews: [...FULL_REVIEWS, ...extra] }))
+  assert.equal(status(run(), 'Security-Review'), 'not-required')
+  const blocked = run(block)
+  assert.equal(status(blocked, 'Security-Review'), 'rejected')
+  assert.equal(blocked.pass, false)
+  const cleared = run(block, rv('Security Review: APPROVE', { at: '2026-10-21T12:00:00Z' }))
+  assert.equal(cleared.pass, true)
+  // a code-reviewer BLOCK is not a security verdict
+  const code = run(rv('Verdict: BLOCK', { at: '2026-10-21T11:00:00Z' }))
+  assert.equal(status(code, 'Security-Review'), 'not-required')
+})
+
+test('a projects API change needs a security verdict; a projects web page does not', () => {
+  const run = (file, spec, ...extra) =>
+    ev(good({ files: [file, spec], reviews: [...FULL_REVIEWS, ...extra] }))
+  const api = [
+    'apps/api/src/projects/projects.service.ts',
+    'apps/api/src/projects/projects.service.spec.ts',
+  ]
+  assert.equal(status(run(...api), 'Security-Review'), 'missing')
+  assert.equal(run(...api).pass, false)
+  assert.equal(status(run(...api, rv('Security Review: APPROVE')), 'Security-Review'), 'satisfied')
+  const page = 'apps/web/app/routes/_authenticated/projects/index.tsx'
+  assert.equal(
+    status(run(page, page.replace('.tsx', '.test.tsx')), 'Security-Review'),
+    'not-required',
+  )
+})
+
 test('SR-M-2: quoted, fenced and commented verdicts are ignored', () => {
   assert.equal(parseMarker('> Verdict: APPROVE', 'review'), null)
   assert.equal(parseMarker('  > **Verdict: APPROVE**', 'review'), null)
@@ -821,6 +852,7 @@ for (const p of [
   'apps/api/src/database/privileges/generate-privilege-sql.ts',
   'apps/api/src/documents/document-upload-rbac.util.ts',
   'apps/api/src/projects/project-visibility.util.ts',
+  'apps/api/src/projects/projects.service.ts',
   'apps/api/src/users/role-guards.util.ts',
   'apps/api/drizzle/manual/2026-10-18_db_roles.sql',
   'apps/api/src/integrations/meeting-recorder/meeting-recorder-webhook-verifier.ts',
@@ -834,6 +866,7 @@ for (const p of [
 for (const p of [
   'apps/web/app/components/Button.tsx',
   'apps/api/src/vacancies/vacancies.service.ts',
+  'apps/web/app/routes/_authenticated/projects/index.tsx',
   'docs/a.md',
 ]) {
   test(`not critical: ${p}`, () => assert.equal(isCritical(p), false))

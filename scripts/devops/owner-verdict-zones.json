@@ -13,6 +13,7 @@
     { "zone": "rbac", "glob": "apps/api/src/**/*rbac*" },
     { "zone": "rbac", "glob": "apps/api/src/**/*visibility*" },
     { "zone": "rbac", "glob": "apps/api/src/**/*role*" },
+    { "zone": "rbac", "glob": "apps/api/src/projects/**" },
     { "zone": "rbac", "glob": "apps/api/src/database/privileges/**" },
     { "zone": "rbac", "glob": "apps/api/src/database/*privilege*" },
     { "zone": "rbac", "glob": "packages/shared/src/schemas/view-permissions.ts" },
