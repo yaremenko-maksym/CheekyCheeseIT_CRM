@@ -50,9 +50,11 @@ describe('assertLogoDocument', () => {
     await expect(assertLogoDocument(db, 'doc-1', 'proj-9')).resolves.toBeUndefined()
   })
 
-  it('accepts any project binding when projectId arg is null (create)', async () => {
-    const { db } = stubDb(okRow)
-    await expect(assertLogoDocument(db, 'doc-1', null)).resolves.toBeUndefined()
+  it('on creation (no project yet) accepts only a document of no project', async () => {
+    const { db: free } = stubDb({ ...okRow, projectId: null })
+    await expect(assertLogoDocument(free, 'doc-1', null)).resolves.toBeUndefined()
+    const { db: bound } = stubDb(okRow)
+    await expectRejects(assertLogoDocument(bound, 'doc-1', null), 'LOGO_DOCUMENT_WRONG_PROJECT')
   })
 
   it('rejects a missing document', async () => {
