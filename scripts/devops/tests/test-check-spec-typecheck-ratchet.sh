@@ -3,6 +3,9 @@
 # fails on a new or increased per-file spec type-error count, passes on a drop,
 # and refuses (exit 2) when tsc did not actually look.
 #
+# A run that checked types prints "Check time: <n>s" (tsc --diagnostics). After a
+# syntax or a config error tsc 5.9 skips the type check and prints 0.00s.
+#
 # tsc output is canned (SPEC_RATCHET_TSC_OUTPUT_FILE + SPEC_RATCHET_TSC_EXIT) and
 # the baseline lives in the temp workspace (SPEC_RATCHET_BASELINE), so no tsc run
 # and no write to the real baseline.
@@ -51,22 +54,37 @@ cat >"$WS/decreased.txt" <<'EOF'
 apps/api/src/a.spec.ts(1,1): error TS2322: Type 'string' is not assignable to type 'number'.
 EOF
 
-: >"$WS/empty.txt"
+: >"$WS/zero.txt"
 printf '%s\n' 'Error: Cannot find module typescript/lib/tsc.js' '    at Module._resolveFilename' >"$WS/crash.txt"
-
-cat >"$WS/summary-mismatch.txt" <<'EOF'
-apps/api/src/a.spec.ts(1,1): error TS2322: Type 'string' is not assignable to type 'number'.
-apps/api/src/a.spec.ts(2,1): error TS2322: Type 'string' is not assignable to type 'number'.
-apps/api/src/b.spec.ts(3,5): error TS2345: Argument of type 'x' is not assignable.
-
-Found 7 errors in 2 files.
-EOF
 
 cat >"$WS/unsorted.txt" <<'EOF'
 apps/api/src/z.spec.ts(1,1): error TS2322: x
 apps/api/src/m.spec.ts(1,1): error TS2322: x
 apps/api/src/z.spec.ts(2,1): error TS2322: x
 apps/api/src/a.spec.ts(1,1): error TS2322: x
+EOF
+
+for f in same new-file increased decreased zero unsorted; do
+  printf 'Check time:     12.34s\n' >>"$WS/$f.txt"
+done
+
+# One parse error in a baselined file: the only output of the whole run.
+cat >"$WS/syntax.txt" <<'EOF'
+apps/api/src/a.spec.ts(1,24): error TS1109: Expression expected.
+Check time:      0.00s
+EOF
+
+cat >"$WS/config.txt" <<'EOF'
+error TS18003: No inputs were found in config file 'apps/api/tsconfig.spec.json'.
+Check time:      0.00s
+EOF
+
+grep -v '^Check time' "$WS/same.txt" >"$WS/no-check-time.txt"
+
+# Semantic errors of the TS1xxx range exist too; they do not stop the type check.
+cat >"$WS/semantic-ts1.txt" <<'EOF'
+apps/api/src/a.spec.ts(1,1): error TS1343: The 'import.meta' meta-property is not allowed.
+Check time:     12.34s
 EOF
 
 run_guard() {
@@ -101,22 +119,41 @@ assert_red "file count rises above baseline -> fail" \
   --contains "apps/api/src/b.spec.ts has 2 errors (baseline 1)" -- \
   run_guard "$WS/increased.txt" 2
 assert_exit_code "increase exits 1" 1 run_guard "$WS/increased.txt" 2
+assert_red "the failure text allows --update for a renamed file" --contains "renamed" -- \
+  run_guard "$WS/new-file.txt" 2
 
 assert_green "count drops -> pass with a notice" \
   --contains "::notice file=apps/api/src/a.spec.ts" --contains "--update" -- \
   run_guard "$WS/decreased.txt" 2
 
 assert_green "zero errors with tsc exit 0 -> pass" --contains "total 0 / baseline 3" -- \
-  run_guard "$WS/empty.txt" 0
+  run_guard "$WS/zero.txt" 0
 
 assert_red "tsc exit non-zero with no parsable diagnostics -> refuse" \
   --contains "cannot look" --contains "Cannot find module" -- \
   run_guard "$WS/crash.txt" 1
 assert_exit_code "crash exits 2, not 1" 2 run_guard "$WS/crash.txt" 1
 
-assert_red "tsc summary differs from parsed total -> refuse" --contains "Found 7 errors" -- \
-  run_guard "$WS/summary-mismatch.txt" 2
-assert_exit_code "summary mismatch exits 2" 2 run_guard "$WS/summary-mismatch.txt" 2
+assert_red "syntax error in a baselined file -> refuse" \
+  --contains "did not check types" --contains "TS1109" -- \
+  run_guard "$WS/syntax.txt" 2
+assert_exit_code "syntax error exits 2" 2 run_guard "$WS/syntax.txt" 2
+assert_red "no check time in the output -> refuse" --contains "did not check types" -- \
+  run_guard "$WS/no-check-time.txt" 2
+assert_green "a semantic TS1xxx error is counted, not refused" --contains "total 1 / baseline 3" -- \
+  run_guard "$WS/semantic-ts1.txt" 2
+
+assert_red "--update after a config error -> refuse" --contains "TS18003" -- \
+  run_guard "$WS/config.txt" 2 "$WS/config-baseline.json" --update
+assert_red "the refused --update wrote no baseline" --contains "baseline not found" -- \
+  run_guard "$WS/same.txt" 2 "$WS/config-baseline.json"
+
+for bad in '"2"' 0 -1 1.5 null; do
+  printf '{"total": 1, "files": {"apps/api/src/a.spec.ts": %s, "apps/api/src/b.spec.ts": 1}}\n' "$bad" \
+    >"$WS/bad-baseline.json"
+  assert_red "baseline count $bad -> refuse" --contains "is not a positive integer" -- \
+    run_guard "$WS/same.txt" 2 "$WS/bad-baseline.json"
+done
 
 assert_red "missing baseline -> refuse" --contains "baseline not found" -- \
   run_guard "$WS/same.txt" 2 "$WS/no-such-baseline.json"
