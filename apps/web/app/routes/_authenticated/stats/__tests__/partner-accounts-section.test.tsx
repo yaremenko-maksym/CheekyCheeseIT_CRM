@@ -165,7 +165,7 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     const heads = within(table).getAllByRole('columnheader')
     heads.slice(1, 5).forEach((h) => expect(h).toHaveClass('min-w-[6.5rem]', 'text-right'))
     for (const h of [heads[0], heads[5]]) expect(h).not.toHaveClass('min-w-[6.5rem]')
-    // 521: the row header is read before every amount, so it is the plain name; the drill-down
+    // 515: the row header is read before every amount, so it is the plain name; the drill-down
     // phrase is the button's description.
     expect(archivedName).toHaveAccessibleName('Former')
     const details = within(archivedName).getByRole('button', { name: 'Former' })
@@ -201,7 +201,7 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
     const archivedName = within(archivedRow).getByRole('rowheader')
     expect(archivedName).toHaveAccessibleName('Former')
-    // 522: the full-width markers cell names its manager as its header.
+    // 517: the full-width markers cell names its manager as its header.
     expect(markers).toHaveAttribute('headers', archivedName.id)
     const details = within(archivedName).getByRole('button', { name: 'Former' })
     expect(details).toHaveAccessibleDescription('Account details for Former')
