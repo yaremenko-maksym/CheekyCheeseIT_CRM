@@ -98,7 +98,16 @@ function CardBody({
 }
 
 /** «Дії» > «Перемістити»: the single-pointer twin of dragging (WCAG 2.5.7). */
-function CardActions({ onMove, visible }: { onMove: () => void; visible: boolean }) {
+function CardActions({
+  onMove,
+  visible,
+  title,
+}: {
+  onMove: () => void
+  visible: boolean
+  /** primitives-v2 §12: the button is named «Дії: {title}», distinct per card. */
+  title: string
+}) {
   const { t } = useLingui()
   return (
     <DropdownMenu>
@@ -106,7 +115,7 @@ function CardActions({ onMove, visible }: { onMove: () => void; visible: boolean
         <Button
           variant="ghost"
           size="icon"
-          aria-label={t`Дії`}
+          aria-label={t`Дії: ${title}`}
           className={cn(
             'absolute right-1.5 top-1.5 h-6 w-6',
             // shown on hover, focus, an open menu, the selected card and any coarse pointer;
@@ -189,7 +198,7 @@ export function InterviewCard({
       >
         <CardBody interview={interview} showSenior={showSenior} reserveActions={!!onMove} />
       </div>
-      {onMove && <CardActions onMove={onMove} visible={selected} />}
+      {onMove && <CardActions onMove={onMove} visible={selected} title={interview.companyName} />}
     </div>
   )
 }

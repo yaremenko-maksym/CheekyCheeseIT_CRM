@@ -40,6 +40,8 @@ export function InterviewRow({
   onMove,
 }: InterviewRowProps): React.JSX.Element {
   const { t } = useLingui()
+  // primitives-v2 §12: each row's actions button has its own name
+  const title = interview.companyName
   const locale = useLocale()
   const callUrl = interview.callUrl ? safeHttpUrl(interview.callUrl) : null
   const hrName = interview.hrName
@@ -105,7 +107,7 @@ export function InterviewRow({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label={t`Дії`}
+              aria-label={t`Дії: ${title}`}
               className="relative col-start-4 row-span-2 row-start-1 flex size-11 items-center justify-center self-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Ellipsis aria-hidden="true" className="size-5" />

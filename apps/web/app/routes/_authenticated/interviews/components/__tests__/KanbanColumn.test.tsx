@@ -219,7 +219,7 @@ describe('the board card (frame list-1440)', () => {
     const onMove = vi.fn()
     const { onCardClick } = renderColumn({ onMove })
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Дії' }))
+    await user.click(screen.getByRole('button', { name: 'Дії: Acme' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Перемістити' }))
     expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ companyName: 'Acme' }))
     expect(onCardClick).not.toHaveBeenCalled()
@@ -229,7 +229,7 @@ describe('the board card (frame list-1440)', () => {
     // catches: a menu offered to a role that may not move cards
     await loadCatalog('uk')
     renderColumn()
-    expect(screen.queryByRole('button', { name: 'Дії' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Дії/ })).toBeNull()
   })
 })
 

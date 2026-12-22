@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { InterviewStage } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ALL_STAGES } from '../../constants'
@@ -37,9 +37,10 @@ function renderChips(initial: InterviewStage, onChange = vi.fn()) {
   return onChange
 }
 
-beforeEach(async () => {
+// one load per file, with headroom: a cold catalog load under machine load can pass the 10 s hook default
+beforeAll(async () => {
   await loadCatalog('uk')
-})
+}, 30_000)
 
 describe('StageChips', () => {
   it('is a radiogroup named «Стадія» with one radio per stage, each with its count', () => {

@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { InterviewDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { formatInterviewWhen } from '../../interview-when'
@@ -51,9 +51,10 @@ function renderList(props: Partial<InterviewListProps> = {}) {
   return { onOpen, onMove }
 }
 
-beforeEach(async () => {
+// one load per file, with headroom: a cold catalog load under machine load can pass the 10 s hook default
+beforeAll(async () => {
   await loadCatalog('uk')
-})
+}, 30_000)
 
 describe('InterviewList', () => {
   it('renders one row per card with company, initial, senior, HR and the date', () => {
@@ -82,14 +83,14 @@ describe('InterviewList', () => {
   it('has no «Дії» button when canMove is false', () => {
     // catches: a move action offered to a role that may not move cards
     renderList({ canMove: false })
-    expect(screen.queryByRole('button', { name: 'Дії' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Дії/ })).not.toBeInTheDocument()
   })
 
   it('opens the interview when the row is clicked', async () => {
     // catches: a row that looks tappable but does nothing (or opens the wrong card)
     const user = userEvent.setup()
     const { onOpen } = renderList()
-    await user.click(screen.getByRole('button', { name: /Northwind Pay/ }))
+    await user.click(screen.getByRole('button', { name: /^Northwind Pay/ }))
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ companyName: 'Northwind Pay' }))
   })
 
@@ -97,7 +98,7 @@ describe('InterviewList', () => {
     // catches: the row open action reachable only by pointer
     const user = userEvent.setup()
     const { onOpen } = renderList()
-    screen.getByRole('button', { name: /Northwind Pay/ }).focus()
+    screen.getByRole('button', { name: /^Northwind Pay/ }).focus()
     await user.keyboard('{Enter}')
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
@@ -106,7 +107,7 @@ describe('InterviewList', () => {
     // catches: the menu twin of drag-and-drop (WCAG 2.5.7) also opening the detail behind it
     const user = userEvent.setup()
     const { onOpen, onMove } = renderList()
-    await user.click(screen.getByRole('button', { name: 'Дії' }))
+    await user.click(screen.getByRole('button', { name: 'Дії: Northwind Pay' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Перемістити' }))
     expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ id: card().id }))
     expect(onOpen).not.toHaveBeenCalled()
