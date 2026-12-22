@@ -70,7 +70,7 @@ vi.mock('@/components/user-profile/contract/ContractEditor', () => ({
 vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
   ContractActionBar: () => <div data-testid="contract-action-bar-mock" />,
 }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
 // Real mutation lifecycle (onSuccess sets the wizard's created user id); aux queries return nothing.
 vi.mock('@tanstack/react-query', async (importOriginal) => {
@@ -107,6 +107,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { UserDialog } from '../UserDialog'
 
 const loaded = (data?: unknown) => ({ data, isLoading: false, error: null }) as never
@@ -159,7 +160,40 @@ it.each(ENTERED_AMOUNTS)('the salary %s, %s: saves %s', async (text, how, sent) 
 // 1 USD = 40 UAH, 1 EUR = 44 UAH.
 const RATES = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '20260805' }
 
+const RATE_CAME =
+  'Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз.'
+
 describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () => {
+  it('a rate that comes with no refused save before it is not announced', () => {
+    const dialog = (user: unknown) => (
+      <UserDialog mode="edit" user={user as never} onClose={vi.fn()} />
+    )
+    const { rerender } = render(dialog(storedJunior))
+    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
+      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
+    )
+    rerender(dialog(storedJunior))
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('a dialog closed after a refused save does not announce the rate later', async () => {
+    const user = userEvent.setup()
+    const stored = { ...storedJunior, salaryCurrency: 'UAH' }
+    const dialog = (shown: unknown) => (
+      <UserDialog mode="edit" user={shown as never} onClose={vi.fn()} />
+    )
+    const { rerender } = render(dialog(stored))
+    await user.click(screen.getByTestId('user-dialog-submit'))
+    await screen.findByTestId('user-monthly-salary-error')
+    rerender(dialog(null))
+    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
+      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
+    )
+    rerender(dialog(null))
+    rerender(dialog(stored))
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
   afterEach(() => {
     vi.mocked(useQuery).mockReturnValue(loaded())
   })
@@ -191,13 +225,17 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
       expect(useQueryClient().invalidateQueries).toHaveBeenCalledWith({
         queryKey: ['exchange-rate'],
       })
+      expect(toast.info).not.toHaveBeenCalled()
 
       vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
         queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
       )
       rerender(dialog())
+      expect(toast.info).toHaveBeenCalledExactlyOnceWith(RATE_CAME)
+      expect(mockPatch).not.toHaveBeenCalled()
       await user.click(screen.getByTestId('user-dialog-submit'))
       await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1))
+      expect(toast.info).toHaveBeenCalledTimes(1)
       expect(mockPatch.mock.calls[0]?.[1]).toMatchObject({
         monthlySalary: usd,
         salaryCurrency: 'USD',
@@ -225,6 +263,7 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     expect(useQueryClient().invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['exchange-rate'],
     })
+    expect(toast.info).not.toHaveBeenCalled()
   })
 
   it('a new person without a rate: refused, nothing is created', async () => {

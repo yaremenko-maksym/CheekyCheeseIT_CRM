@@ -177,6 +177,26 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
       { wrapper: I18nTestProvider },
     )
     expect(screen.queryByText(/≈|Infinity|1 (USD|EUR) =/)).not.toBeInTheDocument()
+    // No text: no empty bar under the amount either.
+    // eslint-disable-next-line testing-library/no-node-access -- the hint box has no role or test id
+    expect(document.querySelector('div:empty')).toBeNull()
+  })
+
+  it('while the rate loads, its place is held', () => {
+    mockApiGet.mockReturnValueOnce(new Promise(() => {}))
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AmountCurrencyInput
+          amount="10"
+          currency="UAH"
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    // eslint-disable-next-line testing-library/no-node-access -- the skeleton has no role or test id
+    expect(document.querySelector('.animate-pulse')).toBeInTheDocument()
   })
 })
 

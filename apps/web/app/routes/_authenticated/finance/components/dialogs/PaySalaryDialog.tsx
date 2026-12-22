@@ -124,6 +124,8 @@ export function PaySalaryDialog({
   // edits the field themselves.
   useEffect(() => {
     if (amountTouched) return
+    // The amount is there now, so an earlier "no rate" refusal is out of date.
+    if (expectedAmount !== null) setAmountSubmitError(null)
     // No rate: empty, not the figure left from another currency (40 000 UAH would be paid as USDT).
     setAmountInput(expectedAmount === null ? '' : expectedAmount.toFixed(2))
   }, [expectedAmount, amountTouched])
@@ -239,7 +241,13 @@ export function PaySalaryDialog({
     // keeps this state in sync with the CURRENT validity on every submit
     // attempt, not just the ones that fail.
     setReceiptError(receiptErr ? (translateZodMessage(receiptErr) ?? receiptErr) : null)
-    if (!hasAmountInput) setAmountSubmitError(t`Вкажіть суму виплати`)
+    if (!hasAmountInput) {
+      setAmountSubmitError(
+        expectedAmount === null
+          ? t`Вкажіть суму виплати: курсу валют зараз немає, тому її не розраховано.`
+          : t`Вкажіть суму виплати`,
+      )
+    }
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
     if (!account || !hasAmountInput || liveAmountError) return

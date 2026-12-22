@@ -1715,6 +1715,10 @@ msgstr "Цей обліковий запис Google вже використов�
 msgid "Зараз немає курсу {salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD."
 msgstr "Зараз немає курсу {salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD."
 
+#: apps/web/app/components/users/UserDialog.tsx
+msgid "Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз."
+msgstr "Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз."
+
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Файл завеликий — оберіть файл менше {maxSize}"
 msgstr "Файл завеликий — оберіть файл менше {maxSize}"
@@ -6244,6 +6248,10 @@ msgstr "Оберіть спосіб виплати і заповніть рек�
 #: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Позначаємо…"
 msgstr "Позначаємо…"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+msgid "Вкажіть суму виплати: курсу валют зараз немає, тому її не розраховано."
+msgstr "Вкажіть суму виплати: курсу валют зараз немає, тому її не розраховано."
 
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx

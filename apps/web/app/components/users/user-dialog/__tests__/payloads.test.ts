@@ -1529,3 +1529,14 @@ describe('manager share (task-manager-share-slider)', () => {
     expect(managerShareChange({ role: 'JUNIOR', managerSharePercent: 25 }, manager(40))).toBe(25)
   })
 })
+
+// The phone widget writes the country prefix into the field by itself.
+describe('a phone with only the country prefix is no phone', () => {
+  it.each(['+380', '+48', ''])('"%s" is not sent as a phone', (text) => {
+    const phone = text as never
+    expect(buildCreateUserPayload(makeValue({ phone }), NO_TEAM).phone).toBeUndefined()
+    expect(buildCreateDropPayload(makeDropValue({ phone }), DROP_DEPS).phone).toBeUndefined()
+    expect(buildWizardUpdatePayload(makeWizardValue({ phone }), NO_TEAM).phone).toBeNull()
+    expect(buildEditUpdatePayload(makeEditValue({ phone }), EDIT_DEPS).phone).toBeNull()
+  })
+})

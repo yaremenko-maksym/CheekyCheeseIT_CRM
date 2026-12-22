@@ -1715,6 +1715,10 @@ msgstr "This Google account is already used to sign in with a different email ad
 msgid "Зараз немає курсу {salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD."
 msgstr "There is no {salaryCurrency} rate right now, so nothing was saved. Try again or enter the amount in USD."
 
+#: apps/web/app/components/users/UserDialog.tsx
+msgid "Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз."
+msgstr "The exchange rate is loaded, but nothing is saved yet. Check the amount and try again."
+
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Файл завеликий — оберіть файл менше {maxSize}"
 msgstr "The file is too large — choose a file under {maxSize}"
@@ -6244,6 +6248,10 @@ msgstr "Choose a payout method and fill in the details"
 #: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Позначаємо…"
 msgstr "Marking…"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+msgid "Вкажіть суму виплати: курсу валют зараз немає, тому її не розраховано."
+msgstr "Enter the payout amount: there is no exchange rate right now, so it was not calculated."
 
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx

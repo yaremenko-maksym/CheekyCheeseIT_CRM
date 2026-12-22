@@ -191,6 +191,30 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
     }
   })
 
+  it('an empty amount without a rate: the submit names the missing rate until it comes', async () => {
+    const get = vi.mocked(api.get)
+    const served = get.getMockImplementation()!
+    let arrive = () => {}
+    const late = new Promise<{ data: unknown }>((resolve) => {
+      arrive = () => resolve({ data: RATES })
+    })
+    get.mockImplementation((url: string) =>
+      url.includes('/finance/exchange-rate') ? late : served(url),
+    )
+    try {
+      renderDialog()
+      fireEvent.click(screen.getByTestId('pay-salary-submit'))
+      expect(await screen.findByTestId('pay-salary-amount-error')).toHaveTextContent(
+        'Вкажіть суму виплати: курсу валют зараз немає, тому її не розраховано.',
+      )
+      arrive()
+      await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+      expect(screen.queryByTestId('pay-salary-amount-error')).not.toBeInTheDocument()
+    } finally {
+      get.mockImplementation(served)
+    }
+  })
+
   it('a rate that arrives after the amount was typed leaves the typed amount', async () => {
     const get = vi.mocked(api.get)
     const served = get.getMockImplementation()!
@@ -332,7 +356,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     expect(screen.queryByTestId('pay-salary-amount-error')).not.toBeInTheDocument()
     await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
-    expect(await screen.findByTestId('pay-salary-amount-error')).toHaveTextContent(
+    expect((await screen.findByTestId('pay-salary-amount-error')).textContent).toBe(
       'Вкажіть суму виплати',
     )
     expect(paySalaryMock).not.toHaveBeenCalled()

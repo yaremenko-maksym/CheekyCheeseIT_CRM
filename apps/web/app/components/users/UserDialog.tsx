@@ -2,7 +2,7 @@ import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Pencil, UserPlus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import {
   adminUpdateUserSchema,
@@ -160,12 +160,17 @@ export function UserDialog(props: UserDialogProps) {
     'role' | 'monthlySalary'
   > | null>(null)
 
+  // A refused save asked for the rate. The user sees the converted amount before it is saved, so the
+  // rate does not send the form by itself; it only says that the save is still to be done.
+  const rateAsked = useRef(false)
+
   const form = useForm({
     defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
     // UX-M-2: after a failed submit, take the user to the first invalid control.
     onSubmitInvalid: ({ value }) => {
       // The salary may be refused for want of a rate: ask for it again before the next try.
       if (convertAmount(1, value.salaryCurrency, 'USD', exchangeRates) === null) {
+        rateAsked.current = true
         void queryClient.invalidateQueries({ queryKey: ['exchange-rate'] })
       }
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
@@ -319,6 +324,18 @@ export function UserDialog(props: UserDialogProps) {
     // `form` is stable and intentionally excluded (re-running on every form
     // change would clobber edits in progress).
   }, [editingUser?.id, isEdit, fullProfileLoadedId])
+
+  useEffect(() => {
+    rateAsked.current = false
+  }, [open])
+  useEffect(() => {
+    if (!rateAsked.current) return
+    if (convertAmount(1, form.state.values.salaryCurrency, 'USD', exchangeRates) === null) return
+    rateAsked.current = false
+    toast.info(
+      t`Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз.`,
+    )
+  }, [exchangeRates])
 
   const handleClose = () => {
     if (isCreate) {
