@@ -83,7 +83,7 @@ function UnmatchedInterviewRecordingsPage() {
 
         {pending && !showSkeleton ? null : pending ? (
           <RowsSkeleton />
-        ) : recordingsQuery.isError ? (
+        ) : recordingsQuery.isLoadingError ? (
           <StateBlock
             role="alert"
             icon={<CloudAlert className="size-5 text-destructive" />}

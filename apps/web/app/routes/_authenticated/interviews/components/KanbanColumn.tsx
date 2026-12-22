@@ -168,7 +168,8 @@ export function InterviewCard({
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // keys pressed on a control inside the card (the call link) are not the card's
     if (event.target !== event.currentTarget) return
-    if (draggable) {
+    // Space picks the card up; Enter opens it, unless it is in the air (then Enter drops it)
+    if (draggable && (isDragging || event.key !== 'Enter')) {
       listeners?.onKeyDown?.(event)
       return
     }

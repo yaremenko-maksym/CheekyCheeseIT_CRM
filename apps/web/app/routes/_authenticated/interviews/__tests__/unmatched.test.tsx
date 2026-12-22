@@ -100,12 +100,13 @@ function renderPage() {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <Page />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return { ...view, qc }
 }
 
 beforeAll(async () => {
@@ -212,6 +213,22 @@ describe('unmatched recordings page', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByText('Northwind Pay, технічна співбесіда')).toBeInTheDocument()
     expect(api.get).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the loaded list when a background refetch fails', async () => {
+    // catches: a failed refetch replacing recordings the user is working with by the error block
+    vi.mocked(api.get).mockResolvedValueOnce({ data: [recording()] })
+    const { qc } = renderPage()
+    await screen.findByText('Northwind Pay, технічна співбесіда')
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('boom'))
+    await act(async () => {
+      await qc.refetchQueries()
+      // the query tells the page about the failure one timer tick later
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Northwind Pay, технічна співбесіда')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('«Прив’язати» opens the link dialog for that recording', async () => {

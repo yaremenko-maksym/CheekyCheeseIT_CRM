@@ -18,12 +18,28 @@
  * `showSenior`), «HR {name}», the date of `formatInterviewWhen` and a «Дзвінок»
  * link; the column is a `listitem` of the board `list`, its cards a `list`.
  */
-import { createEvent, fireEvent, render, screen, within } from '@testing-library/react'
+import { DndContext, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core'
+import type { DndContextProps } from '@dnd-kit/core'
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { InterviewDto } from '@crm/shared'
 import { InterviewCardStatic, KanbanBoard, KanbanColumn } from '../KanbanColumn'
+
+/** The board's keyboard drag, without its pointer sensor. */
+function KeyboardDndBoard(props: DndContextProps) {
+  const sensors = useSensors(useSensor(KeyboardSensor))
+  return <DndContext sensors={sensors} {...props} />
+}
 
 const RAW_STAGE =
   /HR_SCREEN|TECH_INTERVIEW|OFFER_RECEIVED|HR Screen|\bTech\b|\bOffer\b|\bFinal\b|\bClient\b|\bEnglish\b|Нанят|Отказ|Архив\b/
@@ -197,6 +213,32 @@ describe('the board card (frame list-1440)', () => {
     fireEvent.keyDown(el, { key: 'Enter' })
     fireEvent.keyDown(el, { key: ' ' })
     expect(onCardClick).toHaveBeenCalledTimes(3)
+  })
+
+  it('on a draggable card Enter opens it, Space picks it up, and Enter then drops it', async () => {
+    // catches: Enter starting a drag, which leaves keyboard users no way to open the card (SC 2.1.1)
+    await loadCatalog('uk')
+    const onCardClick = vi.fn()
+    const onDragStart = vi.fn()
+    const onDragEnd = vi.fn()
+    render(
+      <KeyboardDndBoard onDragStart={onDragStart} onDragEnd={onDragEnd}>
+        <KanbanColumn stage="HR_SCREEN" interviews={[card(null, null)]} onCardClick={onCardClick} />
+      </KeyboardDndBoard>,
+      { wrapper: I18nTestProvider },
+    )
+
+    fireEvent.keyDown(cardEl(), { key: 'Enter', code: 'Enter' })
+    expect(onCardClick).toHaveBeenCalledTimes(1)
+    expect(onDragStart).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(cardEl(), { key: ' ', code: 'Space' })
+    await waitFor(() => expect(onDragStart).toHaveBeenCalledTimes(1))
+    // the sensor starts listening for the drop key one tick after the pick-up
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    fireEvent.keyDown(cardEl(), { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(onDragEnd).toHaveBeenCalledTimes(1))
+    expect(onCardClick).toHaveBeenCalledTimes(1)
   })
 
   it('marks only the selected card with aria-current', async () => {

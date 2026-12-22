@@ -129,6 +129,16 @@ describe('InterviewList', () => {
     expect(onOpen).not.toHaveBeenCalled()
   })
 
+  it('gives «Дзвінок» its 44 px touch target as separate class names', () => {
+    // catches: two classes glued together, which drops both the negative margin and the flex layout
+    renderList()
+    expect(screen.getByRole('link', { name: 'Дзвінок' })).toHaveClass(
+      '-my-3',
+      'inline-flex',
+      'py-3',
+    )
+  })
+
   it('renders no «Дзвінок» link for a javascript: URL', () => {
     // catches: a stored XSS through a call URL rendered as a clickable href
     renderList({ interviews: [card({ callUrl: 'javascript:alert(1)' })] })

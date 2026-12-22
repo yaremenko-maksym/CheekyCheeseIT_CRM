@@ -158,6 +158,7 @@ export function CreateInterviewDialog({
             variant="secondary"
             className="h-12 w-full text-base sm:h-11 sm:flex-1 lg:h-10"
             onClick={onClose}
+            disabled={pending}
           >
             <Trans>Скасувати</Trans>
           </Button>

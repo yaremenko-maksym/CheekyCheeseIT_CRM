@@ -194,6 +194,8 @@ describe('CreateInterviewDialog — pending state', () => {
     const button = await screen.findByRole('button', { name: 'Створити' })
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
     expect(button).toHaveAttribute('aria-disabled', 'true')
+    // closing now would hide the outcome of a request that still creates the card
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeDisabled()
     expect(screen.getByRole('status')).toHaveTextContent('Створюємо')
     fireEvent.click(button)
     expect(api.post).toHaveBeenCalledTimes(1)

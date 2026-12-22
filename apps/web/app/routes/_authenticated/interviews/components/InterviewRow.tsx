@@ -94,7 +94,7 @@ export function InterviewRow({
           rel="noopener noreferrer"
           className={cn(
             // -my-3 py-3: a 44 px touch target inside the 20 px line.
-            'relative col-start-3 row-start-2 -my-3inline-flex items-center gap-1 justify-self-end py-3 text-[13px] leading-5 text-primary',
+            'relative col-start-3 row-start-2 -my-3 inline-flex items-center gap-1 justify-self-end py-3 text-[13px] leading-5 text-primary',
             'rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           )}
         >

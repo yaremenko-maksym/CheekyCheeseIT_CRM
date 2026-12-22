@@ -165,8 +165,10 @@ export function useInterviewMove({ queryKey }: UseInterviewMoveOptions): UseInte
         )
       },
       (error: unknown) => {
-        if (seq === seqRef.current) queryClient.setQueryData(queryKey, snapshot)
-        invalidate()
+        if (seq === seqRef.current) {
+          queryClient.setQueryData(queryKey, snapshot)
+          invalidate()
+        }
         refreshBoardSeniorsOnNotExclusive(queryClient, error)
         toast.error(getUserFacingErrorMessage(error))
       },

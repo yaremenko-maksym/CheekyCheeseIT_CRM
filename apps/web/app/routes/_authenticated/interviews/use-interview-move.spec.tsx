@@ -326,10 +326,10 @@ describe('useInterviewMove — failure', () => {
   })
 
   it('a late failure of an older move does not overwrite a newer move', async () => {
-    // catches: restoring the first move's snapshot over the second move's optimistic state
+    // catches: restoring the first move's snapshot, or refetching, over the second move's optimistic state
     const first = deferred<{ data: InterviewDto }>()
     patchMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(new Promise(() => {}))
-    const { qc, hook } = setup()
+    const { qc, invalidate, hook } = setup()
 
     act(() => {
       hook.result.current.move({
@@ -344,11 +344,13 @@ describe('useInterviewMove — failure', () => {
       })
     })
     const afterSecond = qc.getQueryData(KEY)
+    invalidate.mockClear()
 
     first.reject(new Error('late'))
     await flush()
 
     expect(qc.getQueryData(KEY)).toBe(afterSecond)
+    expect(invalidate).not.toHaveBeenCalled()
     expect(column(qc, S1, 'TECH_INTERVIEW')).toEqual(['c:0', 'd:1', 'a:2', 'b:3'])
     expect(toastMock.error).toHaveBeenCalledTimes(1)
   })
