@@ -1007,13 +1007,9 @@ def check_hard_required_mirror(preflight_result, runbook_result):
 #
 # The fix compares the preflight list against the one thing that is not a
 # hand-maintained copy: the actual `source:` values of every scp-action step
-# in deploy.yml that carries NO `if:` key anywhere in its own body. Four such
-# steps exist today — the "big" first one (14 files: two compose files, eight
-# early DDL files, the two security-check scripts, and the two backup
-# scripts) plus four later single-file steps, one per newest DDL file added
-# after that big step existed (2026-08-19 through 2026-08-22, see the `build`
-# job's own "Rollback path" comment for why those four are separate steps at
-# all) — 18 files total, matching SR-M-5's count exactly.
+# in deploy.yml that carries NO `if:` key anywhere in its own body. copy-compose
+# has one such step; its source is the output of the step that lists the files,
+# and the `REQUIRED=( ... )` array of that step is what counts here.
 #
 # SUPERSET, not set equality (see `check_preflight_covers_unconditional_scp`
 # docstring below for why): every file an unconditional scp step copies MUST
@@ -1028,10 +1024,9 @@ def check_hard_required_mirror(preflight_result, runbook_result):
 # above already declines ("classifying which DDL files are genuinely
 # UNCONDITIONAL vs GUARDED — real work, deliberately left alone here").
 # Presence of `if:` is a SYNTACTIC fact, checked exactly that way here too —
-# every scp-action step in this repo's deploy.yml today is either truly
-# unconditional (no `if:` at all) or guarded by an `if:` that reads a prior
-# step's own output (a DDL-file-existence check), so this simplification
-# misclassifies nothing that exists in this file.
+# no scp-action step in this repo's deploy.yml has an `if:` today, and the files
+# that may be absent are in the listing step's `OPTIONAL=( ... )` array, so this
+# simplification misclassifies nothing that exists in this file.
 IF_KEY_RE = re.compile(r"^\s*if:\s*\S")
 SCP_ACTION_USES_RE = re.compile(r"^\s*uses:\s*appleboy/scp-action@")
 
@@ -1051,20 +1046,33 @@ def rollback_pinned_job_ids(steps):
     }
 
 
+REQUIRED_LIST_START_RE = re.compile(r"^\s*REQUIRED=\(\s*$")
+BASH_ARRAY_END_RE = re.compile(r"^\s*\)\s*$")
+
+
+def required_copy_list(step):
+    """Paths of the `REQUIRED=( ... )` bash array (one per line) in a step that builds an
+    scp file list, or None when there is not exactly one closed array."""
+    if step is None:
+        return None
+    starts = [i for i, ln in enumerate(step.lines) if REQUIRED_LIST_START_RE.match(ln)]
+    if len(starts) != 1:
+        return None
+    return _extract_backslash_list(step.lines, starts[0], BASH_ARRAY_END_RE)
+
+
 def unconditional_scp_source_files(steps):
     """Every path named in the `source:` of an scp-action step that has NO
     `if:` key anywhere in its own body — i.e. a step this pipeline always
     runs, on both the automatic-deploy and rollback paths.
 
-    Only splits a literal, comma-separated `source:` value — the shape every
-    UNCONDITIONAL scp step in this repo uses today (single file or a fixed
-    comma list). A `${{ steps.X.outputs.Y }}` expression source is used only
-    by the GUARDED steps (already excluded by the `if:` check above), so
-    resolving it via `STEPS_EXPR_RE` the way `build_zones` does for the
-    copy-wiring check above would add real complexity for a case that does
-    not occur.
+    A literal `source:` is split on commas. A `${{ steps.X.outputs.Y }}` source is
+    replaced by the `REQUIRED=(` list of step X: that step fails when one of them is
+    absent, so those are the files the copy always takes. When X or its list cannot be
+    read, the expression itself is reported — a list this guard cannot see must be red.
     """
     pinned_jobs = rollback_pinned_job_ids(steps)
+    by_id = {s.step_id: s for s in steps if s.step_id}
     files = set()
     for step in steps:
         if not any(SCP_ACTION_USES_RE.match(line) for line in step.lines):
@@ -1087,7 +1095,11 @@ def unconditional_scp_source_files(steps):
         for value in source_values(step):
             for token in value.split(","):
                 token = token.strip().strip("'\"")
-                if token:
+                m = STEPS_EXPR_RE.fullmatch(token)
+                required = required_copy_list(by_id.get(m.group(1))) if m else None
+                if required:
+                    files.update(required)
+                elif token:
                     files.add(token)
     return files
 
@@ -1565,8 +1577,8 @@ def main():
         print("vacancy i18n DDL merged but was never applied — GET /api/public/vacancies 500'd).")
         print()
         print("Fix options:")
-        print("  1. Wire the file into deploy.yml: add it to the copy-compose job's scp")
-        print("     source: list AND add a fail-loud apply step in the deploy job (copy the")
+        print("  1. Wire the file into deploy.yml: add it to the copy-compose job's")
+        print("     REQUIRED list AND add a fail-loud apply step in the deploy job (copy the")
         print("     pattern used for e.g. 2026-07-22_vacancies.sql — that is the DEFAULT for")
         print("     any new schema-changing DDL that should run on every deploy). Both halves")
         print("     are required; either one alone is a silent no-op on prod.")
@@ -1643,8 +1655,8 @@ def main():
 
     if missing_from_preflight:
         print()
-        print("FAIL: deploy.yml copies the following files to the VPS on EVERY deploy — an")
-        print("scp-action step with no `if:` at all, in the copy-compose job — but the")
+        print("FAIL: deploy.yml copies the following files to the VPS on EVERY deploy (the")
+        print("copy-compose job's REQUIRED list, or an scp-action step with no `if:`) — but the")
         print("rollback preflight's `for FILE in \\ ... ; do` list does not require them.")
         print("(security review PR #615 round 4, SR-M-5: the mirror check above proves the")
         print("preflight list agrees with its runbook copy, never that either one is the")
@@ -1659,7 +1671,7 @@ def main():
         print()
         print("Left unfixed, a rollback target older than one of these files' introducing")
         print("commit passes the preflight (which does not know to check them) and then")
-        print("fails deep inside copy-compose's scp step — after write-env has already")
+        print("fails inside the copy-compose job — after write-env has already")
         print("reached the VPS. That is the SR-H-3 failure mode this preflight step exists")
         print("to prevent, reopened through the one file class the mirror check cannot see.")
 

@@ -265,6 +265,6 @@ error(s)`), `http_code`, короткие `fingerprint`-префиксы и за
 - Спека: `docs/superpowers/specs/2026-07-24-crm-telemetry-design.md`
 - Workflow (digest): `.github/workflows/telemetry-digest.yml`
 - Workflow (deploy-обвязка): `.github/workflows/deploy.yml` (write-env +
-  copy-compose "Check for telemetry DDL file" + deploy job Step 2f)
+  copy-compose OPTIONAL list + deploy job Step 2f)
 - Task T1 (бэкенд, PR #412): `.claude/tasks/task-telemetry-api.md`
 - Task T3 (этот infra-PR): `.claude/tasks/task-infra-telemetry-digest.md`
