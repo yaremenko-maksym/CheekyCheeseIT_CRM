@@ -13,7 +13,8 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 
-import { JobSourcingService, SUGGESTIONS_PAGE_SIZE } from './job-sourcing.service'
+import { JobSourcingService } from './job-sourcing.service'
+import { SUGGESTIONS_PAGE_SIZE, loadSuggestionRows } from './job-sourcing.suggestions'
 import { JobSourceRegistry } from './registry/job-source-registry'
 
 vi.mock('./dirty-producers')
@@ -57,10 +58,7 @@ const whereParams = (calls: { method: string; args: unknown[] }[], nth: number):
 describe('loadSuggestionRows — scoped by the query itself (backlog #40)', () => {
   it('binds the senior id and status NEW next to the id list', async () => {
     const h = recordingDb([[]])
-    const service = newService(h.db) as unknown as {
-      loadSuggestionRows(seniorId: string, ids: string[]): Promise<unknown[]>
-    }
-    await service.loadSuggestionRows(SENIOR_ID, [IN_SCOPE, OTHER_SENIORS])
+    await loadSuggestionRows(h.db as never, SENIOR_ID, [IN_SCOPE, OTHER_SENIORS])
     const params = whereParams(h.calls, 0)
     expect(params).toEqual(expect.arrayContaining([IN_SCOPE, OTHER_SENIORS, SENIOR_ID, 'NEW']))
     // The rendered where ANDs all three, so an out-of-scope id cannot pass on the id list alone.
@@ -74,10 +72,7 @@ describe('loadSuggestionRows — scoped by the query itself (backlog #40)', () =
 
   it('an empty id list reads nothing', async () => {
     const h = recordingDb([])
-    const service = newService(h.db) as unknown as {
-      loadSuggestionRows(seniorId: string, ids: string[]): Promise<unknown[]>
-    }
-    expect(await service.loadSuggestionRows(SENIOR_ID, [])).toEqual([])
+    expect(await loadSuggestionRows(h.db as never, SENIOR_ID, [])).toEqual([])
     expect(h.calls).toEqual([])
   })
 

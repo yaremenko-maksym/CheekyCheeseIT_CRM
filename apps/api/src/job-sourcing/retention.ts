@@ -1,5 +1,7 @@
-import { sql } from 'drizzle-orm'
+import { and, eq, inArray, lt, notExists, sql } from 'drizzle-orm'
 import { VACANCY_RETENTION_ENABLED_SCHEMA } from '../config/env'
+import type { DatabaseService } from '../database/database.service'
+import { jobPostings, jobSuggestions } from '../database/schema'
 import type { SqlExecutor } from './scheduling/host-state'
 
 /**
@@ -237,4 +239,66 @@ export function shouldKeepPosting(
   if (obs.hasLoggedActions) return true
   if (obs.unverifiedBackfillInput) return true
   return !policy.newStoreCleanupEnabled
+}
+
+/** How long a posting nobody applied to is kept: the owner's 60-day vacancy limit (2026-11-25). */
+export const POSTING_RETENTION_DAYS = VACANCY_RETENTION_DAYS
+/** The legacy purge's limit before the 60-day decision; kept while `VACANCY_RETENTION_ENABLED` is off. */
+export const LEGACY_POSTING_RETENTION_DAYS = 90
+/**
+ * Drop postings older than `POSTING_RETENTION_DAYS` that no senior has
+ * ANSWERED. Without this the table only ever grows: the feed adds ~25 rows a
+ * day forever, and a stale ad is worse than no ad.
+ *
+ * A posting is kept when any senior applied to it (their application history)
+ * OR rejected it (deleting that row would let the vacancy be re-collected and
+ * re-offered — see the AC4 note on the query below). Only postings nobody
+ * ever decided on are dropped. Queue postings HR has taken (IN_PROGRESS) or
+ * dismissed (DISMISSED) are kept too — see `shouldKeepPosting` in retention.ts,
+ * the unit-level twin of this predicate.
+ */
+export async function purgeStalePostings(db: DatabaseService, now: Date): Promise<number> {
+  // SR-M-3: the kill switch restores the limit this purge had before vacancy retention.
+  const days = vacancyRetentionEnabled() ? POSTING_RETENTION_DAYS : LEGACY_POSTING_RETENTION_DAYS
+  const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
+
+  // Code review round 3 — AC4 hole. This used to keep only APPLIED postings.
+  // A REJECTED suggestion cascades away with its posting (`ON DELETE
+  // CASCADE`), so after 90 days the vacancy could be collected again, find no
+  // suggestion row, and be offered to the same senior a second time — the
+  // exact "уже отклонённое не показывать повторно" promise, broken by the
+  // retention job rather than by the filter. Anything the senior has ANSWERED
+  // (applied or rejected) is a decision we must not forget.
+  //
+  // C-08 (r5 §1.4): this is a CORRELATED `NOT EXISTS`, not a `NOT IN` over a
+  // materialised id list. The previous shape read every APPLIED/REJECTED posting
+  // id into the API process and sent them all back as bind parameters, which grows
+  // without bound in the size of `job_suggestions` — the one table here that only
+  // ever grows, since a decision is exactly what retention must never forget. The
+  // predicate is UNCHANGED: keep a posting when any senior applied to it OR
+  // rejected it, and the `queue_status = 'NEW'` clause keeps IN_PROGRESS and
+  // DISMISSED. `shouldKeepPosting` in retention.ts is the unit-level twin of these
+  // three clauses; the two mirror each other and must move together.
+  const decidedBySenior = db.db
+    .select({ decided: sql`1` })
+    .from(jobSuggestions)
+    .where(
+      and(
+        eq(jobSuggestions.postingId, jobPostings.id),
+        inArray(jobSuggestions.status, ['APPLIED', 'REJECTED']),
+      ),
+    )
+
+  const deleted = await db.db
+    .delete(jobPostings)
+    .where(
+      and(
+        lt(jobPostings.collectedAt, cutoff),
+        eq(jobPostings.queueStatus, 'NEW'),
+        notExists(decidedBySenior),
+      ),
+    )
+    .returning({ id: jobPostings.id })
+
+  return deleted.length
 }
