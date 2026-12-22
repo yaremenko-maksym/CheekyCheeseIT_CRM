@@ -107,6 +107,13 @@ discover() {
       write_empty
       return
       ;;
+    # An on-link default route has no gateway. "trusting 0.0.0.0" was harmless to nginx (one
+    # address nobody sends from), but it is the line the rollout runbook reads as success.
+    00000000)
+      echo "==> origin-gate-runtime-trust: the default route is on-link (gateway 0.0.0.0), there is no gateway to trust — skipping runtime discovery"
+      write_empty
+      return
+      ;;
   esac
 
   b1=$(printf '%d' "0x$(echo "$GW_HEX" | cut -c7-8)" 2>/dev/null)
