@@ -673,8 +673,5 @@ export function classifyRoles(input: {
  * (backlog 496).
  */
 export function warmRoleClassifier(): void {
-  // One string, one StringLiteral mutant (to ''): it only skips the warm-up, and compile timing changes no
-  // verdict and is not observable from a unit test.
-  // Stryker disable next-line StringLiteral: the warm-up subjects change compile timing only, never a verdict.
   for (const pattern of COMPILED) for (const subject of 'aaйй') pattern.test(subject)
 }
