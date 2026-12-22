@@ -273,7 +273,9 @@ jobs:
       - name: Resolve alert channel
         id: channel
         env:
-          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          # The PAT only on main: a branch dispatch runs the branch's scripts, so it gets
+          # an empty PAT and the probe falls back to github.token (alerts are DRY_RUN there).
+          PAT: ${{ github.ref == 'refs/heads/main' && secrets.TELEMETRY_ISSUES_PAT || '' }}
           PUBLIC_REPO: ${{ github.repository }}
         run: ./scripts/devops/resolve-alert-channel.sh
 
@@ -407,7 +409,9 @@ jobs:
       - name: Resolve alert channel
         id: channel
         env:
-          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          # The PAT only on main: a branch dispatch runs the branch's scripts, so it gets
+          # an empty PAT and the probe falls back to github.token (alerts are DRY_RUN there).
+          PAT: ${{ github.ref == 'refs/heads/main' && secrets.TELEMETRY_ISSUES_PAT || '' }}
           PUBLIC_REPO: ${{ github.repository }}
         run: ./scripts/devops/resolve-alert-channel.sh
 
@@ -428,10 +432,11 @@ jobs:
           DRY_RUN: ${{ github.ref == 'refs/heads/main' && '0' || '1' }}
         run: ./scripts/devops/post-merge-alert.sh
 
-      # One small JSON per night for the Monday `mutation-weekly` digest
+      # One small JSON per night for the Monday `mutation-weekly` digest (main only:
+      # a branch dispatch is not a night).
       # (telemetry-digest.yml, backlog 137): slice label + verdict, counts only.
       - name: Write night summary
-        if: always()
+        if: always() && github.ref == 'refs/heads/main'
         env:
           LABEL: ${{ steps.coverage.outputs.label }}
           RESULT: ${{ steps.tally.outputs.result }}
@@ -447,7 +452,7 @@ jobs:
           cat night-summary/night-summary.json
 
       - name: Upload night summary
-        if: always()
+        if: always() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-night-summary

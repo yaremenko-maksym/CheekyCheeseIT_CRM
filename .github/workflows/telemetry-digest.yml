@@ -622,7 +622,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation-nightly.yml --limit 7 \
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation-nightly.yml --branch main --limit 7 \
             --json databaseId,conclusion,createdAt,url,headSha > /tmp/mutation-runs.json
           echo "==> $(jq length /tmp/mutation-runs.json) run(s) listed"
           # Per night: the slice and its verdict, from the `mutation-night-summary`
