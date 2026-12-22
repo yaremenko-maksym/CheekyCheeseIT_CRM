@@ -1134,6 +1134,13 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://crm_user:password@localhost:5432/crm_ci
+      # The repository is public. buildx provenance embeds the whole event payload (the
+      # PR title and body: untrusted text) and build-push-action prints it in its
+      # "Metadata" group and uploads it as a .dockerbuild record artifact. Neither is
+      # used here, so neither is produced.
+      BUILDX_METADATA_PROVENANCE: disabled
+      DOCKER_BUILD_SUMMARY: false
+      DOCKER_BUILD_RECORD_UPLOAD: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -1170,7 +1177,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR_IMAGES: ${{ steps.filter.outputs.images }}
         run: |
-          if [ "$EVENT" = "pull_request" ]; then RUN="$PR_IMAGES"; else RUN=true; fi
+          # Only an exact `false` from the filter skips; empty or anything else runs.
+          if [ "$EVENT" = "pull_request" ] && [ "$PR_IMAGES" = "false" ]; then RUN=false; else RUN=true; fi
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "Production images scope: event=$EVENT run=$RUN"
 
@@ -1185,6 +1193,7 @@ jobs:
           file: apps/api/Dockerfile
           push: false
           load: true
+          provenance: false
           tags: crm-api:ci
           cache-from: type=gha,scope=api
 
@@ -1197,6 +1206,7 @@ jobs:
           context: .
           file: nginx/Dockerfile
           push: false
+          provenance: false
           outputs: type=cacheonly
           build-args: |
             VITE_API_URL=/api
@@ -1234,9 +1244,11 @@ jobs:
         run: echo "No path a production Dockerfile copies changed — image build and boot skipped."
 
   # task-audit-hardening §C3 (backlog 434): a Drizzle schema change must ship with the
-  # manual DDL production runs. Database 1 = db:push of the PR base + the PR's added or
-  # changed apps/api/drizzle/manual/ files in deploy.yml order; database 2 = db:push of
-  # the head; the normalised schema dumps must agree on everything Drizzle models.
+  # manual DDL production runs. Database 1 = db:push of the PR base + the roles file +
+  # every apps/api/drizzle/manual/ file deploy.yml applies, in deploy order (production
+  # re-applies them all); database 2 = db:push of the head; the normalised dumps must
+  # agree on everything Drizzle models, and a manual-only NOT NULL column without a
+  # default on a Drizzle table fails.
   # Logic: scripts/devops/check-schema-ddl-parity.py (tests in scripts/devops/tests/).
   # The base is HEAD^1: on a PR the merge commit's first parent (main at merge time),
   # on a push to main the previous main commit. A leg of the required aggregator.
@@ -1267,8 +1279,8 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      # Without a schema or manual-DDL change both databases are the same push, so
-      # the result cannot change; the check's own scripts and this file re-run it.
+      # Without a schema, manual-DDL or deploy-wiring change the result cannot change;
+      # the check's own scripts, the wiring guard it imports and this file re-run it.
       - name: Detect schema / manual DDL changes
         id: filter
         if: github.event_name == 'pull_request'
@@ -1286,6 +1298,8 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'scripts/devops/check-schema-ddl-parity.py'
               - 'scripts/devops/ci-schema-ddl-parity.sh'
+              - 'scripts/devops/check-prod-ddl-wiring.py'
+              - '.github/workflows/deploy.yml'
               - '.github/workflows/ci.yml'
 
       - name: Resolve run scope
@@ -1294,7 +1308,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR_DDL: ${{ steps.filter.outputs.ddl }}
         run: |
-          if [ "$EVENT" = "pull_request" ]; then RUN="$PR_DDL"; else RUN=true; fi
+          # Only an exact `false` from the filter skips; empty or anything else runs.
+          if [ "$EVENT" = "pull_request" ] && [ "$PR_DDL" = "false" ]; then RUN=false; else RUN=true; fi
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "Schema parity scope: event=$EVENT run=$RUN"
 

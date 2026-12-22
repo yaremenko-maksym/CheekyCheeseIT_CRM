@@ -141,6 +141,75 @@ assert_green "column removed from the schema with a manual DROP -> parity" \
   --not-contains "::error::" \
   -- run compare "$WS/head.sql" "$WS/head.sql" --base-push "$WS/base-push-legacy.sql"
 
+# Rule 2 (CR-M-1): a column only the manual DDL creates, on a table Drizzle declares.
+add_users_line() { sed "s/^    role public.role NOT NULL,\$/    role public.role NOT NULL,\n    $1,/" "$WS/base-ok.sql"; }
+add_users_line 'manual_flag text NOT NULL' >"$WS/base-notnull.sql"
+add_users_line 'manual_note text' >"$WS/base-nullable.sql"
+add_users_line 'manual_n integer DEFAULT 0 NOT NULL' >"$WS/base-col-default.sql"
+{
+  add_users_line 'manual_seq integer NOT NULL' | grep -v '^\\unrestrict'
+  cat <<'SQL'
+ALTER TABLE public.users ALTER COLUMN manual_seq ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.users_manual_seq_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+SQL
+} >"$WS/base-identity.sql"
+{
+  add_users_line 'manual_serial integer NOT NULL' | grep -v '^\\unrestrict'
+  printf '%s\n' "ALTER TABLE ONLY public.users ALTER COLUMN manual_serial SET DEFAULT nextval('public.users_manual_serial_seq'::regclass);"
+} >"$WS/base-serial.sql"
+{
+  cat "$WS/base-ok.sql"
+  printf '%s\n' 'CREATE TABLE public.manual_backup (' '    obligation_id uuid NOT NULL' ');'
+} >"$WS/base-undeclared-table.sql"
+{
+  cat "$WS/base-ok.sql"
+  printf '%s\n' 'CREATE UNIQUE INDEX users_role_uq ON public.users USING btree (role);'
+} >"$WS/base-unique.sql"
+
+assert_red "manual-only NOT NULL column without a default on a Drizzle table -> blocked, names it" \
+  --contains "! COLUMN public.users: manual_flag text NOT NULL" \
+  --contains "NOT NULL column(s) with no default exist only in the manual DDL" \
+  -- run compare "$WS/base-notnull.sql" "$WS/head.sql"
+
+assert_green "manual-only nullable column -> parity (listed, not failed)" \
+  --contains "Schema parity: OK" \
+  --contains "+ COLUMN public.users: manual_note text" \
+  --not-contains "::error::" \
+  -- run compare "$WS/base-nullable.sql" "$WS/head.sql"
+
+assert_green "manual-only NOT NULL column with an inline default -> parity" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- run compare "$WS/base-col-default.sql" "$WS/head.sql"
+
+assert_green "manual-only NOT NULL identity column (out-of-line ADD GENERATED) -> parity" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- run compare "$WS/base-identity.sql" "$WS/head.sql"
+
+assert_green "manual-only NOT NULL serial column (out-of-line SET DEFAULT) -> parity" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- run compare "$WS/base-serial.sql" "$WS/head.sql"
+
+assert_green "NOT NULL column on a table Drizzle does not declare -> parity" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- run compare "$WS/base-undeclared-table.sql" "$WS/head.sql"
+
+assert_green "manual-only unique index on a Drizzle table -> visible warning, not a failure" \
+  --contains "::warning::unique index or constraint on a Drizzle table" \
+  --contains "users_role_uq" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- run compare "$WS/base-unique.sql" "$WS/head.sql"
+
 assert_red "unknown subcommand -> usage error" \
   --contains "usage:" \
   -- run frobnicate
@@ -166,6 +235,12 @@ assert_green "plan: deploy order, privilege-only and unwired files skipped with 
   apps/api/drizzle/manual/2026-10-18_db_grants.sql \
   apps/api/drizzle/manual/2026-07-15_settle_phantom_cleanup.sql \
   apps/api/drizzle/manual/2026-07-04_audit_hardening_constraints.sql
+
+assert_green "plan --all: every wired file in deploy order, privilege-only skipped" \
+  --contains "2026-07-04_audit_hardening_constraints.sql" \
+  --contains "2026-12-06_retained_iou_close.sql" \
+  --contains "skip 2026-10-18_db_roles.sql" \
+  -- python3 "$GUARD" plan --all
 
 assert_green "plan: no changed manual file -> nothing to apply" \
   --not-contains ".sql" \

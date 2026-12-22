@@ -11,34 +11,46 @@ manual file is copied and applied; nothing proved the files create what the sche
 declares.
 
 The comparison (driven by scripts/devops/ci-schema-ddl-parity.sh):
-  database 1 = `db:push` of the PR base commit, then every manual file the PR adds or
-               changes, in the order deploy.yml applies them;
+  database 1 = `db:push` of the PR base commit, then the roles file, then EVERY manual
+               file deploy.yml applies, in deploy order (production re-applies them all
+               on every deploy, so a PR that edits an old file is judged too);
   database 2 = `db:push` of the PR head.
 Production's own baseline is not reproducible from the manual files alone (they assume
-the push-era schema), so the base push stands in for it and only the PR's delta is
-judged.
+the push-era schema), so the base push stands in for it.
 
 Subcommands:
-  plan <changed-file>...   print `<single_tx 0|1><TAB><file>` for each apply, in deploy
-                           order, of a changed manual file. Files in PRIVILEGE_ONLY are
-                           skipped with their reason on stderr; a changed file deploy.yml
-                           does not apply is reported on stderr (the wiring guard owns it).
+  plan <changed-file>... | --all
+                           print `<single_tx 0|1><TAB><file>` for each apply, in deploy
+                           order, of the named manual files (--all: every applied file).
+                           Files in PRIVILEGE_ONLY are skipped with their reason on
+                           stderr; a named file deploy.yml does not apply is reported on
+                           stderr (the wiring guard check-prod-ddl-wiring.py fails on it).
   compare <db1.sql> <db2.sql> [--base-push <base.sql>]
                            normalise both `pg_dump --schema-only` outputs and fail when
                            database 2 (what Drizzle models) holds an item database 1
-                           lacks. Items only database 1 holds are objects Drizzle does not
-                           model (triggers, functions, partial indexes): listed, not failed.
+                           lacks. Items only database 1 holds are judged by kind:
+                             - a column on a table Drizzle declares, absent from the
+                               Drizzle table, NOT NULL and with no default (identity and
+                               generated columns have one): FAIL. Every insert the app
+                               makes omits it, so production rejects the row (23502).
+                               Checked over the whole schema, not only this PR's delta;
+                             - a UNIQUE / PRIMARY KEY index or constraint on a declared
+                               table: a visible warning (it can reject rows the app
+                               believes valid);
+                             - anything else (triggers, functions, partial indexes,
+                               tables Drizzle does not declare): a listed notice.
                            With --base-push (a dump of the base push taken BEFORE the
                            manual DDL), also fail on a removal without DDL: an item the
                            base schema declared, the head schema no longer declares, and
                            database 1 still holds after the manual DDL.
 
-The comparison is one-directional on purpose: "compare only what Drizzle models" (task
-§C3). Each column is its own item, because `ALTER TABLE ADD COLUMN` appends while a fresh
-push writes schema order; enum labels are items too, and a label-order difference is a
-notice (production appends; Drizzle does not depend on order).
+The missing-item check is "compare only what Drizzle models" (task §C3). Each column is
+its own item, because `ALTER TABLE ADD COLUMN` appends while a fresh push writes schema
+order; enum labels are items too, and a label-order difference is a notice (production
+appends; Drizzle does not depend on order).
 
-Exit codes: 0 parity, 1 a missing item (or a plan error), 2 usage / unreadable input.
+Exit codes: 0 parity, 1 a missing item, a removal without DDL, a NOT NULL manual-only
+column (or a plan error), 2 usage / unreadable input.
 """
 
 import importlib.util
@@ -207,6 +219,54 @@ def compare(db1_dump, db2_dump):
     return sorted(db2 - db1), sorted(db1 - db2), notes
 
 
+COLUMN_ITEM_RE = re.compile(r'^COLUMN (\S+): ("(?:[^"]|"")+"|\S+) (.*)$')
+UNIQUE_INDEX_RE = re.compile(r"^CREATE UNIQUE INDEX \S+ ON (?:ONLY )?(\S+) ")
+UNIQUE_CONSTRAINT_RE = re.compile(r"^ALTER TABLE (?:ONLY )?(\S+) ADD CONSTRAINT \S+ (?:UNIQUE|PRIMARY KEY)\b")
+INLINE_UNIQUE_RE = re.compile(r"^COLUMN (\S+): CONSTRAINT \S+ (?:UNIQUE|PRIMARY KEY)\b")
+
+
+def declared_columns(items):
+    """{table: {column names}} of every CREATE TABLE in a normalised dump."""
+    tables = {}
+    for item in items:
+        if item.startswith("TABLE "):
+            tables.setdefault(item.split(" ", 2)[1], set())
+        m = COLUMN_ITEM_RE.match(item)
+        if m and m.group(2) != "CONSTRAINT":
+            tables.setdefault(m.group(1), set()).add(m.group(2))
+    return tables
+
+
+def has_default(table, column, definition, db1_items):
+    """Inline DEFAULT / GENERATED, or pg_dump's out-of-line serial default / identity."""
+    if re.search(r"\b(?:DEFAULT|GENERATED)\b", definition):
+        return True
+    alter = re.compile(r"^ALTER TABLE (?:ONLY )?{} ALTER COLUMN {} (?:SET DEFAULT|ADD GENERATED)\b".format(
+        re.escape(table), re.escape(column)))
+    return any(alter.match(item) for item in db1_items)
+
+
+def classify_extras(db1_dump, db2_dump):
+    """Return (errors, warnings) among items only database 1 holds, on tables Drizzle declares."""
+    db1, _ = normalise(db1_dump)
+    db2, _ = normalise(db2_dump)
+    declared = declared_columns(db2)
+    errors, warnings = [], []
+    for item in sorted(db1 - db2):
+        col = COLUMN_ITEM_RE.match(item)
+        if col and col.group(2) != "CONSTRAINT":
+            table, column, definition = col.groups()
+            if (table in declared and column not in declared[table]
+                    and re.search(r"\bNOT NULL\b", definition)
+                    and not has_default(table, column, definition, db1)):
+                errors.append(item)
+            continue
+        unique = UNIQUE_INDEX_RE.match(item) or UNIQUE_CONSTRAINT_RE.match(item) or INLINE_UNIQUE_RE.match(item)
+        if unique and unique.group(1) in declared:
+            warnings.append(item)
+    return errors, warnings
+
+
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
 
@@ -246,9 +306,18 @@ def main(argv):
         missing, extra, notes = compare(db1_dump, db2_dump)
         for note in notes:
             print("notice: " + note)
-        print("{} item(s) only in base push + manual DDL (objects Drizzle does not model):".format(len(extra)))
+        print("{} item(s) only in base push + manual DDL (not in the head push; judged below):".format(len(extra)))
         for item in extra:
             print("  + " + item)
+        not_null, unique = classify_extras(db1_dump, db2_dump)
+        for item in unique:
+            print("::warning::unique index or constraint on a Drizzle table that the schema does not declare"
+                  " (it can reject rows the app treats as valid): " + item)
+        if not_null:
+            print("::error::{} NOT NULL column(s) with no default exist only in the manual DDL, on tables Drizzle declares.".format(len(not_null)))
+            print("Every insert the app makes omits them, so production rejects the row (23502). Declare the column in the schema, or give it a default or make it nullable in a manual file:")
+            for item in not_null:
+                print("  ! " + item)
         removed = removed_without_ddl(base_dump, db1_dump, db2_dump) if base_dump is not None else []
         if removed:
             print("::error::{} item(s) the PR removes from the schema still exist after the PR's manual DDL.".format(len(removed)))
@@ -260,9 +329,10 @@ def main(argv):
             print("Production would lack them. Add or fix a file under apps/api/drizzle/manual/ and wire it in deploy.yml:")
             for item in missing:
                 print("  - " + item)
-        if missing or removed:
+        if missing or removed or not_null:
             return 1
-        print("Schema parity: OK (every item of the head push exists after base push + manual DDL).")
+        print("Schema parity: OK (every item of the head push exists after base push + manual DDL;"
+              " no manual-only NOT NULL column without a default on a Drizzle table).")
         return 0
     print(__doc__.strip().split("\n\n")[0], file=sys.stderr)
     print("usage: check-schema-ddl-parity.py plan <changed-file>... | compare <db1.sql> <db2.sql> [--base-push <base.sql>]", file=sys.stderr)

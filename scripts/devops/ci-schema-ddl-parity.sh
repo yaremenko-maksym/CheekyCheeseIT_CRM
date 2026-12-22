@@ -3,8 +3,9 @@
 # what its Drizzle schema change declares? Logic and rationale live in
 # check-schema-ddl-parity.py; this script only drives git, pnpm and Postgres.
 #
-#   database 1 (crm_parity_base) = db:push of PARITY_BASE_SHA + the PR's added/changed
-#                                  manual files, in deploy.yml order
+#   database 1 (crm_parity_base) = db:push of PARITY_BASE_SHA + the roles file + EVERY
+#                                  manual file deploy.yml applies, in deploy order
+#                                  (production re-applies them all on every deploy)
 #   database 2 (crm_parity_head) = db:push of HEAD
 #   then pg_dump --schema-only of both, compared by the python script.
 #
@@ -49,14 +50,17 @@ dump() { docker exec "$PG_CONTAINER" pg_dump --schema-only --no-owner --no-privi
 git cat-file -e "${PARITY_BASE_SHA}^{commit}"
 mkdir -p "$WORK"
 
+# A failing git diff must fail the job, not read as "no manual file changed": write to a
+# file under set -e (a process substitution's status is lost), then read the file.
+git -C "$ROOT" diff --name-only --diff-filter=AMR "$PARITY_BASE_SHA" HEAD -- 'apps/api/drizzle/manual/*.sql' >"$WORK/changed.txt"
 CHANGED=()
-while IFS= read -r f; do CHANGED+=("$f"); done < <(
-  git -C "$ROOT" diff --name-only --diff-filter=AMR "$PARITY_BASE_SHA" HEAD -- 'apps/api/drizzle/manual/*.sql'
-)
+while IFS= read -r f; do CHANGED+=("$f"); done <"$WORK/changed.txt"
 echo "Base ${PARITY_BASE_SHA}; manual files added or changed by this diff: ${#CHANGED[@]}"
 printf '  %s\n' ${CHANGED[@]+"${CHANGED[@]}"}
-python3 "$GUARD" plan ${CHANGED[@]+"${CHANGED[@]}"} >"$WORK/plan.tsv"
-echo "Applies planned on database 1: $(wc -l <"$WORK/plan.tsv")"
+# Log only: names a changed file deploy.yml does not apply (the wiring guard fails on it).
+python3 "$GUARD" plan ${CHANGED[@]+"${CHANGED[@]}"} >/dev/null
+python3 "$GUARD" plan --all >"$WORK/plan.tsv"
+echo "Applies planned on database 1 (every wired file, deploy order): $(wc -l <"$WORK/plan.tsv")"
 
 for db in "$DB1" "$DB2"; do
   pg -d postgres -c "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db"

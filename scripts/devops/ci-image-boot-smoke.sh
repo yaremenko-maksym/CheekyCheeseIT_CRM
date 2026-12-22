@@ -69,7 +69,9 @@ echo "GET /api/health -> 200 after $(($(date +%s) - started))s"
 
 expect() {
   local path="$1" want="$2" got
-  got=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$BASE$path")
+  # Without the `||`, set -e would exit on a curl failure before the container log prints.
+  got=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$BASE$path") ||
+    fail "GET $path: curl itself failed (exit $?, http_code ${got:-none})"
   echo "GET $path -> $got (expected $want)"
   [ "$got" = "$want" ] || fail "GET $path answered $got, expected $want"
 }
