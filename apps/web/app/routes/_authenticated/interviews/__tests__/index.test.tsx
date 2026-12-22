@@ -415,4 +415,56 @@ describe('/interviews — a drop into HIRED', () => {
     expect(vi.mocked(api.patch).mock.calls[0]?.[1]).not.toHaveProperty('project', expect.anything())
     expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument()
   })
+
+  it.each([
+    ['a move into HIRED refreshes the project lists', 'HIRED', true],
+    ['a move into another column leaves them alone', 'REJECTED', false],
+  ])('%s', async (_, target, refreshed) => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    boardWith({ createdProjectId: 'p-0' })
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: { id: 'i-1' } })
+    await waitFor(() => expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1']))
+    await act(async () => {
+      dnd.drop?.({ active: { id: 'i-1' }, over: { id: target } } as unknown as DragEndEvent)
+    })
+    // The board's own refresh runs first in onSuccess; once it is seen, the HIRED branch has run.
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: expect.arrayContaining(['interviews']) }),
+    )
+    const projectRefreshes = invalidate.mock.calls.filter(
+      ([filters]) => JSON.stringify(filters) === JSON.stringify({ queryKey: ['projects'] }),
+    )
+    expect(projectRefreshes).toHaveLength(refreshed ? 1 : 0)
+    invalidate.mockRestore()
+  })
+
+  it('a card already in HIRED, reordered inside the column, moves plainly with no dialog', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { id: 'user-uuid-1', role: 'ADMIN' },
+      isLoading: false,
+    } as ReturnType<typeof useAuth>)
+    const card = { seniorId: 's-1', seniorName: 'Anna', stage: 'HIRED' }
+    const interviews = [
+      { ...card, id: 'i-1', position: 0 },
+      { ...card, id: 'i-2', position: 1 },
+    ]
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url === '/interviews/seniors' ? [{ id: 's-1', displayName: 'Anna' }] : interviews,
+      }),
+    )
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: { id: 'i-1' } })
+    renderPage()
+    await waitFor(() => expect(seen.columns.HIRED).toEqual(['i-1', 'i-2']))
+    await act(async () => {
+      dnd.drop?.({ active: { id: 'i-1' }, over: { id: 'i-2' } } as unknown as DragEndEvent)
+    })
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/interviews/i-1/move', {
+        stage: 'HIRED',
+        position: 1,
+      }),
+    )
+    expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument()
+  })
 })

@@ -5,7 +5,7 @@
  */
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { InterviewDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -25,6 +25,7 @@ const seen = vi.hoisted(() => ({
     | undefined
     | {
         onClose: () => void
+        companyName: string
         onHire: (project: Record<string, unknown>) => Promise<InterviewDto | null>
       },
 }))
@@ -159,5 +160,39 @@ describe('InterviewDetailSheet — the «Найнято» button', () => {
     expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument()
     expect(screen.queryByText('Створити проєкт?')).not.toBeInTheDocument()
     expect(screen.queryByTestId('confirm-create-project-dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('InterviewDetailSheet — after the move, and what the hire dialog is given', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['a move that lands in HIRED refreshes the project lists', 'HIRED', true],
+    ['a move answered with another stage leaves them alone', 'OFFER_RECEIVED', false],
+  ])('%s', async (_, answeredStage, refreshed) => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: { ...INTERVIEW, stage: answeredStage } })
+    renderSheet(INTERVIEW, false)
+    await clickHired()
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['interviews'] }))
+    const projectRefreshes = invalidate.mock.calls.filter(
+      ([filters]) => JSON.stringify(filters) === JSON.stringify({ queryKey: ['projects'] }),
+    )
+    expect(projectRefreshes).toHaveLength(refreshed ? 1 : 0)
+    expect(invalidate).toHaveBeenCalledTimes(refreshed ? 2 : 1)
+  })
+
+  it.each([
+    ['the company typed in the form, trimmed', '  Beta  ', 'Beta'],
+    ['the stored company when the form holds only spaces', '   ', 'Acme'],
+  ])('%s', async (_, typed, expected) => {
+    renderSheet(INTERVIEW, true)
+    const company = await screen.findByDisplayValue('Acme')
+    const user = userEvent.setup()
+    await user.clear(company)
+    await user.type(company, typed)
+    await user.click(screen.getByRole('button', { name: 'Найнято' }))
+    await screen.findByTestId('create-project-from-hired-dialog-stub')
+    expect(seen.hire?.companyName).toBe(expected)
   })
 })

@@ -138,6 +138,26 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
     expect(onHire).toHaveBeenCalledWith(expect.objectContaining({ rate: 4200 }))
     expect(projectPosts()).toHaveLength(0)
   })
+
+  it('while the hire is in flight Save is disabled and says so, then comes back', async () => {
+    let answer: (hired: InterviewDto | null) => void = () => undefined
+    const onHire = vi.fn<OnHire>(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    renderDialog(vi.fn(), onHire)
+    await screen.findByRole('option', { name: 'Olena HR' })
+
+    submit()
+
+    const busy = await screen.findByRole('button', { name: 'Створення…' })
+    expect(busy).toBeDisabled()
+    answer(null)
+    const idle = await screen.findByRole('button', { name: 'Створити проєкт' })
+    expect(idle).toBeEnabled()
+  })
 })
 
 // QA-M-20 / QA-M-21 (PR #1724): the same logo field as the create dialog.
