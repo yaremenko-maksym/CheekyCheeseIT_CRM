@@ -6,12 +6,13 @@ import { PRELOAD_RELOAD_COUNT_KEY, PRELOAD_RELOAD_MAX } from './preload-reload'
 // What Vite's `__vitePreload` does around every dynamic import in a production build
 // (vite/src/node/plugins/importAnalysisBuild.ts): a failed import dispatches a cancelable
 // `vite:preloadError` and rethrows only when nobody called preventDefault().
-function viteDynamicImport<T>(baseModule: () => Promise<T>): Promise<T | undefined> {
+// The helper resolves `undefined` after a cancelled event while its caller is typed as `T`.
+function viteDynamicImport<T>(baseModule: () => Promise<T>): Promise<T> {
   return baseModule().catch((err: unknown) => {
     const event = new Event('vite:preloadError', { cancelable: true })
     window.dispatchEvent(event)
     if (!event.defaultPrevented) throw err
-    return undefined
+    return undefined as T
   })
 }
 
