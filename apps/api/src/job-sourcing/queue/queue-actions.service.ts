@@ -5,7 +5,6 @@ import {
   jobQueueDismissalResponseSchema,
   jobQueueDismissReasonSchema,
   jobQueueManualDuplicateConflictSchema,
-  jobQueuePossibleDuplicateConflictSchema,
   jobQueueSubmissionResponseSchema,
   jobQueueTeamTriageGrantSchema,
   jobQueueTeamTriageSubscriptionSchema,
@@ -34,7 +33,6 @@ import { isDeadlock, uniqueViolationConstraint } from '../../database/pg-errors'
 import { normalizeCompanyName, normalizeTitle } from '../identity/resolver'
 import { canonicalizePostingUrl } from '../job-source.provider'
 import type { SqlExecutor } from '../scheduling/host-state'
-import { retentionTombstone } from '../store/opportunity-purge'
 import { lockSeniorRow } from '../../interviews/senior-board-lock'
 import {
   archiveSubmittedInterviewCard,
@@ -42,12 +40,9 @@ import {
   isSeniorCardKeptArchived,
 } from './senior-interview-card'
 import {
-  type ActionReplay,
   decideDismiss,
   decideSubmit,
-  type ExistingSubmission,
   isoInstant,
-  parseActionReplay,
   requestFingerprint,
   scopeTeamId,
   type WriteScope,
@@ -57,23 +52,32 @@ import { triageIneligibleRow } from './queue-read-sql'
 import {
   canonicalUuid,
   type LiveSeniorVersion,
-  possibleDuplicateJoin,
   scopedTeamRowPredicate,
   type TeamScope,
   visibleOpportunityPredicate,
 } from './queue-scope'
 import { firstHolding, firstTeam, JobQueueScopeService } from './queue-scope.service'
 import { assertSeniorEligible, notFound } from './senior-eligibility'
-
-/** The duplicates preview's bound (`jobQueueDuplicatesPreviewSchema`). */
-const DUPLICATES_PREVIEW_MAX = 5
+import {
+  lockDuplicateSet,
+  lockTarget,
+  earlierAction,
+  submissionAnswer,
+  existingSubmission,
+  assertNoClaimedDuplicate,
+  insertSubmission,
+  reopenSubmission,
+  existingDismissal,
+  logAction,
+  nameOf,
+  dismissalAnswer,
+  versionConflict,
+} from './queue-action-rows'
 
 const IDEMPOTENCY_CONSTRAINT = 'uq_job_queue_actions_actor_idempotency'
 const SUBMISSION_CONSTRAINT = 'uq_job_queue_assignments_opportunity_senior'
 const DISMISSAL_CONSTRAINT = 'uq_job_queue_dismissals_opportunity_scope'
 
-const versionConflict = () => apiError('JOB_QUEUE_VERSION_CONFLICT', HttpStatus.CONFLICT)
-const idempotencyConflict = () => apiError('JOB_QUEUE_IDEMPOTENCY_CONFLICT', HttpStatus.CONFLICT)
 const seniorIneligible = () =>
   apiError('JOB_QUEUE_SENIOR_INELIGIBLE', HttpStatus.UNPROCESSABLE_ENTITY)
 const resumeUnusable = () => apiError('JOB_QUEUE_RESUME_UNUSABLE', HttpStatus.UNPROCESSABLE_ENTITY)
@@ -218,7 +222,7 @@ export class JobQueueActionsService {
             (await this.scopes.isVisible(team, opportunity, tx)),
         ),
       )
-      const copies = await this.lockDuplicateSet(tx, opportunity)
+      const copies = await lockDuplicateSet(tx, opportunity)
       const target = copies.find((c) => c.id === opportunity)
       if (target === undefined) throw notFound()
       await this.scopes.lockActor(tx, user, scope)
@@ -235,9 +239,9 @@ export class JobQueueActionsService {
         // Only when sent: a retry of a request without it must still match the digest it logged.
         ...(request.expectedSubmissionId === undefined ? [] : [request.expectedSubmissionId]),
       ])
-      const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       if (earlier !== null) {
-        return this.submissionAnswer(tx, opportunity, earlier, 'TAKEN', seniorId, user.id)
+        return submissionAnswer(tx, opportunity, earlier, 'TAKEN', seniorId, user.id)
       }
 
       // Backlog 476: the board's row lock before eligibility's `FOR SHARE`, never an upgrade after it.
@@ -246,7 +250,7 @@ export class JobQueueActionsService {
       if (target.revision !== request.expectedOpportunityRevision) throw versionConflict()
 
       const decision = decideSubmit(
-        await this.existingSubmission(tx, opportunity, seniorId),
+        await existingSubmission(tx, opportunity, seniorId),
         scope,
         request.expectedVersion,
         request.expectedSubmissionId,
@@ -254,7 +258,7 @@ export class JobQueueActionsService {
       if (decision.kind === 'ELSEWHERE') throw submittedElsewhere()
       if (decision.kind === 'STALE') throw versionConflict()
       if (!request.confirmPossibleDuplicate) {
-        await this.assertNoClaimedDuplicate(tx, scope, seniorId, opportunity, copies)
+        await assertNoClaimedDuplicate(tx, scope, seniorId, opportunity, copies)
       }
 
       if (decision.kind === 'REPLACE') {
@@ -265,8 +269,8 @@ export class JobQueueActionsService {
       }
       const row =
         decision.kind === 'UPDATE'
-          ? await this.reopenSubmission(tx, decision, user.id)
-          : await this.insertSubmission(tx, opportunity, seniorId, scope, user.id)
+          ? await reopenSubmission(tx, decision, user.id)
+          : await insertSubmission(tx, opportunity, seniorId, scope, user.id)
       // task-sources-07c: the senior's half of this submission, in the same transaction. Placed
       // here and NOT inside `insertSubmission` on purpose — `decision.kind === 'UPDATE'` reopens
       // the existing assignment row and never reaches that helper, and a reopen is exactly the
@@ -282,7 +286,7 @@ export class JobQueueActionsService {
         cardId === null &&
         (await isSeniorCardKeptArchived(tx, { opportunityId: opportunity, seniorId }))
       const before = decision.kind === 'UPDATE' ? decision.version : 0
-      await this.logAction(tx, {
+      await logAction(tx, {
         kind: 'TAKEN',
         opportunity,
         actorId: user.id,
@@ -301,7 +305,7 @@ export class JobQueueActionsService {
           submittedAt: row.takenAt,
           cancelledAt: null,
           version: row.version,
-          submittedByName: await this.nameOf(tx, user.id),
+          submittedByName: await nameOf(tx, user.id),
         },
         ...(keptArchived ? { seniorCardArchived: true } : {}),
       })
@@ -362,10 +366,10 @@ export class JobQueueActionsService {
         descriptionSha256,
         request.confirmPossibleDuplicate,
       ])
-      const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       if (earlier !== null) {
         await this.scopes.assertVisible(scope, earlier.opportunity, tx)
-        return this.submissionAnswer(tx, earlier.opportunity, earlier, 'TAKEN', seniorId, user.id)
+        return submissionAnswer(tx, earlier.opportunity, earlier, 'TAKEN', seniorId, user.id)
       }
 
       if (urlKey !== null) {
@@ -401,7 +405,7 @@ export class JobQueueActionsService {
          RETURNING id`,
       )
       const opportunity = String(card.rows[0]?.['id'])
-      const copies = await this.lockDuplicateSet(tx, opportunity)
+      const copies = await lockDuplicateSet(tx, opportunity)
       // Backlog 476: the board's row lock before eligibility's `FOR SHARE`, never an upgrade after it.
       await lockSeniorRow(tx, seniorId)
       await assertSeniorEligible(this.scopes, tx, scope, seniorId, opportunity, seniorIneligible)
@@ -414,10 +418,10 @@ export class JobQueueActionsService {
       )
       if (resume.rows.length === 0) throw resumeUnusable()
       if (!request.confirmPossibleDuplicate) {
-        await this.assertNoClaimedDuplicate(tx, scope, seniorId, opportunity, copies)
+        await assertNoClaimedDuplicate(tx, scope, seniorId, opportunity, copies)
       }
 
-      const row = await this.insertSubmission(tx, opportunity, seniorId, scope, user.id, resumeId)
+      const row = await insertSubmission(tx, opportunity, seniorId, scope, user.id, resumeId)
       // task-sources-07c: a hand-entered vacancy is a submission like any other, so the senior
       // gets the same card. The opportunity was INSERTed a few statements above, so there is
       // never an existing card to restore here — the upsert simply inserts.
@@ -427,7 +431,7 @@ export class JobQueueActionsService {
         actorId: user.id,
         actorIsHr: user.role === 'HR',
       })
-      await this.logAction(tx, {
+      await logAction(tx, {
         kind: 'TAKEN',
         opportunity,
         actorId: user.id,
@@ -447,7 +451,7 @@ export class JobQueueActionsService {
           submittedAt: row.takenAt,
           cancelledAt: null,
           version: row.version,
-          submittedByName: await this.nameOf(tx, user.id),
+          submittedByName: await nameOf(tx, user.id),
         },
       })
     })
@@ -475,7 +479,7 @@ export class JobQueueActionsService {
         // none of the HR's teams holds it: the first team, so the read below answers the usual 404
         return firstHolding(teams, own) ?? firstTeam(teams)
       })
-      await this.lockTarget(tx, opportunity)
+      await lockTarget(tx, opportunity)
       await this.scopes.lockActor(tx, user, scope)
       const { rows } = await tx.execute(
         sql`SELECT a.senior_id, a.assignee_id, a.state, a.version, a.taken_at
@@ -495,9 +499,9 @@ export class JobQueueActionsService {
         submission,
         request.expectedVersion,
       ])
-      const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       if (earlier !== null) {
-        return this.submissionAnswer(tx, opportunity, earlier, 'RELEASED', seniorId, assigneeId)
+        return submissionAnswer(tx, opportunity, earlier, 'RELEASED', seniorId, assigneeId)
       }
 
       if (row['state'] !== 'TAKEN' || row['version'] !== request.expectedVersion) {
@@ -522,7 +526,7 @@ export class JobQueueActionsService {
         actorId: user.id,
       })
       const submittedAt = isoInstant(row['taken_at'])
-      await this.logAction(tx, {
+      await logAction(tx, {
         kind: 'RELEASED',
         opportunity,
         actorId: user.id,
@@ -541,7 +545,7 @@ export class JobQueueActionsService {
           submittedAt,
           cancelledAt: isoInstant(after['released_at']),
           version: Number(after['version']),
-          submittedByName: await this.nameOf(tx, assigneeId),
+          submittedByName: await nameOf(tx, assigneeId),
         },
       })
     })
@@ -561,7 +565,7 @@ export class JobQueueActionsService {
       )
       // An HR never resolves to STUDIO, so a STUDIO dismissal is ADMIN-only by this comparison.
       if (scope.kind !== request.scope) throw notFound()
-      await this.lockTarget(tx, opportunity)
+      await lockTarget(tx, opportunity)
       await this.scopes.lockActor(tx, user, scope)
       await this.scopes.assertVisible(scope, opportunity, tx)
       const fingerprint = requestFingerprint([
@@ -572,10 +576,10 @@ export class JobQueueActionsService {
         request.reason,
         request.expectedVersion ?? null,
       ])
-      const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       if (earlier !== null) return dismissalAnswer(opportunity, scope, earlier, true)
 
-      const existing = await this.existingDismissal(tx, opportunity, scope)
+      const existing = await existingDismissal(tx, opportunity, scope)
       const currentVersion = existing?.version ?? null
       const decision = decideDismiss(currentVersion, request.expectedVersion)
       if (decision === 'STALE') throw versionConflict()
@@ -598,7 +602,7 @@ export class JobQueueActionsService {
       const after = rows[0]
       if (after === undefined) throw versionConflict()
       const version = Number(after['version'])
-      await this.logAction(tx, {
+      await logAction(tx, {
         kind: 'DISMISSED',
         opportunity,
         actorId: user.id,
@@ -630,9 +634,9 @@ export class JobQueueActionsService {
         this.scopes.dismissalOwner(teams, opportunity, tx),
       )
       if (scope.kind !== request.scope) throw notFound()
-      await this.lockTarget(tx, opportunity)
+      await lockTarget(tx, opportunity)
       await this.scopes.lockActor(tx, user, scope)
-      const existing = await this.existingDismissal(tx, opportunity, scope)
+      const existing = await existingDismissal(tx, opportunity, scope)
       if (existing === null) throw notFound()
       const fingerprint = requestFingerprint([
         'UNDONE',
@@ -641,7 +645,7 @@ export class JobQueueActionsService {
         scopeTeamId(scope),
         request.expectedVersion,
       ])
-      const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       if (earlier !== null) return dismissalAnswer(opportunity, scope, earlier, false)
 
       if (existing.undone || existing.version !== request.expectedVersion) throw versionConflict()
@@ -657,7 +661,7 @@ export class JobQueueActionsService {
       const after = rows[0]
       if (after === undefined) throw versionConflict()
       const version = Number(after['version'])
-      await this.logAction(tx, {
+      await logAction(tx, {
         kind: 'UNDONE',
         opportunity,
         actorId: user.id,
@@ -730,12 +734,12 @@ export class JobQueueActionsService {
     await this.write(async (tx) => {
       const scope = await this.scopes.resolve(user, undefined, tx)
       if (scope.kind !== 'STUDIO') throw new ForbiddenException()
-      await this.lockTarget(tx, opportunity)
+      await lockTarget(tx, opportunity)
       await this.scopes.lockActor(tx, user, scope)
       const fingerprint = requestFingerprint(['SUPPRESSED', opportunity])
-      const earlier = await this.earlierAction(tx, user.id, idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, idempotencyKey, fingerprint)
       if (earlier !== null) return
-      await this.logAction(tx, {
+      await logAction(tx, {
         kind: 'SUPPRESSED',
         opportunity,
         actorId: user.id,
@@ -785,7 +789,7 @@ export class JobQueueActionsService {
         request.reason,
         request.expiresAt,
       ])
-      const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       // Intentional: a replay answers the row as it is now (a later revoke shows), never a snapshot.
       if (earlier !== null) return grantAnswer((await this.grantRow(tx, opportunity, teamId))[0])
       // A manual card is its own team's only (`visibleOpportunityPredicate`): a grant would show nothing.
@@ -851,7 +855,7 @@ export class JobQueueActionsService {
     if (opportunity === null || teamId === null) throw notFound()
     return this.write(async (tx) => {
       const scope = await this.adminScope(user, tx)
-      await this.lockTarget(tx, opportunity)
+      await lockTarget(tx, opportunity)
       await this.scopes.lockActor(tx, user, scope)
       const fingerprint = requestFingerprint([
         'TRIAGE_REVOKED',
@@ -860,7 +864,7 @@ export class JobQueueActionsService {
         request.expectedGrantVersion,
         request.reason,
       ])
-      const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       // Intentional: a replay answers the row as it is now, never a snapshot.
       if (earlier !== null) return grantAnswer((await this.grantRow(tx, opportunity, teamId))[0])
       const { rows } = await tx.execute(
@@ -914,7 +918,7 @@ export class JobQueueActionsService {
         request.expiresAt,
         request.reason,
       ])
-      const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       // Intentional: a replay answers the row as it is now (a later revoke shows), never a snapshot.
       if (earlier !== null) {
         return subscriptionAnswer((await this.subscriptionRow(tx, earlier.subscription))[0])
@@ -982,7 +986,7 @@ export class JobQueueActionsService {
         request.expectedSubscriptionVersion,
         request.reason,
       ])
-      const earlier = await this.earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
+      const earlier = await earlierAction(tx, user.id, request.idempotencyKey, fingerprint)
       // Intentional: a replay answers the row as it is now, never a snapshot.
       if (earlier !== null) return subscriptionAnswer((await this.subscriptionRow(tx, id))[0])
       const { rows } = await tx.execute(
@@ -1133,250 +1137,6 @@ export class JobQueueActionsService {
     return (teams: readonly TeamScope[]) =>
       this.scopes.firstWhere(teams, (team) => this.scopes.isVisible(team, opportunity, tx))
   }
-
-  /**
-   * The target and its possible-duplicate set (`possibleDuplicateJoin`), locked in sorted id
-   * order. A row the scope cannot see may be locked here, but no answer carries its content:
-   * only the target's answer and the visible, own-scope conflict below are returned. What such a
-   * lock can expose is its wait: a caller may be slowed by a write on a copy it cannot see.
-   */
-  private async lockDuplicateSet(tx: SqlExecutor, opportunity: string): Promise<LockedCopy[]> {
-    const { rows } = await tx.execute(
-      sql`SELECT d.id, d.revision, d.title, d.employer_name
-            FROM job_opportunities t
-            JOIN job_opportunities d ON ${possibleDuplicateJoin('t', 'd')}
-           WHERE t.id = ${opportunity}::uuid
-           ORDER BY d.id
-             FOR NO KEY UPDATE OF d`,
-    )
-    return rows.map((r) => ({
-      id: String(r['id']),
-      revision: Number(r['revision']),
-      title: String(r['title']),
-      employerName: r['employer_name'] === null ? null : String(r['employer_name']),
-    }))
-  }
-
-  private async lockTarget(tx: SqlExecutor, opportunity: string): Promise<void> {
-    const { rows } = await tx.execute(
-      sql`SELECT id FROM job_opportunities WHERE id = ${opportunity}::uuid FOR NO KEY UPDATE`,
-    )
-    if (rows.length === 0) throw notFound()
-  }
-
-  /** The answer of an earlier success with this key, `null` for a new key; a different request conflicts. */
-  private async earlierAction(
-    tx: SqlExecutor,
-    actorId: string,
-    key: string,
-    fingerprint: string,
-  ): Promise<EarlierAction | null> {
-    const { rows } = await tx.execute(
-      sql`SELECT reason, after_version, created_at, opportunity_id, subscription_id
-            FROM job_queue_actions
-           WHERE actor_id = ${actorId}::uuid AND idempotency_key = ${key}`,
-    )
-    const row = rows[0]
-    if (row === undefined) return null
-    const replay = parseActionReplay(row['reason'])
-    if (replay === null || replay.fp !== fingerprint) throw idempotencyConflict()
-    return {
-      opportunity: String(row['opportunity_id']),
-      subscription: row['subscription_id'] == null ? null : String(row['subscription_id']),
-      replay,
-      version: Number(row['after_version']),
-      createdAt: isoInstant(row['created_at']),
-    }
-  }
-
-  /**
-   * The earlier success from the log (its id, instant and version): never read from the current row
-   * of the opportunity and senior, which may be another team's. The senior and assignee come from
-   * the caller, who took them from the verified request or from the in-scope row the key's id names.
-   * Only `seniorCardArchived` is read from the card as it is now (backlog 468), and for a submit
-   * only: a cancel never speaks of the card.
-   */
-  private async submissionAnswer(
-    tx: SqlExecutor,
-    opportunity: string,
-    earlier: EarlierAction,
-    state: 'TAKEN' | 'RELEASED',
-    seniorId: string,
-    assigneeId: string,
-  ): Promise<JobQueueSubmissionResponseDto> {
-    const { replay } = earlier
-    return jobQueueSubmissionResponseSchema.parse({
-      submission: {
-        id: replay.submissionId,
-        opportunityId: opportunity,
-        seniorId,
-        state,
-        submittedAt: replay.submittedAt,
-        cancelledAt: state === 'RELEASED' ? earlier.createdAt : null,
-        version: earlier.version,
-        submittedByName: await this.nameOf(tx, assigneeId),
-      },
-      ...(state === 'TAKEN' &&
-      (await isSeniorCardKeptArchived(tx, { opportunityId: opportunity, seniorId }))
-        ? { seniorCardArchived: true }
-        : {}),
-    })
-  }
-
-  private async existingSubmission(
-    tx: SqlExecutor,
-    opportunity: string,
-    seniorId: string,
-  ): Promise<ExistingSubmission | null> {
-    const { rows } = await tx.execute(
-      sql`SELECT id, state, team_id, version FROM job_queue_assignments
-           WHERE opportunity_id = ${opportunity}::uuid AND senior_id = ${seniorId}::uuid`,
-    )
-    const row = rows[0]
-    if (row === undefined) return null
-    return {
-      id: String(row['id']),
-      state: row['state'] as ExistingSubmission['state'],
-      teamId: row['team_id'] === null ? null : String(row['team_id']),
-      version: Number(row['version']),
-    }
-  }
-
-  /**
-   * The senior's live submission on another copy, inside the actor's own scope and on an opportunity
-   * the scope may see: only such a row can be previewed without disclosing anything. Runs after the
-   * sorted locks, so two concurrent submissions to two copies cannot both pass unconfirmed. A copy
-   * removed by vacancy retention (a tombstone: no longer visible to any scope, the submission and
-   * its title and employer kept) still counts (SR-M-2): the submission is the actor's own scope's,
-   * so naming that copy's title and employer discloses nothing new.
-   */
-  private async assertNoClaimedDuplicate(
-    tx: SqlExecutor,
-    scope: WriteScope,
-    seniorId: string,
-    opportunity: string,
-    copies: readonly LockedCopy[],
-  ): Promise<void> {
-    const others = copies.filter((c) => c.id !== opportunity)
-    if (others.length === 0) return
-    const ids = JSON.stringify(others.map((c) => c.id))
-    const { rows } = await tx.execute(
-      sql`SELECT a.opportunity_id FROM job_queue_assignments a
-           WHERE a.senior_id = ${seniorId}::uuid AND a.state = 'TAKEN'
-             AND a.opportunity_id IN (SELECT jsonb_array_elements_text(${ids}::jsonb)::uuid)
-             AND ${scopedTeamRowPredicate(scope, sql`a.team_id`)}
-             AND (${visibleOpportunityPredicate(scope, sql`a.opportunity_id`)}
-                  OR EXISTS (SELECT 1 FROM job_opportunities tomb
-                              WHERE tomb.id = a.opportunity_id AND ${retentionTombstone(sql`tomb`)}))`,
-    )
-    if (rows.length === 0) return
-    const claimed = new Set(rows.map((r) => String(r['opportunity_id'])))
-    const items = others.filter((c) => claimed.has(c.id))
-    throw new HttpException(
-      jobQueuePossibleDuplicateConflictSchema.parse({
-        code: 'JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED',
-        possibleDuplicates: {
-          items: items.slice(0, DUPLICATES_PREVIEW_MAX).map((c) => ({
-            opportunityId: c.id,
-            title: c.title,
-            companyName: c.employerName,
-          })),
-          totalCount: items.length,
-        },
-      }),
-      HttpStatus.CONFLICT,
-    )
-  }
-
-  private async insertSubmission(
-    tx: SqlExecutor,
-    opportunity: string,
-    seniorId: string,
-    scope: WriteScope,
-    actorId: string,
-    /** Only the manual card names one; an ordinary submit records NULL. */
-    resumeId: string | null = null,
-  ): Promise<WrittenSubmission> {
-    const { rows } = await tx.execute(
-      sql`INSERT INTO job_queue_assignments
-            (opportunity_id, senior_id, scope_kind, team_id, assignee_id, resume_id)
-          VALUES (${opportunity}::uuid, ${seniorId}::uuid, ${scope.kind},
-                  ${scopeTeamId(scope)}::uuid, ${actorId}::uuid, ${resumeId}::uuid)
-       RETURNING id, version, taken_at`,
-    )
-    return writtenSubmission(rows[0])
-  }
-
-  private async reopenSubmission(
-    tx: SqlExecutor,
-    target: { readonly id: string; readonly version: number },
-    actorId: string,
-  ): Promise<WrittenSubmission> {
-    const { rows } = await tx.execute(
-      sql`UPDATE job_queue_assignments
-             SET state = 'TAKEN', assignee_id = ${actorId}::uuid, taken_at = now(),
-                 released_at = NULL, released_by = NULL, release_reason = NULL,
-                 version = version + 1, updated_at = now()
-           WHERE id = ${target.id}::uuid AND version = ${target.version} AND state = 'RELEASED'
-       RETURNING id, version, taken_at`,
-    )
-    return writtenSubmission(rows[0])
-  }
-
-  private async existingDismissal(
-    tx: SqlExecutor,
-    opportunity: string,
-    scope: WriteScope,
-  ): Promise<ExistingDismissal | null> {
-    const { rows } = await tx.execute(
-      sql`SELECT version, reason, undone_at FROM job_queue_dismissals
-           WHERE opportunity_id = ${opportunity}::uuid AND scope_kind = ${scope.kind}
-             AND team_id IS NOT DISTINCT FROM ${scopeTeamId(scope)}::uuid`,
-    )
-    const row = rows[0]
-    if (row === undefined) return null
-    return {
-      version: Number(row['version']),
-      reason: String(row['reason']),
-      undone: row['undone_at'] !== null,
-    }
-  }
-
-  private async logAction(tx: SqlExecutor, action: ActionRow): Promise<void> {
-    await tx.execute(
-      sql`INSERT INTO job_queue_actions
-            (kind, opportunity_id, actor_id, scope_kind, team_id, before_version, after_version,
-             idempotency_key, reason)
-          VALUES (${action.kind}, ${action.opportunity}::uuid, ${action.actorId}::uuid,
-                  ${action.scope.kind}, ${scopeTeamId(action.scope)}::uuid,
-                  ${action.before}, ${action.after}, ${action.key},
-                  ${JSON.stringify(action.replay)})`,
-    )
-  }
-
-  private async nameOf(tx: SqlExecutor, userId: string): Promise<string | null> {
-    const { rows } = await tx.execute(
-      sql`SELECT display_name FROM users WHERE id = ${userId}::uuid`,
-    )
-    return rows[0] === undefined ? null : String(rows[0]['display_name'])
-  }
-}
-
-interface LockedCopy {
-  readonly id: string
-  readonly revision: number
-  readonly title: string
-  readonly employerName: string | null
-}
-
-interface EarlierAction {
-  /** The opportunity the logged action wrote: a manual card's retry learns its card from here. */
-  readonly opportunity: string
-  /** The subscription a TRIAGE_SUBSCRIBED row wrote: a subscribe retry answers with it. */
-  readonly subscription: string | null
-  readonly replay: ActionReplay
-  readonly version: number
-  readonly createdAt: string
 }
 
 interface TriageActionRow {
@@ -1424,53 +1184,5 @@ function subscriptionAnswer(
     expiresAt: isoInstant(row['expires_at']),
     revokedAt: nullableInstant(row['revoked_at']),
     createdAt: isoInstant(row['created_at']),
-  })
-}
-
-interface WrittenSubmission {
-  readonly id: string
-  readonly version: number
-  readonly takenAt: string
-}
-
-interface ExistingDismissal {
-  readonly version: number
-  readonly reason: string
-  readonly undone: boolean
-}
-
-interface ActionRow {
-  readonly kind: 'TAKEN' | 'RELEASED' | 'DISMISSED' | 'UNDONE' | 'SUPPRESSED'
-  readonly opportunity: string
-  readonly actorId: string
-  readonly scope: WriteScope
-  readonly before: number | null
-  readonly after: number | null
-  readonly key: string
-  readonly replay: ActionReplay
-}
-
-/** Zero rows means a conditional write lost its row under the lock: the generic conflict. */
-function writtenSubmission(row: Record<string, unknown> | undefined): WrittenSubmission {
-  if (row === undefined) throw versionConflict()
-  return {
-    id: String(row['id']),
-    version: Number(row['version']),
-    takenAt: isoInstant(row['taken_at']),
-  }
-}
-
-function dismissalAnswer(
-  opportunity: string,
-  scope: WriteScope,
-  earlier: EarlierAction,
-  hidden: boolean,
-): JobQueueDismissalResponseDto {
-  return jobQueueDismissalResponseSchema.parse({
-    opportunityId: opportunity,
-    scope: scope.kind,
-    reason: earlier.replay.dismissReason,
-    hidden,
-    version: earlier.version,
   })
 }
