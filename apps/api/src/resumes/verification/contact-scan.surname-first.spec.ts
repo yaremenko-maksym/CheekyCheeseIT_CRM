@@ -230,19 +230,24 @@ describe('466: the name sources of one pass are capped', () => {
     expect(nameSources(ctx(''), true, 'any text')).toEqual({ sources: [], capped: false })
   })
 
-  it('does not cap the gate scan: its source count is unchanged past the cap', () => {
+  // owner decision (backlog 466): past the cap the gate refuses the field, it drops no source
+  it('caps the gate scan on the same names and refuses the whole field', () => {
     const name = worstSplit(255)
-    const { sources, capped } = nameSources(ctx(name), false, name)
-    expect(capped).toBe(false)
-    expect(sources.length).toBeGreaterThan(MAX_NAME_SOURCES)
+    expect(nameSources(ctx(name), false, name)).toEqual({ sources: [], capped: true })
+    const text = 'Senior engineer, no name here'
+    expect(scanContacts(text, ctx(name))).toEqual([{ kind: 'name', match: text }])
+    expect(scanContacts(' \n\t ', ctx(name))).toEqual([])
+    expect(nameSources(ctx(sized(17, 6)), false, '').capped).toBe(false)
+    expect(nameSources(ctx(sized(17, 7)), false, '').capped).toBe(true)
   })
 
-  it('still reports the gate hit on a name past the redaction cap (the gate is not narrowed)', () => {
-    const name = worstSplit(255)
-    const part = name.split(ZWSP)[3] as string
-    expect(scanContacts(`Worked with ${part} today`, ctx(name)).map((h) => h.kind)).toEqual([
-      'name',
-    ])
+  it('never caps the gate on the text: a name at the run bound keeps its runs', () => {
+    // 8 split parts, each of them in the text: 240 runs, over the cap by themselves
+    const name = ['Іван', 'Ба', 'Бе', 'Би', 'Бо', 'Бу', 'Бі', 'Бя'].join(ZWSP)
+    const { sources, capped } = nameSources(ctx(name), false, name.split(ZWSP).join(' '))
+    expect(capped).toBe(false)
+    expect(sources.length).toBeGreaterThan(MAX_NAME_SOURCES)
+    expect(scanContacts('ok Бо / Бя', ctx(name))).toEqual([{ kind: 'name', match: 'Бо / Бя' }])
   })
 })
 

@@ -591,9 +591,14 @@ describe('fix round 4: label-boundary URLs and emails, label separators, handle 
       fullName: `Ivan ${parts(count).join('\u200B')}`,
       emails: [],
     })
-    const full = `Ivan ${parts(160).join(' ')}`
-    expect(scanContacts(full, stored(160))).toEqual([{ kind: 'name', match: full }])
-    expect(scanContacts('by Li today', stored(160))).toEqual([{ kind: 'name', match: 'Li' }])
+    // 21 split parts: the last count under `MAX_NAME_SOURCES`
+    const full = `Ivan ${parts(20).join(' ')}`
+    expect(scanContacts(`by ${full}`, stored(20))).toEqual([{ kind: 'name', match: full }])
+    expect(scanContacts('by Li today', stored(20))).toEqual([{ kind: 'name', match: 'Li' }])
+    // past the cap the field is refused whole (backlog 466)
+    expect(scanContacts('by Li today', stored(160))).toEqual([
+      { kind: 'name', match: 'by Li today' },
+    ])
   })
 
   it('a 9-part split name builds no run at MAX_RUN_PARTS 8: the bound is pinned, and raising it fails at once (PR #1362 fix 2)', () => {
@@ -608,7 +613,7 @@ describe('fix round 4: label-boundary URLs and emails, label separators, handle 
 
   // Live rows: each stored name has 4 split parts (MAX_RUN_PARTS 8 builds runs), and two short whole
   // tokens (1-2 letters, so no lone source) sit in the prose with a bracket in the gap between them:
-  // ` (`, `. (` or `) `. The real RUN_GAP (whitespace and at most one joiner) does not match a bracket,
+  // ` (`, `. (` or `) `. The real RUN_GAP (whitespace and joiners) does not match a bracket,
   // so the row passes; a wildcard gap matches and the row fails. The joiner rows (`.`, `_`, U+00B7,
   // `e.g.`) keep the joiner in the prose. Examples `v1.2.3` and `2024-05-01` stay green
   // under the wildcard too (no short whole token pair), so they are dropped (PR #1362 fix 4, fix 5).

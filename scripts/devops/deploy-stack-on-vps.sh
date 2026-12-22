@@ -3167,7 +3167,7 @@ echo "==> transactions party indexes applied successfully"
 # ADMIN_TRANSFER and COMPANY_DEPOSIT (redesign plan Task 1.1). MUST precede the container swap: the
 # new API writes the keys, and without the indexes two concurrent requests with one key create two
 # money rows. Depends on no other manual file (the column and the labels are long in production).
-# Plain CREATE UNIQUE INDEX, one transaction, lock_timeout 10s: writes wait for the build, and a
+# Plain CREATE UNIQUE INDEX, one transaction, ten lock attempts of 2s: writes wait for the build, and a
 # blocked or failed build fails the deploy here, with the old API still serving; re-run it.
 # Idempotent (CREATE UNIQUE INDEX IF NOT EXISTS).
 FINANCE_CREATE_IDEMPOTENCY_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-07_finance_create_idempotency.sql"

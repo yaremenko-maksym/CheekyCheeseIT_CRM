@@ -104,6 +104,8 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/**/*rbac*',
   'apps/api/src/**/*visibility*',
   'apps/api/src/**/*role*',
+  // project money fields, roster and per-role projection: RBAC and money in files whose names say neither
+  'apps/api/src/projects/**',
   'apps/api/src/database/privileges/**',
   'apps/api/src/database/*privilege*',
   'packages/shared/src/schemas/view-permissions.ts',
@@ -795,8 +797,8 @@ export function verdictFreshness(item, ctx) {
 // The flow
 
 /**
- * Why Security-Review is required: a critical path, a credential line in a patch, or a patch the
- * content check could not read. Empty = not required. Names paths only — never patch text.
+ * Why Security-Review is required: a critical path, a credential line in a patch, a patch the
+ * content check could not read, or a standing negative verdict. Empty = not required. Names paths only — never patch text.
  */
 function securityReasons(ctx) {
   const cap = (xs) => xs.slice(0, 5).join(', ') + (xs.length > 5 ? ', …' : '')
@@ -808,6 +810,9 @@ function securityReasons(ctx) {
   const unread = ctx.entries.map(unreadPatch).filter(Boolean)
   out.push(...unread.slice(0, 5))
   if (unread.length > 5) out.push(`…and ${unread.length - 5} more file(s) without a patch`)
+  // A posted security BLOCK stands whatever the paths say: a zone the globs miss is why it was asked for.
+  if (standingVerdict(ctx.reviews, 'security').state === 'neg')
+    out.push('a negative security verdict is posted')
   return out
 }
 
@@ -913,7 +918,7 @@ export const STEPS = Object.freeze([
     'reviews',
     'security-reviewer',
     (ctx) => securityReasons(ctx).length > 0,
-    'the diff touches a critical-path zone (`contracts.md` §2.1)',
+    'the diff touches a critical-path zone (`contracts.md` §2.1) or a negative security verdict stands',
   ),
   verdictStep(
     'Spec-Review',

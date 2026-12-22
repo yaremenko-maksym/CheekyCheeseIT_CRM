@@ -3,9 +3,10 @@
  * contact glued to another falls in the same call. Backlog 453: the gate refuses split parts of a
  * stored name joined by a hyphen or a comma (a) and in any subsequence (b); non-ASCII digits (c)
  * and a mark on a digit (e) are phones; a digit next to a name is an edge for the redaction (d).
+ * Backlog 456-458: more joiners, the first name in a joined pair, the gate's digit edge, `@` runs.
  */
 import { describe, expect, it } from 'vitest'
-import { redactContacts, scanContacts, type ContactContext } from './contact-scan'
+import { mainSpans, redactContacts, scanContacts, type ContactContext } from './contact-scan'
 
 const IVAN: ContactContext = { fullName: 'Ivan Petrenko', emails: [], telegram: '@ivan_dev' }
 
@@ -83,10 +84,40 @@ describe('a digit next to a name part is an edge for the redaction (453d)', () =
     expect(redactContacts(text, IVAN)).toBe(redacted)
   })
 
-  it('a letter is still not an edge, and the gate keeps main boundary', () => {
+  it('a letter is still not an edge', () => {
     expect(redactContacts('Petrenkox', IVAN)).toBe('Petrenkox')
-    // main's gate reads a digit as part of the token, so the gate is unchanged: never weaker
-    expect(scanContacts('Petrenko1990', IVAN)).toEqual([])
+    // no letter count in the redaction, unlike the gate (457)
+    expect(redactContacts('by Li1990', { fullName: 'Ivan Li', emails: [] })).toBe(
+      'by [REDACTED]1990',
+    )
+  })
+})
+
+describe('a digit next to a name of four letters or more is an edge for the gate too (457)', () => {
+  it.each(['Petrenko1990', '1990Petrenko', 'by Ivan Petrenko2020.'])('refuses %j', (text) => {
+    expect(scanContacts(text, IVAN).map((hit) => hit.kind)).toEqual(['name'])
+  })
+
+  it('a letter is not an edge', () => {
+    expect(scanContacts('Petrenkox', IVAN)).toEqual([])
+  })
+
+  // under four letters a surname with a digit is an ordinary technical word
+  it.each([
+    ['Sha', 'signed with SHA256'],
+    ['Win', 'a Win32 service'],
+    ['Ng', 'an ng2 migration'],
+  ])('a surname %j passes %j, and four letters are enough', (surname, text) => {
+    expect(scanContacts(text, { fullName: `Ivan ${surname}`, emails: [] })).toEqual([])
+    const four = { fullName: `Ivan ${surname}`.padEnd(9, 'o'), emails: [] }
+    expect(scanContacts(`${four.fullName.slice(5)}2`, four)).toHaveLength(1)
+  })
+
+  it('an apostrophe is no letter: a surname of three passes with a digit, one of four does not', () => {
+    const scan = (surname: string) =>
+      scanContacts(`the ${surname}2 module`, { fullName: `Ivan ${surname}`, emails: [] })
+    expect(scan("D'Ar")).toEqual([])
+    expect(scan("D'Arc")).toHaveLength(1)
   })
 })
 
@@ -135,7 +166,7 @@ describe('non-ASCII digits and marks on digits are phones (453c, 453e)', () => {
   })
 })
 
-describe('the gate refuses split parts joined by a hyphen or a comma (453a)', () => {
+describe('the gate refuses split parts joined by punctuation (453a, 456, 457)', () => {
   const liYu: ContactContext = { fullName: 'Ivan Li\u{200B}Yu', emails: [] }
 
   it.each(['Li Yu', 'Li-Yu', 'Li - Yu', 'Li, Yu', 'Li ,Yu', 'Yu-Li', 'Yu, Li', 'Li\u{2010}Yu'])(
@@ -160,12 +191,60 @@ describe('the gate refuses split parts joined by a hyphen or a comma (453a)', ()
     expect(scanContacts(`by ${text} today`, liYu).map((hit) => hit.kind)).toEqual(['name'])
   })
 
-  it.each(['Li; Yu', 'Li / Yu', 'Li--Yu', 'Li,, Yu', 'Li and Yu'])(
+  // backlog 456: each joiner added after the false-positive measure, then repeated and mixed ones
+  it.each([
+    'Li / Yu',
+    'Li/Yu',
+    'Li; Yu',
+    'Li | Yu',
+    'Li + Yu',
+    'Li ~ Yu',
+    'Li\u{058A}Yu',
+    'Li\u{2E3A}Yu',
+    'Li\u{2E3B}Yu',
+    'Li\u{301C}Yu',
+    'Li -- Yu',
+    'Li--Yu',
+    'Li ... Yu',
+    'Li,, Yu',
+    'Li \\n- Yu',
+    'Yu / Li',
+  ])('refuses %j: joiner added by 456', (text) => {
+    expect(scanContacts(`by ${text} today`, liYu).map((hit) => hit.kind)).toEqual(['name'])
+  })
+
+  // `label: value` is ordinary prose (`CI: a`), so the colon stays out
+  it.each(['Li: Yu', 'Li and Yu', 'Li (Yu)', 'Li, but Yu'])(
     'passes %j: not a joiner the gate takes',
     (text) => {
       expect(scanContacts(`by ${text} today`, liYu)).toEqual([])
     },
   )
+
+  // backlog 457: the first name with one later part takes the same joiners
+  it.each([
+    ['Ivan Li\u{200B}Yu', 'Li, Ivan'],
+    ['Ivan Li\u{200B}Yu', 'Ivan-Li'],
+    ['Ivan Li\u{200B}Yu', 'Ivan / Yu'],
+    // the first stored part is half of the surname (`LiYu Chen`)
+    ['Li\u{200B}Yu Chen', 'Li - Yu'],
+    ['Li\u{200B}Yu Chen', 'Yu/Li'],
+  ])('stored %j refuses %j', (fullName, text) => {
+    expect(scanContacts(`by ${text} today`, { fullName, emails: [] })).toEqual([
+      { kind: 'name', match: text },
+    ])
+  })
+
+  it.each(['by Ivan today', 'by Ivan, today', 'by Li today', 'Ivan: Li'])(
+    'a first name or a short part alone still passes: %j',
+    (text) => {
+      expect(scanContacts(text, liYu)).toEqual([])
+    },
+  )
+
+  it('the joiners are the gate only: the redaction of a joined pair is unchanged', () => {
+    expect(redactContacts('by Li, Ivan today', liYu)).toBe('by [REDACTED], Ivan today')
+  })
 
   it('ordinary text still passes for a fragment split stored name', () => {
     const petrin: ContactContext = { fullName: 'Ivan Petr\u{200C}in', emails: [] }
@@ -196,5 +275,19 @@ describe('the gate refuses non-adjacent split parts (453b)', () => {
     )
     const stored: ContactContext = { fullName: `Ivan ${many}`, emails: [] }
     expect(scanContacts('by Li today', stored)).toEqual([{ kind: 'name', match: 'Li' }])
+  })
+})
+
+describe('any number of `@`s in front of the stored handle is part of the hit (458)', () => {
+  it.each([
+    ['ping @@ivan_dev now', 'ping [REDACTED] now'],
+    ['ping @@@@ivan_dev now', 'ping [REDACTED] now'],
+    ['x@ivan_dev', 'x@[REDACTED]'],
+    // a word character in front bars only the first `@`
+    ['x@@@ivan_dev', 'x@[REDACTED]'],
+    ['@@ivan_devops', '@@ivan_devops'],
+  ])('%j reads %j', (text, redacted) => {
+    expect(redactContacts(text, IVAN)).toBe(redacted)
+    expect(mainSpans(text, IVAN)).toHaveLength(redacted.includes('[REDACTED]') ? 1 : 0)
   })
 })
