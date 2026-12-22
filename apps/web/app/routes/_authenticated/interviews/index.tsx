@@ -21,7 +21,7 @@ import { Plus, Unlink2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Trans } from '@lingui/react/macro'
-import type { InterviewDto, InterviewStage } from '@crm/shared'
+import type { HiredProjectDto, InterviewDto, InterviewStage } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { getUserFacingErrorMessage } from '@/lib/axios-utils'
@@ -122,8 +122,9 @@ export const Route = createFileRoute('/_authenticated/interviews/')({
 // State for the "hired via DnD" create-project prompt
 type HiredDndState = {
   interview: InterviewDto
-  seniorId: string
   seniorName: string
+  /** Where the drop asked to put the card in HIRED; the move is sent only on Save. */
+  position: number
 } | null
 
 function InterviewsPage() {
@@ -148,7 +149,7 @@ function InterviewsPage() {
   const [selectedCard, setSelectedCard] = useState<InterviewDto | null>(null)
   const [activeCardId, setActiveCardId] = useState<string | null>(null)
 
-  // Bug fix 2: state for "hired via DnD → create project" prompt
+  // QA-M-40: a drop into HIRED that must create a project waits here for the hire dialog.
   const [hiredDndState, setHiredDndState] = useState<HiredDndState>(null)
 
   function setSelectedSeniorId(id: string) {
@@ -217,30 +218,25 @@ function InterviewsPage() {
       id,
       stage,
       position,
+      project,
     }: {
       id: string
       stage: InterviewStage
       position: number
+      project?: HiredProjectDto
     }) =>
-      api.patch<InterviewDto>(`/interviews/${id}/move`, { stage, position }).then((r) => r.data),
+      api
+        .patch<InterviewDto>(`/interviews/${id}/move`, { stage, position, project })
+        .then((r) => r.data),
     onError: (error) => {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
       refreshBoardSeniorsOnNotExclusive(queryClient, error)
       toast.error(getUserFacingErrorMessage(error))
     },
-    onSuccess: (updated, variables) => {
+    onSuccess: (_updated, variables) => {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
-      // Bug fix 2: after DnD move to HIRED, open CreateProjectFromHiredDialog
-      // if the current user has project-creation rights.
-      if (variables.stage === 'HIRED' && canCreateProject) {
-        const movedCard = interviewsList.find((i) => i.id === updated.id) ?? updated
-        const seniorUser = seniors.find((u) => u.id === (movedCard.seniorId ?? effectiveSeniorId))
-        setHiredDndState({
-          interview: updated,
-          seniorId: movedCard.seniorId ?? effectiveSeniorId,
-          seniorName: updated.seniorName ?? seniorUser?.displayName ?? '',
-        })
-      }
+      if (variables.stage === 'HIRED')
+        void queryClient.invalidateQueries({ queryKey: ['projects'] })
     },
   })
 
@@ -281,6 +277,22 @@ function InterviewsPage() {
 
     const oldIndex = sourceColumn.findIndex((i) => i.id === draggedId)
     if (draggedCard.stage === targetStage && oldIndex === targetIndex) return
+
+    // QA-M-40: a hire that creates a project asks for it first. Nothing moves until Save; Cancel
+    // leaves the card in its column. A card that already has its project moves plainly.
+    if (
+      targetStage === 'HIRED' &&
+      draggedCard.stage !== 'HIRED' &&
+      canCreateProject &&
+      !draggedCard.createdProjectId
+    ) {
+      setHiredDndState({
+        interview: draggedCard,
+        seniorName: draggedCard.seniorName,
+        position: targetIndex,
+      })
+      return
+    }
 
     queryClient.setQueryData<InterviewDto[]>(['interviews', effectiveSeniorId], (old) => {
       if (!old) return old
@@ -520,17 +532,24 @@ function InterviewsPage() {
         />
       )}
 
-      {/* Bug fix 2+3: CreateProjectFromHiredDialog triggered by DnD drop into
-          HIRED column. Rendered at page level (not inside Sheet) so its portal
-          and focus-trap work independently. Bug fix 3: onClose properly wired
-          so the Cancel button closes the dialog. */}
+      {/* QA-M-40: the hire dialog of a drop into HIRED, rendered at page level (not inside the
+          Sheet) so its portal and focus trap work on their own. Save sends the one move. */}
       {hiredDndState && (
         <CreateProjectFromHiredDialog
           open={!!hiredDndState}
           onClose={() => setHiredDndState(null)}
-          seniorId={hiredDndState.seniorId}
           seniorName={hiredDndState.seniorName}
           companyName={hiredDndState.interview.companyName}
+          onHire={(project) =>
+            moveMutation
+              .mutateAsync({
+                id: hiredDndState.interview.id,
+                stage: 'HIRED',
+                position: hiredDndState.position,
+                project,
+              })
+              .catch(() => null)
+          }
         />
       )}
     </div>

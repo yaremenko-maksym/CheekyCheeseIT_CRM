@@ -87,8 +87,22 @@ vi.mock('@/hooks/use-active-team', () => ({
   useActiveTeam: () => ({ team: null, isTeamless: false, isLoading: false }),
 }))
 
+// What each column shows and the props of the hire dialog, read by the QA-M-40 cases.
+const seen = vi.hoisted(() => ({
+  columns: {} as Record<string, string[]>,
+  hire: undefined as
+    | undefined
+    | {
+        onClose: () => void
+        onHire: (project: Record<string, unknown>) => Promise<{ createdProjectId?: string } | null>
+      },
+}))
+
 vi.mock('../components/KanbanColumn', () => ({
-  KanbanColumn: () => <div data-testid="kanban-column-stub" />,
+  KanbanColumn: (props: { stage: string; interviews: { id: string }[] }) => {
+    seen.columns[props.stage] = props.interviews.map((i) => i.id)
+    return <div data-testid="kanban-column-stub" />
+  },
   InterviewCardStatic: () => null,
 }))
 
@@ -101,7 +115,10 @@ vi.mock('../components/CreateInterviewDialog', () => ({
 }))
 
 vi.mock('../components/CreateProjectFromHiredDialog', () => ({
-  CreateProjectFromHiredDialog: () => <div data-testid="create-project-from-hired-dialog-stub" />,
+  CreateProjectFromHiredDialog: (props: NonNullable<typeof seen.hire>) => {
+    seen.hire = props
+    return <div data-testid="create-project-from-hired-dialog-stub" />
+  },
 }))
 
 vi.mock('@/components/users/RejoinTeamDialog', () => ({
@@ -132,6 +149,8 @@ function renderPage() {
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  seen.columns = {}
+  seen.hire = undefined
   await loadCatalog('uk')
   vi.mocked(api.get).mockResolvedValue({ data: [] })
   vi.mocked(useAuth).mockReturnValue({
@@ -276,5 +295,124 @@ describe('/interviews — a failed drag', () => {
     )
     expect(toast.error).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(boardLoads()).toBe(2))
+  })
+})
+
+// QA-M-40: a hire made two projects. The dialog now opens BEFORE the move, and Save sends the one
+// move that creates the project with the dialog's values.
+describe('/interviews — a drop into HIRED', () => {
+  const PROJECT = { name: 'Proj', companyName: 'Acme', rate: 1500, currency: 'USD' }
+
+  function boardWith(card: Record<string, unknown>, role = 'ADMIN') {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { id: 'user-uuid-1', role },
+      isLoading: false,
+    } as ReturnType<typeof useAuth>)
+    const interviews = [
+      {
+        id: 'i-1',
+        seniorId: 's-1',
+        seniorName: 'Anna',
+        stage: 'OFFER_RECEIVED',
+        position: 0,
+        ...card,
+      },
+    ]
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url === '/interviews/seniors' ? [{ id: 's-1', displayName: 'Anna' }] : interviews,
+      }),
+    )
+    renderPage()
+  }
+
+  async function dropIntoHired() {
+    await waitFor(() => expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1']))
+    await act(async () => {
+      dnd.drop?.({ active: { id: 'i-1' }, over: { id: 'HIRED' } } as unknown as DragEndEvent)
+    })
+  }
+
+  it.each(['ADMIN', 'HR'])('%s: the dialog opens first and Cancel moves nothing', async (role) => {
+    boardWith({}, role)
+    await dropIntoHired()
+    expect(await screen.findByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+    expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1'])
+    expect(seen.columns.HIRED).toEqual([])
+
+    act(() => seen.hire?.onClose())
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument(),
+    )
+    expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1'])
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('Save sends one move that carries the project, and no POST /projects', async () => {
+    boardWith({})
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: { id: 'i-1', createdProjectId: 'p-1' } })
+    await dropIntoHired()
+    await screen.findByTestId('create-project-from-hired-dialog-stub')
+
+    let hired: unknown
+    await act(async () => {
+      hired = await seen.hire?.onHire(PROJECT)
+    })
+
+    expect(hired).toEqual({ id: 'i-1', createdProjectId: 'p-1' })
+    expect(api.patch).toHaveBeenCalledTimes(1)
+    expect(api.patch).toHaveBeenCalledWith('/interviews/i-1/move', {
+      stage: 'HIRED',
+      position: 0,
+      project: PROJECT,
+    })
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('a failed Save answers null, says why, and a retry is the same call', async () => {
+    boardWith({})
+    vi.mocked(api.patch).mockRejectedValueOnce({
+      response: {
+        status: 404,
+        data: { statusCode: 404, code: 'INTERVIEW_NOT_FOUND', message: 'x' },
+      },
+    })
+    await dropIntoHired()
+    await screen.findByTestId('create-project-from-hired-dialog-stub')
+
+    let hired: unknown = 'unset'
+    await act(async () => {
+      hired = await seen.hire?.onHire(PROJECT)
+    })
+    expect(hired).toBeNull()
+    expect(toast.error).toHaveBeenCalledWith('Співбесіду не знайдено. Оновіть сторінку.')
+    expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: { id: 'i-1', createdProjectId: 'p-1' } })
+    await act(async () => {
+      await seen.hire?.onHire(PROJECT)
+    })
+    expect(api.patch).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(api.patch).mock.calls[1]).toEqual(vi.mocked(api.patch).mock.calls[0])
+  })
+
+  it.each([
+    ['a MANAGER, who gets no dialog', {}, 'MANAGER'],
+    ['a SENIOR, who gets no dialog', {}, 'SENIOR'],
+    ['a card that already has its project', { createdProjectId: 'p-0' }, 'ADMIN'],
+  ])('%s: a plain move, as before', async (_, card, role) => {
+    boardWith(card, role)
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: { id: 'i-1' } })
+    await dropIntoHired()
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/interviews/i-1/move', {
+        stage: 'HIRED',
+        position: 0,
+      }),
+    )
+    expect(vi.mocked(api.patch).mock.calls[0]?.[1]).not.toHaveProperty('project', expect.anything())
+    expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument()
   })
 })
