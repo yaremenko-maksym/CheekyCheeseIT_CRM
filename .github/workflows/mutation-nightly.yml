@@ -281,7 +281,7 @@ jobs:
 
       - name: Open / update / close the alert issue
         env:
-          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          GH_TOKEN: ${{ github.ref == 'refs/heads/main' && steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
           ALERT_REPO: ${{ steps.channel.outputs.repo }}
           RESULT: ${{ steps.perf.outcome == 'success' && 'success' || 'failure' }}
           FAILED_LEGS: 'resume-text-extraction.service.spec.ts > "refuses the amplified bomb without a visible stall" (RESUME_PERF=1, no Stryker)'
@@ -417,7 +417,7 @@ jobs:
 
       - name: Open / update / close the alert issue
         env:
-          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          GH_TOKEN: ${{ github.ref == 'refs/heads/main' && steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
           ALERT_REPO: ${{ steps.channel.outputs.repo }}
           RESULT: ${{ steps.tally.outputs.result }}
           FAILED_LEGS: ${{ steps.tally.outputs.detail }}
