@@ -9617,3 +9617,22 @@ users and contracts zones also wait for the open PRs there (539 already covers t
 `ledger-catalog.snapshot.ts`, `manifest.definitions.ts` and `*.gen.ts`.
 
 Source: gardener run 2026-12-19.
+
+## 548. Hidden admin tab links take keyboard focus (2026-12-22)
+
+**Open (low, Coder).** The admin layout route (`AdminTemplatesRoot`) repeats its six tabs as `sr-only` links whose test
+ids start with `admin-templates-tab-`, kept for E2E. Tab from the visible tab strip lands on these six invisible links
+(WCAG 2.4.7), and a screen reader reads the admin navigation twice. Add `tabIndex={-1}` to each hidden link and
+`aria-hidden` to their wrapper, or drop the block once no E2E spec targets those ids.
+**Verify:** from the last visible admin tab, one Tab press moves focus into the page content; the admin route unit test
+still finds every `admin-templates-tab-` id.
+
+Source: design review UX-P-2 on PR #1737 (pre-existing; PR #1737 added the sixth link).
+
+## 549. Onboarding sign button is under 44 px below 1024 (2026-12-22)
+
+**Open (low, Coder).** The «Підписати контракт» button in `SignContractStep` renders 36 px tall from 320 to 1023 px,
+under the 44 px touch target that `responsive-design.md` requires below 1024.
+**Verify:** at 375 and 768 the button measures at least 44 px tall; at 1024 it keeps the desktop height.
+
+Source: manual QA finding QA-LOW-2 on PR #1737 (pre-existing, outside that diff).
