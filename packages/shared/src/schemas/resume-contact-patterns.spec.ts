@@ -250,6 +250,7 @@ describe('fix round 4', () => {
       expect(RESUME_URL_PATTERN.test(`${'a'.repeat(64)}.com/x`)).toBe(false)
     })
 
+    // the test asserts a CPU-time ratio; the default 5 s wall timeout fails it on a loaded machine, not a slow algorithm
     it('notes of Cyrillic characters in 63-letter labels are checked in time linear in their length', () => {
       // A ratio within one run, not a fixed 500 ms: CI took 504.9 ms here and 520.7 ms in the API twin
       // on a loaded runner. About the same characters as 600 notes of 500 and as 80 notes of 4000 (20
@@ -273,7 +274,7 @@ describe('fix round 4', () => {
       expect(long / short).toBeLessThan(3)
       // catastrophic backtracking costs seconds per note; a slow runner costs a fraction of this
       expect(short).toBeLessThan(BUDGET_MS * 10)
-    })
+    }, 30_000)
   })
 
   describe('more label separators and spellings (SR3-L-1)', () => {

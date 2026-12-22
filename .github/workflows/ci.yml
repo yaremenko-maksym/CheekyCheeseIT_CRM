@@ -308,6 +308,14 @@ jobs:
       - if: steps.scope.outputs.code == 'true'
         run: pnpm typecheck
 
+      # apps/api spec files are excluded from `pnpm typecheck`. This ratchet
+      # type-checks them (tsconfig.spec.json) and fails only when a file gains an
+      # error over scripts/devops/spec-typecheck-baseline.json. After the
+      # typecheck step: needs @crm/shared built. Exit 2 = tsc did not run cleanly.
+      - name: Spec typecheck ratchet (apps/api)
+        if: steps.scope.outputs.code == 'true'
+        run: node scripts/devops/check-spec-typecheck-ratchet.mjs
+
       - if: steps.scope.outputs.code == 'true'
         run: pnpm lint
 
