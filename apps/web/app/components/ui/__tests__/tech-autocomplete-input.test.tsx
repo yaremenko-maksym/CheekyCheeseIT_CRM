@@ -188,6 +188,26 @@ describe('TechAutocompleteInput — Escape key behaviour', () => {
     },
   )
 
+  it.each(
+    ['Enter', 'Tab'].flatMap((key) => [
+      { key, isComposing: true },
+      { key, keyCode: 229 },
+    ]),
+  )('a key that accepts an input method candidate adds no tag: %o', (press) => {
+    const onChange = vi.fn()
+    render(<Controlled onChange={onChange} />)
+    const input = getInput()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'Re' } })
+    // `true`: the default action is left to the input method.
+    expect(fireEvent.keyDown(input, press)).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveValue('Re')
+    // The same key once the word is composed takes the suggestion.
+    fireEvent.keyDown(input, { key: press.key })
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
   it('stops listening once it is gone', () => {
     const { unmount } = render(<Controlled />)
     const removed = vi.spyOn(window, 'removeEventListener')

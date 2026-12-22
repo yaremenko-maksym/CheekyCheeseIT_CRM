@@ -127,6 +127,8 @@ export function TechAutocompleteInput({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    // The key picks an input method candidate; the word is not finished yet.
+    if (isImeKey(e.nativeEvent)) return
     if (e.key === 'Tab' || e.key === 'Enter') {
       const highlighted = suggestions[activeIdx]
       const raw = input.trim()
