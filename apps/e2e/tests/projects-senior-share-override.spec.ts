@@ -47,6 +47,7 @@
  */
 import { test, expect, USERS, PROJECTS, API_GLOB, API_RE, buildAdminViewingUser } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { settled } from '../fixtures/settled'
 
 // Pin the BROWSER language. Without it Playwright's Chromium reports `en-US`
 // and `readPreLoginLocale()` (apps/web/app/lib/i18n.ts) activates **en** on
@@ -947,12 +948,14 @@ test.describe('login auth-guard', () => {
     await page.route(`${API_GLOB}/auth/me`, (r) =>
       r.fulfill({ status: 401, contentType: 'application/json', body: '{}' }),
     )
+    const probe = page.waitForResponse(`${API_GLOB}/auth/me`)
     await page.goto('/login')
-    // Give the redirect effect a chance to (not) fire.
-    await page.waitForTimeout(500)
-    expect(new URL(page.url()).pathname).toBe('/login')
+    // The redirect effect runs on the probe's answer: let it (not) fire.
+    await probe
     // The login UI is rendered (header copy serves as a fingerprint).
     await expect(page.getByText('CheekyCheeseIT CRM')).toBeVisible()
+    await settled(page)
+    expect(new URL(page.url()).pathname).toBe('/login')
   })
 })
 

@@ -13,6 +13,7 @@
  * (default `:3002`, override via `LANDING_BASE_URL`).
  */
 import { test, expect, type Page } from '@playwright/test'
+import { settled } from '../../fixtures/settled'
 
 async function gotoStable(page: Page, path: string) {
   await page.goto(path)
@@ -45,7 +46,7 @@ test.describe('Instant page navigation (no page-transition)', () => {
     await page.getByRole('link', { name: 'See open roles' }).click()
     await page.waitForURL('**/careers/')
     await page.waitForSelector('footer', { state: 'visible' })
-    await page.waitForTimeout(150) // let the 240-frame sampler finish recording
+    await settled(page) // the sampler has recorded the new page's first frames
 
     const samples = await page.evaluate(
       () => (window as unknown as { __navSamples: number[] }).__navSamples,
@@ -158,7 +159,8 @@ test.describe('Instant page navigation (no page-transition)', () => {
     // same accessible name (strict-mode collision otherwise).
     await page.locator('header').getByRole('link', { name: 'Contact', exact: true }).click()
     await page.waitForURL(/#contact$/)
-    await page.waitForTimeout(300) // smooth-scroll settle
+    await expect(page.locator('#contact')).toBeInViewport()
+    await settled(page)
     const activeTag = await page.evaluate(() => document.activeElement?.tagName)
     expect(activeTag).not.toBe('MAIN')
   })
