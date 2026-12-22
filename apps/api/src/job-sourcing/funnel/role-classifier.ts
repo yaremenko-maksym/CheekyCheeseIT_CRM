@@ -39,7 +39,7 @@ export type RoleClassification =
 const W = String.raw`[\p{L}\p{N}_]`
 const WORD_BOUNDARY = String.raw`(?:(?<=${W})(?!${W})|(?<!${W})(?=${W}))`
 
-/** Every pattern `rx` built, for the warm-up at the end of this module. */
+/** Every pattern `rx` built, for `warmRoleClassifier`. */
 const COMPILED: RegExp[] = []
 
 /** Compiles a Python-flavoured pattern with Unicode `\b` / `\w` / `\W`. */
@@ -663,14 +663,18 @@ export function classifyRoles(input: {
 }
 
 /**
- * Compile every pattern at import (boot), not inside the first classifications. V8 interprets a
+ * Compile every pattern at boot, not inside the first classifications. V8 interprets a
  * pattern on its first run and compiles it to native code on its second, separately for one-byte
  * (Latin-1) and two-byte (e.g. Cyrillic) subjects. For these ~285 patterns that cost landed on the
  * first titles of a process: 180 ms and 93 ms of one synchronous block each on a 500-char title
  * (Node 22, PR #1500 SR-H-2 round 4), against ~10 ms warm. Two runs on a short subject of each
- * kind pay it at boot instead, where nothing is waiting.
+ * kind pay it at boot instead, where nothing is waiting. `JobSourcingModule` calls this; it does not
+ * run at import, because every spec file that reaches this module paid about a second for it
+ * (backlog 496).
  */
-// One string, one StringLiteral mutant (to ''): it only skips the warm-up, and compile timing changes no
-// verdict and is not observable from a unit test.
-// Stryker disable next-line StringLiteral: the warm-up subjects change compile timing only, never a verdict.
-for (const pattern of COMPILED) for (const subject of 'aaйй') pattern.test(subject)
+export function warmRoleClassifier(): void {
+  // One string, one StringLiteral mutant (to ''): it only skips the warm-up, and compile timing changes no
+  // verdict and is not observable from a unit test.
+  // Stryker disable next-line StringLiteral: the warm-up subjects change compile timing only, never a verdict.
+  for (const pattern of COMPILED) for (const subject of 'aaйй') pattern.test(subject)
+}
