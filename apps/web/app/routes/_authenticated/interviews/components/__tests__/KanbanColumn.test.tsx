@@ -12,12 +12,18 @@
  * asserts the rendered text never contains a raw stage enum or the legacy
  * English/Russian column label — the exact regression `constants.ts`'s old
  * `STAGE_LABELS` (half English literals, half Russian) would reintroduce.
+ *
+ * Interviews redesign stage A (leaf L5): the desktop board card and column
+ * (spec §3.3, §7, §9). The card shows company, the senior line (only when
+ * `showSenior`), «HR {name}», the date of `formatInterviewWhen` and a «Дзвінок»
+ * link; the column is a `listitem` of the board `list`, its cards a `list`.
  */
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { createEvent, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { InterviewDto } from '@crm/shared'
-import { InterviewCardStatic, KanbanColumn } from '../KanbanColumn'
+import { InterviewCardStatic, KanbanBoard, KanbanColumn } from '../KanbanColumn'
 
 const RAW_STAGE =
   /HR_SCREEN|TECH_INTERVIEW|OFFER_RECEIVED|HR Screen|\bTech\b|\bOffer\b|\bFinal\b|\bClient\b|\bEnglish\b|Нанят|Отказ|Архив\b/
@@ -74,39 +80,193 @@ function card(vacancyUrl: string | null, callUrl: string | null): InterviewDto {
   }
 }
 
-describe('KanbanColumn — vacancy/call URL scheme allow-list (SR-M-1)', () => {
-  it('renders no link for javascript:/data: URLs', async () => {
+function renderColumn(props: Partial<Parameters<typeof KanbanColumn>[0]> = {}) {
+  const onCardClick = vi.fn()
+  render(
+    <KanbanColumn
+      stage="HR_SCREEN"
+      interviews={[card(null, null)]}
+      onCardClick={onCardClick}
+      {...props}
+    />,
+    { wrapper: I18nTestProvider },
+  )
+  return { onCardClick }
+}
+
+/** The card itself: the button that opens the detail, named by its text (company first). */
+function cardEl(company = 'Acme') {
+  return screen.getByRole('button', { name: new RegExp(`^${company}`) })
+}
+
+describe('KanbanColumn — call URL scheme allow-list (SR-M-1)', () => {
+  it('renders no link at all for javascript:/data: URLs', async () => {
+    // catches: an unsafe vacancy or call URL rendered as a clickable href (XSS via javascript:)
     await loadCatalog('uk')
-    render(
-      <KanbanColumn
-        stage="HR_SCREEN"
-        interviews={[card('javascript:alert(1)', 'data:text/html,x')]}
-        onCardClick={() => {}}
-      />,
-      { wrapper: I18nTestProvider },
-    )
-    expect(screen.queryByRole('link', { name: 'Відкрити вакансію' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Приєднатися до дзвінка' })).toBeNull()
+    renderColumn({ interviews: [card('javascript:alert(1)', 'data:text/html,x')] })
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
   })
 
-  it('renders links for http(s) URLs', async () => {
+  it('renders the «Дзвінок» link for an http(s) call URL, opening a new tab', async () => {
+    // catches: the call link missing, pointing elsewhere, or leaking the opener
     await loadCatalog('uk')
-    render(
-      <KanbanColumn
-        stage="HR_SCREEN"
-        interviews={[card('https://jobs.example/1', 'http://meet.example/2')]}
-        onCardClick={() => {}}
-      />,
+    renderColumn({ interviews: [card('https://jobs.example/1', 'http://meet.example/2')] })
+    const call = screen.getByRole('link', { name: 'Дзвінок' })
+    expect(call).toHaveAttribute('href', 'http://meet.example/2')
+    expect(call).toHaveAttribute('target', '_blank')
+    expect(call).toHaveAttribute('rel', expect.stringContaining('noreferrer'))
+  })
+
+  it('draws no vacancy link on the card (the detail keeps «Відкрити вакансію»)', async () => {
+    // catches: the old vacancy chip left on the card, which the frame does not draw
+    await loadCatalog('uk')
+    renderColumn({ interviews: [card('https://jobs.example/1', null)] })
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
+  })
+
+  it('a click or Enter on «Дзвінок» never opens the card', async () => {
+    // catches: the call link bubbling to the card (Enter would also preventDefault the navigation)
+    await loadCatalog('uk')
+    const { onCardClick } = renderColumn({
+      interviews: [card(null, 'https://meet.example/2')],
+      canDrag: false,
+    })
+    const call = screen.getByRole('link', { name: 'Дзвінок' })
+    // the test DOM would follow the link (a network fetch); the app's handlers still see the click
+    const click = createEvent.click(call)
+    click.preventDefault()
+    fireEvent(call, click)
+    fireEvent.keyDown(call, { key: 'Enter' })
+    expect(onCardClick).not.toHaveBeenCalled()
+  })
+})
+
+describe('the board card (frame list-1440)', () => {
+  it('shows the senior line only with showSenior', async () => {
+    // catches: the senior name shown to SENIOR (own board) or hidden from ADMIN/HR
+    await loadCatalog('uk')
+    const { unmount } = render(
+      <KanbanColumn stage="HR_SCREEN" interviews={[card(null, null)]} onCardClick={() => {}} />,
       { wrapper: I18nTestProvider },
     )
-    expect(screen.getByRole('link', { name: 'Відкрити вакансію' })).toHaveAttribute(
-      'href',
-      'https://jobs.example/1',
+    expect(screen.queryByText('Sen Ior')).toBeNull()
+    unmount()
+    renderColumn({ showSenior: true })
+    expect(screen.getByText('Sen Ior')).toBeInTheDocument()
+  })
+
+  it('shows «HR {name}» only when the card has an HR', async () => {
+    // catches: an empty «HR» line on a card without an HR, or the HR name dropped
+    await loadCatalog('uk')
+    renderColumn({
+      interviews: [
+        { ...card(null, null), hrId: '33333333-3333-4333-8333-333333333333', hrName: 'Ірина' },
+        { ...card(null, null), id: '44444444-4444-4444-8444-444444444444', companyName: 'Beta' },
+      ],
+    })
+    expect(within(cardEl('Acme')).getByText('HR Ірина')).toBeInTheDocument()
+    expect(within(cardEl('Beta')).queryByText(/^HR/)).toBeNull()
+  })
+
+  it('dates the card by the scheduled call, else by the creation day', async () => {
+    // catches: the card showing createdAt when a call is scheduled (formatInterviewWhen bypassed)
+    await loadCatalog('uk')
+    renderColumn({
+      interviews: [
+        { ...card(null, null), createdAt: '2026-11-14T12:00:00.000Z' },
+        {
+          ...card(null, null),
+          id: '44444444-4444-4444-8444-444444444444',
+          companyName: 'Beta',
+          createdAt: '2026-11-14T12:00:00.000Z',
+          scheduledAt: '2026-11-18T12:00:00.000Z',
+        },
+      ],
+    })
+    expect(within(cardEl('Acme')).getByText('14.11.2026')).toBeInTheDocument()
+    expect(within(cardEl('Beta')).getByText(/^18\.11/)).toBeInTheDocument()
+    expect(within(cardEl('Beta')).queryByText('14.11.2026')).toBeNull()
+  })
+
+  it('a static card opens on click, Enter and Space', async () => {
+    // catches: a card a keyboard user cannot open (SC 2.1.1)
+    await loadCatalog('uk')
+    const { onCardClick } = renderColumn({ canDrag: false })
+    const el = cardEl()
+    fireEvent.click(el)
+    fireEvent.keyDown(el, { key: 'Enter' })
+    fireEvent.keyDown(el, { key: ' ' })
+    expect(onCardClick).toHaveBeenCalledTimes(3)
+  })
+
+  it('marks only the selected card with aria-current', async () => {
+    // catches: the open card not exposed to AT, or every card marked current
+    await loadCatalog('uk')
+    renderColumn({
+      interviews: [
+        card(null, null),
+        { ...card(null, null), id: '44444444-4444-4444-8444-444444444444', companyName: 'Beta' },
+      ],
+      selectedId: '11111111-1111-4111-8111-111111111111',
+    })
+    expect(cardEl('Acme')).toHaveAttribute('aria-current', 'true')
+    expect(cardEl('Beta')).not.toHaveAttribute('aria-current')
+  })
+
+  it('«Дії» > «Перемістити» calls onMove with the card and never opens it', async () => {
+    // catches: the WCAG 2.5.7 twin of dragging missing, or the menu click bubbling to the card
+    await loadCatalog('uk')
+    const onMove = vi.fn()
+    const { onCardClick } = renderColumn({ onMove })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Дії' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Перемістити' }))
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ companyName: 'Acme' }))
+    expect(onCardClick).not.toHaveBeenCalled()
+  })
+
+  it('shows no «Дії» button without onMove', async () => {
+    // catches: a menu offered to a role that may not move cards
+    await loadCatalog('uk')
+    renderColumn()
+    expect(screen.queryByRole('button', { name: 'Дії' })).toBeNull()
+  })
+})
+
+describe('the board column and region (spec §7, §9)', () => {
+  it('isLoading draws 3 skeleton cards, no cards and no count', async () => {
+    // catches: stale cards or a «0» count shown while the board loads
+    await loadCatalog('uk')
+    renderColumn({ isLoading: true })
+    const column = screen.getByRole('listitem', { name: 'HR-скринінг' })
+    expect(within(column).getAllByTestId('interview-card-skeleton')).toHaveLength(3)
+    expect(screen.queryByText('Acme')).toBeNull()
+    expect(within(column).queryByText('1')).toBeNull()
+  })
+
+  it('shows the card count beside the label when loaded', async () => {
+    // catches: the header count dropped or not matching the cards
+    await loadCatalog('uk')
+    renderColumn()
+    const column = screen.getByRole('listitem', { name: 'HR-скринінг' })
+    expect(within(column).getByText('1')).toBeInTheDocument()
+  })
+
+  it('the board is a list «Стадії» of columns named by stage, each holding a list of cards', async () => {
+    // catches: the board structure screen readers navigate by (spec §9) lost
+    await loadCatalog('uk')
+    render(
+      <KanbanBoard>
+        <KanbanColumn stage="HR_SCREEN" interviews={[card(null, null)]} onCardClick={() => {}} />
+        <KanbanColumn stage="TECH_INTERVIEW" interviews={[]} onCardClick={() => {}} />
+      </KanbanBoard>,
+      { wrapper: I18nTestProvider },
     )
-    expect(screen.getByRole('link', { name: 'Приєднатися до дзвінка' })).toHaveAttribute(
-      'href',
-      'http://meet.example/2',
-    )
+    const board = screen.getByRole('list', { name: 'Стадії' })
+    const columns = within(board).getAllByRole('listitem', { name: /HR-скринінг|Технічна/ })
+    expect(columns).toHaveLength(2)
+    const stack = within(columns[0]!).getByRole('list')
+    expect(within(stack).getAllByRole('listitem')).toHaveLength(1)
   })
 })
 
