@@ -190,6 +190,17 @@ describe('SeniorResumesService.deleteResume — tailored activity (C3)', () => {
     },
   )
 
+  it('a storage failure that is not an Error is logged without its value', async () => {
+    const { svc, s3 } = build(false, IDLE_LOCKED)
+    s3.deleteOrThrow.mockRejectedValueOnce('raw detail')
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    const err = (await refusal(svc.deleteResume(hr, OWNER_ID))) as HttpException
+    const logged = error.mock.calls.map((c) => String(c[0]))
+    error.mockRestore()
+    expect(err.getResponse()).toMatchObject({ code: 'RESUME_DELETE_STORAGE_FAILED' })
+    expect(logged).toEqual(['Resume r-1: storage erase failed, row kept: unknown'])
+  })
+
   it('a delete that fails in the transaction deletes no object at all', async () => {
     const { svc, s3, db } = build(false, IDLE_LOCKED)
     db.db.transaction.mockRejectedValueOnce(new Error('connection lost'))

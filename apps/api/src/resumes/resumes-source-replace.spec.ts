@@ -20,11 +20,17 @@ const LEFTOVER = `senior-resumes/${OWNER_ID}/r-1-900`
 const file = { buffer: Buffer.from('%PDF-1.4\n%unit\n'), originalname: 'cv.pdf' }
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000)
 const dialect = new PgDialect()
-/** The source key an UPDATE demands of the row; undefined when it demands none. */
-function demandedKey(where: SQL): unknown {
+/** The source key and the status an UPDATE demands of the row; undefined when it demands none. */
+function demands(where: SQL): { key: unknown; status: unknown } {
   const { sql, params } = dialect.sqlToQuery(where)
-  const at = /"source_s3_key" IS NOT DISTINCT FROM \$(\d+)/.exec(sql)?.[1]
-  return at === undefined ? undefined : params[Number(at) - 1]
+  const bound = (predicate: RegExp) => {
+    const at = predicate.exec(sql)?.[1]
+    return at === undefined ? undefined : params[Number(at) - 1]
+  }
+  return {
+    key: bound(/"source_s3_key" IS NOT DISTINCT FROM \$(\d+)/),
+    status: bound(/"senior_resumes"\."status" = \$(\d+)/),
+  }
 }
 
 function build(stored: [key: string, lastModified: Date][]) {
@@ -49,8 +55,10 @@ function build(stored: [key: string, lastModified: Date][]) {
       update: () => ({
         set: (values: Record<string, unknown>) => ({
           where: (where: SQL) => {
-            const key = demandedKey(where)
-            const hit = key === undefined || key === row['sourceS3Key']
+            const { key, status } = demands(where)
+            const hit =
+              (key === undefined || key === row['sourceS3Key']) &&
+              (status === undefined || status === row['status'])
             if (hit) Object.assign(row, values)
             const rows = hit ? [{ ...row }] : []
             return Object.assign(Promise.resolve(), { returning: async () => rows })
@@ -71,15 +79,16 @@ function build(stored: [key: string, lastModified: Date][]) {
     })),
   }
   const extract = vi.fn(() => new Promise<never>(() => undefined))
+  const extractStructure = vi.fn(() => new Promise<never>(() => undefined))
   const svc = new SeniorResumesService(
     db as never,
     s3 as never,
-    {} as never,
+    { extractStructure } as never,
     { extract } as never,
     {} as never,
     { toDtoFields: () => ({}), resolveMiss: () => Promise.reject(new Error('miss')) } as never,
   )
-  return { svc, row, s3, extract, objects }
+  return { svc, row, s3, extract, extractStructure, objects }
 }
 
 describe('uploadSource: superseded source objects (backlog 459)', () => {
@@ -212,12 +221,26 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
 
   it('a run that starts late does not take the queue entry of a newer source', async () => {
     const { svc, row } = build([])
+    row['status'] = 'QUEUED'
     const load = vi.fn(() => new Promise<never>(() => undefined))
     await svc.runExtraction('r-1', LEFTOVER, load)
     expect(load).not.toHaveBeenCalled()
-    expect(row['status']).toBe('READY')
+    expect(row['status']).toBe('QUEUED')
     void svc.runExtraction('r-1', PREVIOUS, load)
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1))
+    // The row is RUNNING now: a second worker backs off.
+    await svc.runExtraction('r-1', PREVIOUS, load)
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('pasted text goes to the model as it is, and the stored source stays', async () => {
+    const { svc, row, extract, extractStructure } = build([])
+    ;(svc as unknown as Record<string, unknown>)['stillOwnsRun'] = async () => true
+    const text = 'Senior engineer, ten years of Go and Postgres. '.repeat(20)
+    await svc.ingestText(hr, OWNER_ID, text)
+    await vi.waitFor(() => expect(extractStructure).toHaveBeenCalledWith(text))
+    expect(extract).not.toHaveBeenCalled()
+    expect(row['sourceS3Key']).toBe(PREVIOUS)
   })
 
   it('a failed listing does not fail an upload that is already stored', async () => {
