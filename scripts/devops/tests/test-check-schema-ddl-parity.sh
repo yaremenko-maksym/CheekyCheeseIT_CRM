@@ -128,6 +128,19 @@ assert_green "identical dumps -> parity" \
   --contains "Schema parity: OK" \
   -- run compare "$WS/head.sql" "$WS/head.sql"
 
+# The base schema still declared `legacy`; the PR removes it from the schema.
+sed 's/^    role public.role NOT NULL,$/    role public.role NOT NULL,\n    legacy text NOT NULL,/' "$WS/head.sql" >"$WS/base-push-legacy.sql"
+
+assert_red "column removed from the schema without a manual DROP -> blocked, names it" \
+  --contains "x COLUMN public.users: legacy text NOT NULL" \
+  --contains "still exist after the PR's manual DDL" \
+  -- run compare "$WS/base-push-legacy.sql" "$WS/head.sql" --base-push "$WS/base-push-legacy.sql"
+
+assert_green "column removed from the schema with a manual DROP -> parity" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- run compare "$WS/head.sql" "$WS/head.sql" --base-push "$WS/base-push-legacy.sql"
+
 assert_red "unknown subcommand -> usage error" \
   --contains "usage:" \
   -- run frobnicate

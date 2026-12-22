@@ -23,11 +23,15 @@ Subcommands:
                            order, of a changed manual file. Files in PRIVILEGE_ONLY are
                            skipped with their reason on stderr; a changed file deploy.yml
                            does not apply is reported on stderr (the wiring guard owns it).
-  compare <db1.sql> <db2.sql>
+  compare <db1.sql> <db2.sql> [--base-push <base.sql>]
                            normalise both `pg_dump --schema-only` outputs and fail when
                            database 2 (what Drizzle models) holds an item database 1
                            lacks. Items only database 1 holds are objects Drizzle does not
                            model (triggers, functions, partial indexes): listed, not failed.
+                           With --base-push (a dump of the base push taken BEFORE the
+                           manual DDL), also fail on a removal without DDL: an item the
+                           base schema declared, the head schema no longer declares, and
+                           database 1 still holds after the manual DDL.
 
 The comparison is one-directional on purpose: "compare only what Drizzle models" (task
 §C3). Each column is its own item, because `ALTER TABLE ADD COLUMN` appends while a fresh
@@ -183,6 +187,14 @@ def normalise(dump):
     return items, enum_orders
 
 
+def removed_without_ddl(base_dump, db1_dump, db2_dump):
+    """Items the base push declared, the head push dropped, and database 1 still holds."""
+    base, _ = normalise(base_dump)
+    db1, _ = normalise(db1_dump)
+    db2, _ = normalise(db2_dump)
+    return sorted((base - db2) & db1)
+
+
 def compare(db1_dump, db2_dump):
     """Return (missing, extra, notes): items of db2 absent from db1, the reverse, notices."""
     db1, db1_enums = normalise(db1_dump)
@@ -221,9 +233,13 @@ def main(argv):
         for name, tx in out:
             print("{}\t{}".format(1 if tx else 0, name))
         return 0
-    if len(argv) == 3 and argv[0] == "compare":
+    if argv[:1] == ["compare"] and (len(argv) == 3 or (len(argv) == 5 and argv[3] == "--base-push")):
         db1_dump, db2_dump = read(argv[1]), read(argv[2])
-        for label, text in (("database 1", db1_dump), ("database 2", db2_dump)):
+        base_dump = read(argv[4]) if len(argv) == 5 else None
+        dumps = [("database 1", db1_dump), ("database 2", db2_dump)]
+        if base_dump is not None:
+            dumps.append(("base push", base_dump))
+        for label, text in dumps:
             if "CREATE TABLE" not in text:
                 print("check-schema-ddl-parity: {} dump has no CREATE TABLE; the dump did not run".format(label))
                 return 2
@@ -233,16 +249,23 @@ def main(argv):
         print("{} item(s) only in base push + manual DDL (objects Drizzle does not model):".format(len(extra)))
         for item in extra:
             print("  + " + item)
+        removed = removed_without_ddl(base_dump, db1_dump, db2_dump) if base_dump is not None else []
+        if removed:
+            print("::error::{} item(s) the PR removes from the schema still exist after the PR's manual DDL.".format(len(removed)))
+            print("Production keeps them (a dropped NOT NULL column breaks inserts). Add a manual DROP/ALTER file and wire it in deploy.yml:")
+            for item in removed:
+                print("  x " + item)
         if missing:
             print("::error::{} item(s) the head schema declares are missing after base push + the PR's manual DDL.".format(len(missing)))
             print("Production would lack them. Add or fix a file under apps/api/drizzle/manual/ and wire it in deploy.yml:")
             for item in missing:
                 print("  - " + item)
+        if missing or removed:
             return 1
         print("Schema parity: OK (every item of the head push exists after base push + manual DDL).")
         return 0
     print(__doc__.strip().split("\n\n")[0], file=sys.stderr)
-    print("usage: check-schema-ddl-parity.py plan <changed-file>... | compare <db1.sql> <db2.sql>", file=sys.stderr)
+    print("usage: check-schema-ddl-parity.py plan <changed-file>... | compare <db1.sql> <db2.sql> [--base-push <base.sql>]", file=sys.stderr)
     return 2
 
 

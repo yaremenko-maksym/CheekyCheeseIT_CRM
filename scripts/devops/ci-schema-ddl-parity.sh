@@ -67,6 +67,10 @@ push_tree "$ROOT" "$DB2"
 BASE_TREE="$WORK/base-tree"
 git -C "$ROOT" worktree add --detach "$BASE_TREE" "$PARITY_BASE_SHA" >/dev/null
 push_tree "$BASE_TREE" "$DB1"
+# Snapshot of the base schema before any manual DDL: a removal from the schema with no
+# DROP is an item here, absent from the head push, and still present in database 1 after.
+dump "$DB1"
+mv "$WORK/$DB1.sql" "$WORK/base-push.sql"
 
 # Deploy applies the roles file before every other manual file, and role-gated files
 # (job_queue append-only triggers, redaction callable) refuse to run without the roles.
@@ -87,4 +91,4 @@ done <"$WORK/plan.tsv"
 
 dump "$DB1"
 dump "$DB2"
-python3 "$GUARD" compare "$WORK/$DB1.sql" "$WORK/$DB2.sql"
+python3 "$GUARD" compare "$WORK/$DB1.sql" "$WORK/$DB2.sql" --base-push "$WORK/base-push.sql"
