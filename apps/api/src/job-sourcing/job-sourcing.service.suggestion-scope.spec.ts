@@ -95,10 +95,8 @@ describe('loadSuggestionRows — scoped by the query itself (backlog #40)', () =
     internals['assertCanAccessSenior'] = vi.fn(async () => SENIOR_ID)
     vi.spyOn(service, 'buildExclusionSet').mockResolvedValue([])
     vi.spyOn(service, 'getSeniorStack').mockResolvedValue([])
-    const load = vi.fn(async () => [])
-    internals['loadSuggestionRows'] = load
     await service.listSuggestions(SENIOR_ID, ADMIN)
-    expect(load).toHaveBeenCalledWith(SENIOR_ID, [IN_SCOPE])
+    expect(whereParams(h.calls, 1)).toEqual([IN_SCOPE, SENIOR_ID, 'NEW'])
   })
 
   it('an unranked queue loads only one page of full rows in pass 2, freshest first', async () => {
@@ -119,10 +117,12 @@ describe('loadSuggestionRows — scoped by the query itself (backlog #40)', () =
     internals['assertCanAccessSenior'] = vi.fn(async () => SENIOR_ID)
     vi.spyOn(service, 'buildExclusionSet').mockResolvedValue([])
     vi.spyOn(service, 'getSeniorStack').mockResolvedValue([])
-    const load = vi.fn(async () => [])
-    internals['loadSuggestionRows'] = load
     const result = await service.listSuggestions(SENIOR_ID, ADMIN)
-    expect(load).toHaveBeenCalledWith(SENIOR_ID, ids.slice(0, SUGGESTIONS_PAGE_SIZE))
+    expect(whereParams(h.calls, 1)).toEqual([
+      ...ids.slice(0, SUGGESTIONS_PAGE_SIZE),
+      SENIOR_ID,
+      'NEW',
+    ])
     // `total` still counts every visible row, not only the loaded page.
     expect(result.total).toBe(ids.length)
   })
