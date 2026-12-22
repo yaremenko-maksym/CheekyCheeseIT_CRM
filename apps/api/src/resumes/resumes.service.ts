@@ -19,7 +19,7 @@
  */
 import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq, lt, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import {
   EMPTY_RESUME_CONTENT,
   RESUME_LIMITS,
@@ -149,6 +149,11 @@ const noResume = () => apiError('RESUME_NOT_CREATED', HttpStatus.NOT_FOUND)
  * PROCESS that owned it is gone, not that it is slow.
  */
 export const STUCK_RENDER_TIMEOUT_MS = 2 * 60 * 1000
+/**
+ * The same for a render claimed but never started. Longer, because under load a live one waits for
+ * its slot and the sweep must not queue it a second time; a claim whose process died is rare.
+ */
+export const STUCK_RENDER_CLAIM_TIMEOUT_MS = 10 * 60 * 1000
 
 /** Every rendered PDF of one resume row lives under this prefix (`<prefix><fp16>.pdf`). */
 const renderedPdfPrefix = (userId: string, resumeId: string): string =>
@@ -1334,17 +1339,23 @@ export class SeniorResumesService {
    * QUEUED rather than FAILED, unlike the extraction sweep: a render needs no
    * uploaded file and no paid model call to retry, so the honest recovery is to
    * simply do it again. Also re-drives rows left QUEUED with nobody working on
-   * them.
+   * them. A render that never started ages from its claim; a row claimed before
+   * claims had a time ages from `updated_at`.
    */
   async sweepStuckRenders(now: Date = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - STUCK_RENDER_TIMEOUT_MS)
+    const claimCutoff = new Date(now.getTime() - STUCK_RENDER_CLAIM_TIMEOUT_MS)
+    const lastSign = sql`coalesce(${seniorResumes.pdfRenderClaimedAt}, ${seniorResumes.updatedAt})`
     const stuck = await this.db.db
       .update(seniorResumes)
       .set({ pdfRenderStatus: 'QUEUED', pdfRenderStartedAt: null, pdfRenderRunId: null })
       .where(
         and(
           eq(seniorResumes.pdfRenderStatus, 'RUNNING'),
-          lt(seniorResumes.pdfRenderStartedAt, cutoff),
+          or(
+            lt(seniorResumes.pdfRenderStartedAt, cutoff),
+            and(isNull(seniorResumes.pdfRenderStartedAt), lt(lastSign, claimCutoff)),
+          ),
         ),
       )
       .returning({ id: seniorResumes.id })

@@ -56,10 +56,10 @@ export const seniorResumes = pgTable(
      * Identifies WHICH extraction attempt currently owns this row.
      *
      * Generated when a run claims the row and required (unchanged) by that
-     * run's terminal write. Anything that supersedes the run — a second upload,
-     * a pasted text, a manual save — clears it, so the superseded run finds no
-     * matching row and discards its result instead of overwriting newer data
-     * with the contents of a file that has already been deleted.
+     * run's terminal write. Anything that supersedes the run changes it (a second
+     * upload or a pasted text names its own queue entry here, a manual save clears
+     * it), so the superseded run finds no matching row and discards its result
+     * instead of overwriting newer data with the contents of a deleted file.
      */
     extractionRunId: uuid('extraction_run_id'),
     /** Neurons/tokens spent on the last extraction — makes the spend visible. */
