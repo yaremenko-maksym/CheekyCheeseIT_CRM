@@ -58,16 +58,16 @@ function build(stored: [key: string, lastModified: Date][]) {
       nextContinuationToken: undefined,
     })),
   }
-  const never = new Promise<never>(() => undefined)
+  const extract = vi.fn(() => new Promise<never>(() => undefined))
   const svc = new SeniorResumesService(
     db as never,
     s3 as never,
     {} as never,
-    { extract: vi.fn(() => never) } as never,
+    { extract } as never,
     {} as never,
     { toDtoFields: () => ({}) } as never,
   )
-  return { svc, row, s3, objects }
+  return { svc, row, s3, extract, objects }
 }
 
 describe('uploadSource: superseded source objects (backlog 459)', () => {
@@ -106,6 +106,42 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
     s3.upload.mockImplementation(async (key) => void objects.set(key, minutesAgo(60)))
     await svc.uploadSource(hr, OWNER_ID, file as never)
     expect([...objects.keys()]).toEqual([row.sourceS3Key])
+  })
+
+  describe('storage stalls on the delete of the previous source', () => {
+    async function stalledUpload() {
+      const h = build([[PREVIOUS, minutesAgo(60)]])
+      let release = () => {}
+      const atDelete = new Promise<void>((reached) => {
+        h.s3.delete.mockImplementationOnce((key) => {
+          reached()
+          return new Promise((resolve) => (release = () => resolve(void h.objects.delete(key))))
+        })
+      })
+      const first = h.svc.uploadSource(hr, OWNER_ID, file as never)
+      await atDelete
+      const finish = async () => {
+        release()
+        await first
+      }
+      return { ...h, finish }
+    }
+
+    it('a clean-up that starts late keeps the source of a newer upload', async () => {
+      const { svc, row, objects, finish } = await stalledUpload()
+      const start = Date.now()
+      vi.setSystemTime(start + 2 * 60_000)
+      await svc.uploadSource(hr, OWNER_ID, file as never)
+      vi.setSystemTime(start + 15 * 60_000)
+      await finish()
+      expect([...objects.keys()]).toEqual([row.sourceS3Key])
+    })
+
+    it('the extraction does not wait for storage', async () => {
+      const { extract, finish } = await stalledUpload()
+      await vi.waitFor(() => expect(extract).toHaveBeenCalledTimes(1))
+      await finish()
+    })
   })
 
   it('a failed listing does not fail an upload that is already stored', async () => {

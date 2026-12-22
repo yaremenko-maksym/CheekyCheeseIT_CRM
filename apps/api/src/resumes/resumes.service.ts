@@ -432,6 +432,8 @@ export class SeniorResumesService {
     const row = await this.ensureRow(targetUserId, gate)
     // P5: refuse at the start, before paying for the upload; the WHERE below re-checks.
     if (isVerificationBusy(row)) throw apiError('RESUME_VERIFICATION_BUSY', HttpStatus.CONFLICT)
+    // Read before this upload: however long storage stalls below, a newer upload stays in the grace.
+    const cutoff = Date.now() - SOURCE_CLEANUP_GRACE_MS
     const key = `senior-resumes/${targetUserId}/${row.id}-${Date.now()}`
     await this.s3.upload(key, file.buffer, detected, 'RESUME')
 
@@ -474,6 +476,9 @@ export class SeniorResumesService {
       return this.verification.resolveMiss(row.id)
     }
 
+    // Detached, and it reads the buffer, so it does not wait for the storage calls below.
+    this.startExtraction(row.id, () => this.extraction.extract(file.buffer, detected))
+
     // Replacing the source must not leave the previous object orphaned in R2. The new source is
     // already committed: a failed delete leaves an orphan to log, never a 500 for a stored upload.
     if (previousKey && previousKey !== key) {
@@ -483,7 +488,6 @@ export class SeniorResumesService {
         this.logger.warn(`Superseded resume source not deleted: ${previousKey}`)
       }
       // A source whose delete failed, now or at an earlier replacement, goes too (backlog 459).
-      const cutoff = Date.now() - SOURCE_CLEANUP_GRACE_MS
       await this.deleteUnder(
         row.id,
         `senior-resumes/${targetUserId}/${row.id}-`,
@@ -492,7 +496,6 @@ export class SeniorResumesService {
       )
     }
 
-    this.startExtraction(row.id, () => this.extraction.extract(file.buffer, detected))
     return this.toResponse(queued, viewer, scope)
   }
 
