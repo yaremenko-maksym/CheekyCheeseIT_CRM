@@ -61,7 +61,7 @@ export type {
 export const NAMESPACE_MAX_CHARS = 200
 
 /**
- * Re-exported, not re-declared: the checkpoint schema in `reporting-provider.ts` bounds a stored
+ * Re-exported, not re-declared: the checkpoint schema in `reporting-checkpoint.ts` bounds a stored
  * page by the same PostgreSQL `integer` ceiling, and two copies of a number that must agree are
  * one copy too many.
  */
