@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -45,6 +45,8 @@ export function LinkRecordingDialog({
   const [mutationError, setMutationError] = useState<string | null>(null)
   const { data: seniors = [], isLoading: seniorsLoading } = useBoardSeniors(open)
   const linkMutation = useLinkInterviewRecording()
+  // A link takes the opener's row away, so a parent with `onLinked` moves the focus itself.
+  const parentMovesFocus = useRef(false)
 
   const form = useForm({
     defaultValues: {
@@ -60,6 +62,7 @@ export function LinkRecordingDialog({
         {
           onSuccess: () => {
             toast.success(t`Запис прив’язано`)
+            parentMovesFocus.current = Boolean(onLinked)
             onLinked?.(interviewId)
             onOpenChange(false)
           },
@@ -112,7 +115,13 @@ export function LinkRecordingDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <CrmDialogContent maxWidth="sm:max-w-2xl">
+      <CrmDialogContent
+        maxWidth="sm:max-w-2xl"
+        onCloseAutoFocus={(event) => {
+          if (parentMovesFocus.current) event.preventDefault()
+          parentMovesFocus.current = false
+        }}
+      >
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Прив’язати запис до співбесіди</Trans>

@@ -5,6 +5,7 @@ import { msg } from '@lingui/core/macro'
 import { i18n } from '@/lib/i18n'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import {
   Dialog,
   DialogClose,
@@ -37,50 +38,70 @@ const CrmDialogContent = React.forwardRef<
     /** A save is in flight: the corner close button is off. */
     busy?: boolean
   }
->(({ className, children, maxWidth = 'sm:max-w-md', busy, onInteractOutside, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        'fixed left-[50%] top-[var(--modal-center-y)] z-50 flex flex-col w-full translate-x-[-50%] translate-y-[-50%]',
-        'max-h-[min(90dvh,calc(var(--modal-height)-1rem))] border border-border bg-card shadow-xl duration-200',
-        'data-[state=open]:animate-in data-[state=closed]:animate-out',
-        'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-        'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
-        'data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%]',
-        'data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]',
-        'sm:rounded-xl',
-        maxWidth,
-        className,
-      )}
-      onInteractOutside={keepOpenOnToast(onInteractOutside)}
-      {...props}
-    >
-      {children}
-      <DialogPrimitive.Close
-        // CR-M-4 (fix-round 2): `i18n._()` off the MODULE-LEVEL singleton
-        // (`@/lib/i18n`, the same one `activateLocale` mutates) instead of
-        // `useLingui()` — reads the CURRENT locale at render time without
-        // needing an `I18nProvider` ancestor, unlike `dialog.tsx`'s sibling
-        // Close button. Trade-off, spelled out per the experiment's own
-        // question: this label does NOT re-render on a LIVE locale switch —
-        // only on this component's own next natural re-render — which is
-        // an acceptable cost for a Close button's `aria-label` (not a
-        // long-lived on-screen string) and is what makes `crm-dialog.tsx`
-        // migratable without the `useLingui()` cascade documented in
-        // fix-round 1 (SPEC-M-1: 23 test files / ~230 tests break when this
-        // same source is wrapped as a hook instead).
-        aria-label={i18n._(msg`Закрити`)}
-        data-testid="dialog-close"
-        disabled={busy}
-        className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"
-      >
-        <X className="h-4 w-4 shrink-0" aria-hidden />
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPortal>
-))
+>(
+  (
+    {
+      className,
+      children,
+      maxWidth = 'sm:max-w-md',
+      busy,
+      onOpenAutoFocus,
+      onCloseAutoFocus,
+      onInteractOutside,
+      ...props
+    },
+    ref,
+  ) => {
+    // Return focus to a state opener, as DialogContent does: see useReturnFocus.
+    const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
+    return (
+      <DialogPortal>
+        <DialogOverlay />
+        <DialogPrimitive.Content
+          ref={ref}
+          className={cn(
+            'fixed left-[50%] top-[var(--modal-center-y)] z-50 flex flex-col w-full translate-x-[-50%] translate-y-[-50%]',
+            'max-h-[min(90dvh,calc(var(--modal-height)-1rem))] border border-border bg-card shadow-xl duration-200',
+            'data-[state=open]:animate-in data-[state=closed]:animate-out',
+            'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+            'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+            'data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%]',
+            'data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]',
+            'sm:rounded-xl',
+            maxWidth,
+            className,
+          )}
+          onOpenAutoFocus={focus.onOpenAutoFocus}
+          onCloseAutoFocus={focus.onCloseAutoFocus}
+          onInteractOutside={keepOpenOnToast(onInteractOutside)}
+          {...props}
+        >
+          {children}
+          <DialogPrimitive.Close
+            // CR-M-4 (fix-round 2): `i18n._()` off the MODULE-LEVEL singleton
+            // (`@/lib/i18n`, the same one `activateLocale` mutates) instead of
+            // `useLingui()` — reads the CURRENT locale at render time without
+            // needing an `I18nProvider` ancestor, unlike `dialog.tsx`'s sibling
+            // Close button. Trade-off, spelled out per the experiment's own
+            // question: this label does NOT re-render on a LIVE locale switch —
+            // only on this component's own next natural re-render — which is
+            // an acceptable cost for a Close button's `aria-label` (not a
+            // long-lived on-screen string) and is what makes `crm-dialog.tsx`
+            // migratable without the `useLingui()` cascade documented in
+            // fix-round 1 (SPEC-M-1: 23 test files / ~230 tests break when this
+            // same source is wrapped as a hook instead).
+            aria-label={i18n._(msg`Закрити`)}
+            data-testid="dialog-close"
+            disabled={busy}
+            className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"
+          >
+            <X className="h-4 w-4 shrink-0" aria-hidden />
+          </DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPortal>
+    )
+  },
+)
 CrmDialogContent.displayName = 'CrmDialogContent'
 
 // Fixed header — never scrolls away
