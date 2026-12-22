@@ -12,12 +12,16 @@
  */
 import { HttpException, Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
+import { createI18n, renderMessage } from '@crm/shared'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { captureRejection } from '../common/testing/capture-rejection'
 import type { Env } from '../config/env'
 import type { DatabaseService } from '../database/database.service'
 import type { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
 import type { TurnstileService } from '../vacancies/turnstile.service'
+import { CONTACT_EMAIL_MESSAGES } from './contact-email-messages'
 import { ContactService } from './contact.service'
 import type { ResendMailerService, SendEmailInput } from './resend-mailer.service'
 
@@ -33,6 +37,8 @@ interface Harness {
   turnstile: { verify: ReturnType<typeof vi.fn> }
   mailer: { isConfigured: boolean; send: ReturnType<typeof vi.fn> }
   telemetry: { recordError: ReturnType<typeof vi.fn> }
+  /** The recipient query's condition, as SQL. */
+  recipientsWhere: () => { sql: string; params: unknown[] }
 }
 
 function makeHarness(
@@ -50,15 +56,22 @@ function makeHarness(
     send: opts.sendImpl ? vi.fn(opts.sendImpl) : vi.fn().mockResolvedValue(undefined),
   }
   const telemetry = { recordError: vi.fn().mockResolvedValue(undefined) }
+  const admins = opts.admins ?? [
+    { email: 'admin1@cheekycheese.tech', locale: 'uk' },
+    { email: 'admin2@cheekycheese.tech', locale: null },
+  ]
+  let where: SQL | undefined
   const db = {
     db: {
-      select: (_fields?: unknown) => ({
+      // Like the real one, a row carries only the selected columns.
+      select: (fields: Record<string, unknown>) => ({
         from: (_table: unknown) => ({
-          where: async (_pred: unknown) =>
-            opts.admins ?? [
-              { email: 'admin1@cheekycheese.tech', locale: 'uk' },
-              { email: 'admin2@cheekycheese.tech', locale: null },
-            ],
+          where: async (pred: SQL) => {
+            where = pred
+            return admins.map((row) =>
+              Object.fromEntries(Object.entries(row).filter(([column]) => column in fields)),
+            )
+          },
         }),
       }),
     },
@@ -76,7 +89,11 @@ function makeHarness(
     config as unknown as ConfigService<Env, true>,
   )
 
-  return { svc, turnstile, mailer, telemetry }
+  const recipientsWhere = () => {
+    const { sql, params } = new PgDialect().sqlToQuery(where!)
+    return { sql, params }
+  }
+  return { svc, turnstile, mailer, telemetry, recipientsWhere }
 }
 
 /** The status and the coded envelope the visitor's request is answered with. */
@@ -201,21 +218,116 @@ describe('ContactService.submit()', () => {
     ])
   })
 
-  it('one locale letter failing → coded 502 + telemetry, the other letter is still attempted', async () => {
-    h = makeHarness({
-      admins: [
-        { email: 'uk@cheekycheese.tech', locale: 'uk' },
-        { email: 'en@cheekycheese.tech', locale: 'en' },
-      ],
-      sendImpl: async (input) => {
-        if (input.to[0] === 'uk@cheekycheese.tech') throw new Error('Resend API HTTP 500')
-      },
-    })
-    expect(await rejection(h)).toEqual(SEND_FAILED)
-    expect(h.mailer.send.mock.calls.map(([input]) => (input as SendEmailInput).to[0])).toContain(
-      'en@cheekycheese.tech',
+  it.each([
+    ['uk', "Заявка з сайту — O'Neil <b>", 'Ім’я', 'Повідомлення'],
+    ['en', "Website request — O'Neil <b>", 'Name', 'Message'],
+  ])(
+    'the whole %s letter without a company: every visitor value escaped, line breaks kept',
+    async (locale, subject, nameLabel, messageLabel) => {
+      h = makeHarness({ admins: [{ email: 'admin@cheekycheese.tech', locale }] })
+      await h.svc.submit(
+        {
+          ...VALID_FIELDS,
+          name: "O'Neil <b>",
+          email: "o'neil@example.com",
+          message: 'First line <i>\nsecond line & more\n\nthe end',
+        },
+        '1.2.3.4',
+      )
+      expect(h.mailer.send.mock.calls).toEqual([
+        [
+          {
+            to: ['admin@cheekycheese.tech'],
+            subject,
+            text: `${nameLabel}: O'Neil <b>\nEmail: o'neil@example.com\n\nFirst line <i>\nsecond line & more\n\nthe end`,
+            html: `<p><strong>${nameLabel}:</strong> O&#39;Neil &lt;b&gt;</p>\n<p><strong>Email:</strong> o&#39;neil@example.com</p>\n<p><strong>${messageLabel}:</strong></p>\n<p>First line &lt;i&gt;<br />second line &amp; more<br /><br />the end</p>`,
+            replyTo: "o'neil@example.com",
+          },
+        ],
+      ])
+    },
+  )
+
+  it('escapes the company name too', async () => {
+    await h.svc.submit({ ...VALID_FIELDS, company: '<img src=x> & "Co"' }, '1.2.3.4')
+    const input = h.mailer.send.mock.calls[0]![0] as SendEmailInput
+    expect(input.html).toContain(
+      '<p><strong>Компанія:</strong> &lt;img src=x&gt; &amp; &quot;Co&quot;</p>',
     )
-    expect(h.telemetry.recordError).toHaveBeenCalledTimes(1)
+    expect(input.html).not.toContain('<img')
+  })
+
+  // The catalog hides a wrong source text at run time; the source is what the next extract writes into it.
+  it.each(Object.entries(CONTACT_EMAIL_MESSAGES))(
+    'the source text of %s is its uk catalog entry',
+    (_key, descriptor) => {
+      const uk = createI18n('uk')
+      const values = { name: 'Ivan', company: 'Acme' }
+      expect(uk._('not.in.the.catalog', values, { message: descriptor.message })).toBe(
+        renderMessage(uk, descriptor, values),
+      )
+    },
+  )
+
+  it('asks for active ADMIN users only, so an archived one gets no letter', async () => {
+    await h.svc.submit(VALID_FIELDS, '1.2.3.4')
+    expect(h.recipientsWhere()).toEqual({
+      sql: '("users"."role" = $1 and "users"."archived_at" is null)',
+      params: ['ADMIN'],
+    })
+  })
+
+  describe('one letter per locale, and the provider refuses some', () => {
+    const TWO_LOCALES = [
+      { email: 'uk@cheekycheese.tech', locale: 'uk' },
+      { email: 'en@cheekycheese.tech', locale: 'en' },
+    ]
+    /** The provider refuses the letters to these addresses. */
+    const refusing = (...refused: string[]) =>
+      makeHarness({
+        admins: TWO_LOCALES,
+        sendImpl: async ({ to }) => {
+          if (refused.includes(to[0]!)) throw new Error(`Resend API HTTP 500: ${to[0]}`)
+        },
+      })
+    const failure = (locale: string) => ({
+      source: 'API',
+      message: 'Contact form email delivery failed after retries',
+      route: '/api/public/contact',
+      meta: { reason: 'Resend API HTTP 500', locale },
+    })
+
+    it.each([
+      ['uk', 'uk@cheekycheese.tech'],
+      ['en', 'en@cheekycheese.tech'],
+    ])(
+      'the %s letter fails, the other is accepted → success, the failure is logged',
+      async (locale, address) => {
+        const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+        try {
+          h = refusing(address)
+          await expect(h.svc.submit(VALID_FIELDS, '1.2.3.4')).resolves.toEqual({ ok: true })
+          expect(h.telemetry.recordError.mock.calls).toEqual([[failure(locale)]])
+          expect(errorSpy.mock.calls).toEqual([
+            [`submit(): the ${locale} letter was not delivered: Resend API HTTP 500`],
+          ])
+        } finally {
+          errorSpy.mockRestore()
+        }
+      },
+    )
+
+    it('every letter fails → coded 502, one telemetry error per letter', async () => {
+      h = refusing('uk@cheekycheese.tech', 'en@cheekycheese.tech')
+      expect(await rejection(h)).toEqual(SEND_FAILED)
+      expect(h.telemetry.recordError.mock.calls).toEqual([[failure('uk')], [failure('en')]])
+    })
+
+    it('a telemetry write that fails does not turn an accepted request into an error', async () => {
+      h = refusing('uk@cheekycheese.tech')
+      h.telemetry.recordError.mockRejectedValue(new Error('db down'))
+      await expect(h.svc.submit(VALID_FIELDS, '1.2.3.4')).resolves.toEqual({ ok: true })
+    })
   })
 
   it('subject without a company has no trailing separator; braces in a name stay as typed', async () => {
@@ -324,6 +436,7 @@ describe('ContactService.submit()', () => {
       ])
       expect(h.telemetry.recordError.mock.calls[0]![0].meta).toEqual({
         reason: 'Resend API HTTP 422',
+        locale: 'uk',
       })
     } finally {
       warnSpy.mockRestore()
