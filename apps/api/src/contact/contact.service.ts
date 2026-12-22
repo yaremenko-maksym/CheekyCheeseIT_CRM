@@ -141,10 +141,11 @@ export class ContactService {
 
     // ---- 7. Send (with retry), one letter per recipient locale ----
     // One accepted letter is a delivered request: a 502 would make the visitor send it again.
-    const results = await Promise.allSettled(
-      letters.map(({ locale, input }) => this.sendWithRetry(locale, input)),
+    // A send that rejects (its telemetry write failed) counts as not delivered.
+    const delivered = await Promise.all(
+      letters.map(({ locale, input }) => this.sendWithRetry(locale, input).catch(() => undefined)),
     )
-    if (!results.some((r) => r.status === 'fulfilled' && r.value)) {
+    if (!delivered.some(Boolean)) {
       throw apiError('CONTACT_SEND_FAILED', HttpStatus.BAD_GATEWAY, { email: this.publicEmail })
     }
 

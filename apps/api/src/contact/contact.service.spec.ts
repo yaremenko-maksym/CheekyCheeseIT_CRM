@@ -173,10 +173,18 @@ describe('ContactService.submit()', () => {
     })
   })
 
-  it('no ADMIN recipients → coded 502, mailer never called', async () => {
-    h = makeHarness({ admins: [] })
-    expect(await rejection(h)).toEqual(SEND_FAILED)
-    expect(h.mailer.send).not.toHaveBeenCalled()
+  it('no ADMIN recipients → coded 502, logged, mailer never called', async () => {
+    const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    try {
+      h = makeHarness({ admins: [] })
+      expect(await rejection(h)).toEqual(SEND_FAILED)
+      expect(h.mailer.send).not.toHaveBeenCalled()
+      expect(errorSpy.mock.calls).toEqual([
+        ['submit(): no ADMIN recipients found in DB — cannot deliver contact request'],
+      ])
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 
   it('happy path: sends once to every ADMIN email, reply_to = the visitor email', async () => {
