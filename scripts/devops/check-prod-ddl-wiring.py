@@ -1376,6 +1376,7 @@ PINNED_SINGLE_TX_FILES = {
     "2026-12-15_interviews_senior_index_archived_by.sql",
     "2026-12-19_interviews_resubmitted_at.sql",
     "2026-12-21_company_details.sql",
+    "2026-12-22_senior_resumes_pdf_render_claimed_at.sql",
 }
 
 

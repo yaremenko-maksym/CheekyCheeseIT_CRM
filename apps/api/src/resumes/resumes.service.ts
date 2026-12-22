@@ -303,12 +303,14 @@ export class SeniorResumesService {
           displayName: resolveResumeHeader(target, row.header).displayName,
         }
       }
-      // Backlog 447: the row says ready but the object is gone, so it is re-rendered below. A
-      // queued render, or one running and younger than the stuck-render cutoff, is left alone:
-      // re-queuing disowns it on every poll.
-      if (row.pdfRenderStatus === 'QUEUED') return { ready: false, status: 'QUEUED', message: null }
-      if (this.renderIsFresh(row)) return { ready: false, status: 'RUNNING', message: null }
+      // Backlog 447: the row says ready but the object is gone, so it is re-rendered below.
     }
+
+    // A queued render, or one running and younger than the stuck-render cutoff, is left alone:
+    // re-queuing disowns it on every poll (backlog 459). If its input has changed since, the first
+    // poll after it lands sees the older fingerprint and queues the new one.
+    if (row.pdfRenderStatus === 'QUEUED') return { ready: false, status: 'QUEUED', message: null }
+    if (this.renderIsFresh(row)) return { ready: false, status: 'RUNNING', message: null }
 
     if (inputFailed && row.pdfFingerprint === wanted) {
       return { ready: false, status: 'FAILED', message: row.pdfRenderError }
@@ -319,12 +321,13 @@ export class SeniorResumesService {
     return { ready: false, status: 'QUEUED', message: null }
   }
 
-  /** RUNNING and started within STUCK_RENDER_TIMEOUT_MS; one not yet started has no age (NULL). */
+  /** RUNNING and started, or claimed if not yet started, within STUCK_RENDER_TIMEOUT_MS. */
   private renderIsFresh(row: SeniorResume): boolean {
+    const since = row.pdfRenderStartedAt ?? row.pdfRenderClaimedAt
     return (
       row.pdfRenderStatus === 'RUNNING' &&
-      row.pdfRenderStartedAt !== null &&
-      row.pdfRenderStartedAt.getTime() >= Date.now() - STUCK_RENDER_TIMEOUT_MS
+      since !== null &&
+      since.getTime() >= Date.now() - STUCK_RENDER_TIMEOUT_MS
     )
   }
 
@@ -1141,6 +1144,7 @@ export class SeniorResumesService {
         // rendering the same row; but the clock the stuck-sweep reads must not
         // start while this render is merely waiting its turn.
         pdfRenderStartedAt: null,
+        pdfRenderClaimedAt: new Date(),
         pdfRenderRunId: runId,
       })
       .where(and(eq(seniorResumes.id, resumeId), eq(seniorResumes.pdfRenderStatus, 'QUEUED')))
