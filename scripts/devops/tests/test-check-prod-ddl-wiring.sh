@@ -49,6 +49,7 @@ make_mirror_case() {
   mkdir -p "$root/apps/api/drizzle/manual" "$root/docs/runbooks"
   printf 'ALTER TABLE t ADD COLUMN IF NOT EXISTS c text;\n' >"$root/apps/api/drizzle/manual/$DDL"
   printf '%s' "$deploy_yml" >"$root/.github/workflows/deploy.yml"
+  : >"$root/docker-compose.prod.yml"
   if [ "$runbook_md" != "absent" ]; then
     printf '%s' "$runbook_md" >"$root/docs/runbooks/deployment.md"
   fi
@@ -1640,8 +1641,8 @@ copy_list_yml() {
           OPTIONAL=(
             $2
           )
-          for f in \"\${${3:-REQUIRED}[@]}\"; do echo \"\$f\"; done
-          for f in \"\${OPTIONAL[@]}\"; do echo \"\$f\"; done
+          for f in \"\${${3:-REQUIRED}[@]}\"; do PRESENT+=(\"\$f\"); done
+          for f in \"\${OPTIONAL[@]}\"; do PRESENT+=(\"\$f\"); done
           echo \"source_list=x\" >> \"\$GITHUB_OUTPUT\"
       - name: Copy DDL via SCP
         uses: appleboy/scp-action@v0.1.7
@@ -1728,6 +1729,7 @@ real_case() {
   cp -R "$repo/scripts/devops" "$root/scripts/"
   cp -R "$repo/apps/api/drizzle/manual" "$repo/apps/api/drizzle/manual-private" "$root/apps/api/drizzle/"
   cp "$repo/docs/runbooks/deployment.md" "$root/docs/runbooks/"
+  cp "$repo"/docker-compose.*.yml "$root/"
   awk -v path="$2" '
     /^          (REQUIRED|OPTIONAL)=\($/ { list = substr($1, 1, 8) }
     /^          \)$/ { list = "" }
@@ -1754,10 +1756,12 @@ assert_red "copy list: a REQUIRED path twice -> red" \
   --contains "listed 2 times: $FIRST_REQUIRED" \
   -- run_guard "$(real_case duplicate "$FIRST_REQUIRED" 'list == "REQUIRED" && $1 == path { print }')"
 
-assert_red "copy list: an OPTIONAL path that is not in the repository -> red" \
-  --contains "OPTIONAL path is not in the repository: scripts/devops/no-such-file.sh" \
-  -- run_guard "$(real_case unknown-optional scripts/devops/no-such-file.sh \
-    '/^          OPTIONAL=/ { print; print "            " path; next }')"
+for list_name in REQUIRED OPTIONAL; do
+  assert_red "copy list: a path in $list_name that is not in the repository -> red" \
+    --contains "$list_name path is not in the repository: scripts/devops/no-such-file.sh" \
+    -- run_guard "$(real_case "unknown-$list_name" scripts/devops/no-such-file.sh \
+      "/^          $list_name=/ { print; print \"            \" path; next }")"
+done
 
 assert_red "copy list: a DDL file only in an array that no loop reads -> not copied" \
   --contains "APPLIED BUT NEVER COPIED" \
@@ -1771,9 +1775,33 @@ assert_red "copy list: the loop over OPTIONAL is gone -> its files are not copie
   --contains "$(basename "$FIRST_OPTIONAL")" \
   -- run_guard "$(real_case optional-no-loop "" '/for f in .*OPTIONAL/ { sub(/OPTIONAL/, "REQUIRED") }')"
 
-assert_red "copy list: REQUIRED+=( is refused" \
-  --contains "appends to a list, which this guard does not read: REQUIRED+=(" \
-  -- run_guard "$(real_case append "scripts/devops/$GUARD" \
-    '/^          PRESENT=/ { print "          REQUIRED+=(" path ")" }')"
+# $1 = case name, $2 = a line that changes a list after it is written.
+changed_list_case() {
+  assert_red "copy list: \`$2\` after the lists is refused" \
+    --contains "changes a list, which this guard does not read: $2" \
+    -- run_guard "$(real_case "$1" "$2" '/^          PRESENT=/ { print "          " path }')"
+}
+changed_list_case append "REQUIRED+=(scripts/devops/$GUARD)"
+changed_list_case reset-required "REQUIRED=()"
+changed_list_case reset-optional "OPTIONAL=()"
+changed_list_case set-element "OPTIONAL[0]=x"
+changed_list_case unset-element "unset 'OPTIONAL[0]'"
+changed_list_case unset-list "unset -v REQUIRED"
+
+UNREADABLE="the OPTIONAL list could not be read"
+assert_red "copy list: the OPTIONAL loop adds nothing to the copy list -> red, says so" \
+  --contains "$UNREADABLE" \
+  -- run_guard "$(real_case optional-loop-idle "" '
+    /for f in .*OPTIONAL/ { loop = 1 }
+    loop && /PRESENT\+=/ { sub(/PRESENT.*/, "true"); loop = 0 }')"
+assert_red "copy list: the last OPTIONAL line also closes the list -> red, says so" \
+  --contains "$UNREADABLE" \
+  -- run_guard "$(real_case optional-paren "" '
+    list == "OPTIONAL" { held = held $0 "\n"; next }
+    held && /^          \)$/ { sub(/\n$/, ")", held); print held; held = ""; next }')"
+assert_red "copy list: one loop over two lists -> red, says so" \
+  --contains "$UNREADABLE" \
+  -- run_guard "$(real_case optional-two-lists "" \
+    '/for f in .*OPTIONAL/ { sub(/in /, "in \"${EXTRA[@]}\" ") }')"
 
 guard_test_summary "test-check-prod-ddl-wiring.sh"
