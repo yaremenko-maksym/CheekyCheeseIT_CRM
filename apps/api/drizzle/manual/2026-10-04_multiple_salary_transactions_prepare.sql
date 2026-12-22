@@ -194,7 +194,7 @@ BEGIN
   FROM pg_index i
   JOIN pg_class idx ON idx.oid = i.indexrelid
   JOIN pg_class tbl ON tbl.oid = i.indrelid
-  WHERE tbl.relname = 'transactions'
+  WHERE tbl.oid = 'transactions'::regclass
     AND idx.relname = 'uq_transactions_salary_idempotency_key';
 
   IF v_unique IS DISTINCT FROM TRUE
