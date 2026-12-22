@@ -13,23 +13,64 @@
 --
 -- Safe to re-run: every DDL statement is idempotent and the backfill uses
 -- ON CONFLICT DO NOTHING.
+--
+-- LOCKS (backlog 535)
+--   The deploy replays this file every time, and Postgres locks the table before it looks at an
+--   existing column or index name. So the first block runs a statement only when its object is missing: a replay
+--   takes no lock that writers wait for. The check compares names only, not definitions. When a lock
+--   is needed, one wait is 2s and is tried ten times, so queued writers go on in between. Then the
+--   file fails.
 -- =============================================================================
 
 -- idempotency_key predates this feature in application code, but keep this
 -- migration self-contained for environments that missed the earlier additive
 -- migration. Nullable + no default means existing rows are unchanged.
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS idempotency_key uuid;
+--
+-- The partial index is safe before the image swap: the old API never writes
+-- idempotency_key on SALARY rows, so all of its inserts carry NULL and are
+-- unaffected. New clients use it to make one manual salary-part intent
+-- replay-safe.
+DO $$
+DECLARE
+  v_attempt integer := 0;
+  v_invalid text;
+BEGIN
+  PERFORM set_config('lock_timeout', '2s', true);
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS salary_origin varchar(8);
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                      WHERE attrelid = 'transactions'::regclass AND attname = 'salary_origin' AND NOT attisdropped) THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS salary_origin varchar(8);
+      END IF;
+      IF to_regclass('uq_transactions_salary_idempotency_key') IS NULL THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS idempotency_key uuid;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_salary_idempotency_key
+          ON transactions (idempotency_key)
+          WHERE type = 'SALARY' AND idempotency_key IS NOT NULL;
+      END IF;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'multipart salary prepare: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
 
--- Safe before the image swap: the old API never writes idempotency_key on
--- SALARY rows, so all of its inserts carry NULL and are unaffected. New clients
--- use this partial index to make one manual salary-part intent replay-safe.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_salary_idempotency_key
-  ON transactions (idempotency_key)
-  WHERE type = 'SALARY' AND idempotency_key IS NOT NULL;
+  SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
+    FROM pg_index
+   WHERE NOT indisvalid
+     AND indexrelid IN (to_regclass('uq_transactions_salary_idempotency_key'));
+  IF v_invalid IS NOT NULL THEN
+    RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
+  END IF;
+END
+$$;
 
 -- Defense in depth: the new API marks operator-created salary parts MANUAL,
 -- and every such write must carry an intent key. Legacy/old-API rows keep
