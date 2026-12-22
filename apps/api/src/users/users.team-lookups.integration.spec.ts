@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
 import {
   bootManagerDenyApp,
   nsId,
@@ -41,6 +42,7 @@ const DTEAM_A = nsId(NS, 25)
 const USERS = [SENIOR_S, SENIOR_O, DROP_S, DROP_O, DROP_U, HR_1, HR_2, SENIOR_A, HR_D, HR_N]
 const TEAMS = [TEAM_S, DTEAM_S, DTEAM_O, DTEAM_U, TEAM_A, DTEAM_A]
 const DOMAIN = '@lookups.spec'
+const CREATED_EMAIL = `created-uppercase${DOMAIN}`
 
 const codeOf = (body: unknown) => (body as { code?: string } | null)?.code
 
@@ -62,7 +64,24 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
   const userArchivedAt = async (id: string) =>
     (await q(`SELECT archived_at AS v FROM users WHERE id = $1`, [id])).rows[0]?.v as unknown
 
+  /** The senior the uppercase test creates, with every team made for them. */
+  async function cleanupCreated(): Promise<void> {
+    const ids = (await q(`SELECT id FROM users WHERE email = $1`, [CREATED_EMAIL])).rows.map(
+      (r: { id: string }) => r.id,
+    )
+    const own = (
+      await q(`SELECT DISTINCT team_id FROM team_members WHERE user_id = ANY($1::uuid[])`, [ids])
+    ).rows.map((r: { team_id: string }) => r.team_id)
+    await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [own])
+    await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [own])
+    await q(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM user_emails WHERE user_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM user_audit_log WHERE target_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids])
+  }
+
   async function cleanup(): Promise<void> {
+    await cleanupCreated()
     const all = [...USERS, app?.admin.id].filter(Boolean)
     await q(`DELETE FROM user_audit_log WHERE target_id = ANY($1::uuid[])`, [all])
     await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
@@ -170,6 +189,51 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     })
     expect(refused.status).toBe(400)
     expect(codeOf(refused.body)).toBe('TEAM_HR_MEMBER_MUST_BE_HR')
+  })
+
+  it('uppercase hrIds: a new senior and a rejoining one get their new team', async () => {
+    const hrIds = [HR_N, HR_N.toUpperCase()]
+    const senior = {
+      email: CREATED_EMAIL,
+      displayName: 'Lookups created',
+      role: 'SENIOR',
+      monthlySalary: 1000,
+      legalFullName: 'Шевченко Тарас Григорович',
+      technicalRoles: SENIOR_TECHNICAL_ROLES,
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: `0x${'1'.repeat(40)}`,
+    }
+    const notHr = { hrIds: [DROP_O.toUpperCase()] }
+    const refused = await app.call(app.admin, 'POST', '/api/users', { ...senior, ...notHr })
+    expect(refused.status).toBe(400)
+    expect(codeOf(refused.body)).toBe('TEAM_HR_MEMBER_MUST_BE_HR')
+
+    const created = await app.call(app.admin, 'POST', '/api/users', { ...senior, hrIds })
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    const { id } = (await q(`SELECT id FROM users WHERE email = $1`, [CREATED_EMAIL])).rows[0] as {
+      id: string
+    }
+    const teamOf = async () =>
+      (
+        await q(`SELECT team_id FROM team_members WHERE user_id = $1 AND left_at IS NULL`, [id])
+      ).rows.map((r: { team_id: string }) => r.team_id)
+    const [first] = await teamOf()
+    expect(await activeTeamMembers(first as string)).toEqual([HR_N, id].sort())
+
+    await q(`UPDATE team_members SET left_at = now() WHERE user_id = $1`, [id])
+    await app.signContracts([id])
+    const who = { id, email: CREATED_EMAIL, role: 'SENIOR' as const }
+    const rejoin = (over: object) =>
+      app.call(who, 'POST', '/api/users/me/rejoin-team', { teamMode: 'CREATE_NEW', ...over })
+    const wrong = await rejoin(notHr)
+    expect(wrong.status).toBe(400)
+    expect(codeOf(wrong.body)).toBe('TEAM_HR_MEMBER_MUST_BE_HR')
+
+    const back = await rejoin({ hrIds })
+    expect(back.status, JSON.stringify(back.body)).toBe(201)
+    const [second] = await teamOf()
+    expect(second).not.toBe(first)
+    expect(await activeTeamMembers(second as string)).toEqual([HR_N, id].sort())
   })
 
   // Round 5 (SO-R4-1): a live drop team never outranks his regular team, even an archived one.
