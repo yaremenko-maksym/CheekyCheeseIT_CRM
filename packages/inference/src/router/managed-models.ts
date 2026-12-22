@@ -119,7 +119,7 @@ export function createManagedListWriter(opts: {
     if (ids.length === 0) return false
     const read = await readStateText(fs, opts.path)
     if (read.kind === 'unreadable') {
-      emit({ type: 'STATE_RESET', store: 'managed-list', reason: read.kind })
+      emit({ type: 'STATE_WRITE_FAILED', store: 'managed-list' })
       return false
     }
     const existing =

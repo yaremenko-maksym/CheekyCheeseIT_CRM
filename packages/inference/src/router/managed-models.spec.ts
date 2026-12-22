@@ -319,7 +319,7 @@ describe('the managed-list writer (SR-M-6)', () => {
       expect(await write('groq', [Q])).toBe(false)
       expect(fs.files.get(PATH)).toBe(before)
       expect(fs.tempNames).toEqual([])
-      expect(events).toEqual([{ type: 'STATE_RESET', store: 'managed-list', reason: 'unreadable' }])
+      expect(events).toEqual([{ type: 'STATE_WRITE_FAILED', store: 'managed-list' }])
     })
 
     it('says nothing when it refuses the new list: nothing was overwritten', async () => {
