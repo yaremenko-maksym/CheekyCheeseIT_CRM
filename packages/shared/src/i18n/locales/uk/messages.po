@@ -5007,6 +5007,10 @@ msgstr "Очікує виплати"
 msgid "Підписати рахунок"
 msgstr "Підписати рахунок"
 
+#: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
+msgid "Частка чистого прибутку"
+msgstr "Частка чистого прибутку"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Видалити транзакцію?"
 msgstr "Видалити транзакцію?"
