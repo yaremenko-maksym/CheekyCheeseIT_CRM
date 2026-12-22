@@ -79,7 +79,7 @@ const DROP_PROJECT = {
 
 const KEY = '11111111-1111-4111-8111-111111111111'
 const URL_OK = 'https://drive.google.com/file/d/1abc/view'
-const URL_EXPLORER = 'https://etherscan.io/tx/0xabc123def456'
+const URL_EXPLORER = `https://etherscan.io/tx/0x${'ab'.repeat(32)}`
 
 /** Sentinel for what `.returning()` hands back — identity-checked downstream. */
 const CREATED_ROW = { id: 'tx-created-1', type: 'MARKER', amount: '999', currency: 'USD' }
@@ -106,6 +106,7 @@ interface Harness {
   projectsFindFirst: ReturnType<typeof vi.fn>
   usersFindFirst: ReturnType<typeof vi.fn>
   documentsFindFirst: ReturnType<typeof vi.fn>
+  consumedFindFirst: ReturnType<typeof vi.fn>
   teamMembersFindMany: ReturnType<typeof vi.fn>
   insert: ReturnType<typeof vi.fn>
   values: ReturnType<typeof vi.fn>
@@ -120,6 +121,7 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
   const projectsFindFirst = vi.fn().mockResolvedValue(opts.project)
   const usersFindFirst = vi.fn().mockResolvedValue(opts.user)
   const documentsFindFirst = vi.fn().mockResolvedValue(undefined)
+  const consumedFindFirst = vi.fn().mockResolvedValue(undefined)
   const teamMembersFindMany = vi.fn().mockResolvedValue(opts.teams ?? [])
   const returning = vi.fn(async () => {
     order.push('insert')
@@ -134,6 +136,7 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
       users: { findFirst: usersFindFirst },
       documents: { findFirst: documentsFindFirst },
       teamMembers: { findMany: teamMembersFindMany },
+      consumedTxHashes: { findFirst: consumedFindFirst },
     },
     insert,
     // The insert runs in its own transaction (#1578); the double hands the same executor in.
@@ -159,6 +162,7 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
     projectsFindFirst,
     usersFindFirst,
     documentsFindFirst,
+    consumedFindFirst,
     teamMembersFindMany,
     insert,
     values,
@@ -390,6 +394,31 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     const row = h.values.mock.calls[0]![0] as Record<string, unknown>
     expect(row['currency']).toBe('USDT')
     expect(row['receiptExternalUrl']).toBe(URL_EXPLORER)
+  })
+
+  // ── On-chain link (#1721) ──────────────────────────────────────────────
+  it.each([
+    ['malformed', `https://etherscan.io/tx/0x${'a'.repeat(63)}`, 'FINANCE_TX_HASH_INVALID'],
+    ['already spent', URL_EXPLORER, 'FINANCE_TX_HASH_ALREADY_CONSUMED'],
+  ])('a link to a %s transfer is refused, nothing is written', async (_label, url, code) => {
+    const h = build({ project: k.project, user: k.user })
+    h.consumedFindFirst.mockResolvedValue({ purpose: 'SALARY', referenceId: null })
+
+    await expect(
+      call(h, k, payload({ currency: 'USDT', receiptExternalUrl: url })),
+    ).rejects.toMatchObject({ status: 400, response: { code } })
+    expect(h.insert).not.toHaveBeenCalled()
+  })
+
+  it('a replay answers with the first income even when its transfer is spent by now', async () => {
+    const h = build({ project: k.project, user: k.user })
+    h.txFindFirst.mockResolvedValueOnce({ id: 'existing-1' })
+    h.consumedFindFirst.mockResolvedValue({ purpose: 'PAYOUT', referenceId: 'req-1' })
+
+    await expect(
+      call(h, k, payload({ currency: 'USDT', receiptExternalUrl: URL_EXPLORER })),
+    ).resolves.toBe('FOUND:existing-1')
+    expect(h.consumedFindFirst).not.toHaveBeenCalled()
   })
 
   // ── Receipt document binding (HIGH-1) ──────────────────────────────────

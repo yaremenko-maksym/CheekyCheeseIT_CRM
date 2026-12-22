@@ -1118,7 +1118,96 @@ describe('resolveReceiptHashTransition — malformed hash', () => {
   })
 })
 
+describe('assertIncomeLinkFree — a SENIOR or DROP income link (#1721)', () => {
+  const MALFORMED = `https://etherscan.io/tx/0x${'a'.repeat(63)}`
+  const PLAIN = 'https://drive.google.com/file/d/1abc/view'
+  const INVALID = { status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } }
+  const CONSUMED = { status: 400, response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' } }
+  const stored = (receiptExternalUrl: string | null, payoutRequestId: string | null = null) => ({
+    receiptExternalUrl,
+    payoutRequestId,
+  })
+
+  it('a malformed new link is refused without a registry read, on creation and on an edit', async () => {
+    const h = makeHarness()
+    await expect(h.svcClaim.assertIncomeLinkFree(MALFORMED, SENIOR)).rejects.toMatchObject(INVALID)
+    await expect(
+      h.svcClaim.assertIncomeLinkFree(MALFORMED, DROP, stored(PLAIN)),
+    ).rejects.toMatchObject(INVALID)
+    expect(h.consumedFindFirst).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, null, PLAIN])('%s names no transfer: nothing is read', async (link) => {
+    const h = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: 'sal-1' } })
+    await expect(h.svcClaim.assertIncomeLinkFree(link, SENIOR)).resolves.toBeUndefined()
+    expect(h.consumedFindFirst).not.toHaveBeenCalled()
+  })
+
+  it('a free transfer passes; the lookup is by the normalised hash of an active claim', async () => {
+    const h = makeHarness()
+    await expect(h.svcClaim.assertIncomeLinkFree(H1_URL_UPPER, SENIOR)).resolves.toBeUndefined()
+    expect(h.consumedFindFirst).toHaveBeenCalledExactlyOnceWith({
+      where: and(eq(consumedTxHashes.txHash, H1), isNull(consumedTxHashes.releasedAt)),
+      columns: { purpose: true, referenceId: true },
+    })
+  })
+
+  it.each([
+    ['on creation', undefined, 'sal-1'],
+    ['on an edit of an income without a payout', stored(PLAIN), 'sal-1'],
+    ['by a claim that names no record', stored(PLAIN), null],
+    ['by another payout', stored(PLAIN, 'req-own'), 'req-other'],
+  ])('a transfer held %s is refused', async (_case, row, referenceId) => {
+    const h = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId } })
+    await expect(h.svcClaim.assertIncomeLinkFree(H1, SENIOR, row)).rejects.toMatchObject(CONSUMED)
+  })
+
+  it('the transfer that paid the payout of this income is accepted', async () => {
+    const h = makeHarness({ consumedFindFirst: { purpose: 'PAYOUT', referenceId: 'req-own' } })
+    await expect(
+      h.svcClaim.assertIncomeLinkFree(H1, SENIOR, stored(null, 'req-own')),
+    ).resolves.toBeUndefined()
+  })
+
+  it.each([MALFORMED, H1])('the stored link %s is no new evidence: nothing is read', async (link) => {
+    const h = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: 'sal-1' } })
+    await expect(
+      h.svcClaim.assertIncomeLinkFree(link, SENIOR, stored(link)),
+    ).resolves.toBeUndefined()
+    expect(h.consumedFindFirst).not.toHaveBeenCalled()
+  })
+
+  it.each(['SENIOR_INCOME', 'DROP_INCOME'])(
+    'attach-receipt and the ADMIN edit apply it to a %s, which still claims nothing',
+    async (type) => {
+      const row = { id: 'inc-1', type, status: 'PENDING', txHash: null, ...stored(null) }
+      const free = makeHarness()
+      expect(await free.priv.resolveReceiptHashTransition(row, H1, ADMIN)).toEqual({
+        txHashPatch: {},
+        claimHash: null,
+        staleClaim: false,
+      })
+      const held = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: 'sal-1' } })
+      await expect(held.priv.resolveReceiptHashTransition(row, H1, ADMIN)).rejects.toMatchObject(
+        CONSUMED,
+      )
+      await expect(
+        free.priv.resolveReceiptHashTransition(row, MALFORMED, ADMIN),
+      ).rejects.toMatchObject(INVALID)
+    },
+  )
+})
+
 describe('consumedRefusal — who learns that the holder is deleted (#1697, criterion 7)', () => {
+  it('reads on the connection it is given', async () => {
+    const h = makeHarness()
+    const conn = makeHarness(holder())
+    const err = await h.svcClaim.consumedRefusal(H1, ADMIN, conn.client as never)
+    expect(err.getResponse()).toMatchObject({ code: 'FINANCE_TX_HASH_HELD_BY_DELETED' })
+    expect(h.consumedFindFirst).not.toHaveBeenCalled()
+  })
+
+
   const DELETED_AT = new Date('2026-12-18T09:30:00.000Z')
   const holder = (over: Record<string, unknown> = {}) => ({
     consumedFindFirst: { purpose: 'SALARY', referenceId: 'tx-1' },

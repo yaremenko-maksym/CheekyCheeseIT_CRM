@@ -199,7 +199,8 @@ export class TransactionsService {
       new AdminEditService(db, this.onChainClaim, this.editCascade, this.invoicesService)
     this.projectFinanceSettings = projectFinanceSettings ?? new ProjectFinanceSettingsService(db)
     this.payoutConfirmation = payoutConfirmation ?? new PayoutConfirmationService(db, lifecycle)
-    this.seniorDropIncome = seniorDropIncome ?? new SeniorDropIncomeService(db, lifecycle)
+    this.seniorDropIncome =
+      seniorDropIncome ?? new SeniorDropIncomeService(db, lifecycle, this.onChainClaim)
     this.incomeReceipt =
       incomeReceipt ?? new IncomeReceiptService(db, this.documentsService, this.onChainClaim)
   }
@@ -328,11 +329,12 @@ export class TransactionsService {
     const isManager = currentUser.role === 'MANAGER'
     // Owner decision A2 (2026-12-06): another user's rows for a MANAGER are that user's rows inside
     // his snapshot scope (`managerSnapshotScope`), both in SQL so no later filter can widen them.
-    // A route uuid may be upper case; the session id and stored ids are lower case.
+    // A request uuid may be upper case; the session id and stored ids are lower case.
     const partyUserId = filters?.partyUserId?.toLowerCase()
+    const seniorId = filters?.seniorId?.toLowerCase()
+    const projectId = filters?.projectId?.toLowerCase()
     // An absent filter stays undefined (undefined !== id yields undefined).
     const otherParty =
-      // Stryker disable next-line LogicalOperator: equivalent — `otherParty` is read only under `isManager` (formerPartner, the findMany where), so widening the gate to `||` is unobservable; it stays as defence in depth.
       isManager && partyUserId !== currentUser.id ? partyUserId : undefined
     // Former partner history (design 2026-12-12 §5.1): resolved once, server-side; read only.
     const formerPartner =
@@ -458,14 +460,10 @@ export class TransactionsService {
     // Apply optional filters
     if (filters?.type) result = result.filter((tx) => tx.type === filters.type)
     if (filters?.status) result = result.filter((tx) => tx.status === filters.status)
-    if (filters?.projectId) {
-      result = result.filter((tx) => tx.projectId === filters.projectId)
-    }
+    if (projectId) result = result.filter((tx) => tx.projectId === projectId)
     // Item 11/12: the counterparties are stripped from a MANAGER's rows, so he cannot filter on them.
-    if (filters?.seniorId && !isManager) {
-      result = result.filter(
-        (tx) => tx.senderId === filters.seniorId || tx.receiverId === filters.seniorId,
-      )
+    if (seniorId && !isManager) {
+      result = result.filter((tx) => tx.senderId === seniorId || tx.receiverId === seniorId)
     }
     if (partyUserId) {
       result = result.filter((tx) => tx.senderId === partyUserId || tx.receiverId === partyUserId)
@@ -475,7 +473,7 @@ export class TransactionsService {
     if (isManager) {
       const rows = result.map((tx) => mapTxForManagerRead(tx, currentUser, formerPartner))
       // Filtered again on the mapped rows: a project his row hides never matches.
-      return filters?.projectId ? rows.filter((tx) => tx.projectId === filters.projectId) : rows
+      return projectId ? rows.filter((tx) => tx.projectId === projectId) : rows
     }
     return result.map((tx) => mapTx(tx, currentUser))
   }

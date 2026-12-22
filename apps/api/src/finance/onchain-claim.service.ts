@@ -125,6 +125,9 @@ export class OnChainClaimService {
     claimHash: string | null
     staleClaim: boolean
   }> {
+    if (tx.type === 'SENIOR_INCOME' || tx.type === 'DROP_INCOME') {
+      await this.assertIncomeLinkFree(nextExternalUrl, currentUser, tx)
+    }
     if (tx.type !== 'ADMIN_INCOME' && tx.type !== 'SALARY') {
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
@@ -173,16 +176,39 @@ export class OnChainClaimService {
   }
 
   /**
+   * Issue #1721: a SENIOR or DROP income names the client's transfer but never claims it, because
+   * the payout of that same income may be paid with it. So a NEW link is refused when its hash is
+   * malformed, or when another record holds the transfer. The income's own payout is no other
+   * record. The link `row` already stores is no new evidence; `validateTransaction` checks it.
+   */
+  async assertIncomeLinkFree(
+    nextExternalUrl: string | null | undefined,
+    currentUser: SessionUser,
+    row?: Pick<typeof transactions.$inferSelect, 'receiptExternalUrl' | 'payoutRequestId'>,
+  ): Promise<void> {
+    if (row && nextExternalUrl === row.receiptExternalUrl) return
+    const txHash = txHashOrRefuse(nextExternalUrl)
+    if (!txHash) return
+    const holder = await findConsumedTxHash(this.db.db, txHash)
+    if (!holder || (row?.payoutRequestId && holder.referenceId === row.payoutRequestId)) return
+    throw await this.consumedRefusal(txHash, currentUser)
+  }
+
+  /**
    * The refusal for a transfer another record holds. An ADMIN whose blocker is a soft-deleted
    * record is told so, because only an ADMIN can release that claim; every other role gets the
    * generic code and no lookup, so nothing tells it that a deleted record exists.
    *
-   * Reads on the base connection: after the 23505 of a lost claim the caller's transaction is
-   * aborted, so call this once that transaction has ended.
+   * Reads on the base connection by default: after the 23505 of a lost claim the caller's
+   * transaction is aborted, so call this once that transaction has ended. A caller still inside a
+   * healthy transaction passes it as `conn`.
    */
-  async consumedRefusal(txHash: string | null, currentUser: SessionUser): Promise<HttpException> {
+  async consumedRefusal(
+    txHash: string | null,
+    currentUser: SessionUser,
+    conn: DrizzleTx = this.db.db as unknown as DrizzleTx,
+  ): Promise<HttpException> {
     if (txHash && currentUser.role === 'ADMIN') {
-      const conn = this.db.db as unknown as DrizzleTx
       const claim = await findConsumedTxHash(conn, txHash)
       if (claim) {
         const holder = await this.describeReferent(conn, claim.purpose, claim.referenceId)

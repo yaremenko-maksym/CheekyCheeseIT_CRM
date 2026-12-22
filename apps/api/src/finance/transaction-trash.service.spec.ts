@@ -106,7 +106,9 @@ describe('TransactionTrashService.restoreTransactionRow', () => {
     )
     expect(m.returning).toHaveBeenCalledWith({
       type: transactions.type,
+      status: transactions.status,
       txHash: transactions.txHash,
+      receiptExternalUrl: transactions.receiptExternalUrl,
     })
   })
 
@@ -125,7 +127,9 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
   const harness = (over: Record<string, unknown> = {}) =>
     makeDb({
       txRow: DELETED_ROW,
-      updatedRows: [{ type: 'ADMIN_INCOME', txHash: HASH, ...over }],
+      updatedRows: [
+        { type: 'ADMIN_INCOME', status: 'PAID', txHash: HASH, receiptExternalUrl: null, ...over },
+      ],
     })
   const restore = (m: ReturnType<typeof makeDb>, actor = ADMIN) =>
     new TransactionTrashService(m.db).restoreTransactionRow(TX_ID, 'reason', actor)
@@ -156,6 +160,42 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
       referenceId: TX_ID,
       consumedByUserId: 'admin-1',
     })
+  })
+
+  // SR-L-1 (#1688): the two legacy shapes that used to come back live without a claim.
+  const LINK = `https://etherscan.io/tx/${HASH.toUpperCase().replace('0X', '0x')}`
+  it.each([
+    ['an income', 'ADMIN_INCOME', { txHash: null, receiptExternalUrl: LINK }],
+    ['a paid salary', 'SALARY', { txHash: null, receiptExternalUrl: LINK }],
+    ['a deposit', 'COMPANY_DEPOSIT', { txHash: null, receiptExternalUrl: LINK }],
+    ['a deposit with a recorded hash', 'COMPANY_DEPOSIT', {}],
+    // The recorded hash wins over a link that names another transfer.
+    [
+      'an income whose link differs',
+      'ADMIN_INCOME',
+      { receiptExternalUrl: `0x${'cd'.repeat(32)}` },
+    ],
+  ])('claims the transfer of %s', async (_case, type, over) => {
+    await restore(harness({ type, ...over }))
+    expect(consumeTxHashMock).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      txHash: HASH,
+      purpose: type,
+      referenceId: TX_ID,
+      consumedByUserId: 'admin-1',
+    })
+  })
+
+  it.each([
+    ['an income whose hash is only in the link', { txHash: null, receiptExternalUrl: LINK }],
+    ['a deposit', { type: 'COMPANY_DEPOSIT' }],
+  ])('refuses %s when another record holds the transfer', async (_case, over) => {
+    findConsumedMock.mockResolvedValueOnce({ purpose: 'PAYOUT', referenceId: 'request-9' })
+    const m = harness(over)
+    await expect(restore(m)).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED' },
+    })
+    expect(m.values).not.toHaveBeenCalled()
   })
 
   describe('a claim that follows an ADMIN release', () => {
@@ -249,6 +289,9 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     ['an income with a synthetic marker', { txHash: '0xMANUAL-1' }],
     ['an income with a malformed stored hash', { txHash: `0x${'a'.repeat(63)}` }],
     ['a salary without a hash', { type: 'SALARY', txHash: null }],
+    ['a salary not paid yet', { type: 'SALARY', status: 'PENDING' }],
+    ['a deposit not credited yet', { type: 'COMPANY_DEPOSIT', status: 'PENDING' }],
+    ['a senior income', { type: 'SENIOR_INCOME', txHash: null, receiptExternalUrl: LINK }],
   ])('%s is restored without touching the registry', async (_case, over) => {
     const m = harness(over)
     await expect(restore(m)).resolves.toBeUndefined()
