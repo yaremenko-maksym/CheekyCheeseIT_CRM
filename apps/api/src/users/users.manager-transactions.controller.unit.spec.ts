@@ -52,6 +52,12 @@ describe('UsersController.getUserTransactions — MANAGER', () => {
     expect(tx.findAll).toHaveBeenCalledWith(MANAGER, { partyUserId: 'mgr-1' })
   })
 
+  // Backlog 501: the route accepts an uppercase uuid.
+  it('himself by his uppercase id: the same answer', async () => {
+    expect(await controller.getUserTransactions('MGR-1', MANAGER)).toBe(ROWS)
+    expect(users.findById).not.toHaveBeenCalled()
+  })
+
   it('with no transactions service wired: an empty list, never a crash', async () => {
     const bare = new UsersController(
       users as unknown as UsersService,

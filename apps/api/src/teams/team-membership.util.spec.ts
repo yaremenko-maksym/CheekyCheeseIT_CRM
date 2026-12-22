@@ -884,6 +884,16 @@ describe('removeTeamMember', () => {
     })
   })
 
+  it('404 and no audit row when the row was closed since the read', async () => {
+    const m = makeDeps({ team: team([{ userId: 'j1', role: 'JUNIOR' }]), alreadyBack: true })
+    vi.mocked(markSeniorDirty).mockClear()
+    await expect(removeTeamMember(m.deps, 'T1', 'j1', admin)).rejects.toMatchObject(
+      refusal(404, 'TEAM_MEMBER_NOT_FOUND'),
+    )
+    expect(m.record).not.toHaveBeenCalled()
+    expect(markSeniorDirty).not.toHaveBeenCalled()
+  })
+
   it('marks the removed user dirty in the same tx, after the membership write and the audit row', async () => {
     const m = makeDeps({ team: team([{ userId: 'j1', role: 'JUNIOR' }]) })
     vi.mocked(markSeniorDirty)

@@ -86,9 +86,6 @@ export function assertCanJoinTeam(user: { archivedAt: Date | null }): void {
  *
  * Order: everyone who joins in ONE call (`lockUserRowsFirst` sorts them), before any team row lock.
  * Never for a user the same transaction later locks `FOR UPDATE`.
- *
- * Accepted exception (backlog 502, SR-R8-L-1): `reconcileSeniorTeamTx` locks the team row before the
- * `users` rows of the HRs it adds (the FK of their membership rows). Its caller retries a deadlock.
  */
 export async function lockJoiningUsers(
   handle: DatabaseService['db'] | DrizzleTx,
