@@ -31,7 +31,8 @@ jobs:
   # Branch protection requires the context `Typecheck · Lint · Unit Tests`.
   # That name now belongs to the thin AGGREGATOR job `quality` (below), which
   # `needs:` the parallel legs `quality_core` (typecheck/lint/shared+landing unit/build),
-  # `unit_web` (web unit tests), `unit_api` (api unit tests) and `guard_tests`.
+  # `unit_web` (web unit tests), `unit_api` (api unit tests), `guard_tests`, `prod_images`
+  # (production image build + boot) and `ddl_parity` (schema vs manual DDL).
   # Same shape as `mutation` -> `mutation_summary` and `e2e` -> `e2e_summary`. The legs have their own, NON-required names; never
   # rename the aggregator's `name:` — a vanished required context does not go
   # red, it hangs every PR in "waiting" forever.
@@ -1324,6 +1325,7 @@ jobs:
           pg() { docker exec -i "$PG_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U crm_user "$@"; }
           pg -d postgres -c "CREATE DATABASE crm_parity_probe"
           DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_parity_probe pnpm --filter @crm/api db:push > /dev/null
+          pg -d crm_parity_probe < apps/api/drizzle/manual/2026-10-18_db_roles.sql
           python3 scripts/devops/check-schema-ddl-parity.py plan --all > "$RUNNER_TEMP/all.tsv"
           ok=0; bad=0
           while IFS=$'\t' read -r tx name; do
@@ -1339,7 +1341,7 @@ jobs:
         run: echo "No Drizzle schema, @crm/shared source or manual DDL change — schema parity skipped."
 
   # REQUIRED CONTEXT: `Typecheck · Lint · Unit Tests`. Aggregator over the
-  # parallel legs (quality_core, unit_web, unit_api, guard_tests); green <=> all legs green. `if: always()` so it still
+  # parallel legs (quality_core, unit_web, unit_api, guard_tests, prod_images, ddl_parity); green <=> all legs green. `if: always()` so it still
   # reports (red) when a leg fails instead of being skipped — a skipped
   # required check counts as passing for merge purposes in some configs, and
   # a never-reported one hangs the PR. The `ci-failed` label lives in the

@@ -25,6 +25,7 @@ WORK="${PARITY_WORK_DIR:-$(mktemp -d)}"
 GUARD="$ROOT/scripts/devops/check-schema-ddl-parity.py"
 DB1=crm_parity_base
 DB2=crm_parity_head
+ROLES_FILE=2026-10-18_db_roles.sql
 
 db_url() { printf 'postgresql://%s:%s@localhost:%s/%s' "$PGUSER" "$PGPASSWORD" "$PGPORT" "$1"; }
 pg() { docker exec -i "$PG_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U "$PGUSER" "$@"; }
@@ -66,6 +67,12 @@ push_tree "$ROOT" "$DB2"
 BASE_TREE="$WORK/base-tree"
 git -C "$ROOT" worktree add --detach "$BASE_TREE" "$PARITY_BASE_SHA" >/dev/null
 push_tree "$BASE_TREE" "$DB1"
+
+# Deploy applies the roles file before every other manual file, and role-gated files
+# (job_queue append-only triggers, redaction callable) refuse to run without the roles.
+# No crm_roles.*_verifier GUC is set, so the roles get no password (the file's own contract).
+echo "apply $ROLES_FILE (prerequisite, as deploy) -> $DB1"
+pg -d "$DB1" <"$ROOT/apps/api/drizzle/manual/$ROLES_FILE"
 
 while IFS=$'\t' read -r tx name; do
   [ -n "$name" ] || continue
