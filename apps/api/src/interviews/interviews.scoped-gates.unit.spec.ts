@@ -494,11 +494,21 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
   ) {
     const built = service({ interviewSeniorId: IN_SCOPE })
     const projects = { assertMayCreateFromInterview: vi.fn(assertMayCreateFromInterview) }
-    // CR-M-2: the card's linked project, read under the board lock.
+    // CR-M-2: the card's linked project, read under the board lock. Like Postgres, the double
+    // answers only the selected columns, so a read that drops `createdProjectId` sees no link.
     const tx = built.tx as unknown as { select: unknown }
-    tx.select = vi.fn(() => ({
+    tx.select = vi.fn((cols: Record<string, unknown>) => ({
       from: () => ({
-        where: () => (built.calls.push('linked'), Promise.resolve(linkedRows)),
+        where: () => (
+          built.calls.push('linked'),
+          Promise.resolve(
+            linkedRows.map((row) =>
+              Object.fromEntries(
+                Object.keys(cols).map((k) => [k, (row as Record<string, unknown>)[k]]),
+              ),
+            ),
+          )
+        ),
       }),
     }))
     const db = (built.svc as unknown as { db: unknown }).db
