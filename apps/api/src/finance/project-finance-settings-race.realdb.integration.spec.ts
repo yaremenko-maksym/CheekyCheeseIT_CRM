@@ -296,6 +296,23 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
     expect(await stored()).toEqual({ share: 25, mirror: 25, salary: '500.00', rows: 1 })
   })
 
+  it('a salary-only save against the approval of 35 %: both rows end at 35, both succeed', async () => {
+    await save(first, { seniorSharePercentOverride: 20 })
+    const { notify, approvalsSvc, audit } = projectsService()
+    const read = {} as ProjectReadService
+    await new ProjectShareChangeService(
+      first.svc,
+      approvalsSvc,
+      read,
+      audit,
+      notify,
+    ).proposeSeniorShareChange(PROJECT_ID, SENIOR_ID, 35, ADMIN, 'I17191', undefined)
+    const raced = await race(approve, () => save(second, { juniorSalaryOverride: 500 }))
+    expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+    // CR-L-1: the left-out share is read under the project lock, after the approval committed 35.
+    expect(await stored()).toEqual({ share: 35, mirror: 35, salary: '500.00', rows: 1 })
+  })
+
   it('two first saves at one time: one row, the second replaces the first', async () => {
     const raced = await race(
       parked(() => save(first, { seniorSharePercentOverride: 20, juniorSalaryOverride: 300 })),
