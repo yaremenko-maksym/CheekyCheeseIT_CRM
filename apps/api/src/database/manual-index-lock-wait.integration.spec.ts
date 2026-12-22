@@ -366,6 +366,40 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
     }
   })
 
+  it('an old row outside the salary_origin domain leaves the constraint not validated, and the file says so', async () => {
+    const manual = FILES.find(({ file }) => file.endsWith('_salary_transactions_prepare.sql'))!
+    await pool.query(manual.setup!)
+    await pool.query(`ALTER TABLE transactions ADD COLUMN salary_origin varchar(8)`)
+    await pool.query(`INSERT INTO transactions (salary_origin) VALUES ('Manual')`)
+    const deploy = await pool.connect()
+    const notices: string[] = []
+    const onNotice = (notice: { message?: string | undefined }): void => {
+      if (notice.message?.includes('stays NOT VALID')) notices.push(notice.message)
+    }
+    deploy.on('notice', onNotice)
+    const validated = async (): Promise<boolean | undefined> => {
+      const { rows } = await pool.query<{ convalidated: boolean }>(
+        `SELECT convalidated FROM pg_constraint
+          WHERE conname = 'ck_transactions_salary_origin_domain'
+            AND conrelid = 'transactions'::regclass`,
+      )
+      return rows[0]?.convalidated
+    }
+    try {
+      await applyFile(deploy, manual)
+      expect(await validated()).toBe(false)
+      expect(notices).toHaveLength(1)
+
+      await pool.query(`UPDATE transactions SET salary_origin = 'MANUAL'`)
+      await applyFile(deploy, manual)
+      expect(await validated()).toBe(true)
+      expect(notices).toHaveLength(1)
+    } finally {
+      deploy.off('notice', onNotice)
+      deploy.release()
+    }
+  })
+
   it('a deadlock ends one attempt, and the next one applies the file', async () => {
     const manual = FILES.find(({ file }) => file.endsWith('_interviews_job_opportunity.sql'))!
     const writer = await pool.connect()
