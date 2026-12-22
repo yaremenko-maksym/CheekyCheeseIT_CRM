@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# test-check-schema-ddl-parity.sh — proves scripts/devops/check-schema-ddl-parity.py
+# goes RED when the head push declares something the base push + manual DDL lacks
+# (task-audit-hardening §C3/§C4, backlog 434), and stays green on the differences
+# that are not drift: column order (ADD COLUMN appends), objects Drizzle does not
+# model (triggers, functions with `;` in a dollar-quoted body), enum label order.
+#
+# The fixtures are pg_dump --schema-only shaped text. The end-to-end proof against a
+# real Postgres is the `ddl_parity` job in ci.yml; this file pins the comparator.
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SELF_DIR/lib/harness.sh"
+
+GUARD="$GUARD_DIR/check-schema-ddl-parity.py"
+WS="$(guard_test_workspace)"
+trap 'rm -rf "$WS"' EXIT
+
+cat >"$WS/head.sql" <<'SQL'
+--
+-- PostgreSQL database dump
+--
+\restrict abc123
+SET statement_timeout = 0;
+SELECT pg_catalog.set_config('search_path', '', false);
+CREATE TYPE public.role AS ENUM (
+    'ADMIN',
+    'HR',
+    'DROP'
+);
+CREATE TABLE public.users (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email text NOT NULL,
+    score integer DEFAULT 0 NOT NULL,
+    role public.role NOT NULL,
+    CONSTRAINT users_score_check CHECK ((score >= 0))
+);
+CREATE TABLE public.events (
+    id bigint NOT NULL,
+    at timestamp with time zone NOT NULL
+)
+PARTITION BY RANGE (at);
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX users_email_idx ON public.users USING btree (email);
+\unrestrict abc123
+SQL
+
+# Same schema, different column order, plus objects only manual DDL creates.
+cat >"$WS/base-ok.sql" <<'SQL'
+\restrict zzz999
+SET client_encoding = 'UTF8';
+CREATE FUNCTION public.touch() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  NEW.score := NEW.score + 1;
+  RETURN NEW;
+END;
+$$;
+CREATE TYPE public.role AS ENUM (
+    'ADMIN',
+    'DROP',
+    'HR'
+);
+CREATE TABLE public.users (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email text NOT NULL,
+    role public.role NOT NULL,
+    score integer DEFAULT 0 NOT NULL,
+    CONSTRAINT users_score_check CHECK ((score >= 0))
+);
+CREATE TABLE public.events (
+    id bigint NOT NULL,
+    at timestamp with time zone NOT NULL
+)
+PARTITION BY RANGE (at);
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX users_email_idx ON public.users USING btree (email);
+CREATE INDEX users_hr_partial_idx ON public.users USING btree (email) WHERE (role = 'HR'::public.role);
+CREATE TRIGGER users_touch BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.touch();
+\unrestrict zzz999
+SQL
+
+# C4 negative control: the schema gained `score`, no manual file adds it.
+grep -v 'score integer' "$WS/base-ok.sql" >"$WS/base-no-column.sql"
+sed 's/score integer DEFAULT 0 NOT NULL/score integer DEFAULT 1 NOT NULL/' "$WS/base-ok.sql" >"$WS/base-default.sql"
+grep -v 'users_email_idx' "$WS/base-ok.sql" >"$WS/base-no-index.sql"
+grep -v "'HR'" "$WS/base-ok.sql" | grep -v users_hr_partial_idx >"$WS/base-no-label.sql"
+sed 's/PARTITION BY RANGE (at)/PARTITION BY LIST (at)/' "$WS/base-ok.sql" >"$WS/base-partition.sql"
+printf -- '-- empty\n' >"$WS/empty.sql"
+
+run() { python3 "$GUARD" "$@"; }
+
+assert_red "schema column without a manual file -> blocked, names the column" \
+  --contains "COLUMN public.users: score integer DEFAULT 0 NOT NULL" \
+  --contains "missing after base push" \
+  -- run compare "$WS/base-no-column.sql" "$WS/head.sql"
+
+assert_red "manual file creates the column with another default -> blocked" \
+  --contains "COLUMN public.users: score integer DEFAULT 0 NOT NULL" \
+  -- run compare "$WS/base-default.sql" "$WS/head.sql"
+
+assert_red "schema index without a manual file -> blocked" \
+  --contains "CREATE UNIQUE INDEX users_email_idx ON public.users USING btree (email)" \
+  -- run compare "$WS/base-no-index.sql" "$WS/head.sql"
+
+assert_red "schema enum label without a manual ALTER TYPE -> blocked" \
+  --contains "ENUM public.role LABEL 'HR'" \
+  -- run compare "$WS/base-no-label.sql" "$WS/head.sql"
+
+assert_red "partition clause differs -> blocked (table tail is compared)" \
+  --contains "TABLE public.events PARTITION BY RANGE (at)" \
+  -- run compare "$WS/base-partition.sql" "$WS/head.sql"
+
+assert_red "a dump without CREATE TABLE is refused, not read as parity" \
+  --contains "the dump did not run" \
+  -- run compare "$WS/empty.sql" "$WS/head.sql"
+
+assert_green "column order, trigger, function body with ';', partial index -> parity" \
+  --contains "Schema parity: OK" \
+  --contains "+ CREATE TRIGGER users_touch" \
+  --contains "notice: enum public.role label order differs" \
+  --not-contains "::error::" \
+  -- run compare "$WS/base-ok.sql" "$WS/head.sql"
+
+assert_green "identical dumps -> parity" \
+  --contains "Schema parity: OK" \
+  -- run compare "$WS/head.sql" "$WS/head.sql"
+
+assert_red "unknown subcommand -> usage error" \
+  --contains "usage:" \
+  -- run frobnicate
+
+# plan reads the real deploy.yml (through check-prod-ddl-wiring.py's parser).
+plan_order() {
+  local out
+  out="$(python3 "$GUARD" plan "$@")" || return 1
+  printf '%s\n' "$out"
+  # deploy.yml applies the audit-hardening constraints long before the IOU close file.
+  python3 - "$out" <<'PY'
+import sys
+names = [line.split("\t")[1] for line in sys.argv[1].splitlines()]
+want = ["2026-07-04_audit_hardening_constraints.sql", "2026-12-06_retained_iou_close.sql"]
+sys.exit(0 if names == want else 1)
+PY
+}
+
+assert_green "plan: deploy order, privilege-only and unwired files skipped with a reason" \
+  --contains "skip 2026-10-18_db_grants.sql: per-class GRANTs only" \
+  --contains "skip 2026-07-15_settle_phantom_cleanup.sql: deploy.yml does not apply it" \
+  -- plan_order apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql \
+  apps/api/drizzle/manual/2026-10-18_db_grants.sql \
+  apps/api/drizzle/manual/2026-07-15_settle_phantom_cleanup.sql \
+  apps/api/drizzle/manual/2026-07-04_audit_hardening_constraints.sql
+
+assert_green "plan: no changed manual file -> nothing to apply" \
+  --not-contains ".sql" \
+  -- python3 "$GUARD" plan
+
+guard_test_summary "test-check-schema-ddl-parity.sh"

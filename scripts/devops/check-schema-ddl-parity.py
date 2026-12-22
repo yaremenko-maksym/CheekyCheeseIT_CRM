@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""
+check-schema-ddl-parity.py — a Drizzle schema change must ship with the manual DDL that
+production runs (task-audit-hardening §C3, backlog 434).
+
+Why. CI and E2E build their databases with `drizzle-kit push`; production gets only the
+files of apps/api/drizzle/manual/ that deploy.yml applies. A column declared in
+schema.ts with no manual file passes every test and fails in production with 42703
+(backlog 434: six such objects, found by hand). check-prod-ddl-wiring.py proves each
+manual file is copied and applied; nothing proved the files create what the schema
+declares.
+
+The comparison (driven by scripts/devops/ci-schema-ddl-parity.sh):
+  database 1 = `db:push` of the PR base commit, then every manual file the PR adds or
+               changes, in the order deploy.yml applies them;
+  database 2 = `db:push` of the PR head.
+Production's own baseline is not reproducible from the manual files alone (they assume
+the push-era schema), so the base push stands in for it and only the PR's delta is
+judged.
+
+Subcommands:
+  plan <changed-file>...   print `<single_tx 0|1><TAB><file>` for each apply, in deploy
+                           order, of a changed manual file. Files in PRIVILEGE_ONLY are
+                           skipped with their reason on stderr; a changed file deploy.yml
+                           does not apply is reported on stderr (the wiring guard owns it).
+  compare <db1.sql> <db2.sql>
+                           normalise both `pg_dump --schema-only` outputs and fail when
+                           database 2 (what Drizzle models) holds an item database 1
+                           lacks. Items only database 1 holds are objects Drizzle does not
+                           model (triggers, functions, partial indexes): listed, not failed.
+
+The comparison is one-directional on purpose: "compare only what Drizzle models" (task
+§C3). Each column is its own item, because `ALTER TABLE ADD COLUMN` appends while a fresh
+push writes schema order; enum labels are items too, and a label-order difference is a
+notice (production appends; Drizzle does not depend on order).
+
+Exit codes: 0 parity, 1 a missing item (or a plan error), 2 usage / unreadable input.
+"""
+
+import importlib.util
+import os
+import re
+import sys
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+WIRING_GUARD = os.path.join(SCRIPT_DIR, "check-prod-ddl-wiring.py")
+
+# Manual files that change only roles, grants and privileges. Drizzle models none of
+# that, the dumps are taken with --no-privileges, and these files cannot run on a
+# push-only database (the grants file raises when the roles file has not run first).
+PRIVILEGE_ONLY = {
+    "2026-10-18_db_roles.sql": "creates the application roles; roles are not modelled by Drizzle",
+    "2026-10-18_db_grants.sql": "per-class GRANTs only; dumps are compared with --no-privileges",
+    "2026-10-18_db_privileges_check.sql": "a read-only catalog check of grants, creates nothing",
+}
+
+SINGLE_TX_RE = re.compile(r"(?<!\S)(?:--single-transaction|-1)(?!\S)")
+
+
+# ── plan ──────────────────────────────────────────────────────────────────────
+
+
+def load_wiring_guard():
+    spec = importlib.util.spec_from_file_location("prod_ddl_wiring", WIRING_GUARD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def deploy_applies():
+    """[(file name, single_tx)] for every psql apply in deploy.yml, in execution order."""
+    guard = load_wiring_guard()
+    steps = guard.parse_steps(guard.read_deploy_yml())
+    return [(name, bool(SINGLE_TX_RE.search(cmd))) for _job, name, cmd in guard.applied_commands(steps)]
+
+
+def plan(changed, applies):
+    """Return (apply list, notes). Pure: `applies` is deploy_applies() output."""
+    changed = {os.path.basename(c) for c in changed if c.endswith(".sql")}
+    applied_names = {name for name, _tx in applies}
+    notes = []
+    for name in sorted(changed):
+        if name in PRIVILEGE_ONLY:
+            notes.append("skip {}: {}".format(name, PRIVILEGE_ONLY[name]))
+        elif name not in applied_names:
+            notes.append("skip {}: deploy.yml does not apply it (check-prod-ddl-wiring.py owns that)".format(name))
+    out = [(name, tx) for name, tx in applies if name in changed and name not in PRIVILEGE_ONLY]
+    return out, notes
+
+
+# ── dump normalisation ────────────────────────────────────────────────────────
+
+DOLLAR_TAG_RE = re.compile(r"\$[A-Za-z_0-9]*\$")
+SKIP_LINE_RE = re.compile(r"^(--|\\restrict\b|\\unrestrict\b|SET |SELECT pg_catalog\.set_config\()")
+CREATE_TABLE_RE = re.compile(r"^CREATE (?:UNLOGGED )?TABLE (\S+) \(")
+CREATE_ENUM_RE = re.compile(r"^CREATE TYPE (\S+) AS ENUM \((.*)\)$", re.DOTALL)
+
+
+def split_statements(dump):
+    """Split pg_dump text into statements; dollar-quoted bodies may hold `;`."""
+    statements, current, open_tag = [], [], None
+    for line in dump.splitlines():
+        if open_tag is None and not current and (not line.strip() or SKIP_LINE_RE.match(line)):
+            continue
+        current.append(line)
+        for tag in DOLLAR_TAG_RE.findall(line):
+            if open_tag is None:
+                open_tag = tag
+            elif tag == open_tag:
+                open_tag = None
+        if open_tag is None and line.rstrip().endswith(";"):
+            statements.append("\n".join(current))
+            current = []
+    if current:
+        statements.append("\n".join(current))
+    return statements
+
+
+def squash(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def split_top_level(body):
+    """Split on commas outside parentheses and single quotes."""
+    parts, depth, quoted, start = [], 0, False, 0
+    for i, ch in enumerate(body):
+        if ch == "'":
+            quoted = not quoted
+        elif not quoted and ch == "(":
+            depth += 1
+        elif not quoted and ch == ")":
+            depth -= 1
+        elif not quoted and depth == 0 and ch == ",":
+            parts.append(body[start:i])
+            start = i + 1
+    parts.append(body[start:])
+    return [squash(p) for p in parts if squash(p)]
+
+
+def split_create_table(stmt):
+    """(name, column body, tail) of a CREATE TABLE; the tail keeps PARTITION BY / INHERITS."""
+    head = CREATE_TABLE_RE.match(stmt)
+    if not head:
+        return None
+    start = stmt.index("(", head.end(1))
+    depth, quoted = 0, False
+    for i in range(start, len(stmt)):
+        ch = stmt[i]
+        if ch == "'":
+            quoted = not quoted
+        elif not quoted and ch == "(":
+            depth += 1
+        elif not quoted and ch == ")":
+            depth -= 1
+            if depth == 0:
+                return head.group(1), stmt[start + 1 : i], stmt[i + 1 :]
+    return None
+
+
+def normalise(dump):
+    """Return (items, enum_orders): a set of comparable strings and {type: [labels]}."""
+    items, enum_orders = set(), {}
+    for stmt in split_statements(dump):
+        stmt = squash(stmt).rstrip(";").strip()
+        if not stmt:
+            continue
+        table = split_create_table(stmt)
+        enum = CREATE_ENUM_RE.match(stmt)
+        if table:
+            name, body, tail = table
+            items.add(squash("TABLE {} {}".format(name, tail)))
+            for part in split_top_level(body):
+                items.add("COLUMN {}: {}".format(name, part))
+        elif enum:
+            name, body = enum.groups()
+            labels = split_top_level(body)
+            enum_orders[name] = labels
+            for label in labels:
+                items.add("ENUM {} LABEL {}".format(name, label))
+        else:
+            items.add(stmt)
+    return items, enum_orders
+
+
+def compare(db1_dump, db2_dump):
+    """Return (missing, extra, notes): items of db2 absent from db1, the reverse, notices."""
+    db1, db1_enums = normalise(db1_dump)
+    db2, db2_enums = normalise(db2_dump)
+    notes = []
+    for name in sorted(set(db1_enums) & set(db2_enums)):
+        if db1_enums[name] != db2_enums[name] and set(db1_enums[name]) == set(db2_enums[name]):
+            notes.append("enum {} label order differs (production appends): {} vs schema {}".format(
+                name, ", ".join(db1_enums[name]), ", ".join(db2_enums[name])))
+    return sorted(db2 - db1), sorted(db1 - db2), notes
+
+
+# ── CLI ───────────────────────────────────────────────────────────────────────
+
+
+def read(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+    except OSError as e:
+        print("check-schema-ddl-parity: cannot read {}: {}".format(path, e), file=sys.stderr)
+        sys.exit(2)
+
+
+def main(argv):
+    if len(argv) >= 1 and argv[0] == "plan":
+        applies = deploy_applies()
+        if not applies:
+            print("check-schema-ddl-parity: deploy.yml yielded 0 psql applies; refusing to plan blind", file=sys.stderr)
+            return 1
+        # --all: every applied file (the probe that measures a push-only database).
+        changed = [name for name, _tx in applies] if argv[1:] == ["--all"] else argv[1:]
+        out, notes = plan(changed, applies)
+        for note in notes:
+            print(note, file=sys.stderr)
+        for name, tx in out:
+            print("{}\t{}".format(1 if tx else 0, name))
+        return 0
+    if len(argv) == 3 and argv[0] == "compare":
+        db1_dump, db2_dump = read(argv[1]), read(argv[2])
+        for label, text in (("database 1", db1_dump), ("database 2", db2_dump)):
+            if "CREATE TABLE" not in text:
+                print("check-schema-ddl-parity: {} dump has no CREATE TABLE; the dump did not run".format(label))
+                return 2
+        missing, extra, notes = compare(db1_dump, db2_dump)
+        for note in notes:
+            print("notice: " + note)
+        print("{} item(s) only in base push + manual DDL (objects Drizzle does not model):".format(len(extra)))
+        for item in extra:
+            print("  + " + item)
+        if missing:
+            print("::error::{} item(s) the head schema declares are missing after base push + the PR's manual DDL.".format(len(missing)))
+            print("Production would lack them. Add or fix a file under apps/api/drizzle/manual/ and wire it in deploy.yml:")
+            for item in missing:
+                print("  - " + item)
+            return 1
+        print("Schema parity: OK (every item of the head push exists after base push + manual DDL).")
+        return 0
+    print(__doc__.strip().split("\n\n")[0], file=sys.stderr)
+    print("usage: check-schema-ddl-parity.py plan <changed-file>... | compare <db1.sql> <db2.sql>", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1102,6 +1102,242 @@ jobs:
         if: steps.scope.outputs.run != 'true'
         run: echo "No résumé template / Typst / extraction change — ATS oracle skipped."
 
+  # task-audit-hardening §C1/§C2: build the two production images (the ones deploy.yml
+  # pushes: apps/api/Dockerfile and nginx/Dockerfile, which carries the CRM SPA and the
+  # landing) and boot the API image against a throwaway Postgres. Precedent:
+  # `@crm/inference` missing from the API image failed 16 deploys, seen only after merge.
+  # A leg of the required `Typecheck · Lint · Unit Tests` aggregator, so the job always
+  # runs; a diff that cannot reach an image skips the work with a printed line, never
+  # the job. No secret is read here: deploy.yml's `secrets.*` build-args are public
+  # values the PR build does not need, and the API runs on placeholder configuration.
+  # Layer cache: read deploy.yml's `scope=api` / `scope=nginx`, never written from a PR.
+  prod_images:
+    name: Production images (build + boot)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_DB: crm_ci
+          POSTGRES_USER: crm_user
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://crm_user:password@localhost:5432/crm_ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      # Every path a COPY in apps/api/Dockerfile or nginx/Dockerfile reads, plus this file.
+      - name: Detect image-affecting changes
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        with:
+          filters: |
+            images:
+              - 'apps/api/**'
+              - 'apps/web/**'
+              - 'apps/landing/**'
+              - 'packages/shared/**'
+              - 'packages/inference/**'
+              - 'nginx/**'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - 'tsconfig.base.json'
+              - 'lingui.config.ts'
+              - '.dockerignore'
+              - 'scripts/devops/generate-cloudflare-nginx-snippets.sh'
+              - 'scripts/devops/ci-image-boot-smoke.sh'
+              - '.github/workflows/ci.yml'
+
+      - name: Resolve run scope
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_IMAGES: ${{ steps.filter.outputs.images }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then RUN="$PR_IMAGES"; else RUN=true; fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "Production images scope: event=$EVENT run=$RUN"
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: steps.scope.outputs.run == 'true'
+
+      - name: Build API image (apps/api/Dockerfile)
+        if: steps.scope.outputs.run == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          load: true
+          tags: crm-api:ci
+          cache-from: type=gha,scope=api
+
+      # Non-secret constants of deploy.yml's nginx build; the secret-backed and
+      # deploy-specific build-args keep their Dockerfile defaults (empty / observe).
+      - name: Build nginx image (nginx/Dockerfile — CRM SPA + landing)
+        if: steps.scope.outputs.run == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: nginx/Dockerfile
+          push: false
+          outputs: type=cacheonly
+          build-args: |
+            VITE_API_URL=/api
+            VITE_TELEMETRY=on
+            VITE_CONTACT_PUBLIC_EMAIL=hr@cheekycheese.tech
+          cache-from: type=gha,scope=nginx
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        if: steps.scope.outputs.run == 'true'
+        with:
+          version: 7.32.4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.scope.outputs.run == 'true'
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Push DB schema for the boot check
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm i18n:compile
+          pnpm --filter @crm/shared build
+          pnpm --filter @crm/api db:push
+
+      - name: Boot the API image (health, public 200, protected 401)
+        if: steps.scope.outputs.run == 'true'
+        env:
+          SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: scripts/devops/ci-image-boot-smoke.sh crm-api:ci
+
+      - name: Skipped (no image-affecting changes)
+        if: steps.scope.outputs.run != 'true'
+        run: echo "No path a production Dockerfile copies changed — image build and boot skipped."
+
+  # task-audit-hardening §C3 (backlog 434): a Drizzle schema change must ship with the
+  # manual DDL production runs. Database 1 = db:push of the PR base + the PR's added or
+  # changed apps/api/drizzle/manual/ files in deploy.yml order; database 2 = db:push of
+  # the head; the normalised schema dumps must agree on everything Drizzle models.
+  # Logic: scripts/devops/check-schema-ddl-parity.py (tests in scripts/devops/tests/).
+  # The base is HEAD^1: on a PR the merge commit's first parent (main at merge time),
+  # on a push to main the previous main commit. A leg of the required aggregator.
+  ddl_parity:
+    name: Schema parity (db:push vs manual DDL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_DB: crm_ci
+          POSTGRES_USER: crm_user
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      # Without a schema or manual-DDL change both databases are the same push, so
+      # the result cannot change; the check's own scripts and this file re-run it.
+      - name: Detect schema / manual DDL changes
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        with:
+          filters: |
+            ddl:
+              - 'apps/api/src/database/schema.ts'
+              - 'apps/api/src/database/schema/**'
+              - 'apps/api/drizzle.config.ts'
+              - 'apps/api/drizzle/manual/**'
+              - 'apps/api/package.json'
+              - 'packages/shared/src/**/*.ts'
+              - 'packages/shared/package.json'
+              - 'pnpm-lock.yaml'
+              - 'scripts/devops/check-schema-ddl-parity.py'
+              - 'scripts/devops/ci-schema-ddl-parity.sh'
+              - '.github/workflows/ci.yml'
+
+      - name: Resolve run scope
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_DDL: ${{ steps.filter.outputs.ddl }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then RUN="$PR_DDL"; else RUN=true; fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "Schema parity scope: event=$EVENT run=$RUN"
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        if: steps.scope.outputs.run == 'true'
+        with:
+          version: 7.32.4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.scope.outputs.run == 'true'
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Compare base push + manual DDL with head push
+        if: steps.scope.outputs.run == 'true'
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          PARITY_WORK_DIR: ${{ runner.temp }}/ddl-parity
+        run: PARITY_BASE_SHA="$(git rev-parse HEAD^1)" scripts/devops/ci-schema-ddl-parity.sh
+
+      - name: 'TEMP probe: every wired manual file on a head-push database'
+        if: steps.scope.outputs.run == 'true'
+        continue-on-error: true
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          pg() { docker exec -i "$PG_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U crm_user "$@"; }
+          pg -d postgres -c "CREATE DATABASE crm_parity_probe"
+          DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_parity_probe pnpm --filter @crm/api db:push > /dev/null
+          python3 scripts/devops/check-schema-ddl-parity.py plan --all > "$RUNNER_TEMP/all.tsv"
+          ok=0; bad=0
+          while IFS=$'\t' read -r tx name; do
+            f=(); [ "$tx" = 1 ] && f=(--single-transaction)
+            if pg -d crm_parity_probe "${f[@]}" < "apps/api/drizzle/manual/$name" > "$RUNNER_TEMP/probe.log" 2>&1; then ok=$((ok+1)); else bad=$((bad+1)); echo "FAILED $name: $(grep -m2 ERROR "$RUNNER_TEMP/probe.log" | tr '\n' ' ')"; fi
+          done < "$RUNNER_TEMP/all.tsv"
+          echo "probe: ok=$ok failed=$bad"
+          docker exec "$PG_CONTAINER" pg_dump --schema-only --no-owner --no-privileges -U crm_user -d crm_parity_probe > "$RUNNER_TEMP/probe.sql"
+          python3 scripts/devops/check-schema-ddl-parity.py compare "$RUNNER_TEMP/probe.sql" "$RUNNER_TEMP/ddl-parity/crm_parity_head.sql" || true
+
+      - name: Skipped (no schema or manual DDL changes)
+        if: steps.scope.outputs.run != 'true'
+        run: echo "No Drizzle schema, @crm/shared source or manual DDL change — schema parity skipped."
+
   # REQUIRED CONTEXT: `Typecheck · Lint · Unit Tests`. Aggregator over the
   # parallel legs (quality_core, unit_web, unit_api, guard_tests); green <=> all legs green. `if: always()` so it still
   # reports (red) when a leg fails instead of being skipped — a skipped
@@ -1111,7 +1347,9 @@ jobs:
   quality:
     name: Typecheck · Lint · Unit Tests
     runs-on: ubuntu-latest
-    needs: [quality_core, unit_web, unit_api, guard_tests]
+    # prod_images + ddl_parity: task-audit-hardening §C (image build/boot, schema parity),
+    # carried by this existing required context instead of a new one.
+    needs: [quality_core, unit_web, unit_api, guard_tests, prod_images, ddl_parity]
     if: always()
     # The `ci-failed` label is owned by the `ci_failed_label` job (backlog 229/394),
     # so this aggregator needs no write scope.
@@ -1124,10 +1362,12 @@ jobs:
           WEB_RESULT: ${{ needs.unit_web.result }}
           API_RESULT: ${{ needs.unit_api.result }}
           GUARD_RESULT: ${{ needs.guard_tests.result }}
+          IMAGES_RESULT: ${{ needs.prod_images.result }}
+          PARITY_RESULT: ${{ needs.ddl_parity.result }}
         run: |
-          echo "quality_core=$CORE_RESULT unit_web=$WEB_RESULT unit_api=$API_RESULT guard_tests=$GUARD_RESULT"
-          if [ "$CORE_RESULT" != "success" ] || [ "$WEB_RESULT" != "success" ] || [ "$API_RESULT" != "success" ] || [ "$GUARD_RESULT" != "success" ]; then
-            echo "::error::quality leg(s) not green (quality_core=$CORE_RESULT, unit_web=$WEB_RESULT, unit_api=$API_RESULT, guard_tests=$GUARD_RESULT). See the individual job logs."
+          echo "quality_core=$CORE_RESULT unit_web=$WEB_RESULT unit_api=$API_RESULT guard_tests=$GUARD_RESULT prod_images=$IMAGES_RESULT ddl_parity=$PARITY_RESULT"
+          if [ "$CORE_RESULT" != "success" ] || [ "$WEB_RESULT" != "success" ] || [ "$API_RESULT" != "success" ] || [ "$GUARD_RESULT" != "success" ] || [ "$IMAGES_RESULT" != "success" ] || [ "$PARITY_RESULT" != "success" ]; then
+            echo "::error::quality leg(s) not green (quality_core=$CORE_RESULT, unit_web=$WEB_RESULT, unit_api=$API_RESULT, guard_tests=$GUARD_RESULT, prod_images=$IMAGES_RESULT, ddl_parity=$PARITY_RESULT). See the individual job logs."
             exit 1
           fi
           echo "All quality legs passed ✓"
