@@ -200,13 +200,14 @@ new_named_reports() {
   mkdir -p "$root"
   local basename
   for basename in "$@"; do
-    printf '{"schemaVersion":"1.0","files":{"src/thing.ts":{"language":"typescript","source":"","mutants":[{"id":"k%s","mutatorName":"ConditionalExpression","replacement":"true","status":"Killed","location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}]}}}\n' "$RANDOM" >"$root/$basename"
+    printf '{"schemaVersion":"1.0","files":{"src/thing.ts":{"language":"typescript","source":"","mutants":[{"id":"k%s","mutatorName":"ConditionalExpression","replacement":"true","status":"%s","testsCompleted":3,"location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}]}}}\n' "$RANDOM" "${STATUS:-Killed}" >"$root/$basename"
   done
   printf '%s' "$WS/$name"
 }
 
 THREE_OF_FOUR="$(new_named_reports three-of-four -crm-shared.report.json -crm-inference.report.json -crm-api.report.json)"
 ALL_FOUR="$(new_named_reports all-four -crm-shared.report.json -crm-inference.report.json -crm-api.report.json -crm-web.report.json)"
+ALL_FOUR_SURVIVED="$(STATUS=Survived new_named_reports all-four-survived -crm-shared.report.json -crm-inference.report.json -crm-api.report.json -crm-web.report.json)"
 
 assert_red_signal "missing_packages names the ONE package with no report at all — the web leg died before uploading" \
   --contains "reason=incomplete" \
@@ -217,5 +218,34 @@ assert_green "missing_packages is empty when every expected package reported —
   --contains "missing_packages=" \
   --not-contains "missing_packages=@" \
   -- node "$GUARD" "$ALL_FOUR"
+
+# Audit A4 (2026-12-22): a night where three packages reported and one leg died must say
+# WHICH package was not verified and at WHICH step, and must not hide the others' counts; a
+# night where every package reported but a leg failed is a survivors night, not "nothing ran".
+WEB_STEP='@crm/web: Gate self-check (catches the 2026-08-07 vacuum test)'
+
+assert_red_signal "a leg that died before its report names the package and its first failing step" \
+  --contains "reason=incomplete" \
+  --contains "nothing was verified for @crm/web (first failing step: @crm/web: Gate self-check" \
+  --contains "the packages that did report: 0 surviving mutant(s) across 3 report(s)" \
+  -- env SWEEP_RESULT=failure FAILED_STEPS="$WEB_STEP" node "$GUARD" "$THREE_OF_FOUR"
+
+assert_red_signal "every package reported, survivors found, a leg still failed: a survivors night, not 'nothing ran'" \
+  --contains "reason=survivors" \
+  --contains "detail=4 surviving mutant(s) across 4 report(s)" \
+  --contains "a sweep leg still failed (result=failure) (first failing step: @crm/api: Full mutation sweep)" \
+  --not-contains "nothing was verified" \
+  -- env SWEEP_RESULT=failure FAILED_STEPS="@crm/api: Full mutation sweep" node "$GUARD" "$ALL_FOUR_SURVIVED"
+
+assert_red_signal "every package reported, nothing survived, a leg failed: still red, and says so" \
+  --contains "reason=incomplete" \
+  --contains "every package reported and nothing survived, but a sweep leg failed" \
+  --not-contains "nothing was verified" \
+  -- env SWEEP_RESULT=failure node "$GUARD" "$ALL_FOUR"
+
+assert_green "FAILED_STEPS does not change a green night" \
+  --contains "result=success" \
+  --not-contains "first failing step" \
+  -- env FAILED_STEPS="@crm/api: Full mutation sweep" node "$GUARD" "$ALL_FOUR"
 
 guard_test_summary "test-check-mutation-tally.sh"

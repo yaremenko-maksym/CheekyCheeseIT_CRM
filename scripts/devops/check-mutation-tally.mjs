@@ -21,7 +21,9 @@
  *
  *   sweep cancelled/skipped   → cancelled   (a run the next merge superseded is
  *                               not a finding; post-merge-alert.sh no-ops)
- *   sweep leg failed          → failure     (nothing was verified — loudest)
+ *   sweep leg failed          → failure     (a package with no report: "nothing was
+ *                               verified for <package>", loudest; every package
+ *                               reported: the survivors decide the reason)
  *   sweep green, 0 reports    → failure     ← this one
  *   survivors > 0             → failure
  *   survivors == 0            → success     (any open alert issue is closed)
@@ -48,6 +50,8 @@
  *   SWEEP_RESULT   the `needs.sweep.result` of the matrix job (success |
  *                  failure | cancelled | skipped). Absent → treated as success,
  *                  so the script is usable by hand on a directory of reports.
+ *   FAILED_STEPS   optional, `<package>: <first failing step>` per failed leg,
+ *                  one per line; named in `detail` when the sweep failed.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
@@ -154,6 +158,11 @@ const missingPackages = [...EXPECTED_REPORTS.entries()]
   .map(([, name]) => name)
 
 const sweep = (process.env.SWEEP_RESULT || 'success').trim()
+// `<package>: <step name>` per failed leg, one per line (the workflow's jobs-API step).
+const failedSteps = (process.env.FAILED_STEPS || '')
+  .split('\n')
+  .map((line) => line.trim())
+  .filter(Boolean)
 const killed = counts.Killed + counts.Timeout
 // Appended to `detail` only when non-zero, so a night without them reads as before.
 const toolFailureNote =
@@ -188,9 +197,29 @@ if (sweep === 'cancelled' || sweep === 'skipped') {
   detail = `sweep was ${sweep} — not a finding`
   reason = 'cancelled'
 } else if (sweep !== 'success') {
+  // A failed leg used to make the whole night read "nothing was verified", even when three of
+  // four packages had reported and the alert hid their survivors. Now: a package with no report
+  // is named as unverified (still `incomplete`, the loudest state); when every package reported,
+  // the survivors decide, and the failed step rides along in `detail` either way.
   result = 'failure'
-  detail = `sweep did not complete (result=${sweep}) — nothing was verified`
-  reason = 'incomplete'
+  const stepsNote = failedSteps.length > 0 ? ` (first failing step: ${failedSteps.join('; ')})` : ''
+  const counted =
+    `${counts.Survived} surviving mutant(s) across ${reportFiles} report(s); ` +
+    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed${toolFailureNote}`
+  if (missingPackages.length > 0 || unreadable > 0 || reportFiles === 0) {
+    const unverified = missingPackages.length > 0 ? ` for ${missingPackages.join(', ')}` : ''
+    detail =
+      `sweep did not complete (result=${sweep}) — nothing was verified${unverified}${stepsNote}` +
+      (reportFiles > 0 ? `; the packages that did report: ${counted}` : '') +
+      (unreadable > 0 ? `; ${unreadable} report(s) could not be parsed` : '')
+    reason = 'incomplete'
+  } else if (counts.Survived > 0) {
+    detail = `${counted}; a sweep leg still failed (result=${sweep})${stepsNote}`
+    reason = 'survivors'
+  } else {
+    detail = `every package reported and nothing survived, but a sweep leg failed (result=${sweep})${stepsNote}`
+    reason = 'incomplete'
+  }
 } else if (unreadable > 0) {
   result = 'failure'
   detail = `${unreadable} mutation report(s) could not be parsed — the sweep's own output is unreadable, so the night is unverified`

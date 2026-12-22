@@ -306,6 +306,7 @@ jobs:
     if: always()
     permissions:
       issues: write
+      actions: read # the jobs API: which leg failed, at which step
     env:
       # Private repo — the same channel telemetry-digest.yml and ci.yml's
       # post-merge alert use, i.e. the one that is actually read. The body
@@ -331,18 +332,39 @@ jobs:
       #   cancelled / skipped   → `cancelled`, which post-merge-alert.sh treats as
       #                           a no-op. A sweep the next one superseded is not
       #                           a finding.
-      #   any leg failed        → failure ("the sweep could not run"): nothing was
-      #                           verified, which is the loudest state.
+      #   any leg failed        → failure. A package with no report reads "nothing was
+      #                           verified for <package> (first failing step: ...)",
+      #                           the loudest state; if every package reported, the
+      #                           survivors decide the wording and the failed step is
+      #                           named beside them.
       #   survivors > 0         → failure ("tests that cannot fail exist")
       #   green with 0 reports  → failure too. "Everything passed and produced no
       #                           evidence" is the shape of every bug this repo
       #                           has been chasing all week; it must never read as
       #                           a clean night.
       #   all green, 0 survivors→ success, and any open issue is closed
+      # Which package broke, and at which step, for the alert text. Read-only; an API
+      # error leaves the list empty and the tally keeps its generic wording.
+      - name: Find the first failing step of each sweep leg
+        id: legs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          steps=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[]
+              | select(.name | startswith("Sweep ("))
+              | select(.conclusion == "failure" or .conclusion == "cancelled")
+              | "\(.name | ltrimstr("Sweep (") | rtrimstr(")")): \(([.steps[] | select(.conclusion == "failure" or .conclusion == "cancelled")][0].name) // "no step failed (job-level)")"')
+          printf '%s\n' "$steps"
+          { echo 'failed_steps<<EOF_FAILED_STEPS'; printf '%s\n' "$steps"; echo 'EOF_FAILED_STEPS'; } >> "$GITHUB_OUTPUT"
+
       - name: Tally survivors
         id: tally
         env:
           SWEEP_RESULT: ${{ needs.sweep.result }}
+          FAILED_STEPS: ${{ steps.legs.outputs.failed_steps }}
         run: |
           node scripts/devops/check-mutation-tally.mjs downloaded-reports >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
