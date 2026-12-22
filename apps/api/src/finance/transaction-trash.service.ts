@@ -208,15 +208,20 @@ export class TransactionTrashService {
         throw apiError('FINANCE_TRANSACTION_NOT_DELETED', HttpStatus.BAD_REQUEST)
       }
       const settlement = restoredSettlement(restored)
-      // Legacy rows carry the hash only in the receipt link (#1688). Such a SALARY stays unclaimed,
-      // as it was: two of them may share one transfer, and the second must still come back.
-      const txHash =
-        normalizeOnChainTxHash(restored.txHash) ??
-        (restored.type === 'SALARY' ? null : normalizeOnChainTxHash(restored.receiptExternalUrl))
+      // Legacy rows carry the hash only in the receipt link (#1688).
+      const recordedHash = normalizeOnChainTxHash(restored.txHash)
+      const txHash = recordedHash ?? normalizeOnChainTxHash(restored.receiptExternalUrl)
       if (settlement && txHash && settlementConsumesTransfer(settlement)) {
         reclaimed = await this.claimRestoredTxHash(
           dbtx,
-          { id, purpose: settlement.kind, txHash },
+          {
+            id,
+            purpose: settlement.kind,
+            txHash,
+            // A link-only SALARY is checked but stays unclaimed, as it was: two of them may share
+            // one transfer, and the second must still come back.
+            claims: restored.type !== 'SALARY' || recordedHash !== null,
+          },
           currentUser,
         )
       }
@@ -244,13 +249,14 @@ export class TransactionTrashService {
    */
   private async claimRestoredTxHash(
     dbtx: DrizzleTx,
-    row: { id: string; purpose: ConsumedTxPurpose; txHash: string },
+    row: { id: string; purpose: ConsumedTxPurpose; txHash: string; claims: boolean },
     currentUser: SessionUser,
   ): Promise<ReclaimRecord | null> {
     const { id, purpose, txHash } = row
     const owner = await findConsumedTxHash(dbtx, txHash)
     if (owner?.referenceId === id) return null
     if (owner) throw apiError('FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+    if (!row.claims) return null
     try {
       const claim = await consumeTxHash(dbtx, {
         txHash,

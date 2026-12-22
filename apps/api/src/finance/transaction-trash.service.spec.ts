@@ -184,9 +184,19 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     })
   })
 
+  const LINK_SALARY = { type: 'SALARY', txHash: null, receiptExternalUrl: LINK }
+  it('checks the transfer of a link-only salary and claims nothing', async () => {
+    const m = harness(LINK_SALARY)
+    await restore(m)
+    expect(findConsumedMock).toHaveBeenCalledExactlyOnceWith(m.dbtx, HASH)
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+    expect(journalled(m)).toEqual(['RESTORE'])
+  })
+
   it.each([
     ['an income whose hash is only in the link', { txHash: null, receiptExternalUrl: LINK }],
     ['a deposit', { type: 'COMPANY_DEPOSIT' }],
+    ['a salary whose hash is only in the link', LINK_SALARY],
   ])('refuses %s when another record holds the transfer', async (_case, over) => {
     findConsumedMock.mockResolvedValueOnce({ purpose: 'PAYOUT', referenceId: 'request-9' })
     const m = harness(over)
@@ -288,7 +298,6 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     ['an income with a synthetic marker', { txHash: '0xMANUAL-1' }],
     ['an income with a malformed stored hash', { txHash: `0x${'a'.repeat(63)}` }],
     ['a salary without a hash', { type: 'SALARY', txHash: null }],
-    ['a paid salary with only a link', { type: 'SALARY', txHash: null, receiptExternalUrl: LINK }],
     ['a salary not paid yet', { type: 'SALARY', status: 'PENDING' }],
     ['a deposit not credited yet', { type: 'COMPANY_DEPOSIT', status: 'PENDING' }],
     ['a senior income', { type: 'SENIOR_INCOME', txHash: null, receiptExternalUrl: LINK }],

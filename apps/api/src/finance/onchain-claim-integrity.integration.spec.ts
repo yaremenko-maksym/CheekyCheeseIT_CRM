@@ -601,6 +601,19 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       }
     })
 
+    it('a link-only salary stays deleted once a payout has spent its transfer', async () => {
+      const hash = newHash()
+      const id = await seedSalary()
+      okay(await pay(app.admin, id, {}))
+      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, linkOf(hash)])
+      okay(await remove(id))
+      const payout = await seedPayout()
+      okay(await confirm(payout, hash))
+      expect(refusalOf(await restore(id))).toEqual(RESTORE_CONSUMED)
+      expect(await isDeleted(id)).toBe(true)
+      expect(await activeClaims(hash)).toEqual(claimOf(payout, 'PAYOUT'))
+    })
+
     it('an income with a recorded but unclaimed hash is edited, deleted and restored', async () => {
       const hash = newHash()
       const id = await seedIncome(linkOf(hash))
