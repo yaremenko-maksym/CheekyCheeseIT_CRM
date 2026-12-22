@@ -33,8 +33,9 @@ export interface InterviewDetailViewProps {
   children?: React.ReactNode // rendered after the notes: stage B passes the recordings section
 }
 
-// Touch targets: 44 px under 1024, 24 px+ on desktop.
-const TARGET = 'min-h-11 lg:min-h-9'
+// Touch targets: 44 px under 1024, 24 px+ on desktop. The negative margin cancels the cell's py-2.5,
+// so a row with a control is as tall as a text row (the frames draw even rows).
+const TARGET = '-my-2.5 min-h-11 lg:min-h-9'
 
 function filled(value: string | null | undefined): string | null {
   return value && value.trim() ? value : null
@@ -49,16 +50,21 @@ interface Row {
 
 function KeyValueGrid({ rows }: { rows: Row[] }): React.JSX.Element {
   return (
-    <dl className="divide-y divide-border">
+    <dl>
       {rows.map((row) => (
         <div
           key={row.key}
-          className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3 py-2"
+          className="grid min-h-11 grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3 border-b border-border lg:min-h-10"
         >
-          <dt id={row.labelId} className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          <dt
+            id={row.labelId}
+            className="py-2.5 text-sm text-muted-foreground [overflow-wrap:anywhere]"
+          >
             {row.label}
           </dt>
-          <dd className="min-w-0 text-sm text-foreground [overflow-wrap:anywhere]">{row.value}</dd>
+          <dd className="min-w-0 py-2.5 text-sm text-foreground [overflow-wrap:anywhere]">
+            {row.value}
+          </dd>
         </div>
       ))}
     </dl>
