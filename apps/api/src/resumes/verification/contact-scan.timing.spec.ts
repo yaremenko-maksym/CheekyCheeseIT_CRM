@@ -305,6 +305,50 @@ describe('wall-clock and stopwatch assertions (moved from contact-scan.spec.ts)'
     expect(present16 / ref).toBeLessThan(RATIO_PRESENT)
   })
 
+  it('split parts repeated through the text keep the gate linear in it, at the run bound and past it (456)', () => {
+    const parts = ['Qa', 'Jx', 'Vq', 'Zk', 'Fj', 'Pw', 'Hv']
+    const ofText = (length: number, joiner: string): string =>
+      `${parts.join(joiner)}${joiner}`.repeat(length).slice(0, length)
+    for (const name of [
+      ['Ivan', ...parts],
+      ['Ivan', ...parts, 'Mq'],
+    ]) {
+      const stored: ContactContext = { fullName: name.join(ZWSP), emails: [] }
+      // a joiner the run gap takes, a run of them, and one it does not take (every start near-hits)
+      for (const joiner of [' / ', ' -- ;; ', ' : ']) {
+        const short = medianCpuMs(() => scanContacts(ofText(2_000, joiner), stored))
+        const long = medianCpuMs(() => scanContacts(ofText(16_000, joiner), stored))
+        expect(long / short).toBeLessThan(24)
+        expect(long).toBeLessThan(BUDGET_MS * 10)
+      }
+    }
+  })
+
+  it('a long run of `@` is scanned in time linear in it, with and without the handle behind (458)', () => {
+    const stored: ContactContext = { ...defaultCtx, telegram: '@mark_dev' }
+    const run = (length: number, tail: string): number => {
+      const text = `${'@'.repeat(length)}${tail}`
+      return medianCpuMs(() => {
+        for (let i = 0; i < 20; i++) scanContacts(text, stored)
+      })
+    }
+    for (const tail of ['', 'mark_dev']) {
+      run(2_000, tail)
+      expect(run(16_000, tail) / run(2_000, tail)).toBeLessThan(24)
+    }
+  })
+
+  it('the worst name under the source cap, and one past it, scan 40 000 near-hit characters in a fixed time (466)', () => {
+    const split = (count: number): string[] =>
+      Array.from({ length: count }, (_, i) => `B${'aeiou'[i % 5] as string}`)
+    const text = `${split(5).join('x ')}x `.repeat(3_000).slice(0, 40_000)
+    // 21 parts are the last under `MAX_NAME_SOURCES`; 85 fill the 255-character `displayName`
+    for (const count of [21, 85]) {
+      const stored: ContactContext = { fullName: split(count).join(ZWSP), emails: [] }
+      expect(medianCpuMs(() => scanContacts(text, stored))).toBeLessThan(BUDGET_MS * 2)
+    }
+  })
+
   it('notes of one cluster full of invisibles are redacted in time linear in their length (PR #1351 round 4, CR-M-2)', () => {
     const shapes = ['\u200B\u0301', '\u1100\u200B\u1161']
     const run = (count: number, length: number): number => {

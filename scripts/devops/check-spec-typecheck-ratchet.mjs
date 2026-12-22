@@ -10,13 +10,15 @@
 // and fails when any file gains an error (a clean file gets one, or a file's
 // count rises above its baseline). A drop never fails; it prints a notice so the
 // baseline can be tightened with --update.
+// It compares counts: one error swapped for another in the same file passes.
 //
 // Usage:
 //   node scripts/devops/check-spec-typecheck-ratchet.mjs            # check
 //   node scripts/devops/check-spec-typecheck-ratchet.mjs --update   # rewrite baseline
+// Both need `pnpm install` and a built @crm/shared; without them imports count as errors.
 //
 // Exit codes: 0 = no regression; 1 = regression; 2 = the instrument could not
-// look (tsc crashed / config broke / summary mismatch / baseline unreadable).
+// look (tsc crashed / types were not checked / baseline unreadable).
 //
 // Test seams (scripts/devops/tests/test-check-spec-typecheck-ratchet.sh):
 //   SPEC_RATCHET_TSC_OUTPUT_FILE=<path>  canned tsc output instead of running tsc
@@ -58,7 +60,7 @@ function runTsc() {
   if (!existsSync(tsc)) blind(`tsc binary not found at ${tsc} (run pnpm install)`)
   const res = spawnSync(
     tsc,
-    ['--noEmit', '-p', 'apps/api/tsconfig.spec.json', '--pretty', 'false'],
+    ['--noEmit', '-p', 'apps/api/tsconfig.spec.json', '--pretty', 'false', '--diagnostics'],
     { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
   )
   if (res.error) blind(`failed to spawn tsc: ${res.error.message}`)
@@ -76,7 +78,7 @@ function parse(output, cwd) {
   const files = {}
   const diagnostics = {}
   let total = 0
-  let summary = null
+  let checkSeconds = 0
   const fileRe = /^(.+?)\((\d+),(\d+)\): error (TS\d+): /
   const globalRe = /^error (TS\d+): /
   for (const line of output.split(/\r?\n/)) {
@@ -87,15 +89,15 @@ function parse(output, cwd) {
     } else if (globalRe.test(line)) {
       key = GLOBAL_KEY
     } else {
-      const s = /^Found (\d+) errors?\b/.exec(line)
-      if (s) summary = Number(s[1])
+      const s = /^Check time:\s+([\d.]+)s$/.exec(line)
+      if (s) checkSeconds = Number(s[1])
       continue
     }
     files[key] = (files[key] ?? 0) + 1
     ;(diagnostics[key] ??= []).push(line)
     total++
   }
-  return { files, diagnostics, total, summary }
+  return { files, diagnostics, total, checkSeconds }
 }
 
 function sortedObject(obj) {
@@ -111,8 +113,9 @@ const now = parse(output, cwd)
 
 if (now.total === 0 && status !== 0)
   blind(`tsc exited ${status} with no parsable diagnostics`, output)
-if (now.summary !== null && now.summary !== now.total) {
-  blind(`tsc reported "Found ${now.summary} errors" but ${now.total} were parsed`, output)
+// tsc skips the type check after a syntax or a config error, so every type error is missing then.
+if (!(now.checkSeconds > 0)) {
+  blind('tsc did not check types; fix the syntax or config error below first', output)
 }
 
 const nowFileCount = Object.keys(now.files).length
@@ -139,6 +142,11 @@ try {
 }
 if (!base || typeof base.files !== 'object' || base.files === null) {
   blind(`baseline has no "files" object: ${BASELINE_PATH}`)
+}
+for (const [file, count] of Object.entries(base.files)) {
+  if (!Number.isInteger(count) || count < 1) {
+    blind(`baseline count of ${file} is not a positive integer: ${JSON.stringify(count)}`)
+  }
 }
 
 const regressions = []
@@ -170,8 +178,8 @@ console.log(
 )
 if (regressions.length > 0) {
   console.log(
-    'FAIL: fix the new type errors above. The baseline only changes via --update, and only to record a real reduction.',
+    'FAIL: fix the new type errors above. The baseline only changes via --update, and only to record a real reduction or a renamed file.',
   )
   process.exit(1)
 }
-console.log('OK: no file gained a type error')
+console.log('OK: no file has more type errors than its baseline')
