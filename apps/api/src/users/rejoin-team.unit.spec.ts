@@ -94,11 +94,11 @@ function makeHarness(opts: HarnessOpts = {}) {
             probes.push({ on, where: c.sql, params: c.params, logLen: log.length })
             return Promise.resolve(
               c.params
+                // Postgres compares uuids without case and prints them in lowercase.
+                .map((param) => String(param).toLowerCase())
                 .map((id) => ({
-                  // Postgres prints a uuid in lowercase, whatever case the parameter had.
-                  id: (id as string).toLowerCase(),
-                  role:
-                    (id as string) in staff ? staff[id as string] : defaultStaffRole(id as string),
+                  id,
+                  role: id in staff ? staff[id] : defaultStaffRole(id),
                 }))
                 .filter((r) => r.role !== null),
             )
