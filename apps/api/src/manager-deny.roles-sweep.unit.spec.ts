@@ -15,17 +15,18 @@
  */
 import 'reflect-metadata'
 import { describe, expect, it, vi } from 'vitest'
-import { type ExecutionContext, type Type } from '@nestjs/common'
-import {
-  GUARDS_METADATA,
-  METHOD_METADATA,
-  MODULE_METADATA,
-  PATH_METADATA,
-} from '@nestjs/common/constants'
+import { type ExecutionContext } from '@nestjs/common'
+import { PATH_METADATA } from '@nestjs/common/constants'
 import { Reflector } from '@nestjs/core'
 import type { SessionUser } from '@crm/shared'
 import { RolesGuard } from './common/guards/roles.guard'
 import { ROLES_KEY } from './common/decorators/roles.decorator'
+import {
+  collectControllers,
+  collectHandlers,
+  guardsOf,
+  type Handler,
+} from './test/__test-helpers__/app-handlers'
 
 // `AppModule` validates env the moment it is evaluated, so the placeholders must exist before it
 // is imported (same `||=` reasoning as `app.module.spec.ts`: the pre-push run carries an empty
@@ -40,8 +41,6 @@ vi.hoisted(() => {
   process.env['SESSION_SECRET'] ||= 'x'.repeat(40)
 })
 import { AppModule } from './app.module'
-
-type Ctor = Type<object>
 
 /**
  * Why each unguarded handler is safe for a MANAGER:
@@ -210,63 +209,6 @@ const UNGUARDED: Record<string, Why> = {
   'VacanciesController.getResumePreviewUrl': 'SERVICE',
 }
 
-function collectControllers(): Ctor[] {
-  const seen = new Set<unknown>()
-  const controllers = new Set<Ctor>()
-  const visit = (entry: unknown): void => {
-    if (!entry) return
-    // forwardRef(() => X)
-    if (typeof entry === 'object' && 'forwardRef' in (entry as object)) {
-      visit((entry as { forwardRef: () => unknown }).forwardRef())
-      return
-    }
-    // Dynamic module `{ module: X, controllers?, imports? }`
-    if (typeof entry === 'object' && 'module' in (entry as object)) {
-      const dyn = entry as { module: unknown; controllers?: Ctor[]; imports?: unknown[] }
-      for (const c of dyn.controllers ?? []) controllers.add(c)
-      for (const i of dyn.imports ?? []) visit(i)
-      visit(dyn.module)
-      return
-    }
-    if (typeof entry !== 'function' || seen.has(entry)) return
-    seen.add(entry)
-    const own = (Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, entry) ?? []) as Ctor[]
-    for (const c of own) controllers.add(c)
-    const imports = (Reflect.getMetadata(MODULE_METADATA.IMPORTS, entry) ?? []) as unknown[]
-    for (const i of imports) visit(i)
-  }
-  visit(AppModule)
-  return [...controllers]
-}
-
-interface Handler {
-  key: string
-  ctor: Ctor
-  method: string
-  handler: (...args: unknown[]) => unknown
-}
-
-function collectHandlers(): Handler[] {
-  const out: Handler[] = []
-  for (const ctor of collectControllers()) {
-    const proto = ctor.prototype as Record<string, unknown>
-    for (const method of Object.getOwnPropertyNames(proto)) {
-      if (method === 'constructor') continue
-      const handler = proto[method]
-      if (typeof handler !== 'function') continue
-      if (Reflect.getMetadata(PATH_METADATA, handler) === undefined) continue
-      if (Reflect.getMetadata(METHOD_METADATA, handler) === undefined) continue
-      out.push({
-        key: `${ctor.name}.${method}`,
-        ctor,
-        method,
-        handler: handler as (...args: unknown[]) => unknown,
-      })
-    }
-  }
-  return out
-}
-
 const reflector = new Reflector()
 const guard = new RolesGuard(reflector)
 const MANAGER: SessionUser = {
@@ -280,11 +222,7 @@ function rolesOf(h: Handler): string[] | undefined {
 }
 
 function rolesGuardApplied(h: Handler): boolean {
-  const guards = [
-    ...((Reflect.getMetadata(GUARDS_METADATA, h.handler) ?? []) as unknown[]),
-    ...((Reflect.getMetadata(GUARDS_METADATA, h.ctor) ?? []) as unknown[]),
-  ]
-  return guards.includes(RolesGuard)
+  return guardsOf(h).includes(RolesGuard)
 }
 
 function ctxFor(h: Handler): ExecutionContext {
@@ -295,7 +233,7 @@ function ctxFor(h: Handler): ExecutionContext {
   } as unknown as ExecutionContext
 }
 
-const handlers = collectHandlers()
+const handlers = collectHandlers(AppModule)
 const guarded = handlers.filter((h) => (rolesOf(h)?.length ?? 0) > 0)
 const unguarded = handlers.filter((h) => (rolesOf(h)?.length ?? 0) === 0)
 
@@ -476,7 +414,7 @@ describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
 
   // Company-account removal S2 (AC 1): no route under /api/company-account is mounted any more.
   it('no controller is mounted under /company-account', () => {
-    const paths = collectControllers().flatMap((ctor) => {
+    const paths = collectControllers(AppModule).flatMap((ctor) => {
       const p = Reflect.getMetadata(PATH_METADATA, ctor) as string | string[] | undefined
       return Array.isArray(p) ? p : [p ?? '']
     })
