@@ -289,35 +289,42 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
     enforcedBy: 'ProjectsService.update',
   },
   'SeniorResumesController.confirm': {
-    reason: 'Per-target confirm check on the resume owner.',
+    reason: 'ADMIN or HR, or a MANAGER with exclusive scope over the senior; else 403.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.editStaged': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.get': {
-    reason: 'Per-target read check: ADMIN/HR, or a SENIOR reading their own resume.',
+    reason:
+      'Per-target read check: ADMIN/HR, a SENIOR reading their own resume, or a MANAGER whose read scope holds the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.getPdf': {
-    reason: 'Per-target read check: ADMIN/HR, or a SENIOR reading their own resume.',
+    reason:
+      'Per-target read check: ADMIN/HR, a SENIOR reading their own resume, or a MANAGER whose read scope holds the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.getSource': {
-    reason: 'Per-target read check: ADMIN/HR, or a SENIOR reading their own resume.',
+    reason:
+      'Per-target read check: ADMIN/HR, a SENIOR reading their own resume, or a MANAGER whose read scope holds the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.getStagedPdf': {
-    reason: 'Per-target read check: ADMIN/HR, or a SENIOR reading their own resume.',
+    reason:
+      'Per-target read check: ADMIN/HR, a SENIOR reading their own resume, or a MANAGER whose read scope holds the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.ingestText': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.regenerateStaged': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.remove': {
@@ -325,31 +332,38 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
     enforcedBy: 'SeniorResumesService.deleteResume',
   },
   'SeniorResumesController.submit': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.update': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.updateFacts': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.updateHeader': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.updateLayout': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.updateTemplate': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SeniorResumesController.uploadSource': {
-    reason: 'Per-target write check: only ADMIN and HR write a resume.',
+    reason:
+      'Per-target write check: ADMIN and HR, or a MANAGER with exclusive scope over the senior.',
     enforcedBy: 'SeniorResumesService.assertAccess',
   },
   'SignedContractsController.downloadPdf': {
@@ -464,8 +478,8 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
     enforcedBy: 'UsersController.getMe',
   },
   'UsersController.getProfile': {
-    reason: 'Per-target view permissions.',
-    enforcedBy: 'UsersAccessService.getViewPermissions',
+    reason: 'Any role; 403 when the per-target view permissions grant the viewer no tab.',
+    enforcedBy: 'UserProfileService.buildProfileView',
   },
   'UsersController.getSalaryMeta': {
     reason: 'Self only: salary meta of the session user.',
