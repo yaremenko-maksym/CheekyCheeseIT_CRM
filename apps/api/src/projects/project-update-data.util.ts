@@ -112,6 +112,7 @@ export async function lockActiveDrop(
  * Review round 6 on PR #1559 (SO-R5-E2): the user-row locks of a project create, in one order
  * (senior, then drop). For a MANAGER the senior is locked and must still be exclusively his under
  * the lock (`assertManagerMayStaff` ran before the transaction); then the drop, as `lockActiveDrop`.
+ * A senior deleted since that check answers the exclusivity 403, not 404 (SO-R7-E2, accepted in backlog 502).
  */
 export async function lockProjectStaff(
   tx: DrizzleTx,
