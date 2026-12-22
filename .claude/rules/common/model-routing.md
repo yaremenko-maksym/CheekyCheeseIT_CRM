@@ -59,12 +59,11 @@ does not, the effect is achieved by choosing the tier — do not invent a separa
   `APPROVE` / `BLOCK` verdict on a PR — that stays with the reviewers above (the haiku ban on
   quality gates is preserved).
 
-## Model versions — the lower ones by default
+## Model versions — jev picks them
 
-**For agents use the lower versions: Opus 4.8 / Sonnet 4.6 / Haiku 4.5. Sonnet 5+, Opus 5+, Fable —
-ONLY for really complex tasks, not by default.**
-
-The tier aliases resolve to the **newest** version (5.x). Two levers: the **tier** (`Agent(model=)`: minimal sufficient, never fable) and the **minor version** (set by the Claude Code config, not by a dispatch parameter) — keep the default on 4.x.
+`jev route` prints the exact model version; dispatch that one. A dispatch without jev passes a tier alias
+(`Agent(model=)`: minimal sufficient, never fable), and the alias resolves to the newest version of the tier.
+Do not pin an older version by hand.
 
 ## Dynamic overrides — Master passes `model=` into `Agent()`
 
@@ -130,7 +129,7 @@ review without `brief` on its first line (or second line after `role: stage-plan
 
 ## USER main session
 
-Tier by `/model`: Fable 5 — audits, architecture; Opus 4.8 — orchestration and loop mode; Sonnet 4.6 — light track. (Detail: rationale file.)
+Tier by `/model`: Fable — audits, architecture; Opus — orchestration and loop mode; Sonnet — light track. (Detail: rationale file.)
 
 ## The orchestrator's token diet
 

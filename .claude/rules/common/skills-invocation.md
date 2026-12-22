@@ -21,15 +21,12 @@ Each entry reads `trigger → skill · agents it applies to`.
 
 ## Trigger → Skill mapping
 
-- A session begins (any) → `superpowers:using-superpowers` · All
-- A task starts; before a large read, long command output, or new code → `token-economy` · All
+- You need detail beyond the always-on token-economy rule (RTK, windowed reads, output to a file) → `token-economy` · All
 - Any creative task (feature / UI / behavior change) → `superpowers:brainstorming` · Master, Coder
 - Multi-step task — before implementation → `superpowers:writing-plans` · Coder, DevOps
 - Any feature / fix — before implementation → `superpowers:test-driven-development` · Coder
 - Bug / test failure / unexpected behavior → `superpowers:systematic-debugging` · All
-- Before PR / completion claim → `superpowers:verification-before-completion` · Coder, AutoTest, DevOps
 - PR touches auth / finance / wallets / transactions / company-account → `security-review` · Coder, Reviewer
-- The start of every review → `superpowers:requesting-code-review` · Reviewer
 - Receiving review feedback → `superpowers:receiving-code-review` · Coder
 - After writing code (cleanup) → `simplify` · Coder
 - New page / complex UI component → `frontend-design:frontend-design` · Coder

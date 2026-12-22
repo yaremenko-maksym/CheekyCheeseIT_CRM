@@ -256,4 +256,3 @@ the report states why running was impossible; that sentence is itself a finding 
   - `docs/architecture/2026-08-17-agent-collision-mechanics.md` — the analysis of incidents #493 / #551 / #504
 - Related skills:
   - `dev-flow-resilience` (write-then-post — same pattern, applied to Coder/Master)
-  - `superpowers:requesting-code-review`

@@ -15,8 +15,6 @@ No MCP, there is a native one (Read/Edit/Write)? → native
 Only via shell? → Bash
 ```
 
-Never use Bash where a suitable MCP exists.
-
 ## Direct name absent
 
 Names below exist only where the server is registered. A name your session does not have → take the next step of

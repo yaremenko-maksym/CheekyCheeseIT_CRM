@@ -1,6 +1,6 @@
 # Rule: Token economy — spend context on decisions, not on noise
 
-**Status:** Always-on (procedural — observability is the report line below; the RTK hook is advisory and never refuses)
+**Status:** Always-on (procedural; the RTK hook is advisory and never refuses)
 **Applies to:** All agents (Coder, AutoTest, Reviewers, DevOps, Legal, Architect, ui-ux-designer, manual-qa, plus ECC-imported agents) + Master
 
 > Rationale: `docs/architecture/rules-rationale/token-economy.md`
@@ -51,12 +51,11 @@ add `2>/dev/null` to a command whose output is evidence.
 
 ## How we know it is violated
 
-| What is reconciled                                                                                 | Who                  |
-| -------------------------------------------------------------------------------------------------- | -------------------- |
-| The final report has a `Token-economy:` line: one clause on the main saving made, or `n/a (<why>)` | Master at acceptance |
-| A report restates the diff / task in prose where the fixed lines would do                          | reviewer, Master     |
-| A whole large file or unbounded log read where `codegraph` / a window / a file+`grep` would answer | reviewer, Master     |
-| A new abstraction, wrapper or dependency the task did not need (the ladder was not climbed)        | code-reviewer        |
+| What is reconciled                                                                                 | Who              |
+| -------------------------------------------------------------------------------------------------- | ---------------- |
+| A report restates the diff / task in prose where the fixed lines would do                          | reviewer, Master |
+| A whole large file or unbounded log read where `codegraph` / a window / a file+`grep` would answer | reviewer, Master |
+| A new abstraction, wrapper or dependency the task did not need (the ladder was not climbed)        | code-reviewer    |
 
 ## Related rules
 

@@ -135,6 +135,9 @@ The catch: the tier aliases (`sonnet`/`opus` in `Agent()` and in frontmatter) re
   subagents), NOT by a dispatch parameter (the enum accepts only tier aliases). Keep the default on
   4.x; 5+/fable deliberately and rarely.
 
+**Superseded 2026-12-22** (owner-approved cleanup for Opus 5.6): `jev route` names the exact version, so the
+"4.x by default" advice contradicted it. The tier lever is unchanged.
+
 ---
 
 A turn of the orchestrator whose body is one sentence "waiting for …" after a monitor event; a

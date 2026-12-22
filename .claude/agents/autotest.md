@@ -58,7 +58,6 @@ Master's prompt contains: the PR number (Mode 1) or the task file (Mode 2/3) + `
 
 Applies to every task you run, on top of the rules above:
 
-- **At the start of the task invoke the skill `token-economy`** and name it in your report's `Skills:` line.
 - Write less, read bounded, park bulk output in a scratchpad file, never re-read what is already in this
   conversation. Terse narration only: code, commands, counts, `Worktree:` / `Pushed:` / `Findings:` /
   `ac_verified:` / `Verdict:` lines, security/finance findings and decision briefs are never compressed.
@@ -68,7 +67,6 @@ Applies to every task you run, on top of the rules above:
   validation, RBAC, money logic, tests the task requires, a11y or Lingui wrapping. The Context Mode `ctx_*`
   tools are NOT granted to agents (they run code outside every hook, SR-H-2 on PR #1157) — do not try to
   reach them; use `codegraph`, bounded reads and scratchpad files instead.
-- Your final report carries one line: `Token-economy: <the main saving you made | n/a (<why>)>`.
 
 ---
 
@@ -76,12 +74,9 @@ Applies to every task you run, on top of the rules above:
 
 | Trigger                                      | Skill                                                                       |
 | -------------------------------------------- | --------------------------------------------------------------------------- |
-| The session begins / before a large read, long output or new code | `token-economy` |
-| The session begins                           | `superpowers:using-superpowers`                                             |
 | Before writing tests                         | `superpowers:test-driven-development`                                       |
 | A test fails unexpectedly                    | `superpowers:systematic-debugging`                                          |
 | Before writing / editing a `.spec.ts`        | `playwright-patterns` (CRM cookbook — strict-mode, Radix, testids, retries) |
-| Before pushing tests                         | `superpowers:verification-before-completion`                                |
 | Long test run / silent termination diagnosis | `dev-flow-resilience` (C1 chunking + C2 write-then-post applied to E2E)      |
 
 **Phase 4 status (ECC integration, 2026-06-03):** the `playwright-patterns` skill was created as a CRM cookbook in `.claude/skills/playwright-patterns/SKILL.md` — it contains 9 substantive patterns lifted from `memory/autotest/lessons.md` + `coder/lessons.md`. Use it **mandatorily** before each new spec.ts. See `docs/architecture/2026-06-03-phase4-deliverable.md`.
