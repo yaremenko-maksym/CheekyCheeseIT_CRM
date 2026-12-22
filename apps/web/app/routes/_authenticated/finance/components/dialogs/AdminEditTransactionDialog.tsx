@@ -4,7 +4,7 @@ import { AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { PAID_ROW_LOCKED_FIELD_ERROR_CODES, type TransactionDto } from '@crm/shared'
-import { cn, parseStrictAmount } from '@/lib/utils'
+import { amountFieldText, cn, parseStrictAmount } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
 import { scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
@@ -81,7 +81,7 @@ export function AdminEditTransactionDialog({
 
   useEffect(() => {
     if (!tx) return
-    setAmount(parseFloat(tx.amount).toString())
+    setAmount(amountFieldText(tx.amount))
     setCurrency(tx.currency as Currency)
     setNotes(tx.notes ?? '')
     if (tx.receiptDocumentId) {

@@ -20,6 +20,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -238,4 +239,12 @@ describe('EditSeniorIncomeDialog — a malformed transaction link', () => {
     await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
     expect(updateSeniorIncomeMock.mock.calls[0]?.[1]).not.toHaveProperty('receiptExternalUrl')
   })
+})
+
+it.each(ENTERED_AMOUNTS)('the amount %s, %s: sends %s', async (text, how, sent) => {
+  updateSeniorIncomeMock.mockClear()
+  renderDialog(LEGACY_HTTP_TX)
+  await enterAmount(screen.getByPlaceholderText('0.00'), text, how)
+  fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+  await expectAmountSent(updateSeniorIncomeMock, 'amount', sent)
 })

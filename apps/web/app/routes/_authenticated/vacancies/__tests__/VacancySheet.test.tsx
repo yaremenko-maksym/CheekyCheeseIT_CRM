@@ -21,6 +21,7 @@ import type { Vacancy } from '@crm/shared'
 import { toast } from 'sonner'
 // task-i18n-stage3a (Task 2) — `useCreateVacancy`/`useUpdateVacancy` now
 // call `useLingui()`, which needs an `I18nProvider` in the tree.
+import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 beforeEach(async () => {
@@ -235,6 +236,21 @@ describe('VacancySheet — create mode submit', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(apiPost).not.toHaveBeenCalled()
   })
+})
+
+it.each(ENTERED_AMOUNTS)('the salary minimum %s, %s: sends %s', async (text, how, sent) => {
+  apiPost.mockClear()
+  renderSheet(null)
+  fireEvent.change(screen.getByTestId('vacancy-form-title'), {
+    target: { value: 'Senior React Developer' },
+  })
+  fireEvent.change(screen.getByTestId('vacancy-form-description'), {
+    target: { value: 'A long enough description for validation.' },
+  })
+  await enterAmount(screen.getByTestId('vacancy-form-salary-min'), text, how)
+  await enterAmount(screen.getByTestId('vacancy-form-salary-max'), '5000,75', how)
+  fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
+  await expectAmountSent(apiPost, 'salaryMin', sent)
 })
 
 // design-review round 1 (PR #422, HIGH-2) — "ошибка валидации абсолютно
