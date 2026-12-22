@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import * as schema from './schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { shortenLockTimeout } from '../test/shorten-lock-timeout'
 import { withPeriodMonth } from '../finance/period-month.util'
 
 const MANUAL_DIR = path.resolve(__dirname, '../../drizzle/manual')
@@ -180,10 +181,13 @@ describe.skipIf(!hasDatabaseUrl())(
         await holder.query('BEGIN')
         await holder.query('SELECT count(*) FROM transactions')
         const started = Date.now()
-        await expect(apply(NOT_NULL_SQL)).rejects.toMatchObject({ code: '55P03' })
+        await expect(apply(shortenLockTimeout(NOT_NULL_SQL, '1s'))).rejects.toMatchObject({
+          code: '55P03',
+        })
         const waitedMs = Date.now() - started
-        expect(waitedMs).toBeGreaterThanOrEqual(9_000)
-        expect(waitedMs).toBeLessThan(20_000)
+        // The file's own bound (10s, shortened) ended the wait.
+        expect(waitedMs).toBeGreaterThanOrEqual(900)
+        expect(waitedMs).toBeLessThan(9_000)
       } finally {
         try {
           await holder.query('ROLLBACK')

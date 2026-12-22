@@ -126,8 +126,10 @@ async function matchOf(opportunityId: string) {
 }
 
 /** The real steps, with `claim` checked to hand out the spec's rows only. */
-function mySteps(wrap: (c: ClaimedDirtyWork[]) => Promise<void> = async () => {}): RecomputeSteps {
-  const real = createRecomputeSteps(db)
+function mySteps(
+  wrap: (c: ClaimedDirtyWork[]) => Promise<void> = async () => {},
+  real = createRecomputeSteps(db),
+): RecomputeSteps {
   return {
     ...real,
     async claim(owner, batchSize) {
@@ -335,7 +337,10 @@ describe.skipIf(!hasDatabaseUrl())('recompute worker against Postgres (Task 4.6 
     try {
       await holder.query('BEGIN')
       await holder.query(`SELECT 1 FROM job_source_records WHERE id = $1 FOR UPDATE`, [blocked])
-      const report = await runMine()
+      // Three attempts of 300 ms each on the held row, not of the store's 5 s.
+      const report = await runMine(
+        mySteps(undefined, createRecomputeSteps(db, undefined, undefined, undefined, 300)),
+      )
       expect(report).toMatchObject({ claimed: 2, done: 1, failed: 1 })
     } finally {
       await releaseRolledBack(holder)

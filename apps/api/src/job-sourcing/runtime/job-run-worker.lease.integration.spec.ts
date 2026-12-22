@@ -436,8 +436,12 @@ describe.skipIf(!hasDatabaseUrl())('ownership in flight against Postgres (T7)', 
   it('SR-M-2: the deadline closes the run before the host answers 429; the host still ends paused', async () => {
     const hostKey = w.fx.host('late429')
     const { sourceId } = await scriptedSource(hostKey)
+    let closeRun = () => {}
+    const runClosed = new Promise<void>((resolve) => {
+      closeRun = resolve
+    })
     fixture.answer = async () => {
-      await new Promise((r) => setTimeout(r, 1_200))
+      await runClosed
       return { status: 429 }
     }
     let seen: string | undefined
@@ -455,9 +459,12 @@ describe.skipIf(!hasDatabaseUrl())('ownership in flight against Postgres (T7)', 
     expect(seen).toBe('DEADLINE')
     expect(report).toMatchObject({ errorCode: 'DEADLINE', finished: true })
     expect(await hostPausedForHours(w.admin, hostKey)).toBeNull()
-    await new Promise((r) => setTimeout(r, 1_500))
+    closeRun()
     // the refusal of the request that was on the wire is still recorded
-    expect(await hostPausedForHours(w.admin, hostKey)).toBeGreaterThan(23.9)
+    await vi.waitFor(
+      async () => expect(await hostPausedForHours(w.admin, hostKey)).toBeGreaterThan(23.9),
+      5_000,
+    )
   })
 
   it('the per-run deadline: an overrun stops before the next subrequest', async () => {
