@@ -11,6 +11,37 @@
 # -- the correctness property no longer depends on which one somebody used.
 set -e
 
+# The commit the checks below describe. The second look compares with it, so an edit that is also
+# committed while the checks run is refused too (#1741 CR-L-1).
+checked_head="$(git rev-parse HEAD)"
+
+# git names each pushed ref on stdin: "<local ref> <local sha> <remote ref> <remote sha>"; an
+# all-zero local sha deletes the remote ref (#1741 CR-L-2). Read before anything else can take stdin.
+# A terminal means somebody runs this file by hand: nothing to read.
+pushes_head=""
+pushes_other=""
+deletes=""
+if [ ! -t 0 ]; then
+  while read -r _ local_sha _; do
+    case "$local_sha" in
+      "") ;;
+      *[!0]*)
+        # `^{commit}`: an annotated tag is an object of its own.
+        if [ "$(git rev-parse -q --verify "$local_sha^{commit}" || true)" = "$checked_head" ]; then
+          pushes_head=1
+        else
+          pushes_other=1
+        fi
+        ;;
+      *) deletes=1 ;;
+    esac
+  done
+fi
+if [ -n "$deletes" ] && [ -z "$pushes_head$pushes_other" ]; then
+  echo "pre-push: this push only deletes refs — nothing to check"
+  exit 0
+fi
+
 # Non-blocking warn: lessons.md cap (RULES.md §6.4) — nudge к консолидации, не блокер.
 bash scripts/check-lessons-cap.sh || true
 
@@ -56,7 +87,15 @@ require_committed_tree() {
   [ -z "$dirty" ] || {
     echo "pre-push: REFUSING — $1, so the checks do not describe the commit you push:" >&2
     printf '%s\n' "$dirty" >&2
-    echo "pre-push: commit these edits (a 'wip:' commit is enough) or stash them, then push again." >&2
+    if [ -n "$pushes_other" ] && [ -z "$pushes_head" ]; then
+      echo "pre-push: you push another ref, but the checks read the branch that is checked out here. Push that ref from a clean worktree." >&2
+    else
+      echo "pre-push: commit these edits (a 'wip:' commit is enough) or stash them, then push again." >&2
+    fi
+    exit 1
+  }
+  [ "$(git rev-parse HEAD)" = "$checked_head" ] || {
+    echo "pre-push: REFUSING — HEAD moved while the checks were running, so they do not describe the commit you push ($checked_head). Push again." >&2
     exit 1
   }
 }
@@ -119,7 +158,9 @@ if [ -z "$base" ]; then
   exit 0
 fi
 
-changed="$(git diff --name-only "$base"...HEAD)"
+# quotepath=off: git quotes a non-ASCII path by default, and `"apps/…` matches none of the
+# patterns below, so such a push ran no checks (#1741 CR-L-3).
+changed="$(git -c core.quotepath=off diff --name-only "$base"...HEAD)"
 
 # CR-M-2 (code review 5112543557): the apps/**|packages/** check below only
 # looks at where a file LIVES, not at what it can AFFECT. A dependency/build
