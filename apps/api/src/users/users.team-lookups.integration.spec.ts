@@ -137,6 +137,41 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     expect(await activeTeamMembers(DTEAM_S)).toEqual([SENIOR_S, DROP_S].sort())
   })
 
+  // The database returns ids in lowercase, a body may carry them in uppercase.
+  it('PATCH a senior with uppercase hrIds: a listed HR stays, a new one joins once', async () => {
+    const auditRows = async () =>
+      (
+        await q(
+          `SELECT action, changes->'userId'->>'after' AS added FROM team_audit_log
+            WHERE target_id = $1 ORDER BY created_at`,
+          [TEAM_S],
+        )
+      ).rows
+    const listed = [HR_1, HR_2].map((id) => id.toUpperCase())
+    const before = await auditRows()
+
+    const same = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_S}`, { hrIds: listed })
+    expect(same.status, JSON.stringify(same.body)).toBe(200)
+    expect(await activeTeamMembers(TEAM_S)).toEqual([HR_1, HR_2, SENIOR_S, DROP_S].sort())
+    expect(await auditRows()).toEqual(before)
+
+    const joined = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_S}`, {
+      hrIds: [...listed, HR_N, HR_N.toUpperCase()],
+    })
+    expect(joined.status, JSON.stringify(joined.body)).toBe(200)
+    expect(await activeTeamMembers(TEAM_S)).toEqual([HR_1, HR_2, HR_N, SENIOR_S, DROP_S].sort())
+    expect((await auditRows()).slice(before.length)).toEqual([
+      { action: 'team_member_added', added: HR_N },
+    ])
+
+    // An id that is not an HR stays refused in any case.
+    const refused = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_S}`, {
+      hrIds: [...listed, DROP_O.toUpperCase()],
+    })
+    expect(refused.status).toBe(400)
+    expect(codeOf(refused.body)).toBe('TEAM_HR_MEMBER_MUST_BE_HR')
+  })
+
   // Round 5 (SO-R4-1): a live drop team never outranks his regular team, even an archived one.
   it('PATCH a senior whose regular team is archived: the HR reconcile stays on that team, the drop team is untouched', async () => {
     const res = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_A}`, { hrIds: [HR_N] })
