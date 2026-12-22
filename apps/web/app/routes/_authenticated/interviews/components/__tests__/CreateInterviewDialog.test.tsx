@@ -10,7 +10,7 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({ api: { post: vi.fn(), patch: vi.fn() } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-// The side-panel presentation; the not-exclusive suite runs the default (bottom sheet) one.
+// The side-panel presentation; the not-exclusive suite runs whatever jsdom's matchMedia yields.
 vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => 'desktop' }))
 
 import { toast } from 'sonner'

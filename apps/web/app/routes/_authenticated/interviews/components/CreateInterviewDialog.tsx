@@ -35,6 +35,8 @@ const DEFAULT_STAGE: InterviewStage = 'HR_SCREEN'
 
 // primitives-v2 §4 "Form field": 48 px tall, 16 px text.
 const FIELD = 'h-12 px-4 text-base md:text-base'
+// The frames draw the pickers like the inputs: same border and fill tokens.
+const SELECT_TRIGGER = 'border-border bg-input'
 const FIELD_ERROR = 'border-destructive focus-visible:ring-destructive/30'
 
 type CreateVars = { body: CreateInterviewDto; stage: InterviewStage }
@@ -295,7 +297,7 @@ export function CreateInterviewDialog({
                   <Trans>Сеньйор</Trans>
                 </Label>
                 <Select value={field.state.value} onValueChange={field.handleChange}>
-                  <SelectTrigger id={ids.senior} className={FIELD}>
+                  <SelectTrigger id={ids.senior} className={cn(FIELD, SELECT_TRIGGER)}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -321,7 +323,7 @@ export function CreateInterviewDialog({
                 value={field.state.value}
                 onValueChange={(v) => field.handleChange(v as InterviewStage)}
               >
-                <SelectTrigger id={ids.stage} className={FIELD}>
+                <SelectTrigger id={ids.stage} className={cn(FIELD, SELECT_TRIGGER)}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
