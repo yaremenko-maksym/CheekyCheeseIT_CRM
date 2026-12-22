@@ -1,8 +1,12 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
 import type { CreateProjectDto, ProjectDto, ItDomain } from '@crm/shared'
 import { DROP_PROJECT_SENIOR_SHARE_PERCENT } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { getApiErrorMessage } from '@/lib/axios-utils'
+import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 
 /**
  * Create-project mutation + TanStack form for the projects list page. Hook order
@@ -18,6 +22,7 @@ export function useCreateProjectForm({
   canEditSeniorShare: boolean
   setShowCreate: (open: boolean) => void
 }) {
+  const { t } = useLingui()
   const queryClient = useQueryClient()
 
   const createMutation = useMutation({
@@ -26,6 +31,9 @@ export function useCreateProjectForm({
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
       setShowCreate(false)
       createForm.reset()
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err, t`Не вдалося зберегти — спробуйте ще раз`))
     },
   })
 
@@ -42,7 +50,7 @@ export function useCreateProjectForm({
       dropId: '',
       // Sent only with a drop; the backend applies the same 20 when the key is absent.
       seniorSharePercentOverride: DROP_PROJECT_SENIOR_SHARE_PERCENT as number,
-      rate: '' as unknown as number,
+      rate: '',
       currency: 'USDT' as 'USDT' | 'USD' | 'EUR' | 'UAH',
       startDate: new Date().toISOString().slice(0, 10),
       techStack: '',
@@ -55,6 +63,11 @@ export function useCreateProjectForm({
       salaryReview: '',
       corpTech: '',
       notesGeneral: '',
+    },
+    // Every save validates again: a message of the last save must not block this one.
+    canSubmitWhenInvalid: true,
+    onSubmitInvalid: () => {
+      requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: async ({ value }) => {
       // Drop role - phase 2. Only include `dropId` when the user picked one.

@@ -10,6 +10,7 @@ import {
   MIN_SALARY_AMOUNT,
 } from './money'
 import { MAX_TRANSACTION_AMOUNT } from './finance'
+import { PROJECT_NAME_MAX, PROJECT_RATE_MAX } from './projects'
 import { RESUME_LIMITS } from './resume'
 import {
   ZOD_ERROR_CODES,
@@ -124,6 +125,16 @@ describe('numbers baked into ZOD_ERROR_MESSAGES/ZOD_ERROR_FALLBACK_EN pin the li
     const uk = en.replace(/,/g, ' ')
     expect(ZOD_ERROR_MESSAGES.TRANSACTION_AMOUNT_EXCEEDS_MAX.message).toContain(uk)
     expect(ZOD_ERROR_FALLBACK_EN.TRANSACTION_AMOUNT_EXCEEDS_MAX).toContain(en)
+  })
+
+  it('PROJECT_RATE_RANGE pins PROJECT_RATE_MAX and NAME_TOO_LONG pins PROJECT_NAME_MAX', () => {
+    const en = PROJECT_RATE_MAX.toLocaleString('en-US')
+    expect(ZOD_ERROR_MESSAGES.PROJECT_RATE_RANGE.message).toContain(
+      `від 1 до ${en.replace(/,/g, ' ')}`,
+    )
+    expect(ZOD_ERROR_FALLBACK_EN.PROJECT_RATE_RANGE).toContain(`from 1 to ${en}`)
+    expect(ZOD_ERROR_MESSAGES.NAME_TOO_LONG.message).toContain(String(PROJECT_NAME_MAX))
+    expect(ZOD_ERROR_FALLBACK_EN.NAME_TOO_LONG).toContain(String(PROJECT_NAME_MAX))
   })
 
   // fix-round 1, COPY-M-5: the "40" in RESUME_TEXT_TOO_SHORT's text is not a

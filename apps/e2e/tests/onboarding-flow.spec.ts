@@ -263,24 +263,15 @@ test.describe('Onboarding flow', () => {
     await expect(page).toHaveURL(CRM_ROOT, { timeout: 8000 })
   })
 
-  // PRODUCT DEFECT, not a stale spec: an unboarded JUNIOR landing on `/` crashes the
-  // app (production build: React error #185, "Maximum update depth exceeded", error
-  // boundary «Щось пішло не так») instead of being redirected to /onboarding. Also
-  // reproduced against the real stack with the seed user ivan.petrenko (no contract):
-  // /project renders an empty <main> and never reaches /onboarding. Kept as a visible
-  // `fixme` (listed as skipped in every run) rather than deleted or loosened — remove
-  // the `.fixme` when the fix task lands.
-  // Tracked in .claude/tasks/BACKLOG-followups.md as «An unboarded JUNIOR crashes the production build»
-  // (referenced by title: the entry number has been renumbered repeatedly). A gitignored .blocked.md is NOT
-  // a durable owner.
-  test.fixme('JUNIOR: unboarded user → onboarding wizard → dashboard', async ({ page }) => {
+  test('JUNIOR: unboarded user → onboarding wizard → project hub', async ({ page }) => {
     await mockAuthAs(page, USERS.junior)
     await mockOnboardingApi(page, { initialStatus: statusUnboarded('JUNIOR') })
 
     await page.goto('/')
     await expect(page).toHaveURL(/\/onboarding/, { timeout: 8000 })
     await completeOnboarding(page)
-    await expect(page).toHaveURL(CRM_ROOT, { timeout: 8000 })
+    // JUNIOR's home is /project: the role guard sends them there from the root.
+    await expect(page).toHaveURL(/\/project$/, { timeout: 8000 })
   })
 
   test('DROP: unboarded user → onboarding wizard → drop dashboard hub', async ({ page }) => {

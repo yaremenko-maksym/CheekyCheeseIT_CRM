@@ -1,5 +1,6 @@
 // ---------------------------------------------------------------------------
-// Seed data — mirrors what the dev seed script creates
+// Mock users and entities for mocked specs (`mockAuthAs`). The seed creates none
+// of them: real-API specs log in with `SEED_EMAILS`.
 // ---------------------------------------------------------------------------
 
 export const USERS = {

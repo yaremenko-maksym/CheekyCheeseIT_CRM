@@ -1,7 +1,7 @@
 import type { FieldApi, ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto } from '@crm/shared'
-import { createProjectSchema, IT_DOMAINS } from '@crm/shared'
+import { IT_DOMAINS, PROJECT_TEXT_MAX } from '@crm/shared'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { cn } from '@/lib/utils'
 import { useRoleLabel } from '@/components/ui/role-select'
@@ -18,6 +18,8 @@ import {
 import { ImageUploadField } from '@/components/ui/image-upload-field'
 import { ShareSlider } from '@/components/ui/share-slider'
 import { EDIT_FIELD_LABEL_MESSAGES, PAYMENT_TYPE_MESSAGES } from './constants'
+import { nameError, rateError } from './project-field-errors'
+import type { ProjectFormValues } from './project-edit-values'
 
 // TanStack Form field/form render props require many generics — suppress with eslint
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -96,50 +98,62 @@ export function ProjectEditFields({
     return (
       <div className="space-y-3">
         <div className="space-y-1.5">
-          <Label>{t`Логотип компанії`}</Label>
-          <ImageUploadField
-            value={{
-              documentId: (form.state.values as { logoDocumentId: string | null }).logoDocumentId,
-              externalUrl: (form.state.values as { logoExternalUrl: string | null })
-                .logoExternalUrl,
-            }}
-            onChange={(v) => {
-              form.setFieldValue('logoDocumentId', v.documentId)
-              form.setFieldValue('logoExternalUrl', v.externalUrl)
-            }}
-            category="LOGO"
-            // Stryker disable next-line ConditionalExpression: `{ projectId: undefined }` and `{}` are indistinguishable downstream — `useUploadDocument` appends projectId only when truthy. The `=== undefined` and object-literal mutants ARE killed (see the "sends no projectId" test).
-            {...(projectId !== undefined ? { projectId } : {})}
-            urlPlaceholder="https://example.com/logo.png"
-            testId="edit-project-logo"
-          />
+          <Label asChild>
+            <span id="edit-project-logo-label">{t`Логотип компанії`}</span>
+          </Label>
+          <form.Subscribe selector={(s: { values: ProjectFormValues }) => s.values}>
+            {(values: ProjectFormValues) => (
+              <ImageUploadField
+                labelledBy="edit-project-logo-label"
+                value={{
+                  documentId: values.logoDocumentId,
+                  externalUrl: values.logoExternalUrl,
+                }}
+                onChange={(v) => {
+                  form.setFieldValue('logoDocumentId', v.documentId)
+                  form.setFieldValue('logoExternalUrl', v.externalUrl)
+                }}
+                category="LOGO"
+                // Stryker disable next-line ConditionalExpression: `{ projectId: undefined }` and `{}` are indistinguishable downstream — `useUploadDocument` appends projectId only when truthy. The `=== undefined` and object-literal mutants ARE killed (see the "sends no projectId" test).
+                {...(projectId !== undefined ? { projectId } : {})}
+                urlPlaceholder="https://example.com/logo.png"
+                testId="edit-project-logo"
+              />
+            )}
+          </form.Subscribe>
         </div>
 
         <form.Field
           name="name"
           validators={{
-            onBlur: ({ value }: { value: string }) => {
-              const r = createProjectSchema.shape.name.safeParse(value.trim())
-              // Stryker disable next-line OptionalChaining: a failed safeParse always carries at least one issue, so `issues[0]` is never undefined — `?.` is a type-level guard only.
-              return r.success ? undefined : r.error.issues[0]?.message
-            },
+            onBlur: ({ value }: { value: string }) => nameError(value),
           }}
         >
           {(field: AnyField) => {
             const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
             return (
               <div className="space-y-1.5">
-                <Label className={cn(err && 'text-destructive')}>{t`Назва проєкту`}</Label>
+                <Label
+                  htmlFor="edit-project-name"
+                  className={cn(err && 'text-destructive')}
+                >{t`Назва проєкту`}</Label>
                 <Input
+                  id="edit-project-name"
                   value={field.state.value}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                     field.handleChange(e.target.value)
                   }
                   onBlur={field.handleBlur}
+                  aria-invalid={err ? true : undefined}
+                  aria-describedby={err ? 'edit-project-name-error' : undefined}
                   placeholder="AI Platform v2"
                   className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                 />
-                {err && <p className="text-xs text-destructive">{err}</p>}
+                {err && (
+                  <p id="edit-project-name-error" className="text-xs text-destructive">
+                    {err}
+                  </p>
+                )}
               </div>
             )
           }}
@@ -148,28 +162,34 @@ export function ProjectEditFields({
         <form.Field
           name="companyName"
           validators={{
-            onBlur: ({ value }: { value: string }) => {
-              const r = createProjectSchema.shape.companyName.safeParse(value.trim())
-              // Stryker disable next-line OptionalChaining: a failed safeParse always carries at least one issue, so `issues[0]` is never undefined — `?.` is a type-level guard only.
-              return r.success ? undefined : r.error.issues[0]?.message
-            },
+            onBlur: ({ value }: { value: string }) => nameError(value),
           }}
         >
           {(field: AnyField) => {
             const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
             return (
               <div className="space-y-1.5">
-                <Label className={cn(err && 'text-destructive')}>{t`Компанія`}</Label>
+                <Label
+                  htmlFor="edit-project-companyName"
+                  className={cn(err && 'text-destructive')}
+                >{t`Компанія`}</Label>
                 <Input
+                  id="edit-project-companyName"
                   value={field.state.value}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                     field.handleChange(e.target.value)
                   }
                   onBlur={field.handleBlur}
+                  aria-invalid={err ? true : undefined}
+                  aria-describedby={err ? 'edit-project-companyName-error' : undefined}
                   placeholder="TechCorp AI"
                   className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                 />
-                {err && <p className="text-xs text-destructive">{err}</p>}
+                {err && (
+                  <p id="edit-project-companyName-error" className="text-xs text-destructive">
+                    {err}
+                  </p>
+                )}
               </div>
             )
           }}
@@ -178,8 +198,9 @@ export function ProjectEditFields({
         <form.Field name="domain">
           {(field: AnyField) => (
             <div className="space-y-1.5">
-              <Label>{t`Домен`}</Label>
+              <Label htmlFor="edit-project-domain">{t`Домен`}</Label>
               <select
+                id="edit-project-domain"
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                 value={field.state.value}
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
@@ -218,13 +239,16 @@ export function ProjectEditFields({
                 <form.Field key="paymentType" name="paymentType">
                   {(field: AnyField) => (
                     <div className="space-y-1.5">
-                      <Label>{i18n._(EDIT_FIELD_LABEL_MESSAGES.paymentType)}</Label>
+                      <Label htmlFor="edit-project-paymentType">
+                        {i18n._(EDIT_FIELD_LABEL_MESSAGES.paymentType)}
+                      </Label>
                       <Select
                         value={field.state.value as string}
                         onValueChange={(v) => field.handleChange(v)}
                         disabled={!canEditOverride}
                       >
                         <SelectTrigger
+                          id="edit-project-paymentType"
                           className="h-9 text-sm"
                           data-testid="project-payment-type-trigger"
                         >
@@ -256,8 +280,12 @@ export function ProjectEditFields({
               <form.Field key={fieldName} name={fieldName}>
                 {(field: AnyField) => (
                   <div className="space-y-1.5">
-                    <Label>{i18n._(EDIT_FIELD_LABEL_MESSAGES[fieldName])}</Label>
+                    <Label htmlFor={`edit-project-${fieldName}`}>
+                      {i18n._(EDIT_FIELD_LABEL_MESSAGES[fieldName])}
+                    </Label>
                     <Input
+                      id={`edit-project-${fieldName}`}
+                      maxLength={PROJECT_TEXT_MAX[fieldName]}
                       value={field.state.value as string}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                         field.handleChange(e.target.value)
@@ -272,8 +300,10 @@ export function ProjectEditFields({
           <form.Field name="notesGeneral">
             {(field: AnyField) => (
               <div className="space-y-1.5">
-                <Label>{t`Загальні нотатки`}</Label>
+                <Label htmlFor="edit-project-notesGeneral">{t`Загальні нотатки`}</Label>
                 <textarea
+                  id="edit-project-notesGeneral"
+                  maxLength={PROJECT_TEXT_MAX.notesGeneral}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-h-20 resize-y"
                   value={field.state.value as string}
                   onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
@@ -286,25 +316,36 @@ export function ProjectEditFields({
           </form.Field>
         </div>
 
-        <form.Subscribe
-          selector={(s: { values: { rate: number; currency: string } }) => ({
-            rate: s.values.rate,
-            currency: s.values.currency,
-          })}
+        <form.Field
+          name="rate"
+          validators={{
+            onSubmit: ({ value }: { value: string }) => {
+              const saved = form.options.defaultValues as ProjectFormValues
+              // A project made from a hired interview has the rate 0. Its other fields stay editable.
+              const unchanged =
+                value === saved.rate && form.state.values.currency === saved.currency
+              return unchanged ? undefined : rateError(value)
+            },
+          }}
         >
-          {({ rate, currency }: { rate: number; currency: string }) => (
-            <AmountCurrencyInput
-              amount={String(rate ?? '')}
-              currency={currency as Currency}
-              onAmountChange={(v) => form.setFieldValue('rate', Number(v))}
-              onCurrencyChange={(v) =>
-                form.setFieldValue('currency', v as 'USDT' | 'USD' | 'EUR' | 'UAH')
-              }
-              label={t`Ставка`}
-              placeholder="5000"
-            />
+          {(field: AnyField) => (
+            <form.Subscribe selector={(s: { values: ProjectFormValues }) => s.values.currency}>
+              {(currency: Currency) => (
+                <AmountCurrencyInput
+                  amount={field.state.value}
+                  currency={currency}
+                  onAmountChange={field.handleChange}
+                  onCurrencyChange={(v) => form.setFieldValue('currency', v)}
+                  label={t`Ставка`}
+                  placeholder="5000"
+                  wholeNumber
+                  error={field.state.meta.errors[0]}
+                  errorTestId="edit-project-rate-error"
+                />
+              )}
+            </form.Subscribe>
           )}
-        </form.Subscribe>
+        </form.Field>
 
         {/* Per-project SENIOR share — round-3 UI (PR #39 round 2):
             ShareSlider всегда виден; implicit reset (когда value === default —
@@ -335,8 +376,12 @@ export function ProjectEditFields({
               const sliderValue = hasOverride ? (raw as number) : defaultSharePercent
               return (
                 <div className="space-y-2" data-testid="project-edit-senior-share-section">
-                  <Label className={cn(err && 'text-destructive')}>{t`Частка сеньйора (%)`}</Label>
+                  <Label
+                    htmlFor="edit-project-seniorShare"
+                    className={cn(err && 'text-destructive')}
+                  >{t`Частка сеньйора (%)`}</Label>
                   <ShareSlider
+                    inputId="edit-project-seniorShare"
                     value={sliderValue}
                     min={0}
                     max={100}
@@ -441,8 +486,12 @@ export function ProjectEditFields({
               const sliderValue = hasOverride ? (raw as number) : defaultDropSharePercent
               return (
                 <div className="space-y-2" data-testid="project-edit-drop-share-section">
-                  <Label className={cn(err && 'text-destructive')}>{t`Частка дропа (%)`}</Label>
+                  <Label
+                    htmlFor="edit-project-dropShare"
+                    className={cn(err && 'text-destructive')}
+                  >{t`Частка дропа (%)`}</Label>
                   <ShareSlider
+                    inputId="edit-project-dropShare"
                     value={sliderValue}
                     min={0}
                     max={100}

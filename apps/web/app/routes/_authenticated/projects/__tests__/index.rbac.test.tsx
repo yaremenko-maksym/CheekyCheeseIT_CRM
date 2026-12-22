@@ -17,7 +17,7 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const { viewer, data } = vi.hoisted(() => ({
   viewer: { role: 'ADMIN' as string | null },
-  data: { users: [] as unknown[] },
+  data: { users: [] as unknown[], boardSeniors: [] as unknown[] },
 }))
 
 vi.mock('@/context/auth', () => ({
@@ -90,6 +90,7 @@ vi.mock('@/lib/axios', () => ({
     get: vi.fn((url: string) => {
       if (url.startsWith('/projects')) return Promise.resolve({ data: [PROJECT_A, PROJECT_B] })
       if (url === '/users') return Promise.resolve({ data: data.users })
+      if (url === '/interviews/seniors') return Promise.resolve({ data: data.boardSeniors })
       return Promise.resolve({ data: [] })
     }),
     post: vi.fn().mockResolvedValue({ data: {} }),
@@ -204,6 +205,68 @@ describe('/projects — senior share of a drop-project in the create form', () =
     await openCreateWithDrop()
     expect(screen.getByTestId('create-project-senior-share-readonly')).toHaveTextContent('20%')
     expect(screen.queryByTestId('create-project-senior-share')).not.toBeInTheDocument()
+  })
+})
+
+// QA-M-22 (PR #1724): the form offered every senior of the company, and the API refused (403) those
+// outside the HR's teams and those a MANAGER shares. `/interviews/seniors` applies the same rules.
+describe('/projects — seniors offered in the create form', () => {
+  const board = (canWriteB: boolean) =>
+    SENIORS.map((s) => ({
+      id: s.id,
+      displayName: s.displayName,
+      avatarUrl: null,
+      avatarDocumentId: null,
+      canWrite: s.id === SENIOR_A || canWriteB,
+    }))
+
+  async function offered() {
+    const user = userEvent.setup()
+    await screen.findByTestId(cardA)
+    await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)
+    const select = await screen.findByLabelText('Сеньйор')
+    await within(select).findByRole('option', { name: 'Anna' })
+    return within(select)
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+  }
+
+  it('HR gets only the seniors of his teams', async () => {
+    data.boardSeniors = board(true).slice(0, 1)
+    renderPage('HR')
+    expect(await offered()).toEqual(['— виберіть сеньйора —', 'Anna'])
+  })
+
+  it('MANAGER does not get a senior shared with another manager', async () => {
+    data.boardSeniors = board(false)
+    renderPage('MANAGER')
+    expect(await offered()).toEqual(['— виберіть сеньйора —', 'Anna'])
+  })
+
+  it('ADMIN gets every senior', async () => {
+    data.boardSeniors = board(true)
+    renderPage('ADMIN')
+    expect(await offered()).toEqual(['— виберіть сеньйора —', 'Anna', 'Bohdan'])
+  })
+
+  it('HR without a senior reads that there are none', async () => {
+    data.boardSeniors = []
+    const user = userEvent.setup()
+    renderPage('HR')
+    await screen.findByTestId(cardA)
+    await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)
+    expect(await screen.findByText('Немає сеньйорів')).toBeInTheDocument()
+  })
+
+  it('reads the list again at each opening, so a new senior is there', async () => {
+    data.boardSeniors = board(true).slice(0, 1)
+    const user = userEvent.setup()
+    renderPage('HR')
+    expect(await offered()).toEqual(['— виберіть сеньйора —', 'Anna'])
+    data.boardSeniors = board(true)
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)
+    expect(await screen.findByRole('option', { name: 'Bohdan' })).toBeInTheDocument()
   })
 })
 

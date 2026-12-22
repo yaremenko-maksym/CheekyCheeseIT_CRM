@@ -2,7 +2,12 @@ import { useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { FieldApi } from '@tanstack/react-form'
 import type { ItDomain } from '@crm/shared'
-import { createProjectSchema, DROP_PROJECT_SENIOR_SHARE_PERCENT, IT_DOMAINS } from '@crm/shared'
+import {
+  createProjectSchema,
+  DROP_PROJECT_SENIOR_SHARE_PERCENT,
+  IT_DOMAINS,
+  PROJECT_TEXT_MAX,
+} from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,6 +32,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { PAYMENT_TYPE_MESSAGES } from '../constants'
+import { nameError, rateError } from '../project-field-errors'
 import type { useCreateProjectForm } from '../use-create-project-form'
 
 // TanStack Form field render props require all 23 FieldApi generics — use unknown to avoid any
@@ -59,6 +65,7 @@ type AnyField = FieldApi<
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 type OptionUser = { id: string; displayName: string }
+type FormValues = ReturnType<typeof useCreateProjectForm>['createForm']['state']['values']
 
 interface ProjectCreateDialogProps {
   showCreate: boolean
@@ -68,7 +75,8 @@ interface ProjectCreateDialogProps {
   canEditPaymentType: boolean
   /** ADMIN / MANAGER: may set the senior share of a drop-project at create. */
   canEditSeniorShare: boolean
-  seniorUsers: OptionUser[]
+  /** The seniors the viewer may create a project for; `undefined` while they load. */
+  seniorUsers: OptionUser[] | undefined
   dropUsers: OptionUser[]
 }
 
@@ -102,49 +110,60 @@ export function ProjectCreateDialog({
         <CrmDialogBody>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label>{t`Логотип компанії`}</Label>
-              <ImageUploadField
-                value={{
-                  documentId: (createForm.state.values as { logoDocumentId: string | null })
-                    .logoDocumentId,
-                  externalUrl: (createForm.state.values as { logoExternalUrl: string | null })
-                    .logoExternalUrl,
-                }}
-                onChange={(v) => {
-                  createForm.setFieldValue('logoDocumentId', v.documentId)
-                  createForm.setFieldValue('logoExternalUrl', v.externalUrl)
-                }}
-                category="LOGO"
-                urlPlaceholder="https://example.com/logo.png"
-                testId="create-project-logo"
-              />
+              <Label asChild>
+                <span id="create-project-logo-label">{t`Логотип компанії`}</span>
+              </Label>
+              <createForm.Subscribe selector={(s: { values: FormValues }) => s.values}>
+                {(values: FormValues) => (
+                  <ImageUploadField
+                    labelledBy="create-project-logo-label"
+                    value={{
+                      documentId: values.logoDocumentId,
+                      externalUrl: values.logoExternalUrl,
+                    }}
+                    onChange={(v) => {
+                      createForm.setFieldValue('logoDocumentId', v.documentId)
+                      createForm.setFieldValue('logoExternalUrl', v.externalUrl)
+                    }}
+                    category="LOGO"
+                    urlPlaceholder="https://example.com/logo.png"
+                    testId="create-project-logo"
+                  />
+                )}
+              </createForm.Subscribe>
             </div>
 
             <createForm.Field
               name="name"
               validators={{
-                onBlur: ({ value }: { value: string }) => {
-                  const r = createProjectSchema.shape.name.safeParse(value.trim())
-                  // Stryker disable next-line OptionalChaining: issues[0] always exists when safeParse fails; the ?. only satisfies noUncheckedIndexedAccess
-                  return r.success ? undefined : r.error.issues[0]?.message
-                },
+                onBlur: ({ value }: { value: string }) => nameError(value),
               }}
             >
               {(field: AnyField) => {
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
                   <div className="space-y-1.5">
-                    <Label className={cn(err && 'text-destructive')}>{t`Назва проєкту`}</Label>
+                    <Label
+                      htmlFor="create-project-name"
+                      className={cn(err && 'text-destructive')}
+                    >{t`Назва проєкту`}</Label>
                     <Input
+                      id="create-project-name"
                       value={field.state.value}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                         field.handleChange(e.target.value)
                       }
                       onBlur={field.handleBlur}
+                      aria-invalid={err ? true : undefined}
+                      aria-describedby={err ? 'create-project-name-error' : undefined}
                       placeholder="AI Platform v2"
                       className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                     />
-                    {err && <p className="text-xs text-destructive">{err}</p>}
+                    {err && (
+                      <p id="create-project-name-error" className="text-xs text-destructive">
+                        {err}
+                      </p>
+                    )}
                   </div>
                 )
               }}
@@ -153,28 +172,34 @@ export function ProjectCreateDialog({
             <createForm.Field
               name="companyName"
               validators={{
-                onBlur: ({ value }: { value: string }) => {
-                  const r = createProjectSchema.shape.companyName.safeParse(value.trim())
-                  // Stryker disable next-line OptionalChaining: issues[0] always exists when safeParse fails; the ?. only satisfies noUncheckedIndexedAccess
-                  return r.success ? undefined : r.error.issues[0]?.message
-                },
+                onBlur: ({ value }: { value: string }) => nameError(value),
               }}
             >
               {(field: AnyField) => {
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
                   <div className="space-y-1.5">
-                    <Label className={cn(err && 'text-destructive')}>{t`Компанія`}</Label>
+                    <Label
+                      htmlFor="create-project-companyName"
+                      className={cn(err && 'text-destructive')}
+                    >{t`Компанія`}</Label>
                     <Input
+                      id="create-project-companyName"
                       value={field.state.value}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                         field.handleChange(e.target.value)
                       }
                       onBlur={field.handleBlur}
+                      aria-invalid={err ? true : undefined}
+                      aria-describedby={err ? 'create-project-companyName-error' : undefined}
                       placeholder="TechCorp AI"
                       className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                     />
-                    {err && <p className="text-xs text-destructive">{err}</p>}
+                    {err && (
+                      <p id="create-project-companyName-error" className="text-xs text-destructive">
+                        {err}
+                      </p>
+                    )}
                   </div>
                 )
               }}
@@ -183,8 +208,9 @@ export function ProjectCreateDialog({
             <createForm.Field name="domain">
               {(field: AnyField) => (
                 <div className="space-y-1.5">
-                  <Label>{t`Домен`}</Label>
+                  <Label htmlFor="create-project-domain">{t`Домен`}</Label>
                   <select
+                    id="create-project-domain"
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                     value={field.state.value}
                     onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
@@ -214,8 +240,12 @@ export function ProjectCreateDialog({
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
                   <div className="space-y-1.5">
-                    <Label className={cn(err && 'text-destructive')}>{t`Сеньйор`}</Label>
+                    <Label
+                      htmlFor="create-project-senior"
+                      className={cn(err && 'text-destructive')}
+                    >{t`Сеньйор`}</Label>
                     <select
+                      id="create-project-senior"
                       className={cn(
                         'w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring',
                         err ? 'border-destructive' : 'border-input',
@@ -225,15 +255,24 @@ export function ProjectCreateDialog({
                         field.handleChange(e.target.value)
                       }
                       onBlur={field.handleBlur}
+                      aria-invalid={err ? true : undefined}
+                      aria-describedby={err ? 'create-project-senior-error' : undefined}
                     >
                       <option value="">{t`— виберіть сеньйора —`}</option>
-                      {seniorUsers.map((u) => (
+                      {seniorUsers?.map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.displayName}
                         </option>
                       ))}
                     </select>
-                    {err && <p className="text-xs text-destructive">{err}</p>}
+                    {seniorUsers?.length === 0 && (
+                      <p className="text-xs text-muted-foreground">{t`Немає сеньйорів`}</p>
+                    )}
+                    {err && (
+                      <p id="create-project-senior-error" className="text-xs text-destructive">
+                        {err}
+                      </p>
+                    )}
                   </div>
                 )
               }}
@@ -246,8 +285,9 @@ export function ProjectCreateDialog({
               <createForm.Field name="dropId">
                 {(field: AnyField) => (
                   <div className="space-y-1.5">
-                    <Label>{t`Дроп (опційно)`}</Label>
+                    <Label htmlFor="create-project-drop">{t`Дроп (опційно)`}</Label>
                     <select
+                      id="create-project-drop"
                       data-testid="create-project-drop-select"
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                       value={field.state.value}
@@ -278,11 +318,14 @@ export function ProjectCreateDialog({
               {(dropId: string) =>
                 dropId.trim() ? (
                   <div className="space-y-1.5" data-testid="create-project-senior-share-section">
-                    <Label>{t`Частка сеньйора (%)`}</Label>
+                    <Label htmlFor={canEditSeniorShare ? 'create-project-seniorShare' : undefined}>
+                      {t`Частка сеньйора (%)`}
+                    </Label>
                     {canEditSeniorShare ? (
                       <createForm.Field name="seniorSharePercentOverride">
                         {(field: AnyField) => (
                           <ShareSlider
+                            inputId="create-project-seniorShare"
                             value={field.state.value as number}
                             min={0}
                             max={100}
@@ -308,39 +351,62 @@ export function ProjectCreateDialog({
               }
             </createForm.Subscribe>
 
-            <createForm.Subscribe
-              selector={(s: { values: { rate: number; currency: string } }) => ({
-                rate: s.values.rate,
-                currency: s.values.currency,
-              })}
+            <createForm.Field
+              name="rate"
+              validators={{ onSubmit: ({ value }: { value: string }) => rateError(value) }}
             >
-              {({ rate, currency }: { rate: number; currency: string }) => (
-                <AmountCurrencyInput
-                  amount={String(rate ?? '')}
-                  currency={currency as Currency}
-                  onAmountChange={(v) => createForm.setFieldValue('rate', Number(v))}
-                  onCurrencyChange={(v) =>
-                    createForm.setFieldValue('currency', v as 'USDT' | 'USD' | 'EUR' | 'UAH')
-                  }
-                  label={t`Ставка`}
-                  placeholder="5000"
-                />
-              )}
-            </createForm.Subscribe>
-
-            <createForm.Field name="startDate">
               {(field: AnyField) => (
-                <div className="space-y-1.5">
-                  <Label>{t`Дата початку`}</Label>
-                  <Input
-                    type="date"
-                    value={field.state.value}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                      field.handleChange(e.target.value)
-                    }
-                  />
-                </div>
+                <createForm.Subscribe selector={(s: { values: FormValues }) => s.values.currency}>
+                  {(currency: Currency) => (
+                    <AmountCurrencyInput
+                      amount={field.state.value}
+                      currency={currency}
+                      onAmountChange={field.handleChange}
+                      onCurrencyChange={(v) => createForm.setFieldValue('currency', v)}
+                      label={t`Ставка`}
+                      placeholder="5000"
+                      wholeNumber
+                      error={field.state.meta.errors[0]}
+                      errorTestId="create-project-rate-error"
+                    />
+                  )}
+                </createForm.Subscribe>
               )}
+            </createForm.Field>
+
+            <createForm.Field
+              name="startDate"
+              validators={{
+                onSubmit: ({ value }: { value: string }) => (value ? undefined : t`Виберіть дату`),
+              }}
+            >
+              {(field: AnyField) => {
+                const err = field.state.meta.errors[0]
+                return (
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="create-project-startDate"
+                      className={cn(err && 'text-destructive')}
+                    >{t`Дата початку`}</Label>
+                    <Input
+                      id="create-project-startDate"
+                      type="date"
+                      value={field.state.value}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        field.handleChange(e.target.value)
+                      }
+                      aria-invalid={err ? true : undefined}
+                      aria-describedby={err ? 'create-project-startDate-error' : undefined}
+                      className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                    />
+                    {err && (
+                      <p id="create-project-startDate-error" className="text-xs text-destructive">
+                        {err}
+                      </p>
+                    )}
+                  </div>
+                )
+              }}
             </createForm.Field>
 
             <div className="border-t border-border pt-3 space-y-3">
@@ -371,13 +437,14 @@ export function ProjectCreateDialog({
                     <createForm.Field key="paymentType" name="paymentType">
                       {(field: AnyField) => (
                         <div className="space-y-1.5">
-                          <Label>{t`Тип оплати`}</Label>
+                          <Label htmlFor="create-project-paymentType">{t`Тип оплати`}</Label>
                           <Select
                             value={field.state.value as string}
                             onValueChange={(v) => field.handleChange(v)}
                             disabled={!canEditPaymentType}
                           >
                             <SelectTrigger
+                              id="create-project-paymentType"
                               className="h-9 text-sm"
                               data-testid="project-payment-type-trigger"
                             >
@@ -409,8 +476,10 @@ export function ProjectCreateDialog({
                   <createForm.Field key={fieldName} name={fieldName}>
                     {(field: AnyField) => (
                       <div className="space-y-1.5">
-                        <Label>{labels[fieldName]}</Label>
+                        <Label htmlFor={`create-project-${fieldName}`}>{labels[fieldName]}</Label>
                         <Input
+                          id={`create-project-${fieldName}`}
+                          maxLength={PROJECT_TEXT_MAX[fieldName]}
                           value={field.state.value as string}
                           onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                             field.handleChange(e.target.value)
@@ -425,8 +494,10 @@ export function ProjectCreateDialog({
               <createForm.Field name="notesGeneral">
                 {(field: AnyField) => (
                   <div className="space-y-1.5">
-                    <Label>{t`Загальні нотатки`}</Label>
+                    <Label htmlFor="create-project-notesGeneral">{t`Загальні нотатки`}</Label>
                     <textarea
+                      id="create-project-notesGeneral"
+                      maxLength={PROJECT_TEXT_MAX.notesGeneral}
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-h-20 resize-y"
                       value={field.state.value as string}
                       onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>

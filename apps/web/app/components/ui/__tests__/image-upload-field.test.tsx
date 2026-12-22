@@ -151,3 +151,62 @@ describe('ImageUploadField — preview alt text + clear button (MUT-1)', () => {
     expect(screen.getByLabelText('Очистити зображення')).toBeInTheDocument()
   })
 })
+
+describe('ImageUploadField — name of the URL input (QA-L-21, PR #1724)', () => {
+  const none = { documentId: null, externalUrl: null }
+
+  it.each([
+    ['the caller label and the mode', 'logo-label', 'Логотип Посилання'],
+    ['the mode alone without a caller label', undefined, 'Посилання'],
+  ])('is %s', async (_what, labelledBy, name) => {
+    const user = userEvent.setup()
+    const qc = new QueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <span id="logo-label">Логотип</span>
+        <ImageUploadField
+          value={none}
+          onChange={vi.fn()}
+          category="LOGO"
+          {...(labelledBy ? { labelledBy } : {})}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    await user.click(screen.getByTestId('image-upload-field-mode-url'))
+    expect(screen.getByTestId('image-upload-field-url-input')).toHaveAccessibleName(name)
+  })
+})
+
+// QA-M-20 (PR #1724): what is shown is what the form holds, also when the value changes from
+// outside the open mode (an upload that ends after a switch, newer project data).
+describe('ImageUploadField — the mode follows the value', () => {
+  function Tree({ value }: { value: ImageUploadFieldValue }) {
+    return (
+      <QueryClientProvider client={new QueryClient()}>
+        <ImageUploadField value={value} onChange={vi.fn()} category="LOGO" />
+      </QueryClientProvider>
+    )
+  }
+
+  it('shows a URL that arrives while the file mode is open', () => {
+    const { rerender } = render(<Tree value={{ documentId: null, externalUrl: null }} />, {
+      wrapper: I18nTestProvider,
+    })
+    expect(screen.queryByTestId('image-upload-field-url-input')).not.toBeInTheDocument()
+    rerender(<Tree value={{ documentId: null, externalUrl: 'https://a.test/l.png' }} />)
+    expect(screen.getByTestId('image-upload-field-url-input')).toHaveValue('https://a.test/l.png')
+  })
+
+  it('shows a file that arrives while the URL mode is open, and an empty value keeps the mode', () => {
+    const { rerender } = render(
+      <Tree value={{ documentId: null, externalUrl: 'https://a.test/l.png' }} />,
+      { wrapper: I18nTestProvider },
+    )
+    rerender(<Tree value={{ documentId: 'doc-1', externalUrl: null }} />)
+    expect(screen.getByAltText('Завантажений файл')).toBeInTheDocument()
+    rerender(<Tree value={{ documentId: null, externalUrl: 'https://a.test/l.png' }} />)
+    rerender(<Tree value={{ documentId: null, externalUrl: null }} />)
+    expect(screen.getByTestId('image-upload-field-url-input')).toHaveValue('')
+  })
+})

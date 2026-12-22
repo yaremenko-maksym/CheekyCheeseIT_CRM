@@ -108,7 +108,6 @@ describe('InfoRow — the default (opt-out) path is pinned', () => {
     expect(classesOf(label)).toEqual(['min-w-[80px]', 'shrink-0', 'text-muted-foreground'].sort())
     expect(classesOf(value)).toEqual(
       [
-        'break-words',
         'flex',
         'flex-1',
         'flex-wrap',
@@ -116,6 +115,7 @@ describe('InfoRow — the default (opt-out) path is pinned', () => {
         'gap-y-1',
         'items-center',
         'min-w-0',
+        'wrap-anywhere',
       ].sort(),
     )
   })

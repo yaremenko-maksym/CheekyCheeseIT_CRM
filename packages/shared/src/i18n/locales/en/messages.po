@@ -818,6 +818,8 @@ msgid "Пошук за іменем, email, telegram…"
 msgstr "Search by name, email, telegram…"
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+#: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
 msgid "Не вдалося зберегти — спробуйте ще раз"
 msgstr "Could not save — try again"
 
@@ -2076,6 +2078,10 @@ msgstr "Copy {label}"
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 msgid "Скільки дроп залишає собі з кожної виплати"
 msgstr "How much the drop keeps from each payout"
+
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Проєкт створено, але не вдалося додати до складу: {memberName}. Спробуйте ще раз на сторінці проєкту."
+msgstr "The project was created, but {memberName} could not be added. Try again on the project page."
 
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Видалити не можна: рахунок видаляється разом із транзакцією"
@@ -7119,6 +7125,7 @@ msgid "ФОП / гіг-контракт / USDT"
 msgstr "FOP / gig contract / USDT"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Немає сеньйорів"
 msgstr "No seniors"
 
@@ -9804,6 +9811,8 @@ msgid "Не вдалося обрізати зображення"
 msgstr "Could not crop the image"
 
 #: apps/web/app/components/ui/date-picker.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Виберіть дату"
 msgstr "Choose a date"
 
@@ -11178,6 +11187,7 @@ msgstr "Add at least 5 skills, counting the technologies from the jobs"
 
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+#: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 msgid "Не вдалося зберегти зміни — дані залишилися у формі, спробуйте ще раз"
 msgstr "Could not save the changes — the form keeps your data, try again"
 
@@ -16003,6 +16013,11 @@ msgstr "Enter a monthly salary above zero for a junior or HR"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.NAME_TOO_LONG"
+msgstr "No longer than 255 characters"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.NOTIFICATION_TYPE_UNKNOWN"
 msgstr "Settings are outdated — refresh the page"
 
@@ -16025,6 +16040,11 @@ msgstr "Emails about confirmation and signing requests cannot be turned off"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.PREFERENCE_TYPE_DUPLICATE"
 msgstr "Couldn't save the settings — refresh the page"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.PROJECT_RATE_RANGE"
+msgstr "Enter a whole number from 1 to 2,147,483,647"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

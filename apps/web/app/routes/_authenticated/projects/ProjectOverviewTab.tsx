@@ -172,7 +172,7 @@ export function ProjectOverviewTab({
               <div className="min-w-0">
                 <p className="text-xs text-muted-foreground mb-1">{t`Загальні нотатки`}</p>
                 {project.notesGeneral ? (
-                  <p className="text-sm whitespace-pre-wrap leading-relaxed">
+                  <p className="text-sm whitespace-pre-wrap wrap-anywhere leading-relaxed">
                     {project.notesGeneral}
                   </p>
                 ) : (

@@ -1,14 +1,13 @@
 import { act, render, screen } from '@testing-library/react'
 import { toast } from 'sonner'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { clearToastsAfterEach } from '@/test/toasts'
 import { Toaster } from '../sonner'
 
 beforeEach(() => loadCatalog('uk'))
 
-afterEach(() => {
-  act(() => toast.dismiss())
-})
+clearToastsAfterEach()
 
 describe('Toaster', () => {
   // UX-M-1 (r3): a Radix modal sets `pointer-events: none` on <body>; the toaster re-enables itself

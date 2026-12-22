@@ -15,7 +15,14 @@
  * `listPendingProposedBy` to already be on this branch — see this task's
  * own "Разделение на две половины" note.
  */
-import { test, expect, REAL_API_BASE, SEED_ADMIN_EMAIL, SEED_EMAILS } from './fixtures'
+import {
+  test as base,
+  expect,
+  REAL_API_BASE,
+  SEED_ADMIN_EMAIL,
+  SEED_EMAILS,
+  VALID_USDT_WALLET,
+} from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import {
   loginViaApi,
@@ -32,51 +39,71 @@ function uniqueSuffix(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
 }
 
+/**
+ * An onboarded SENIOR of this test's own. The badge and the rows on /pending are per user, so a
+ * shared seed senior lets a neighbouring test change them between two reads.
+ */
+const test = base.extend<{ senior: { id: string; email: string; displayName: string } }>({
+  senior: async ({ page }, provide) => {
+    const suffix = uniqueSuffix()
+    const email = `pending-senior-${suffix}@cheekycheese.dev`
+    const displayName = `Pending Senior ${suffix}`
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const res = await page.request.post(`${REAL_API}/users`, {
+      data: {
+        email,
+        displayName,
+        role: 'SENIOR',
+        technicalRoles: ['BACKEND_ENGINEER'],
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: VALID_USDT_WALLET,
+        legalFullName: 'Pending Senior Testovych',
+        hrIds: [],
+      },
+    })
+    if (!res.ok()) throw new Error(`create SENIOR: HTTP ${res.status()} — ${await res.text()}`)
+    const { id } = (await res.json()) as { id: string }
+    try {
+      await onboardDropViaAPI(page, { dropId: id, dropEmail: email })
+      await provide({ id, email, displayName })
+    } finally {
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      await page.request.delete(`${REAL_API}/users/${id}`)
+    }
+  },
+})
+
 async function deleteProjectViaAPI(page: import('@playwright/test').Page, projectId: string) {
   await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
 }
 
-/**
- * design spec §7: `0` renders no badge at all, `1-9` an exact number, `10+`
- * capped at "99+". `parseInt` (not `Number`) tolerates the trailing `+` —
- * returns `0` when the badge element is absent (nav-pending-badge only
- * renders when `mine.length > 0`), never throws, so callers can always
- * assert unconditionally instead of branching on presence.
- */
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
   uk = await loadMessages('uk')
 })
 
-async function navPendingBadgeCount(page: import('@playwright/test').Page): Promise<number> {
-  const badge = page.getByTestId('nav-pending-badge').first()
-  if ((await badge.count()) === 0) return 0
-  const text = (await badge.textContent()) ?? '0'
-  return parseInt(text, 10) || 0
-}
-
 test.describe('/pending — AC4: project approval actions', () => {
-  test('SENIOR: confirm a pending project — row disappears, toast, badge count drops by one', async ({
+  test('SENIOR: confirm a pending project — row disappears, toast, the badge goes away', async ({
     page,
+    senior,
   }) => {
     const suffix = uniqueSuffix()
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
     const { projectId } = await createSeniorProjectViaAPI(page, {
-      seniorEmail: SEED_EMAILS.seniorA,
+      seniorEmail: senior.email,
       name: `Pending AC4 ${suffix}`,
       companyName: `Pending AC4 Co ${suffix}`,
       skipApproval: true,
     })
 
     try {
-      await loginViaApi(page, SEED_EMAILS.seniorA)
+      await loginViaApi(page, senior.email)
       await page.goto('/pending')
       await expect(page.getByTestId('pending-page')).toBeVisible()
       const row = page.getByTestId(`pending-item-row-PROJECT_APPROVAL-${projectId}`)
       await expect(row).toBeVisible()
       await expect(row).toContainText(`Pending AC4 Co ${suffix}`)
 
-      const badgeBefore = await navPendingBadgeCount(page)
+      await expect(page.getByTestId('nav-pending-badge').first()).toHaveText('1')
 
       await page.getByTestId(`project-approval-approve-${projectId}`).click()
 
@@ -96,8 +123,7 @@ test.describe('/pending — AC4: project approval actions', () => {
       // strict-mode violation (found live, not guessed).
       await expect(page.locator('[data-sonner-toast]').getByText(/підтверд/i)).toBeVisible()
 
-      const badgeAfter = await navPendingBadgeCount(page)
-      expect(badgeAfter).toBe(badgeBefore - 1)
+      await expect(page.getByTestId('nav-pending-badge')).toHaveCount(0)
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
       await deleteProjectViaAPI(page, projectId)
@@ -106,18 +132,18 @@ test.describe('/pending — AC4: project approval actions', () => {
 
   test('SENIOR: reject a pending project with a reason — row disappears, toast; submit is disabled with an empty reason', async ({
     page,
+    senior,
   }) => {
     const suffix = uniqueSuffix()
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
     const { projectId } = await createSeniorProjectViaAPI(page, {
-      seniorEmail: SEED_EMAILS.seniorA,
+      seniorEmail: senior.email,
       name: `Pending Reject ${suffix}`,
       companyName: `Pending Reject Co ${suffix}`,
       skipApproval: true,
     })
 
     try {
-      await loginViaApi(page, SEED_EMAILS.seniorA)
+      await loginViaApi(page, senior.email)
       await page.goto('/pending')
       // Row-anchored for the same reason as the confirm test above — plus
       // the reject DIALOG's own heading quotes the company name too
@@ -146,82 +172,51 @@ test.describe('/pending — AC4: project approval actions', () => {
   })
 })
 
-// .serial: both tests below mutate the seed senior's own
-// seniorSharePercent (a PENDING proposal is per-user, not per-run-scoped
-// like a freshly created project) — running them in parallel workers would
-// race on the same row. Same precedent as vacancies.spec.ts's describe.serial.
-test.describe.serial('/pending — AC4: senior-share approval actions', () => {
+test.describe('/pending — AC4: senior-share approval actions', () => {
   test('SENIOR: confirm a pending base-share change from /pending — row disappears from the Shares section', async ({
     page,
+    senior,
   }) => {
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-    const usersRes = await page.request.get(`${REAL_API}/users`)
-    const users = (await usersRes.json()) as Array<{ id: string; email: string }>
-    const seniorA = users.find((u) => u.email === SEED_EMAILS.seniorA)
-    if (!seniorA) throw new Error('seed senior A not found')
-
     // Propose a base-share change — patchUserSharePercentViaAPI only
     // PROPOSES now (task-pending-share), it does not apply immediately.
-    await patchUserSharePercentViaAPI(page, seniorA.id, { seniorSharePercent: 31 })
+    await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 31 })
 
-    try {
-      await loginViaApi(page, SEED_EMAILS.seniorA)
-      await page.goto('/pending')
-      // Row-anchored, and deliberately NOT a bare `getByText` of the title:
-      // the toast says «Частка за замовчуванням тепер 31%», which CONTAINS
-      // the row's title. A text-based "row is gone" assertion would
-      // therefore also wait for the toast to expire — and then the toast
-      // assertion below could only ever look at an empty toast region
-      // (measured: that is exactly how this test failed once).
-      const shareRow = page.getByTestId(`pending-item-row-SHARE_APPROVAL-${seniorA.id}`)
-      await expect(shareRow).toBeVisible()
-      // The title is the client-rendered `pending.title.SHARE_BASE_MINE`
-      // catalog entry (the server only sends titleKind + titleParams).
-      await expect(shareRow).toContainText(assertInCatalog(uk, 'Частка за замовчуванням'))
-      // The row's share phrase is one ICU `select` message («Зараз N% →
-      // пропонують 31%»), so there is no single catalog string to look up —
-      // the unit tests pin all four variants × uk/en; here the proposed
-      // figure is matched inside THIS row's meta block.
-      await expect(page.getByTestId(`pending-item-meta-${seniorA.id}`)).toContainText(
-        /пропонують 31%/,
-      )
+    await loginViaApi(page, senior.email)
+    await page.goto('/pending')
+    // Row-anchored, and deliberately NOT a bare `getByText` of the title:
+    // the toast says «Частка за замовчуванням тепер 31%», which CONTAINS
+    // the row's title. A text-based "row is gone" assertion would
+    // therefore also wait for the toast to expire — and then the toast
+    // assertion below could only ever look at an empty toast region
+    // (measured: that is exactly how this test failed once).
+    const shareRow = page.getByTestId(`pending-item-row-SHARE_APPROVAL-${senior.id}`)
+    await expect(shareRow).toBeVisible()
+    // The title is the client-rendered `pending.title.SHARE_BASE_MINE`
+    // catalog entry (the server only sends titleKind + titleParams).
+    await expect(shareRow).toContainText(assertInCatalog(uk, 'Частка за замовчуванням'))
+    // The row's share phrase is one ICU `select` message («Зараз N% →
+    // пропонують 31%»), so there is no single catalog string to look up —
+    // the unit tests pin all four variants × uk/en; here the proposed
+    // figure is matched inside THIS row's meta block.
+    await expect(page.getByTestId(`pending-item-meta-${senior.id}`)).toContainText(/пропонують 31%/)
 
-      await page.getByTestId(`senior-share-approve-user-${seniorA.id}`).click()
+    await page.getByTestId(`senior-share-approve-user-${senior.id}`).click()
 
-      // Transient first (a toast outlives neither the wait above nor a long
-      // poll), persistent second.
-      // task-i18n-stage3a (Task 2): the CLIENT toast (useApproveSeniorShareChange)
-      // is now uk via useLingui() — «Частка за замовчуванням тепер 31%». The
-      // row's own title above is client-rendered from the server's
-      // titleKind (no server prose any more).
-      await expect(page.getByText(/Частка за замовчуванням тепер 31%/)).toBeVisible()
-      await expect(shareRow).toBeHidden()
-    } finally {
-      // Best-effort restore — leaves the seed account at a known percent for
-      // the next run rather than at whatever this test proposed.
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
-      await patchUserSharePercentViaAPI(page, seniorA.id, { seniorSharePercent: 26 })
-      await loginViaApi(page, SEED_EMAILS.seniorA)
-      await page.request
-        .post(`${REAL_API}/users/${seniorA.id}/senior-share/approve`)
-        .catch(() => undefined)
-    }
+    // Transient first (a toast outlives neither the wait above nor a long
+    // poll), persistent second.
+    // task-i18n-stage3a (Task 2): the CLIENT toast (useApproveSeniorShareChange)
+    // is now uk via useLingui() — «Частка за замовчуванням тепер 31%». The
+    // row's own title above is client-rendered from the server's
+    // titleKind (no server prose any more).
+    await expect(page.getByText(/Частка за замовчуванням тепер 31%/)).toBeVisible()
+    await expect(shareRow).toBeHidden()
   })
 
   test('ADMIN: sees a pending base-share proposal under «Awaiting others’ decisions» and can cancel it', async ({
     page,
+    senior,
   }) => {
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-    const usersRes = await page.request.get(`${REAL_API}/users`)
-    const users = (await usersRes.json()) as Array<{
-      id: string
-      email: string
-      displayName: string
-    }>
-    const seniorB = users.find((u) => u.email === SEED_EMAILS.seniorB)
-    if (!seniorB) throw new Error('seed senior B not found')
-
-    await patchUserSharePercentViaAPI(page, seniorB.id, { seniorSharePercent: 33 })
+    await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 33 })
 
     await page.goto('/pending')
     // Row-anchored: the person's name is in the row title («Частка за
@@ -232,11 +227,11 @@ test.describe.serial('/pending — AC4: senior-share approval actions', () => {
     // as the whole title AND in the «ждём: …» meta. That duplicate is what
     // the finding removed; the meta here is now «Сейчас X% → предложено Y%»
     // on one line and the давность on the next.)
-    const row = page.getByTestId(`pending-item-row-SHARE_APPROVAL-${seniorB.id}`)
+    const row = page.getByTestId(`pending-item-row-SHARE_APPROVAL-${senior.id}`)
     await expect(row).toBeVisible()
-    await expect(row).toContainText(seniorB.displayName)
+    await expect(row).toContainText(senior.displayName)
 
-    await page.getByTestId(`cancel-pending-share-user`).first().click()
+    await row.getByTestId('cancel-pending-share-user').click()
     await page.getByTestId('cancel-pending-share-confirm-button-user').click()
 
     await expect(row).toBeHidden()
@@ -305,20 +300,20 @@ test.describe('/pending — AC7: responsive', () => {
 
   test('no horizontal overflow at any tested width, with an 80-character project title', async ({
     page,
+    senior,
   }) => {
     const suffix = uniqueSuffix()
     const longTitle = 'A'.repeat(76) + suffix.slice(0, 4) // 80 chars total, unique enough to isolate
 
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
     const { projectId } = await createSeniorProjectViaAPI(page, {
-      seniorEmail: SEED_EMAILS.seniorA,
+      seniorEmail: senior.email,
       name: `AC7 ${suffix}`,
       companyName: longTitle,
       skipApproval: true,
     })
 
     try {
-      await loginViaApi(page, SEED_EMAILS.seniorA)
+      await loginViaApi(page, senior.email)
       await page.goto('/pending')
       await expect(page.getByTestId(`pending-item-row-PROJECT_APPROVAL-${projectId}`)).toBeVisible()
 

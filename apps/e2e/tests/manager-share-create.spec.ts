@@ -137,10 +137,11 @@ test.describe('MANAGER create — share of net profit instead of a salary', () =
           new RegExp(`^${pct}\\s?%`),
           { useInnerText: true },
         )
-        const { scrollWidth, clientWidth } = await segment.evaluate((el) => ({
-          scrollWidth: el.scrollWidth,
-          clientWidth: el.clientWidth,
-        }))
+        // The segment animates its width, so measure it at rest.
+        const { scrollWidth, clientWidth } = await segment.evaluate(async (el) => {
+          await Promise.allSettled(el.getAnimations().map((a) => a.finished))
+          return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }
+        })
         expect(scrollWidth, `label "${title}" is not clipped`).toBeLessThanOrEqual(clientWidth)
       }
     }
