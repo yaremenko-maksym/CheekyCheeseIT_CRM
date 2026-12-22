@@ -538,36 +538,27 @@ jobs:
       #     ONLY — no dependency on each other), not its successor. It ran
       #     in PARALLEL and had already SSHed the rollback tag into
       #     /opt/crm/.env.production well before anything else could fail.
-      #   - WITHIN `copy-compose` itself, the four newest such files
-      #     (2026-08-19 through 2026-08-22 — task-senior-drop-income-
-      #     idempotency / task-settle-payout-link / task-settled-amount-
-      #     snapshot / task-invoice-signature-integrity) are copied by
-      #     unconditional `scp` steps with NO `if:` guard, placed at the
-      #     very END of that job's ~25 steps — AFTER the big first "Copy
-      #     compose files and DDL via SCP" step had already copied both
-      #     compose files and eight earlier DDL files, and after ~17 more
-      #     guarded steps had already run. A rollback target older than
-      #     2026-08-19 would fail one of those last four `scp` steps
-      #     (source file does not exist in the pinned checkout) — by which
-      #     point plenty was already on the VPS.
+      #   - WITHIN `copy-compose` itself, the step that lists the files checks
+      #     every path of its `REQUIRED=(` list before the one scp step runs,
+      #     so nothing is copied when one is absent. But by then `write-env`
+      #     may already have changed the VPS.
       #
       # Checking HERE instead — in `build`, the ONE job both `write-env`
       # and `copy-compose` `needs:` — is what actually makes "fails before
       # anything reaches the VPS" true: a failed `build` job means NEITHER
-      # dependent job ever starts. Do NOT "fix" this by adding `if:` guards
-      # to the four unconditional `scp` steps in `copy-compose` instead —
-      # that would make them silently SKIP a file the `deploy` job's own
+      # dependent job ever starts. Do NOT "fix" a refused rollback by moving
+      # a file from `REQUIRED=(` to `OPTIONAL=(` in `copy-compose` instead —
+      # that would make the copy silently SKIP a file the `deploy` job's own
       # script still hard-requires, moving the failure to the VPS itself,
       # after the containers are already mid-restart. Refusing here is
       # strictly better than either.
       #
       # This file list is a PARALLEL, MANUALLY-MAINTAINED mirror of the
-      # paths already hardcoded as unconditional in `copy-compose`'s fixed
-      # `source:` list + its four single-file unconditional `scp` steps,
-      # and in the `deploy` job's own `_FILE=` variables for the same
-      # steps — not derived from them. There is no cheaper way to ask git
-      # "which files does a workflow script consider mandatory" than naming
-      # them; a text-scan of this very file was already rejected for the
+      # `REQUIRED=(` list in `copy-compose` and of the `deploy` job's own
+      # `_FILE=` variables for the same files — not derived from them. There
+      # is no cheaper way to ask git "which files does a workflow script
+      # consider mandatory" than naming them;
+      # a text-scan of this very file was already rejected for the
       # analogous build-args question earlier in this job, for the same
       # reason (it cannot tell "legitimately optional" from "actually
       # missing" without knowing the author's intent). Whoever adds a new
@@ -590,10 +581,9 @@ jobs:
       # scripts/devops/check-backup-freshness.sh sat in copy-compose's fixed
       # `source:` list, unlisted here and in the runbook, invisible to the
       # round-4 guard because both sides agreed on the wrong thing). Round 5
-      # taught check-prod-ddl-wiring.py to additionally require this list to
-      # COVER every path named by an scp-action step in copy-compose that
-      # carries no `if:` at all — the actual source of truth, not a second
-      # hand-maintained copy of it.
+      # taught check-prod-ddl-wiring.py to additionally compare this list
+      # with what copy-compose always copies: its `REQUIRED=(` list, the
+      # actual source of truth. A file in only one of the two is red.
       #
       # `fetch-depth: 0` (full history), same reasoning and same proven
       # pattern as `copy-compose`'s own "Checkout (for compose files) —
