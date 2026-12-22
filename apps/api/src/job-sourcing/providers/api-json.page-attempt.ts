@@ -100,9 +100,9 @@ export type PageAdvance =
    * The trail continues, and the next request is already built and known good.
    *
    * `position` is the PARSED checkpoint position, not one assembled again later: the cursor was
-   * validated against `resumePositionSchema` before the adapter was handed it, and carrying the
-   * parsed value is what keeps the thing we store and the thing we checked from being two
-   * different objects (SR-M-2).
+   * validated against `resumePositionSchema` (`reporting-checkpoint.ts`) before the adapter was
+   * handed it, and carrying the parsed value is what keeps the thing we store and the thing we
+   * checked from being two different objects (SR-M-2).
    */
   | {
       kind: 'CONTINUE'
