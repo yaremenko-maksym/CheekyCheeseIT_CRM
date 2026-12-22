@@ -26,6 +26,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import { FINANCE_CHART_HEIGHT } from './finance-chart-height'
+import { formatUsd, formatUsdTick } from './format-usd'
 
 type ChartMode = 'income' | 'expenses' | 'salary' | 'profit'
 type ChartDataKey = 'income' | 'expenses' | 'salaries' | 'profit'
@@ -67,13 +68,7 @@ export function ChartTooltip(props: Record<string, unknown>) {
             />
             {seriesNames.get(entry.dataKey) ?? entry.dataKey}
           </span>
-          <span className="font-medium tabular-nums text-foreground">
-            $
-            {entry.value.toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </span>
+          <span className="font-medium tabular-nums text-foreground">{formatUsd(entry.value)}</span>
         </div>
       ))}
     </div>
@@ -239,9 +234,7 @@ export function FinanceChart({
                   tick={{ fontSize: 11, fill: '#94a3b8' }}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(v: number) =>
-                    v >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v}`
-                  }
+                  tickFormatter={formatUsdTick}
                   width={Y_AXIS_WIDTH}
                   domain={yDomain}
                 />
