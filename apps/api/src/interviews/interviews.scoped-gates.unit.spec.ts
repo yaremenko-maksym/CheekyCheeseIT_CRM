@@ -490,7 +490,7 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
 
   function withProjects(
     assertMayCreateFromInterview: () => Promise<void>,
-    linkedProjectId: string | null = null,
+    linkedRows: { createdProjectId: string | null }[] = [{ createdProjectId: null }],
   ) {
     const built = service({ interviewSeniorId: IN_SCOPE })
     const projects = { assertMayCreateFromInterview: vi.fn(assertMayCreateFromInterview) }
@@ -498,10 +498,7 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
     const tx = built.tx as unknown as { select: unknown }
     tx.select = vi.fn(() => ({
       from: () => ({
-        where: () => (
-          built.calls.push('linked'),
-          Promise.resolve([{ createdProjectId: linkedProjectId }])
-        ),
+        where: () => (built.calls.push('linked'), Promise.resolve(linkedRows)),
       }),
     }))
     const db = (built.svc as unknown as { db: unknown }).db
@@ -523,7 +520,7 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
   })
 
   it('CR-M-2: a card that already has a project refuses the values with 409, nothing written', async () => {
-    const { svc, calls } = withProjects(async () => undefined, 'p-1')
+    const { svc, calls } = withProjects(async () => undefined, [{ createdProjectId: 'p-1' }])
     const err = await svc
       .move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, viewer('HR'))
       .catch((e: unknown) => e)
@@ -533,9 +530,17 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
   })
 
   it('CR-M-2: a plain move of a card with a project never reads the link before writing', async () => {
-    const { svc, calls } = withProjects(async () => undefined, 'p-1')
+    const { svc, calls } = withProjects(async () => undefined, [{ createdProjectId: 'p-1' }])
     await run(svc.move('int-1', { stage: 'HIRED', position: 0 } as never, viewer('HR')))
     expect(calls).toEqual(['lock', 'board', 'update'])
+  })
+
+  it('CR-M-2: no row read back for the card is not a link; the move goes on to the write', async () => {
+    const { svc, calls } = withProjects(async () => undefined, [])
+    await run(
+      svc.move('int-1', { stage: 'HIRED', position: 0, project: PROJECT } as never, viewer('HR')),
+    )
+    expect(calls).toEqual(['lock', 'board', 'linked', 'update'])
   })
 
   const archivedSenior = (calls: string[], archivedAt: Date | null) =>
@@ -562,6 +567,16 @@ describe('QA-M-40: a move with the hire dialog values passes the project gates f
       svc.move('int-1', { stage: 'HIRED', position: 0, project } as never, viewer('MANAGER')),
     )
     expect(calls).toContain('update')
+  })
+
+  // SR-L-1 is the hire's rule only: the other board writes of an archived senior's card stay open.
+  it('SR-L-1: a MANAGER editing a card of an archived senior is not refused', async () => {
+    const { svc, calls } = withProjects(async () => undefined)
+    archivedSenior(calls, new Date())
+    await expect(
+      svc.update('int-1', { companyName: 'Acme' } as never, viewer('MANAGER')),
+    ).rejects.toBe(STOP)
+    expect(calls[0]).toBe('lock')
   })
 
   it('a refused gate moves nothing: no transaction is opened', async () => {

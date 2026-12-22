@@ -372,6 +372,7 @@ describe('/interviews — a drop into HIRED', () => {
   })
 
   it('a failed Save answers null, says why, and a retry is the same call', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     boardWith({})
     vi.mocked(api.patch).mockRejectedValueOnce({
       response: {
@@ -389,6 +390,16 @@ describe('/interviews — a drop into HIRED', () => {
     expect(hired).toBeNull()
     expect(toast.error).toHaveBeenCalledWith('Співбесіду не знайдено. Оновіть сторінку.')
     expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+    // CR-M-2: only the "project already exists" refusal refreshes the project lists.
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['interviews', 's-1'] }),
+    )
+    expect(
+      invalidate.mock.calls.filter(
+        ([filters]) => JSON.stringify(filters) === JSON.stringify({ queryKey: ['projects'] }),
+      ),
+    ).toHaveLength(0)
+    invalidate.mockRestore()
 
     vi.mocked(api.patch).mockResolvedValueOnce({ data: { id: 'i-1', createdProjectId: 'p-1' } })
     await act(async () => {
@@ -523,9 +534,28 @@ describe('/interviews — a drop into HIRED', () => {
     await dropIntoHired()
     await screen.findByTestId('create-project-from-hired-dialog-stub')
 
+    // The first Save was written: the refetch after its lost answer shows the card hired.
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data:
+          url === '/interviews/seniors'
+            ? [{ id: 's-1', displayName: 'Anna' }]
+            : [
+                {
+                  id: 'i-1',
+                  seniorId: 's-1',
+                  seniorName: 'Anna',
+                  stage: 'HIRED',
+                  position: 0,
+                  createdProjectId: 'p-1',
+                },
+              ],
+      }),
+    )
     await act(async () => {
       await seen.hire?.onHire(PROJECT)
     })
+    await waitFor(() => expect(seen.columns.HIRED).toEqual(['i-1']))
     expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
 
     let hired: unknown = 'unset'

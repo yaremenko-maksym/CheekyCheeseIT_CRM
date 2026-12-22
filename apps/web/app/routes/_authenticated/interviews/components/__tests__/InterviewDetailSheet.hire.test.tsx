@@ -56,10 +56,10 @@ function renderSheet(interview: InterviewDto, canCreateProject: boolean) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  render(
+  const ui = (shown: InterviewDto) => (
     <QueryClientProvider client={qc}>
       <InterviewDetailSheet
-        interview={interview}
+        interview={shown}
         open
         onClose={vi.fn()}
         onSaved={vi.fn()}
@@ -69,9 +69,10 @@ function renderSheet(interview: InterviewDto, canCreateProject: boolean) {
         canMoveTerminal
         canCreateProject={canCreateProject}
       />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
+    </QueryClientProvider>
   )
+  const { rerender } = render(ui(interview), { wrapper: I18nTestProvider })
+  return (next: InterviewDto) => rerender(ui(next))
 }
 
 async function clickHired() {
@@ -172,6 +173,45 @@ describe('InterviewDetailSheet — the «Найнято» button', () => {
     )
     expect(projectRefreshes).toHaveLength(refreshed)
     invalidate.mockRestore()
+  })
+
+  // QA (#1746): the first Save was written but its answer was lost; the refreshed card arrives
+  // hired with its project while the dialog is open. Only the user's own Cancel closes it.
+  it('a lost answer, then the card hired underneath: the retry gets the 409 and the dialog stays', async () => {
+    vi.mocked(api.patch)
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'INTERVIEW_PROJECT_ALREADY_EXISTS', message: 'x' },
+        },
+      })
+    const showCard = renderSheet(INTERVIEW, true)
+    await clickHired()
+    await screen.findByTestId('create-project-from-hired-dialog-stub')
+
+    await act(async () => {
+      await seen.hire?.onHire(PROJECT)
+    })
+    showCard({ ...INTERVIEW, stage: 'HIRED', createdProjectId: 'p-1' } as InterviewDto)
+    expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+
+    let hired: InterviewDto | null | undefined
+    await act(async () => {
+      hired = await seen.hire?.onHire({ ...PROJECT, rate: 2000 })
+    })
+    expect(hired).toBeNull()
+    expect(vi.mocked(api.patch).mock.calls[1]?.[1]).toEqual({
+      stage: 'HIRED',
+      position: 0,
+      project: { ...PROJECT, rate: 2000 },
+    })
+    expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+
+    act(() => seen.hire?.onClose())
+    await waitFor(() =>
+      expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument(),
+    )
   })
 
   it.each([
