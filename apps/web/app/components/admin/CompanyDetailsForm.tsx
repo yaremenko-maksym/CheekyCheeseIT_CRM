@@ -365,7 +365,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
             <AlertDialogAction
               // Losing the typed details is the destructive choice, so it does not look like the main action.
               // Outline, not filled: white on --destructive fails AA contrast (foundation.md "Ink vs fill").
-              className="min-h-11 border border-destructive/60 bg-transparent text-destructive hover:bg-destructive/10 lg:min-h-9"
+              className="min-h-11 border border-destructive bg-transparent text-destructive hover:bg-destructive/10 lg:min-h-9"
               // Stryker disable next-line OptionalChaining: the button exists only while blocked, when `proceed` exists.
               onClick={() => blocker.proceed?.()}
             >
@@ -397,7 +397,7 @@ export function CompanyDetailsSkeleton() {
                     className={cn(
                       // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                       'w-full',
-                      key === 'companyBank' ? 'h-[114px] md:h-[100px]' : CONTROL_CLASS,
+                      key === 'companyBank' ? 'h-[100px]' : CONTROL_CLASS,
                     )}
                   />
                 </div>

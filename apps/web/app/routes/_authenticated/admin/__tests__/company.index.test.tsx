@@ -126,9 +126,9 @@ describe('company details page — loading', () => {
     // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
     expect(skeleton.querySelectorAll('.md\\:col-span-2')).toHaveLength(3)
     // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
-    expect(skeleton.querySelectorAll('.md\\:h-\\[100px\\]')).toHaveLength(1)
+    expect(skeleton.querySelectorAll('.h-\\[100px\\]')).toHaveLength(1)
     // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
-    expect(skeleton.querySelector('.md\\:col-span-2 .md\\:h-\\[100px\\]')).toBeInTheDocument()
+    expect(skeleton.querySelector('.md\\:col-span-2 .h-\\[100px\\]')).toBeInTheDocument()
   })
 
   it('shows an error with a retry that loads the form', async () => {
