@@ -112,6 +112,13 @@ describe('a digit next to a name of four letters or more is an edge for the gate
     const four = { fullName: `Ivan ${surname}`.padEnd(9, 'o'), emails: [] }
     expect(scanContacts(`${four.fullName.slice(5)}2`, four)).toHaveLength(1)
   })
+
+  it('an apostrophe is no letter: a surname of three passes with a digit, one of four does not', () => {
+    const scan = (surname: string) =>
+      scanContacts(`the ${surname}2 module`, { fullName: `Ivan ${surname}`, emails: [] })
+    expect(scan("D'Ar")).toEqual([])
+    expect(scan("D'Arc")).toHaveLength(1)
+  })
 })
 
 describe('non-ASCII digits and marks on digits are phones (453c, 453e)', () => {
