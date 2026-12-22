@@ -9,6 +9,7 @@ import {
   nextProbation,
   pickListedModels,
   pickLiveModels,
+  restNonAlive,
   withheldPromotions,
   type ModelFacts,
 } from './model-picks'
@@ -366,6 +367,36 @@ describe('applyProbeDay', () => {
     expect(records).toEqual([probation('m', 1)])
     expect(busyRecords).toEqual([busy('m', 1)])
     expect(heldRecords).toEqual([held('h')])
+  })
+})
+
+describe('restNonAlive: the next-day retry', () => {
+  const answer = (model: string, verdict: 'dead' | 'unknown') => ({
+    model,
+    verdict,
+    busy429: false,
+  })
+  const rest = (list: string[]) =>
+    restNonAlive({
+      answers: [answer('gone', 'dead'), answer('odd', 'unknown'), answer('served', 'dead')],
+      before: ['gone', 'odd', 'served'],
+      list,
+      held: [],
+      probation: [],
+      today: '2026-11-10',
+    })
+
+  it('only a dead entry that left the list falls due tomorrow and is marked as a retry', () => {
+    expect(rest(['served'])).toEqual({
+      held: [
+        // Seven days before 2026-11-11.
+        { provider: 'gemini', model: 'gone', day: '2026-11-04' },
+        { provider: 'gemini', model: 'odd', day: '2026-11-10' },
+      ],
+      probation: [
+        { provider: 'gemini', model: 'gone', aliveStreak: 0, lastProbeDay: '2026-11-10' },
+      ],
+    })
   })
 })
 

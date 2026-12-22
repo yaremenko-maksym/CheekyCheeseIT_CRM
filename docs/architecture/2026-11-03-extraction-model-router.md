@@ -812,7 +812,7 @@ touching the router if a second replica appears. Owner decision D4 (A2), narrowe
   - `code` is an enum of the internal codes, `status` an integer 100–599, timestamps ISO strings, the provider day a
     `YYYY-MM-DD` string;
   - an **entry cap** per file (spent and retired: 300; the managed list: `TARGET` per provider; probation and busy records:
-    `MAX_MODEL_RECORDS`, 11 per provider; `busyDead`: 50) and a byte ceiling checked **before** parsing (64 KiB); over either ⇒
+    `MAX_MODEL_RECORDS`, 55 per provider (11 until 2026-12-22); `busyDead`: 50) and a byte ceiling checked **before** parsing (64 KiB); over either ⇒
     treated as invalid. A change that would pass the ceiling is refused: no memory change, no write, `STATE_WRITE_FAILED` with
     reason `oversized`;
   - **probation records** (SR-M-9) live in the **route-state file**, not in the managed-list file: per new model,
