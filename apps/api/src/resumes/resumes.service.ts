@@ -116,6 +116,16 @@ const DELETE_RACE_ATTEMPTS = 3
  */
 export const BASE_ERASE_TIMEOUT_MS = 5_000
 
+/** A source object younger than this may belong to an upload that has not written its row yet. */
+const SOURCE_CLEANUP_GRACE_MS = 10 * 60 * 1000
+
+/**
+ * The row still holds the source key the caller read. NULL-safe: `= NULL` is never true, so a
+ * resume without a stored file would never match.
+ */
+const sourceKeyIs = (key: string | null) =>
+  sql`${seniorResumes.sourceS3Key} IS NOT DISTINCT FROM ${key}`
+
 /** A locked `tailored_resumes` row whose run or render a worker still owns (C3). */
 const isTailoredBusy = (t: Record<string, unknown>): boolean =>
   isTailoredActive(t['run_status']) || isTailoredActive(t['pdf_status'])
@@ -429,7 +439,10 @@ export class SeniorResumesService {
     const row = await this.ensureRow(targetUserId, gate)
     // P5: refuse at the start, before paying for the upload; the WHERE below re-checks.
     if (isVerificationBusy(row)) throw apiError('RESUME_VERIFICATION_BUSY', HttpStatus.CONFLICT)
-    const key = `senior-resumes/${targetUserId}/${row.id}-${Date.now()}`
+    // Read before this upload: however long storage stalls below, a newer upload stays in the grace.
+    const cutoff = Date.now() - SOURCE_CLEANUP_GRACE_MS
+    // Unique, not only a timestamp: with a shared key the losing upload deletes the winner's object.
+    const key = `senior-resumes/${targetUserId}/${row.id}-${Date.now()}-${randomUUID()}`
     await this.s3.upload(key, file.buffer, detected, 'RESUME')
 
     const previousKey = row.sourceS3Key
@@ -460,7 +473,14 @@ export class SeniorResumesService {
           updatedByUserId: viewer.id,
           updatedAt: new Date(),
         })
-        .where(and(eq(seniorResumes.id, row.id), notVerificationBusy()))
+        .where(
+          and(
+            eq(seniorResumes.id, row.id),
+            notVerificationBusy(),
+            // CR-H-2: a newer upload that committed meanwhile may have cleaned this object up.
+            sourceKeyIs(previousKey),
+          ),
+        )
         .returning(),
     ).catch(async (error: unknown) => {
       await dropUpload()
@@ -471,17 +491,26 @@ export class SeniorResumesService {
       return this.verification.resolveMiss(row.id)
     }
 
+    // Detached, and it reads the buffer, so it does not wait for the storage calls below.
+    this.startExtraction(row.id, key, () => this.extraction.extract(file.buffer, detected))
+
     // Replacing the source must not leave the previous object orphaned in R2. The new source is
     // already committed: a failed delete leaves an orphan to log, never a 500 for a stored upload.
-    if (previousKey && previousKey !== key) {
+    if (previousKey) {
       try {
         await this.s3.delete(previousKey)
       } catch {
         this.logger.warn(`Superseded resume source not deleted: ${previousKey}`)
       }
+      // A source whose delete failed, now or at an earlier replacement, goes too (backlog 459).
+      await this.deleteUnder(
+        row.id,
+        `senior-resumes/${targetUserId}/${row.id}-`,
+        // Epoch 0 is a missing LastModified: unknown age, keep it.
+        (o) => o.key !== key && o.lastModified.getTime() > 0 && o.lastModified.getTime() < cutoff,
+      )
     }
 
-    this.startExtraction(row.id, () => this.extraction.extract(file.buffer, detected))
     return this.toResponse(queued, viewer, scope)
   }
 
@@ -517,7 +546,7 @@ export class SeniorResumesService {
     )
     if (!queued) return this.verification.resolveMiss(row.id)
 
-    this.startExtraction(row.id, () => Promise.resolve(text))
+    this.startExtraction(row.id, queued.sourceS3Key, () => Promise.resolve(text))
     return this.toResponse(queued, viewer, scope)
   }
 
@@ -609,18 +638,22 @@ export class SeniorResumesService {
         // timeout rolls the transaction back and leaves the row, and the erase can be retried; a
         // refusal above leaves every object. Bounded, because the tailored rows stay locked.
         const bounded = { timeoutMs: BASE_ERASE_TIMEOUT_MS }
-        if (key) await this.s3.deleteOrThrow(key, bounded)
-        if (pdfKey) await this.s3.deleteOrThrow(pdfKey, bounded)
-        if (stagedKey) await this.s3.deleteOrThrow(stagedKey, bounded)
+        try {
+          if (key) await this.s3.deleteOrThrow(key, bounded)
+          if (pdfKey) await this.s3.deleteOrThrow(pdfKey, bounded)
+          if (stagedKey) await this.s3.deleteOrThrow(stagedKey, bounded)
+        } catch (err: unknown) {
+          this.logger.error(
+            `Resume ${row.id}: storage erase failed, row kept: ${err instanceof Error ? err.message : 'unknown'}`,
+          )
+          throw apiError('RESUME_DELETE_STORAGE_FAILED', HttpStatus.SERVICE_UNAVAILABLE)
+        }
         const gone = await tx
           .delete(seniorResumes)
           .where(
             and(
               eq(seniorResumes.id, row.id),
-              // NULL-safe equality: `= NULL` is never true, so a resume without a
-              // stored file would never match and could never be deleted.
-              // Stryker disable next-line StringLiteral: a raw SQL fragment is only observable against Postgres — resume-dirty.integration.spec.ts covers the guarded delete
-              sql`${seniorResumes.sourceS3Key} IS NOT DISTINCT FROM ${key}`,
+              sourceKeyIs(key),
               // The render key moves independently of the source key (a layout
               // change rewrites one and not the other), so the guard has to cover
               // it too — otherwise a render landing mid-delete orphans its PDF.
@@ -660,15 +693,19 @@ export class SeniorResumesService {
   }
 
   /**
-   * Delete every object under `prefix`. A failure is logged and swallowed, like `s3.delete`:
-   * the row is already gone, and the orphan sweep takes what is left.
+   * Delete every object under `prefix` that `doomed` accepts. A failure is logged and swallowed,
+   * like `s3.delete`: no row cites these objects, and the orphan sweep takes what is left.
    */
-  private async deleteUnder(resumeId: string, prefix: string): Promise<void> {
+  private async deleteUnder(
+    resumeId: string,
+    prefix: string,
+    doomed: (object: { key: string; lastModified: Date }) => boolean = () => true,
+  ): Promise<void> {
     try {
       let token: string | undefined
       do {
         const page = await this.s3.listObjects(token, prefix)
-        for (const { key } of page.objects) await this.s3.delete(key)
+        for (const object of page.objects) if (doomed(object)) await this.s3.delete(object.key)
         token = page.nextContinuationToken
       } while (token)
     } catch (err: unknown) {
@@ -688,8 +725,12 @@ export class SeniorResumesService {
    * so a failure can never become an unhandled rejection (which, per the
    * SalaryCron precedent, would take the scheduler/process down).
    */
-  private startExtraction(resumeId: string, loadText: () => Promise<string>): void {
-    void this.runExtraction(resumeId, loadText).catch((err: unknown) => {
+  private startExtraction(
+    resumeId: string,
+    sourceS3Key: string | null,
+    loadText: () => Promise<string>,
+  ): void {
+    void this.runExtraction(resumeId, sourceS3Key, loadText).catch((err: unknown) => {
       this.logger.error(
         `Detached resume extraction crashed for ${resumeId}: ${err instanceof Error ? err.message : 'unknown'}`,
       )
@@ -713,8 +754,12 @@ export class SeniorResumesService {
    * could ever be kept — the loser's tokens were spent purely to be thrown
    * away. Now the superseded run notices at the last cheap moment and stops.
    */
-  async runExtraction(resumeId: string, loadText: () => Promise<string>): Promise<void> {
-    const runId = await this.claimForExtraction(resumeId)
+  async runExtraction(
+    resumeId: string,
+    sourceS3Key: string | null,
+    loadText: () => Promise<string>,
+  ): Promise<void> {
+    const runId = await this.claimForExtraction(resumeId, sourceS3Key)
     if (runId === null) return // someone else is already running it
 
     let text: string
@@ -839,15 +884,25 @@ export class SeniorResumesService {
    *
    * The `status = 'QUEUED'` predicate is the lock: a second worker (cron
    * re-drive racing the detached run) updates zero rows and backs off, so the
-   * model is never paid twice. Returns the token the run must present on its
-   * terminal write, or `null` when the claim was lost.
+   * model is never paid twice. The source key keeps a run that starts late from
+   * taking the queue entry of a newer upload. Returns the token the run must
+   * present on its terminal write, or `null` when the claim was lost.
    */
-  private async claimForExtraction(resumeId: string): Promise<string | null> {
+  private async claimForExtraction(
+    resumeId: string,
+    sourceS3Key: string | null,
+  ): Promise<string | null> {
     const runId = randomUUID()
     const claimed = await this.db.db
       .update(seniorResumes)
       .set({ status: 'RUNNING', extractionStartedAt: new Date(), extractionRunId: runId })
-      .where(and(eq(seniorResumes.id, resumeId), eq(seniorResumes.status, 'QUEUED')))
+      .where(
+        and(
+          eq(seniorResumes.id, resumeId),
+          eq(seniorResumes.status, 'QUEUED'),
+          sourceKeyIs(sourceS3Key),
+        ),
+      )
       .returning({ id: seniorResumes.id })
     return claimed.length > 0 ? runId : null
   }
@@ -1002,7 +1057,7 @@ export class SeniorResumesService {
         handled += 1
         continue
       }
-      await this.runExtraction(row.id, async () => {
+      await this.runExtraction(row.id, key, async () => {
         const buffer = await this.s3.getObject(key)
         const detected = detectResumeSourceMime(buffer)
         if (detected === null)

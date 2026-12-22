@@ -826,7 +826,11 @@ describe.skipIf(!hasDatabaseUrl())(
           .where(eq(seniorResumes.id, resumeId))
 
         const slowLoad = deferred<string>()
-        const stale = service.runExtraction(resumeId, () => slowLoad.promise)
+        const stale = service.runExtraction(
+          resumeId,
+          row?.sourceS3Key ?? null,
+          () => slowLoad.promise,
+        )
         await waitForStatus('RUNNING')
         expect(ai.extractStructure).not.toHaveBeenCalled()
 
