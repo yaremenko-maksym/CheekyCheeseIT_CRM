@@ -241,6 +241,16 @@ describe('LinkRecordingDialog — choosing and linking', () => {
     await waitFor(() => expect(screen.getByTestId('link-recording-content')).toHaveFocus())
   })
 
+  it('keeps its content out of the Tab order, and «Скасувати» closes it', async () => {
+    // catches: the scroll container stealing the first Tab stop, or a cancel that does not close
+    const onOpenChange = vi.fn()
+    const user = userEvent.setup()
+    render(dialog({ onOpenChange }), { wrapper: I18nTestProvider })
+    expect(screen.getByTestId('link-recording-content')).toHaveAttribute('tabindex', '-1')
+    await user.click(screen.getByTestId('cancel-button'))
+    expect(onOpenChange.mock.calls).toEqual([[false]])
+  })
+
   it('offers the search only after a senior, and the button only after an interview', async () => {
     const user = userEvent.setup()
     render(dialog(), { wrapper: I18nTestProvider })

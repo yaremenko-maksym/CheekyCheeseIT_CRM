@@ -2,7 +2,7 @@
  * Stage A L6: the create form gains «Стадія». The API creates every card in HR_SCREEN, so another
  * stage is a create followed by a move; a failed move leaves the created card in HR_SCREEN.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -22,7 +22,12 @@ const SENIORS = [
   { id: 'senior-2', displayName: 'Оксана Мельник' },
 ]
 
-function renderDialog({ isSenior = true, onClose = vi.fn(), defaultSeniorId = 'senior-1' } = {}) {
+function renderDialog({
+  isSenior = true,
+  onClose = vi.fn(),
+  defaultSeniorId = 'senior-1',
+  seniors = SENIORS,
+} = {}) {
   const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   const invalidate = vi.spyOn(qc, 'invalidateQueries')
   render(
@@ -31,7 +36,7 @@ function renderDialog({ isSenior = true, onClose = vi.fn(), defaultSeniorId = 's
         <CreateInterviewDialog
           open
           onClose={onClose}
-          seniors={SENIORS}
+          seniors={seniors}
           defaultSeniorId={defaultSeniorId}
           isSenior={isSenior}
         />
@@ -42,14 +47,23 @@ function renderDialog({ isSenior = true, onClose = vi.fn(), defaultSeniorId = 's
 }
 
 const created = { data: { id: 'iv-1', stage: 'HR_SCREEN' } }
+const VACANCY = 'Посилання на вакансію (необов’язково)'
+const CALL = 'Посилання на дзвінок (необов’язково)'
+const LINK_ERROR = 'Введіть повне посилання, яке починається з https://'
+
+/** The text of the element a field names through aria-describedby. */
+function describedText(field: HTMLElement) {
+  const id = field.getAttribute('aria-describedby')
+  return id ? document.getElementById(id)?.textContent : undefined
+}
 
 async function openStagePicker() {
   await userEvent.click(screen.getByLabelText('Стадія'))
   return screen.findAllByRole('option')
 }
 
-async function fillAndSubmit(stageLabel?: string) {
-  fireEvent.change(screen.getByLabelText(/Назва компанії/), { target: { value: 'Acme' } })
+async function fillAndSubmit(stageLabel?: string, company = 'Acme') {
+  fireEvent.change(screen.getByLabelText(/Назва компанії/), { target: { value: company } })
   if (stageLabel) {
     await openStagePicker()
     await userEvent.click(screen.getByRole('option', { name: stageLabel }))
@@ -77,8 +91,10 @@ describe('CreateInterviewDialog — stage field', () => {
     vi.mocked(api.post).mockResolvedValueOnce(created)
     const { onClose, invalidate } = renderDialog()
     expect(screen.getByLabelText('Стадія')).toHaveTextContent('HR-скринінг')
-    await fillAndSubmit()
+    // the company is sent trimmed; the empty optional links go as null
+    await fillAndSubmit(undefined, '  Acme  ')
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toast.error).not.toHaveBeenCalled()
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(api.post).toHaveBeenCalledWith('/interviews', {
       seniorId: 'senior-1',
@@ -163,13 +179,21 @@ describe('CreateInterviewDialog — senior field', () => {
     expect(screen.getByLabelText('Сеньйор')).toHaveTextContent('Андрій Кравчук')
   })
 
+  it('is hidden when there is no senior to offer', () => {
+    // catches: an empty picker the viewer can never fill, blocking every create
+    renderDialog({ isSenior: false, seniors: [] })
+    expect(screen.queryByLabelText('Сеньйор')).toBeNull()
+  })
+
   it('opened from «Сеньйор: усі» without a senior, asks for one and sends nothing', async () => {
     // catches: the «усі» board filing an interview with an empty seniorId (or on a guessed board)
     const { onClose } = renderDialog({ isSenior: false, defaultSeniorId: '' })
+    expect(screen.getByLabelText('Сеньйор')).toHaveTextContent('Оберіть сеньйора')
     fireEvent.change(screen.getByLabelText(/Назва компанії/), { target: { value: 'Acme' } })
     fireEvent.click(screen.getByRole('button', { name: 'Створити' }))
     expect(await screen.findByText('Оберіть сеньйора', { selector: 'p' })).toBeInTheDocument()
     expect(screen.getByLabelText('Сеньйор')).toHaveAttribute('aria-invalid', 'true')
+    expect(describedText(screen.getByLabelText('Сеньйор'))).toBe('Оберіть сеньйора')
     expect(api.post).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
   })
@@ -197,6 +221,9 @@ describe('CreateInterviewDialog — submit without a company', () => {
     const { onClose } = renderDialog()
     fireEvent.click(screen.getByRole('button', { name: 'Створити' }))
     expect(await screen.findByText('Вкажіть назву компанії')).toBeInTheDocument()
+    const company = screen.getByLabelText('Назва компанії')
+    expect(company).toHaveAttribute('aria-invalid', 'true')
+    expect(describedText(company)).toBe('Вкажіть назву компанії')
     expect(api.post).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
   })
@@ -207,16 +234,87 @@ describe('CreateInterviewDialog — pending state', () => {
     // catches: a label swap to «Створюємо…» (spec 2.y) or a double POST on a double click
     let resolve: (v: typeof created) => void = () => {}
     vi.mocked(api.post).mockReturnValueOnce(new Promise((r) => (resolve = r)))
-    renderDialog()
+    const { onClose } = renderDialog()
+    const button = screen.getByRole('button', { name: 'Створити' })
+    // idle: not busy, no spinner, nothing announced
+    expect(button).not.toHaveAttribute('aria-busy')
+    expect(button).not.toHaveAttribute('aria-disabled')
+    // eslint-disable-next-line testing-library/no-node-access -- the spinner is aria-hidden: no role or name to query
+    expect(button.querySelector('svg')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('')
     await fillAndSubmit()
-    const button = await screen.findByRole('button', { name: 'Створити' })
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
     expect(button).toHaveAttribute('aria-disabled', 'true')
+    // eslint-disable-next-line testing-library/no-node-access -- the spinner is aria-hidden: no role or name to query
+    expect(button.querySelector('svg')).not.toBeNull()
     // closing now would hide the outcome of a request that still creates the card
     expect(screen.getByRole('button', { name: 'Скасувати' })).toBeDisabled()
     expect(screen.getByRole('status')).toHaveTextContent('Створюємо')
+    // Escape may not close it while it saves
+    await userEvent.keyboard('{Escape}')
     fireEvent.click(button)
+    // let a second submit reach the network if the guard failed
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
     expect(api.post).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
     resolve(created)
+  })
+
+  it('closes on Escape while idle', async () => {
+    // catches: a dialog that ignores Escape when nothing is being saved
+    const { onClose } = renderDialog()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('CreateInterviewDialog — fields', () => {
+  it('labels every field and types the links for URL entry', () => {
+    // catches: a label not tied to its input, or a link field that autocorrects and spell-checks a URL
+    renderDialog({ isSenior: false })
+    expect(screen.getByLabelText('Назва компанії')).toHaveAttribute(
+      'placeholder',
+      'Наприклад, Northwind Pay',
+    )
+    const links: [string, string][] = [
+      [VACANCY, 'https://'],
+      [CALL, 'https://meet.google.com/...'],
+    ]
+    for (const [label, placeholder] of links) {
+      const input = screen.getByLabelText(label)
+      expect(input).toHaveAttribute('type', 'url')
+      expect(input).toHaveAttribute('placeholder', placeholder)
+      expect(input).toHaveAttribute('spellcheck', 'false')
+      expect(input).toHaveAttribute('autocapitalize', 'off')
+    }
+  })
+
+  it('marks nothing invalid before the user touches a field', () => {
+    // catches: an error element (or an aria link to one) rendered for a field with no error
+    renderDialog({ isSenior: false })
+    for (const label of ['Назва компанії', VACANCY, CALL, 'Сеньйор']) {
+      const field = screen.getByLabelText(label)
+      expect(field).not.toHaveAttribute('aria-invalid')
+      expect(field).not.toHaveAttribute('aria-describedby')
+    }
+    // an error slot rendered without an error would print String(undefined)
+    expect(screen.getByRole('dialog', { name: 'Нова співбесіда' })).not.toHaveTextContent(
+      'undefined',
+    )
+  })
+
+  it('an invalid link marks its own field and names the error', async () => {
+    // catches: an error the screen reader never reaches, or one field's error linked to another
+    renderDialog()
+    for (const label of [VACANCY, CALL]) {
+      const input = screen.getByLabelText(label)
+      fireEvent.change(input, { target: { value: 'not a link' } })
+      fireEvent.blur(input)
+      await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'))
+      expect(describedText(input)).toBe(LINK_ERROR)
+    }
+    expect(api.post).not.toHaveBeenCalled()
   })
 })

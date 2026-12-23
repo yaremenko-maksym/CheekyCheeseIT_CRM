@@ -128,10 +128,14 @@ export function LinkRecordingDialog({
           parentMovesFocus.current = false
         }}
         className={cn(
+          // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
           'flex flex-col gap-0 overflow-hidden p-0',
+          // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: the side only picks one of two style class sets; no unit test can observe a look; manual-qa checks it
           side === 'bottom'
-            ? 'max-h-[min(90dvh,var(--modal-height))] rounded-t-xl'
-            : 'w-full sm:max-w-[400px] lg:max-w-[420px] min-[90rem]:max-w-[480px]',
+            ? // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+              'max-h-[min(90dvh,var(--modal-height))] rounded-t-xl'
+            : // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+              'w-full sm:max-w-[400px] lg:max-w-[420px] min-[90rem]:max-w-[480px]',
         )}
       >
         {/* pr-14 keeps the title clear of the 44 px close control. */}

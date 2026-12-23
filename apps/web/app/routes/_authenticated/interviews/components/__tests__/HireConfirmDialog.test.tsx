@@ -31,7 +31,7 @@ function setup(props: { seniorName?: string; pending?: boolean } = {}) {
       companyName="Atlas Freight"
       seniorName={props.seniorName}
       onConfirm={onConfirm}
-      pending={props.pending ?? false}
+      {...(props.pending === undefined ? {} : { pending: props.pending })}
     />,
     { wrapper: I18nTestProvider },
   )
@@ -85,7 +85,11 @@ describe.each<DeviceClass>(['desktop', 'tablet', 'mobile'])('HireConfirmDialog (
     // catches: the primary auto-closing via onOpenChange(false), which the caller reads as «Скасувати»
     // and returns the card to its stage while the move is being sent.
     const { onConfirm, onOpenChange } = setup()
-    await userEvent.click(within(dialog()).getByRole('button', { name: 'Перемістити' }))
+    const confirm = within(dialog()).getByRole('button', { name: 'Перемістити' })
+    // not pending by default: neither busy nor marked disabled
+    expect(confirm).not.toHaveAttribute('aria-busy')
+    expect(confirm).not.toHaveAttribute('aria-disabled')
+    await userEvent.click(confirm)
     expect(onConfirm).toHaveBeenCalledTimes(1)
     expect(onOpenChange).not.toHaveBeenCalled()
   })

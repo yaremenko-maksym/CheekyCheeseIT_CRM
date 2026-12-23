@@ -63,6 +63,7 @@ function renderDialog(onClose = vi.fn(), onHire = hiredWith('project-1')) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  const invalidate = vi.spyOn(qc, 'invalidateQueries')
   render(
     <QueryClientProvider client={qc}>
       <CreateProjectFromHiredDialog
@@ -75,7 +76,7 @@ function renderDialog(onClose = vi.fn(), onHire = hiredWith('project-1')) {
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
-  return { onClose, onHire }
+  return { onClose, onHire, invalidate }
 }
 
 function pickerOf(name: string): HTMLElement {
@@ -114,7 +115,7 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
   })
 
   it('attaches every picked HR and junior to the project the hire created', async () => {
-    renderDialog()
+    const { invalidate } = renderDialog()
     await screen.findByRole('option', { name: 'Olena HR' })
     fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
     fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
@@ -125,6 +126,8 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
       expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' }),
     )
     expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'hr-1' })
+    // the projects list shows the new project and its team
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] }))
   })
 
   it('hires once with the typed rate, as a number, and never posts /projects itself', async () => {

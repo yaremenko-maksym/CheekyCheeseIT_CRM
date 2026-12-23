@@ -45,7 +45,9 @@ export function StagePicker({
       footer={
         <ResponsiveSheetClose
           className={cn(
+            // Stryker disable next-line ObjectLiteral,StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
             buttonVariants({ variant: 'secondary' }),
+            // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
             'min-h-11 w-full whitespace-nowrap sm:w-auto lg:min-h-9',
           )}
         >

@@ -22,6 +22,7 @@ export interface HireConfirmDialogProps {
   pending?: boolean // true: «Перемістити» shows the pending state and both buttons are disabled
 }
 
+// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
 const BUTTON_SIZE = 'min-h-11 whitespace-nowrap lg:min-h-9'
 
 /**
@@ -56,6 +57,7 @@ export function HireConfirmDialog({
       onClick={() => {
         if (!pending) onConfirm()
       }}
+      // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: style classes only — no unit test can observe a look; manual-qa checks it
       className={cn(BUTTON_SIZE, 'w-full', pending && 'cursor-not-allowed opacity-70')}
     >
       {pending ? (
@@ -65,6 +67,7 @@ export function HireConfirmDialog({
     </Button>
   )
   const cancelLabel = <Trans>Скасувати</Trans>
+  // Stryker disable next-line ObjectLiteral,StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
   const cancelClass = cn(buttonVariants({ variant: 'secondary' }), BUTTON_SIZE, 'mt-0 w-full')
 
   const details = (
