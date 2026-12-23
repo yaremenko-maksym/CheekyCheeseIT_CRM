@@ -207,6 +207,16 @@ export const GEMINI_FIXTURES: ProviderFixture[] = [
     expected: { ok: false, code: 'RETIRED' },
   },
   {
+    name: '404 envelope naming the requested model, wrapped in a list (reconstruction, UNVERIFIED shape)',
+    status: 404,
+    body: JSON.stringify([
+      {
+        error: { code: 404, message: `models/${GEMINI_MODEL} is not found`, status: 'NOT_FOUND' },
+      },
+    ]),
+    expected: { ok: false, code: 'RETIRED' },
+  },
+  {
     name: '401 unauthenticated',
     status: 401,
     body: JSON.stringify(envelope(401, 'UNAUTHENTICATED')),

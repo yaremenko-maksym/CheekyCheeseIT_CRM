@@ -60,14 +60,16 @@ the sections are corrected in place; the shipped limits are listed in
    apart from a busy 429 (the three-day count owns it), when it is not on the list the run serves. Its probation record goes.
    A listed entry answering 404 that leaves while another entry survives rests as well; a transient or unknown entry still
    on the list stays unstamped. When nothing survives, the file keeps its list and nothing listed rests.
-4. **`MIN_MANAGED_CONTEXT` is a fixed 16 000 (§3.4).** The relation to the local chunk size is intended, not enforced: nothing
-   derives or checks it, and the `shortcut:` comment on the constant still waits on 5.4c-6, which has landed.
+4. **The context floor is the route's own window (§3.4, changed 2026-12-22).** It was a fixed 16 000 (`MIN_MANAGED_CONTEXT`,
+   removed). A route with a smaller window, Groq's 8 000, could then never refresh: every model was capped to the window and
+   fell under the floor, so each daily run ended with `NOTHING_SURVIVED`. The router fits a prompt to the route's window, so
+   that is what a model must hold.
 5. **Pinned ids have no eviction protection (§3.4).** A promotion at a full list pushes the tail entry off, pinned or not.
    A pinned id gets no probation record, so it cannot re-promote through the refresh and returns only as a tail candidate;
    the reader treats it as promoted while listed.
-6. **Record cap 11 (§3.2).** `MAX_MODEL_RECORDS` is `MANAGED_LIST_TARGET` (5) plus `PROBE_CAP` (6), for probation and busy
-   records per provider. Off-list records go first; the `shortcut:` comment on the constant records that more than `PROBE_CAP`
-   unprobed off-list records still lose the oldest, restarting its promotion or busy count.
+6. **Record cap 55 (§3.2, 11 until 2026-12-22).** `MAX_MODEL_RECORDS` is `MANAGED_LIST_TARGET` (5) plus
+   `MAX_BUSY_DEAD_ENTRIES` (50), for probation and busy records per provider. Off-list records go first; the `shortcut:` comment
+   on the constant records that more off-list records than that still lose the oldest, restarting its promotion or busy count.
 7. **The worker secret has a floor on both ends (§2.4).** At least `MIN_WORKER_SECRET_CHARS` (32) characters and
    `MIN_WORKER_SECRET_DISTINCT_CHARS` (8) distinct ones; `isUsableWorkerSecret` is the single rule.
 8. **The extraction-worker adapter keeps error codes apart (§2.4).** A caller's abort stays `TIMEOUT`; the adapter's own timer,
@@ -812,7 +814,7 @@ touching the router if a second replica appears. Owner decision D4 (A2), narrowe
   - `code` is an enum of the internal codes, `status` an integer 100–599, timestamps ISO strings, the provider day a
     `YYYY-MM-DD` string;
   - an **entry cap** per file (spent and retired: 300; the managed list: `TARGET` per provider; probation and busy records:
-    `MAX_MODEL_RECORDS`, 11 per provider; `busyDead`: 50) and a byte ceiling checked **before** parsing (64 KiB); over either ⇒
+    `MAX_MODEL_RECORDS`, 55 per provider (11 until 2026-12-22); `busyDead`: 50) and a byte ceiling checked **before** parsing (64 KiB); over either ⇒
     treated as invalid. A change that would pass the ceiling is refused: no memory change, no write, `STATE_WRITE_FAILED` with
     reason `oversized`;
   - **probation records** (SR-M-9) live in the **route-state file**, not in the managed-list file: per new model,
@@ -929,16 +931,17 @@ some time before the collection window so a fresh list is in place — rebuilds 
   `transient` and ends the run, as does any other answer.
 - **`busyDead` hold.** The third busy day stamps the model in the `busyDead` record (`applyProbeDay`), and its busy and probation
   records go. A stamped model stays off the list and out of the candidates; seven days later `isBusyDeadReprobeDue` makes it a
-  candidate behind the unheld ones. Alive clears the stamp and starts probation at streak 0; anything else stamps it again. The
+  candidate behind the unheld ones. Those take turns: after the started streaks, the order starts one place further each UTC
+  day, so every id gets a probe over time. Alive clears the stamp and starts probation at streak 0; anything else stamps it again. The
   record holds the newest 50 (`MAX_BUSY_DEAD_ENTRIES`); dropping the oldest returns it to the queue and restarts its count.
 - **The rest of the non-alive candidates.** `restNonAlive` stamps every model that answered non-alive, other than a busy 429, and
   is not on the list the run serves, and removes its probation record, so a candidate that keeps failing gives its probe slot
-  away. A listed entry answering 404 that leaves while another survives rests too. A transient or unknown entry still listed
+  away. A listed entry answering 404 that leaves while another survives rests too, with one retry the next day, ahead of every
+  other candidate; a second failure holds it for the full seven days. A transient or unknown entry still listed
   stays unstamped. When nothing survives, the caller passes the unchanged list, so nothing listed rests.
-- **Selection — VCF's `pickLiveModels` with a CRM ordering change (SR-H-1).** Drop `dead` and every model under
-  `MIN_MANAGED_CONTEXT` (a fixed 16 000 tokens, VCF's value). The intent is at least the local chunk size, so every managed model
-  fits every chunk, but nothing derives or checks that relation: the `shortcut:` comment on the constant waits on 5.4c-6, which has
-  landed, and a local chunk size above the floor would break the guarantee silently. Keep `TARGET` (VCF: 5). A promotion at a
+- **Selection — VCF's `pickLiveModels` with a CRM ordering change (SR-H-1).** Drop `dead` and every model whose
+  reported context is under the route's window. The router fits a prompt to that window, so every managed model holds every prompt
+  the route takes. (VCF's fixed 16 000 was used until 2026-12-22.) Keep `TARGET` (VCF: 5). A promotion at a
   full list pushes the tail entry off with no protection for a pinned id: a pinned id has no probation record, so it cannot
   re-promote through the refresh and returns only as a tail candidate; while listed, the reader orders it as promoted. An evicted
   non-pinned entry keeps its full-streak record, so its next alive probe is no new promotion and cannot retake the head. VCF ranks by status then context, which would put a brand-new, unreviewed,
@@ -1033,7 +1036,7 @@ refresh and a pattern standing in for the missing free-tier field are not in VCF
        blank or non-numeric price is not free.
      - The existing `fetchOpenRouterCatalog` reads `pricing.prompt` only; the router's listing reads them all.
      - A candidate must also list `structured_outputs` in `supported_parameters`. That drops the two Gemma models, which
-       offer `response_format` only. `MIN_MANAGED_CONTEXT` applies as for the other providers.
+       offer `response_format` only. The route's window is the context floor, as for the other providers.
   3. **Request fields** on production, probe and chain-check requests alike, from the one request builder (§3.3):
      - `provider.max_price` with every price 0;
      - `provider.require_parameters: true`;
@@ -1525,8 +1528,8 @@ with vacancy text included, while the next record started. **So the 5.4b hold ch
   - **Listing fetch (SR-M-8)**: the URL is a constant; the key is in a header and absent from the URL; a redirect is
     refused; an over-size body and an over-count entry list are bounded, not parsed whole.
   - **State files (SR-M-6)**: too many entries or too many bytes reject the file whole. A bad entry in the spent or retired
-    list is dropped alone and counted (`STATE_ENTRIES_DROPPED`), so one hand-edited line does not cost the rest. A bad probation,
-    busy or `busyDead` record resets the whole route-state file (`STATE_RESET`, reason `invalid`), and a bad managed-list entry
+    list is dropped alone and counted (`STATE_ENTRIES_DROPPED`), so one hand-edited line does not cost the rest. A probation,
+    busy or `busyDead` record with an impossible or future day is dropped alone too; any other fault in one resets the whole route-state file (`STATE_RESET`, reason `invalid`), and a bad managed-list entry
     rejects that file whole. Two concurrent changes both survive (single writer);
     the written file has mode `0600`; a write interrupted between temp file and rename (fake fs) leaves the previous
     file readable.

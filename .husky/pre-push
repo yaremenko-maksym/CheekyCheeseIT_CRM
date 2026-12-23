@@ -16,16 +16,20 @@ set -e
 checked_head="$(git rev-parse HEAD)"
 
 # git names each pushed ref on stdin: "<local ref> <local sha> <remote ref> <remote sha>"; an
-# all-zero local sha deletes the remote ref (#1741 CR-L-2). Read before anything else can take stdin.
+# delete has the literal local ref "(delete)" (#1741 CR-L-2). A typed local ref may contain spaces
+# (`HEAD^{/some text}`), so the sha is taken from the right. Read before anything else can take stdin.
 # A terminal means somebody runs this file by hand: nothing to read.
 pushes_head=""
 pushes_other=""
 deletes=""
 if [ ! -t 0 ]; then
-  while read -r _ local_sha _; do
-    case "$local_sha" in
+  while read -r pushed_ref; do
+    case "$pushed_ref" in
       "") ;;
-      *[!0]*)
+      "(delete) "*) deletes=1 ;;
+      *)
+        local_sha="${pushed_ref% * *}"
+        local_sha="${local_sha##* }"
         # `^{commit}`: an annotated tag is an object of its own.
         if [ "$(git rev-parse -q --verify "$local_sha^{commit}" || true)" = "$checked_head" ]; then
           pushes_head=1
@@ -33,13 +37,15 @@ if [ ! -t 0 ]; then
           pushes_other=1
         fi
         ;;
-      *) deletes=1 ;;
     esac
   done
 fi
 if [ -n "$deletes" ] && [ -z "$pushes_head$pushes_other" ]; then
   echo "pre-push: this push only deletes refs — nothing to check"
   exit 0
+fi
+if [ -n "$pushes_other" ]; then
+  echo "pre-push: you push a ref that is not the commit checked out here. This hook does not check that ref; CI does." >&2
 fi
 
 # Non-blocking warn: lessons.md cap (RULES.md §6.4) — nudge к консолидации, не блокер.
@@ -159,8 +165,11 @@ if [ -z "$base" ]; then
 fi
 
 # quotepath=off: git quotes a non-ASCII path by default, and `"apps/…` matches none of the
-# patterns below, so such a push ran no checks (#1741 CR-L-3).
-changed="$(git -c core.quotepath=off diff --name-only "$base"...HEAD)"
+# patterns below, so such a push ran no checks (#1741 CR-L-3). A name with a quote or a newline is
+# quoted all the same: the sed drops the outer quotes. no-renames: a file moved out of apps/ is
+# otherwise listed under its new path only.
+changed="$(git -c core.quotepath=off diff --no-renames --name-only "$base"...HEAD)"
+changed="$(printf '%s\n' "$changed" | sed -e 's/^"//' -e 's/"$//')"
 
 # CR-M-2 (code review 5112543557): the apps/**|packages/** check below only
 # looks at where a file LIVES, not at what it can AFFECT. A dependency/build

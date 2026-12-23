@@ -545,15 +545,26 @@ test.describe('Finance — создание транзакции', () => {
     await asAdmin.getByRole('option', { name: manager.displayName }).click()
     await dialog.getByTestId('create-transaction-expense-kind-trigger').click()
     await asAdmin.getByRole('option', { name: assertInCatalog(uk, 'Податок') }).click()
-    await dialog.getByTestId('amount-currency-amount-input').fill('40')
+    const amount = dialog.getByTestId('amount-currency-amount-input')
+    await amount.pressSequentially('1,000')
     await dialog.getByTestId('create-transaction-expense-category-input').fill('Bank fee')
     await dialog.getByTestId('receipt-input-mode-url').click()
     await dialog.getByTestId('receipt-input-url-field').fill('https://drive.google.com/receipt.pdf')
     await dialog.getByTestId('create-transaction-submit').click()
 
+    // 1000 or 1: the form asks instead of posting one of them.
+    await expect(amount).toHaveAccessibleDescription(/«1,000».* 1000 .* 1\./)
+    await expect(amount).toHaveValue('1,000')
+    expect(posted).toBeUndefined()
+
+    await amount.fill('1,000.50')
+    await expect(amount).not.toHaveAttribute('aria-invalid')
+    await dialog.getByTestId('create-transaction-submit').click()
+
     await expect
       .poll(() => posted)
       .toMatchObject({
+        amount: 1000.5,
         expenseScope: 'MANAGER_SETTLEMENT',
         managerId: manager.id,
         expenseCategory: 'TAX',

@@ -22,8 +22,16 @@ vi.mock('recharts', () => ({
   ReferenceLine: () => null,
   Tooltip: () => null,
   XAxis: () => null,
-  YAxis: ({ domain }: { domain?: [number, number] }) => (
-    <div data-testid="y-axis" data-domain={JSON.stringify(domain)} />
+  YAxis: ({
+    domain,
+    tickFormatter,
+  }: {
+    domain?: [number, number]
+    tickFormatter?: (v: number) => string
+  }) => (
+    <div data-testid="y-axis" data-domain={JSON.stringify(domain)}>
+      {tickFormatter?.(-74686397)}
+    </div>
   ),
   Bar: ({ dataKey, fill }: { dataKey: string; fill: string }) => (
     <div data-testid="bar" data-key={dataKey} data-fill={fill} />
@@ -125,6 +133,22 @@ describe('FinanceChart — plotted series', () => {
       expect(screen.getAllByTestId('bar').at(-1)).toHaveAttribute('data-key', key)
       expect(screen.getAllByTestId('y-axis')[0]).toHaveAttribute('data-domain', domain)
     }
+  })
+})
+
+describe('FinanceChart — amounts', () => {
+  it('labels the visible axis with short signed amounts', () => {
+    render(<FinanceChart summary={SUMMARY} />)
+
+    expect(screen.getAllByTestId('y-axis')[0]).toHaveTextContent('−$74.7M')
+  })
+
+  it('puts the minus before the dollar sign in the tooltip', () => {
+    render(
+      <ChartTooltip active payload={[{ dataKey: 'profit', value: -67896724, color: '#06b6d4' }]} />,
+    )
+
+    expect(screen.getByText('−$67,896,724.00')).toBeInTheDocument()
   })
 })
 

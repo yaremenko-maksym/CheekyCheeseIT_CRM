@@ -1,8 +1,8 @@
 import { useLingui } from '@lingui/react/macro'
 import { receiptMandatoryError } from '@crm/shared'
+import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { translateZodMessage } from '@/lib/axios-utils'
 import { txLinkError } from '@/lib/tx-hash'
-import { parseStrictAmount } from '@/lib/utils'
 import type { ReceiptState } from '../../ReceiptInput'
 import type { ExpenseScope } from '@crm/shared'
 import type { Currency, DialogTxType } from './shared'
@@ -38,9 +38,8 @@ export function useCreateTransactionValidator({
   const { t } = useLingui()
   return function validate(): Record<string, string> {
     const errors: Record<string, string> = {}
-    const amt = parseStrictAmount(amount)
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: `CreateTransactionDialog.accountant.test.tsx`'s "invalid amount" case pins the STRING but not the boolean value in isolation — a `true`-literal mutant is indistinguishable from the real condition in that one test, and no OTHER test in this suite submits a genuinely VALID amount through this exact ADMIN_INCOME branch to observe the negative case (the "submits with…" tests in `CreateTransactionDialog.usdt-income.test.tsx` fill the amount but also always pick a project/receiver, so they cannot isolate this specific clause either).
-    if (isNaN(amt) || amt <= 0) errors.amount = t`Вкажіть коректну суму`
+    const amountError = transactionAmountTextError(amount)
+    if (amountError) errors.amount = amountError
 
     const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
     const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null

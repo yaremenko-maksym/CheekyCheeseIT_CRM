@@ -189,11 +189,38 @@ describe('getRenderedPdf — the current PDF object is missing (backlog 447)', (
     })
 
     it.each([
-      ['started a millisecond past the cutoff', at(STUCK_RENDER_TIMEOUT_MS + 1)],
-      ['claimed but not started (NULL)', null],
-    ])('%s: re-queued', async (_name, startedAt) => {
+      ['claimed at the cutoff, still waiting for a slot', at(STUCK_RENDER_TIMEOUT_MS), null],
+      ['claimed long ago, started just now', at(STUCK_RENDER_TIMEOUT_MS * 5), at(0)],
+    ])('%s: reported RUNNING, not re-queued (backlog 459)', async (_name, claimedAt, startedAt) => {
       vi.useFakeTimers({ toFake: ['Date'], now: NOW })
-      const { svc, updates } = build({ pdfRenderStatus: 'RUNNING', pdfRenderStartedAt: startedAt })
+      const { svc, updates } = build({
+        pdfRenderStatus: 'RUNNING',
+        pdfRenderClaimedAt: claimedAt,
+        pdfRenderStartedAt: startedAt,
+      })
+      expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toEqual({
+        ready: false,
+        status: 'RUNNING',
+        message: null,
+      })
+      expect(updates).toEqual([])
+    })
+
+    it.each([
+      ['started a millisecond past the cutoff', at(0), at(STUCK_RENDER_TIMEOUT_MS + 1)],
+      [
+        'claimed a millisecond past the cutoff, never started',
+        at(STUCK_RENDER_TIMEOUT_MS + 1),
+        null,
+      ],
+      ['claimed by an API that records no claim time', null, null],
+    ])('%s: re-queued', async (_name, claimedAt, startedAt) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+      const { svc, updates } = build({
+        pdfRenderStatus: 'RUNNING',
+        pdfRenderClaimedAt: claimedAt,
+        pdfRenderStartedAt: startedAt,
+      })
       expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toEqual({
         ready: false,
         status: 'QUEUED',
@@ -207,6 +234,62 @@ describe('getRenderedPdf — the current PDF object is missing (backlog 447)', (
       const { svc, updates } = build({ pdfRenderStatus: 'READY', pdfRenderStartedAt: NOW })
       expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toMatchObject({ status: 'QUEUED' })
       expect(updates[0]).toMatchObject({ pdfRenderStatus: 'QUEUED' })
+    })
+  })
+
+  describe('a render in flight is not disowned by polling, whatever the row cites (backlog 459)', () => {
+    const noPdf = { pdfS3Key: null, pdfFingerprint: null }
+    const stalePdf = { pdfFingerprint: 'fp-of-an-older-input' }
+
+    it.each([
+      ['no key', noPdf],
+      ['a stale fingerprint', stalePdf],
+    ])('a row with %s: QUEUED and a fresh RUNNING are reported as they are', async (_name, pdf) => {
+      const queued = build({ ...pdf, pdfRenderStatus: 'QUEUED' })
+      expect(await queued.svc.getRenderedPdf(viewer, OWNER_ID)).toMatchObject({ status: 'QUEUED' })
+      expect(queued.updates).toEqual([])
+
+      const running = build({
+        ...pdf,
+        pdfRenderStatus: 'RUNNING',
+        pdfRenderStartedAt: null,
+        pdfRenderClaimedAt: new Date(),
+      })
+      expect(await running.svc.getRenderedPdf(viewer, OWNER_ID)).toMatchObject({
+        status: 'RUNNING',
+      })
+      expect(running.updates).toEqual([])
+    })
+
+    it('polling a keyless row while its render waits for a slot renders once, then serves it', async () => {
+      const { svc, row, typst } = build({ ...noPdf, pdfRenderStatus: 'IDLE' })
+      let free = () => undefined as void
+      const slot = new Promise<void>((resolve) => (free = resolve))
+      typst.render.mockImplementation(async (_input, onStart) => {
+        await slot
+        onStart()
+        return Buffer.from('%PDF once')
+      })
+      expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toMatchObject({ status: 'QUEUED' })
+      await vi.waitFor(() => expect(typst.render).toHaveBeenCalledTimes(1))
+      expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toMatchObject({ status: 'RUNNING' })
+      expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toMatchObject({ status: 'RUNNING' })
+      free()
+      await vi.waitFor(() => expect(row.pdfRenderStatus).toBe('READY'))
+      expect(typst.render).toHaveBeenCalledTimes(1)
+      expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toMatchObject({ ready: true })
+    })
+
+    it('an input that changed under a running render is rendered again once that one lands', async () => {
+      const { svc, row, typst } = build({
+        pdfRenderStatus: 'RUNNING',
+        pdfRenderStartedAt: new Date(),
+      })
+      typst.fingerprint.mockReturnValue('fp-of-the-new-input')
+      expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toMatchObject({ status: 'RUNNING' })
+      row.pdfRenderStatus = 'READY'
+      expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toMatchObject({ status: 'QUEUED' })
+      await vi.waitFor(() => expect(row.pdfFingerprint).toBe('fp-of-the-new-input'))
     })
   })
 

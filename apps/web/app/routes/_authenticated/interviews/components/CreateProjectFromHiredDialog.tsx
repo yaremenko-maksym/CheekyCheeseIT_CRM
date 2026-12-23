@@ -1,13 +1,13 @@
 import { useId, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useLingui, Trans } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import type { CreateProjectDto, ProjectDto, ItDomain } from '@crm/shared'
+import type { HiredProjectDto, InterviewDto, ItDomain } from '@crm/shared'
 import { IT_DOMAINS } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorCode } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
@@ -106,18 +106,24 @@ function MemberPicker({
   )
 }
 
+/**
+ * QA-M-40: the hire dialog opens BEFORE the move. Save hands its values to `onHire`, which sends the
+ * one move to HIRED that creates the project with them; Cancel moves and creates nothing.
+ * CR-L-3: while the hire is in flight the dialog cannot be closed, so its answer has a place to land.
+ */
 export function CreateProjectFromHiredDialog({
   open,
   onClose,
-  seniorId,
   seniorName,
   companyName,
+  onHire,
 }: {
   open: boolean
   onClose: () => void
-  seniorId: string
   seniorName: string
   companyName: string
+  /** Sends the move with `project`; resolves null when it failed (the caller has told the user). */
+  onHire: (project: HiredProjectDto) => Promise<InterviewDto | null>
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -132,17 +138,7 @@ export function CreateProjectFromHiredDialog({
     staleTime: 5 * 60_000,
   })
 
-  const createMutation = useMutation({
-    mutationFn: (data: CreateProjectDto) =>
-      api.post<ProjectDto>('/projects', data).then((r) => r.data),
-    onSuccess: () => {
-      // Инвалидируем список проектов — новый проект должен появиться сразу
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося зберегти — спробуйте ще раз`))
-    },
-  })
+  const [isPending, setIsPending] = useState(false)
 
   const form = useForm({
     defaultValues: {
@@ -161,31 +157,37 @@ export function CreateProjectFromHiredDialog({
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: async ({ value }) => {
-      let project: ProjectDto
-      try {
-        project = await createMutation.mutateAsync({
-          name: value.name.trim(),
-          companyName: value.companyName.trim(),
-          domain: value.domain,
-          logoDocumentId: value.logoDocumentId,
-          logoExternalUrl: value.logoExternalUrl,
-          seniorId,
-          rate: Number(value.rate),
-          currency: value.currency,
-          startDate: new Date(value.startDate).toISOString(),
-        })
-      } catch {
-        // `onError` above has told the user; the dialog stays open.
+      setIsPending(true)
+      const hired = await onHire({
+        name: value.name.trim(),
+        companyName: value.companyName.trim(),
+        domain: value.domain,
+        logoDocumentId: value.logoDocumentId,
+        logoExternalUrl: value.logoExternalUrl,
+        rate: Number(value.rate),
+        currency: value.currency,
+        startDate: new Date(value.startDate).toISOString(),
+      }).finally(() => setIsPending(false))
+      // A failed move moved and created nothing; the dialog stays open and Save is the same call.
+      if (!hired) return
+
+      const projectId = hired.createdProjectId ?? null
+      if (projectId === null) {
+        toast.error(
+          t`Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».`,
+        )
+        onClose()
         return
       }
 
-      // The project exists now, so a refused member must not keep the dialog open: the next press
-      // of the button would create the project a second time.
+      // The card is hired now, so a refused member must not keep the dialog open: a second Save
+      // would only move the card again. The seed already seats the senior's team HR.
       const membersToAdd = [...hrMembers, ...juniors]
       for (const member of membersToAdd) {
         try {
-          await api.post(`/projects/${project.id}/members`, { userId: member.id })
-        } catch {
+          await api.post(`/projects/${projectId}/members`, { userId: member.id })
+        } catch (err) {
+          if (getApiErrorCode(err) === 'ALREADY_ACTIVE_PROJECT_MEMBER') continue
           const memberName = member.displayName
           toast.error(
             t`Проєкт створено, але не вдалося додати до складу: ${memberName}. Спробуйте ще раз на сторінці проєкту.`,
@@ -198,16 +200,14 @@ export function CreateProjectFromHiredDialog({
     },
   })
 
-  const isPending = createMutation.isPending
-
   return (
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        if (!v) onClose()
+        if (!v && !isPending) onClose()
       }}
     >
-      <CrmDialogContent data-testid="create-project-from-hired-dialog">
+      <CrmDialogContent data-testid="create-project-from-hired-dialog" busy={isPending}>
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Створити проєкт — {seniorName}</Trans>
@@ -432,7 +432,7 @@ export function CreateProjectFromHiredDialog({
           </div>
         </CrmDialogBody>
         <CrmDialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose} disabled={isPending}>
             <Trans>Скасувати</Trans>
           </Button>
           <Button onClick={() => void form.handleSubmit()} disabled={isPending}>

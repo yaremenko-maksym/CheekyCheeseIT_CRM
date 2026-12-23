@@ -44,7 +44,10 @@
 --
 -- IDEMPOTENT
 --   Every index is checked by name first, so the replay on every later deploy is a no-op and
---   takes no lock. While duplicates keep the unique index away, each replay still runs the audit.
+--   takes no lock. While duplicates keep the unique index away, each replay still asks for the lock
+--   (in the same short attempts) and runs the audit.
+--   The check compares names only. An index with one of these names and another definition counts
+--   as present. One that exists but is not valid gives a WARNING; nothing is dropped or rebuilt.
 --
 -- ROLLBACK
 --   DROP INDEX IF EXISTS team_members_team_user_active_uidx;
@@ -62,11 +65,25 @@ SET LOCAL lock_timeout = '2s';
 DO $$
 DECLARE
   v_attempt integer := 0;
+  v_invalid text;
 BEGIN
-  IF to_regclass('team_members_team_user_active_uidx') IS NOT NULL
-     AND to_regclass('team_members_user_idx') IS NOT NULL
-     AND to_regclass('project_members_project_user_idx') IS NOT NULL
-     AND to_regclass('project_members_user_idx') IS NOT NULL THEN
+  SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
+    FROM pg_index
+   WHERE NOT indisvalid
+     AND indexrelid IN (
+       to_regclass(current_schema() || '.team_members_team_user_active_uidx'),
+       to_regclass(current_schema() || '.team_members_user_idx'),
+       to_regclass(current_schema() || '.project_members_project_user_idx'),
+       to_regclass(current_schema() || '.project_members_user_idx')
+     );
+  IF v_invalid IS NOT NULL THEN
+    RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
+  END IF;
+
+  IF to_regclass(current_schema() || '.team_members_team_user_active_uidx') IS NOT NULL
+     AND to_regclass(current_schema() || '.team_members_user_idx') IS NOT NULL
+     AND to_regclass(current_schema() || '.project_members_project_user_idx') IS NOT NULL
+     AND to_regclass(current_schema() || '.project_members_user_idx') IS NOT NULL THEN
     RETURN;
   END IF;
 
@@ -84,13 +101,13 @@ BEGIN
     PERFORM pg_sleep(1);
   END LOOP;
 
-  IF to_regclass('team_members_user_idx') IS NULL THEN
+  IF to_regclass(current_schema() || '.team_members_user_idx') IS NULL THEN
     CREATE INDEX team_members_user_idx ON team_members (user_id);
   END IF;
-  IF to_regclass('project_members_project_user_idx') IS NULL THEN
+  IF to_regclass(current_schema() || '.project_members_project_user_idx') IS NULL THEN
     CREATE INDEX project_members_project_user_idx ON project_members (project_id, user_id);
   END IF;
-  IF to_regclass('project_members_user_idx') IS NULL THEN
+  IF to_regclass(current_schema() || '.project_members_user_idx') IS NULL THEN
     CREATE INDEX project_members_user_idx ON project_members (user_id);
   END IF;
 END

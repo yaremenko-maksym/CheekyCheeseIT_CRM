@@ -79,11 +79,14 @@ function writableDb(
     }
     return chain
   }
+  const reread = async () => [resume]
   const db = {
     query: {
       users: { findFirst: async () => ({ id: SENIOR, role: 'SENIOR' }) },
       seniorResumes: { findFirst: async () => resume },
     },
+    // What an upload reads again after its write failed.
+    select: () => ({ from: () => ({ where: () => ({ for: reread, limit: reread }) }) }),
     update,
     transaction: async (fn: (tx: unknown) => unknown) => {
       calls.push('tx')
@@ -182,7 +185,7 @@ describe('SeniorResumesService — MANAGER scope', () => {
     expect(calls).toEqual(['tx', 'lock', 'update'])
     expect(sets[0]).toMatchObject({
       status: 'QUEUED',
-      extractionRunId: null,
+      extractionRunId: expect.stringMatching(/^[\da-f-]{36}$/),
       updatedByUserId: MANAGER.id,
     })
   })
@@ -212,12 +215,14 @@ describe('SeniorResumesService — MANAGER scope', () => {
     await rejection(svc.uploadSource(MANAGER, SENIOR, file as never))
     expect(calls).toEqual(['upload', 'tx', 'lock', 'update', 's3-delete'])
     expect(sets[0]).toMatchObject({
-      sourceS3Key: expect.stringMatching(new RegExp(`^senior-resumes/${SENIOR}/resume-1-\\d+$`)),
+      sourceS3Key: expect.stringMatching(
+        new RegExp(`^senior-resumes/${SENIOR}/resume-1-\\d+-[\\da-f-]{36}$`),
+      ),
       sourceFileName: 'cv.pdf',
       sourceFileSizeBytes: file.buffer.length,
       sourceMimeType: 'application/pdf',
       status: 'QUEUED',
-      extractionRunId: null,
+      extractionRunId: expect.stringMatching(/^[\da-f-]{36}$/),
       updatedByUserId: MANAGER.id,
     })
     expect(s3.delete).toHaveBeenCalledWith((sets[0] as { sourceS3Key: string }).sourceS3Key)

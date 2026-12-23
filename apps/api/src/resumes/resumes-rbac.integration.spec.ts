@@ -826,7 +826,7 @@ describe.skipIf(!hasDatabaseUrl())(
           .where(eq(seniorResumes.id, resumeId))
 
         const slowLoad = deferred<string>()
-        const stale = service.runExtraction(resumeId, () => slowLoad.promise)
+        const stale = service.runExtraction(resumeId, null, () => slowLoad.promise)
         await waitForStatus('RUNNING')
         expect(ai.extractStructure).not.toHaveBeenCalled()
 
@@ -1524,6 +1524,87 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(after?.pdfRenderRunId).toBe(runId)
       })
 
+      /** A claim nobody started and nobody is behind; the claim time decides, `updated_at` stands in for it. */
+      it.each([
+        ['claimed 9 minutes ago: left alone', { claimed: 9, saved: 30 }, false],
+        ['claimed 11 minutes ago: swept', { claimed: 11, saved: 1 }, true],
+        ['no claim time, saved 9 minutes ago: left alone', { claimed: null, saved: 9 }, false],
+        ['no claim time, saved 11 minutes ago: swept', { claimed: null, saved: 11 }, true],
+      ])('a render never started, %s', async (_name, age, swept) => {
+        const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000)
+        const runId = randomUUID()
+        await dbSvc.db
+          .update(seniorResumes)
+          .set({
+            pdfRenderStatus: 'RUNNING',
+            pdfRenderStartedAt: null,
+            pdfRenderClaimedAt: age.claimed === null ? null : minutesAgo(age.claimed),
+            pdfRenderRunId: runId,
+            updatedAt: minutesAgo(age.saved),
+          })
+          .where(eq(seniorResumes.userId, SENIOR_A.id))
+
+        await service.sweepStuckRenders()
+
+        const [after] = await dbSvc.db
+          .select()
+          .from(seniorResumes)
+          .where(eq(seniorResumes.userId, SENIOR_A.id))
+        expect(after?.pdfRenderRunId === runId).toBe(!swept)
+        expect(after?.pdfRenderStatus === 'RUNNING').toBe(!swept)
+      })
+
+      it('two instances race for one claim: exactly one of them renders', async () => {
+        const otherPool = new Pool({ connectionString: process.env['DATABASE_URL'] })
+        try {
+          const otherDb = Object.assign(
+            Object.create(DatabaseService.prototype) as DatabaseService,
+            {
+              pool: otherPool,
+              db: drizzle(otherPool, { schema }),
+            },
+          )
+          const other = new SeniorResumesService(
+            otherDb,
+            s3 as never,
+            ai as never,
+            {} as never,
+            typst as never,
+            new ResumeVerificationService(otherDb, s3 as never, runner as never),
+          )
+          // Its own row, so the test also runs alone.
+          await dbSvc.db
+            .insert(seniorResumes)
+            .values({ userId: SENIOR_A.id, content: EMPTY_RESUME_CONTENT })
+            .onConflictDoNothing({ target: seniorResumes.userId })
+          const [row] = await dbSvc.db
+            .select()
+            .from(seniorResumes)
+            .where(eq(seniorResumes.userId, SENIOR_A.id))
+          if (!row) throw new Error('fixture missing')
+
+          // Many rounds: one alone could pass because the calls happened not to overlap.
+          for (let round = 0; round < 20; round++) {
+            typst.render.mockClear()
+            await dbSvc.db
+              .update(seniorResumes)
+              .set({ pdfRenderStatus: 'QUEUED', pdfRenderRunId: null })
+              .where(eq(seniorResumes.id, row.id))
+
+            await Promise.all([service.runRender(row.id), other.runRender(row.id)])
+
+            expect(typst.render).toHaveBeenCalledTimes(1)
+            const [after] = await dbSvc.db
+              .select()
+              .from(seniorResumes)
+              .where(eq(seniorResumes.id, row.id))
+            expect(after?.pdfRenderStatus).toBe('READY')
+          }
+        } finally {
+          await otherPool.end()
+        }
+      })
+
       it('changing a layout switch persists it and rebuilds the PDF', async () => {
         typst.render.mockClear()
 
@@ -2070,7 +2151,7 @@ describe.skipIf(!hasDatabaseUrl())(
         await service.ingestText(session(HR_USER), SENIOR_A.id, 'a'.repeat(200))
         await vi.waitFor(async () => {
           expect((await rowOf(SENIOR_A.id)).status).toBe('READY')
-        })
+        }, DETACHED_JOB_WAIT)
 
         const row = await rowOf(SENIOR_A.id)
         expect((row.content as ResumeContent).summary).toBe('live summary')
@@ -2132,7 +2213,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // The extraction of the new source still starts.
         await vi.waitFor(async () => {
           expect((await rowOf(SENIOR_A.id)).status).not.toMatch(/^(QUEUED|RUNNING)$/)
-        })
+        }, DETACHED_JOB_WAIT)
       })
 
       it('extracted facts outside the schema range fail the run and store nothing', async () => {
@@ -2152,7 +2233,7 @@ describe.skipIf(!hasDatabaseUrl())(
         await service.ingestText(session(HR_USER), SENIOR_A.id, 'a'.repeat(200))
         await vi.waitFor(async () => {
           expect((await rowOf(SENIOR_A.id)).status).toBe('FAILED')
-        })
+        }, DETACHED_JOB_WAIT)
 
         const row = await rowOf(SENIOR_A.id)
         expect(row.errorCode).toBe('MODEL_INVALID_JSON')

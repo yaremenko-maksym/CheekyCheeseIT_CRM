@@ -121,6 +121,10 @@ if (!(now.checkSeconds > 0)) {
 const nowFileCount = Object.keys(now.files).length
 
 if (UPDATE) {
+  // tsc still checks types after an unknown compiler option, so the check time does not show it.
+  const notSource = Object.keys(now.files).filter((f) => !/\.tsx?$/.test(f))
+  if (notSource.length > 0)
+    blind(`--update refuses a config error in ${notSource.join(', ')}; fix it first`, output)
   const baseline = {
     generated: new Date().toISOString().slice(0, 10),
     total: now.total,

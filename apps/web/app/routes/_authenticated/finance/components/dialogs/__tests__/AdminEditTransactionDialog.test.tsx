@@ -23,6 +23,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -327,10 +328,10 @@ describe('AdminEditTransactionDialog — a malformed transaction link', () => {
       fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: amount } })
       type(MALFORMED)
       fireEvent.click(screen.getByTestId('admin-edit-save'))
-      expect(await screen.findByText('Некоректна сума')).toBeInTheDocument()
-      // The refusal banner of the dialog brings itself into view; the link is not marked yet.
-      const elements = (await scrolled()).map(([element]) => element)
-      expect(elements).toEqual([screen.getByRole('alert')])
+      expect(await screen.findByText('Вкажіть коректну суму')).toBeInTheDocument()
+      // The amount field is brought into view; the link is not marked yet.
+      expect(await scrolled()).toEqual([[screen.getByPlaceholderText('0.00'), { block: 'center' }]])
+      expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
       expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
     },
   )
@@ -363,4 +364,54 @@ describe('AdminEditTransactionDialog — a malformed transaction link', () => {
     await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
     expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).not.toHaveProperty('receiptExternalUrl')
   })
+})
+
+describe('AdminEditTransactionDialog — the entered amount is the stored one', () => {
+  beforeEach(() => adminUpdateTransactionMock.mockClear())
+
+  it.each(ENTERED_AMOUNTS)('%s, %s: sends %s', async (text, how, sent) => {
+    renderDialog(LEGACY_HTTP_TX)
+    await enterAmount(screen.getByPlaceholderText('0.00'), text, how)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await expectAmountSent(adminUpdateTransactionMock, 'amount', sent)
+  })
+
+  it('a stored 45.125 opens as readable text and saves unchanged', async () => {
+    renderDialog({ ...LEGACY_HTTP_TX, amount: '45.125000' })
+    expect(screen.getByPlaceholderText('0.00')).toHaveValue('45.1250')
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await expectAmountSent(adminUpdateTransactionMock, 'amount', 45.125)
+  })
+})
+
+describe('AdminEditTransactionDialog — a refused amount', () => {
+  beforeEach(() => {
+    adminUpdateTransactionMock.mockClear()
+  })
+
+  it.each([
+    ['', 'Вкажіть коректну суму'],
+    ['600000', 'Сума не може перевищувати 500 000'],
+    ['1.1234567', 'Не більше 6 знаків після крапки — інакше суму буде округлено'],
+  ])(
+    '"%s" is refused on its field, and the error goes with the first edit',
+    async (text, message) => {
+      renderDialog(LEGACY_HTTP_TX)
+      const amount = screen.getByPlaceholderText('0.00')
+      fireEvent.change(amount, { target: { value: text } })
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId('admin-edit-save'))
+      expect(screen.getByRole('alert')).toHaveTextContent(message)
+      expect(amount).toHaveAccessibleDescription(message)
+      await waitFor(() => expect(amount).toHaveFocus())
+      expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+
+      fireEvent.change(amount, { target: { value: '500000' } })
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('admin-edit-save'))
+      await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+      expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toMatchObject({ amount: 500000 })
+    },
+  )
 })

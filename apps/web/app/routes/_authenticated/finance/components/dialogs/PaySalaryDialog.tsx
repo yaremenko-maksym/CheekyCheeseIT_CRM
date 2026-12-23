@@ -124,16 +124,12 @@ export function PaySalaryDialog({
   // edits the field themselves.
   useEffect(() => {
     if (amountTouched) return
-    if (expectedAmount === null) return
-    setAmountInput(expectedAmount.toFixed(2))
+    // No rate: empty, not the figure left from another currency (40 000 UAH would be paid as USDT).
+    setAmountInput(expectedAmount === null ? '' : expectedAmount.toFixed(2))
   }, [expectedAmount, amountTouched])
 
-  // `parseStrictAmount`, NOT `parseFloat` — mandated for every call site whose
-  // value flows through `normalizeDecimalInput` (PR #481 review round 3, which
-  // owns the money-input parsing this dialog reuses). An amount the normalizer
-  // deliberately leaves ambiguous («1,000» — 1000 or 1.0?) stays raw text;
-  // `parseFloat` would silently truncate it to `1` and quietly pay a thousandth
-  // of the salary, while this returns NaN and asks the ADMIN to disambiguate.
+  // `parseStrictAmount`, NOT `parseFloat`: «1,000» (1000 or 1?) is NaN here and the field asks
+  // which one, while `parseFloat` would quietly pay a thousandth of the salary.
   const parsedPaidAmount = parseStrictAmount(amountInput)
   const hasAmountInput = amountInput.trim() !== ''
   // Live validity of what is typed — `transactionAmountError` is the SAME

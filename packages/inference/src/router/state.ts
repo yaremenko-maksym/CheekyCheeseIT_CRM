@@ -12,6 +12,7 @@ export const MAX_STATE_BYTES = 64 * 1024
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const day = z.string().regex(DAY)
+export const DAY_MS = 86_400_000
 const provider = z.enum(HOSTED_PROVIDERS)
 
 /** Structured `provider` and `model`, never one joined string; the model passes the refresh's validation. */
@@ -42,12 +43,12 @@ export const MANAGED_LIST_TARGET = 5
 /** The list's `TARGET` plus one, so a full list still probes a new candidate each day. */
 export const PROBE_CAP = MANAGED_LIST_TARGET + 1
 /**
- * A full list's records plus a whole day's probes. A candidate keeps its streak (CR2-M-2), and an
- * entry evicted from the list keeps its full streak, so its next alive probe is no new promotion
- * and it cannot retake the head (SPEC3-M-1).
+ * A full list's records plus as many off-list ids as may be held. A candidate keeps its streak
+ * (CR2-M-2), and an entry evicted from the list keeps its full streak, so its next alive probe is no
+ * new promotion and it cannot retake the head (SPEC3-M-1): the candidate rotation reaches every id.
  */
-// shortcut: more than PROBE_CAP unprobed off-list records still drop the oldest, widen on a real case
-export const MAX_MODEL_RECORDS = MANAGED_LIST_TARGET + PROBE_CAP
+// shortcut: more off-list ids than this still drop the oldest record, widen on a real case
+export const MAX_MODEL_RECORDS = MANAGED_LIST_TARGET + MAX_BUSY_DEAD_ENTRIES
 
 /** Gemini only, as only the Gemini refresh probes: a hand-edited Groq record cannot promote anything. */
 const probationEntry = z
@@ -83,7 +84,8 @@ export type ModelJob = 'daily' | 'chain'
 
 /**
  * The document as loaded: `spent` and `retired` entries are checked one by one, so one bad entry
- * drops only itself. The self-heal lists hold promotion evidence, so one bad entry rejects the file.
+ * drops only itself. The self-heal lists hold promotion evidence, so one bad entry rejects the file;
+ * only a well-formed stamp that is no real day, or a future one, drops its entry alone (`settleDays`).
  */
 const routeStateDocument = z
   .object({
@@ -165,7 +167,7 @@ export type StateEvent =
       store: 'route-state' | 'managed-list'
       reason: 'invalid' | 'oversized' | 'unreadable'
     }
-  /** Entries that failed validation were dropped; the rest of the file was kept (§3.2). */
+  /** Bad entries were dropped, or a provider's bad day reset to today; the rest was kept (§3.2). */
   | { type: 'STATE_ENTRIES_DROPPED'; store: 'route-state'; count: number }
   | { type: 'STATE_WRITE_FAILED'; store: 'route-state' | 'managed-list'; reason?: 'oversized' }
 
@@ -304,6 +306,42 @@ function prune(s: RouteState, nowMs: number): RouteState {
   return { ...s, spent: s.spent.filter((e) => e.day >= providerDay(e.provider, nowMs)) }
 }
 
+/**
+ * A stamp must be a real day, no later than tomorrow in UTC, or it would hold its model for ever. An
+ * entry with a bad one is dropped. A provider's bad stamp becomes today: its block or its count then
+ * ends with the day, and nothing that waits for a proof is released without one.
+ */
+function settleDays(s: RouteState, nowMs: number): { state: RouteState; bad: number } {
+  // Tomorrow starts at most one day from now, the day after it always later than that.
+  const isSound = (d: string): boolean =>
+    z.iso.date().safeParse(d).success && Date.parse(d) <= nowMs + DAY_MS
+  let bad = 0
+  const keep = <T>(list: T[], dayOf: (e: T) => string): T[] => {
+    const kept = list.filter((e) => isSound(dayOf(e)))
+    bad += list.length - kept.length
+    return kept
+  }
+  const settle = (p: HostedProvider, d: string): string => {
+    if (isSound(d)) return d
+    bad += 1
+    return providerDay(p, nowMs)
+  }
+  const state: RouteState = {
+    ...s,
+    spent: keep(s.spent, (e) => e.day),
+    ...(s.probation && { probation: keep(s.probation, (e) => e.lastProbeDay) }),
+    ...(s.busy && { busy: keep(s.busy, (e) => e.lastProbeDay) }),
+    ...(s.busyDead && { busyDead: keep(s.busyDead, (e) => e.day) }),
+    providers: s.providers.map((r) => ({
+      ...r,
+      ...(r.creditDay !== undefined && { creditDay: settle(r.provider, r.creditDay) }),
+      ...(r.spentDay !== undefined && { spentDay: settle(r.provider, r.spentDay) }),
+      ...(r.ownCap && { ownCap: { ...r.ownCap, day: settle(r.provider, r.ownCap.day) } }),
+    })),
+  }
+  return { state, bad }
+}
+
 /** An observer only watches: the disk decides a write, so a throwing one changes no outcome (SR-L-20). */
 export const quietObserver =
   (onEvent: (e: StateEvent) => void) =>
@@ -332,9 +370,11 @@ export async function createFileRouteStatePort(opts: StateFileOptions): Promise<
       const doc = parsed.data
       const spent = validEntries(doc.spent, spentEntry)
       const retired = validEntries(doc.retired, retiredEntry)
-      const dropped = doc.spent.length - spent.length + doc.retired.length - retired.length
+      const settled = settleDays({ ...doc, spent, retired }, opts.now())
+      const dropped =
+        doc.spent.length - spent.length + doc.retired.length - retired.length + settled.bad
       if (dropped > 0) emit({ type: 'STATE_ENTRIES_DROPPED', store: 'route-state', count: dropped })
-      state = prune({ ...doc, spent, retired }, opts.now())
+      state = prune(settled.state, opts.now())
     } else {
       emit({ type: 'STATE_RESET', store: 'route-state', reason: 'invalid' })
     }
@@ -383,7 +423,7 @@ export function isBusyDead(s: RouteState, model: string): boolean {
 
 /** A held model's re-probe comes due `BUSY_DEAD_REPROBE_DAYS` UTC days after its stamp. */
 export function isBusyDeadReprobeDue(s: RouteState, model: string, today: string): boolean {
-  const gap = BUSY_DEAD_REPROBE_DAYS * 86_400_000
+  const gap = BUSY_DEAD_REPROBE_DAYS * DAY_MS
   return (
     s.busyDead?.some((e) => e.model === model && Date.parse(today) - Date.parse(e.day) >= gap) ===
     true
