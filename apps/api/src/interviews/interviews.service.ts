@@ -42,15 +42,21 @@ import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/m
  * each other in opposite orders.
  * S18-2: the locked senior must still be a SENIOR, as `getManagerSeniorIds` admitted him; otherwise
  * the caller's own pre-check refusal.
+ * SR-L-1 (#1746): a move that creates a project from the hire dialog (`createsProject`) refuses a
+ * MANAGER an archived senior, as `lockProjectStaff` does for `POST /projects`.
  */
 async function lockBoardForWrite(
   tx: DrizzleTx,
   actor: SessionUser,
   seniorId: string,
   refusal: () => Error,
+  createsProject = false,
 ): Promise<LockedBoardCard[]> {
   const senior = await lockExclusiveForManager(tx, actor, seniorId)
   if (senior !== undefined && senior.role !== 'SENIOR') throw refusal()
+  if (createsProject && senior?.archivedAt) {
+    throw apiError('ARCHIVED_USER_CANNOT_JOIN_PROJECT', HttpStatus.BAD_REQUEST)
+  }
   return lockSeniorBoard(tx, seniorId)
 }
 
@@ -388,6 +394,10 @@ export class InterviewsService {
     if (!interview) throw apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND)
 
     await this.accessPolicy.assertUpdateAccess(interview, currentUser)
+    // QA-M-40: the hire dialog's values pass create()'s gates before anything moves.
+    if (dto.project) {
+      await this.projects.assertMayCreateFromInterview(interview.seniorId, dto.project, currentUser)
+    }
 
     const newStage = dto.stage
     const newPosition = dto.position
@@ -407,12 +417,24 @@ export class InterviewsService {
         currentUser,
         interview.seniorId,
         interviewNotFound,
+        dto.project !== undefined,
       )
       // SO6-1: compare against interview.id (the row read from DB) rather than the route id as
       // typed, because Postgres matched case-insensitively but returns canonical lowercase uuid.
       const lockedStage = lockedCards.find((card) => card.id === interview.id)?.stage
       // CR6-L-2: the card was deleted between the read above and the lock.
       if (lockedStage === undefined) throw apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND)
+      // CR-M-2 (#1746): the dialog's values are for a project this move creates. A card that has
+      // one (another hire won, or a stale re-hire) refuses them before anything is written.
+      if (dto.project) {
+        const [card] = await tx
+          .select({ createdProjectId: interviews.createdProjectId })
+          .from(interviews)
+          .where(eq(interviews.id, interview.id))
+        if (card?.createdProjectId) {
+          throw apiError('INTERVIEW_PROJECT_ALREADY_EXISTS', HttpStatus.CONFLICT)
+        }
+      }
       // The value is read from the `stage` enum column itself, so the narrowing is exact.
       const oldStage = lockedStage as Interview['stage']
 
@@ -476,7 +498,13 @@ export class InterviewsService {
       // is the DB-level backstop for concurrent races.
       let projectId: string | null = refreshed.createdProjectId ?? null
       if (newStage === 'HIRED' && projectId === null) {
-        const project = await this.projects.createFromInterview(refreshed, currentUser, tx)
+        // QA-M-40: decided under the board lock; a linked project is never overwritten.
+        const project = await this.projects.createFromInterview(
+          refreshed,
+          currentUser,
+          tx,
+          dto.project,
+        )
         projectId = project?.id ?? null
         // Persist the linked project id on the interview row so subsequent
         // HIRED transitions are no-ops for project creation.

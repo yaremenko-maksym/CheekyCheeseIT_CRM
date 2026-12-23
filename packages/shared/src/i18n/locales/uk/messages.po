@@ -818,7 +818,6 @@ msgid "Пошук за іменем, email, telegram…"
 msgstr "Пошук за іменем, email, telegram…"
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
-#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
 msgid "Не вдалося зберегти — спробуйте ще раз"
 msgstr "Не вдалося зберегти — спробуйте ще раз"
@@ -839,11 +838,6 @@ msgstr "Відгуки · {0}"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Лист скопійовано"
 msgstr "Лист скопійовано"
-
-#. placeholder {0}: hiredInterview?.companyName
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Створити новий проєкт на основі співбесіди «{0}»?"
-msgstr "Створити новий проєкт на основі співбесіди «{0}»?"
 
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Проєктна робота"
@@ -1519,6 +1513,10 @@ msgstr "файл більший за 1 МБ"
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Скасувати пропозицію {pendingPercent}%?"
 msgstr "Скасувати пропозицію {pendingPercent}%?"
+
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
+msgstr "Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Вставте сюди текст резюме цілком"
@@ -3729,6 +3727,11 @@ msgstr "У вас немає активної команди"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.INTERVIEW_NOT_FOUND"
 msgstr "Співбесіду не знайдено. Оновіть сторінку."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.INTERVIEW_PROJECT_ALREADY_EXISTS"
+msgstr "Проєкт для цього кандидата вже існує. Перевірте його дані в проєкті."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -7917,10 +7920,6 @@ msgstr "3+ валюти — точна сума у вікні"
 msgid "Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі."
 msgstr "Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі."
 
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Ні"
-msgstr "Ні"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Транзакцію не перевірено"
 msgstr "Транзакцію не перевірено"
@@ -9689,10 +9688,6 @@ msgstr "Період"
 #: apps/web/app/lib/telemetry/ErrorBoundary.tsx
 msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
 msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
-
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Проєкт буде створено на основі цієї співбесіди."
-msgstr "Проєкт буде створено на основі цієї співбесіди."
 
 #. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -12581,10 +12576,6 @@ msgstr "Зона перетягування файлу"
 msgid "Проєкт відновлено"
 msgstr "Проєкт відновлено"
 
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Так, перейти"
-msgstr "Так, перейти"
-
 #: apps/web/app/lib/axios-utils.ts
 msgid "Конфлікт даних. Оновіть сторінку і спробуйте ще раз."
 msgstr "Конфлікт даних. Оновіть сторінку і спробуйте ще раз."
@@ -15315,10 +15306,6 @@ msgstr "Внутрішня нотатка, видна лише адмініст�
 msgid "Додати ({0})"
 msgstr "Додати ({0})"
 
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Створити проєкт?"
-msgstr "Створити проєкт?"
-
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенеровано"
 msgstr "Згенеровано"
@@ -16091,6 +16078,11 @@ msgstr "Листи про запити на підтвердження та пі
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.PREFERENCE_TYPE_DUPLICATE"
 msgstr "Не вдалося зберегти налаштування — оновіть сторінку"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.PROJECT_ONLY_WITH_HIRED"
+msgstr "Дані проєкту можна передати лише під час переходу в «Найнято»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

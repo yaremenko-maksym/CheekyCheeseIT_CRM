@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
-import type { SessionUser } from '@crm/shared'
+import type { HiredProjectDto, SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
@@ -60,24 +60,30 @@ export class ProjectInterviewSeedService {
    * created the row. Interview-sourced projects never carry a `dropId` (no
    * such field exists on `Interview`), so the senior is the sole invited
    * approver here — no `[seniorId, dropId]` branch to mirror from `create()`.
+   *
+   * QA-M-40: `project` carries the hire dialog's values, already gated by
+   * `ProjectsService.assertMayCreateFromInterview`, so the draft, its approval and the senior's
+   * notice are born with the real name and rate. Without it (SENIOR, MANAGER, a plain move) the
+   * row is seeded from the interview at rate 0, as before.
    */
   async createFromInterview(
     interview: Interview & { senior: User | null },
     currentUser: SessionUser,
     tx?: DrizzleTx,
+    project?: HiredProjectDto,
   ) {
     const conn = tx ?? this.db.db
     const domain = interview.notesDomain ?? 'Other'
 
-    const [project] = await conn
+    const [created] = await conn
       .insert(projects)
       .values({
-        name: interview.companyName,
-        companyName: interview.companyName,
-        domain,
-        logoDocumentId: null,
-        logoExternalUrl: null,
-        startDate: new Date(),
+        name: project?.name ?? interview.companyName,
+        companyName: project?.companyName ?? interview.companyName,
+        domain: project?.domain ?? domain,
+        logoDocumentId: project?.logoDocumentId ?? null,
+        logoExternalUrl: project?.logoExternalUrl ?? null,
+        startDate: project ? new Date(project.startDate) : new Date(),
         seniorId: interview.seniorId,
         // Manager-role plan PR 3 (AC 6), as `create()` does: a MANAGER's hire is his project
         // (design §5 "a project he creates gets managerId = me", PR 3b); anyone else's gets the
@@ -86,8 +92,8 @@ export class ProjectInterviewSeedService {
           currentUser.role === 'MANAGER'
             ? currentUser.id
             : await resolveTeamManagerId(conn, [interview.seniorId]),
-        rate: 0,
-        currency: 'USDT',
+        rate: project?.rate ?? 0,
+        currency: project?.currency ?? 'USDT',
         techStack: interview.notesTechStack ?? null,
         teamSize: interview.notesTeamSize ?? null,
         benefits: interview.notesBenefits ?? null,
@@ -104,10 +110,10 @@ export class ProjectInterviewSeedService {
       })
       .returning()
 
-    if (!project) return project
+    if (!created) return created
     // CR-H-1: a new project with a senior and a client changes that senior's derived exclusions.
     // On `conn`: the caller's transaction (`InterviewsService.move`, the only caller, passes one).
-    await markProjectClientDirty(conn, project.id, 'project.create')
+    await markProjectClientDirty(conn, created.id, 'project.create')
 
     // security-review round 2 (SR-H-6). Open the approval proposal in the
     // SAME connection as the insert above — when the caller passed a `tx`
@@ -121,7 +127,7 @@ export class ProjectInterviewSeedService {
     // `transactions.service.ts`'s `this.db.db as unknown as DrizzleTx`).
     const [approval] = await this.approvals.proposeInTx(conn as unknown as DrizzleTx, {
       subjectType: PROJECT_APPROVAL_SUBJECT_TYPE,
-      subjectId: project.id,
+      subjectId: created.id,
       approverUserIds: [interview.seniorId],
       // Backlog 177 (3): the real operator under impersonation, as the author filter below reads it.
       proposedByUserId: currentUser.impersonatorId ?? currentUser.id,
@@ -151,11 +157,11 @@ export class ProjectInterviewSeedService {
           type: 'PROJECT_CONFIRM_REQUIRED',
           title: NOTIFICATION_TITLES.PROJECT_CONFIRM_REQUIRED,
           subjectType: 'PROJECT',
-          subjectId: project.id,
+          subjectId: created.id,
           // ORCH-3 (fix-round 7): companyName, не projects.name (здесь равны при
           // создании из собеседования, но источник — companyName).
           // QA-H-1 (круг 3): плюс идентификатор открывшейся строки согласования.
-          data: { projectName: project.companyName, approvalId: approval.id },
+          data: { projectName: created.companyName, approvalId: approval.id },
         })
       }
     })
@@ -212,12 +218,12 @@ export class ProjectInterviewSeedService {
         if (addedUserIds.has(u.id)) continue
         addedUserIds.add(u.id)
         await conn.insert(projectMembers).values({
-          projectId: project.id,
+          projectId: created.id,
           userId: u.id,
         })
       }
     }
 
-    return project
+    return created
   }
 }

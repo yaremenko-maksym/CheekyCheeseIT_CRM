@@ -2,13 +2,17 @@
  * PR #1526 (ACCOUNTANT removal) — `CreateProjectFromHiredDialog` team pickers.
  * The accountant picker is gone; the dialog staffs a project with HR and
  * JUNIOR only. A picker disappears once nobody is left to add, and every
- * picked HR and junior is attached to the new project after it is created.
+ * picked HR and junior is attached to the hired project.
  *
- * Mocked at the boundaries only (axios); react-query is real.
+ * QA-M-40: the dialog opens BEFORE the move. Save hands its values to `onHire`
+ * (one move to HIRED that creates the project); the dialog never posts `/projects`.
+ *
+ * Mocked at the boundaries only (axios, `onHire`); react-query is real.
  */
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { HiredProjectDto, InterviewDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const USERS = [
@@ -42,9 +46,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn(() => Promise.resolve({ data: USERS })),
-    post: vi.fn((url: string) =>
-      Promise.resolve({ data: url === '/projects' ? { id: 'project-1' } : {} }),
-    ),
+    post: vi.fn(() => Promise.resolve({ data: {} })),
   },
 }))
 
@@ -52,22 +54,28 @@ import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { CreateProjectFromHiredDialog } from '../CreateProjectFromHiredDialog'
 
-function renderDialog(onClose = vi.fn()) {
+type OnHire = (project: HiredProjectDto) => Promise<InterviewDto | null>
+
+const hiredWith = (createdProjectId: string | null) =>
+  vi.fn<OnHire>(() => Promise.resolve({ createdProjectId } as InterviewDto))
+
+function renderDialog(onClose = vi.fn(), onHire = hiredWith('project-1')) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  render(
     <QueryClientProvider client={qc}>
       <CreateProjectFromHiredDialog
         open
         onClose={onClose}
-        seniorId="sen-1"
         seniorName="Senior One"
         companyName="Acme"
+        onHire={onHire}
       />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return { onClose, onHire }
 }
 
 function pickerOf(name: string): HTMLElement {
@@ -77,6 +85,13 @@ function pickerOf(name: string): HTMLElement {
   if (!select) throw new Error(`no picker offers ${name}`)
   return select
 }
+
+const submit = () => {
+  fireEvent.change(screen.getByPlaceholderText('5000'), { target: { value: '4200' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
+}
+
+const projectPosts = () => vi.mocked(api.post).mock.calls.filter(([url]) => url === '/projects')
 
 describe('CreateProjectFromHiredDialog — team pickers', () => {
   beforeEach(async () => {
@@ -98,14 +113,13 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
     expect(screen.getByText('Olena HR')).toBeInTheDocument()
   })
 
-  it('attaches every picked HR and junior to the created project', async () => {
+  it('attaches every picked HR and junior to the project the hire created', async () => {
     renderDialog()
     await screen.findByRole('option', { name: 'Olena HR' })
     fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
     fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
-    fireEvent.change(screen.getByPlaceholderText('5000'), { target: { value: '4200' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
+    submit()
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' }),
@@ -113,20 +127,51 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
     expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'hr-1' })
   })
 
-  it('creates the project with the typed rate, as a number', async () => {
-    renderDialog()
+  it('hires once with the typed rate, as a number, and never posts /projects itself', async () => {
+    const { onHire, onClose } = renderDialog()
     await screen.findByRole('option', { name: 'Olena HR' })
-    fireEvent.change(screen.getByPlaceholderText('5000'), { target: { value: '4200' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
+    submit()
 
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith('/projects', expect.objectContaining({ rate: 4200 })),
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(onHire).toHaveBeenCalledTimes(1)
+    expect(onHire).toHaveBeenCalledWith(expect.objectContaining({ rate: 4200 }))
+    expect(projectPosts()).toHaveLength(0)
+  })
+
+  it('while the hire is in flight Save is disabled and says so, then comes back', async () => {
+    let answer: (hired: InterviewDto | null) => void = () => undefined
+    const onHire = vi.fn<OnHire>(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
     )
+    const onClose = vi.fn()
+    renderDialog(onClose, onHire)
+    await screen.findByRole('option', { name: 'Olena HR' })
+
+    submit()
+
+    const busy = await screen.findByRole('button', { name: 'Створення…' })
+    expect(busy).toBeDisabled()
+    // CR-L-3: the answer must have a dialog to land in, so nothing closes it meanwhile.
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeDisabled()
+    expect(screen.getByTestId('dialog-close')).toBeDisabled()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    answer(null)
+    const idle = await screen.findByRole('button', { name: 'Створити проєкт' })
+    expect(idle).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeEnabled()
+    expect(screen.getByTestId('dialog-close')).toBeEnabled()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
 
-// QA-M-20 / QA-M-21 (PR #1724): the same logo field and the same POST as the create dialog.
+// QA-M-20 / QA-M-21 (PR #1724): the same logo field as the create dialog.
 describe('CreateProjectFromHiredDialog — logo and refusals', () => {
   beforeEach(async () => {
     await loadCatalog('uk')
@@ -134,13 +179,8 @@ describe('CreateProjectFromHiredDialog — logo and refusals', () => {
     vi.mocked(toast.error).mockClear()
   })
 
-  const submit = () => {
-    fireEvent.change(screen.getByPlaceholderText('5000'), { target: { value: '4200' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
-  }
-
   it('a logo URL typed and then left for the file mode is not saved', async () => {
-    renderDialog()
+    const { onHire } = renderDialog()
     expect(screen.getByRole('group', { name: 'Логотип компанії' })).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('image-upload-field-mode-url'))
     const input = screen.getByTestId('image-upload-field-url-input')
@@ -150,25 +190,60 @@ describe('CreateProjectFromHiredDialog — logo and refusals', () => {
     fireEvent.click(screen.getByTestId('image-upload-field-mode-file'))
     submit()
     await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(
-        '/projects',
+      expect(onHire).toHaveBeenCalledWith(
         expect.objectContaining({ logoExternalUrl: null, logoDocumentId: null }),
       ),
     )
   })
 
-  it('a refused create says so, stays open and adds nobody', async () => {
-    vi.mocked(api.post).mockRejectedValueOnce({})
-    const onClose = vi.fn()
-    renderDialog(onClose)
+  // QA-M-40: a failed move moved nothing; the parent toasts, and Save stays the same call.
+  it('a refused hire stays open, adds nobody, and Save tries the same hire again', async () => {
+    const onHire = vi.fn<OnHire>(() => Promise.resolve(null))
+    const { onClose } = renderDialog(vi.fn(), onHire)
     await screen.findByRole('option', { name: 'Olena HR' })
     fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
     submit()
+    await waitFor(() => expect(onHire).toHaveBeenCalledTimes(1))
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти — спробуйте ще раз'),
+      expect(screen.getByRole('button', { name: 'Створити проєкт' })).toBeEnabled(),
     )
-    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
+    await waitFor(() => expect(onHire).toHaveBeenCalledTimes(2))
+    expect(onHire.mock.calls[1]?.[0]).toEqual(onHire.mock.calls[0]?.[0])
+  })
+
+  it('a hire that answers no project says so, closes and adds nobody', async () => {
+    const { onClose } = renderDialog(vi.fn(), hiredWith(null))
+    await screen.findByRole('option', { name: 'Olena HR' })
+    fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toast.error).toHaveBeenCalledWith(
+      'Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».',
+    )
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('a member the seed already seated is not reported as a failure', async () => {
+    const { onClose } = renderDialog()
+    await screen.findByRole('option', { name: 'Olena HR' })
+    fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
+    vi.mocked(api.post).mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          statusCode: 400,
+          code: 'ALREADY_ACTIVE_PROJECT_MEMBER',
+          message: 'Already a member',
+        },
+      },
+    })
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   // QA-L-32: for a 500 only the general text of the server error was shown.
@@ -179,27 +254,21 @@ describe('CreateProjectFromHiredDialog — logo and refusals', () => {
       'with a known code',
       { response: { status: 403, data: { code: 'PROJECT_MEMBER_ROLE_RESTRICTED' } } },
     ],
-  ])(
-    'a member refused %s is named, the others are added, the project is created once',
-    async (_, refusal) => {
-      const onClose = vi.fn()
-      renderDialog(onClose)
-      await screen.findByRole('option', { name: 'Olena HR' })
-      fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
-      fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
-      vi.mocked(api.post)
-        .mockResolvedValueOnce({ data: { id: 'project-1' } })
-        .mockRejectedValueOnce(refusal)
-      submit()
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-      expect(toast.error).toHaveBeenCalledTimes(1)
-      expect(toast.error).toHaveBeenCalledWith(
-        'Проєкт створено, але не вдалося додати до складу: Olena HR. Спробуйте ще раз на сторінці проєкту.',
-      )
-      expect(vi.mocked(api.post).mock.calls.filter(([url]) => url === '/projects')).toHaveLength(1)
-      expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' })
-    },
-  )
+  ])('a member refused %s is named, the others are added, one hire', async (_, refusal) => {
+    const { onClose, onHire } = renderDialog()
+    await screen.findByRole('option', { name: 'Olena HR' })
+    fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
+    fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
+    vi.mocked(api.post).mockRejectedValueOnce(refusal)
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith(
+      'Проєкт створено, але не вдалося додати до складу: Olena HR. Спробуйте ще раз на сторінці проєкту.',
+    )
+    expect(onHire).toHaveBeenCalledTimes(1)
+    expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' })
+  })
 })
 
 describe('CreateProjectFromHiredDialog — fields', () => {
@@ -209,7 +278,7 @@ describe('CreateProjectFromHiredDialog — fields', () => {
   })
 
   it('starts without a rate and sends trimmed names and the chosen currency', async () => {
-    renderDialog()
+    const { onHire } = renderDialog()
     const rate = screen.getByLabelText('Ставка')
     expect(rate).toHaveValue('')
     fireEvent.change(rate, { target: { value: '4200' } })
@@ -223,8 +292,7 @@ describe('CreateProjectFromHiredDialog — fields', () => {
     expect(screen.queryByText('1 USDT = 1 USD')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Створити проєкт' }))
     await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(
-        '/projects',
+      expect(onHire).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Proj', companyName: 'Acme 2', currency: 'EUR' }),
       ),
     )

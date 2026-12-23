@@ -34,8 +34,10 @@ const CrmDialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     maxWidth?: string
+    /** A save is in flight: the corner close button is off. */
+    busy?: boolean
   }
->(({ className, children, maxWidth = 'sm:max-w-md', onInteractOutside, ...props }, ref) => (
+>(({ className, children, maxWidth = 'sm:max-w-md', busy, onInteractOutside, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -71,6 +73,7 @@ const CrmDialogContent = React.forwardRef<
         // same source is wrapped as a hook instead).
         aria-label={i18n._(msg`Закрити`)}
         data-testid="dialog-close"
+        disabled={busy}
         className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"
       >
         <X className="h-4 w-4 shrink-0" aria-hidden />

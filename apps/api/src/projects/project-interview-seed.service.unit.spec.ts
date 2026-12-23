@@ -149,6 +149,44 @@ describe('ProjectInterviewSeedService', () => {
     })
   })
 
+  it('QA-M-40: the hire dialog values replace the interview seed in the one insert', async () => {
+    const { seed, inserted } = makeSeed()
+    const project = {
+      name: 'Dialog name',
+      companyName: 'Dialog client',
+      domain: 'AI / ML',
+      logoDocumentId: null,
+      logoExternalUrl: 'https://logo.example/x.png',
+      rate: 1500,
+      currency: 'USD',
+      startDate: '2026-12-01T00:00:00.000Z',
+    } as const
+
+    await seed.createFromInterview(interview, ACTOR, undefined, project)
+
+    expect(inserted).toHaveLength(1)
+    expect(inserted[0]).toMatchObject({
+      name: 'Dialog name',
+      companyName: 'Dialog client',
+      domain: 'AI / ML',
+      logoDocumentId: null,
+      logoExternalUrl: 'https://logo.example/x.png',
+      rate: 1500,
+      currency: 'USD',
+      startDate: new Date('2026-12-01T00:00:00.000Z'),
+      status: 'DRAFT',
+    })
+  })
+
+  it('without dialog values the project starts today from the interview', async () => {
+    const { seed, inserted } = makeSeed()
+    const before = Date.now()
+    await seed.createFromInterview(interview, ACTOR)
+    const start = (inserted[0] as { startDate: Date }).startDate.getTime()
+    expect(start).toBeGreaterThanOrEqual(before)
+    expect(inserted[0]).toMatchObject({ logoDocumentId: null, logoExternalUrl: null })
+  })
+
   it('returns early without proposing when the insert yields no row', async () => {
     const { seed, proposeInTx, findManyArgs } = makeSeed({ returned: [] })
     vi.mocked(markProjectClientDirty).mockClear()
@@ -182,7 +220,7 @@ describe('ProjectInterviewSeedService', () => {
     expect(teammatesWhere.params).toEqual(expect.arrayContaining(['team-1', 'team-2']))
   })
 
-  it('facade delegates to the injected collaborator with all three arguments', async () => {
+  it('facade delegates to the injected collaborator with all four arguments', async () => {
     const createFromInterview = vi.fn(async () => ({ id: 'x' }))
     const facade = buildProjectsService({} as never, {
       approvals: {} as never,
@@ -190,9 +228,10 @@ describe('ProjectInterviewSeedService', () => {
       interviewSeed: { createFromInterview } as never,
     })
     const tx = {} as never
+    const project = { name: 'P' } as never
 
-    await facade.createFromInterview(interview, ACTOR, tx)
+    await facade.createFromInterview(interview, ACTOR, tx, project)
 
-    expect(createFromInterview).toHaveBeenCalledWith(interview, ACTOR, tx)
+    expect(createFromInterview).toHaveBeenCalledWith(interview, ACTOR, tx, project)
   })
 })

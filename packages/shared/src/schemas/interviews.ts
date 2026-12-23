@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { currencySchema, itDomainSchema } from './projects'
+import { currencySchema, hiredProjectSchema, itDomainSchema } from './projects'
 
 // Security: `.url()` alone accepts `javascript:` / `data:` (WHATWG-valid), which
 // would execute on click when rendered into an `href`. Allow-list http(s) only.
@@ -99,10 +99,17 @@ export const updateInterviewSchema = z.object({
   notesGeneral: z.string().max(1000).nullable().optional(),
 })
 
-export const moveInterviewSchema = z.object({
-  stage: interviewStageSchema,
-  position: z.number().int().min(0),
-})
+export const moveInterviewSchema = z
+  .object({
+    stage: interviewStageSchema,
+    position: z.number().int().min(0),
+    // QA-M-40: the hire dialog's values; the project the move to HIRED creates is born with them.
+    project: hiredProjectSchema.optional(),
+  })
+  .refine((move) => move.project === undefined || move.stage === 'HIRED', {
+    message: 'zod.PROJECT_ONLY_WITH_HIRED',
+    path: ['project'],
+  })
 
 export type InterviewStage = z.infer<typeof interviewStageSchema>
 export type InterviewDto = z.infer<typeof interviewSchema>

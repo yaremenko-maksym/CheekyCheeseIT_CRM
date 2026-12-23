@@ -107,6 +107,8 @@ export const ZOD_ERROR_CODES = [
   'REJECTION_REASON_TOO_LONG',
   // projects.ts
   'LOGO_SOURCE_XOR',
+  // interviews.ts (QA-M-40)
+  'PROJECT_ONLY_WITH_HIRED',
   'PROJECT_RATE_RANGE',
   'NAME_TOO_LONG',
   // credentials.ts
@@ -431,6 +433,10 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     id: 'zod-error.LOGO_SOURCE_XOR',
     message: 'Логотип — це файл або посилання, не обидва одночасно',
   },
+  PROJECT_ONLY_WITH_HIRED: /* i18n */ {
+    id: 'zod-error.PROJECT_ONLY_WITH_HIRED',
+    message: 'Дані проєкту можна передати лише під час переходу в «Найнято»',
+  },
   PROJECT_RATE_RANGE: /* i18n */ {
     id: 'zod-error.PROJECT_RATE_RANGE',
     message: 'Введіть ціле число від 1 до 2 147 483 647',
@@ -618,6 +624,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   REJECTION_REASON_REQUIRED: 'State a reason for the rejection',
   REJECTION_REASON_TOO_LONG: 'Rejection reason — 500 characters max',
   LOGO_SOURCE_XOR: 'The logo is either an uploaded file or a link, not both',
+  PROJECT_ONLY_WITH_HIRED: 'Project details can be sent only with a move to Hired',
   PROJECT_RATE_RANGE: 'Enter a whole number from 1 to 2,147,483,647',
   NAME_TOO_LONG: 'No longer than 255 characters',
   CREDENTIAL_LABEL_REQUIRED: 'Enter a name',
