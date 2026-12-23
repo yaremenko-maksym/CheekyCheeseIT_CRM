@@ -3,7 +3,7 @@
  * `uq_transactions_receipt_document_id`. Every write that can carry a file receipt answers that
  * with 409 `FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND`, not a raw 500. A keyed create looks its
  * winner up first: a retry of the same key that trips the receipt index is still a replay.
- * The expense, admin income and admin transfer routes: `transaction-create-replay.routes.unit.spec.ts`.
+ * The keyed creates (expense, admin income, admin transfer, manager payout): `transaction-create-replay.routes.unit.spec.ts`.
  */
 import { HttpException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
@@ -77,6 +77,8 @@ describe('createManagerPayout: a file receipt bound elsewhere', () => {
           documents: {
             findFirst: vi.fn(async () => ({ id: DOC, category: 'RECEIPT', ownerId: ADMIN.id })),
           },
+          // No row under the key: the write runs and the receipt index refuses it.
+          transactions: { findFirst: vi.fn(async () => undefined) },
         },
       },
     }
@@ -84,6 +86,7 @@ describe('createManagerPayout: a file receipt bound elsewhere', () => {
     return { svc: new TransactionEntryService(db as never, lifecycle as never), lifecycle }
   }
   const body = {
+    idempotencyKey: KEY,
     receiverId: 'manager-1',
     amount: 250,
     currency: 'USD',

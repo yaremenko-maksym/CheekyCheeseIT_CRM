@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as schema from '../database/schema'
@@ -122,6 +123,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b part 3 — MANAGER_PAYOUT over HTTP', 
       amount: 125.5,
       currency: 'USD',
       ...RECEIPT,
+      idempotencyKey: randomUUID(),
     })
     expect(reachedReason(res)).toBeNull()
     const id = (res.body as { id: string }).id
@@ -156,6 +158,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b part 3 — MANAGER_PAYOUT over HTTP', 
         amount: 10,
         currency: 'USD',
         ...RECEIPT,
+        idempotencyKey: randomUUID(),
       })
       refusals.push({ role: who.role, denied: deniedReason(res), code: codeOf(res) })
     }
@@ -180,6 +183,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b part 3 — MANAGER_PAYOUT over HTTP', 
       amount: 10,
       currency: 'USD',
       ...RECEIPT,
+      idempotencyKey: randomUUID(),
     })
     expect(`${res.status} ${codeOf(res)}`).toBe(answer)
     expect(await payouts()).toBe(before)
@@ -193,6 +197,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b part 3 — MANAGER_PAYOUT over HTTP', 
       currency: 'USD',
       txDate: '2026-11-30',
       ...RECEIPT,
+      idempotencyKey: randomUUID(),
     })
     expect(`${res.status} ${codeOf(res)}`).toBe('400 FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD')
     expect(await payouts()).toBe(before)

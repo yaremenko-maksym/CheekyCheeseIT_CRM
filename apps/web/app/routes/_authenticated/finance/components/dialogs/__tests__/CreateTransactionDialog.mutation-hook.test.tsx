@@ -58,6 +58,7 @@ const createKeys = (unanswered = 0): Args['createKeys'] => ({
   current: {
     EXPENSE: { key: 'k-EXPENSE', unanswered },
     ADMIN_INCOME: { key: 'k-ADMIN_INCOME', unanswered },
+    MANAGER_PAYOUT: { key: 'k-MANAGER_PAYOUT', unanswered },
   },
 })
 
@@ -330,6 +331,7 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
       receiptExternalUrl: null,
       notes: null,
       txDate: null,
+      idempotencyKey: 'k-MANAGER_PAYOUT',
     })
     expect(createSalary).not.toHaveBeenCalled()
   })
@@ -429,6 +431,7 @@ describe('onSuccess', () => {
 describe.each([
   ['EXPENSE', createExpense],
   ['ADMIN_INCOME', createAdminIncome],
+  ['MANAGER_PAYOUT', createManagerPayout],
 ] as const)('%s create retry', (type, create) => {
   it('reuses the form key on resubmit after a failed request', async () => {
     create.mockRejectedValueOnce(new Error('response lost'))
@@ -460,6 +463,7 @@ describe('attempts of the create key without a known answer', () => {
     ADMIN_INCOME: createAdminIncome,
     SALARY: createSalary,
     SENIOR_INCOME: createSeniorIncome,
+    MANAGER_PAYOUT: createManagerPayout,
   }
   const cases = [
     { type: 'EXPENSE', usdt: false, send: sender.EXPENSE, own: true },
@@ -468,6 +472,7 @@ describe('attempts of the create key without a known answer', () => {
     { type: 'ADMIN_INCOME', usdt: true, send: declareUsdtProjectIncome, own: false },
     { type: 'SALARY', usdt: false, send: sender.SALARY, own: false },
     { type: 'SENIOR_INCOME', usdt: false, send: sender.SENIOR_INCOME, own: false },
+    { type: 'MANAGER_PAYOUT', usdt: false, send: sender.MANAGER_PAYOUT, own: true },
   ] as const
   const http = (status: number) =>
     Object.assign(new Error(String(status)), { response: { status, data: {} } })
@@ -570,6 +575,7 @@ describe('a failed create refreshes the lists when its row may exist', () => {
   it.each<[string, ReturnType<typeof vi.fn>, Partial<Args>]>([
     ['an expense', createExpense, { type: 'EXPENSE' }],
     ['an admin income', createAdminIncome, { type: 'ADMIN_INCOME' }],
+    ['a manager payout', createManagerPayout, { type: 'MANAGER_PAYOUT' }],
   ])('%s with a lost answer: the lists only', async (_what, send, args) => {
     const refreshed = await refreshedAfter(send, new Error('Network Error'), args)
     expect(refreshed).toEqual(LISTS)

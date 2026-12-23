@@ -76,7 +76,7 @@ export function replayConflict(
  */
 export async function findTransactionCreateReplay(
   db: DatabaseService['db'] | DrizzleTx,
-  type: 'EXPENSE' | 'ADMIN_INCOME' | 'ADMIN_TRANSFER' | 'COMPANY_DEPOSIT',
+  type: 'EXPENSE' | 'ADMIN_INCOME' | 'ADMIN_TRANSFER' | 'COMPANY_DEPOSIT' | 'MANAGER_PAYOUT',
   idempotencyKey: string,
   actor: { id: string; role: string },
   submitted: SubmittedTransaction,
