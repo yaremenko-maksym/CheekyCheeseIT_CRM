@@ -47,3 +47,7 @@ Shape of commit 371ee8fd6 (#1633): `createExpense` in `apps/api/src/finance/tran
 - A1: the web keeps the manager-payout key in the dialog's `createKeys` ref (the #1633 mechanism), so a key survives a close while its attempt is unanswered, exactly like EXPENSE / ADMIN_INCOME.
 - A1: G2 discovers routes through the existing `bootManagerDenyApp().routes` walker (open PR #1777 has not merged, so its helper is not reused).
 - A1: a "money row" is a row in `transactions`; G2 compares the set of rows a double request leaves with the set one request leaves, because some creates write several rows.
+- A1: the DDL wiring edits in `.github/workflows/deploy.yml` and `scripts/devops/*` are the zone exception Master authorised for this task; nothing else outside `apps/**` / `packages/**` / `docs/runbooks/deployment.md` is touched.
+- A1: the manager-payout replay cases live in the existing #1633 table spec (`transactions.create.rbac.integration.spec.ts`), with one extra race whose overlap is forced by holding the receiver row `FOR UPDATE`, because the receiver `FOR SHARE` read is the first lock the create takes.
+- A1: G2 forces the parallel overlap by holding `LOCK TABLE transactions IN SHARE MODE` on a test connection (reads pass, inserts wait) until both requests wait on a lock, the same for every case.
+- A1: writers with no HTTP route (the monthly salary cron, a company deposit) are outside an endpoint spec; G2 covers the HTTP routes that reach the same writers (`salary-month-backfill` reaches `createMonthlySalaries`).
