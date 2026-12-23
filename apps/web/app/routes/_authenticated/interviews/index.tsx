@@ -51,8 +51,10 @@ export const Route = createFileRoute('/_authenticated/interviews/')({
 })
 
 /** Desktop frames draw an empty or failed board as one card over the whole pane. */
+// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
 const DESKTOP_CARD = 'lg:h-full lg:rounded-xl lg:border lg:border-border lg:bg-card/40'
 
+// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
 const STATE_ACTION = 'mt-3 h-11 px-4 text-base font-semibold lg:h-9 lg:text-sm'
 
 /** A first move to «Найнято» waiting for its dialog; `position` comes from a desktop drop. */
@@ -86,6 +88,7 @@ function InterviewsPage() {
 
   const seniorFilter = search.seniorId || ALL_SENIORS
   const allMode = !isSenior && seniorFilter === ALL_SENIORS
+  // Stryker disable next-line OptionalChaining,StringLiteral: isSenior already implies a user; a SENIOR with no id asks no board (asksInterviews is false), so the key only names a disabled empty query
   const boardSeniorId = isSenior ? (user?.id ?? '') : seniorFilter
   const boardQueryKey = useMemo(() => ['interviews', boardSeniorId] as const, [boardSeniorId])
 
@@ -106,6 +109,7 @@ function InterviewsPage() {
   const canDragCard = (card: InterviewDto) => !isSenior && canWriteSenior(card.seniorId)
 
   // only a known role asks: no stray `seniorId=all` before the user (or the DROP redirect) is known
+  // Stryker disable next-line OptionalChaining: isSenior is true only when a user is known, so user is never undefined here
   const asksInterviews = isSenior ? !!user?.id : asksSeniors
   const interviewsQuery = useQuery<InterviewDto[]>({
     queryKey: boardQueryKey,
@@ -205,8 +209,9 @@ function InterviewsPage() {
     if (!canDragCard(card)) return
     const column = byStage[target]
     const position = dropPosition(column, card, overId)
-    // a drop back into its own slot is no move (and no hire dialog for a project-less HIRED card)
-    if (target === card.stage && position === currentPosition(column, card)) return
+    // a drop back into its own slot is no move (and no hire dialog for a project-less HIRED card);
+    // a card of another stage is not in this column, so its -1 never equals a drop slot
+    if (position === currentPosition(column, card)) return
     // task-telemetry-web: a dnd-kit drag is invisible to the [data-track] listener, so it is sent here
     if (requestMove(card, target, position).status === 'sent') {
       trackFeatureClick('interview-kanban-drag')
@@ -222,6 +227,7 @@ function InterviewsPage() {
   }
 
   function hireRequest() {
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: hireCard is null exactly when hireState is, and both callers exist only while a hire dialog is rendered for a card, so the `false` and operator variants are unreachable; the `if (true)` variant is killed by every hire test but cannot be split from them by mutator name
     if (!hireState || !hireCard) return null
     return {
       interview: hireCard,
@@ -267,8 +273,10 @@ function InterviewsPage() {
     <h1
       className={
         isDesktop
-          ? 'sr-only'
-          : 'px-4 pb-2 pt-4 text-[28px] font-bold leading-tight tracking-tight sm:px-0'
+          ? // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+            'sr-only'
+          : // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+            'px-4 pb-2 pt-4 text-[28px] font-bold leading-tight tracking-tight sm:px-0'
       }
     >
       <Trans>Співбесіди</Trans>
@@ -303,7 +311,7 @@ function InterviewsPage() {
 
   const showSenior = allMode
   const showSelector = (isAdmin && seniors.length > 0) || isHR || isManager
-  const unmatchedCount = unmatchedQuery.data?.length
+  const unmatchedCount = unmatchedQuery.data?.length ?? 0
 
   const selector = showSelector && (
     <SeniorFilter
@@ -319,6 +327,7 @@ function InterviewsPage() {
       params={{ userId: boardSeniorId }}
       className={cn(
         TOOLBAR_CHIP,
+        // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:border-transparent lg:text-muted-foreground lg:hover:text-foreground',
       )}
     >
@@ -331,12 +340,13 @@ function InterviewsPage() {
       to="/interviews/unmatched"
       className={cn(
         TOOLBAR_CHIP,
+        // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
         'hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:hover:bg-accent',
       )}
     >
       <Mic aria-hidden="true" className="size-4" />
       <Trans>Неприв’язані записи</Trans>
-      {unmatchedCount !== undefined && unmatchedCount > 0 && (
+      {unmatchedCount > 0 && (
         <span className="tabular-nums text-muted-foreground">{unmatchedCount}</span>
       )}
     </Link>
@@ -464,9 +474,11 @@ function InterviewsPage() {
         onOpenChange={(open) => {
           if (!open) setPickerId(null)
         }}
+        // Stryker disable next-line StringLiteral: the fallback is used only while the picker is closed, and a closed picker renders no stage rows to mark
         current={pickerCard?.stage ?? 'SUBMITTED'}
         companyName={pickerCard?.companyName}
         onPick={(target) => {
+          // Stryker disable next-line ConditionalExpression: onPick fires only from the open picker, whose render already has a pickerCard, so the `true` variant is unreachable; the `if (false)` variant is killed by the picker tests but cannot be split from them by mutator name
           if (pickerCard) requestMove(pickerCard, target)
         }}
       />
@@ -477,6 +489,7 @@ function InterviewsPage() {
           onClose={() => setCreateOpen(false)}
           seniors={writableSeniors}
           // «усі» opens the form without a senior: its required field asks for one
+          // Stryker disable next-line OptionalChaining: isSenior is true only when a user is known, so user is never undefined here
           defaultSeniorId={isSenior ? (user?.id ?? '') : allMode ? '' : boardSeniorId}
           isSenior={isSenior}
         />
@@ -491,6 +504,7 @@ function InterviewsPage() {
           companyName={hireCard.companyName}
           onHire={(project) => {
             const request = hireRequest()
+            // Stryker disable next-line ConditionalExpression: this dialog renders only while hireCard is set, so hireRequest() never answers null here and the `false` variant is unreachable; the `if (true)` variant is killed by the Save tests but cannot be split from them by mutator name
             if (!request) return Promise.resolve(null)
             return hire(request, { project }).then(
               (updated) => {
