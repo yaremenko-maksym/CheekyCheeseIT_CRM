@@ -4,9 +4,9 @@
  *
  * - The controller takes exactly the lowercase literal `all` beside a uuid; anything else is 400 as
  *   before, and a missing id keeps its refusal.
- * - HR / MANAGER read the seniors of `getAccessibleSeniorIds`; an empty set answers `[]` with no
- *   interviews query (the filter is never dropped).
- * - ADMIN reads the seniors his board selector offers (role SENIOR, not archived).
+ * - Every role reads the seniors its board selector offers (`getBoardSeniors`): HR / MANAGER the
+ *   non-archived seniors of `getAccessibleSeniorIds`, ADMIN every non-archived SENIOR. An empty set
+ *   answers `[]` with no interviews query (the filter is never dropped).
  * - SENIOR keeps his own board and the teamless refusal; JUNIOR, DROP and unnamed roles stay refused.
  */
 import { HttpException } from '@nestjs/common'
@@ -35,6 +35,7 @@ function service() {
   const accessPolicy = {
     assertSeniorHasActiveTeam: vi.fn().mockResolvedValue(undefined),
     getAccessibleSeniorIds: vi.fn().mockResolvedValue(new Set<string>()),
+    ownedBoards: vi.fn().mockResolvedValue(new Set<string>()),
   }
   const svc = new InterviewsService(db as never, {} as never, accessPolicy as never)
   return { svc, interviewsFindMany, usersFindMany, accessPolicy }
@@ -102,12 +103,27 @@ describe('InterviewsService.findBySenior(`all`) — per role', () => {
   )
 
   it.each(['HR', 'MANAGER'])(
-    '%s reads exactly the boards of his accessible seniors',
+    '%s reads exactly the boards of the selector: accessible seniors, archived ones left out',
+    async (role) => {
+      const { svc, interviewsFindMany, usersFindMany, accessPolicy } = service()
+      accessPolicy.getAccessibleSeniorIds.mockResolvedValue(new Set([SENIOR_A, SENIOR_B]))
+      // the users query leaves an archived senior out: only SENIOR_A answers
+      usersFindMany.mockResolvedValue([{ id: SENIOR_A }])
+      await svc.findBySenior('all', viewer(role))
+      const users = compileWhere(usersFindMany.mock.calls[0]?.[0]?.where)
+      expect(users.params.sort()).toEqual([SENIOR_A, SENIOR_B].sort())
+      expect(users.sql).toMatch(/"archived_at" is null/i)
+      expect(whereParams(interviewsFindMany)).toEqual([SENIOR_A])
+    },
+  )
+
+  it.each(['HR', 'MANAGER'])(
+    '%s whose accessible seniors are all archived gets [] and no interviews query',
     async (role) => {
       const { svc, interviewsFindMany, accessPolicy } = service()
-      accessPolicy.getAccessibleSeniorIds.mockResolvedValue(new Set([SENIOR_A, SENIOR_B]))
-      await svc.findBySenior('all', viewer(role))
-      expect(whereParams(interviewsFindMany).sort()).toEqual([SENIOR_A, SENIOR_B].sort())
+      accessPolicy.getAccessibleSeniorIds.mockResolvedValue(new Set([SENIOR_A]))
+      await expect(svc.findBySenior('all', viewer(role))).resolves.toEqual([])
+      expect(interviewsFindMany).not.toHaveBeenCalled()
     },
   )
 
@@ -128,8 +144,9 @@ describe('InterviewsService.findBySenior(`all`) — per role', () => {
   })
 
   it('keeps the board order: stage, position, createdAt, id', async () => {
-    const { svc, interviewsFindMany, accessPolicy } = service()
+    const { svc, interviewsFindMany, usersFindMany, accessPolicy } = service()
     accessPolicy.getAccessibleSeniorIds.mockResolvedValue(new Set([SENIOR_A]))
+    usersFindMany.mockResolvedValue([{ id: SENIOR_A }])
     await svc.findBySenior('all', viewer('HR'))
     const call = interviewsFindMany.mock.calls[0]?.[0]
     expect(call.with).toEqual({ senior: true, hr: true })

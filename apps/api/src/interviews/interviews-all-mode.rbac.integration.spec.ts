@@ -13,13 +13,14 @@ import {
 
 /**
  * Interviews redesign, owner decision D1, over the real app and real Postgres:
- * `GET /api/interviews?seniorId=all` answers exactly the union of the boards the caller can already
- * open one by one. No role gains a row.
+ * `GET /api/interviews?seniorId=all` answers exactly the union of the boards the caller's board
+ * selector offers (`GET /interviews/seniors`), each read one by one. No role gains a row: an archived
+ * senior is left out of `all` for every role, though his board still opens by id.
  *
  * Fixtures:
  * - TEAM_H: HR_H, SEN_H and SEN_ARCH (archived; archiving leaves the team row active).
  * - TEAM_F: SEN_FOREIGN only — a foreign board for HR_H and the MANAGER.
- * - TEAM_M: managed by `app.manager`, holds SEN_M.
+ * - TEAM_M: managed by `app.manager`, holds SEN_M and SEN_ARCH_M (archived).
  * - SEN_TEAMLESS: in no team (the teamless SENIOR refusal).
  * - HR_EMPTY and `app.otherManager`: no accessible senior at all.
  */
@@ -30,7 +31,8 @@ const SEN_ARCH = nsId(NS, 11)
 const SEN_FOREIGN = nsId(NS, 12)
 const SEN_M = nsId(NS, 13)
 const SEN_TEAMLESS = nsId(NS, 14)
-const SENIORS = [SEN_H, SEN_ARCH, SEN_FOREIGN, SEN_M, SEN_TEAMLESS]
+const SEN_ARCH_M = nsId(NS, 15)
+const SENIORS = [SEN_H, SEN_ARCH, SEN_FOREIGN, SEN_M, SEN_TEAMLESS, SEN_ARCH_M]
 const HR_H = nsId(NS, 20)
 const HR_EMPTY = nsId(NS, 21)
 const JUNIOR = nsId(NS, 22)
@@ -46,6 +48,7 @@ const INT_ARCH = nsId(NS, 42)
 const INT_FOREIGN = nsId(NS, 43)
 const INT_M = nsId(NS, 44)
 const INT_TEAMLESS = nsId(NS, 45)
+const INT_ARCH_M = nsId(NS, 46)
 const DOMAIN = '@allmode.spec'
 
 const session = (id: string, role: Session['role']): Session => ({
@@ -122,11 +125,13 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
         role,
       ])
     }
-    await q(
-      `INSERT INTO users (id, email, display_name, role, archived_at)
-       VALUES ($1, $2, 'All mode archived SENIOR', 'SENIOR', now())`,
-      [SEN_ARCH, `${SEN_ARCH}${DOMAIN}`],
-    )
+    for (const id of [SEN_ARCH, SEN_ARCH_M]) {
+      await q(
+        `INSERT INTO users (id, email, display_name, role, archived_at)
+         VALUES ($1, $2, 'All mode archived SENIOR', 'SENIOR', now())`,
+        [id, `${id}${DOMAIN}`],
+      )
+    }
     // Every session must pass the onboarding guard, or a 403 would prove nothing about the read.
     await app.signContracts(USERS)
     await q(
@@ -146,6 +151,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
       [TEAM_H, SEN_ARCH],
       [TEAM_F, SEN_FOREIGN],
       [TEAM_M, SEN_M],
+      [TEAM_M, SEN_ARCH_M],
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [teamId, userId])
     }
@@ -156,6 +162,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
       [INT_FOREIGN, SEN_FOREIGN, 'HR_SCREEN'],
       [INT_M, SEN_M, 'HR_SCREEN'],
       [INT_TEAMLESS, SEN_TEAMLESS, 'HR_SCREEN'],
+      [INT_ARCH_M, SEN_ARCH_M, 'HR_SCREEN'],
     ]) {
       await q(
         `INSERT INTO interviews (id, senior_id, company_name, stage) VALUES ($1, $2, 'All mode Co', $3)`,
@@ -172,15 +179,17 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
   it('ADMIN: `all` equals the union over his board selector; the archived senior is absent', async () => {
     const selector = await selectorIds(app.admin)
     expect(selector).not.toContain(SEN_ARCH)
+    expect(selector).not.toContain(SEN_ARCH_M)
     const all = await allIds(app.admin)
     expect(all).toEqual(await unionIds(app.admin, selector))
     expect(all).toEqual(expect.arrayContaining([INT_H1, INT_H2, INT_FOREIGN, INT_M, INT_TEAMLESS]))
     expect(all).not.toContain(INT_ARCH)
+    expect(all).not.toContain(INT_ARCH_M)
     // He can still open the archived board by id: `all` deliberately follows the selector.
     expect((await list(app.admin, SEN_ARCH)).status).toBe(200)
   })
 
-  it('HR: `all` equals getAccessibleSeniorIds and his one-by-one union; the foreign board is absent', async () => {
+  it('HR: `all` equals the union over his selector; the foreign and the archived boards are absent', async () => {
     // The app runs the compiled build, so the provider token is the compiled class.
     const { InterviewAccessPolicyService: PolicyToken } = requireCompiled<{
       InterviewAccessPolicyService: abstract new (...a: never[]) => InterviewAccessPolicyService
@@ -190,17 +199,27 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
       .getAccessibleSeniorIds({ id: HR_H, role: 'HR' } as SessionUser)
     // Archiving keeps the team row, so the HR's gate still holds the archived senior.
     expect([...accessible].sort()).toEqual([SEN_H, SEN_ARCH].sort())
+    const selector = await selectorIds(hrH)
+    expect(selector).toEqual([SEN_H])
 
     const all = await allIds(hrH)
-    expect(all).toEqual(await unionIds(hrH, SENIORS))
-    expect(all).toEqual([INT_H1, INT_H2, INT_ARCH].sort())
+    expect(all).toEqual(await unionIds(hrH, selector))
+    expect(all).toEqual([INT_H1, INT_H2].sort())
     expect(all).not.toContain(INT_FOREIGN)
+    // The archived board still opens by id and holds a card, so its absence above is the filter.
+    expect(await unionIds(hrH, [SEN_ARCH])).toEqual([INT_ARCH])
+    expect(all).not.toContain(INT_ARCH)
   })
 
-  it('MANAGER: `all` equals his one-by-one union; foreign and HR-team boards are absent', async () => {
+  it('MANAGER: `all` equals the union over his selector; foreign, HR-team and archived boards are absent', async () => {
+    const selector = await selectorIds(app.manager)
+    expect(selector).toContain(SEN_M)
+    expect(selector).not.toContain(SEN_ARCH_M)
     const all = await allIds(app.manager)
-    expect(all).toEqual(await unionIds(app.manager, SENIORS))
+    expect(all).toEqual(await unionIds(app.manager, selector))
     expect(all).toEqual([INT_M])
+    expect(await unionIds(app.manager, [SEN_ARCH_M])).toEqual([INT_ARCH_M])
+    expect(all).not.toContain(INT_ARCH_M)
   })
 
   it('HR and MANAGER with no accessible senior get [] (the filter is never dropped)', async () => {

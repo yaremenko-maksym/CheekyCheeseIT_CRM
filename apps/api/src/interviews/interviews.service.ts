@@ -197,16 +197,15 @@ export class InterviewsService {
   }
 
   /**
-   * D1 (interviews redesign): the union of the boards the caller can open one by one, never more.
-   * HR / MANAGER: the seniors of `getAccessibleSeniorIds`, the set the one-by-one gate checks.
-   * ADMIN: the seniors his board selector offers (`getBoardSeniors`: role SENIOR, not archived);
-   * he can still open an archived senior's board by id, but `all` follows the selector.
+   * D1 (interviews redesign): the union of the boards the caller's board selector offers, never more.
+   * Every role follows `getBoardSeniors`: ADMIN gets every non-archived SENIOR; HR and MANAGER get
+   * `getAccessibleSeniorIds` minus archived seniors (SR-M-1), a subset of what the one-by-one gate
+   * admits, so nobody gains a row. An archived senior's board still opens by id, but `all` shows no
+   * card of a senior the selector hides.
    * An empty set answers [] with no query: the senior filter is never dropped.
    */
   private async findAllBoards(currentUser: SessionUser): Promise<InterviewDto[]> {
-    const seniorIds = hasScopedBoards(currentUser.role)
-      ? [...(await this.accessPolicy.getAccessibleSeniorIds(currentUser))]
-      : (await this.getBoardSeniors(currentUser)).map((s) => s.id)
+    const seniorIds = (await this.getBoardSeniors(currentUser)).map((s) => s.id)
     if (seniorIds.length === 0) return []
     return this.readBoards(inArray(interviews.seniorId, seniorIds))
   }
