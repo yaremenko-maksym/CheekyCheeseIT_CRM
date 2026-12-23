@@ -1156,6 +1156,52 @@ channel.sh`, `KIND=backup`) — the private telemetry repository, or
   be older than a day. (From the owner's laptop this command will not work —
   the Backups token deliberately does not reach it, see §1.5.)
 
+### 8.2 Post-deploy smoke and restore drill
+
+**Post-deploy smoke** (`smoke` job in `deploy.yml`, script
+`scripts/devops/check-post-deploy-smoke.py`). It runs after a successful
+`deploy` job, from the GitHub runner, with no credentials. It checks the
+landing and CRM shell pages (200, HTML), `/api/health` (`ok`, reporting the
+deployed sha, polled for a few minutes), a protected route without a cookie
+(401 with the JSON error envelope), and every asset the served `index.html`
+references (200 with a matching content type; an HTML body behind a `.js` URL
+or zero assets fails).
+
+- **Red smoke** turns the Deploy run red, so `deploy-alert.yml` opens or
+  comments on the `deploy-broken` issue with the failed leg
+  `Post-deploy smoke`. There is **no automatic rollback**: the new image is
+  already live.
+- **What to do:** open the run. Each check prints `ok` or `FAIL <name>:
+<reason>` (never a body). `commit_mismatch` means the old container still
+  answers; `html_body` / `zero_assets` mean the web image or the proxy serves
+  the SPA fallback instead of assets; `cloudflare_challenge` means Cloudflare
+  blocked the runner, not a product fault. Fix forward, or roll back (§9).
+- **Re-run only the smoke:** "Re-run failed jobs" on the Deploy run re-runs
+  the `smoke` job without redeploying.
+
+**Restore drill** (`.github/workflows/restore-drill.yml`, script
+`scripts/devops/check-backup-restore.sh`). Monthly (05:13 UTC on the 2nd) and
+on `workflow_dispatch` from `main`. It runs on the VPS over SSH with the same
+`/etc/crm-backup.env` credentials as §8.1. It restores the newest backup into
+a throwaway Postgres container of the production image (no network, no
+published port, 1 GB / 1 CPU, its own volume, removed by exact name on every
+exit). It then checks that every table the deployed commit's Drizzle schema
+declares exists, and that the core tables are not empty. It never touches the
+production container, database, volume or compose project.
+
+- **`STATUS=ok`**: the run is green and closes the `restore-drill-red` issue.
+- **`STATUS=bad`**: the backup itself is broken. Reasons: `corrupt_archive`,
+  `restore_failed` (with the SQLSTATE only), `tables_missing`, `core_empty`.
+  Treat it as "we may have no usable backup": take a fresh backup by hand (§8)
+  and re-run the drill.
+- **`STATUS=not_run`**: the drill proved nothing. Reasons include
+  `not_configured`, `docker_unavailable`, `image_missing`, `no_backup`,
+  `low_disk`, `aws_failed`, `timeout`, `prep_failed`. Fix the cause and
+  re-run: `gh workflow run restore-drill.yml --ref main`.
+- Both `bad` and `not_run` turn the run red and open or comment on the
+  `restore-drill-red` issue. The issue body has the verdict and counts only,
+  never rows, keys or error text.
+
 ---
 
 ## 9. Rollback
