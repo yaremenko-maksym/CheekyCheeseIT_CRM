@@ -83,6 +83,7 @@ function planDeriv(over: Partial<DerivPlan> = {}): DerivPlan {
     settledCurrency: null,
     remainingToPay: null,
     needsReconfirm: false,
+    closesObligation: false,
     warnings: [],
     ...over,
   } as DerivPlan
@@ -114,7 +115,12 @@ function tableName(t: unknown): string {
 }
 
 function makeTx(
-  opts: { revertRows?: Array<{ id: string }>; derivativeRows?: Array<{ id: string }> } = {},
+  opts: {
+    revertRows?: Array<{ id: string }>
+    derivativeRows?: Array<{ id: string }>
+    // Rows the close claim (obligation set back to PAID, audit H) returns.
+    closeRows?: Array<{ id: string }>
+  } = {},
 ) {
   const ops: Op[] = []
   const tx = {
@@ -123,10 +129,13 @@ function makeTx(
         where: (clause: unknown) => {
           const { sql, params } = compile(clause)
           ops.push({ kind: 'update', table: tableName(t), set, sql, params })
+          const isObligation = tableName(t) === 'pending_obligations'
           const rows =
-            tableName(t) === 'pending_obligations' && set.status === 'PENDING'
+            isObligation && set.status === 'PENDING'
               ? (opts.revertRows ?? [{ id: OBL1 }])
-              : (opts.derivativeRows ?? [{ id: D1 }])
+              : isObligation && set.status === 'PAID'
+                ? (opts.closeRows ?? [{ id: OBL1 }])
+                : (opts.derivativeRows ?? [{ id: D1 }])
           return {
             returning: () => {
               ops.push({ kind: 'returning', table: tableName(t) })
@@ -635,6 +644,199 @@ describe('applyEditCascade — AC6: closed and underpaid → revert to awaiting 
 })
 
 // ---------------------------------------------------------------------------
+// Owner decision 2026-12-23 (audit H, F3): the plan's `closesObligation` is carried out in the
+// same transaction and under the same row locks as a reopen, and puts back what the reopen
+// cleared, the way a settle with nothing left to pay would.
+describe('applyEditCascade — audit H: a reopened share with nothing left to pay closes again', () => {
+  const reopenedSnap = (over: Partial<DerivSnap> = {}) =>
+    snapDeriv({
+      amount: 520,
+      sharePercent: 26,
+      settledAmount: 260,
+      settledCurrency: 'USDT',
+      settledSharePercent: 26,
+      receiptExternalUrl: 'https://etherscan.io/tx/0xabc',
+      txDate: T,
+      obligation: { id: OBL1, status: 'PENDING', amount: 520, currency: 'USDT', updatedAt: T },
+      ...over,
+    })
+  const closePlan = (over: Partial<DerivPlan> = {}) =>
+    planDeriv({
+      oldAmount: 520,
+      newAmount: 260,
+      recomputedShare: 260,
+      sharePercent: 26,
+      settledAmount: 260,
+      settledCurrency: 'USDT',
+      remainingToPay: 0,
+      closesObligation: true,
+      ...over,
+    })
+  const updates = (ops: Op[], table: string) =>
+    ops.filter(
+      (o): o is Extract<Op, { kind: 'update' }> => o.kind === 'update' && o.table === table,
+    )
+
+  it('claims the obligation back to PAID, restores the settled form of the row, then journals the close', async () => {
+    const { result, ops } = await apply(snapshotOf(reopenedSnap()), planOf(closePlan()))
+
+    expect(ops).toHaveLength(5)
+    const [claim, , rewrite, , journal] = ops
+    expect(claim).toMatchObject({
+      kind: 'update',
+      table: 'pending_obligations',
+      set: { status: 'PAID', closingTransactionId: D1, amount: '260' },
+      sql: '("pending_obligations"."id" = $1 and "pending_obligations"."status" = $2)',
+      params: [OBL1, 'PENDING'],
+    })
+    expect((claim as { set: { updatedAt: unknown } }).set.updatedAt).toBeInstanceOf(Date)
+
+    const r = rewrite as Extract<Op, { kind: 'update' }>
+    expect(r.table).toBe('transactions')
+    expect(r.sql).toBe('("transactions"."id" = $1 and "transactions"."status" = $2)')
+    expect(r.params).toEqual([D1, 'PENDING_PAYMENT'])
+    expect(r.set).toEqual({
+      type: 'SENIOR_INCOME',
+      status: 'PAID',
+      amount: '260',
+      seniorSharePercent: null,
+      seniorSharePercentSource: null,
+      dropSharePercent: null,
+      dropSharePercentSource: null,
+      settledSharePercent: 26,
+      notes: `Закриття зобов’язання сеньйора (${OBL1})`,
+      updatedAt: expect.any(Date),
+    })
+    // The payment itself is a record that the close does not rewrite: accumulator, currency,
+    // receipt, payer, date and funding marker stay as stored.
+    for (const kept of [
+      'settledAmount',
+      'settledCurrency',
+      'receiptExternalUrl',
+      'receiptDocumentId',
+      'txDate',
+      'senderId',
+      'senderLabel',
+      'validatedBy',
+      'validatedAt',
+      'fundingSource',
+      'currency',
+    ]) {
+      expect(r.set).not.toHaveProperty(kept)
+    }
+
+    expect(journal).toEqual({
+      kind: 'insert',
+      table: 'transaction_audit_log',
+      values: {
+        actorId: ACTOR,
+        targetId: D1,
+        action: 'CASCADE_CLOSE',
+        metadata: {
+          obligationId: OBL1,
+          causedBy: SOURCE_ID,
+          settledAmount: 260,
+          sharePercent: 26,
+          before: {
+            amount: 520,
+            type: 'SENIOR_PENDING_PAYOUT',
+            status: 'PENDING_PAYMENT',
+            originalAmount: null,
+            originalCurrency: null,
+            exchangeRate: null,
+          },
+          after: { amount: 260, type: 'SENIOR_INCOME', status: 'PAID' },
+        },
+      },
+    })
+    expect(audits(ops, 'CASCADE_AMOUNT_UPDATE')).toEqual([])
+    expect(result).toEqual({ changedDerivativeIds: [D1] })
+  })
+
+  it('a drop share closes as PAYOUT_DROP with the triplet a settle with nothing owed would stamp', async () => {
+    const { ops } = await apply(
+      snapshotOf(
+        reopenedSnap({
+          id: D2,
+          type: 'DROP_PENDING_PAYOUT',
+          obligation: { id: OBL2, status: 'PENDING', amount: 520, currency: 'USDT', updatedAt: T },
+        }),
+      ),
+      planOf(closePlan({ id: D2, type: 'DROP_PENDING_PAYOUT', sharePercent: 10 })),
+    )
+    const [claim] = updates(ops, 'pending_obligations')
+    expect(claim!.set).toMatchObject({ status: 'PAID', closingTransactionId: D2 })
+    const [rewrite] = updates(ops, 'transactions')
+    expect(rewrite!.set).toMatchObject({
+      type: 'PAYOUT_DROP',
+      status: 'PAID',
+      amount: '260',
+      settledSharePercent: 10,
+      dropSharePercent: null,
+      originalAmount: '260',
+      originalCurrency: 'USDT',
+      exchangeRate: '1.00000000',
+      notes: `Закриття зобов’язання дропа (${OBL2})`,
+    })
+    expect(audits(ops, 'CASCADE_CLOSE')[0]!.values.metadata).toMatchObject({
+      obligationId: OBL2,
+      after: { type: 'PAYOUT_DROP', status: 'PAID' },
+    })
+  })
+
+  it('journals the overpayment next to the close when the share fell below what was paid', async () => {
+    const { ops } = await apply(
+      snapshotOf(reopenedSnap()),
+      planOf(closePlan({ recomputedShare: 26 })),
+    )
+    expect(audits(ops, 'CASCADE_CLOSE')).toHaveLength(1)
+    expect(audits(ops, 'CASCADE_OVERPAYMENT')).toEqual([
+      expect.objectContaining({
+        values: expect.objectContaining({
+          metadata: {
+            obligationId: OBL1,
+            causedBy: SOURCE_ID,
+            settledAmount: 260,
+            newShare: 26,
+            overpaidBy: 234,
+          },
+        }),
+      }),
+    ])
+  })
+
+  it('does not list the row as changed when the close leaves the amount where it was', async () => {
+    const { result } = await apply(
+      snapshotOf(reopenedSnap({ amount: 260 })),
+      planOf(closePlan({ oldAmount: 260 })),
+    )
+    expect(result).toEqual({ changedDerivativeIds: [] })
+  })
+
+  it.each<[string, Parameters<typeof makeTx>[0]]>([
+    ['the obligation left PENDING under us', { closeRows: [] }],
+    ['the row left PENDING_PAYMENT under us', { derivativeRows: [] }],
+  ])('refuses loudly, journaling nothing, when %s (zero rows)', async (_label, txOpts) => {
+    const { status, body, ops } = await refusal(
+      snapshotOf(reopenedSnap()),
+      planOf(closePlan()),
+      txOpts,
+    )
+    expect(status).toBe(400)
+    expect(body).toMatchObject({ code: 'FINANCE_SHARE_LEFT_PENDING_DURING_SAVE' })
+    expect(ops.filter((o) => o.kind === 'insert')).toEqual([])
+  })
+
+  it('without the plan flag the same row takes the ordinary open-obligation path', async () => {
+    const { ops } = await apply(
+      snapshotOf(reopenedSnap()),
+      planOf(closePlan({ closesObligation: false })),
+    )
+    expect(audits(ops, 'CASCADE_CLOSE')).toEqual([])
+    expect(audits(ops, 'CASCADE_AMOUNT_UPDATE')).toHaveLength(1)
+  })
+})
+
 describe('applyEditCascade — AC5: still-open obligation', () => {
   it('writes the SAME figure to both copies with exact scoped WHEREs, then journals', async () => {
     const { result, ops } = await apply(snapshotOf(snapDeriv()), planOf(planDeriv()))

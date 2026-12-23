@@ -662,6 +662,72 @@ describe('resolveEditCascade — HIGH-1 (security-review round 1): settled_amoun
   })
 })
 
+// Owner decision 2026-12-23 (audit H, F3): a paid share that an earlier edit reopened is closed
+// again when a later edit leaves nothing to pay. The plan states it; the apply step follows it.
+describe('resolveEditCascade — closesObligation (audit H, F3)', () => {
+  const reopened = (over: Partial<CascadeDerivativeSnapshot> = {}) =>
+    makePendingDerivative({
+      sharePercent: 26,
+      settledAmount: 260,
+      settledCurrency: 'USDT',
+      settledSharePercent: 26,
+      ...over,
+    })
+  const planFor = (derivative: CascadeDerivativeSnapshot, amount: number) =>
+    resolveEditCascade(snapshot({ amount: 2000 }, [derivative]), { amount }).derivatives[0]!
+
+  it.each([
+    ['equals what was paid', 1000],
+    ['is below what was paid', 100],
+  ])('closes a reopened share whose recomputed share %s', (_label, amount) => {
+    const d = planFor(reopened(), amount)
+    expect(d.closesObligation).toBe(true)
+    expect(d.newAmount).toBe(260)
+    expect(d.remainingToPay).toBe(0)
+    expect(d.needsReconfirm).toBe(false)
+  })
+
+  it('closes a reopened drop share the same way', () => {
+    expect(planFor(reopened({ type: 'DROP_PENDING_PAYOUT' }), 1000).closesObligation).toBe(true)
+  })
+
+  it.each<[string, Partial<CascadeDerivativeSnapshot>, number]>([
+    // 1000.000004 × 26 % = 260.000001: one micro-unit still owed.
+    ['one micro-unit is still owed', {}, 1000.000004],
+    [
+      'the share was never paid (no accumulator)',
+      { settledAmount: null, settledCurrency: null },
+      100,
+    ],
+    ['the share was never paid (accumulator 0)', { settledAmount: 0 }, 100],
+    ['the accumulator is in another currency', { settledCurrency: 'UAH' }, 100],
+    ['the accumulator has no currency on record', { settledCurrency: null }, 100],
+    ['there is no share snapshot', { sharePercent: null }, 100],
+    [
+      'the obligation is in another currency',
+      {
+        obligation: {
+          id: 'obl-1',
+          status: 'PENDING',
+          amount: 260,
+          currency: 'UAH',
+          updatedAt: '2026-08-01T00:00:00.000Z',
+        },
+      },
+      100,
+    ],
+    ['the row has no obligation', { obligation: null }, 100],
+    ['the row is not an awaiting-payment share', { type: 'SENIOR_INCOME' }, 100],
+  ])('leaves the share as it is when %s', (_label, over, amount) => {
+    expect(planFor(reopened(over), amount).closesObligation).toBe(false)
+  })
+
+  it('never closes a share that is already paid (that one is journal-only)', () => {
+    const s = snapshot({ amount: 2000 }, [makePaidDerivative()])
+    expect(resolveEditCascade(s, { amount: 100 }).derivatives[0]!.closesObligation).toBe(false)
+  })
+})
+
 describe('resolveEditCascade — HIGH-2 (security-review round 1): a cross-currency settled_amount is never subtracted from the USDT newAmount', () => {
   it('remainingToPay is null (not a fabricated difference) when settledCurrency is not USDT', () => {
     const s = snapshot({ amount: 1000 }, [
@@ -1215,6 +1281,7 @@ describe('cascadePlanSchema — full round-trip (also covers nested cascadeDeriv
       settledCurrency: 'USDT',
       remainingToPay: 260,
       needsReconfirm: false,
+      closesObligation: false,
       warnings: [warning],
     }
     const plan: CascadePlan = {
