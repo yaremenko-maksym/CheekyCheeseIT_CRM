@@ -3,6 +3,7 @@ import {
   CONTACT_APOSTROPHES,
   foldAccents,
   INVISIBLE_PATTERN,
+  normalizeUnicode,
   type TailoredVerification,
 } from '@crm/shared'
 import {
@@ -92,12 +93,13 @@ export const LATIN =
  */
 const plain = (t: string): string =>
   foldAccents(
-    t
-      .replace(CONTACT_APOSTROPHES, "'")
-      .replace(/[ʻ′`´ꞌ]/gu, "'")
-      .replace(/\u0085/gu, ' ')
-      .normalize('NFKC')
-      .replace(INVISIBLE_PATTERN, ''),
+    normalizeUnicode(
+      t
+        .replace(CONTACT_APOSTROPHES, "'")
+        .replace(/[ʻ′`´ꞌ]/gu, "'")
+        .replace(/\u0085/gu, ' '),
+      'NFKC',
+    ).replace(INVISIBLE_PATTERN, ''),
   )
     .text.replace(/[\p{Pd}\u2212\u2043]/gu, '-')
     .replace(/\s+/gu, ' ')

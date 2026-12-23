@@ -1,5 +1,6 @@
 /** One item of a listing page: its shape, and how its links are resolved and held to policy. */
 
+import { normalizeUnicode } from '@crm/shared'
 import { z } from 'zod'
 import { checkStoredLink } from '../../normalize/url-policy'
 
@@ -14,7 +15,7 @@ const optionalText = z.string().max(20_000).nullable().optional()
 export const listingItemSchema = z.object({
   id: z
     .string()
-    .transform((s) => s.trim().normalize('NFC'))
+    .transform((s) => normalizeUnicode(s.trim(), 'NFC'))
     .pipe(z.string().min(1).max(MAX_ID_CHARS)),
   postingUrl: z.string().min(1).max(MAX_RAW_LINK_CHARS),
   applicationUrl: z.string().max(MAX_RAW_LINK_CHARS).nullable().optional(),

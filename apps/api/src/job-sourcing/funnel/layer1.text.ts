@@ -1,3 +1,4 @@
+import { normalizeUnicode } from '@crm/shared'
 import { NEGATORS, SOFTENER_STEMS } from './layer1.lexicon'
 import type {
   Dimension,
@@ -71,8 +72,7 @@ export const isSoftened = (folded: string, index: number): boolean =>
   )
 
 function normalizeText(text: string): string {
-  return text
-    .normalize('NFKC')
+  return normalizeUnicode(text, 'NFKC')
     .replace(/\u0000/g, '')
     .replace(/’/g, "'")
 }
