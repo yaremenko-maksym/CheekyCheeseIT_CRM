@@ -60,6 +60,9 @@ const NO_MONEY = 'writes no transactions row'
 describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one set of rows', () => {
   let app: ManagerDenyApp
   let backfillMonth = 0
+  // The backfill marks every active HR/JUNIOR, not only this spec's users, so its
+  // rows are found by month: no seed or other spec uses this year.
+  const BACKFILL_YEAR = '2019'
 
   const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
     (await app.pool.query(sql, params)).rows as T[]
@@ -221,7 +224,7 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
       who: app.admin,
       method: 'POST',
       url: '/api/finance/salary-month-backfill',
-      body: { month: `2019-${String(++backfillMonth).padStart(2, '0')}` },
+      body: { month: `${BACKFILL_YEAR}-${String(++backfillMonth).padStart(2, '0')}` },
     }),
     'PayoutRequestsController.create': async () => {
       const incomeId = randomUUID()
@@ -266,17 +269,59 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
     'TransactionsController.restore': EDITS_EXISTING,
   }
   /** Whole controllers none of whose mutating routes writes a `transactions` row. */
-  const EXCLUDED_CONTROLLERS: Record<string, string> = {}
+  const EXCLUDED_CONTROLLERS: Record<string, string> = {
+    AuthController: NO_MONEY,
+    CompanyDetailsController: NO_MONEY,
+    ContactController: NO_MONEY,
+    ContractTemplatesController: NO_MONEY,
+    CredentialsController: NO_MONEY,
+    CspReportsController: NO_MONEY,
+    DocumentsController: NO_MONEY,
+    EmployeeContractsController: NO_MONEY,
+    InterviewRecordingsController: NO_MONEY,
+    InterviewsController: NO_MONEY,
+    InvoicesController: NO_MONEY,
+    JobQueueController: NO_MONEY,
+    JobSourceAdminController: NO_MONEY,
+    JobSourceSwitchController: NO_MONEY,
+    JobSourcingController: NO_MONEY,
+    LegendsController: NO_MONEY,
+    ManagerShareSettingsController: NO_MONEY,
+    MeetingRecorderAdminController: NO_MONEY,
+    MeetingRecorderWebhookController: NO_MONEY,
+    NotificationsController: NO_MONEY,
+    PendingSettlementController: NO_MONEY,
+    ProjectFinanceSettingsController: NO_MONEY,
+    ProjectsController: NO_MONEY,
+    PublicVacanciesController: NO_MONEY,
+    RecordingMediaController: NO_MONEY,
+    SeniorAvailabilityController: NO_MONEY,
+    SeniorResumesController: NO_MONEY,
+    SignedContractsController: NO_MONEY,
+    TailoredResumesController: NO_MONEY,
+    TeamsController: NO_MONEY,
+    TelemetryController: NO_MONEY,
+    TosController: NO_MONEY,
+    TransactionManagerAttributionController: NO_MONEY,
+    UserCredentialsController: NO_MONEY,
+    UsersController: NO_MONEY,
+    VacanciesController: NO_MONEY,
+  }
 
   async function cleanup() {
     const ids = [...SPEC_USER_IDS, app.admin.id, app.manager.id, app.otherManager.id]
     const txs = `SELECT id FROM transactions WHERE project_id = ANY($2::uuid[])
-      OR sender_id = ANY($1::uuid[]) OR receiver_id = ANY($1::uuid[]) OR created_by = ANY($1::uuid[])`
+      OR sender_id = ANY($1::uuid[]) OR receiver_id = ANY($1::uuid[]) OR created_by = ANY($1::uuid[])
+      OR salary_month LIKE '${BACKFILL_YEAR}-%'`
     await q(`DELETE FROM transaction_audit_log WHERE target_id IN (${txs})`, [ids, PROJECT_IDS])
     await q(
       `DELETE FROM notifications WHERE subject_type = 'TRANSACTION' AND subject_id IN (${txs})`,
       [ids, PROJECT_IDS],
     )
+    await q(`DELETE FROM pending_obligations WHERE source_transaction_id IN (${txs})`, [
+      ids,
+      PROJECT_IDS,
+    ])
     await q(`UPDATE transactions SET payout_request_id = NULL WHERE id IN (${txs})`, [
       ids,
       PROJECT_IDS,
@@ -285,7 +330,8 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
     await q(`DELETE FROM transactions WHERE id IN (${txs})`, [ids, PROJECT_IDS])
     await q(
       `DELETE FROM salary_month_initializations
-       WHERE receiver_id = ANY($1::uuid[]) OR initialized_by = ANY($1::uuid[])`,
+       WHERE receiver_id = ANY($1::uuid[]) OR initialized_by = ANY($1::uuid[])
+          OR salary_month LIKE '${BACKFILL_YEAR}-%'`,
       [ids],
     )
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECT_IDS])
@@ -373,16 +419,17 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
         app.call(req.who, req.method, req.url, req.body),
         app.call(req.who, req.method, req.url, req.body),
       ])
-      for (let i = 0; i < 200; i++) {
+      let waiting = 0
+      for (let i = 0; i < 200 && waiting < 2; i++) {
+        await new Promise((r) => setTimeout(r, 25))
         const { rows } = await holder.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM pg_stat_activity
            WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'`,
         )
-        if (rows[0]!.n >= 2) break
-        await new Promise((r) => setTimeout(r, 25))
+        waiting = rows[0]!.n
       }
       await holder.query('COMMIT')
-      return await both
+      return { results: await both, waiting }
     } catch (err) {
       await holder.query('ROLLBACK').catch(() => undefined)
       throw err
@@ -417,7 +464,9 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
       expect(single.length).toBeGreaterThan(0)
       const req = await CASES[key]!()
       const before = await allIds()
-      const results = await sendTwiceAtOnce(req)
+      const { results, waiting } = await sendTwiceAtOnce(req)
+      // Both requests were in flight together: each was waiting on a lock before either finished.
+      expect(waiting).toBeGreaterThanOrEqual(2)
       expect(
         results.some((r) => r.status < 300),
         JSON.stringify(results.map((r) => r.body)),
