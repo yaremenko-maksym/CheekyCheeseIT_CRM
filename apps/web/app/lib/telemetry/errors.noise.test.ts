@@ -165,6 +165,12 @@ describe('extension errors', () => {
       false,
     ],
     [
+      'an anonymous V8 frame without parentheses is read for its scheme',
+      'bare frame',
+      'Error: bare frame\n    at chrome-extension://abc/inpage.js:7:1',
+      true,
+    ],
+    [
       'CR-M-6: a message that starts with a newline and imitates a frame',
       '\n    at x (chrome-extension://abc/fake.js:1:1)',
       'Error: \n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',
@@ -254,6 +260,11 @@ describe('stale-chunk reload noise', () => {
 
   it('still reports an application error while the reload is in flight', () => {
     reportClientError("Cannot read properties of undefined (reading 'component')")
+    expect(sent()).toBe(1)
+  })
+
+  it('still reports an application error that only quotes a chunk-load message in the middle', () => {
+    reportClientError('Report export failed: Importing a module script failed.')
     expect(sent()).toBe(1)
   })
 
