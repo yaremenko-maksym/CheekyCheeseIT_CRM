@@ -74,8 +74,8 @@ function classOfCode(code: string | undefined): FailureClass {
 /**
  * One source through its production adapter and the production collection context: the seeded
  * manifest config, the wired host allow-list, the production transport. The database seams (a
- * saved page, a host ban) are in-memory no-ops, and the meter is off: the canary's one request a
- * run is not booked against the production account meter.
+ * saved page, a host ban) are in-memory no-ops, and the meter is off: the canary's one request an
+ * attempt is not booked against the production account meter.
  */
 export function jobSourceCheck(
   canary: JobSourceCanary,

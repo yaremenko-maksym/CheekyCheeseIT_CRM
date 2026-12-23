@@ -4,8 +4,10 @@ import {
   SourceHttpStatusError,
   SourceRateLimitedError,
 } from '../../job-sourcing/http/source-errors'
+import type { CollectionBatch } from '../../job-sourcing/providers/reporting-provider'
 import { sourceFixtureText } from '../../test/source-fixtures'
-import { jobSourceCheck, jobSourceSecrets } from './job-source-check'
+import { failed, ok } from './canary-result'
+import { jobSourceCheck, jobSourceSecrets, judgeBatch } from './job-source-check'
 import { DAILY_JOB_SOURCES, WEEKLY_JOB_SOURCES } from './providers'
 import type { CanaryEnv } from './run-checks'
 
@@ -32,8 +34,7 @@ describe('jobSourceCheck (real adapter, real collection context, stubbed transpo
     const onePage = JSON.stringify({ ...capture, results: capture.results.slice(0, 1) })
     const transport = vi.fn(async () => onePage)
     const result = await jobSourceCheck(reed, { transport }).run(FAKE_ENV)
-    expect(result.outcome).toBe('ok')
-    expect(result.outcome === 'ok' && result.count).toBeGreaterThan(0)
+    expect(result).toEqual({ outcome: 'ok', count: 1 })
     expect(transport).toHaveBeenCalledTimes(1)
   })
 
@@ -84,6 +85,18 @@ describe('jobSourceCheck (real adapter, real collection context, stubbed transpo
       expect(transport).toHaveBeenCalledTimes(1)
     },
   )
+
+  it('records that all fail to normalize are a schema mismatch, never empty and never ok', () => {
+    const batch = (raw: number, normalized: number) =>
+      ({
+        outcome: 'SUCCEEDED',
+        requests: [],
+        counts: { raw, normalized },
+      }) as unknown as CollectionBatch
+    expect(judgeBatch(batch(3, 0))).toEqual(failed('schema_mismatch'))
+    expect(judgeBatch(batch(0, 0))).toEqual(failed('empty'))
+    expect(judgeBatch(batch(3, 2))).toEqual(ok(2))
+  })
 
   it('reads exactly the env names production reads', () => {
     expect(jobSourceSecrets('reed')).toEqual(['REED_API_KEY'])

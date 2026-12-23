@@ -12,6 +12,7 @@ export interface CanaryCheck {
   readonly id: string
   /** Every Actions secret the check needs. One missing means NOT CHECKED, never a request. */
   readonly secrets: readonly string[]
+  /** The limit of one attempt; `runCheck` makes at most two. */
   readonly timeoutMs: number
   run(env: CanaryEnv): Promise<CheckResult>
 }
@@ -29,12 +30,30 @@ export function classifyThrow(error: unknown): FailureClass {
   return 'unexpected'
 }
 
+export const RETRY_WAIT_MS = 20_000
+/** The classes a short outage produces. Any other one would only repeat, or spend quota. */
+const TRANSIENT: ReadonlySet<FailureClass> = new Set(['unreachable', 'timeout', 'provider_error'])
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
 /**
- * One provider, alone: the secret gate, then the check under its own timeout. A throw or a hang
- * becomes this provider's failure and never reaches the next provider.
+ * One provider, alone: the secret gate, then the check, tried once more after a wait when the first
+ * attempt ended in a transient class. The second result is final.
  */
-export async function runCheck(check: CanaryCheck, env: CanaryEnv): Promise<CheckResult> {
+export async function runCheck(
+  check: CanaryCheck,
+  env: CanaryEnv,
+  wait: (ms: number) => Promise<void> = sleep,
+): Promise<CheckResult> {
   if (check.secrets.some((name) => (env[name] ?? '').trim() === '')) return NOT_CHECKED
+  const first = await attempt(check, env)
+  if (first.outcome !== 'failed' || !TRANSIENT.has(first.failure)) return first
+  await wait(RETRY_WAIT_MS)
+  return attempt(check, env)
+}
+
+/** A throw or a hang becomes this provider's failure and never reaches the next provider. */
+async function attempt(check: CanaryCheck, env: CanaryEnv): Promise<CheckResult> {
   let timer: NodeJS.Timeout | undefined
   const timedOut = new Promise<CheckResult>((resolve) => {
     timer = setTimeout(() => resolve(failed('timeout')), check.timeoutMs)

@@ -74,8 +74,9 @@ export function jevCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
 }
 
 /**
- * The daily call budget production keeps in Postgres, held in memory: the canary makes at most the
- * two attempts `extractStructure` allows, and needs no database for it.
+ * The daily call budget production keeps in Postgres, replaced by an always-yes one: the canary needs
+ * no database, and its calls are not booked there. `extractStructure` itself bounds them: two
+ * attempts plus one move to the second model, so at most 3 calls.
  */
 class InMemoryResumeBudget extends ResumeAiDailyBudget {
   constructor() {
@@ -90,7 +91,7 @@ class InMemoryResumeBudget extends ResumeAiDailyBudget {
 }
 
 export function judgeResumeExtraction(r: ResumeExtractionResult): CheckResult {
-  if (r.ok) return ok(r.content.skills.length)
+  if (r.ok) return ok(1)
   switch (r.code) {
     case 'QUOTA_EXCEEDED':
       return failed('rate_limited')
@@ -103,12 +104,15 @@ export function judgeResumeExtraction(r: ResumeExtractionResult): CheckResult {
   }
 }
 
+/** One attempt holds up to 3 production calls (above, and OpenRouter's below) of 60 s each. */
+const MULTI_CALL_TIMEOUT_MS = 200_000
+
 /** Cloudflare Workers AI, through the API's resume extraction (its model chain and parser). */
 export function cloudflareCheck(): CanaryCheck {
   return {
     id: 'cloudflare-ai',
     secrets: CLOUDFLARE_SECRETS,
-    timeoutMs: 120_000,
+    timeoutMs: MULTI_CALL_TIMEOUT_MS,
     async run(env: CanaryEnv): Promise<CheckResult> {
       const values: Record<string, string | undefined> = {
         CLOUDFLARE_ACCOUNT_ID: env['CLOUDFLARE_ACCOUNT_ID'],
@@ -137,13 +141,14 @@ export function pickFreeModel(catalog: readonly OpenRouterModel[]): string | nul
 
 /**
  * OpenRouter, through the API's production extraction client and the production extraction prompt
- * and reply schema, on a free model only. One catalog read and one chat call a run.
+ * and reply schema, on a free model only. One catalog read and up to two chat calls an attempt (the
+ * client asks again once when the reply does not fit the schema).
  */
 export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
   return {
     id: 'openrouter',
     secrets: OPENROUTER_SECRETS,
-    timeoutMs: 120_000,
+    timeoutMs: MULTI_CALL_TIMEOUT_MS,
     async run(env: CanaryEnv): Promise<CheckResult> {
       const apiKey = env['OPENROUTER_API_KEY']
       const catalog = await fetchOpenRouterCatalog({
@@ -179,7 +184,7 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         schema: modelReplySchema,
       })
       if (!res.ok) return failed(classOfInferenceCode(res.code))
-      return ok(res.data.records.length)
+      return ok(1)
     },
   }
 }

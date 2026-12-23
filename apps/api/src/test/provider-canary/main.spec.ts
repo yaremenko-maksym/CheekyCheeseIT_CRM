@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { failed, ok, type CheckResult } from './canary-result'
 import { main, type CanaryIo } from './main'
@@ -42,7 +43,7 @@ describe('main', () => {
       'provider=alpha outcome=failed class=unexpected',
       'provider=beta outcome=ok count=4',
     ])
-    expect(h.files.get('/r/beta.result')).toBe('provider=beta outcome=ok count=4\n')
+    expect(h.files.get(join('/r', 'beta.result'))).toBe('provider=beta outcome=ok count=4\n')
     expect([...h.out, ...h.files.values()].join('\n')).not.toContain(SECRET)
   })
 
@@ -58,6 +59,15 @@ describe('main', () => {
     const h = harness(checks, { KEY: SECRET })
     await main(['check', '/r', 'beta'], h.io)
     expect(await main(['verdict', '/r', 'beta'], h.io)).toBe(0)
+  })
+
+  it('verdict fails when one provider is ok and another has no secret', async () => {
+    const h = harness([fixed('beta', ok(4)), { ...fixed('gamma', ok(1)), secrets: ['ABSENT'] }], {
+      KEY: SECRET,
+    })
+    await main(['check', '/r', 'beta', 'gamma'], h.io)
+    expect(await main(['verdict', '/r', 'beta', 'gamma'], h.io)).toBe(1)
+    expect(h.out).toContain('NOT CHECKED  gamma: secret missing (not a pass)')
   })
 
   it('verdict fails when no provider was checked (every secret missing)', async () => {

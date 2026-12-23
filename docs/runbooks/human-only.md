@@ -244,8 +244,8 @@ credentials (item 3). The quota value behind each `job_account_meters` row is th
 terms.
 **Automated:** verification — the provider canary (`.github/workflows/provider-canary.yml` daily,
 `provider-canary-weekly.yml` weekly for JSearch and TheirStack) calls every keyed source, Etherscan, Jev, Cloudflare
-Workers AI and OpenRouter through the production client; reds and who acts: `docs/runbooks/provider-canary.md`. A
-quota source without a meter row is refused `METER_MISSING`, so a missing step fails closed.
+Workers AI and OpenRouter through the production client; reds and who acts: `docs/runbooks/provider-canary.md`.
+The worker's `GEMINI_API_KEY` and `GROQ_API_KEY` have no check. A quota source without a meter row is refused `METER_MISSING`, so a missing step fails closed.
 **Human remainder:** obtain the key, put it in the server env file, state the quota (unit, limit, reset); the meter row
 itself goes in as a `deploy.yml` DDL step (item 1). Rotation: replace the key, recreate the `api` container, re-run the provider canary through `workflow_dispatch`.
 **Where to move:** nowhere for the credential itself; the meter row is already automatable.

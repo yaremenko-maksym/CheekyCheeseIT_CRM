@@ -5,9 +5,10 @@ name: Provider canary (weekly)
 #
 # Weekly, not daily:
 #   - JSearch (RapidAPI): a HARD 200 requests a month on the free plan, 150 of them budgeted to
-#     production. One request a week is 4-5 a month, inside the 50 left over; daily would be 30.
+#     production. One request a week, two when the first is retried, is at most 10 a month, inside
+#     the 50 left over; daily would be up to 62.
 #   - TheirStack: billed per returned record, 150 records a month budgeted. The canary asks for one
-#     record: 4-5 a month.
+#     record a request: at most 10 a month.
 #
 # A weekly red persists until the next run, so check-scheduled-workflows.py (audit-nightly.yml)
 # raises the `scheduled-workflow-health` alert on it after two days.
@@ -27,10 +28,10 @@ concurrency:
 jobs:
   canary:
     name: Provider canary (weekly)
-    # Secrets only ever reach code on main: a dispatch from another branch does nothing.
+    # The job runs only when started from main.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -46,8 +47,10 @@ jobs:
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
 
       - run: pnpm --filter @crm/shared --filter @crm/inference build
+        timeout-minutes: 5
 
       - name: jsearch (one page)
         if: ${{ !cancelled() }}
@@ -63,6 +66,7 @@ jobs:
           THEIRSTACK_API_KEY: ${{ secrets.THEIRSTACK_API_KEY }}
         run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" theirstack
 
-      - name: Verdict (fails the job on any failure or when nothing was checked)
+      - name: Verdict (fails the job on any provider that failed or was not checked)
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
         run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts verdict "$RUNNER_TEMP/provider-canary" jsearch theirstack

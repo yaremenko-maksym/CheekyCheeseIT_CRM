@@ -7,6 +7,7 @@ import {
   ok,
   parseResult,
   verdictOf,
+  type CheckResult,
 } from './canary-result'
 
 describe('result line', () => {
@@ -46,6 +47,14 @@ describe('result line', () => {
     expect(() => formatResult('Reed key=abc', ok(1))).toThrow(RangeError)
   })
 
+  it('refuses a line outside the vocabulary, and the error does not repeat the value', () => {
+    const leaked = { outcome: 'failed', failure: 'key=abc' } as unknown as CheckResult
+    expect(() => formatResult('reed', leaked)).toThrow(
+      new RangeError('result line outside the canary vocabulary'),
+    )
+    expect(() => formatResult('reed', { outcome: 'ok', count: Number.NaN })).toThrow(RangeError)
+  })
+
   it('every failure class is printable and parses back', () => {
     for (const cls of FAILURE_CLASSES) {
       expect(parseResult('x', formatResult('x', failed(cls)))).toEqual(failed(cls))
@@ -54,14 +63,24 @@ describe('result line', () => {
 })
 
 describe('verdictOf', () => {
-  it('passes when every checked provider is ok, with missing secrets shown but not counted', () => {
+  it('passes when every provider was checked and is ok', () => {
+    const v = verdictOf([
+      ['reed', ok(2)],
+      ['jooble', ok(1)],
+    ])
+    expect(v.passed).toBe(true)
+    expect(v.lines).toContain('checked=2 ok=2 failed=0 not_checked=0 verdict=pass')
+  })
+
+  it('a missing secret fails the verdict, and is not counted as a failure of the provider', () => {
     const v = verdictOf([
       ['reed', ok(2)],
       ['jooble', NOT_CHECKED],
     ])
-    expect(v.passed).toBe(true)
+    expect(v.passed).toBe(false)
+    expect(v.failed).toBe(0)
     expect(v.lines).toContain('NOT CHECKED  jooble: secret missing (not a pass)')
-    expect(v.lines).toContain('checked=1 ok=1 failed=0 not_checked=1 verdict=pass')
+    expect(v.lines).toContain('checked=1 ok=1 failed=0 not_checked=1 verdict=fail')
   })
 
   it('fails when any provider failed, and still lists every provider', () => {

@@ -32,20 +32,21 @@ export function failed(failure: FailureClass): CheckResult {
   return { outcome: 'failed', failure }
 }
 
-/** An answer with nothing in it is not a pass: every checked request always expects one item. */
+/**
+ * An answer with nothing in it is not a pass. A job source counts its records; a model check counts
+ * the one schema-valid answer, whatever it extracted.
+ */
 export function ok(count: number): CheckResult {
   return Number.isSafeInteger(count) && count >= 1 ? { outcome: 'ok', count } : failed('empty')
 }
 
-const PROVIDER_ID = /^[a-z0-9-]{1,40}$/
 const MAX_COUNT = 999_999
 
 export const RESULT_LINE = new RegExp(
   `^provider=([a-z0-9-]{1,40}) outcome=(?:ok count=(\\d{1,6})|failed class=(${FAILURE_CLASSES.join('|')})|not_checked reason=secret_missing)$`,
 )
 
-export function formatResult(provider: string, result: CheckResult): string {
-  if (!PROVIDER_ID.test(provider)) throw new RangeError('provider id outside the canary vocabulary')
+function lineOf(provider: string, result: CheckResult): string {
   switch (result.outcome) {
     case 'ok':
       return `provider=${provider} outcome=ok count=${Math.min(result.count, MAX_COUNT)}`
@@ -54,6 +55,13 @@ export function formatResult(provider: string, result: CheckResult): string {
     case 'not_checked':
       return `provider=${provider} outcome=not_checked reason=secret_missing`
   }
+}
+
+/** The line to print. Throws, without repeating the value, on anything outside `RESULT_LINE`. */
+export function formatResult(provider: string, result: CheckResult): string {
+  const line = lineOf(provider, result)
+  if (!RESULT_LINE.test(line)) throw new RangeError('result line outside the canary vocabulary')
+  return line
 }
 
 /** Reads one result line back. Anything that is not exactly a line for `provider` is `no_result`. */
@@ -71,14 +79,14 @@ export interface Verdict {
   readonly ok: number
   readonly failed: number
   readonly notChecked: number
-  /** False when any provider failed, or when not one provider was checked at all. */
+  /** True only when every expected provider was checked and is ok, and there is at least one. */
   readonly passed: boolean
 }
 
 /**
  * The job's verdict over every expected provider. A provider with no readable result counts as
- * failed (`no_result`), a missing secret is shown as NOT CHECKED and never counted as a pass, and
- * zero providers checked is a failure even when nothing failed.
+ * failed (`no_result`). A missing secret is shown as NOT CHECKED: not a failure of the provider, but
+ * it fails the verdict, as does zero providers checked.
  */
 export function verdictOf(results: ReadonlyArray<readonly [string, CheckResult]>): Verdict {
   let okCount = 0
@@ -97,7 +105,7 @@ export function verdictOf(results: ReadonlyArray<readonly [string, CheckResult]>
       lines.push(`NOT CHECKED  ${provider}: secret missing (not a pass)`)
     }
   }
-  const passed = failedCount === 0 && okCount > 0
+  const passed = failedCount === 0 && notChecked === 0 && okCount > 0
   lines.push(
     `checked=${okCount + failedCount} ok=${okCount} failed=${failedCount} not_checked=${notChecked} verdict=${passed ? 'pass' : 'fail'}`,
   )

@@ -9,8 +9,8 @@ import { runChecks, type CanaryCheck, type CanaryEnv } from './run-checks'
  * `.github/workflows/provider-canary*.yml`:
  *
  *   main.ts check <result-dir> <provider-id>...   one result file per provider, always exit 0
- *   main.ts verdict <result-dir> <provider-id>... print every result; exit 1 on any failure or
- *                                                 when no provider was checked
+ *   main.ts verdict <result-dir> <provider-id>... print every result; exit 1 unless every provider
+ *                                                 was checked and is ok
  *
  * Its logs are public. Nothing but the fixed vocabulary of `canary-result.ts` is ever written.
  */

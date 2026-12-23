@@ -65,11 +65,26 @@ describe('openRouterCheck', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 
-  it('a reply the production schema rejects is a failure, never ok', async () => {
+  it('a schema-valid reply with no records is ok: the answer is counted, not its items', async () => {
     const fetchImpl: FetchLike = async (url) =>
-      url.includes('/models') ? reply(200, catalog) : reply(200, chat('{"records":"nope"}'))
-    const result = await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })
-    expect(result.outcome).toBe('failed')
+      url.includes('/models')
+        ? reply(200, catalog)
+        : reply(200, chat(JSON.stringify({ extractionVersion: '1', records: [] })))
+    expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
+      outcome: 'ok',
+      count: 1,
+    })
+  })
+
+  it('a reply the production schema rejects twice is schema_mismatch, in 2 chat calls', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async (url) =>
+      url.includes('/models') ? reply(200, catalog) : reply(200, chat('{"records":"nope"}')),
+    )
+    expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
+      outcome: 'failed',
+      failure: 'schema_mismatch',
+    })
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
   })
 
   it('a rate-limited catalog read is rate_limited', async () => {
@@ -95,36 +110,51 @@ describe('jevCheck', () => {
     })
   })
 
-  it('a malformed answer is a failure, never ok', async () => {
-    const fetchImpl: FetchLike = async () => reply(200, { model: 'jev', answers: [] })
-    expect((await jevCheck({ fetchImpl }).run({ JEV_API_KEY: 'fake' })).outcome).toBe('failed')
+  it.each([
+    // The production client reports a broken envelope as PROVIDER_ERROR, a wrong answer as INVALID_OUTPUT.
+    ['a reply outside the envelope', [], 'provider_error'],
+    ['an answer of another kind', { vacancy: { type: 'score', score: 1 } }, 'schema_mismatch'],
+  ])('%s is %s', async (_, answers, failure) => {
+    const fetchImpl: FetchLike = async () => reply(200, { model: 'jev', answers })
+    expect(await jevCheck({ fetchImpl }).run({ JEV_API_KEY: 'fake' })).toEqual({
+      outcome: 'failed',
+      failure,
+    })
   })
 })
 
 describe('cloudflareCheck', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('a structured resume from Workers AI is ok with the skill count', async () => {
-    const content = { summary: 's', skills: ['TypeScript', 'PostgreSQL'], experience: [] }
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        status: 200,
-        text: async () =>
-          JSON.stringify({ success: true, result: { response: JSON.stringify(content) } }),
-      })),
-    )
-    const env = { CLOUDFLARE_ACCOUNT_ID: 'fake-account', CLOUDFLARE_AI_TOKEN: 'fake-token' }
-    expect(await cloudflareCheck().run(env)).toEqual({ outcome: 'ok', count: 2 })
-  })
+  it.each([
+    ['two skills', ['TypeScript', 'PostgreSQL']],
+    ['no skills', []],
+  ])(
+    'a structured resume with %s is ok: the answer is counted, not its items',
+    async (_, skills) => {
+      const content = { summary: 's', skills, experience: [] }
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({ success: true, result: { response: JSON.stringify(content) } }),
+        })),
+      )
+      const env = { CLOUDFLARE_ACCOUNT_ID: 'fake-account', CLOUDFLARE_AI_TOKEN: 'fake-token' }
+      expect(await cloudflareCheck().run(env)).toEqual({ outcome: 'ok', count: 1 })
+    },
+  )
 
-  it('a 5xx is a failure, never ok', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({ ok: false, status: 503, text: async () => '{}' })),
-    )
+  it('a 5xx is provider_error, after the production client tried its second model', async () => {
+    const fetchStub = vi.fn(async () => ({ ok: false, status: 503, text: async () => '{}' }))
+    vi.stubGlobal('fetch', fetchStub)
     const env = { CLOUDFLARE_ACCOUNT_ID: 'fake-account', CLOUDFLARE_AI_TOKEN: 'fake-token' }
-    expect((await cloudflareCheck().run(env)).outcome).toBe('failed')
+    expect(await cloudflareCheck().run(env)).toEqual({
+      outcome: 'failed',
+      failure: 'provider_error',
+    })
+    expect(fetchStub).toHaveBeenCalledTimes(2)
   })
 })
