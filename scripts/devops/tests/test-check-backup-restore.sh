@@ -488,6 +488,8 @@ printf 'rm -f -v crm-restore-drill-%s-22\n' "$NOW" >"$WS/sweep-fresh.log"
 assert_red "sweep check: removing the fresh drill name is red" -- sweep_left_alone "$WS/sweep-fresh.log"
 printf 'volume rm crm_pgdata\n' >"$WS/sweep-prod.log"
 assert_red "sweep check: removing the production volume is red" -- sweep_left_alone "$WS/sweep-prod.log"
+printf 'rm -f -v crm-postgres-1\n' >"$WS/sweep-prod-ctr.log"
+assert_red "sweep check: removing the production container is red" -- sweep_left_alone "$WS/sweep-prod-ctr.log"
 assert_green "sweep: a stale drill temp dir is removed" -- test ! -e "$WS/tmp/crm-restore-drill.OLDdir"
 assert_green "sweep: a fresh drill temp dir and another dir are kept" \
   -- test -d "$WS/tmp/crm-restore-drill.NEWdir" -a -d "$WS/tmp/keep-me"
@@ -866,6 +868,14 @@ assert_red "wiring: a command after the final fi is red" \
 assert_red "wiring: a third fingerprint line is red" \
   -- add_drill "- name: Interpret the drill result" 0 \
   "        fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo"
+# Each counted line, added once more in the interpret step, is red with its own
+# count's message (the count compares the line with blanks stripped).
+for pin in "${DRILL_COUNTED[@]}"; do
+  want="${pin%%::*}" lit="${pin#*::}"
+  assert_red "wiring: one more '$lit' line in the interpret step is red" \
+    --contains "has line '$lit' $((want + 1)) times, not $want" \
+    -- add_drill "- name: Interpret the drill result" 0 "          $lit"
+done
 # Each forbid proven outside the final step (that step has its own whole-step
 # rule), red with the forbid's own message.
 INTERPRET_RUN="run: bash scripts/devops/check-backup-restore.sh --interpret"
