@@ -348,7 +348,7 @@ describe('InterviewDetailView — delete', () => {
 
 describe('InterviewDetailView — the rows a reader gets', () => {
   const bare = interview({
-    seniorName: null,
+    seniorName: '',
     hrName: null,
     vacancyUrl: null,
     callUrl: null,
