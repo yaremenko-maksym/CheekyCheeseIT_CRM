@@ -203,11 +203,11 @@ describe('unarchiveTeam', () => {
 
   it('looks up the ACTIVE senior (leftAt IS NULL, role SENIOR) and unarchives them', async () => {
     const { deps, usersService, calls, findOne } = makeDeps({ archivedAt: new Date() }, [
-      [{ userId: 'cur-senior' }],
+      [{ id: 'cur-senior' }],
     ])
     const res = await unarchiveTeam(deps, 'team-X', admin)
     expect(calls).toHaveLength(1)
-    expect(calls[0]!.projection).toEqual({ userId: teamMembers.userId })
+    expect(calls[0]!.projection).toEqual({ id: users.id })
     expect(calls[0]!.from).toBe(teamMembers)
     expect(calls[0]!.joins).toBe(1)
     const q = render(calls[0]!.where as SQL)
@@ -225,6 +225,26 @@ describe('unarchiveTeam', () => {
     await expect(unarchiveTeam(deps, 't1', admin)).rejects.toMatchObject({
       status: 404,
       response: { code: 'SENIOR_NOT_FOUND' },
+    })
+    expect(usersService.unarchive).not.toHaveBeenCalled()
+  })
+})
+
+describe('unarchiveTeam of a DROP team', () => {
+  const dropTeam = { type: 'DROP', archivedAt: new Date() }
+
+  it('unarchives its active drop (#1733 QA r1)', async () => {
+    const { deps, usersService, calls } = makeDeps(dropTeam, [[{ id: 'cur-drop' }]])
+    await unarchiveTeam(deps, 'team-D', admin)
+    expect(render(calls[0]!.where as SQL).params).toEqual(['team-D', 'DROP'])
+    expect(usersService.unarchive).toHaveBeenCalledWith('cur-drop', 'admin-1', admin)
+  })
+
+  it('404 DROP_NOT_FOUND when no drop is active on it', async () => {
+    const { deps, usersService } = makeDeps(dropTeam, [[]])
+    await expect(unarchiveTeam(deps, 'team-D', admin)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'DROP_NOT_FOUND' },
     })
     expect(usersService.unarchive).not.toHaveBeenCalled()
   })

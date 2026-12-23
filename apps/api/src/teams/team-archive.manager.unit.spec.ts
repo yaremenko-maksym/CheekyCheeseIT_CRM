@@ -139,7 +139,7 @@ describe('archiveTeam — MANAGER', () => {
 describe('unarchiveTeam — MANAGER', () => {
   it('unarchives his team through the user unarchive, passing himself as the actor', async () => {
     const h = harness({ id: 't1', managerId: 'm-1', archivedAt: new Date(), members: [] }, [
-      [{ userId: 's-1' }],
+      [{ id: 's-1' }],
     ])
     await unarchiveTeam(h.deps, 't1', mgr)
     expect(h.usersService.unarchive).toHaveBeenCalledWith('s-1', 'm-1', mgr)
