@@ -95,8 +95,10 @@ export function HardDeleteConfirm({
       <Fact label={t`Файл`}>{doc && getDocumentDisplayName(i18n, doc)}</Fact>
       <Fact label={t`Власник`}>{owner}</Fact>
       <Fact label={t`Видалено`}>
-        {/* Stryker disable next-line StringLiteral: without a known style the same full date is printed, and the types refuse it */}
-        {doc?.deletedAt ? formatDate(doc.deletedAt, locale, 'shortYYYY') : null}
+        {
+          // Stryker disable next-line StringLiteral: without a known style the same full date is printed, and the types refuse it
+          doc?.deletedAt ? formatDate(doc.deletedAt, locale, 'shortYYYY') : null
+        }
       </Fact>
     </Confirm>
   )
