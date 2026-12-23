@@ -15,6 +15,7 @@ vi.mock('@/lib/reload-guard', () => ({ holdReload: hold }))
 import {
   clearSheetRequest,
   discardDraft,
+  forgetForeignFiles,
   getCreateDraft,
   isUnresolved,
   keepDraftEdits,
@@ -29,6 +30,9 @@ import {
 } from '../create-drafts'
 import { OfflineWriteError, SessionUncheckedError } from '../row-writes'
 import { setSessionCheck } from '@/lib/session-check'
+import { enqueueUpload } from '@/lib/upload-queue'
+import * as uploads from '@/lib/upload-queue'
+import { emptyReceiptState } from '../components/ReceiptInput'
 import { answers, content, http, listenersOf, noAnswer } from './draft-fixtures'
 
 const START = Date.parse('2026-12-20T10:00:00Z')
@@ -463,6 +467,50 @@ describe('what a person sees', () => {
     const before = renders
     act(() => clearSheetRequest())
     expect(renders).toBe(before)
+  })
+})
+
+describe('the file of a receipt stays with the session that picked it', () => {
+  const file = new File(['x'], 'IMG_0001.jpg', { type: 'image/jpeg' })
+  const withFile = (documentId: string | null = 'doc-1') => ({
+    receipt: { ...emptyReceiptState(), file, fileName: file.name, uploadId: 'none', documentId },
+  })
+  const receiptOf = (id: string) => getCreateDraft(id)!.form.receipt
+  const nameOnly = { ...emptyReceiptState(), fileName: 'IMG_0001.jpg' }
+
+  it('another person signs in: the file is gone, the draft and a link stay', async () => {
+    const server = answers()
+    const mine = sendCreate('adm', content({ send: server.send, form: withFile() }))
+    await server.fail(http(400))
+    const link = { ...emptyReceiptState(), mode: 'url' as const, externalUrl: 'https://a.example' }
+    const other = sendCreate('adm', content({ form: { receipt: link } }))
+    forgetForeignFiles('adm')
+    expect(receiptOf(mine).file).toBe(file)
+    forgetForeignFiles('sen')
+    expect(receiptOf(mine)).toEqual(nameOnly)
+    expect(getCreateDraft(mine)).toMatchObject({ phase: 'failed', amount: 100 })
+    expect(receiptOf(other)).toEqual(link)
+  })
+
+  it('its upload leaves the queue, so nobody sends it again', async () => {
+    const dismiss = vi.spyOn(uploads, 'dismissUpload')
+    const { id: uploadId } = enqueueUpload(file.name, () => new Promise(() => {}))
+    const receipt = { ...withFile(null).receipt, uploadId }
+    sendCreate('adm', content({ form: { receipt } }))
+    forgetForeignFiles('sen')
+    const { result } = renderHook(() => uploads.useUploads())
+    expect(result.current).toEqual([])
+    dismiss.mockRestore()
+  })
+
+  it('an answer that comes after the switch does not bring the file back', async () => {
+    const server = answers()
+    const id = sendCreate('adm', content({ send: server.send, form: withFile() }))
+    session.knownUserId.mockReturnValue('sen')
+    forgetForeignFiles('sen')
+    await server.fail(http(400))
+    expect(phaseOf(id)).toBe('failed')
+    expect(receiptOf(id)).toEqual(nameOnly)
   })
 })
 

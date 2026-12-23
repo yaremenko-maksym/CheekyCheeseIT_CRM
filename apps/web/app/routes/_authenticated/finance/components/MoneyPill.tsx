@@ -5,7 +5,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { isUnresolved, openDraft, useCreateDrafts } from '../create-drafts'
+import { isUnresolved, openDraft, useCreateDrafts, useForgetForeignFiles } from '../create-drafts'
 import { clock, draftMoney } from '../draft-view'
 import { useSavedRowRequest } from '../open-saved-row'
 import { tValues, typeLabelMessage } from '../constants'
@@ -24,6 +24,7 @@ const RANK = { unknown: 0, failed: 1, saving: 2, saved: 3 }
  * pill, it is the snackbar above.
  */
 export function MoneyPill() {
+  useForgetForeignFiles()
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const navigate = useNavigate()

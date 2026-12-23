@@ -12,6 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 let currentRole = 'MANAGER'
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'manager-1', role: currentRole, displayName: 'Менеджер' } }),
 }))

@@ -9,6 +9,7 @@ vi.mock('@/context/auth', () => ({
 }))
 vi.mock('@tanstack/react-router', async (orig) => ({
   ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
   useNavigate: () => vi.fn(),
   useRouterState: () => '/finance',
 }))

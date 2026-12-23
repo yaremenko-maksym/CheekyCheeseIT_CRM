@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { createPortal } from 'react-dom'
 import { useDeviceClass, useMediaQuery, type DeviceClass } from '@/hooks/use-device-class'
 import { cn } from '@/lib/utils'
 import { BottomSheet, type SheetDetents } from './bottom-sheet'
@@ -67,8 +66,6 @@ export interface ResponsiveSheetProps {
    * use. The page leaves the room for it with `DOCK_ROOM`. Not for `side="center"`.
    */
   docked?: boolean | undefined
-  /** Docked with input that would be lost: a press on the page asks to close instead of acting. */
-  guarded?: boolean | undefined
   children: React.ReactNode
 }
 
@@ -112,7 +109,6 @@ export function ResponsiveSheet({
   initialFocus,
   returnFocus,
   docked = false,
-  guarded = false,
   children,
 }: ResponsiveSheetProps): React.JSX.Element {
   const device = useSheetDevice(open)
@@ -194,24 +190,12 @@ export function ResponsiveSheet({
   // Stryker disable all: layout only; happy-dom computes no layout.
   const panel = cn(
     'flex w-full flex-col sm:max-w-[400px] lg:max-w-[420px] min-[90rem]:max-w-[480px]',
-    // Under the top bar, over the guard.
-    isBeside && 'top-[calc(var(--safe-top)+3.5rem)] z-41 shadow-none',
+    // Under the top bar, and under every dialog the page opens.
+    isBeside && 'top-[calc(var(--safe-top)+3.5rem)] z-40 shadow-none',
   )
   // Stryker restore all
   return (
     <CloseContext.Provider value={close}>
-      {isBeside && open && guarded
-        ? createPortal(
-            // The page stays in view under it.
-            <div
-              aria-hidden
-              data-testid="sheet-guard"
-              className="fixed inset-0 z-40"
-              onClick={close}
-            />,
-            document.body,
-          )
-        : null}
       <Sheet open={open} onOpenChange={handleOpenChange} modal={!isBeside}>
         <SheetContent
           side="right"

@@ -17,6 +17,10 @@ const env = vi.hoisted(() => ({
   recipients: [] as object[] | Promise<never>,
   answers: [] as { ok: (v: unknown) => void; fail: (e: unknown) => void }[],
 }))
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/hooks/use-device-class', async (original) => ({
   ...(await original<object>()),
   useDeviceClass: () => env.device,

@@ -15,6 +15,10 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 // ── Mutable auth role so each test can pick the persona ─────────────────────
 // `null` = no session yet (the auth query has not resolved).
 let currentRole: string | null = 'ADMIN'
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
     user: currentRole ? { id: 'user-1', role: currentRole, displayName: 'Tester' } : null,

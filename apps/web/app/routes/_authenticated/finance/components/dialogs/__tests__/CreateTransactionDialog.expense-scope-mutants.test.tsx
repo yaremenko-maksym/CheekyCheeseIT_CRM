@@ -9,6 +9,10 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { ReceiptState } from '../../ReceiptInput'
 import { useCreateTransactionValidator } from '../create-transaction/useCreateTransactionValidator'
 
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin User' } }),
 }))

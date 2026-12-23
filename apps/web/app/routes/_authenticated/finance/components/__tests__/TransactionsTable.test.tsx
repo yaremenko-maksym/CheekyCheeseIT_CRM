@@ -550,7 +550,7 @@ describe('TransactionsTable — desktop keys and toolbar (§3.3, §6.3)', () => 
   it('the search is 220 px, 300 px once the toolbar is 960 px wide (1280 viewport, no panel), and the toolbar row never wraps', () => {
     renderTable(rows)
     const field = screen.getByTestId('finance-search-field')
-    expect(field).toHaveClass('w-[220px]', '@min-[960px]:w-[300px]')
+    expect(field).toHaveClass('w-[220px]', '@max-[800px]:w-[148px]', '@min-[960px]:w-[300px]')
     const bar = screen.getByTestId('finance-toolbar')
     expect(bar).toHaveClass('flex-nowrap')
     expect(bar).not.toHaveClass('flex-wrap')

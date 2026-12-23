@@ -6280,6 +6280,10 @@ msgstr "Джерело"
 msgid "Вибір співробітників для додавання до складу проєкту."
 msgstr "Вибір співробітників для додавання до складу проєкту."
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом."
+msgstr "Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом."
+
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Аналізуємо вакансію…"
 msgstr "Аналізуємо вакансію…"
@@ -7619,6 +7623,7 @@ msgstr "отримувач: {to}"
 msgid "Не вдалося скинути до шаблону"
 msgstr "Не вдалося скинути до шаблону"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
 #: apps/web/app/routes/_authenticated/finance/components/LostSendsDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/MoneyPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/PinnedDrafts.tsx
@@ -7842,6 +7847,10 @@ msgstr "чек"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Створюємо PDF…"
 msgstr "Створюємо PDF…"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
+msgid "Відповіді немає. Невідомо, чи завантажився чек."
+msgstr "Відповіді немає. Невідомо, чи завантажився чек."
 
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
@@ -8136,10 +8145,6 @@ msgstr "Оновлено о {updated}"
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою періодичністю ми їх збираємо. Відкрийте джерело, щоб побачити історію запусків і подій."
 msgstr "Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою періодичністю ми їх збираємо. Відкрийте джерело, щоб побачити історію запусків і подій."
-
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом."
-msgstr "Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом."
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Документ підписано"
@@ -15853,10 +15858,6 @@ msgstr "Виберіть тип оплати"
 msgid "Підтвердити розрахунок"
 msgstr "Підтвердити розрахунок"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
-msgid "Чек не завантажився: з’єднання перервалося"
-msgstr "Чек не завантажився: з’єднання перервалося"
-
 #: apps/web/app/components/shell/TopBar.tsx
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
@@ -16160,6 +16161,10 @@ msgstr "помилка"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Ім’я в шапці резюме"
 msgstr "Ім’я в шапці резюме"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
+msgid "Чек не завантажився: немає з’єднання"
+msgstr "Чек не завантажився: немає з’єднання"
 
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Щоб почати роботу, виконайте кілька кроків"
@@ -16869,7 +16874,7 @@ msgstr "Не більше 2 знаків після крапки — інакш�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.SALARY_AMOUNT_TOO_SMALL"
-msgstr "Сума занадто мала — мінімум 0.01"
+msgstr "Сума занадто мала. Мінімум 0.01"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

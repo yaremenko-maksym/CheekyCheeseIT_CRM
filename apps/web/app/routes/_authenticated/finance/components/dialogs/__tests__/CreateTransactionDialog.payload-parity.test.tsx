@@ -19,6 +19,10 @@ const { me, post } = vi.hoisted(() => ({
     Promise.resolve({ data: url === '/documents' ? { id: 'doc-9' } : {} }),
   ),
 }))
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { ...me } }) }))
 vi.mock('@/lib/axios', () => ({
   api: {

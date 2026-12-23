@@ -9,9 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin One' } }),
+const auth = vi.hoisted(() => ({
+  user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin One' },
 }))
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
+vi.mock('@/context/auth', () => ({ useAuth: () => auth }))
 const post = vi.fn()
 vi.mock('@/lib/axios', () => ({
   api: {
@@ -26,7 +31,7 @@ vi.mock('@/lib/image-preview', () => ({
 
 import { dismissUpload, useUploads } from '@/lib/upload-queue'
 import { answers, content, http } from '../../../__tests__/draft-fixtures'
-import { openDraft, resetCreateDrafts, sendCreate } from '../../../create-drafts'
+import { getCreateDraft, openDraft, resetCreateDrafts, sendCreate } from '../../../create-drafts'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
 const photo = new File([new Uint8Array(1024)], 'IMG_0001.jpg', { type: 'image/jpeg' })
@@ -47,13 +52,14 @@ function Owner({ start }: { start: boolean }) {
     />
   )
 }
-function show(start = true) {
-  render(
+const show = (start = true) => showTree(<Owner start={start} />)
+function showTree(tree: React.ReactElement) {
+  return render(
     <I18nTestProvider>
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <Owner start={start} />
+        {tree}
       </QueryClientProvider>
     </I18nTestProvider>,
   )
@@ -64,6 +70,7 @@ const pick = async () =>
 beforeEach(async () => {
   localStorage.clear()
   resetCreateDrafts()
+  auth.user = { ...auth.user, id: 'admin-1' }
   await loadCatalog('uk')
   vi.clearAllMocks()
   post.mockReturnValue(new Promise(() => {}))
@@ -107,4 +114,68 @@ describe('the upload of a receipt whose form is left', () => {
     fireEvent.click(await screen.findByTestId('create-transaction-discard-act'))
     expect(signal().aborted).toBe(true)
   })
+
+  it('stops when another person signs in under the open form', async () => {
+    let render = () => {}
+    function Page() {
+      const [, again] = useState(0)
+      render = () => again((n) => n + 1)
+      return <Owner start />
+    }
+    showTree(<Page />)
+    await pick()
+    auth.user = { ...auth.user, id: 'admin-2' }
+    act(() => render())
+    expect(signal().aborted).toBe(true)
+    expect(jobs).toEqual([])
+    expect(screen.queryByTestId('receipt-file')).not.toBeInTheDocument()
+  })
+
+  it('stops when the page is left', async () => {
+    const view = show()
+    await pick()
+    view.unmount()
+    expect(signal().aborted).toBe(true)
+  })
+
+  it('goes on when the page is left with the receipt in a draft', async () => {
+    const server = answers()
+    const view = show(false)
+    let id = ''
+    act(() => void (id = sendCreate('admin-1', content({ type: 'EXPENSE', send: server.send }))))
+    await server.fail(http(400))
+    act(() => openDraft(id))
+    await pick()
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '77' },
+    })
+    view.unmount()
+    expect(signal().aborted).toBe(false)
+    // What was corrected is in the draft, though nobody pressed «Згорнути».
+    expect(getCreateDraft(id)).toMatchObject({ amount: 77, form: { receipt: { file: photo } } })
+  })
+
+  it.each([
+    ['before it is done', false],
+    ['once it is done', true],
+  ])(
+    'a kind without a receipt drops the file %s, and the next kind starts empty',
+    async (_when, isDone) => {
+      if (isDone) post.mockResolvedValue({ data: { id: 'doc-1' } })
+      show()
+      fireEvent.click(await screen.findByTestId('create-transaction-kind-trigger'))
+      fireEvent.click(await screen.findByTestId('create-transaction-type-expense'))
+      await pick()
+      if (isDone) await screen.findByText('Чек додано', { selector: 'p:not([role])' })
+      fireEvent.click(screen.getByTestId('create-transaction-kind-trigger'))
+      fireEvent.click(await screen.findByTestId('create-transaction-type-salary'))
+      expect(screen.queryByTestId('receipt-block')).not.toBeInTheDocument()
+      expect(signal().aborted).toBe(true)
+      expect(jobs).toEqual([])
+      fireEvent.click(screen.getByTestId('create-transaction-kind-trigger'))
+      fireEvent.click(await screen.findByTestId('create-transaction-type-expense'))
+      expect(screen.getByTestId('receipt-pick')).toBeInTheDocument()
+      expect(screen.queryByTestId('receipt-file')).not.toBeInTheDocument()
+    },
+  )
 })

@@ -1,7 +1,7 @@
-import { isAxiosError } from 'axios'
 import type { QueryClient } from '@tanstack/react-query'
 import { uploadDocument } from '@/hooks/use-documents'
 import { dismissUpload, enqueueUpload } from '@/lib/upload-queue'
+import { OfflineWriteError, classifyWriteError } from '../../../row-writes'
 import { emptyReceiptState, type ReceiptState } from '../../ReceiptInput'
 
 type Outcome = { documentId: string } | { error: unknown }
@@ -19,6 +19,7 @@ export function startReceiptUpload(file: File, qc: QueryClient): ReceiptState {
   requests.set(file, request)
   const { id } = enqueueUpload(file.name, async (onProgress) => {
     try {
+      if (!navigator.onLine) throw new OfflineWriteError()
       const { signal } = request
       const doc = await uploadDocument({ file, category: 'RECEIPT', onProgress, signal })
       outcomes.set(file, { documentId: doc.id })
@@ -53,9 +54,13 @@ export function withUploadedDocument(receipt: ReceiptState): ReceiptState {
     : receipt
 }
 
-/** Why the upload failed: `null` when the request got no answer. */
-export function uploadRefusal({ file }: ReceiptState): unknown {
+export type UploadFailure = { kind: 'offline' | 'unknown' } | { kind: 'refused'; error: unknown }
+
+/** Why there is no document. Without an answer the server may have stored one: that is no refusal. */
+export function uploadFailure({ file }: ReceiptState): UploadFailure {
   const outcome = file && outcomes.get(file)
-  if (!outcome || !('error' in outcome)) return null
-  return isAxiosError(outcome.error) && !outcome.error.response ? null : outcome.error
+  if (!outcome || !('error' in outcome)) return { kind: 'unknown' }
+  const { error } = outcome
+  if (error instanceof OfflineWriteError) return { kind: 'offline' }
+  return classifyWriteError(error) === 'unknown' ? { kind: 'unknown' } : { kind: 'refused', error }
 }

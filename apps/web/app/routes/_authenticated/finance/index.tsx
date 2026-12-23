@@ -250,6 +250,7 @@ function FinancePage() {
     (arg: T) =>
       // Stryker disable next-line OptionalChaining: the dialog is mounted wherever the form can open.
       isBesideForm ? leaveForm.current?.(() => run(arg)) : run(arg)
+  const openNewForm = instead(() => setShowCreate(true))
   const openListed = (tx: TransactionDto) => {
     openRow(tx)
     if (isBesideForm && draftIdOfRow(tx.id) === null) focusAfterDeskDetail(tx.id)
@@ -644,7 +645,7 @@ function FinancePage() {
             )}
             {canCreate && (
               <Button
-                onClick={() => setShowCreate(true)}
+                onClick={openNewForm}
                 data-testid="finance-create-transaction-button"
                 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
                 className={cn('relative', touchList && 'h-11 min-w-11')}
@@ -769,7 +770,7 @@ function FinancePage() {
                       onConfirmPayout={setConfirmPayoutTx}
                       onAttachReceipt={setAttachReceiptTx}
                       onDetail={instead(openListed)}
-                      {...(canCreate ? { onCreate: () => setShowCreate(true) } : {})}
+                      {...(canCreate ? { onCreate: () => openNewForm(undefined) } : {})}
                       selectedId={deskDetail?.id ?? null}
                       foldDeleted={isBesideForm || (docked && !!deskDetail)}
                       // Docked panel: ↑ / ↓ retarget it to the focused row (§3.3).

@@ -99,7 +99,6 @@ describe('ResponsiveSheet docked beside the page', () => {
   const show = (props: Partial<ResponsiveSheetProps> = {}) =>
     render(<Page {...props} />, { wrapper: I18nTestProvider })
   const row = () => screen.queryByRole('button', { name: 'Row' })
-  const guard = () => screen.queryByTestId('sheet-guard')
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -113,7 +112,6 @@ describe('ResponsiveSheet docked beside the page', () => {
     await userEvent.click(row()!)
     expect(onRow).toHaveBeenCalledTimes(1)
     expect(onOpenChange).not.toHaveBeenCalled()
-    expect(guard()).not.toBeInTheDocument()
   })
 
   it('Escape closes it, also from the page', async () => {
@@ -123,28 +121,15 @@ describe('ResponsiveSheet docked beside the page', () => {
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
   })
 
-  it('guarded: a press on the page asks to close and does nothing else', async () => {
-    show({ guarded: true })
-    await userEvent.click(guard()!)
-    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
-    expect(onRow).not.toHaveBeenCalled()
-  })
-
-  it('closed there is no guard', () => {
-    show({ guarded: true, open: false })
-    expect(guard()).not.toBeInTheDocument()
-  })
-
   it.each([
     ['narrower than 1440 px', { docked: true }, false],
     ['not asked to dock', { docked: false }, true],
     ['without the option', { docked: undefined }, true],
   ])('%s: it is modal', (_name, props, room) => {
     hasRoom = room
-    show({ ...props, guarded: true })
+    show(props)
     expect(screen.getByTestId('the-sheet')).not.toHaveAttribute('data-docked')
     expect(row()).not.toBeInTheDocument() // hidden from assistive tech under a modal
-    expect(guard()).not.toBeInTheDocument()
   })
 
   it('a phone keeps its bottom sheet', () => {

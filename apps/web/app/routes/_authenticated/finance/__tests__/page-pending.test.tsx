@@ -49,6 +49,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
   const { useSyncExternalStore } = await import('react')
   return {
     ...real,
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => (opts: { search: Record<string, unknown> }) => url.set(opts.search),
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
     createFileRoute: () => (options: unknown) => ({

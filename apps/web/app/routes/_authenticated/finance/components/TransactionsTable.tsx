@@ -69,7 +69,8 @@ function FilterBar({
   const searchRef = useRef<HTMLInputElement>(null)
   useSearchShortcut(searchRef)
   // §3.3: one row that never wraps; search 220 px, 300 px once the toolbar is 960 px wide (a 1280
-  // viewport without the panel; a container query, so the docked panel narrows it back).
+  // viewport without the panel; a container query, so the docked panel narrows it back). Below 800 px
+  // (1440 beside the docked panel) the search and the lists shrink and the reset is an icon.
   return (
     <div
       data-testid="finance-toolbar"
@@ -77,7 +78,7 @@ function FilterBar({
     >
       <div
         data-testid="finance-search-field"
-        className="relative w-[220px] shrink-0 @min-[960px]:w-[300px]"
+        className="relative w-[220px] shrink-0 @max-[800px]:w-[148px] @max-[800px]:min-w-[100px] @max-[800px]:shrink @min-[960px]:w-[300px]"
       >
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
         <Input
@@ -98,10 +99,11 @@ function FilterBar({
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 gap-1 text-muted-foreground"
+          className="h-8 shrink-0 gap-1 text-muted-foreground @max-[800px]:px-2"
           onClick={onClear}
         >
-          <X className="h-3.5 w-3.5" /> {t`Скинути`}
+          <X className="h-3.5 w-3.5" aria-hidden />
+          <span className="@max-[800px]:sr-only">{t`Скинути`}</span>
         </Button>
       )}
       {countSlot}
@@ -132,7 +134,7 @@ function FilterSelect({
       // Stryker disable next-line OptionalChaining: the toggle item is rendered only with `toggle`, so `?.` never meets undefined
       onValueChange={(v) => (v === TOGGLE_VALUE ? toggle?.onToggle() : onChange(v))}
     >
-      <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
+      <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44 @max-[800px]:min-w-20">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>

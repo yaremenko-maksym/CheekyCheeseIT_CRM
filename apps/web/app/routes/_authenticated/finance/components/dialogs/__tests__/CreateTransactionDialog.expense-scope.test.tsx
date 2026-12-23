@@ -8,6 +8,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin User' } }),
 }))
@@ -113,14 +117,16 @@ describe('CreateTransactionDialog: a refused submit', () => {
   it('moves the focus to the wrong amount', async () => {
     openExpense()
     fillValidExpense()
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '600000' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '600000' },
+    })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(screen.getByPlaceholderText('0.00')).toHaveFocus())
+    await waitFor(() => expect(screen.getByTestId('amount-currency-amount-input')).toHaveFocus())
     expect(screen.getByText('Сума не може перевищувати 500 000')).toBeInTheDocument()
     expect(api.post).not.toHaveBeenCalled()
   })
 
-  it('leaves the focus where it is when the amount is right', async () => {
+  it('moves the focus to the wrong field when the amount is right', async () => {
     openExpense()
     fillValidExpense()
     fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
@@ -129,8 +135,9 @@ describe('CreateTransactionDialog: a refused submit', () => {
     const submit = screen.getByTestId('create-transaction-submit')
     submit.focus()
     fireEvent.click(submit)
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-    expect(submit).toHaveFocus()
+    await waitFor(() =>
+      expect(screen.getByTestId('create-transaction-expense-category-input')).toHaveFocus(),
+    )
     expect(api.post).not.toHaveBeenCalled()
   })
 })

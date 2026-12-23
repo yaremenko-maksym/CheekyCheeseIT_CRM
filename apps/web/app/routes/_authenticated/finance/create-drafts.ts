@@ -1,9 +1,11 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAuth } from '@/context/auth'
 import { holdReload } from '@/lib/reload-guard'
 import { confirmUserId, knownUserId } from '@/lib/session-check'
 import { dropSendMarker, writeSendMarker } from './create-send-markers'
 import { signedAmount } from './draft-view'
+import { emptyReceiptState } from './components/ReceiptInput'
+import { dropReceiptUpload } from './components/dialogs/create-transaction/receipt-upload'
 import { OfflineWriteError, SessionUncheckedError, classifyWriteError } from './row-writes'
 import type {
   CreateForm,
@@ -71,12 +73,42 @@ function commit(next: Partial<State>): void {
   for (const listener of listeners) listener()
 }
 
-const put = (draft: CreateDraft): void =>
+/** The draft without the file of its receipt; the name stays, for the record of what was sent. */
+function withoutFile(draft: CreateDraft): CreateDraft {
+  const { receipt } = draft.form
+  if (!receipt.file) return draft
+  dropReceiptUpload(receipt)
+  const named = { ...emptyReceiptState(), fileName: receipt.fileName }
+  return { ...draft, form: { ...draft.form, receipt: named } }
+}
+
+function put(sent: CreateDraft): void {
+  const viewer = knownUserId()
+  // An answer that comes after another person signed in brings no file back into their session.
+  const draft = viewer === undefined || viewer === sent.userId ? sent : withoutFile(sent)
   commit({
     drafts: state.drafts.some((d) => d.id === draft.id)
       ? state.drafts.map((d) => (d.id === draft.id ? draft : d))
       : [...state.drafts, draft],
   })
+}
+
+/**
+ * Another person is signed in: the files the others picked, and their uploads, are gone. The draft
+ * stays, for its request may have been carried out; its own person finds it again.
+ */
+export function forgetForeignFiles(userId: string): void {
+  commit({ drafts: state.drafts.map((d) => (d.userId === userId ? d : withoutFile(d))) })
+}
+
+export function useForgetForeignFiles(): void {
+  const { user } = useAuth()
+  // Stryker disable next-line OptionalChaining: every consumer renders for a signed-in user only.
+  const userId = user?.id
+  useEffect(() => {
+    if (userId) forgetForeignFiles(userId)
+  }, [userId])
+}
 
 export const getCreateDraft = (id: string | undefined): CreateDraft | undefined =>
   state.drafts.find((d) => d.id === id)

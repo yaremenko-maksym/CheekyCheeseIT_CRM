@@ -31,6 +31,7 @@ vi.mock('@/context/auth', () => ({
 
 vi.mock('@tanstack/react-router', async (orig) => ({
   ...(await orig<typeof import('@tanstack/react-router')>()),
+  useBlocker: () => ({ status: 'idle' }),
   useNavigate: () => vi.fn(),
   Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
   createFileRoute: () => (options: unknown) => ({ options, useSearch: () => url.search }),

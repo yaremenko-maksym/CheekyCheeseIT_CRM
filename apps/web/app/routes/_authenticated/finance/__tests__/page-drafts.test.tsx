@@ -6,9 +6,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-const { env, apiGet } = vi.hoisted(() => ({
+const { env, apiGet, navigate, blocker } = vi.hoisted(() => ({
   env: { device: 'desktop', wide: false, role: 'ADMIN', search: {}, rows: [] as object[] },
   apiGet: vi.fn(),
+  navigate: vi.fn(),
+  blocker: vi.fn(),
 }))
 vi.mock('@/hooks/use-device-class', async (orig) => ({
   ...(await orig<object>()),
@@ -20,7 +22,8 @@ vi.mock('@/context/auth', () => ({
 }))
 vi.mock('@tanstack/react-router', async (orig) => ({
   ...(await orig<object>()),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
+  useBlocker: blocker,
   useRouterState: () => '/finance',
   Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
   createFileRoute: () => (options: unknown) => ({ options, useSearch: () => env.search }),
@@ -40,6 +43,8 @@ beforeEach(() => {
   localStorage.clear()
   resetCreateDrafts()
   Object.assign(env, { device: 'desktop', wide: false, role: 'ADMIN', search: {}, rows: [] })
+  navigate.mockReset()
+  blocker.mockReset().mockReturnValue({ status: 'idle' })
   apiGet.mockReset().mockImplementation((url: string) =>
     Promise.resolve({
       data:
@@ -293,18 +298,80 @@ describe('from 1440 px the form stands beside the list', () => {
     await waitFor(() => expect(form()).not.toBeInTheDocument())
   })
 
-  it('only input that would be lost puts the guard over the page', async () => {
-    const guard = () => screen.queryByTestId('sheet-guard')
+  it('the search and the sorting work beside a form with input, which stays as it is', async () => {
     await openForm()
-    expect(guard()).not.toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.type(amount(), '5')
+    // Every press goes through the pointer checks of user-event: nothing may lie over the page.
+    const search = within(screen.getByTestId('finance-search-field')).getByRole('searchbox')
+    await user.type(search, 'Олег')
+    expect(search).toHaveValue('Олег')
+    navigate.mockClear()
+    await user.click(screen.getByRole('button', { name: 'Сортування: Дата' }))
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ to: '/finance' }))
+    expect(screen.queryByTestId('sheet-guard')).not.toBeInTheDocument()
+    expect(ask()).not.toBeInTheDocument()
+    expect(amount()).toHaveValue('5,00')
+  })
+
+  it('a press on another row asks, and after a yes that row opens', async () => {
+    await openForm()
+    const user = userEvent.setup()
+    await user.type(amount(), '5')
+    await user.click(row('old'))
+    expect(ask()).toBeInTheDocument()
+    expect(detail()).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('create-transaction-dirty-close-act'))
+    expect(await screen.findByTestId('finance-detail-docked')).toHaveTextContent('7,00')
+    expect(form()).not.toBeInTheDocument()
+  })
+
+  it('«Нова транзакція» asks too, and after a yes the form is a new one', async () => {
+    await openForm()
     fireEvent.change(amount(), { target: { value: '5' } })
-    expect(guard()).toBeInTheDocument()
-    fireEvent.change(amount(), { target: { value: '' } })
-    expect(guard()).not.toBeInTheDocument()
+    fireEvent.click(await create())
+    fireEvent.click(screen.getByTestId('create-transaction-dirty-close-safe'))
+    expect(amount()).toHaveValue('5,00')
+    fireEvent.click(await create())
+    fireEvent.click(screen.getByTestId('create-transaction-dirty-close-act'))
+    expect(form()).toBeInTheDocument()
+    expect(amount()).toHaveValue('')
+    expect(ask()).not.toBeInTheDocument()
+  })
+
+  it('over a draft «Нова транзакція» opens a new form at once', async () => {
+    await openForm()
     let id = ''
     act(() => void (id = sendCreate('adm', content())))
     act(() => openDraft(id))
-    expect(guard()).toBeInTheDocument()
+    expect(screen.queryByTestId('amount-currency-amount-input')).not.toBeInTheDocument()
+    fireEvent.click(await create())
+    expect(ask()).not.toBeInTheDocument()
+    expect(amount()).toHaveValue('')
+  })
+
+  it('only input that would be lost holds the way out of the page', async () => {
+    const isHeld = () => !(blocker.mock.lastCall![0] as { disabled: boolean }).disabled
+    await openForm()
+    expect(isHeld()).toBe(false)
+    fireEvent.change(amount(), { target: { value: '5' } })
+    expect(isHeld()).toBe(true)
+    fireEvent.change(amount(), { target: { value: '' } })
+    expect(isHeld()).toBe(false)
+  })
+
+  it('leaving the page asks first: it stays, or the navigation goes on', async () => {
+    const [proceed, reset] = [vi.fn(), vi.fn()]
+    await openForm()
+    blocker.mockReturnValue({ status: 'blocked', proceed, reset })
+    fireEvent.change(amount(), { target: { value: '5' } })
+    fireEvent.click(await screen.findByTestId('create-transaction-dirty-close-safe'))
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(proceed).not.toHaveBeenCalled()
+    expect(amount()).toHaveValue('5,00')
+    fireEvent.click(screen.getByTestId('create-transaction-dirty-close-act'))
+    await waitFor(() => expect(proceed).toHaveBeenCalled())
+    expect(form()).not.toBeInTheDocument()
   })
 
   it('«Відкрити» of the snackbar opens the saved row in place of the form', async () => {

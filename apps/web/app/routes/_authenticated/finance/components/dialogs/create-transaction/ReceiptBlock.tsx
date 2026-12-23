@@ -23,7 +23,7 @@ import { useUploads } from '@/lib/upload-queue'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { emptyReceiptState, type ReceiptState } from '../../ReceiptInput'
-import { dropReceiptUpload, startReceiptUpload, uploadRefusal } from './receipt-upload'
+import { dropReceiptUpload, startReceiptUpload, uploadFailure } from './receipt-upload'
 
 /** The thumbnail is 44 CSS px; this covers a 3× screen. */
 const THUMB_EDGE = 132
@@ -91,14 +91,16 @@ export function ReceiptBlock({
   // Stryker disable next-line ConditionalExpression: equivalent, without a file nothing below reads it.
   const isRefused = file !== undefined && isLinkOnly
   const isFailed = file !== undefined && !isRefused && !isUploaded && !isUploading
-  const refusal = isFailed ? uploadRefusal(receipt) : null
+  const failure = isFailed ? uploadFailure(receipt) : null
   const shownError = isRefused
     ? translateZodCode('RECEIPT_USDT_LINK_ONLY')
-    : !isFailed
+    : failure === null
       ? error
-      : refusal === null
-        ? t`Чек не завантажився: з’єднання перервалося`
-        : getApiErrorMessage(refusal, t`Не вдалося завантажити чек`)
+      : failure.kind === 'refused'
+        ? getApiErrorMessage(failure.error, t`Не вдалося завантажити чек`)
+        : failure.kind === 'offline'
+          ? t`Чек не завантажився: немає з’єднання`
+          : t`Відповіді немає. Невідомо, чи завантажився чек.`
   const invalid = shownError
     ? { 'data-invalid': true, 'aria-describedby': errorId }
     : // Stryker disable next-line ObjectLiteral: an empty object of attributes adds none.
@@ -234,7 +236,12 @@ export function ReceiptBlock({
                     <span data-testid="receipt-percent">{job.progress}%</span>
                   </>
                 ) : (
-                  isFailed && <Trans>Не завантажено</Trans>
+                  failure !== null &&
+                  (failure.kind === 'unknown' ? (
+                    <Trans>Результат невідомий</Trans>
+                  ) : (
+                    <Trans>Не завантажено</Trans>
+                  ))
                 )}
                 {(isRefused || !isUploading) && <Size bytes={file.size} />}
               </p>
@@ -277,31 +284,29 @@ export function ReceiptBlock({
                     {replaceButton}
                   </>
                 ) : (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => replaceWith(() => ({ ...emptyReceiptState(), mode: 'url' }))}
-                      className={ACTION}
-                      data-testid="receipt-to-link"
-                      data-receipt-focus
-                      {...invalid}
-                    >
-                      <LinkIcon aria-hidden />
-                      <Trans>Замінити посиланням</Trans>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => replaceWith(emptyReceiptState)}
-                      className={REMOVE_BUTTON}
-                      data-testid="receipt-remove"
-                    >
-                      <Trash2 aria-hidden />
-                      <Trans>Видалити чек</Trans>
-                    </Button>
-                  </>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => replaceWith(() => ({ ...emptyReceiptState(), mode: 'url' }))}
+                    className={ACTION}
+                    data-testid="receipt-to-link"
+                    data-receipt-focus
+                    {...invalid}
+                  >
+                    <LinkIcon aria-hidden />
+                    <Trans>Замінити посиланням</Trans>
+                  </Button>
                 )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => replaceWith(emptyReceiptState)}
+                  className={REMOVE_BUTTON}
+                  data-testid="receipt-remove"
+                >
+                  <Trash2 aria-hidden />
+                  <Trans>Видалити чек</Trans>
+                </Button>
               </div>
             </div>
           )}

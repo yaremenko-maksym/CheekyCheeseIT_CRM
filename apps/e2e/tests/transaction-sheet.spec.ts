@@ -121,20 +121,49 @@ test.describe('from 1440 px the sheet stands beside the list', () => {
     await expect(ask(page)).toHaveCount(0)
   })
 
-  test('with input a press on the list only asks; «Залишитися» keeps everything', async ({
+  test('with input the search, the filters and the sorting work, and the form stays', async ({
     page,
   }) => {
     await openSheet(page)
     await amount(page).fill('42')
-    const box = (await row(page).boundingBox())!
-    await page.mouse.click(box.x + 40, box.y + box.height / 2)
-    await expect(ask(page)).toBeVisible()
+    const toolbar = page.getByTestId('finance-toolbar')
+    // Nothing of the filter row is cut beside the panel.
+    const cut = await toolbar.evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(cut).toBeLessThanOrEqual(0)
+    await toolbar.getByRole('combobox').last().click()
+    await page.getByRole('option', { name: 'Очікує валідації' }).click()
+    await expect(page).toHaveURL(/status=PENDING/)
+    await page.getByRole('button', { name: 'Сортування: Сума' }).click()
+    await expect(page).toHaveURL(/sort=/)
+    await toolbar.getByRole('searchbox').fill('0')
+    await expect(page).toHaveURL(/q=0/)
+    await expect(ask(page)).toHaveCount(0)
+    await expect(amount(page)).toHaveValue('42,00')
+  })
+
+  test('with input another row and another page ask first, and a yes takes the person there', async ({
+    page,
+  }) => {
+    await openSheet(page)
+    await amount(page).fill('42')
+    await row(page).click()
     await page.getByTestId('create-transaction-dirty-close-safe').click()
     await expect(amount(page)).toHaveValue('42,00')
     await expect(detail(page)).toHaveCount(0)
-    await page.keyboard.press('Escape')
+    await page.getByRole('link', { name: 'Проєкти' }).click()
+    await page.getByTestId('create-transaction-dirty-close-safe').click()
+    await expect(page).toHaveURL(/\/finance/)
+    await expect(amount(page)).toHaveValue('42,00')
+    await row(page).click()
     await page.getByTestId('create-transaction-dirty-close-act').click()
     await expect(sheet(page)).toBeHidden()
+    await expect(detail(page)).toBeVisible()
+
+    await page.getByTestId('finance-create-transaction-button').click()
+    await amount(page).fill('43')
+    await page.getByRole('link', { name: 'Проєкти' }).click()
+    await page.getByTestId('create-transaction-dirty-close-act').click()
+    await expect(page).toHaveURL(/\/projects/)
   })
 
   test('a resize across 1440 px loses no input', async ({ page }) => {

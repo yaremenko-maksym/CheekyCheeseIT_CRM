@@ -179,7 +179,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   SALARY_AMOUNT_TOO_SMALL: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_SMALL',
-    message: 'Сума занадто мала — мінімум 0.01',
+    message: 'Сума занадто мала. Мінімум 0.01',
   },
   SALARY_AMOUNT_TOO_MANY_DECIMALS: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_MANY_DECIMALS',
@@ -562,7 +562,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
 export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   TRANSACTION_AMOUNT_TOO_SMALL: 'Amount is too small. The minimum is 0.000001',
   TRANSACTION_AMOUNT_TOO_MANY_DECIMALS: 'No more than 6 decimals. Otherwise the amount is rounded',
-  SALARY_AMOUNT_TOO_SMALL: 'Amount is too small — minimum 0.01',
+  SALARY_AMOUNT_TOO_SMALL: 'Amount is too small. The minimum is 0.01',
   SALARY_AMOUNT_TOO_MANY_DECIMALS: 'No more than 2 decimals — otherwise the amount is rounded',
   AMOUNT_NOT_A_NUMBER: 'Enter the amount as a number — e.g. 1000.50',
   AMOUNT_MUST_BE_POSITIVE: 'Amount must be greater than zero',

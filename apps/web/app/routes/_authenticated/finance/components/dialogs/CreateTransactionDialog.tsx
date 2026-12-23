@@ -5,7 +5,7 @@ import { Trans } from '@lingui/react/macro'
 import { SALARY_ELIGIBLE_ROLES, formatNumber } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-device-class'
-import { useReloadGuard } from '@/hooks/use-reload-guard'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
@@ -17,6 +17,7 @@ import { ResponsiveSheet, useSheetDevice } from '@/components/ui/responsive-shee
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
+import { emptyReceiptState } from '../ReceiptInput'
 import {
   clearSheetRequest,
   discardDraft,
@@ -190,6 +191,9 @@ const KINDS_BY_ROLE: Partial<Record<string, DialogTxType[]>> = {
   MANAGER: ['ADMIN_INCOME', 'EXPENSE', 'SALARY'],
 }
 
+/** The receipt of a salary is added when it is paid. */
+const hasReceiptField = (type: DialogTxType): boolean => type !== 'SALARY'
+
 /**
  * The values a form opens with. A salary part comes prefilled from its row. Otherwise smart
  * prefill: the last kind, currency and project saved on this device; a MANAGER keeps main's
@@ -287,8 +291,8 @@ function CreateTransactionForm({
   // place instead, so nothing jumps.
   const isRecord = draft?.phase === 'unknown' || (isSending && !isSentFromHere)
   // Defers the SW reload while the open form holds typed input or a picked receipt (Task 0.6).
-  // Stryker disable next-line StringLiteral: the hold reason is only the description of a private Symbol in reload-guard.ts, never read back, so no test can observe it.
-  useReloadGuard(open && dirty && !isRecord, 'dirty-form')
+  // Leaving the page asks first too. A draft holds what is in it, so nothing is asked about it.
+  const blocker = useLeaveGuard(open && dirty && !draft)
 
   function showFieldError(field: string) {
     setShownErrors((prev) => new Set(prev).add(field))
@@ -436,12 +440,7 @@ function CreateTransactionForm({
   // receipt-carrying create flows. SALARY (create-time reminder) is
   // deliberately NOT included (A3 — the reminder is neutral; the receipt is
   // required at PAY time instead, see PaySalaryDialog).
-  const showReceipt =
-    type === 'ADMIN_INCOME' ||
-    type === 'SENIOR_INCOME' ||
-    type === 'DROP_INCOME' ||
-    type === 'EXPENSE' ||
-    type === 'MANAGER_PAYOUT'
+  const showReceipt = hasReceiptField(type)
 
   // Fetch NBU rates when non-USD/USDT currency selected, keyed by date
   const needsRate = needsConversion(currency)
@@ -607,6 +606,13 @@ function CreateTransactionForm({
     } else if (dirty) setLeaving({ next })
     else next()
   }
+  // The page is gone, or another person is signed in: a draft keeps its corrections, and what no
+  // draft holds is not sent any further.
+  const endUnclosed = useRef(() => {})
+  useEffect(() => {
+    endUnclosed.current = () => (draft ? leave(() => {}) : dropReceiptUpload(receipt))
+  })
+  useEffect(() => () => endUnclosed.current(), [])
   useImperativeHandle(leaveRef, () => leave)
   const requestClose = () => leave(onClose)
 
@@ -631,6 +637,11 @@ function CreateTransactionForm({
     // Restore the default currency (any USDT-lock is re-derived from the project).
     const defaults = { type: txType, ...kindDefaults(isManager) }
     patch(defaults)
+    // Hidden, it would still upload, and come back with the next kind.
+    if (!hasReceiptField(txType)) {
+      dropReceiptUpload(receipt)
+      patch({ receipt: emptyReceiptState() })
+    }
     setUntouched((prev) => ({ ...prev, ...defaults }))
     setShownErrors(new Set())
   }
@@ -677,7 +688,6 @@ function CreateTransactionForm({
         onOpenChange={(next) => !next && requestClose()}
         testId="create-transaction-dialog"
         docked
-        guarded={dirty || draft !== undefined}
         // Stryker disable next-line ArrayDeclaration,StringLiteral: the height of the phone sheet; happy-dom computes no layout.
         detents={['full']}
         lead={
@@ -928,15 +938,19 @@ function CreateTransactionForm({
         </div>
       </ResponsiveSheet>
       <DirtyCloseConfirm
-        open={open && leaving !== null}
+        open={open && (leaving !== null || blocker.status === 'blocked')}
         amount={typedAmount}
         hasReceipt={hasReceipt}
-        onStay={() => setLeaving(null)}
+        onStay={() => {
+          setLeaving(null)
+          blocker.reset?.()
+        }}
         onLeave={() => {
           // Nothing was sent, so its file is not uploaded either.
           dropReceiptUpload(receipt)
-          // Stryker disable next-line OptionalChaining: the confirm is open only while something waits.
-          leaving?.next()
+          // The closed form lets the navigation go on (`useLeaveGuard`).
+          if (leaving) leaving.next()
+          else onClose()
         }}
       />
       {draft && (

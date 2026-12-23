@@ -75,10 +75,10 @@ const pick = (file: File = photo) =>
   fireEvent.change(byId('input-file'), { target: { files: [file] } })
 const alert = () => screen.queryByRole('alert')
 const noAnswer = () => new AxiosError('Network Error', 'ERR_NETWORK')
-const refused = () =>
+const refused = (status = 413) =>
   // The interceptor has already put the text for the person into the message.
   new AxiosError('File too large', 'ERR_BAD_REQUEST', undefined, undefined, {
-    status: 413,
+    status,
     statusText: '',
     headers: {},
     config: { headers: new AxiosHeaders() },
@@ -223,12 +223,13 @@ describe('a file', () => {
     expect(byId('remove')).toHaveFocus()
   })
 
-  it('a lost connection says so, and «Повторити» sends the same file', async () => {
+  it('a lost answer is not called a failure, and «Повторити» sends the same file', async () => {
     open()
     pick()
     await answers[0]!.fail(noAnswer())
-    expect(alert()).toHaveTextContent('Чек не завантажився: з’єднання перервалося')
-    expect(byId('file')).toHaveTextContent('Не завантажено')
+    expect(alert()).toHaveTextContent('Відповіді немає. Невідомо, чи завантажився чек.')
+    expect(byId('file')).toHaveTextContent('Результат невідомий')
+    expect(byId('file')).not.toHaveTextContent('Не завантажено')
     expect(byId('retry')).toHaveAttribute('data-invalid', 'true')
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
     press('retry')
@@ -245,20 +246,31 @@ describe('a file', () => {
     pick()
     await answers[0]!.fail(refused())
     expect(alert()).toHaveTextContent('File too large')
+    expect(byId('file')).toHaveTextContent('Не завантажено')
+    expect(byId('file')).not.toHaveTextContent('Результат невідомий')
   })
 
-  it('a failure of another kind has a text too', async () => {
+  it('a gateway that gave up says nothing about the upload either', async () => {
     open()
     pick()
-    await answers[0]!.fail(new Error('boom'))
-    expect(alert()).not.toHaveTextContent('з’єднання перервалося')
-    expect(alert()!.textContent).not.toBe('')
+    await answers[0]!.fail(refused(504))
+    expect(alert()).toHaveTextContent('Невідомо, чи завантажився чек')
+  })
+
+  it('without a connection nothing is sent, and that is certain', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValueOnce(false)
+    open()
+    pick()
+    await act(async () => {})
+    expect(uploadDocument).not.toHaveBeenCalled()
+    expect(alert()).toHaveTextContent('Чек не завантажився: немає з’єднання')
+    expect(byId('file')).toHaveTextContent('Не завантажено')
   })
 
   it('a failure without a text gets one', async () => {
     open()
     pick()
-    await answers[0]!.fail({})
+    await answers[0]!.fail({ response: { status: 418, data: {} } })
     expect(alert()).toHaveTextContent('Не вдалося завантажити чек')
   })
 
@@ -282,6 +294,22 @@ describe('a file', () => {
     expect(chooser).toHaveBeenCalledTimes(1)
     pick(pdf)
     expect(jobs.map((job) => job.label)).toEqual(['invoice.pdf'])
+  })
+
+  it.each([
+    ['a lost answer', noAnswer],
+    ['a refusal', refused],
+  ])('after %s the receipt can be removed, and a link taken instead', async (_why, error) => {
+    open()
+    pick()
+    await answers[0]!.fail(error())
+    expect(byId('remove')).toHaveAccessibleName('Видалити чек')
+    press('remove')
+    expect(alert()).not.toBeInTheDocument()
+    expect(jobs).toHaveLength(0)
+    expect(byId('pick')).toHaveFocus()
+    press('input-mode-url')
+    expect(current).toEqual({ ...emptyReceiptState(), mode: 'url' })
   })
 
   it.each([['remove'], ['replace']])('%s: the old one is not sent any further', (how) => {

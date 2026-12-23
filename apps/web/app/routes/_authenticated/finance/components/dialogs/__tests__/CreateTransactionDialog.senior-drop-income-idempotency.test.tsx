@@ -24,6 +24,10 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 let currentRole = 'SENIOR'
 let currentUserId = 'senior-1'
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
     user: { id: currentUserId, role: currentRole, displayName: 'Tester' },
