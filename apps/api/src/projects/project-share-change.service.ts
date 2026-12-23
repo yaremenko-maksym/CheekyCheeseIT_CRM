@@ -9,7 +9,7 @@ import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import type { ResolvedSeniorShare } from '../finance/senior-share-resolver'
+import type { SeniorCutSnapshot } from '../finance/income-share-snapshot.util'
 import { NotificationsService } from '../notifications/notifications.service'
 import {
   PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
@@ -41,10 +41,10 @@ type NotifyPendingShareInput = {
   previousPercent: number | null
   /**
    * S5 H1 (item 193): the share that applies after approval and where it comes from
-   * (PROJECT→TEAM→default, `resolveSeniorShare`). `undefined` when the team overrides failed
-   * to load (backlog 187): the notification then keeps the old rendering.
+   * (PROJECT→TEAM→default, `resolveSeniorCut`: 0 with no source when no cut is owed).
+   * `undefined` when the team overrides failed to load (backlog 187): the notification then keeps the old rendering.
    */
-  effectiveAfterApproval: ResolvedSeniorShare | undefined
+  effectiveAfterApproval: SeniorCutSnapshot | undefined
   /**
    * task-notification-types-producers (позиция 6). Название снимается В МОМЕНТ
    * предложения и передаётся сюда вызывающим, у которого строка проекта уже на
@@ -161,7 +161,7 @@ export class ProjectShareChangeService {
     // The company name for the notification: `update()` already has it.
     projectName: string | null,
     // See `NotifyPendingShareInput.effectiveAfterApproval`.
-    effectiveAfterApproval: ResolvedSeniorShare | undefined,
+    effectiveAfterApproval: SeniorCutSnapshot | undefined,
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
@@ -471,18 +471,14 @@ export class ProjectShareChangeService {
    * project_finance_settings. Keeps the existing finance path (which reads
    * from financeSettings only) in sync with the new direct column.
    *
-   * task-pending-share (position 5): now also called from
-   * `approveSeniorShareChange`, which must swap the live column AND this
-   * mirror atomically (task AC3 — "одной операцией") — hence the optional
-   * `db` parameter (defaults to the plain pool handle, same
-   * `DatabaseService['db'] | DrizzleTx` pattern `UsersService.updateUserRow`
-   * already uses) so a caller inside a transaction can pass its own `tx`.
+   * The column and this mirror change together: the caller passes the transaction that writes the
+   * column.
    */
   async syncFinanceSettingsOverride(
     projectId: string,
     override: number | null,
     actorId: string,
-    db: DatabaseService['db'] | DrizzleTx = this.db.db,
+    db: DrizzleTx,
   ) {
     const existing = await db.query.projectFinanceSettings.findFirst({
       where: eq(projectFinanceSettings.projectId, projectId),

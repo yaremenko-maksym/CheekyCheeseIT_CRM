@@ -3,11 +3,13 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import {
   AccountMeterError,
-  createAccountMeter,
   MAX_METERED_ATTEMPT_ID,
   MAX_RESERVATION_AMOUNT,
-  settleDeadAttemptReservations,
   type AccountMeterBinding,
+} from './account-meter.binding'
+import {
+  createAccountMeter,
+  settleDeadAttemptReservations,
   type MeterDb,
 } from './account-meter.store'
 import { jobAccountMeterReservations } from '../../database/schema'

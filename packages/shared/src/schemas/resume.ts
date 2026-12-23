@@ -44,7 +44,8 @@ export const RESUME_LIMITS = {
    * seconds of API-wide unavailability per minute. So extraction TRUNCATES to
    * this before it touches the text at all, and the paste endpoint refuses
    * more than this. 200 000 characters is ~25x the longest real CV and
-   * normalises in about a millisecond.
+   * normalises in milliseconds — through `normalizeUnicode`: the native call takes over 20 seconds
+   * when they are combining marks of two classes in turn.
    */
   extractionRawChars: 200_000,
   /** Below this the text is not a resume — fail loudly instead of paying for a model call. */

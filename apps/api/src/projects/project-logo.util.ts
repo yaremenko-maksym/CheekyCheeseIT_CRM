@@ -6,8 +6,8 @@ import type { DatabaseService } from '../database/database.service'
 
 /**
  * Validate that the supplied `logoDocumentId` references a document with
- * `category = 'LOGO'`. ProjectId match is enforced when present — protects
- * against using the logo of another project. Throws via `apiError(...)` with `HttpStatus.BAD_REQUEST`.
+ * `category = 'LOGO'`. A document bound to a project fits that project only; on creation `projectId`
+ * is null and no bound document fits. Throws via `apiError(...)` with `HttpStatus.BAD_REQUEST`.
  * Null is treated as a clear-logo operation and short-circuits.
  */
 export async function assertLogoDocument(
@@ -26,7 +26,7 @@ export async function assertLogoDocument(
   if (row.deletedAt !== null) {
     throw apiError('LOGO_DOCUMENT_DELETED', HttpStatus.BAD_REQUEST)
   }
-  if (projectId !== null && row.projectId !== null && row.projectId !== projectId) {
+  if (row.projectId !== null && row.projectId !== projectId) {
     throw apiError('LOGO_DOCUMENT_WRONG_PROJECT', HttpStatus.BAD_REQUEST)
   }
 }

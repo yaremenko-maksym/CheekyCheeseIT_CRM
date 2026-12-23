@@ -59,6 +59,8 @@
  * them away: bare `net` no longer matches `.NET` at all.
  */
 
+import { normalizeUnicode } from './normalize-unicode'
+
 /**
  * Hard ceiling on ONE canonical keyword, and the single number the wire schema
  * caps `stackKeywords` / `matchedKeywords` at (`schemas/job-sourcing.ts` imports
@@ -287,7 +289,7 @@ export function stackTokens(raw: string | null | undefined): string[] {
   //
   // Stryker disable next-line StringLiteral: the argument names a Unicode normalisation form; every substitution either throws or leaves accents composed, which the accent-folding tests already pin — Stryker attributes both literals on this line to one mutant
   // Stryker disable next-line Regex: \p{M}+ vs \p{M} differ only for a letter carrying TWO stacked marks, which NFKD produces for no spelling in the alias table or the DOU corpus
-  const deaccented = raw.normalize('NFKD').replace(/\p{M}+/gu, '')
+  const deaccented = normalizeUnicode(raw, 'NFKD').replace(/\p{M}+/gu, '')
   let folded = transliterate(deaccented.toLowerCase())
 
   for (const [pattern, replacement] of SYMBOL_REWRITES) {
