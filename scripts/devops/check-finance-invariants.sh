@@ -59,9 +59,20 @@ list_invariants() {
 # lint_sql: the static shape every run depends on. Prints the first problem
 # and returns 1; silent and 0 when the file is fit to send.
 lint_sql() {
-  local code bare meta markers selects
+  local code bare meta markers selects allowed_meta
   [ -s "$SQL_FILE" ] || { echo "sql file missing or empty"; return 1; }
-  code="$(sed -e 's/--.*$//' "$SQL_FILE" | tr -d '\r' | grep -v '^[[:space:]]*$' || true)"
+  # Comments are whole lines only; everything else is code.
+  code="$(tr -d '\r' <"$SQL_FILE" | grep -v '^[[:space:]]*--' | grep -v '^[[:space:]]*$' || true)"
+  # Fail closed on what this line-based lint cannot see through: inline or block
+  # comments, dollar quoting, prefixed strings, backticks, and literals that span lines.
+  if grep -qE -- "--|/\*|\*/|\\\$|\`|(^|[^A-Za-z0-9_])([EeBbXx]|[Uu]&)'" <<<"$code"; then
+    echo "a construct the lint cannot parse (inline comment, dollar quote, prefixed string)"
+    return 1
+  fi
+  if sed -e "s/[^']//g" <<<"$code" | grep -qE "^('')*'$"; then
+    echo "a string literal spans lines"
+    return 1
+  fi
   [ "$(grep -c '^BEGIN' <<<"$code" || true)" = 1 ] && grep -qx 'BEGIN TRANSACTION READ ONLY;' <<<"$code" ||
     { echo "not exactly one BEGIN TRANSACTION READ ONLY"; return 1; }
   grep -qx '\\set ON_ERROR_STOP 1' <<<"$code" || { echo "no ON_ERROR_STOP"; return 1; }
@@ -73,12 +84,33 @@ lint_sql() {
   fi
   [ "$(tail -n 1 <<<"$code")" = 'ROLLBACK;' ] || { echo "last statement is not ROLLBACK"; return 1; }
   grep -qF "current_database() = :'expected_db'" <<<"$code" || { echo "no database check"; return 1; }
-  meta="$(grep -o '\\[a-z!]*' <<<"$code" | sort -u | grep -Evx '\\(set|pset|if|else|endif|echo|gset)' || true)"
+  # Every line with a backslash must be one of these exact lines (indent ignored).
+  allowed_meta="\\set ON_ERROR_STOP 1
+\\set VERBOSITY sqlstate
+\\pset pager off
+\\pset format unaligned
+\\pset tuples_only on
+SELECT current_database() = :'expected_db' AS db_ok \\gset
+\\if :db_ok
+\\else
+\\echo DB=wrong
+\\endif"
+  meta="$(grep '\\' <<<"$code" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -vxF "$allowed_meta" || true)"
   [ -z "$meta" ] || { echo "psql meta-command not allowed"; return 1; }
   # Keywords are matched outside string literals, case-insensitively, as words.
   bare="$(sed -e "s/'[^']*'//g" <<<"$code")"
   if grep -Eiqw '(insert|update|delete|merge|upsert|create|alter|drop|truncate|grant|revoke|comment|copy|commit|end|abort|savepoint|release|prepare|execute|vacuum|analyze|reindex|cluster|refresh|lock|call|do|into|notify|listen|nextval|setval|set_config|pg_sleep|dblink|lo_import|lo_export|pg_terminate_backend|pg_cancel_backend|pg_advisory_lock|pg_advisory_xact_lock|pg_read_file|pg_write_file)' <<<"$bare"; then
     echo "a write, DDL, transaction-control or side-effect keyword"
+    return 1
+  fi
+  [ "$(grep -ciw rollback <<<"$bare" || true)" = 1 ] || { echo "not exactly one ROLLBACK"; return 1; }
+  # psql variables: only :'expected_db' (checked above) and :db_ok.
+  if grep -oE ":['\"][^'\"]*['\"]?" <<<"$code" | grep -vqx ":'expected_db'"; then
+    echo "a psql variable other than expected_db / db_ok"
+    return 1
+  fi
+  if grep -oE "(^|[^:]):[A-Za-z_]+" <<<"$bare" | sed 's/^[^:]*//' | grep -vqx ':db_ok'; then
+    echo "a psql variable other than expected_db / db_ok"
     return 1
   fi
   markers="$(list_invariants)"
@@ -184,7 +216,9 @@ done <"$WORK/scanned"
 [ -s "$WORK/known_hosts" ] || verdict not_run "not_run: no host key matching the pinned fingerprint"
 
 # Same compose invocation as pg-backup.sh; psql reads the .sql file from stdin.
-REMOTE="timeout -k 30 540 docker compose -f /opt/crm/docker-compose.prod.yml -f /opt/crm/docker-compose.ghcr.yml --env-file /opt/crm/.env.production exec -T postgres psql -X -q -At -v ON_ERROR_STOP=1 -v expected_db=${EXPECTED_DB} -U crm_user -d ${EXPECTED_DB} --no-password"
+# PGOPTIONS makes every transaction of the session read-only as a second layer
+# under the file's own BEGIN TRANSACTION READ ONLY.
+REMOTE="timeout -k 30 540 docker compose -f /opt/crm/docker-compose.prod.yml -f /opt/crm/docker-compose.ghcr.yml --env-file /opt/crm/.env.production exec -T -e PGOPTIONS='-c default_transaction_read_only=on' postgres psql -X -q -At -v ON_ERROR_STOP=1 -v expected_db=${EXPECTED_DB} -U crm_user -d ${EXPECTED_DB} --no-password"
 
 set +e
 # shellcheck disable=SC2086 # SSH_EXTRA_OPTS is a test hook, split on purpose
