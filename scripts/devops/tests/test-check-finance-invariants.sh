@@ -236,9 +236,9 @@ wf_problem() {
   grep -qF "cron: '47 4 * * *'" "$f" || { echo "no nightly cron"; return 1; }
   grep -qE '^  workflow_dispatch:' "$f" || { echo "no workflow_dispatch"; return 1; }
   grep -qF "if: \${{ github.ref == 'refs/heads/main' }}" "$f" || { echo "not main-only"; return 1; }
-  local drill_runs_on
-  drill_runs_on="$(grep -m1 -E '^    runs-on:' "$DRILL_WF")"
-  [ -n "$drill_runs_on" ] && grep -qxF "$drill_runs_on" "$f" || { echo "runs-on is not the drill's literal"; return 1; }
+  # The job holds secrets: it runs on the trusted runner variable, default ubuntu-latest.
+  grep -qxF "    runs-on: \${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}" "$f" ||
+    { echo "runs-on is not the trusted runner variable"; return 1; }
   ! grep -v '^[[:space:]]*#' "$f" | grep -qE 'appleboy|capture_stdout' || { echo "uses the capturing ssh action"; return 1; }
   ! grep -qF '${{ runner.' "$f" || { echo "runner context in the workflow"; return 1; }
   grep -qx '        run: bash scripts/devops/check-finance-invariants.sh' "$f" || { echo "no check step"; return 1; }
@@ -260,6 +260,9 @@ assert_red "a workflow printing another check output is red" --contains "other t
   -- wf_problem "$WS/wf-detail.yml"
 grep -vF '[ "$VERDICT" != "ok" ]' "$WF" >"$WS/wf-nofail.yml"
 assert_red "a workflow that cannot go red is red" --contains "no fail step" -- wf_problem "$WS/wf-nofail.yml"
+awk '/^    runs-on:/{print "    runs-on: ubuntu-latest"; next} {print}' "$WF" >"$WS/wf-hardrunner.yml"
+assert_red "a hard-coded runner instead of the trusted variable is red" --contains "trusted runner" \
+  -- wf_problem "$WS/wf-hardrunner.yml"
 
 # ── the alert kind ───────────────────────────────────────────────────────────
 alert() {
