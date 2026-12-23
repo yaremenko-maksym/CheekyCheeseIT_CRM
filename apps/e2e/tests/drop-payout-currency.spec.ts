@@ -37,6 +37,7 @@ import {
   uniqueExplorerTxUrl,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { settled } from '../fixtures/settled'
 
 function uniqueSuffix(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
@@ -319,7 +320,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
       // ALSO still recomputing the anchor position for the new width — can
       // catch a transient, wrongly-scaled/positioned frame that never
       // matches what an operator actually sees. Let it settle first.
-      await page.waitForTimeout(300)
+      await settled(page)
       const calendarOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       )
