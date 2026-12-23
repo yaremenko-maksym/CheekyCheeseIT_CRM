@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject } from '../common/hr-access.service'
+import type { DatabaseService } from '../database/database.service'
 import { projectMembers, projects } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { assertNoActiveJunior } from '../projects/project-members.util'
@@ -31,7 +32,8 @@ export async function joinJuniorProject(
     .for('no key update')
   if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
   if (actor.role === 'HR') {
-    const scope = await getHrScope({ db: tx }, actor.id)
+    // `getHrScope` only reads `db.db`, which a transaction answers as well.
+    const scope = await getHrScope({ db: tx } as unknown as DatabaseService, actor.id)
     if (!hrScopeCoversProject(scope, project)) {
       throw apiError('PROJECT_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
     }

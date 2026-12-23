@@ -26,7 +26,6 @@ import {
   uniqueViolation,
   usersInsertValues,
 } from '../test/create-user-harness'
-import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { joinJuniorProject } from './junior-project.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -552,19 +551,6 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
       boom,
     )
     expect(h.auditRecord).not.toHaveBeenCalled()
-  })
-
-  it('a deadlock runs the whole creation again; the audit entry and the mail go out once', async () => {
-    const h = makeHarness()
-    h.db.transaction.mockRejectedValueOnce(
-      Object.assign(new Error('Failed query'), { cause: { code: PG_DEADLOCK_DETECTED } }),
-    )
-    await expect(h.service.createUser(baseInput({ personalEmail: 'me@home.com' }))).resolves.toBe(
-      CREATED,
-    )
-    expect(h.db.transaction).toHaveBeenCalledTimes(2)
-    expect(h.auditRecord).toHaveBeenCalledTimes(1)
-    expect(h.sendInvite).toHaveBeenCalledTimes(1)
   })
 
   it('users insert returning no row -> Error "Failed to create user" inside the tx; nothing after it runs', async () => {

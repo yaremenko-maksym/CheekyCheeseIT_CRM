@@ -3,7 +3,6 @@ import { isMonthlySalaryMissing, type Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { assertAssignableManager } from '../common/manager-assign'
 import type { DatabaseService } from '../database/database.service'
-import { withDeadlockRetry } from '../database/pg-errors'
 import { teams, userEmails, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
@@ -235,7 +234,7 @@ export class UserCreationService {
     const hrIds =
       data.role === 'SENIOR' && data.teamMode !== 'JOIN_DROP_TEAM' ? enrolledHrIds(data) : []
 
-    const createRows = async (tx: DrizzleTx): Promise<User[]> => {
+    const rows = await this.db.db.transaction(async (tx) => {
       // PR #1690 (SR-L-3): the HRs `assertTeamStaff` read unlocked, re-checked under their row locks.
       // Archived meanwhile: refused before the first write.
       await lockJoiningUsers(tx, { HR: hrIds })
@@ -280,8 +279,7 @@ export class UserCreationService {
         await joinJuniorProject(tx, createdUser.id, data.projectId, actor)
       }
       return insertedRows
-    }
-    const rows = await withDeadlockRetry(() => this.db.db.transaction(createRows))
+    })
 
     const created = rows[0]
     if (!created) throw new Error('Failed to create user')
