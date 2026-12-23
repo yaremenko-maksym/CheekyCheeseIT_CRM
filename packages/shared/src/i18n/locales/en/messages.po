@@ -9005,6 +9005,10 @@ msgstr "Ask an administrator to create a contract template for this role"
 msgid "Активний"
 msgstr "Active"
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після крапки."
+msgstr "“{text}” can be read two ways. Write {whole}, or a number with no more than {maxDecimals} decimals."
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Не вдалося завантажити чергу"

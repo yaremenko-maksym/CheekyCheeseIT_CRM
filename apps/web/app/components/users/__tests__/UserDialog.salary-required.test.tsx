@@ -243,6 +243,16 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     },
   )
 
+  it('the hint for a two-way amount offers only what the salary takes', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
+    await user.clear(salaryInput())
+    await user.type(salaryInput(), '20.125')
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      'Напишіть 20125 або число, де не більше 2 знаків після крапки.',
+    )
+  })
+
   it('a loaded rate that is not usable is asked for again', async () => {
     vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
       queryKey[0] === 'exchange-rate' ? loaded({ ...RATES, usdUah: '0' }) : loaded(),

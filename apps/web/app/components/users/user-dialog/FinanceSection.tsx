@@ -1,7 +1,11 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Percent } from 'lucide-react'
-import { SALARY_REQUIRED_ROLES, type UserProfileDto } from '@crm/shared'
+import {
+  SALARY_AMOUNT_DECIMAL_PLACES,
+  SALARY_REQUIRED_ROLES,
+  type UserProfileDto,
+} from '@crm/shared'
 import { PendingShareEditNotice } from '@/components/pending-share/cancel-pending-share'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { ShareSlider } from '@/components/ui/share-slider'
@@ -225,6 +229,7 @@ export function FinanceSection({
                         label={t`Сума`}
                         currencyLabel={t`Валюта`}
                         placeholder="0"
+                        maxDecimals={SALARY_AMOUNT_DECIMAL_PLACES}
                         // Recomputed after the first submit, so the message follows every change.
                         error={
                           attempts > 0

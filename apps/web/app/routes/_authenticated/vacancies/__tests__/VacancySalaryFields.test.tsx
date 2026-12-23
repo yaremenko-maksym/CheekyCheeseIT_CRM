@@ -69,6 +69,26 @@ describe('VacancySalaryFields — validateAmount boundary (CI-MUT, fix-round A)'
     expect(screen.getByText(message)).toBeInTheDocument()
   })
 
+  it.each([
+    [
+      'uk',
+      'Суму «20.125» можна прочитати по-різному. Напишіть 20125 або число, де не більше 2 знаків після крапки.',
+    ],
+    ['en', '“20.125” can be read two ways. Write 20125, or a number with no more than 2 decimals.'],
+  ] as const)('%s: the hint offers only amounts this field takes', async (locale, message) => {
+    await loadCatalog(locale)
+    renderHarness()
+    const min = screen.getByTestId('vacancy-form-salary-min')
+    fireEvent.change(min, { target: { value: '20.125' } })
+    fireEvent.blur(min)
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    for (const offered of ['20125', '20.12']) {
+      fireEvent.change(min, { target: { value: offered } })
+      fireEvent.blur(min)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    }
+  })
+
   it('the largest amount the API takes is accepted', () => {
     renderHarness()
     const min = screen.getByTestId('vacancy-form-salary-min')

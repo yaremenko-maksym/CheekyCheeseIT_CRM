@@ -53,6 +53,7 @@ export function AmountCurrencyInput({
   disableCurrency,
   disableAmount,
   wholeNumber,
+  maxDecimals,
   error: callerError,
   errorTestId,
 }: {
@@ -88,6 +89,8 @@ export function AmountCurrencyInput({
    * number is explained here.
    */
   wholeNumber?: boolean
+  /** The caller's decimals limit when it is tighter than a transaction's, so the hint keeps to it. */
+  maxDecimals?: number
   /** Inline validation message rendered under the amount input. */
   error?: string | undefined
   /** data-testid for the error <p> (caller-supplied for E2E). */
@@ -135,7 +138,7 @@ export function AmountCurrencyInput({
   // A rate that cannot convert (`usdUah: "0"`) is no rate: no hint, not "Infinity".
   const rates = convertAmount(1, currency, 'USD', data) === null ? undefined : data
 
-  const textError = wholeNumber ? undefined : amountTextError(String(amount))
+  const textError = wholeNumber ? undefined : amountTextError(String(amount), maxDecimals)
   // A half-typed group is not an error yet: neither message shows until blur or Enter.
   const [typing, setTyping] = useState(false)
   const unfinished = typing && textError && UNFINISHED_GROUP.test(String(amount).trim())

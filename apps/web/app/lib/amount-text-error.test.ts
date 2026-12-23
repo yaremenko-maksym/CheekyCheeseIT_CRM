@@ -30,6 +30,15 @@ describe('amountTextError', () => {
     )
   })
 
+  it.each([
+    ['20.125', '20125 або число, де не більше 2 знаків після крапки'],
+    ['20.120', '20120 або 20.12'],
+  ])('%j where the field takes two decimals: only amounts it accepts', (text, offered) => {
+    expect(i18n._(amountTextError(text, 2)!)).toBe(
+      `Суму «${text}» можна прочитати по-різному. Напишіть ${offered}.`,
+    )
+  })
+
   it.each(['-5', '1,000,000', '12 USD'])('%j is not a number', (text) => {
     expect(i18n._(amountTextError(text)!)).toBe(NOT_A_NUMBER)
   })
