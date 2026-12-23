@@ -39,6 +39,15 @@ export const tosPdfPreviewSchema = z.object({
   bodyMarkdown: z.string().min(1).max(100_000),
 })
 
+/**
+ * The account the wizard was opened for. Another tab can sign another account in, and the cookie is
+ * shared: the ids differ then, and the acceptance is refused.
+ * shortcut: optional until the web client sends it, then make it required.
+ */
+export const acceptTosSchema = z.object({
+  userId: z.string().uuid().optional(),
+})
+
 export const tosAcceptanceSchema = z.object({
   id: z.string().uuid(),
   userId: z.string().uuid(),

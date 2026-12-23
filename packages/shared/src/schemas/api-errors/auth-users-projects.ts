@@ -112,6 +112,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'TEAM_ACCOUNTANT_MUST_BE_ACCOUNTANT',
   'TEAM_HR_MEMBER_MUST_BE_HR',
   'TECHNICAL_ROLES_SENIOR_ONLY',
+  'TOS_ACCEPT_ACCOUNT_CHANGED',
   'USER_ALREADY_ARCHIVED',
   'USER_EMAIL_EXISTS',
   'USER_NOT_ARCHIVED',
@@ -222,6 +223,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   TEAM_ACCOUNTANT_MUST_BE_ACCOUNTANT: [],
   TEAM_HR_MEMBER_MUST_BE_HR: [],
   TECHNICAL_ROLES_SENIOR_ONLY: [],
+  TOS_ACCEPT_ACCOUNT_CHANGED: [],
   USER_ALREADY_ARCHIVED: [],
   USER_EMAIL_EXISTS: [],
   USER_NOT_ARCHIVED: [],
@@ -637,6 +639,11 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     id: 'api-error.TECHNICAL_ROLES_SENIOR_ONLY',
     message: 'Технічні ролі можна вказати лише сеньйору',
   },
+  TOS_ACCEPT_ACCOUNT_CHANGED: /* i18n */ {
+    id: 'api-error.TOS_ACCEPT_ACCOUNT_CHANGED',
+    message:
+      'У цьому браузері вже інший акаунт, тому умови не прийнято. Оновіть сторінку й перевірте, під ким ви увійшли',
+  },
   USER_ALREADY_ARCHIVED: /* i18n */ {
     id: 'api-error.USER_ALREADY_ARCHIVED',
     message: 'Користувача вже заархівовано',
@@ -779,6 +786,8 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   TEAM_ACCOUNTANT_MUST_BE_ACCOUNTANT: 'This section is not available for your role',
   TEAM_HR_MEMBER_MUST_BE_HR: 'A team HR must be a user with the HR role',
   TECHNICAL_ROLES_SENIOR_ONLY: 'Technical roles can only be set for a senior',
+  TOS_ACCEPT_ACCOUNT_CHANGED:
+    'This browser is now signed in to another account, so the terms were not accepted. Reload the page and check who you are signed in as',
   USER_ALREADY_ARCHIVED: 'The user is already archived',
   USER_EMAIL_EXISTS: 'This email is already taken. Enter a different one',
   USER_NOT_ARCHIVED: 'The user is not archived',
