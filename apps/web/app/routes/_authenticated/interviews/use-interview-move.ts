@@ -151,6 +151,8 @@ export function useInterviewMove({ queryKey }: UseInterviewMoveOptions): UseInte
       (updated) => {
         if (seq !== seqRef.current) return
         invalidate()
+        // a card that enters HIRED changes its project's state: the projects list shows it
+        if (stage === 'HIRED') void queryClient.invalidateQueries({ queryKey: ['projects'] })
         if (!undoable) return
         // moving a project-less card back into HIRED would create a project unconfirmed
         const canUndo = fromStage !== 'HIRED' || Boolean(updated.createdProjectId)

@@ -43,7 +43,9 @@ vi.mock('@tanstack/react-router', async (orig) => {
   }
 })
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), custom: vi.fn(), dismiss: vi.fn() },
+}))
 vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
 vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => layout.device }))
 vi.mock('../use-wide-screen', () => ({ useWideScreen: () => layout.wide }))
@@ -125,7 +127,10 @@ vi.mock('../components/KanbanColumn', () => ({
     onMove?: (i: StubCard) => void
     canDrag?: boolean | ((i: StubCard) => boolean)
     canMove?: (i: StubCard) => boolean
+    isLoading?: boolean
   }) => {
+    // the real column draws the skeleton while the board loads
+    if (props.isLoading) return <div className="animate-pulse" />
     seen.columns[props.stage] = props.interviews.map((i) => i.id)
     for (const i of props.interviews) {
       const drag = typeof props.canDrag === 'function' ? props.canDrag(i) : !!props.canDrag
@@ -154,7 +159,9 @@ vi.mock('../components/InterviewList', () => ({
     onOpen: (i: StubCard) => void
     onMove: (i: StubCard) => void
     canMove: boolean | ((i: StubCard) => boolean)
+    isLoading: boolean
   }) => {
+    if (props.isLoading) return <div className="animate-pulse" />
     seen.list = props.interviews.map((i) => i.id)
     return (
       <div data-testid="interview-list-stub">
@@ -223,6 +230,7 @@ import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { Route } from '../index'
+import { ALL_STAGES } from '../constants'
 
 const InterviewsPage = Route.options.component as React.ComponentType
 
@@ -442,14 +450,18 @@ describe('/interviews — loading and first paint', () => {
   it('paints the toolbar and the board with no entrance fade', async () => {
     renderPage()
     const columns = await screen.findAllByTestId('kanban-column-stub')
-    expect(columns).toHaveLength(9)
+    expect(columns).toHaveLength(ALL_STAGES.length)
     // `toBeVisible` fails on any ancestor at opacity 0, where an entrance fade starts
     for (const column of columns) expect(column).toBeVisible()
     expect(screen.getByRole('button', { name: NEW_INTERVIEW })).toBeVisible()
   })
 
   it('a failed load shows the error, and the retry loads the board', async () => {
-    vi.mocked(api.get).mockRejectedValueOnce(new Error('down'))
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url.startsWith('/interviews?')
+        ? Promise.reject(new Error('down'))
+        : Promise.resolve({ data: [] }),
+    )
     renderPage()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Не вдалося завантажити співбесіди')
