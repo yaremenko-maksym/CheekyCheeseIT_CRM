@@ -6,10 +6,12 @@
  * them, and records each request, so a refetch after a move shows what the server would hold.
  */
 import type { Page, Request, Route } from '@playwright/test'
-import { API_RE } from './route-helpers'
+import { apiErrorEnvelopeSchema } from '../../../../packages/shared/src/schemas/api-errors'
+import { interviewSchema } from '../../../../packages/shared/src/schemas/interviews'
+import { API_RE, jsonValid, noContent } from './route-helpers'
 import { INTERVIEWS } from './mock-data'
 
-export type Card = Omit<(typeof INTERVIEWS)[number], 'stage'> & {
+export type Card = Omit<(typeof INTERVIEWS)[number], 'stage' | 'createdProjectId'> & {
   stage: string
   createdProjectId?: string | null
 }
@@ -33,13 +35,14 @@ export interface BoardMock {
   holdNextMove(): () => void
 }
 
-export const NEW_INTERVIEW_ID = 'new-interview-id'
-export const NEW_PROJECT_ID = 'project-from-hire-id'
+export const NEW_INTERVIEW_ID = 'c1000000-0000-4000-8000-0000000000aa'
+export const NEW_PROJECT_ID = 'c2000000-0000-4000-8000-0000000000aa'
 
 const RESERVED = new Set(['seniors', 'hr-summary', 'unmatched'])
 
-function json(route: Route, body: unknown, status = 200) {
-  return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+function notFound(route: Route) {
+  const body = { statusCode: 404, code: 'INTERVIEW_NOT_FOUND', message: 'Interview not found' }
+  return jsonValid(route, apiErrorEnvelopeSchema, body, 404)
 }
 
 /** Moves `card` to `index` of `stage` and renumbers both columns of its senior, as the API does. */
@@ -91,10 +94,10 @@ export async function mockBoard(page: Page, initial: Card[] = INTERVIEWS): Promi
         position: board.cards.filter((c) => c.stage === 'HR_SCREEN').length,
       }
       board.cards = [...board.cards, card]
-      return json(route, card, 201)
+      return jsonValid(route, interviewSchema, card, 201)
     }
     board.boardGets.push(request.url())
-    return json(route, board.cards)
+    return jsonValid(route, interviewSchema.array(), board.cards)
   })
 
   await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)$`), (route) => {
@@ -102,20 +105,20 @@ export async function mockBoard(page: Page, initial: Card[] = INTERVIEWS): Promi
     const id = new URL(request.url()).pathname.split('/').pop() ?? ''
     if (RESERVED.has(id)) return route.fallback()
     const card = board.cards.find((c) => c.id === id)
-    if (!card) return json(route, { message: 'not found' }, 404)
+    if (!card) return notFound(route)
     if (request.method() === 'DELETE') {
       board.deletes.push(id)
       board.cards = board.cards.filter((c) => c.id !== id)
-      return route.fulfill({ status: 204 })
+      return noContent(route)
     }
     if (request.method() === 'PATCH') {
       const body = request.postDataJSON() as Record<string, unknown>
       board.edits.push({ id, body })
       const updated = { ...card, ...body }
       board.cards = board.cards.map((c) => (c.id === id ? updated : c))
-      return json(route, updated)
+      return jsonValid(route, interviewSchema, updated)
     }
-    return json(route, card)
+    return jsonValid(route, interviewSchema, card)
   })
 
   await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)/move$`), async (route) => {
@@ -128,18 +131,20 @@ export async function mockBoard(page: Page, initial: Card[] = INTERVIEWS): Promi
     if (waitFor) await waitFor
     if (failNext) {
       failNext = false
-      return json(route, { message: 'error' }, 500)
+      const body = { statusCode: 500, code: 'GENERIC', message: 'Internal server error' }
+      return jsonValid(route, apiErrorEnvelopeSchema, body, 500)
     }
     const card = board.cards.find((c) => c.id === id)
-    if (!card) return json(route, { message: 'not found' }, 404)
+    if (!card) return notFound(route)
     board.cards = place(board.cards, card, body.stage, body.position)
     if (body.project) {
       board.cards = board.cards.map((c) =>
         c.id === id ? { ...c, createdProjectId: NEW_PROJECT_ID } : c,
       )
     }
-    return json(
+    return jsonValid(
       route,
+      interviewSchema,
       board.cards.find((c) => c.id === id),
     )
   })

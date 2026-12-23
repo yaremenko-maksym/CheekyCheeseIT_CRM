@@ -9,7 +9,7 @@
  * viewport crosses the 1024 px breakpoint. Phone flows live in `interviews-v2-phone.spec.ts`.
  */
 import type { Locator, Page } from '@playwright/test'
-import { test, expect, mockAuthAs, API_RE, USERS } from './fixtures'
+import { test, expect, mockAuthAs, API_RE, INTERVIEWS, USERS } from './fixtures'
 import type { MockUser } from './fixtures/mock-data'
 import { mockBoard, nextMove, NEW_INTERVIEW_ID, type BoardMock } from './fixtures/interviews-board'
 import { assertInCatalog, loadMessages } from '../fixtures/catalog'
@@ -137,7 +137,7 @@ test.describe('Interviews v2 — desktop board', () => {
     await expect(page.getByText(L('Співбесіду збережено'))).toBeVisible()
     expect(board.edits).toHaveLength(1)
     expect(board.edits[0]).toMatchObject({
-      id: 'interview-1-id',
+      id: INTERVIEWS[0]!.id,
       body: { companyName: 'Acme Holdings' },
     })
     // back in the read view, which still covers the board
@@ -158,14 +158,14 @@ test.describe('Interviews v2 — desktop board', () => {
     // polled: the board changes before the request reaches the mock
     await expect
       .poll(() => board.moves)
-      .toEqual([{ id: 'interview-1-id', body: { stage: 'ENGLISH_CHECK', position: 0 } }])
+      .toEqual([{ id: INTERVIEWS[0]!.id, body: { stage: 'ENGLISH_CHECK', position: 0 } }])
 
     await toast.getByRole('button', { name: L('Скасувати') }).click()
     await expect(column(page, 'HR-скринінг').getByText('Acme Corp')).toBeVisible()
     await expect(column(page, 'Англійська').getByText('Acme Corp')).toHaveCount(0)
     await expect.poll(() => board.moves).toHaveLength(2)
     expect(board.moves[1]).toEqual({
-      id: 'interview-1-id',
+      id: INTERVIEWS[0]!.id,
       body: { stage: 'HR_SCREEN', position: 0 },
     })
   })
@@ -181,7 +181,7 @@ test.describe('Interviews v2 — desktop board', () => {
     // «Final Stage Corp» already sits in «Фінальна»: the card goes last, at 1.
     await expect
       .poll(() => board.moves)
-      .toEqual([{ id: 'interview-1-id', body: { stage: 'FINAL_INTERVIEW', position: 1 } }])
+      .toEqual([{ id: INTERVIEWS[0]!.id, body: { stage: 'FINAL_INTERVIEW', position: 1 } }])
   })
 
   test('a failed move shows on the board first, then rolls back with an error', async ({
@@ -280,7 +280,7 @@ test.describe('Interviews v2 — desktop board', () => {
     await expect(column(page, 'Найнято').getByText('Acme Corp')).toBeVisible()
     await expect
       .poll(() => board.moves)
-      .toEqual([{ id: 'interview-1-id', body: { stage: 'HIRED', position: 1 } }])
+      .toEqual([{ id: INTERVIEWS[0]!.id, body: { stage: 'HIRED', position: 1 } }])
   })
 
   test('ADMIN delete asks first and removes the card', async ({ page }) => {
@@ -293,7 +293,7 @@ test.describe('Interviews v2 — desktop board', () => {
 
     await expect(stages(page).getByText('Acme Corp', { exact: true })).toHaveCount(0)
     await expect(stages(page).getByText('Beta Startup', { exact: true })).toBeVisible()
-    expect(board.deletes).toEqual(['interview-1-id'])
+    expect(board.deletes).toEqual([INTERVIEWS[0]!.id])
   })
 
   test('ADMIN «Сеньйор: усі» asks for every board; choosing a senior asks for his', async ({

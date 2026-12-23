@@ -945,7 +945,7 @@ test.describe('Interviews (Kanban) page', () => {
         const over =
           ((await liveRegion.textContent()) ?? '').match(/droppable area ([A-Za-z0-9_-]+)/)?.[1] ??
           null
-        return over && over !== 'interview-1-id' ? (stageOfCard.get(over) ?? over) : over
+        return over && over !== INTERVIEWS[0]!.id ? (stageOfCard.get(over) ?? over) : over
       }
       // HR_SCREEN → ENGLISH_CHECK → TECH → FINAL → CLIENT → HIRED (the redesigned board has no
       // OFFER_RECEIVED column).

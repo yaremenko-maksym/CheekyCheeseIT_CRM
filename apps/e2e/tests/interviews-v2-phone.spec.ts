@@ -8,6 +8,10 @@
 import type { Page } from '@playwright/test'
 import { test, expect, mockAuthAs, API_RE, INTERVIEWS, USERS } from './fixtures'
 import { mockBoard } from './fixtures/interviews-board'
+import { jsonValid, noContent } from './fixtures/route-helpers'
+import { interviewSchema } from '../../../packages/shared/src/schemas/interviews'
+import { meetingRecorderUnmatchedRecordingSchema } from '../../../packages/shared/src/schemas/meeting-recorder'
+import { teamSchema } from '../../../packages/shared/src/schemas/teams'
 import { assertInCatalog, loadMessages } from '../fixtures/catalog'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
@@ -72,7 +76,7 @@ test.describe('Interviews v2 — phone', () => {
     // polled: the list changes before the request reaches the mock
     await expect
       .poll(() => board.moves)
-      .toEqual([{ id: 'interview-1-id', body: { stage: 'ENGLISH_CHECK', position: 0 } }])
+      .toEqual([{ id: INTERVIEWS[0]!.id, body: { stage: 'ENGLISH_CHECK', position: 0 } }])
 
     const toast = page
       .getByRole('status')
@@ -82,13 +86,13 @@ test.describe('Interviews v2 — phone', () => {
     await expect(chip(page, 'HR-скринінг')).toHaveAccessibleName(`${L('HR-скринінг')} 1`)
     await expect
       .poll(() => board.moves[1])
-      .toEqual({ id: 'interview-1-id', body: { stage: 'HR_SCREEN', position: 0 } })
+      .toEqual({ id: INTERVIEWS[0]!.id, body: { stage: 'HR_SCREEN', position: 0 } })
   })
 
   test('a teamless SENIOR gets the team screen, not an empty board', async ({ page }) => {
     await mockAuthAs(page, USERS.seniorOrphan)
     await page.route(new RegExp(`${API_RE}/teams(\\?.*)?$`), (r) =>
-      r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+      jsonValid(r, teamSchema.array(), []),
     )
     await page.goto('/interviews')
 
@@ -127,29 +131,18 @@ test.describe('Interviews v2 — phone', () => {
         updatedAt: '2026-10-07T17:43:00.000Z',
       },
     ]
-    // the link dialog parses its list strictly: a uuid id and the full notes set
-    const linkTarget = {
-      ...INTERVIEWS[0],
-      id: '33333333-3333-4333-8333-333333333333',
-      notesCorpTech: null,
-    }
     let linkBody: unknown = null
     await page.route(new RegExp(`${API_RE}/interview-recordings/unmatched$`), (r) =>
-      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(unmatched) }),
+      jsonValid(r, meetingRecorderUnmatchedRecordingSchema.array(), unmatched),
     )
     await page.route(
       (url) => url.pathname.endsWith('/interviews') && url.searchParams.has('seniorId'),
-      (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([linkTarget]),
-        }),
+      (r) => jsonValid(r, interviewSchema.array(), [INTERVIEWS[0]]),
     )
     await page.route(new RegExp(`${API_RE}/interview-recordings/${recordingId}/link$`), (r) => {
       linkBody = r.request().postDataJSON()
       unmatched = []
-      return r.fulfill({ status: 204 })
+      return noContent(r)
     })
 
     await page.goto('/interviews/unmatched')
@@ -161,6 +154,6 @@ test.describe('Interviews v2 — phone', () => {
     await dialog.getByRole('button', { name: L('Прив’язати'), exact: true }).click()
 
     await expect(page.getByText(L('Неприв’язаних записів немає'))).toBeVisible()
-    expect(linkBody).toMatchObject({ interviewId: linkTarget.id })
+    expect(linkBody).toMatchObject({ interviewId: INTERVIEWS[0]!.id })
   })
 })
