@@ -6,6 +6,7 @@ import {
   contractStatusMeDtoSchema,
   signedContractSchema,
 } from '../../../../packages/shared/src/schemas/contracts'
+import { presignedDownloadSchema } from '../../../../packages/shared/src/schemas/documents'
 import { contractVariablesResponseSchema } from '../../../../packages/shared/src/schemas/employee-contracts'
 import {
   dropPaymentDtoSchema,
@@ -38,11 +39,12 @@ export async function mockMiscRoutes(page: Page, user: MockUser) {
   // request hits the real backend → 401 → axios interceptor → location.href =
   // '/login' → user gets logged out mid-navigation (root cause for PR #48 fails).
   await page.route(new RegExp(`${API_RE}/documents/([^/?]+)/download$`), (r) =>
-    jsonOk(r, {
+    jsonValid(r, presignedDownloadSchema, {
       url: 'http://localhost:9000/crm-documents/mock-download',
       expiresAt: '2099-01-01T00:00:00.000Z',
     }),
   )
+  // The real thumbnail endpoint streams a JPEG; no JSON schema applies.
   await page.route(new RegExp(`${API_RE}/documents/([^/?]+)/thumbnail$`), (r) => jsonOk(r, null))
   await page.route(new RegExp(`${API_RE}/documents/([^/?]+)/restore$`), (r) =>
     jsonOk(r, {

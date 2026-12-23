@@ -40,30 +40,34 @@ Owner: autotest. Branch: `test/audit-e-mock-contract`. Zone: `apps/e2e/**` + thi
   a key the schema fills with a default fails as "missing". Reason: web types are `z.infer` of these
   schemas, so typed client code cannot read a key outside the schema, and a mock that carries one
   documents a response the API does not send. Keys whose value is `undefined` are ignored (JSON drops them).
-- A1: a throw inside a route handler can only hang the request, so the helper also records the error
-  per page and the `page` fixture override in `mock-auth.ts` fails the test in teardown. That covers
-  every spec using `mockAuthAs` / the `as*` role fixtures.
+- A1 (fix round 1, CR-M-1): a mismatch is reported with `expect.soft(...)` inside the route handler,
+  and the route is still fulfilled with the original body. A throw would only hang the request;
+  `expect.soft` fails the current test for any page (fixture page, `browser.newPage()`, extra
+  contexts) and for specs that import `test` straight from `@playwright/test`. The per-page error
+  record, `assertMockContract` and the `page` fixture override are gone.
 - A1: all four shared route files (`mock-routes-core/projects/finance/misc.ts`) are migrated where a
   schema exists; they are installed for every mocked spec. Mutation echoes and routes without a
-  response schema in `@crm/shared` stay raw and are held by the ratchet (numbers in the PR).
+  response schema in `@crm/shared` stay raw, are listed in the PR, and are held by the ratchet.
   Single-spec inline mocks stay raw too (task boundary).
-- A1: a route is migrated only when `@crm/shared` has its response schema; no schema is written. The
-  rest stay raw, listed in the PR.
-- A1: the ratchet is syntactic: it counts `jsonOk(` calls and `.fulfill(` calls whose argument
-  mentions JSON, per file. It over-counts mocks built through another validating path (for example
-  `fixtures/job-queue.ts`), which is conservative. Pins are per file, so moving a raw mock to another
-  file also fails. `--update` can raise a pin; that is visible in the diff of
-  `apps/e2e/scripts/mock-contract-baseline.json`.
+- A1: a route is migrated only when `@crm/shared` has its response schema; no schema is written and
+  no schema is changed. A schema gap found on the way is named in the PR, not fixed
+  (`userProfileSchema` lacks `updatedAt`, which `GET /users/:id` sends).
+- A1 (fix round 1, CR-M-4 / SPEC-M-3): the ratchet counts every `.fulfill(` call and every `jsonOk(`
+  call in all TypeScript under `apps/e2e` (except `route-helpers.ts`, `node_modules`, generated
+  output), unless the call is visibly not JSON (a non-JSON `contentType`, or status 204). Strings,
+  template literals, regex literals and comments are skipped, so a `)` inside them does not end a
+  call. Known limit: a local helper that wraps `fulfill` counts once, at its definition.
+- A1 (fix round 1): `--update` only lowers or removes a pin. Raising a pin or adding a file is a hand
+  edit of `apps/e2e/scripts/mock-contract-baseline.json`, visible in review. Known limit: replacing
+  one raw mock by another in the same file keeps the count, so it passes.
 - A1: the ratchet runs inside `@crm/e2e`'s `lint` script (CI "Typecheck·Lint·Unit" runs `pnpm lint`),
   so there is no new workflow and no `ci.yml` edit.
-- A1: team fixture ids became UUIDs, because `teamSchema` requires them and the API sends UUIDs; two
-  specs that hard-coded the old ids now read them from `TEAMS` / `DROP_TEAM`.
+- A1: fixture ids that a schema requires to be UUIDs became UUIDs (teams, interviews, projects,
+  legend entries), as the API sends UUIDs. Specs that hard-coded the old ids now read them from the
+  fixtures.
 - A1: error bodies go through `jsonValid(route, apiErrorEnvelopeSchema, body, status)`; the default
   `GET /users/:id/contract` 404 is the first one. A mock 404 for a route whose controller returns
   `null` or a list was replaced with that real 200 body, not wrapped in an envelope.
 - A1: a schema that documents a shape the API does not send is not used for that route (`contractMeDtoSchema`
   describes `GET /contracts/me`, but the controller returns signed-contract rows, so the mock is checked
   against `signedContractSchema.array()`).
-- A1: the extra browser contexts of `finance-senior-flow.spec.ts` bypass the `page` fixture, so that test
-  calls `assertMockContract` on both pages itself. The `beforeAll` warm-up page of
-  `invoices-signing-flow.spec.ts` is left unchecked: it asserts nothing about the app.

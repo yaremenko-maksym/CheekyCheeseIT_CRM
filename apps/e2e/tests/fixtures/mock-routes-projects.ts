@@ -18,6 +18,18 @@ import {
 } from '../../../../packages/shared/src/schemas/meeting-recorder'
 import { hrContactSchema } from '../../../../packages/shared/src/schemas/projects'
 
+/** A `ProjectCredential` echo for the default create / update mocks (the web ignores the body). */
+const mockCredential = (projectId: string, id: string) => ({
+  id,
+  projectId,
+  label: 'Mock credential',
+  login: null,
+  url: null,
+  notes: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+})
+
 export async function mockProjectRoutes(page: Page, user: MockUser) {
   // Projects
   // task-junior-ux-2-hub: GET /projects/:id/hr-contact — allowlist DTO.
@@ -75,18 +87,25 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   })
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/credentials/([^/?]+)$`), (r) => {
     if (r.request().method() === 'DELETE') return r.fulfill({ status: 204, body: '' })
-    if (r.request().method() === 'PATCH')
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({}),
-      })
+    if (r.request().method() === 'PATCH') {
+      const [, projectId, id] = /\/projects\/([^/?]+)\/credentials\/([^/?]+)$/.exec(
+        r.request().url(),
+      )!
+      return jsonValid(r, projectCredentialSchema, mockCredential(projectId!, id!))
+    }
     return r.fallback()
   })
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/credentials$`), (r) => {
     if (r.request().method() === 'GET') return jsonValid(r, projectCredentialSchema.array(), [])
-    if (r.request().method() === 'POST')
-      return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({}) })
+    if (r.request().method() === 'POST') {
+      const [, projectId] = /\/projects\/([^/?]+)\/credentials$/.exec(r.request().url())!
+      return jsonValid(
+        r,
+        projectCredentialSchema,
+        mockCredential(projectId!, 'e1000000-0000-4000-8000-000000000001'),
+        201,
+      )
+    }
     return r.fallback()
   })
 
