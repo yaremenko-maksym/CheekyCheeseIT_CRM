@@ -133,6 +133,16 @@ export function dismissUpload(id: string): void {
   commit(entries.filter((e) => e !== entry))
 }
 
+/**
+ * The session changed: its jobs leave with it. A failed one holds a file, an owner and a category
+ * of the previous account, so a retry must not send them as the next one (a job that is no longer
+ * listed refuses it).
+ */
+export function dropUploads(): void {
+  for (const { attempt } of entries) attempt.release()
+  commit([])
+}
+
 export function subscribeUploads(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
