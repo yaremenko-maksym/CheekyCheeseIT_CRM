@@ -69,14 +69,18 @@ export function RefreshFailed({
       data-testid={testId}
       className="flex h-[18px] items-center gap-1.5 text-[13px] whitespace-nowrap text-foreground"
     >
-      <CloudAlert className="size-4 shrink-0 text-amber-500" aria-hidden="true" />
+      {/* Below 360 px the heading beside it needs the room: the words alone say it. */}
+      <CloudAlert
+        className="size-4 shrink-0 text-amber-500 max-[359px]:hidden"
+        aria-hidden="true"
+      />
       <Trans>Не оновлено</Trans>
       <RetryButton
         onRetry={onRetry}
         busy={busy}
         testId={`${testId}-retry`}
         variant="link"
-        className="-my-4 px-2 text-[13px]"
+        className="-my-4 px-2 text-[13px] max-[359px]:px-1"
       />
     </div>
   )

@@ -28,7 +28,7 @@ export function StatsHeading({
 }) {
   return (
     <div className="flex min-h-5 items-center justify-between gap-3">
-      <h2 className="text-xs leading-4 font-medium tracking-wide text-muted-foreground uppercase">
+      <h2 className="text-xs leading-4 font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase">
         {children}
       </h2>
       {trailing && <span className="text-[13px] text-muted-foreground">{trailing}</span>}
@@ -67,10 +67,13 @@ export function KpiGroup({ items, testId }: { items: Kpi[]; testId: string }) {
               data-slot="kpi-value"
               className={cn(
                 // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-                'text-right leading-[22px] font-semibold whitespace-nowrap tabular-nums sm:text-left sm:leading-8 sm:font-bold',
+                'text-right font-semibold whitespace-nowrap tabular-nums sm:text-left sm:font-bold',
                 long
                   ? 'text-sm tracking-tight sm:@min-[10.5rem]:text-base sm:@min-[11.75rem]:text-lg sm:@min-[13.25rem]:text-xl sm:@min-[15.75rem]:text-2xl'
                   : 'text-base sm:@min-[9.5rem]:text-lg sm:@min-[10.75rem]:text-xl sm:@min-[13rem]:text-2xl',
+                // After the sizes: `cn` drops a line height that stands before one.
+                // Stryker disable next-line StringLiteral: line height only, no test can tell these classes from none.
+                'leading-[22px] sm:leading-8',
                 item.negative ? 'text-red-400' : 'text-foreground',
               )}
             >

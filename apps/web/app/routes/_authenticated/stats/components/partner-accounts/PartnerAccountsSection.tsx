@@ -41,10 +41,10 @@ const NUM = 'min-w-[6.5rem] text-right'
 // The Status column only from 80rem (xl): at 1024 a wide row plus that column overflowed the card (SO-R3-3).
 const WIDE_QUERY = '(min-width: 80rem)'
 /**
- * Cards where the table does not fit: below 48rem, and from 90rem, where the section is the one-third
+ * Cards where the table does not fit (7-digit amounts need 660 px): below 64rem, and from 90rem, where the section is the one-third
  * column beside the chart (redesign v2).
  */
-const CARDS_QUERY = '(max-width: 47.99rem), (min-width: 90rem)'
+const CARDS_QUERY = '(max-width: 63.99rem), (min-width: 90rem)'
 
 /** Sorted accounts (§3.1) plus the id → name map the late rows resolve people with (§4.4). */
 function withPeople(list: PartnerAccountsListDto) {

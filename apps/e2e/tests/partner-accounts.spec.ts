@@ -617,17 +617,19 @@ test.describe('Statistics — ADMIN /stats screen', () => {
         new RegExp(`${API_RE}/finance/(summary|partner-accounts|income-compliance)$`),
         (r) => (broken ? jsonOk(r, {}, 500) : r.fallback()),
       )
+      // From the top of the view, not of the window: a press on a button below the fold scrolls the page.
       const places = () =>
-        view.evaluate((root) =>
-          [
+        view.evaluate((root) => {
+          const start = root.firstElementChild!.getBoundingClientRect().top
+          return [
             ...root.querySelectorAll(
               '[data-slot="kpi-value"], [data-testid^="partner-account-row"], [data-testid^="compliance-row"]',
             ),
           ].map((el) => {
             const { top, left, height } = el.getBoundingClientRect()
-            return [el.textContent, Math.round(top), Math.round(left), Math.round(height)]
-          }),
-        )
+            return [el.textContent, Math.round(top - start), Math.round(left), Math.round(height)]
+          })
+        })
       const before = await places()
       expect(before.length).toBeGreaterThan(12)
       await refetchStats(asAdmin)

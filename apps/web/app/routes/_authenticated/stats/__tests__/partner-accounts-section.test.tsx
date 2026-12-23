@@ -45,7 +45,7 @@ const realMatchMedia = window.matchMedia
 function setDevice(device: DeviceClass, wide = device === 'desktop', column = false) {
   window.matchMedia = ((query: string) => ({
     matches:
-      query === '(max-width: 47.99rem), (min-width: 90rem)'
+      query === '(max-width: 63.99rem), (min-width: 90rem)'
         ? column || device === 'mobile'
         : query === '(min-width: 80rem)'
           ? wide
@@ -388,7 +388,7 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     const removed: [string, () => void][] = []
     window.matchMedia = ((query: string) => ({
       get matches() {
-        if (query === '(max-width: 47.99rem), (min-width: 90rem)') return false
+        if (query === '(max-width: 63.99rem), (min-width: 90rem)') return false
         return query === '(min-width: 80rem)' ? wide : true
       },
       media: query,

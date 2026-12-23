@@ -323,10 +323,10 @@ export function FinanceChart({
                 {MONTH_ROWS.map((row) => (
                   <div
                     key={row.metric}
-                    className="flex justify-between gap-2 first:[&>dd]:font-semibold"
+                    className="flex justify-between gap-2 first:[&>dd]:font-semibold max-[359px]:gap-1"
                   >
                     <dt>{i18n._(row.label)}</dt>
-                    <dd className="whitespace-nowrap text-foreground tabular-nums">
+                    <dd className="whitespace-nowrap text-foreground tabular-nums max-[359px]:tracking-tight">
                       {formatMetric(selected[row.metric], row.metric, locale)}
                     </dd>
                   </div>
