@@ -2,7 +2,7 @@
  * Senior resumes.
  */
 import { relations } from 'drizzle-orm'
-import { index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import {
   DEFAULT_RESUME_LAYOUT,
   EMPTY_RESUME_CONTENT,
@@ -147,6 +147,14 @@ export const seniorResumes = pgTable(
     >(),
     verifiedVersion: integer('verified_version'),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    /**
+     * Whether every text a tailored run sends is Latin-script, so the eligibility read needs no
+     * `content` (backlog 489). Holds only while `verifiedTextLatinAt` equals `verifiedAt`; an
+     * answer that is missing or older is computed again on the next read.
+     * Staged DDL: `apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql`.
+     */
+    verifiedTextLatin: boolean('verified_text_latin'),
+    verifiedTextLatinAt: timestamp('verified_text_latin_at', { withTimezone: true }),
     verifiedByUserId: uuid('verified_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),

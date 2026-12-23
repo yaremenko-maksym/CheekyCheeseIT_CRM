@@ -13,7 +13,7 @@ import { TailoredHarness } from '../test/tailored-harness'
  */
 const h = new TailoredHarness(`trsvc${randomUUID().slice(0, 8)}`)
 const CONFLICT = 'TAILORED_RESUME_CONFLICT'
-const OPPS = ['oppIdem', 'oppRender', 'oppPub', 'oppPend', 'oppPdf'] as const
+const OPPS = ['oppIdem', 'oppRender', 'oppPub', 'oppPend', 'oppPdf', 'oppFlag'] as const
 const PUBLISHED_CONTENT = JSON.stringify({
   links: [],
   skills: ['Go'],
@@ -157,6 +157,44 @@ describe.skipIf(!hasDatabaseUrl())('TailoredResumesService — real Postgres (Ta
       h.id('oppPend'),
     ])
     expect(rows.rowCount).toBe(0)
+  })
+
+  it('backlog 489: the stored answer decides; the text is read once per verification', async () => {
+    const eligibility = async () => {
+      const url = `/${h.id('oppFlag')}/tailored?seniorIds=${h.id('senB')}`
+      const res = await h.call('GET', url, 'hrA')
+      return (res.json as unknown as Array<{ eligibility: string }>)[0]?.eligibility
+    }
+    const rewrite = (summary: string, verifiedAt: string) =>
+      h.sql(
+        `UPDATE senior_resumes
+            SET content = jsonb_set(content, '{summary}', to_jsonb($2::text)), verified_at = $3
+          WHERE user_id = $1`,
+        [h.id('senB'), summary, verifiedAt],
+      )
+    const stored = async () =>
+      (
+        await h.sql(
+          `SELECT verified_text_latin AS latin, verified_text_latin_at = verified_at AS current
+             FROM senior_resumes WHERE user_id = $1`,
+          [h.id('senB')],
+        )
+      ).rows[0]
+    const first = '2026-12-01 10:00:00.123456+00'
+
+    // Verified before the flag existed: computed from the text, then stored.
+    await rewrite('Інженер', first)
+    expect(await stored()).toEqual({ latin: null, current: null })
+    expect(await eligibility()).toBe('NON_ENGLISH')
+    expect(await stored()).toEqual({ latin: false, current: true })
+    // The same verification with other text: the text is not read again.
+    await rewrite('Backend engineer', first)
+    expect(await eligibility()).toBe('NON_ENGLISH')
+    // A new verification by an API that does not write the flag makes the answer stale.
+    await rewrite('Backend engineer', '2026-12-02 10:00:00+00')
+    expect(await stored()).toEqual({ latin: false, current: false })
+    expect(await eligibility()).toBe('READY')
+    expect(await stored()).toEqual({ latin: true, current: true })
   })
 
   it('GET pdf serves the previous PDF while a regenerate runs, and is the 404 when none exists', async () => {
