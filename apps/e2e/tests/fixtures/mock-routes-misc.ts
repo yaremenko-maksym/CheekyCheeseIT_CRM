@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { type MockUser } from './mock-data'
-import { API_GLOB, API_RE, jsonOk, jsonValid, noContent } from './route-helpers'
+import { API_GLOB, API_RE, jsonValid, noContent } from './route-helpers'
 import { apiErrorEnvelopeSchema } from '../../../../packages/shared/src/schemas/api-errors'
 import {
   contractStatusMeDtoSchema,
@@ -10,7 +10,10 @@ import {
   documentSchema,
   presignedDownloadSchema,
 } from '../../../../packages/shared/src/schemas/documents'
-import { contractVariablesResponseSchema } from '../../../../packages/shared/src/schemas/employee-contracts'
+import {
+  contractVariablesResponseSchema,
+  employeeContractSchema,
+} from '../../../../packages/shared/src/schemas/employee-contracts'
 import {
   dropPaymentDtoSchema,
   dropProjectDtoSchema,
@@ -106,9 +109,22 @@ export async function mockMiscRoutes(page: Page, user: MockUser) {
   await page.route(new RegExp(`${API_RE}/users/([^/?]+)/contract/variables$`), (r) =>
     jsonValid(r, contractVariablesResponseSchema, { variables: [], customVariables: [] }),
   )
-  await page.route(new RegExp(`${API_RE}/users/([^/?]+)/contract/custom-values$`), (r) =>
-    r.request().method() === 'PATCH' ? jsonOk(r, {}) : r.fallback(),
-  )
+  // The API answers the updated DRAFT row (minus the company snapshot).
+  await page.route(new RegExp(`${API_RE}/users/([^/?]+)/contract/custom-values$`), (r) => {
+    if (r.request().method() !== 'PATCH') return r.fallback()
+    return jsonValid(r, employeeContractSchema, {
+      id: 'ec000000-0000-4000-8000-000000000001',
+      userId: r.request().url().split('/').at(-3),
+      sourceTemplateId: 'ec000000-0000-4000-8000-000000000002',
+      bodyMarkdown: '# Contract',
+      status: 'DRAFT',
+      signedContractId: null,
+      createdByUserId: user.id,
+      customValues: { city: 'Kyiv' },
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+  })
   await page.route(new RegExp(`${API_RE}/users/([^/?]+)/contract/pdf$`), (r) =>
     r.fulfill({ status: 200, contentType: 'application/pdf', body: Buffer.from('%PDF-1.4') }),
   )

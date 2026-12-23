@@ -93,9 +93,9 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   )
 
   // Users — register specific sub-routes before the generic one
-  // Raw, schema rejects the real answer: every user write (PATCH me, me/requisites, :id, unarchive,
-  // POST /users) answers the whole `users` row, which carries columns userProfileSchema does
-  // not declare.
+  // Raw, schema rejects the real answer: the user writes (PATCH me, me/requisites, :id, unarchive,
+  // POST /users) answer the `users` row (some minus the manager share), which carries columns
+  // userProfileSchema does not declare.
   // /users/me — profile shell expects UserWithPermissionsResponse shape
   await page.route(`${API_GLOB}/users/me`, (r) =>
     r.request().method() === 'PATCH'
@@ -235,7 +235,8 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     const url = new URL(r.request().url())
     const archived = url.searchParams.get('archived') === 'true'
     // For the mock: archived list is empty unless explicitly testing archived flows. Raw, schema
-    // rejects the real answer: findAll sends raw rows (+ availability), not userProfileSchema items.
+    // rejects the real answer: findAll sends USER_LIST_PROJECTION rows plus `hasActiveProject`,
+    // which userProfileSchema does not declare.
     return jsonOk(r, archived ? [] : ALL_USERS)
   })
 

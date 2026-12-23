@@ -51,6 +51,8 @@ Owner: autotest. Branch: `test/audit-e-mock-contract`. Zone: `apps/e2e/**` + thi
   service and mapper; no request echo; real UUID fixtures). A mock with no web or E2E caller is deleted.
   The only reason left for a raw call there is "no schema that accepts the real answer"; each such call
   has a row in the PR table and is held by the ratchet. Single-spec inline mocks stay raw (task boundary).
+- A1 (fix round 3, SPEC-M-7): "no schema" is decided by comparing the keys of the returned type with every
+  schema `packages/shared/src/schemas` exports, not by the route name; the PR body has the result per row.
 - A1 (fix round 3): a write that returns no body (`addMember` on projects and teams) answers through
   `noContent(route, status)`, an empty body, which the ratchet does not count.
 - A1: a route is migrated only when `@crm/shared` has its response schema; no schema is written and
