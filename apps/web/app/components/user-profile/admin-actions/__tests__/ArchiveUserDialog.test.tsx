@@ -20,7 +20,7 @@
  * delegating to `UserArchiveImpact` with the right props.
  */
 
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -430,5 +430,53 @@ describe('ArchiveUserDialog (profile page) — confirm mutation', () => {
     expect(toast.success).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
     expect(submit).toBeEnabled()
+  })
+
+  it('two clicks before the next render send one DELETE and close the dialog', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'ADMIN' },
+    })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+    const user = userEvent.setup()
+    const { onClose } = renderDialog(makeUser({ role: 'ADMIN' }))
+
+    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    const submit = screen.getByTestId('archive-confirm-submit')
+    await vi.waitFor(() => expect(submit).toBeEnabled())
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(api.delete).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refused archive keeps the focus on the button and can be sent again', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'ADMIN' },
+    })
+    let refuse!: (reason: Error) => void
+    ;(api.delete as ReturnType<typeof vi.fn>)
+      .mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
+      .mockResolvedValue({ data: {} })
+    const user = userEvent.setup()
+    renderDialog(makeUser({ role: 'ADMIN' }))
+
+    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    const submit = screen.getByTestId('archive-confirm-submit')
+    await vi.waitFor(() => expect(submit).toBeEnabled())
+    expect(submit).not.toHaveAttribute('aria-disabled')
+    await user.click(submit)
+    await vi.waitFor(() => expect(submit).toHaveAttribute('aria-disabled', 'true'))
+    // A browser drops the focus of a `disabled` button to <body>; jsdom does not, so check the mechanism.
+    expect(submit).not.toBeDisabled()
+    expect(submit).toHaveClass('aria-disabled:pointer-events-none', 'aria-disabled:opacity-50')
+
+    refuse(new Error('500'))
+    await vi.waitFor(() => expect(submit).not.toHaveAttribute('aria-disabled'))
+    expect(submit).toHaveFocus()
+    await user.click(submit)
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledTimes(2))
   })
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   CrmDialogBody,
@@ -61,6 +61,19 @@ export function ArchiveUserDialog({
   // data to actually BE a user-shaped impact before the button unlocks.
   const impactReady = isUserArchiveImpact(impact)
 
+  // `isPending` reaches the button with the next render; a second click can come before it.
+  const inFlight = useRef(false)
+  const submit = () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    mutation.mutate(undefined, {
+      onSuccess: onClose,
+      onSettled: () => {
+        inFlight.current = false
+      },
+    })
+  }
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <CrmDialogContent maxWidth="sm:max-w-lg">
@@ -116,11 +129,14 @@ export function ArchiveUserDialog({
           <Button variant="ghost" onClick={onClose}>
             <Trans>Скасувати</Trans>
           </Button>
+          {/* `aria-disabled` while the request runs: a disabled button drops focus to <body> */}
           <Button
             data-testid="archive-confirm-submit"
             variant="destructive"
-            disabled={!matches || mutation.isPending || !impactReady}
-            onClick={() => mutation.mutate(undefined, { onSuccess: onClose })}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            disabled={!matches || !impactReady}
+            aria-disabled={mutation.isPending || undefined}
+            onClick={submit}
           >
             {t`Архівувати`}
           </Button>
