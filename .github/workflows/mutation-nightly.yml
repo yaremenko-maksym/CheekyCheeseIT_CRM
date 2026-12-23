@@ -476,12 +476,14 @@ jobs:
           SURVIVORS: ${{ steps.tally.outputs.survivors }}
           NOT_VERIFIED: ${{ steps.tally.outputs.not_verified }}
           MISSING: ${{ steps.tally.outputs.missing_packages }}
+          UNREADABLE: ${{ steps.tally.outputs.unreadable }}
         run: |
           mkdir -p night-summary
           jq -n --arg label "${LABEL:-unknown}" --arg result "$RESULT" --arg reason "$REASON" \
             --arg survivors "${SURVIVORS:-0}" --arg not_verified "${NOT_VERIFIED:-0}" --arg missing "$MISSING" \
+            --arg unreadable "${UNREADABLE:-0}" \
             '{label: $label, result: $result, reason: $reason, survivors: ($survivors | tonumber),
-              not_verified: ($not_verified | tonumber), missing: $missing}' \
+              not_verified: ($not_verified | tonumber), missing: $missing, unreadable: ($unreadable | tonumber)}' \
             > night-summary/night-summary.json
           cat night-summary/night-summary.json
 

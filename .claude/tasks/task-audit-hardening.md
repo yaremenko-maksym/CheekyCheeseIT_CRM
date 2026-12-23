@@ -167,3 +167,9 @@ production needs an owner decision on access and is not part of this PR.
   (identity and generated columns count as having one) on a table Drizzle declares fails; a UNIQUE or
   PRIMARY KEY index or constraint on a declared table is a visible warning; everything else is a listed
   notice.
+- A1 (A): concurrency 1 for the self-check, and timeouts counted apart from survivals. The timeout is not lengthened. A longer budget would hide a per-worker hang, and a hang now fails loudly by name.
+- A1 (A): The checkout follows the triggering ref, so branch YAML runs branch scripts. Before this change it ran branch YAML against main's scripts. Hardening that does not depend on branch YAML (a GitHub Environment restricted to `main` for `TELEMETRY_ISSUES_PAT`) is an owner action and is not done here.
+- A1 (A): Alerts are `DRY_RUN` off `main`, and the PAT reaches only `main`.
+- A1 (A): `GITHUB_STEP_SUMMARY` is emptied for the Stryker child only.
+- A1 (A): A `cancelled` sweep alerts. No run of this repo has timed out yet (60 nightly runs, 335 jobs: only success or failure), so "a timeout ends as cancelled" is GitHub's documented behaviour, not an observation here. A manual cancel of a running sweep alerts too.
+- A1 (A): A `packages` dispatch input that runs fewer than four packages reads `incomplete`: it is a debug tool, not a night.

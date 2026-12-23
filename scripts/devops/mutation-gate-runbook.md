@@ -662,9 +662,24 @@ as `FAILED_STEPS`. Three cases:
   it is a debug tool, not a night.
 - A mutant with zero tests on the first pass and on the retry (or with no retry
   report) is **not verified**: red, counted on its own in `detail`, never a
-  survivor. The tally prints `survivors=<n>` and `not_verified=<n>`. The night
-  summary stores them with `missing`, and the Monday digest names what was not
-  verified.
+  survivor.
+- The retry mutates whole lines, so it also re-runs the tool failure's
+  neighbours. A neighbour the first pass killed that survives the retry counts as
+  a survivor, as the gate counts it, and leaves its first-pass status. One that
+  survived both passes is counted once.
+- A report that parses but holds no mutant (`{}`, `{"files":{}}`) is unreadable,
+  and the night is `incomplete`.
+- The tally prints `survivors=<n>`, `not_verified=<n>` and `unreadable=<n>`. The
+  night summary stores them with `missing`. The Monday digest prints one line per
+  night:
+  - a `survivors` night: `<slice>: <n> survivors`, plus `, <n> not verified`
+    when that count is above 0;
+  - an `incomplete` night: `<slice>: incomplete, ` and the first cause that holds,
+    in this order: `not verified: <packages>`,
+    `<n> report(s) unreadable or empty`, `<n> mutant(s) not verified`,
+    `a sweep leg failed`. Then
+    `; <n> survivors in the rest` when survivors are above 0. A summary written
+    before these fields existed reads `a sweep leg failed`.
 - A `cancelled` sweep alerts. A leg that hits `timeout-minutes` ends as
   `cancelled` (no run of this repo has timed out yet, so this is the documented
   behaviour, not an observed one). With `cancel-in-progress: false`, nothing else
