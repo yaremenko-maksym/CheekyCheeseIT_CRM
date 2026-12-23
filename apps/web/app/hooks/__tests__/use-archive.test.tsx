@@ -43,7 +43,9 @@ function renderProbe<TVariables>(
   hook: () => { mutate: (variables: TVariables) => void },
   arg: TVariables,
 ) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
@@ -80,9 +82,7 @@ describe('useArchiveEntity — error toast', () => {
     })
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Проєкт уже заархівовано'),
-    )
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Проєкт уже заархівовано'))
   })
 
   it('never shows the raw text of a codeless backend error', async () => {
@@ -100,7 +100,9 @@ describe('useArchiveEntity — error toast', () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
+    )
   })
 
   // Mutation-gate gap-fill: the optional-chaining CHAIN itself
@@ -114,7 +116,9 @@ describe('useArchiveEntity — error toast', () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { data: {} } })
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
+    )
   })
 
   it('a response with NO data at all does not throw reading .message off it — falls back cleanly', async () => {
@@ -125,14 +129,18 @@ describe('useArchiveEntity — error toast', () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({ response: {} })
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
+    )
   })
 
   it('a rejection value that is not an object at all does not throw — falls back cleanly', async () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(null)
     renderProbe(() => useArchiveEntity('project', 'e-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
+    )
   })
 })
 
@@ -172,7 +180,9 @@ describe('useUnarchiveEntity — success toast per entity type', () => {
 
 describe('useUnarchiveEntity — error toast', () => {
   it('a 409 (cascade required) shows NO toast — the caller handles the modal', async () => {
-    ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { status: 409 } })
+    ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({
+      response: { status: 409, data: { requiresCascade: true, entities: [] } },
+    })
     renderProbe(() => useUnarchiveEntity('project', 'e-1'), {})
     await userEvent.click(screen.getByTestId('fire'))
     // No waitFor target to await success on — give the microtask queue a
@@ -180,6 +190,21 @@ describe('useUnarchiveEntity — error toast', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'the text of its code',
+      { statusCode: 409, code: 'TEAM_RESTORES_ANOTHER_TEAM', message: 'another team' },
+      'Цю команду відновити не можна: її дроп або сеньйор повертається з архіву з іншою командою. Натомість відновіть ту його команду, яку архівували останньою',
+    ],
+    ['the fallback without a body', undefined, 'Не вдалося відновити. Спробуйте ще раз'],
+  ])('a 409 that opens no modal shows %s', async (_name, data, expected) => {
+    ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { status: 409, data } })
+    renderProbe(() => useUnarchiveEntity('team', 'e-1'), {})
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(toast.error).toHaveBeenCalledWith(expected)
   })
 
   it('shows the translated text of a coded backend error (non-409)', async () => {
@@ -198,6 +223,8 @@ describe('useUnarchiveEntity — error toast', () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { status: 400 } })
     renderProbe(() => useUnarchiveEntity('project', 'e-1'), {})
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити. Спробуйте ще раз'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити. Спробуйте ще раз'),
+    )
   })
 })

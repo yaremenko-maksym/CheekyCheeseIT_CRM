@@ -15,12 +15,14 @@ import {
   foldAccents,
   normaliseContactText,
   normaliseTelegramHandle,
+  normalizeUnicode,
   RESUME_EMAIL_PATTERN,
   RESUME_TELEGRAM_LABEL_PATTERN,
   RESUME_URL_PATTERN,
   splitNameLoneParts,
   splitNameOrders,
   splitNameText,
+  unicodeNormalizer,
 } from '@crm/shared'
 import { nameReadingCount, READING_BUDGET, transliteratedNameSource } from './name-transliteration'
 
@@ -464,10 +466,11 @@ const NFC_CHUNK = /[^\p{M}ᅠ-ᇿힰ-퟿\u{16D67}][\p{M}ᅠ-ᇿힰ-퟿\u{16D67}]
 
 /** For each code unit of `text.normalize('NFC')`, the span of `text` it came from. */
 function nfcMaps(text: string): { from: number[]; to: number[] } {
+  const nfc = unicodeNormalizer(text, 'NFC')
   const from: number[] = []
   const to: number[] = []
   for (const { 0: chunk, index } of text.matchAll(NFC_CHUNK)) {
-    for (let k = chunk.normalize('NFC').length; k > 0; k--) {
+    for (let k = nfc(chunk).length; k > 0; k--) {
       from.push(index)
       to.push(index + chunk.length)
     }
@@ -559,7 +562,7 @@ function findSpans(
   // and handle arms add no redaction measured today; keep the union as the guard against a future
   // regression of the own pass, not dead code (round 7). In the gate scan the name arm adds the
   // U+FEFF split reading, see the note above `mainNamePatterns` (round 8).
-  const nfc = text.normalize('NFC')
+  const nfc = normalizeUnicode(text, 'NFC')
   // Stryker disable next-line ConditionalExpression: `false` is equivalent — the maps of NFC text are the identity
   const maps = nfc === text ? null : nfcMaps(text)
   for (const s of mainSpans(nfc, ctx)) {
@@ -614,7 +617,7 @@ export function scanContacts(text: string, ctx: ContactContext): ContactHit[] {
     if (span.start < reachedEnd) continue
     hits.push({
       kind: span.kind,
-      match: text.slice(span.start, span.end).normalize('NFC'),
+      match: normalizeUnicode(text.slice(span.start, span.end), 'NFC'),
     })
     reachedEnd = span.end
   }
@@ -651,10 +654,10 @@ function redactOnce(text: string, ctx: ContactContext | readonly ContactContext[
   let result = ''
   let cursor = 0
   for (const { start, end } of redactedSpans(text, ctx)) {
-    result += `${text.slice(cursor, start).normalize('NFC')}[REDACTED]`
+    result += `${normalizeUnicode(text.slice(cursor, start), 'NFC')}[REDACTED]`
     cursor = end
   }
-  return result + text.slice(cursor).normalize('NFC')
+  return result + normalizeUnicode(text.slice(cursor), 'NFC')
 }
 
 /**

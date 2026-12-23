@@ -24,6 +24,7 @@ import {
 import type { JobRunWorker } from './runtime/job-run-worker'
 import { ReportingAdapter } from './registry/registered-adapter'
 import type { HostBan } from './scheduling/host-state'
+import type { FetchProfile } from './scheduling/next-slot'
 
 // Fixture hostnames do not resolve in DNS; skip the egress pre-check only while fetch is routed
 // to the local fixture server (see fixture-egress.ts).
@@ -131,10 +132,36 @@ function handler(
   return { svc, worker }
 }
 
+/**
+ * A daily slot about 12 hours away. The fixture's default slot is any minute of the day, by the random
+ * manifest id: when it fell inside a case's window, the source was due again and ran twice. A window
+ * and not `fixedSlots`: the 08:00 handler runs interval profiles only.
+ */
+const farSlot = (): { fetchProfile: FetchProfile } => {
+  const hour = new Date(Date.now() + 12 * 3_600_000).toISOString().slice(11, 13)
+  return {
+    fetchProfile: {
+      intervalMinutes: 24 * 60,
+      offIntervalMinutes: null,
+      window: {
+        timeZone: 'UTC',
+        days: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+        from: `${hour}:00`,
+        to: `${hour}:30`,
+      },
+    },
+  }
+}
+
 async function src(type: 'JOBICY_API' | 'JUSTJOIN_HTML', hostKey?: string) {
   seq += 1
   const key = `t5-${TAG}-${seq}`
-  const s = await w.source({ type, config: { key }, ...(hostKey === undefined ? {} : { hostKey }) })
+  const s = await w.source({
+    type,
+    config: { key },
+    entry: farSlot(),
+    ...(hostKey === undefined ? {} : { hostKey }),
+  })
   return { ...s, key }
 }
 
@@ -388,6 +415,7 @@ describe.skipIf(!hasDatabaseUrl())('the daily collection handlers against Postgr
     const a = await w.source({
       type: 'JOBICY_API',
       config: { key: `t5-${TAG}-ga${seq}` },
+      entry: farSlot(),
       hostKey,
       policy,
     })
@@ -395,6 +423,7 @@ describe.skipIf(!hasDatabaseUrl())('the daily collection handlers against Postgr
     const b = await w.source({
       type: 'JOBICY_API',
       config: { key: `t5-${TAG}-gb${seq}` },
+      entry: farSlot(),
       hostKey,
       policy,
     })

@@ -19,6 +19,7 @@ import {
   readDropCutSnapshot,
   readSeniorCutSnapshot,
   resolveDropCutSnapshot,
+  resolveSeniorCut,
   resolveSeniorCutSnapshot,
   shareSnapshotColumns,
   type SnapshotIncomeRow,
@@ -68,6 +69,20 @@ describe('owesSeniorCut', () => {
   })
   it('never owes on a manager-owned project', () => {
     expect(owesSeniorCut({ seniorId: 'm', managerId: 'm' }, { role: 'MANAGER' })).toBe(false)
+  })
+})
+
+describe('resolveSeniorCut', () => {
+  const project = { seniorId: 's', managerId: 'm', seniorSharePercentOverride: null }
+  const teams = [{ seniorSharePercentOverride: 35 }]
+  it('is the resolved share, teams included, when the company owes the senior', () => {
+    const senior = { role: 'SENIOR', seniorSharePercent: 26 }
+    expect(resolveSeniorCut(project, senior, teams)).toEqual({ value: 35, source: 'TEAM' })
+    expect(resolveSeniorCut(project, senior)).toEqual({ value: 26, source: 'USER_DEFAULT' })
+  })
+  it('is 0 without a source when it owes none', () => {
+    const admin = { role: 'ADMIN', seniorSharePercent: 26 }
+    expect(resolveSeniorCut(project, admin, teams)).toEqual(NO_SENIOR_CUT)
   })
 })
 

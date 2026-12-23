@@ -11,7 +11,7 @@
 #   1. refuses a --db name that does not look disposable (before ANY side effect);
 #   2. creates apps/api/.env from apps/api/.env.example ONLY if apps/api/.env is absent (a file, a
 #      symlink, even a dangling one, is kept untouched), with DATABASE_URL pointing at the --db
-#      scratch database and the throttle values CI's E2E job sets (.github/workflows/e2e.yml);
+#      scratch database and the throttle values CI's E2E job sets (the e2e job in .github/workflows/ci.yml);
 #   3. DATABASE_URL= pnpm install --frozen-lockfile
 #   4. DATABASE_URL= pnpm --filter @crm/web build   (asserts routeTree.gen.ts exists afterwards)
 #   5. prints the next commands (create the db, db:push, db:seed, start-scratch-stack.sh).
@@ -101,7 +101,7 @@ else
     {
       echo
       echo "# Added by scripts/devops/provision-worktree.sh: the values CI's E2E job sets"
-      echo "# (.github/workflows/e2e.yml). Without them dev-login answers HTTP 429 in local E2E."
+      echo "# (the e2e job in .github/workflows/ci.yml). Without them dev-login answers HTTP 429 in local E2E."
       echo "# THROTTLE_RELAXED is honoured only outside production (apps/api/src/config/env.ts)."
       echo "THROTTLE_RELAXED=true"
       echo "THROTTLER_LIMIT=2000"

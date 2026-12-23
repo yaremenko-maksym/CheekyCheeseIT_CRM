@@ -55,6 +55,7 @@ export class SignedContractsService {
     ip,
     userAgent,
     impersonatorId,
+    openedByUserId,
   }: {
     userId: string
     userRole: SessionUser['role']
@@ -81,6 +82,8 @@ export class SignedContractsService {
      * already resolves `user.impersonatorId ?? null`.
      */
     impersonatorId: string | null
+    /** Whose wizard sent this (`signContractSchema`); absent from an older client. */
+    openedByUserId?: string | undefined
   }) {
     if (impersonatorId) {
       return denyUnderImpersonation(this.db, {
@@ -89,6 +92,9 @@ export class SignedContractsService {
         targetId: userId,
         path: 'POST /contracts/sign',
       })
+    }
+    if (openedByUserId && openedByUserId.toLowerCase() !== userId) {
+      throw apiError('CONTRACT_SIGN_ACCOUNT_CHANGED', HttpStatus.CONFLICT)
     }
     if (userRole === 'ADMIN') {
       throw apiError('ADMIN_DOES_NOT_SIGN_CONTRACTS', HttpStatus.BAD_REQUEST)

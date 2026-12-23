@@ -340,9 +340,7 @@ Test users: `SEED_USERS` in `apps/api/src/database/seed/users.data.ts`, every ro
 | Workflow                  | Trigger                              | What it does                                      |
 | ------------------------- | ------------------------------------ | ------------------------------------------------- |
 | `ci.yml`                  | `push` / `pull_request`              | typecheck + lint + unit tests + label `ci-failed` |
-| `e2e.yml`                 | `push` to main / `workflow_dispatch` | Playwright E2E                                    |
 | `auto-merge-on-label.yml` | `pull_request` labeled               | Auto-squash-merge on the label `merge-approved`   |
-| `e2e-watchdog.yml`        | scheduled / events                   | E2E control                                       |
 | `labels-sync.yml`         | scheduled                            | Sync labels                                       |
 | `flow-gate.yml`           | `pull_request_target`                | `Flow Gate`: every flow step satisfied by evidence or skipped by a `Skip-<Step>: <reason>` PR-body line; docs-only (`*.md`) exempt — `contracts.md` §4.1 |
 | `architect-scripts.yml`   | `pull_request` (scripts/architect)   | node:test for `scripts/architect/*.test.mjs`, asserts a non-zero pass count |

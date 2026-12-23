@@ -169,6 +169,9 @@
 -- safe to re-run any number of times, on every deploy, forever.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- ── STEP 1 — self-referential cutover state (round 6): records THIS file's
 --             own first-ever execution timestamp on this database, once, and
 --             never again. Singleton table (`CHECK (singleton)` + PK forces
@@ -189,11 +192,20 @@ ON CONFLICT (singleton) DO NOTHING;
 --             regardless of which prior version of this file (if any) an
 --             environment last saw (LOW, round 4). Order matters — NOT NULL
 --             dropped before DEFAULT (LOW, round 5; see above). ────────────
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS drop_cascade_origin boolean;
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = current_schema() AND table_name = 'transactions'
+                    AND column_name = 'drop_cascade_origin'
+                    AND is_nullable = 'YES' AND column_default IS NULL) THEN
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS drop_cascade_origin boolean;
 
-ALTER TABLE transactions ALTER COLUMN drop_cascade_origin DROP NOT NULL;
-ALTER TABLE transactions ALTER COLUMN drop_cascade_origin DROP DEFAULT;
+    ALTER TABLE transactions ALTER COLUMN drop_cascade_origin DROP NOT NULL;
+    ALTER TABLE transactions ALTER COLUMN drop_cascade_origin DROP DEFAULT;
+  END IF;
+END $$;
 
 -- ── STEP 3 — backfill: every DROP_PENDING_PAYOUT row with an unset marker,
 --             created before this file's own first-applied-here timestamp

@@ -2810,8 +2810,8 @@ def pkg_value_flags(name):
     """
     return _PKG_VALUE_FLAGS_BY_RUNNER.get(name, PKG_VALUE_FLAGS)
 # Scripts that boot a server. `start` is `node dist/main` for the api and `vite preview`
-# for the web app - both listen on the owner live default ports - and ci.yml, e2e.yml
-# and sw-smoke.spec.ts all boot the api that way, so an agent mirroring CI would otherwise
+# for the web app - both listen on the owner live default ports - and ci.yml
+# and sw-smoke.spec.ts both boot the api that way, so an agent mirroring CI would otherwise
 # get no pin at all (SR-H-14).
 DEV_SCRIPT_RE = re.compile(r"^(dev|start|preview)(:[A-Za-z0-9_.-]+)?$")
 NODE_VALUE_FLAGS = {

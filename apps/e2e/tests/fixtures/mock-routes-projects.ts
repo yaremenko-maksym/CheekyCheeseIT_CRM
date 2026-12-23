@@ -1,6 +1,52 @@
 import type { Page } from '@playwright/test'
 import { USERS, ALL_USERS, PROJECTS, INTERVIEWS, type MockUser } from './mock-data'
-import { API_RE, jsonOk, noContent } from './route-helpers'
+import { API_RE, jsonValid, noContent } from './route-helpers'
+import {
+  projectCredentialSchema,
+  revealResponseSchema,
+} from '../../../../packages/shared/src/schemas/credentials'
+import {
+  boardSeniorSchema,
+  hrSummarySchema,
+  interviewSchema,
+} from '../../../../packages/shared/src/schemas/interviews'
+import { legendResponseSchema, legendSchema } from '../../../../packages/shared/src/schemas/legends'
+import {
+  meetingRecorderConnectionSchema,
+  meetingRecorderRecordingSummarySchema,
+  meetingRecorderUnmatchedRecordingSchema,
+} from '../../../../packages/shared/src/schemas/meeting-recorder'
+import {
+  hrContactSchema,
+  projectDetailSchema,
+  projectSchema,
+} from '../../../../packages/shared/src/schemas/projects'
+
+/** A `ProjectCredential` echo for the default create / update mocks (the web ignores the body). */
+const mockCredential = (projectId: string, id: string) => ({
+  id,
+  projectId,
+  label: 'Mock credential',
+  login: null,
+  url: null,
+  notes: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+})
+
+/** The entry legends.service adds from a POST /legend/entries body ({ text, eventDate? }). */
+const legendEntryFromBody = (postData: string | null, author: MockUser) => {
+  const body = JSON.parse(postData ?? '{}') as { text?: string; eventDate?: string | null }
+  return {
+    id: 'f2000000-0000-4000-8000-000000000001',
+    legendId: 'f1000000-0000-4000-8000-000000000001',
+    authorId: author.id,
+    authorName: author.displayName,
+    text: body.text ?? '',
+    eventDate: body.eventDate ?? null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+}
 
 export async function mockProjectRoutes(page: Page, user: MockUser) {
   // Projects
@@ -8,34 +54,41 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   // Must be registered BEFORE the generic /projects/:id$ route (LIFO: later wins).
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/hr-contact$`), (r) => {
     if (r.request().method() !== 'GET') return r.fallback()
-    return jsonOk(r, { displayName: null, telegram: null, phone: null })
+    // projects.service getHrContact always sends avatarUrl (null when no HR is assigned).
+    return jsonValid(r, hrContactSchema, {
+      displayName: null,
+      telegram: null,
+      phone: null,
+      avatarUrl: null,
+    })
   })
+  // addMember and removeMember return nothing: Nest answers POST 201, DELETE 200, no body.
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/members`), (r) =>
-    r.request().method() === 'DELETE' ? noContent(r) : jsonOk(r, PROJECTS[0], 201),
+    noContent(r, r.request().method() === 'DELETE' ? 200 : 201),
   )
-  await page.route(new RegExp(`${API_RE}/projects/([^/?]+)$`), (r) =>
-    r.request().method() === 'DELETE'
-      ? noContent(r)
-      : jsonOk(r, { ...PROJECTS[0], ...(JSON.parse(r.request().postData() ?? '{}') as object) }),
-  )
+  await page.route(new RegExp(`${API_RE}/projects/([^/?]+)$`), (r) => {
+    // DELETE archives the project and answers findOne, the GET shape.
+    if (r.request().method() === 'DELETE') {
+      const archived = { ...PROJECTS[0], archivedAt: '2026-01-01T00:00:00.000Z' }
+      return jsonValid(r, projectDetailSchema, archived)
+    }
+    if (r.request().method() === 'GET') return jsonValid(r, projectDetailSchema, PROJECTS[0])
+    // PATCH answers mapProject (a ProjectDto), not the request echoed back.
+    return jsonValid(r, projectSchema, PROJECTS[0])
+  })
   // Round 5: honor the `?archived=true|false` filter so the new «Все/Активные/Архив»
   // tabs return the expected slice of fixture projects. PROJECTS[0] is active
   // (archivedAt = null) and PROJECTS[1] is archived (archivedAt = timestamp).
   await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), (r) => {
     if (r.request().method() === 'POST') {
-      return jsonOk(r, { ...PROJECTS[0], id: 'new-project-id' }, 201)
+      return jsonValid(r, projectSchema, PROJECTS[0], 201)
     }
     const url = new URL(r.request().url())
-    const archivedParam = url.searchParams.get('archived')
-    if (archivedParam === 'true') {
-      return jsonOk(
-        r,
-        PROJECTS.filter((p) => p.archivedAt !== null),
-      )
-    }
-    return jsonOk(
+    const archived = url.searchParams.get('archived') === 'true'
+    return jsonValid(
       r,
-      PROJECTS.filter((p) => p.archivedAt === null),
+      projectSchema.array(),
+      PROJECTS.filter((p) => (p.archivedAt !== null) === archived),
     )
   })
 
@@ -49,27 +102,29 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/credentials/([^/?]+)/reveal$`), (r) => {
     if (r.request().method() !== 'GET') return r.fallback()
     // Default reveal returns 200 with a placeholder — tests override per-credential.
-    return r.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ password: 'mock-password' }),
-    })
+    return jsonValid(r, revealResponseSchema, { password: 'mock-password' })
   })
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/credentials/([^/?]+)$`), (r) => {
     if (r.request().method() === 'DELETE') return r.fulfill({ status: 204, body: '' })
-    if (r.request().method() === 'PATCH')
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({}),
-      })
+    if (r.request().method() === 'PATCH') {
+      const [, projectId, id] = /\/projects\/([^/?]+)\/credentials\/([^/?]+)$/.exec(
+        r.request().url(),
+      )!
+      return jsonValid(r, projectCredentialSchema, mockCredential(projectId!, id!))
+    }
     return r.fallback()
   })
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/credentials$`), (r) => {
-    if (r.request().method() === 'GET')
-      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
-    if (r.request().method() === 'POST')
-      return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({}) })
+    if (r.request().method() === 'GET') return jsonValid(r, projectCredentialSchema.array(), [])
+    if (r.request().method() === 'POST') {
+      const [, projectId] = /\/projects\/([^/?]+)\/credentials$/.exec(r.request().url())!
+      return jsonValid(
+        r,
+        projectCredentialSchema,
+        mockCredential(projectId!, 'e1000000-0000-4000-8000-000000000001'),
+        201,
+      )
+    }
     return r.fallback()
   })
 
@@ -79,10 +134,11 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   // documents/contracts mocks above). /entries sub-route before the generic.
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/legend/entries$`), (r) =>
     r.request().method() === 'POST'
-      ? jsonOk(
+      ? jsonValid(
           r,
+          legendSchema,
           {
-            id: 'legend-1-id',
+            id: 'f1000000-0000-4000-8000-000000000001',
             projectId: r.request().url().split('/').slice(-3, -2)[0],
             fullName: 'Alexander Petrenko',
             dateOfBirth: null,
@@ -92,7 +148,8 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
             backstory: null,
             hobbies: null,
             notes: null,
-            entries: [],
+            // legends.service addEntry answers with the whole legend, the new entry included.
+            entries: [legendEntryFromBody(r.request().postData(), user)],
             createdAt: '2024-01-15T00:00:00.000Z',
             updatedAt: '2024-01-15T00:00:00.000Z',
           },
@@ -101,19 +158,13 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
       : r.fallback(),
   )
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/legend$`), (r) => {
-    // GET (page load): default 404 "no legend" → section shows its empty state
-    // (useLegend retry:false handles 403/404). Specs needing a real legend
+    // GET (page load): no legend yet. legends.service getLegend answers 200 with null (the
+    // former 404 was replaced, see legendResponseSchema). Specs needing a real legend
     // register their own handler AFTER mockAuthAs (LIFO). PUT: echo.
-    if (r.request().method() === 'GET') {
-      return r.fulfill({
-        status: 404,
-        contentType: 'application/json',
-        body: JSON.stringify({ message: 'Легенда не найдена' }),
-      })
-    }
+    if (r.request().method() === 'GET') return jsonValid(r, legendResponseSchema, null)
     if (r.request().method() === 'PUT') {
-      return jsonOk(r, {
-        id: 'legend-1-id',
+      return jsonValid(r, legendSchema, {
+        id: 'f1000000-0000-4000-8000-000000000001',
         projectId: r.request().url().split('/').slice(-2, -1)[0],
         fullName: 'Alexander Petrenko',
         dateOfBirth: null,
@@ -132,18 +183,19 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   })
 
   // Interviews
+  // interviews.service create / update / move all answer Promise<InterviewDto>.
   await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)/move`), (r) =>
-    jsonOk(r, { ...INTERVIEWS[0], stage: 'ENGLISH_CHECK' }),
+    jsonValid(r, interviewSchema, { ...INTERVIEWS[0], stage: 'ENGLISH_CHECK' }),
   )
   await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)$`), (r) =>
     r.request().method() === 'DELETE'
-      ? noContent(r)
-      : jsonOk(r, { ...INTERVIEWS[0], ...(JSON.parse(r.request().postData() ?? '{}') as object) }),
+      ? noContent(r, 200)
+      : jsonValid(r, interviewSchema, INTERVIEWS[0]),
   )
   await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
-      ? jsonOk(r, { ...INTERVIEWS[0], id: 'new-interview-id' }, 201)
-      : jsonOk(r, INTERVIEWS),
+      ? jsonValid(r, interviewSchema, INTERVIEWS[0], 201)
+      : jsonValid(r, interviewSchema.array(), INTERVIEWS),
   )
 
   // Meeting Recorder UI mounts inside the interview detail sheet and fetches
@@ -153,15 +205,19 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   // the whole test to /login. Specs that exercise recordings register their
   // own handler after mockAuthAs(), so Playwright's LIFO matching lets those
   // richer fixtures override this empty default.
-  await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)/recordings$`), (r) => jsonOk(r, []))
+  await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)/recordings$`), (r) =>
+    jsonValid(r, meetingRecorderRecordingSummarySchema.array(), []),
+  )
 
   // These two collection queries are likewise mounted by authenticated
   // Meeting Recorder pages. Keep safe empty defaults here so ordinary auth
   // fixtures never fall through to the live API; dedicated integration specs
   // override them after mockAuthAs().
-  await page.route(new RegExp(`${API_RE}/interview-recordings/unmatched$`), (r) => jsonOk(r, []))
+  await page.route(new RegExp(`${API_RE}/interview-recordings/unmatched$`), (r) =>
+    jsonValid(r, meetingRecorderUnmatchedRecordingSchema.array(), []),
+  )
   await page.route(new RegExp(`${API_RE}/integrations/meeting-recorder/connections$`), (r) =>
-    jsonOk(r, []),
+    jsonValid(r, meetingRecorderConnectionSchema.array(), []),
   )
   // HR dashboard summary — registered AFTER the `/interviews/:id` route so it
   // wins under Playwright's LIFO route matching (last-registered handler runs
@@ -173,7 +229,7 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
     // activeProjects }) — the hook .parse()s the response, so a drifting shape
     // (e.g. the obsolete `mySalaryStatus` field + missing `activeProjects`) makes
     // HRDashboard render its error state and the RU KPI tokens never appear.
-    jsonOk(r, {
+    jsonValid(r, hrSummarySchema, {
       openInterviews: 3,
       hiredThisMonth: 1,
       activeProjects: 2,
@@ -206,15 +262,16 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
       avatarDocumentId: u.avatarDocumentId,
       canWrite: true,
     })
+    const send = (body: unknown) => jsonValid(r, boardSeniorSchema.array(), body)
     if (user.role === 'ADMIN') {
-      return jsonOk(r, ALL_USERS.filter((u) => u.role === 'SENIOR').map(toBoardSenior))
+      return send(ALL_USERS.filter((u) => u.role === 'SENIOR').map(toBoardSenior))
     }
     if (user.role === 'HR') {
-      return jsonOk(r, [toBoardSenior(USERS.senior)])
+      return send([toBoardSenior(USERS.senior)])
     }
     if (user.role === 'SENIOR') {
-      return jsonOk(r, [toBoardSenior(user)])
+      return send([toBoardSenior(user)])
     }
-    return jsonOk(r, [])
+    return send([])
   })
 }

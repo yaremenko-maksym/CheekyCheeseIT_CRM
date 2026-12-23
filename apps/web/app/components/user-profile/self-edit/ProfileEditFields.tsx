@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Value as PhoneValue } from 'react-phone-number-input'
+import {
+  getCountries,
+  getCountryCallingCode,
+  isValidPhoneNumber,
+  type Value as PhoneValue,
+} from 'react-phone-number-input'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PhoneInput } from '@/components/ui/phone-input'
-import { hasRealPhone } from '@/lib/format-phone'
 import { TechAutocompleteInput } from '@/components/ui/tech-autocomplete-input'
 import type { SeniorSelectableRole, UserProfileDto } from '@crm/shared'
 import { useUpdateMe } from '@/hooks/use-user-profile'
 import { RolesSection } from '@/components/users/user-dialog/RolesSection'
+
+/** The widget writes the country prefix by itself: that is still no phone. */
+const isNoPhone = (value: string) =>
+  !value || getCountries().some((country) => value === `+${getCountryCallingCode(country)}`)
 
 export function ProfileEditFields({ user }: { user: UserProfileDto }) {
   const { t } = useLingui()
@@ -20,6 +28,7 @@ export function ProfileEditFields({ user }: { user: UserProfileDto }) {
   const [phone, setPhone] = useState<PhoneValue>(
     (user.phone as PhoneValue | undefined) ?? ('' as PhoneValue),
   )
+  const [phoneError, setPhoneError] = useState<string | undefined>(undefined)
   const [techStack, setTechStack] = useState<string[]>(user.techStack ?? [])
   const [technicalRoles, setTechnicalRoles] = useState<SeniorSelectableRole[]>(
     user.technicalRoles as SeniorSelectableRole[],
@@ -46,15 +55,15 @@ export function ProfileEditFields({ user }: { user: UserProfileDto }) {
     }, 800)
   }
 
-  /** Drops a pending save of earlier roles, so the server never gets roles the chips no longer show. */
-  function cancelPendingRolesSave() {
+  /** Drops a pending save of an earlier value, so the server never gets what the field no longer shows. */
+  function cancelPendingSave(field: 'technicalRoles' | 'phone') {
     const pending = pendingPatchRef.current
-    if (pending && 'technicalRoles' in pending) {
+    if (pending && field in pending) {
       // A pending patch always has its timer, so no null check is needed here.
       clearTimeout(debounceRef.current ?? undefined)
       pendingPatchRef.current = null
       // Other fields in the same pending save (name, phone…) still go out.
-      const { technicalRoles: _dropped, ...rest } = pending
+      const { [field]: _dropped, ...rest } = pending
       if (Object.keys(rest).length > 0) scheduleSave(rest)
     }
   }
@@ -117,11 +126,29 @@ export function ProfileEditFields({ user }: { user: UserProfileDto }) {
             onChange={(v) => {
               const val = v ?? ('' as PhoneValue)
               setPhone(val)
-              // The widget writes its country prefix by itself: that is still no phone.
-              if (hasRealPhone(val)) scheduleSave({ phone: val })
-              else if (hasRealPhone(phone)) scheduleSave({ phone: null })
+              if (isValidPhoneNumber(val)) {
+                setPhoneError(undefined)
+                scheduleSave({ phone: val })
+              } else if (isNoPhone(val)) {
+                setPhoneError(undefined)
+                if (!isNoPhone(phone)) scheduleSave({ phone: null })
+              } else {
+                cancelPendingSave('phone')
+              }
             }}
+            onBlur={() => {
+              if (phone !== user.phone && !isNoPhone(phone) && !isValidPhoneNumber(phone)) {
+                setPhoneError(t`Не збережено: введіть повний номер телефону`)
+              }
+            }}
+            aria-invalid={phoneError ? true : undefined}
+            aria-describedby={phoneError ? 'phone-error' : undefined}
           />
+          {phoneError && (
+            <p id="phone-error" role="alert" className="text-xs text-destructive">
+              {phoneError}
+            </p>
+          )}
         </div>
       </div>
 
@@ -136,7 +163,7 @@ export function ProfileEditFields({ user }: { user: UserProfileDto }) {
             // so (CR-M-1). The roles are canonically sorted, never `[]` on the wire.
             if (next.length === 0) {
               setRolesError(t`Не збережено: сеньйору потрібна щонайменше одна технічна роль`)
-              cancelPendingRolesSave()
+              cancelPendingSave('technicalRoles')
             } else {
               setRolesError(undefined)
               scheduleSave({ technicalRoles: next })

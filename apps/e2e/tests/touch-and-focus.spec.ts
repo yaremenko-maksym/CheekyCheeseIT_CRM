@@ -1,8 +1,10 @@
 /**
- * Shared UI parts: the touch size of the small segmented toggle, the select focus ring, and the
- * focus return of a dialog opened by state.
+ * Shared UI parts: the touch size of the small segmented toggle, the select focus ring, and where
+ * the focus goes when a dialog closes: its opener, the menu of its opener, or the next row.
  */
+import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect, USERS } from './fixtures'
+import { jsonValid } from './fixtures/route-helpers'
 
 const TABS = [
   ['/team', 'team-status-tabs'],
@@ -15,7 +17,7 @@ for (const width of [320, 375, 768, 1024, 1280]) {
   test(`${width}px: small segmented toggles`, async ({ asAdmin: page }) => {
     await page.setViewportSize({ width, height: 900 })
     // The shared mocks do not cover this list.
-    await page.route('**/api/vacancies', (route) => route.fulfill({ json: [] }))
+    await page.route('**/api/vacancies', (route) => jsonValid(route, vacancySchema.array(), []))
     for (const [path, testId] of TABS) {
       await page.goto(path)
       const toggle = page.locator(`[role="tablist"][data-testid^="${testId}"]:visible`)
@@ -83,3 +85,60 @@ for (const way of ['Escape', 'the close button'] as const) {
     await expect(opener).toBeFocused()
   })
 }
+
+test('a dialog opened from the profile menu gives focus back to the menu button on Esc', async ({
+  asAdmin: page,
+}) => {
+  await page.goto(`/profile/${USERS.junior.id}`)
+  const trigger = page.getByTestId('admin-actions-trigger')
+  await trigger.click()
+  await page.getByRole('menuitem', { name: 'Архівувати' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})
+
+test('after a delete the focus goes to the next card', async ({ asAdmin: page }) => {
+  const [first, second, third] = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000000${n}`)
+  const vacancy = (id: string | undefined) => ({
+    id,
+    slug: id,
+    title: id,
+    domain: 'AI',
+    seniority: 'SENIOR',
+    employmentType: 'FULL_TIME',
+    location: 'Kyiv',
+    publishedAt: null,
+    descriptionMd: 'text',
+    status: 'DRAFT',
+    closedAt: null,
+    applicationsCount: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    translations: null,
+    skills: null,
+    experienceMonths: null,
+    responsibilities: null,
+    qualifications: null,
+    jobBenefits: null,
+    workHours: null,
+    salaryMin: null,
+    salaryMax: null,
+    salaryCurrency: null,
+    salaryPeriod: null,
+  })
+  let list = [first, second, third].map(vacancy)
+  await page.route('**/api/vacancies', (route) => jsonValid(route, vacancySchema.array(), list))
+  await page.route(`**/api/vacancies/${first}`, (route) => {
+    list = list.filter((v) => v.id !== first)
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/vacancies')
+  await page.getByTestId(`vacancy-delete-${first}`).press('Enter')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Видалити' }).click()
+  await expect(page.getByTestId(`vacancy-card-${first}`)).toHaveCount(0)
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(page.getByTestId(`vacancy-title-link-${second}`)).toBeFocused()
+})

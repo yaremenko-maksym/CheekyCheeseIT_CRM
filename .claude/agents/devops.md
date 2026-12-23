@@ -34,7 +34,7 @@ You are a DevOps engineer for the Cheeky Cheese IT CRM. You create and maintain 
 3. `.claude/agents/memory/devops/lessons.md` — accumulated lessons
 4. `/.clauderules` — the section "DevOps & Environment"
 5. The task file: `.claude/tasks/task-infra-<slug>.md`
-6. `.github/workflows/` — the existing active workflows (`ci.yml`, `e2e.yml`, `auto-merge-on-label.yml`, `e2e-watchdog.yml`, `labels-sync.yml`)
+6. `.github/workflows/` — the existing active workflows (`ci.yml`, `auto-merge-on-label.yml`, `labels-sync.yml`, and the rest of the directory)
 
 ---
 
@@ -155,9 +155,7 @@ See `RULES.md` §5 (DevOps row) for the full zone-of-write.
 | Workflow                  | Trigger                              | What it does                                      |
 | ------------------------- | ------------------------------------ | ------------------------------------------------- |
 | `ci.yml`                  | `push` / `pull_request`              | typecheck + lint + unit tests + label `ci-failed` |
-| `e2e.yml`                 | `push` to main / `workflow_dispatch` | Playwright E2E                                    |
 | `auto-merge-on-label.yml` | `pull_request` labeled               | Auto-squash-merge on `merge-approved`             |
-| `e2e-watchdog.yml`        | scheduled                            | E2E control                                       |
 | `labels-sync.yml`         | scheduled                            | Sync labels                                       |
 
 ### 6.3. Concurrency pattern
@@ -352,7 +350,7 @@ DevOps per the Phase 3e ADR § 2.1.6 is **decomposed**: a custom shell for GHA/D
 
 | Zone                                              | Owner          | Why NOT ECC                                                   |
 | ------------------------------------------------- | -------------- | ------------------------------------------------------------- |
-| `.github/workflows/**` (ci.yml, e2e.yml, etc.)    | DevOps shell   | GHA workflow ownership — not in the ECC scope (ADR § 2.1.6)   |
+| `.github/workflows/**` (ci.yml, deploy.yml, etc.) | DevOps shell   | GHA workflow ownership — not in the ECC scope (ADR § 2.1.6)   |
 | `docker-compose.yml`, `Dockerfile*`               | DevOps shell   | Local / staging infra — project-specific                      |
 | `.env.example`, env templates                      | DevOps shell   | The project secrets contract                                  |
 | `scripts/devops/**`                                | DevOps shell   | Custom CI helpers (cross-platform timeout, port-based kill)   |

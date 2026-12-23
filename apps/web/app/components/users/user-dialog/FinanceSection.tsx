@@ -2,7 +2,6 @@ import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Percent } from 'lucide-react'
 import {
-  MAX_TRANSACTION_AMOUNT,
   SALARY_AMOUNT_DECIMAL_PLACES,
   SALARY_REQUIRED_ROLES,
   type UserProfileDto,
@@ -12,10 +11,11 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { Button } from '@/components/ui/button'
 import { ShareSlider } from '@/components/ui/share-slider'
 import { translateZodCode } from '@/lib/axios-utils'
-import { convertAmount, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
+import type { ExchangeRates } from '@/routes/_authenticated/finance/constants'
 import { useFieldIssue } from '../form-issues'
 import { Field, Section, FieldNote } from '../section'
 import { NEW_SENIOR_SHARE_PERCENT } from './form-defaults'
+import { salaryLimit } from './payloads'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -220,15 +220,7 @@ export function FinanceSection({
                         currencyLabel={t`Валюта`}
                         placeholder="0"
                         maxDecimals={SALARY_AMOUNT_DECIMAL_PLACES}
-                        // The salary is limited in USD, after the conversion.
-                        maxAmount={
-                          convertAmount(
-                            MAX_TRANSACTION_AMOUNT,
-                            'USD',
-                            curField.state.value,
-                            exchangeRates,
-                          ) ?? Infinity
-                        }
+                        maxAmount={salaryLimit(curField.state.value, exchangeRates)}
                         error={salaryIssue}
                         errorTestId="user-monthly-salary-error"
                       />

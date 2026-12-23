@@ -130,9 +130,10 @@ CI активных PR) и alert-fatigue. Отсюда — прогон **на �
 
 ## 4. Алерт о красном main
 
-Job `post_merge_alert` (`ci.yml`) агрегирует четыре ноги (`quality` /
-`integration` / `e2e_summary` / `mutation` — `mutation` добавлен 2026-09-03,
-task-infra-split-mutation-gate) и вызывает `scripts/devops/post-merge-alert.sh`.
+Job `post_merge_alert` (`ci.yml`) rolls up five legs (`quality` /
+`integration` / `e2e_summary` / `mutation_summary` / `timing_specs`;
+`mutation` was added 2026-09-03, task-infra-split-mutation-gate) and calls
+`scripts/devops/post-merge-alert.sh`.
 
 **Канал:** приватный репо `yaremenko-maksym/cheekycheese-telemetry` через
 `TELEMETRY_ISSUES_PAT` (тот же секрет, что у telemetry-digest) — это канал,
@@ -158,25 +159,36 @@ issue попадает в бэктиках и обрезанной до 120 си
 
 **Состояния** (ровно один открытый issue по метке `ci-main-broken`):
 
-| Результат прогона       | Открытый issue есть | Действие                    |
-| ----------------------- | ------------------- | --------------------------- |
-| `failure`               | нет                 | создать issue               |
-| `failure`               | есть                | комментарий (без дубля)     |
-| `success`               | есть                | закрыть с комментарием      |
-| `success`               | нет                 | ничего                      |
-| `cancelled` / `skipped` | —                   | ничего + `::warning` (ниже) |
+| Результат прогона       | Открытый issue есть | Действие                     |
+| ----------------------- | ------------------- | ---------------------------- |
+| `failure`               | нет                 | создать issue                |
+| `failure`               | есть                | комментарий (без дубля)      |
+| `success`               | есть                | закрыть с комментарием       |
+| `success`               | нет                 | ничего                       |
+| `cancelled` / `skipped` | —                   | ничего + `::warning` (ниже)  |
+| whole run cancelled     | —                   | job skipped (`!cancelled()`) |
 
 Job дополнительно падает при `failure`, чтобы красный main был виден и в
 Actions UI, а не только issue'й.
 
-**Про `inconclusive`.** Сюда попадает не только штатная отмена по
-`cancel-in-progress` (следующий мерж обгонит прогон и провалидирует
-надмножество — это нормально), но и инфра-сбои: job не стартовал, раннер умер,
-docker-pull таймаут на `Initialize containers` (был прецедент —
-[[project_stale_main_and_ci_infra_failures]]). Во втором случае main остался
-**не провалидированным**, а issue не откроется. Поэтому шаг печатает
-`::warning` с командой перезапуска — молчание тут выглядело бы как «всё
-хорошо».
+**A run cancelled as a whole** (`cancel-in-progress` on the next merge, which
+validates the superset) never reaches the verdict: the job's `if:` is
+`!cancelled()`, not `always()`. With `always()` it did run, and the aggregators
+`quality` / `e2e_summary` / `mutation_summary` (kept on `always()` as required
+contexts) had already failed on their `cancelled` legs, so every superseded run
+opened a false alert (audit J1). A leg cut by its own `timeout-minutes` leaves
+`cancelled()` false in dependent jobs (measured in run 51371263528; the run
+itself then concludes `cancelled`), so the alert job still runs: a timed-out leg
+behind `quality` / `integration` / `e2e_summary` / `mutation_summary` alerts
+through that aggregator's failure. `timing_specs` has no aggregator, so its own
+timeout reads `cancelled` and lands in `inconclusive` (a warning, no issue).
+
+**About `inconclusive`.** In a run that was not cancelled, this means an
+infrastructure failure: a job did not start, a runner died, a docker pull timed
+out on `Initialize containers` (precedent:
+[[project_stale_main_and_ci_infra_failures]]). Then main is **not validated**
+and no issue opens, so the step prints a `::warning` with the rerun command:
+silence here would read as "all good".
 
 ### 4.1 Локальная проверка скрипта (dry-run)
 
@@ -208,7 +220,8 @@ E2E на main откроются оба: разные аудитории.
 push-событие (PAT, не GITHUB_TOKEN) → триггерит деплой красного состояния →
 снова красный CI → снова авто-коммит: самоподдерживающийся цикл, который
 `concurrency` не гасит. Не выстрелило только потому, что путь к шаблону в нём
-битый. Условия возрождения — в шапке `e2e-watchdog.yml`.
+битый. The workflow was deleted on 2026-12-23 (task-audit-hardening F1); its
+header, with the conditions for bringing it back, stays in git history.
 
 > **Урок общего вида:** включение мёртвого триггера — это не только «теперь
 > запускается то, что хотели». Проверяй, кто ещё подписан на это событие
@@ -239,7 +252,10 @@ task-infra-silent-failures (2026-08-01) добавил `.github/workflows/deploy
 
 ## 5. Конфликты и гонки (проверено)
 
-- **`concurrency` с деплоем.** `ci.yml` → группа `ci-${{ github.ref }}`,
+- **`concurrency` с деплоем.** `ci.yml` → группа
+  `ci-${{ github.ref }}-<checked-out ref>` (`main` for a push, a PR, or a
+  dispatch with `inputs.ref` empty or `main`; otherwise `inputs.ref`, so a
+  dispatch on main that checks out another ref cannot cancel main's own run),
   `deploy.yml` → `deploy-production`. Группы не пересекаются, взаимной отмены
   нет. Post-merge CI и деплой идут **параллельно**.
 - **Post-merge CI НЕ гейтит деплой** — сознательно. Гейтить = +15-20 мин к
@@ -247,10 +263,14 @@ task-infra-silent-failures (2026-08-01) добавил `.github/workflows/deploy
   задеплоенному состоянию, и в теле issue это написано прямым текстом (решение
   — откат или хотфикс).
 - **Частые мержи подряд.** `cancel-in-progress: true` на группе
-  `ci-refs/heads/main`: следующий мерж отменяет незавершённый post-merge
+  `ci-refs/heads/main-main`: следующий мерж отменяет незавершённый post-merge
   прогон. Промежуточный коммит остаётся невалидированным, но валидируется
   надмножество — актуальный main. Поэтому `cancelled` в алерте трактуется как
-  «ничего не делать»: отменённый прогон ≠ красный main.
+  «ничего не делать»: отменённый прогон ≠ красный main. The alert job enforces
+  this with `if: !cancelled()` (skipped in a cancelled run), pinned by
+  `scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh`. During a
+  burst of merges nothing reports while each run is cancelled by the next; the
+  last run of the burst is not cancelled and reports for the whole burst.
 - **Рекурсии нет.** `ci.yml` больше вообще ничего не диспатчит: единственный
   диспатч живёт в `auto-merge-on-label.yml`, который работает на
   `pull_request: labeled` и в post-merge прогонах не участвует.

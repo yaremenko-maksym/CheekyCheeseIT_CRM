@@ -3,6 +3,7 @@ import { msg } from '@lingui/core/macro'
 import type { z } from 'zod'
 import type { AdminUpdateUserDto, CreateDropDto, CreateUserDto, UserProfileDto } from '@crm/shared'
 import {
+  MAX_TRANSACTION_AMOUNT,
   adminUpdateUserSchema,
   createDropSchema,
   createUserSchema,
@@ -20,6 +21,7 @@ import {
   computeMonthlySalaryUsd,
   isSalaryChanged,
   managerShareChange,
+  salaryLimit,
   type CreateUserPayloadDeps,
   type EditUserPayloadDeps,
 } from './payloads'
@@ -75,6 +77,7 @@ const personRules = (value: UserFormValue) => ({
 
 /** The rate query ended without rates: the message then says to try again, not to wait. */
 type RateDeps = { ratesFailed?: boolean }
+type SalaryDeps = RateDeps & Pick<CreateUserPayloadDeps, 'exchangeRates'>
 
 /** H-2: an amount in UAH or EUR has no value to save until its rate is there. */
 const rateError = (ratesFailed: boolean | undefined) =>
@@ -83,6 +86,18 @@ const rateError = (ratesFailed: boolean | undefined) =>
       ? msg`Не вдалося завантажити курс валют. Спробуйте ще раз або вкажіть суму в USD.`
       : msg`Курс валют ще завантажується. Зачекайте або вкажіть суму в USD.`,
   )
+
+/** The amount to save, or why there is none: no rate, or more than the server takes. */
+function salaryIssue(value: UserFormValue, { exchangeRates, ratesFailed }: SalaryDeps) {
+  const usd = computeMonthlySalaryUsd({ ...value, exchangeRates })
+  if (usd === undefined) return { rateMissing: true, issue: rateError(ratesFailed) }
+  if ((usd ?? 0) <= MAX_TRANSACTION_AMOUNT) return undefined
+  const limit = Math.floor(salaryLimit(value.salaryCurrency, exchangeRates))
+  return {
+    rateMissing: false,
+    issue: i18n._(msg`Сума не може перевищувати ${i18n.number(limit)}`),
+  }
+}
 
 function checked<T>(issues: FormIssues, request: T | undefined, rateMissing: boolean): Checked<T> {
   const blocked = Object.keys(issues).length > 0
@@ -98,10 +113,8 @@ export function createRequest(
   // Paid by a share: a salary typed under another role is neither on the screen nor sent.
   const salaried = role !== 'SENIOR' && role !== 'DROP' && role !== 'MANAGER'
   const salaryError = salaried ? monthlySalaryError(role, value.monthlySalary) : undefined
-  const rateMissing =
-    salaried &&
-    !salaryError &&
-    computeMonthlySalaryUsd({ ...value, exchangeRates: deps.exchangeRates }) === undefined
+  const unsendable = salaried && !salaryError ? salaryIssue(value, deps) : undefined
+  const rateMissing = unsendable?.rateMissing ?? false
   const joinsDropTeam = role === 'SENIOR' && value.teamMode === 'JOIN_DROP_TEAM'
   const rules = broken({
     ...personRules(value),
@@ -112,7 +125,7 @@ export function createRequest(
       translateZodCode('HR_REQUIRED_MIN'),
     dropTeamId: joinsDropTeam && !value.dropTeamId && translateZodCode('DROP_TEAM_ID_REQUIRED'),
     technicalRoles: seniorRolesError(role, value.technicalRoles),
-    monthlySalary: rateMissing ? rateError(deps.ratesFailed) : salaryError,
+    monthlySalary: salaryError ?? unsendable?.issue,
     managerSharePercent: role === 'MANAGER' && managerShareError(value.managerSharePercent),
   })
   if (role === 'DROP') {
@@ -169,18 +182,18 @@ export function editRequest(
   const salaryError = paidByShare
     ? undefined
     : monthlySalaryError(user.role, value.monthlySalary, user)
-  const rateMissing =
-    !paidByShare &&
-    !salaryError &&
-    isSalaryChanged(value, user) &&
-    computeMonthlySalaryUsd({ ...value, exchangeRates: deps.exchangeRates }) === undefined
+  const unsendable =
+    !paidByShare && !salaryError && isSalaryChanged(value, user)
+      ? salaryIssue(value, deps)
+      : undefined
+  const rateMissing = unsendable?.rateMissing ?? false
   const rules = broken({
     ...personRules(value),
     technicalRoles: seniorRolesError(value.role, value.technicalRoles, {
       role: user.role,
       technicalRoles: user.technicalRoles ?? [],
     }),
-    monthlySalary: rateMissing ? rateError(deps.ratesFailed) : salaryError,
+    monthlySalary: salaryError ?? unsendable?.issue,
     managerSharePercent:
       !paidByShare &&
       user.role === 'MANAGER' &&

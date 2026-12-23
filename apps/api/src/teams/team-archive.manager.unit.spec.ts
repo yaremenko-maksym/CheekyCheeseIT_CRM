@@ -142,7 +142,7 @@ describe('unarchiveTeam — MANAGER', () => {
       [{ id: 's-1' }],
     ])
     await unarchiveTeam(h.deps, 't1', mgr)
-    expect(h.usersService.unarchive).toHaveBeenCalledWith('s-1', 'm-1', mgr)
+    expect(h.usersService.unarchive).toHaveBeenCalledWith('s-1', 'm-1', mgr, 't1')
   })
 
   it("refuses another manager's team with 403, even when it is not archived", async () => {

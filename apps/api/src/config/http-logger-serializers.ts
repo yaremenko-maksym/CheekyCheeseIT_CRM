@@ -12,10 +12,21 @@
  */
 import type { FastifyRequest } from 'fastify'
 
-const INVITE_TOKEN_PATH = /(\/api\/auth\/invite\/)[0-9a-f]{64}/
+const hexCode = (char: string): string => `%${char.charCodeAt(0).toString(16)}`
 
+/** Each character of the path as it is or percent-encoded, in any letter case. */
+const INVITE_PATH = [...'/api/auth/invite/']
+  .map((char) => `(?:${char}|${hexCode(char)}|${hexCode(char.toUpperCase())})`)
+  .join('')
+const INVITE_LINK = new RegExp(`(${INVITE_PATH})(?:[\\da-f]|%3\\d|%[46][1-6]){64}`, 'gi')
+
+/**
+ * Redacts every invite token in `url`. The router decodes `%XX` before it matches a route, so a link
+ * with encoded characters is live too. Nothing but the token changes: decoding the rest of the text
+ * would cut the other secrets in it for the patterns that run next.
+ */
 export function redactInviteTokenFromUrl(url: string): string {
-  return url.replace(INVITE_TOKEN_PATH, '$1[redacted]')
+  return url.replace(INVITE_LINK, '$1[redacted]')
 }
 
 /**

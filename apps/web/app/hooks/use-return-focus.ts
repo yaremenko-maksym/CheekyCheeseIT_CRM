@@ -1,6 +1,55 @@
 import { useRef } from 'react'
+import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 
 type AutoFocusHandler = ((event: Event) => void) | undefined
+
+/** A row or card of a list: the unit an action on it removes. */
+const ROW = '[data-list-row]'
+
+/**
+ * Where focus may go on close, best first. A menu item leaves with its menu, so the menu's trigger
+ * stands in for it; an action may take the opener or its whole row away (delete, archive, pay), so
+ * the row, the rows after it and the surface or page around them follow.
+ */
+function returnTargets(opener: HTMLElement): HTMLElement[] {
+  const menu = opener.closest('[role="menu"]')
+  const label = menu?.getAttribute('aria-labelledby')
+  // Stryker disable next-line StringLiteral: equivalent, no element has an empty id nor the mutant's
+  const trigger = document.getElementById(label ?? '')
+  const from = trigger ?? opener
+  const row = from.closest<HTMLElement>(ROW)
+  const rows = [...document.querySelectorAll<HTMLElement>(ROW)]
+  return [
+    opener,
+    trigger,
+    ...(row ? rows.slice(rows.indexOf(row)) : []),
+    from.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ??
+      document.getElementById(SHELL_CONTENT_ID),
+  ].filter((el) => el !== null)
+}
+
+/** Focuses the first target that takes focus, and moves on when a reload of the list removes it. */
+function focusFirst(targets: HTMLElement[]) {
+  for (const target of targets) {
+    if (document.activeElement !== document.body) break
+    const inside = target.matches(ROW) && !target.hasAttribute('tabindex')
+    const el = inside
+      ? target.querySelector<HTMLElement>('a[href], button:not([disabled])')
+      : target
+    el?.focus()
+  }
+  const held = document.activeElement
+  if (!held || held === document.body) return
+  const observer = new MutationObserver(() => {
+    if (held.isConnected) return
+    observer.disconnect()
+    if (document.activeElement === document.body) focusFirst(targets)
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  // Some browsers send blur for a removal too, just before it: ask once the removal is done.
+  const onBlur = () => queueMicrotask(() => held.isConnected && observer.disconnect())
+  held.addEventListener('blur', onBlur, { once: true })
+}
 
 /**
  * Focus return for a Radix dialog surface (`DialogContent`, `SheetContent`). Radix refocuses only
@@ -10,27 +59,32 @@ type AutoFocusHandler = ((event: Event) => void) | undefined
  * <body> is no opener: leave it to Radix, which then focuses its trigger if there is one.
  * A caller's own handlers run first; a caller that prevents the close auto-focus keeps control.
  * The surface is gone from the DOM by then, so focus on anything but <body> was put there by the
- * page (the next row after an action, a heading): it stays.
+ * page (the next row after an action, a heading): it stays. An opener that is gone by then, or
+ * goes with the next reload of its list, hands focus on: see `returnTargets`.
  */
 export function useReturnFocus(
   onOpenAutoFocus: AutoFocusHandler,
   onCloseAutoFocus: AutoFocusHandler,
 ): { onOpenAutoFocus: (event: Event) => void; onCloseAutoFocus: (event: Event) => void } {
-  const openerRef = useRef<HTMLElement | null>(null)
+  // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
+  const targetsRef = useRef<HTMLElement[]>([])
   return {
     onOpenAutoFocus: (event) => {
       const active = document.activeElement
-      openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+      targetsRef.current =
+        // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
+        active instanceof HTMLElement && active !== document.body ? returnTargets(active) : []
       onOpenAutoFocus?.(event)
     },
     onCloseAutoFocus: (event) => {
       onCloseAutoFocus?.(event)
-      const opener = openerRef.current
+      const targets = targetsRef.current
       // Radix skips onOpenAutoFocus when focus is already inside the content, so a kept opener would be stale on the next close.
-      openerRef.current = null
-      if (event.defaultPrevented || !opener?.isConnected) return
+      // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
+      targetsRef.current = []
+      if (event.defaultPrevented || !targets.some((el) => el.isConnected)) return
       event.preventDefault()
-      if (document.activeElement === document.body) opener.focus()
+      if (document.activeElement === document.body) focusFirst(targets)
     },
   }
 }

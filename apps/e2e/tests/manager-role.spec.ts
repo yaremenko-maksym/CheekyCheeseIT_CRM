@@ -24,6 +24,7 @@ import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
   VALID_USDT_WALLET,
+  acceptTosViaAPI,
   loginViaApi,
   createSeniorProjectViaAPI,
   uniqueExplorerTxUrl,
@@ -334,7 +335,7 @@ async function createOnboardedManager(
   // A MANAGER signs no contract: accepting the ToS is his whole onboarding.
   try {
     await loginViaApi(page, email)
-    await expectOk(await page.request.post(`${REAL_API_BASE}/api/tos/accept`), 'ToS accept')
+    await expectOk(await acceptTosViaAPI(page), 'ToS accept')
     const status = await page.request.get(`${REAL_API_BASE}/api/onboarding/status`)
     await expectOk(status, 'onboarding status')
     expect(await status.json(), `MANAGER ${tag} is onboarded`).toMatchObject({

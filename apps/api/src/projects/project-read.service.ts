@@ -1,7 +1,8 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { EffectiveTeam, PendingSeniorShare, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { hrScopeCoversProject } from '../common/hr-access.service'
 import { getManagerScope } from '../common/manager-scope'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
@@ -10,6 +11,7 @@ import type { DrizzleTx } from '../database/types'
 import {
   PROJECT_APPROVAL_SUBJECT_TYPE,
   PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
+  isManagersProject,
   ProjectAccessService,
 } from './project-access.service'
 import { mapProjectToDto, type ProjectWithRelations } from './project-map.util'
@@ -115,10 +117,10 @@ export class ProjectReadService {
    * the column's own schema comment).
    */
   async loadPendingSeniorShare(
-    projectId: string,
-    senior:
-      { id: string; displayName: string; seniorSharePercent: number | null } | null | undefined,
-    pendingValue: number | null | undefined,
+    project: Pick<
+      ProjectWithRelations,
+      'id' | 'seniorId' | 'managerId' | 'pendingSeniorSharePercentOverride' | 'senior'
+    >,
     // NOT optional — every call site already computes this via
     // `loadTeamOverridesBySenior` before calling in, so an optional-chaining
     // `?.` here had no live path where it could ever short-circuit. `.get(
@@ -127,13 +129,134 @@ export class ProjectReadService {
     teamOverridesBySeniorId: TeamOverridesBySeniorId | null,
     db: DbHandle = this.db.db,
   ): Promise<PendingSeniorShare | null> {
+    const { senior } = project
     if (!senior) return null
-    const status = await this.approvals.getStatus(PROJECT_SENIOR_SHARE_SUBJECT_TYPE, projectId, db)
+    const status = await this.approvals.getStatus(PROJECT_SENIOR_SHARE_SUBJECT_TYPE, project.id, db)
     if (status !== 'PENDING') return null
     // shortcut: on a failed overrides load (null) `effectivePercentAfterApproval` still resolves
     // without the team step — the schema field is non-nullable and hiding the proposal would block
     // the approver; widen `pendingSeniorShareSchema` (with UI copy) to fix it properly.
-    return buildPendingSeniorShareDto(senior, pendingValue, teamOverridesBySeniorId ?? new Map())
+    return buildPendingSeniorShareDto(project, senior, teamOverridesBySeniorId ?? new Map())
+  }
+
+  async findAll(currentUser: SessionUser, filter: { archived?: boolean | 'all' } = {}) {
+    // round 7 (ut-44): tri-state filter — `'all'` returns both active and
+    // archived projects (used by the «Все» tab); boolean keeps legacy behavior.
+    const archivedWhere =
+      filter.archived === 'all'
+        ? undefined
+        : filter.archived === true
+          ? isNotNull(projects.archivedAt)
+          : isNull(projects.archivedAt)
+    const allProjects = await this.db.db.query.projects.findMany({
+      ...(archivedWhere ? { where: archivedWhere } : {}),
+      with: { senior: true, drop: true, members: { with: { user: true } }, legend: true },
+    })
+
+    let filtered = allProjects as ProjectWithRelations[]
+
+    // task-project-draft-status, item 4 ("узкий путь к черновику") + decision
+    // Д1: a DRAFT/REJECTED project is dropped from the list UNLESS the viewer
+    // is ADMIN or was invited to approve it (senior/drop, current OR any past
+    // generation — see `ApprovalsService.isApprover`'s own doc for why "ever
+    // asked" is correct here). Runs BEFORE the per-role filters below.
+    // Owner Q2: a MANAGER skips it; his own filter below keeps his DRAFT / REJECTED projects.
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
+      const invitedProjectIds = await this.approvals.listSubjectIdsForApprover(
+        PROJECT_APPROVAL_SUBJECT_TYPE,
+        currentUser.id,
+      )
+      filtered = filtered.filter((p) => p.status === 'ACTIVE' || invitedProjectIds.has(p.id))
+    }
+
+    if (currentUser.role === 'SENIOR') {
+      // SENIOR sees their own senior-projects (legacy) AND drop-projects of
+      // their current drop-team (Phase 1 visibility — full drop-project
+      // distribution lands in Phase 2). The base senior-project filter is
+      // unchanged.
+      const ownerProjects = filtered.filter((p) => p.seniorId === currentUser.id)
+      // Drop role - phase 1: senior in drop-team sees the team's drop-projects.
+      const dropTeam = await this.db.db.query.teamMembers.findFirst({
+        where: and(eq(teamMembers.userId, currentUser.id), isNull(teamMembers.leftAt)),
+        with: { team: true },
+      })
+      let dropProjects: ProjectWithRelations[] = []
+      if (dropTeam?.team?.type === 'DROP') {
+        // Find this drop-team's DROP user, then projects with dropId === that user.
+        const dropMember = await this.db.db
+          .select({ userId: teamMembers.userId })
+          .from(teamMembers)
+          .innerJoin(users, eq(users.id, teamMembers.userId))
+          .where(
+            and(
+              eq(teamMembers.teamId, dropTeam.teamId),
+              eq(users.role, 'DROP'),
+              isNull(teamMembers.leftAt),
+            ),
+          )
+          .then((rows) => rows[0])
+        if (dropMember) {
+          dropProjects = filtered.filter((p) => p.dropId === dropMember.userId)
+        }
+      }
+      // Dedupe by id (senior+drop overlap is unlikely but possible).
+      const merged = new Map<string, ProjectWithRelations>()
+      for (const p of [...ownerProjects, ...dropProjects]) merged.set(p.id, p)
+      filtered = Array.from(merged.values())
+    } else if (currentUser.role === 'HR') {
+      // HR scope: the project's senior OR its drop is in one of the HR's active teams.
+      const scope = await this.access.getHrScope(currentUser.id)
+      filtered = filtered.filter((p) => hrScopeCoversProject(scope, p))
+    } else if (currentUser.role === 'JUNIOR') {
+      filtered = filtered.filter((p) =>
+        p.members.some((m) => m.userId === currentUser.id && m.leftAt === null),
+      )
+    } else if (currentUser.role === 'DROP') {
+      // Drop role - phase 1: DROP sees only drop-projects they own.
+      filtered = filtered.filter((p) => p.dropId === currentUser.id && p.archivedAt === null)
+    } else if (currentUser.role === 'MANAGER') {
+      // Manager-role plan PR 3 (design §5): `managerId = me`. #1615 g3 (owner 2026-12-10): his
+      // archived ones too — the SQL `archived` filter above already decides which archive state shows.
+      filtered = filtered.filter((p) => isManagersProject(p, currentUser))
+    } else if (currentUser.role !== 'ADMIN') {
+      // Allowlist: ADMIN sees all; a role outside the five above (a retired one included) sees none.
+      filtered = []
+    }
+
+    // task-team-senior-share-override. Batch-load team overrides for every
+    // senior referenced by the filtered set so `mapProject` resolves the
+    // effective share + source without N+1 queries.
+    const teamOverridesBySeniorId = await this.loadTeamOverridesBySenior(filtered)
+    // task-project-status-filter-ui. Batch-load rejection reasons for every
+    // REJECTED project in the filtered set — one round trip for the whole
+    // list, not one per row. The `.length` guard here (not just inside
+    // `getRejectionReasons`) is deliberate: it keeps `this.approvals` free
+    // of a call at all — not just a cheap one — for the common case where
+    // nothing in the list was ever rejected, same reasoning as the
+    // `listSubjectIdsForApprover` ADMIN-skip a few lines up.
+    const rejectedIds = filtered.filter((p) => p.status === 'REJECTED').map((p) => p.id)
+    const rejectionReasonByProjectId =
+      rejectedIds.length > 0
+        ? await this.approvals.getRejectionReasons(PROJECT_APPROVAL_SUBJECT_TYPE, rejectedIds)
+        : new Map<string, string>()
+    // SPEC-M-2 (PR #646 fix-round 1). Same batched-lookup, same zero-cost
+    // guard, for the DRAFT side (see mapProject's own doc for why this
+    // exists — the caption needs "who's STILL pending", not "does the
+    // project have a drop at all").
+    const draftIds = filtered.filter((p) => p.status === 'DRAFT').map((p) => p.id)
+    const pendingApproverIdsByProjectId =
+      draftIds.length > 0
+        ? await this.approvals.getPendingApproverIds(PROJECT_APPROVAL_SUBJECT_TYPE, draftIds)
+        : new Map<string, Set<string>>()
+    return filtered.map((p) =>
+      mapProjectToDto(
+        p,
+        teamOverridesBySeniorId,
+        currentUser.role,
+        rejectionReasonByProjectId,
+        pendingApproverIdsByProjectId,
+      ),
+    )
   }
 
   async findOne(id: string, currentUser: SessionUser) {
@@ -176,12 +299,7 @@ export class ProjectReadService {
     // `mapProjectToDto` masks the field for every other role, same "don't pay
     // for a value nobody sees" reasoning as effectiveTeam immediately above.
     const pendingSeniorShare = canSeePendingSeniorShare(currentUser.role)
-      ? await this.loadPendingSeniorShare(
-          project.id,
-          project.senior,
-          project.pendingSeniorSharePercentOverride,
-          teamOverridesBySeniorId,
-        )
+      ? await this.loadPendingSeniorShare(project, teamOverridesBySeniorId)
       : null
     return {
       ...mapProjectToDto(
@@ -293,13 +411,7 @@ export class ProjectReadService {
     // applies this exact gate; the two response paths must agree about who may
     // even ask.
     const pendingSeniorShare = canSeePendingSeniorShare(currentUser.role)
-      ? await this.loadPendingSeniorShare(
-          project.id,
-          project.senior,
-          project.pendingSeniorSharePercentOverride,
-          teamOverridesBySeniorId,
-          db,
-        )
+      ? await this.loadPendingSeniorShare(project, teamOverridesBySeniorId, db)
       : null
     return mapProjectToDto(
       project,

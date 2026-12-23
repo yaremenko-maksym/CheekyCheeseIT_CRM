@@ -61,23 +61,11 @@ function fixture(
   const artifactReturning = vi
     .fn()
     .mockResolvedValue(overrides.artifactClaim === false ? [] : [{ id: resolvedArtifact.id }])
-  const dbUpdateRecords: Array<{
+  const claimRecords: Array<{
     table: unknown
     values: Record<string, unknown>
     filter: unknown
   }> = []
-  const set = vi.fn()
-  const update = vi.fn((table: unknown) => ({
-    set: (values: Record<string, unknown>) => {
-      set(values)
-      return {
-        where: (filter: unknown) => {
-          dbUpdateRecords.push({ table, values, filter })
-          return { returning: table === recordingMediaArtifacts ? artifactReturning : returning }
-        },
-      }
-    },
-  }))
   const txSelections: Array<{ table: unknown; selection: Record<string, unknown> }> = []
   const txFilters: Array<{ table: unknown; filter: unknown }> = []
   const txFor = vi.fn((mode: string) => {
@@ -140,8 +128,18 @@ function fixture(
         txSet(values)
         return {
           where: (filter: unknown) => {
-            txUpdateRecords.push({ table, values, filter })
-            return Promise.resolve(undefined)
+            const record = { table, values, filter }
+            txUpdateRecords.push(record)
+            return Object.assign(Promise.resolve(undefined), {
+              // Only the two lease claims ask for their row back: they are recorded apart.
+              returning: (selection: unknown) => {
+                txUpdateRecords.pop()
+                claimRecords.push(record)
+                return (table === recordingMediaArtifacts ? artifactReturning : returning)(
+                  selection,
+                )
+              },
+            })
           },
         }
       })
@@ -174,7 +172,6 @@ function fixture(
           }),
         }
       }),
-      update,
       transaction: vi.fn((callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx)),
     },
   }
@@ -185,8 +182,7 @@ function fixture(
     tx,
     returning,
     artifactReturning,
-    set,
-    dbUpdateRecords,
+    claimRecords,
     txSet,
     txUpdateRecords,
     txSelections,
@@ -1404,7 +1400,7 @@ describe('CRM media multipart completion contract', () => {
       const {
         service,
         provider,
-        dbUpdateRecords,
+        claimRecords,
         returning,
         artifactReturning,
         txSelections,
@@ -1419,22 +1415,30 @@ describe('CRM media multipart completion contract', () => {
         service.complete(artifact.connectionId, `upload_${upload.id}`, onePartBody),
       ).resolves.toEqual({ artifactId: `media_${artifact.id}`, state: 'ready' })
 
-      const claim = dbUpdateRecords[0]!
+      // The artifact first: the one lock order of a media transfer.
+      expect(claimRecords).toHaveLength(2)
+      const claim = claimRecords[1]!
       expect(claim.table).toBe(recordingMediaUploads)
       expect(claim.values).toEqual({ status: 'completing', updatedAt: clock })
       const claimQuery = new PgDialect().sqlToQuery(claim.filter as never)
-      expect(claimQuery.params).toContain(upload.id)
-      expect(claimQuery.params).toContainEqual(clock)
-      expect(claimQuery.params).toContainEqual(new Date(clock.getTime() - 2 * 60 * 1000))
-      expect(claimQuery.sql).toContain('"status" = \'uploading\'')
-      expect(claimQuery.sql).toContain('"status" = \'completing\'')
+      // The id bounds both branches: outside one bracket the second would claim any stale upload.
+      expect(claimQuery.sql.replaceAll('"recording_media_uploads".', '')).toBe(
+        '("id" = $1 and (("status" = $2 and "expires_at" > $3) or ("status" = $4 and "updated_at" < $5)))',
+      )
+      expect(claimQuery.params).toEqual([
+        upload.id,
+        'uploading',
+        clock.toISOString(),
+        'completing',
+        new Date(clock.getTime() - 2 * 60 * 1000).toISOString(),
+      ])
       expect(returning).toHaveBeenCalledWith({ id: recordingMediaUploads.id })
 
-      expect(dbUpdateRecords[1]).toMatchObject({
+      expect(claimRecords[0]).toMatchObject({
         table: recordingMediaArtifacts,
         values: { status: 'completing' },
       })
-      const artifactClaim = new PgDialect().sqlToQuery(dbUpdateRecords[1]!.filter as never)
+      const artifactClaim = new PgDialect().sqlToQuery(claimRecords[0]!.filter as never)
       expect(artifactClaim.sql).toContain('"status" not in')
       expect(artifactClaim.params).toEqual([artifact.id, 'purging', 'purged'])
       expect(artifactReturning).toHaveBeenCalledWith({ id: recordingMediaArtifacts.id })
@@ -1477,7 +1481,7 @@ describe('CRM media multipart completion contract', () => {
   })
 
   it('answers the purged 410 with no further storage call when a purge won before the artifact claim', async () => {
-    const { service, provider, db } = fixture({ artifactClaim: false })
+    const { service, provider, claimRecords } = fixture({ artifactClaim: false })
     await expect(
       service.complete(artifact.connectionId, `upload_${upload.id}`, onePartBody),
     ).rejects.toMatchObject({
@@ -1488,7 +1492,8 @@ describe('CRM media multipart completion contract', () => {
     expect(provider.head).toHaveBeenCalledTimes(1)
     expect(provider.listParts).not.toHaveBeenCalled()
     expect(provider.complete).not.toHaveBeenCalled()
-    expect(db.db.transaction).not.toHaveBeenCalled()
+    // No lease on the upload: it would hold the deletion in storage back for two minutes.
+    expect(claimRecords.map((claim) => claim.table)).toEqual([recordingMediaArtifacts])
   })
 
   it('still completes when the client repeats the call after its completion lease expired', async () => {
@@ -1515,7 +1520,8 @@ describe('CRM media multipart completion contract', () => {
       service.complete(artifact.connectionId, `upload_${upload.id}`, onePartBody),
     ).rejects.toBe(error)
     expect(txUpdateRecords).toEqual([])
-    expect(db.db.transaction).not.toHaveBeenCalled()
+    // Only the claims.
+    expect(db.db.transaction).toHaveBeenCalledTimes(1)
   })
 
   it('retires a missing provider session during completion without applying the 422 rollback', async () => {
@@ -1659,7 +1665,7 @@ describe('CRM media upload recovery', () => {
   })
 
   it('recovers a lost provider completion response using object HEAD', async () => {
-    const { service, provider, tx } = fixture()
+    const { service, provider, txUpdateRecords } = fixture()
     provider.head.mockResolvedValueOnce(null).mockResolvedValue({
       bytes: artifact.bytes,
       mimeType: artifact.mimeType,
@@ -1671,7 +1677,7 @@ describe('CRM media upload recovery', () => {
       }),
     ).resolves.toEqual({ artifactId: `media_${artifact.id}`, state: 'ready' })
     expect(provider.complete).toHaveBeenCalledOnce()
-    expect(tx.update).toHaveBeenCalledTimes(2)
+    expect(txUpdateRecords).toHaveLength(2)
   })
 
   it('rechecks quota before a late completion revives a reconciled failed artifact', async () => {

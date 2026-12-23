@@ -111,6 +111,7 @@ hand before any `graphify` command) · hook-gates (`.claude/hooks/**`, hook regi
 **Not auto-loaded: read the file in `.claude/rules/common/` when its trigger fires.**
 
 - Master, before the first dispatch of a session (and any `stage-planner` at start): `model-routing.md` + `orchestration-routing.md` + `contracts.md` §2.4 (for swarm / stage-planner)
+- Master, at the start of a session that dispatches or merges: red signals on `main` (`contracts.md` §4.4); right before each merge: merge skew (`contracts.md` §4.3)
 - Any agent choosing a model tier: `model-routing.md`
 - Master, before a direct edit: `light-track.md`
 - Anyone writing, transferring or fixing review findings: `review-findings-transfer.md`

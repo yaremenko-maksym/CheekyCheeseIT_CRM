@@ -50,6 +50,13 @@ REMOTE_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^@\s]+)?@(?P<sha>[
 TAG_COMMENT_RE = re.compile(r"^#\s*v\d+(?:\.\d+){0,2}(?:\s.*)?$")
 EXEMPT_RE = re.compile(r"#\s*pin-exempt:(?P<reason>.*)$")
 
+WF_PERMS_RE = re.compile(r"^permissions:(?P<v>.*)$")
+JOBS_RE = re.compile(r"^jobs:\s*(?:#.*)?$")
+JOB_RE = re.compile(r"^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$")
+JOB_PERMS_RE = re.compile(r"^    permissions:(?P<v>.*)$")
+PERM_KEY_RE = re.compile(r"^\s+([A-Za-z-]+):")
+CHECKOUT_RE = re.compile(r"""^\s*(?:-\s+)?uses:\s*['"]?actions/checkout@""")
+
 
 def list_yaml_files(root, recursive):
     if not os.path.isdir(root):
@@ -94,14 +101,73 @@ def classify(rest):
     return False, None, "not pinned to a 40-hex commit SHA (a tag or branch is mutable)"
 
 
+def permission_keys(value, following):
+    """Keys of a `permissions:` value: the inline part, else the indented lines below it.
+
+    None for read-all / write-all (both grant contents).
+    """
+    value = value.split("#", 1)[0].strip()
+    if value in ("read-all", "write-all"):
+        return None
+    if value:  # `{}` or a flow mapping `{ contents: read }`
+        return set(re.findall(r"([A-Za-z-]+)\s*:", value))
+    return {m.group(1) for m in (PERM_KEY_RE.match(l) for l in following) if m}
+
+
+def block_lines(lines, start, indent):
+    """Lines after `start` that are indented deeper than `indent` (blank and comment lines kept)."""
+    out = []
+    for line in lines[start + 1:]:
+        if line.strip() and not line.lstrip().startswith("#") and len(line) - len(line.lstrip()) <= indent:
+            break
+        out.append(line)
+    return out
+
+
+def checkout_without_contents(rel, text):
+    """Jobs that run actions/checkout under a `permissions:` block that does not grant contents.
+
+    A `permissions:` block sets every scope it does not list to none, so a job-level block
+    without `contents:` makes actions/checkout fail on a private repository and depend on the
+    public-repo fallback here. Line-based (no PyYAML), same approach as the SHA-pin scan.
+    """
+    lines = text.splitlines()
+    wf_block, workflow_perms = False, None  # no block: the repository default applies
+    for i, line in enumerate(lines):
+        m = WF_PERMS_RE.match(line)
+        if m:
+            wf_block, workflow_perms = True, permission_keys(m.group("v"), block_lines(lines, i, 0))
+    found = []
+    jobs_at = next((i for i, l in enumerate(lines) if JOBS_RE.match(l)), None)
+    if jobs_at is None:
+        return found
+    body = block_lines(lines, jobs_at, 0)
+    heads = [(j, JOB_RE.match(l).group(1)) for j, l in enumerate(body) if JOB_RE.match(l)]
+    for k, (start, name) in enumerate(heads):
+        job = body[start:heads[k + 1][0] if k + 1 < len(heads) else len(body)]
+        if not any(CHECKOUT_RE.match(l) for l in job):
+            continue
+        perms, has_block = workflow_perms, wf_block
+        for j, l in enumerate(job):
+            m = JOB_PERMS_RE.match(l)
+            if m:
+                perms, has_block = permission_keys(m.group("v"), block_lines(job, j, 4)), True
+        if has_block and perms is not None and "contents" not in perms:
+            found.append("{}: job `{}` runs actions/checkout, but its permissions block lists no `contents:`".format(rel, name))
+    return found
+
+
 def main():
     files = list_yaml_files(WORKFLOWS_DIR, recursive=False) + list_yaml_files(ACTIONS_DIR, recursive=True)
 
-    total, violations, exemptions = 0, [], []
+    total, violations, exemptions, perm_gaps = 0, [], [], []
     for path in files:
         rel = os.path.relpath(path, REPO_ROOT)
-        with open(path, "r") as f:
-            for n, line in enumerate(f.read().splitlines(), start=1):
+        with open(path, "r", encoding="utf-8") as f:
+            text = f.read()
+            if path.startswith(WORKFLOWS_DIR):
+                perm_gaps += checkout_without_contents(rel, text)
+            for n, line in enumerate(text.splitlines(), start=1):
                 m = USES_RE.match(line)
                 if not m:
                     continue
@@ -117,6 +183,7 @@ def main():
     print("  uses: lines found:            {}".format(total))
     print("  Exempt (pin-exempt, listed):  {}".format(len(exemptions)))
     print("  Violations found:             {}".format(len(violations)))
+    print("  Checkout jobs without contents: {}".format(len(perm_gaps)))
     for e in exemptions:
         print("    exempt: " + e)
 
@@ -125,6 +192,13 @@ def main():
         print("ERROR: found 0 `uses:` lines under {}: a scan that reads nothing is a broken scan, "
               "not a clean repo".format(os.path.join(REPO_ROOT, ".github")))
         return 2
+
+    if perm_gaps:
+        print()
+        print("FAIL: a job checks out the repository under a permissions block without `contents:`:")
+        for g in perm_gaps:
+            print("  " + g)
+        print("Fix: add `contents: read` to that block (a block sets every scope it does not list to none).")
 
     if violations:
         print()
@@ -135,6 +209,8 @@ def main():
         print("Fix: resolve the tag with `git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>^{}`")
         print("and write `uses: <owner>/<repo>@<40-hex sha> # <tag>`; or, with a reason, end the line")
         print("with `# pin-exempt: <reason>`.")
+        return 1
+    if perm_gaps:
         return 1
 
     print()

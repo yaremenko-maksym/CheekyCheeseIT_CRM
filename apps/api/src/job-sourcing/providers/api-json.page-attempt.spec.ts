@@ -94,6 +94,21 @@ describe('attemptStart', () => {
     expect(start.at).toEqual({ page: 1, cursor: null, window: widened })
     expect(start.checkpoint).toBeNull()
   })
+
+  it('a resume continues on the page after the stored one and keeps its checkpoint', () => {
+    const from = {
+      configVersion: 1,
+      policyVersion: 1,
+      adapterVersion: 'test@1',
+      position: { kind: 'CURSOR' as const, page: 3, cursor: 'after-3' },
+      completedAt: new Date('2026-11-02T10:00:00Z'),
+    }
+    expect(attemptStart({ kind: 'RESUME', from }, scope, 86_400_000)).toEqual({
+      scope,
+      at: { page: 4, cursor: 'after-3', window },
+      checkpoint: from,
+    })
+  })
 })
 
 describe('reports with no request behind them', () => {

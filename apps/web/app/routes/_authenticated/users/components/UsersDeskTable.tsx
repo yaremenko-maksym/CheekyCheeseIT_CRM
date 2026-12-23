@@ -236,6 +236,7 @@ function DeskRow({
 
   return (
     <tr
+      data-list-row
       data-testid={`user-row-${user.id}`}
       data-archived={user.archivedAt ? 'true' : undefined}
       data-self={actions.isSelf ? 'true' : undefined}

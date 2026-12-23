@@ -110,12 +110,27 @@
   color: b60205
   description: 'Nightly pnpm audit red on main — new advisory or expired exception'
 
+# task-audit-hardening F5 (2026-12-23). Same fallback-channel reasoning as
+# deploy-broken: the scheduled-workflow health alert (check-scheduled-workflows.py,
+# run by audit-nightly.yml) lands here when TELEMETRY_ISSUES_PAT is absent.
+# Undeclared, labels-sync.yml would delete it and orphan the open issues.
+- name: scheduled-workflow-health
+  color: b60205
+  description: 'Scheduled workflow red for more than 2 days or not running'
+
 # backlog 497 (2026-12-15). Same fallback-channel reasoning as deploy-broken:
 # the nightly ledger concurrency alert (ledger-concurrency-nightly.yml) lands
 # here when TELEMETRY_ISSUES_PAT is absent.
 - name: ledger-concurrency-red
   color: b60205
   description: 'Nightly 1000-iteration ledger concurrency spec red on main'
+
+# Audit F4. Same fallback-channel reasoning as deploy-broken: the monthly
+# restore drill alert (restore-drill.yml) lands here when
+# TELEMETRY_ISSUES_PAT is absent.
+- name: restore-drill-red
+  color: b60205
+  description: 'Monthly backup restore drill failed or could not run'
 
 - name: pm-blocker
   color: FF0000

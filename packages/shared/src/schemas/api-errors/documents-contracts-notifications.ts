@@ -69,6 +69,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
   'CONTRACT_NOT_READY',
   'CONTRACT_TEXT_CHANGED',
+  'CONTRACT_SIGN_ACCOUNT_CHANGED',
   'CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
   'CONTRACT_UNFILLED_PLACEHOLDER',
   'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
@@ -85,6 +86,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'ARCHIVED_USER_CANNOT_JOIN_TEAM',
   'TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE',
   'TEAM_NOT_ARCHIVED',
+  'TEAM_RESTORES_ANOTHER_TEAM',
   'TEAM_ADMIN_CANNOT_BE_MEMBER',
   'TEAM_ROLE_CANNOT_BE_MEMBER',
   'TEAM_ADD_SENIOR_ADMIN_ONLY',
@@ -160,6 +162,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: ['status'],
   CONTRACT_NOT_READY: [],
   CONTRACT_TEXT_CHANGED: [],
+  CONTRACT_SIGN_ACCOUNT_CHANGED: [],
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: ['keys'],
   CONTRACT_UNFILLED_PLACEHOLDER: ['fields', 'more', 'unsaved'],
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: ['source'],
@@ -175,6 +178,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   ARCHIVED_USER_CANNOT_JOIN_TEAM: [],
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: [],
   TEAM_NOT_ARCHIVED: [],
+  TEAM_RESTORES_ANOTHER_TEAM: [],
   TEAM_ADMIN_CANNOT_BE_MEMBER: [],
   TEAM_ROLE_CANNOT_BE_MEMBER: [],
   TEAM_ADD_SENIOR_ADMIN_ONLY: [],
@@ -353,6 +357,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     message:
       'Текст контракту змінився, поки сторінка була відкрита. Прочитайте нову версію та підпишіть її.',
   },
+  CONTRACT_SIGN_ACCOUNT_CHANGED: /* i18n */ {
+    id: 'api-error.CONTRACT_SIGN_ACCOUNT_CHANGED',
+    message:
+      'У цьому браузері вже інший акаунт, тому контракт не підписано. Оновіть сторінку й перевірте, під ким ви увійшли',
+  },
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: /* i18n */ {
     id: 'api-error.CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
     message: 'У шаблоні немає таких змінних: {keys}',
@@ -416,6 +425,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   TEAM_NOT_ARCHIVED: /* i18n */ {
     id: 'api-error.TEAM_NOT_ARCHIVED',
     message: 'Команду не заархівовано',
+  },
+  TEAM_RESTORES_ANOTHER_TEAM: /* i18n */ {
+    id: 'api-error.TEAM_RESTORES_ANOTHER_TEAM',
+    message:
+      'Цю команду відновити не можна: її дроп або сеньйор повертається з архіву з іншою командою. Натомість відновіть ту його команду, яку архівували останньою',
   },
   TEAM_ADMIN_CANNOT_BE_MEMBER: /* i18n */ {
     id: 'api-error.TEAM_ADMIN_CANNOT_BE_MEMBER',
@@ -597,6 +611,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
   CONTRACT_TEXT_CHANGED:
     'The contract text changed while this page was open. Read the new version and sign it.',
+  CONTRACT_SIGN_ACCOUNT_CHANGED:
+    'This browser is now signed in to another account, so the contract was not signed. Refresh the page and check who you are signed in as',
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
   CONTRACT_UNFILLED_PLACEHOLDER:
     "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark “[ВПИШИ: …]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
@@ -618,6 +634,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   ARCHIVED_USER_CANNOT_JOIN_TEAM: "The user is archived — they can't be added to the team",
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: "The team has no active senior, so it can't be archived",
   TEAM_NOT_ARCHIVED: "The team isn't archived",
+  TEAM_RESTORES_ANOTHER_TEAM:
+    "This team can't be restored: its drop or senior comes back from the archive with another team. Restore their most recently archived team instead",
   TEAM_ADMIN_CANNOT_BE_MEMBER: "An administrator can't be a team member",
   TEAM_ROLE_CANNOT_BE_MEMBER: "A user with this role can't be a team member",
   TEAM_ADD_SENIOR_ADMIN_ONLY: 'Only an administrator can add a senior to a team',

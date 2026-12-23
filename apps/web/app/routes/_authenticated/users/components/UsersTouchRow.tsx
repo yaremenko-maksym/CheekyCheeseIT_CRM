@@ -289,6 +289,7 @@ export function UsersTouchRow({
   )
 
   const rowProps = {
+    'data-list-row': true,
     'data-testid': `user-row-${user.id}`,
     'data-archived': archived ? 'true' : undefined,
     'data-self': actions.isSelf ? 'true' : undefined,

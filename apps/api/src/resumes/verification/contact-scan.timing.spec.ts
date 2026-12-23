@@ -144,27 +144,44 @@ describe('property guard: adversarial names over the class alphabet (round 3)', 
   const cases = Array.from({ length: 300 }, () =>
     Array.from({ length: 4 + Math.floor(next() * 20) }, () => pick(ALPHABET)).join(''),
   )
+  // One case per chunk, so each has the whole time limit: the 300 in one case took 52-93 s on CI.
+  const CHUNK = 50
+  const chunks = Array.from({ length: Math.ceil(cases.length / CHUNK) }, (_, i) => ({
+    from: i * CHUNK + 1,
+    names: cases.slice(i * CHUNK, (i + 1) * CHUNK),
+  }))
 
-  it('keeps redactContacts and scanContacts bounded on a 40 000-character near-miss of each', () => {
-    let worst = 0
-    let worstName = ''
-    for (const name of cases) {
-      // the name over and over, each copy one letter short: a near-miss at every start
-      const unit = `${name.slice(0, -1)}ж `
-      const text = unit.repeat(Math.ceil(40_000 / unit.length)).slice(0, 40_000)
-      const gap = `${'\\n '.repeat(40)}${name}ж`
-      for (const subject of [text, gap]) {
-        const ms = medianCpuMs(() => {
-          redactContacts(subject, [ctx(name)])
-          scanContacts(subject, ctx(name))
-        }, 1)
-        if (ms > worst) [worst, worstName] = [ms, name]
-      }
-    }
-    // measured worst 260 ms, linear in the text (a one-letter part such as `n` hits at every copy);
-    // before the round-3 invariant a shape of this alphabet took seconds on 40 characters
-    expect({ worst: worst < 2000, worstName }).toEqual({ worst: true, worstName })
+  it('puts each of the 300 names in one chunk, in order', () => {
+    expect(cases).toHaveLength(300)
+    expect(chunks.flatMap((chunk) => chunk.names)).toEqual(cases)
   })
+
+  it.each(chunks)(
+    'keeps redactContacts and scanContacts bounded on a 40 000-character near-miss of each (50 names from $from)',
+    ({ names }) => {
+      let worst = 0
+      let worstName = ''
+      let measured = 0
+      for (const name of names) {
+        // the name over and over, each copy one letter short: a near-miss at every start
+        const unit = `${name.slice(0, -1)}ж `
+        const text = unit.repeat(Math.ceil(40_000 / unit.length)).slice(0, 40_000)
+        const gap = `${'\\n '.repeat(40)}${name}ж`
+        for (const subject of [text, gap]) {
+          const ms = medianCpuMs(() => {
+            redactContacts(subject, [ctx(name)])
+            scanContacts(subject, ctx(name))
+          }, 1)
+          if (ms > worst) [worst, worstName] = [ms, name]
+        }
+        measured++
+      }
+      // measured worst 260 ms, linear in the text (a one-letter part such as `n` hits at every copy);
+      // before the round-3 invariant a shape of this alphabet took seconds on 40 characters
+      expect({ worst: worst < 2000, worstName }).toEqual({ worst: true, worstName })
+      expect(measured).toBe(CHUNK)
+    },
+  )
 })
 
 /** CPU time this process spent, in ms. A ReDoS burns CPU; a loaded machine only stretches the
@@ -316,8 +333,17 @@ describe('wall-clock and stopwatch assertions (moved from contact-scan.spec.ts)'
       const stored: ContactContext = { fullName: name.join(ZWSP), emails: [] }
       // a joiner the run gap takes, a run of them, and one it does not take (every start near-hits)
       for (const joiner of [' / ', ' -- ;; ', ' : ']) {
-        const short = medianCpuMs(() => scanContacts(ofText(2_000, joiner), stored))
-        const long = medianCpuMs(() => scanContacts(ofText(16_000, joiner), stored))
+        const arm = (length: number) => {
+          const text = ofText(length, joiner)
+          return (repeats: number): number =>
+            medianCpuMs(() => {
+              for (let i = 0; i < repeats; i++) scanContacts(text, stored)
+            })
+        }
+        // one short scan is a few ms: too little to divide by
+        const repeats = armRepeats(arm(2_000))
+        const short = arm(2_000)(repeats) / repeats
+        const long = arm(16_000)(1)
         expect(long / short).toBeLessThan(24)
         expect(long).toBeLessThan(BUDGET_MS * 10)
       }

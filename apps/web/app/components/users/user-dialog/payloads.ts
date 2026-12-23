@@ -1,3 +1,4 @@
+import { MAX_TRANSACTION_AMOUNT } from '@crm/shared'
 import type {
   AdminUpdateUserDto,
   CreateDropDto,
@@ -82,6 +83,10 @@ export function computeMonthlySalaryUsd(args: {
   const usd = convertAmount(num, salaryCurrency, 'USD', exchangeRates)
   return usd === null ? undefined : Number(usd.toFixed(2))
 }
+
+/** The salary is limited in USD, after the conversion; here is that limit in `currency`. */
+export const salaryLimit = (currency: Currency, exchangeRates: ExchangeRates | undefined) =>
+  convertAmount(MAX_TRANSACTION_AMOUNT, 'USD', currency, exchangeRates) ?? Infinity
 
 /** Does the form hold another salary than `user`? The same amount in other digits is no change. */
 export function isSalaryChanged(

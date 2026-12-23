@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { meetingRecorderMediaArtifactSchema } from '@crm/shared'
-import { and, asc, count, desc, eq, gt, inArray, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, lt, notInArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { DatabaseService } from '../../../database/database.service'
@@ -375,36 +375,52 @@ export class RecordingMediaUploadService {
         throw mediaError('MEDIA_PARTS_INVALID', HttpStatus.UNPROCESSABLE_ENTITY)
     }
 
-    // Claim a bounded completion lease atomically, protecting against concurrent completes.
+    // Claim a bounded completion lease atomically, protecting against concurrent completes. Both
+    // claims or none: a lease left on a purging artifact would hold its deletion back.
     const now = new Date()
-    const [claimed] = await this.db.db
-      .update(recordingMediaUploads)
-      .set({
-        status: 'completing',
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(recordingMediaUploads.id, upload.id),
-          sql`(${recordingMediaUploads.status} = 'uploading' AND ${recordingMediaUploads.expiresAt} > ${now}) OR (${recordingMediaUploads.status} = 'completing' AND ${recordingMediaUploads.updatedAt} < ${new Date(now.getTime() - RECORDING_MEDIA_COMPLETION_LEASE_MS)})`,
-        ),
-      )
-      .returning({ id: recordingMediaUploads.id })
-    if (!claimed) throw mediaError('MEDIA_UPLOAD_COMPLETING', HttpStatus.CONFLICT)
-    const [claimedArtifact] = await this.db.db
-      .update(recordingMediaArtifacts)
-      .set({ status: 'completing' })
-      // Never out of a purge that committed since `findAttempt`: the artifact would end `ready`
-      // and no retry would remove the media (PR #1698).
-      .where(
-        and(
-          eq(recordingMediaArtifacts.id, artifact.id),
-          notInArray(recordingMediaArtifacts.status, ['purging', 'purged']),
-        ),
-      )
-      .returning({ id: recordingMediaArtifacts.id })
-    // The same answer as `markReady`, before storage builds an object the purge must delete.
-    if (!claimedArtifact) throw mediaError('MEDIA_RECORDING_PURGED', HttpStatus.GONE)
+    await this.db.db.transaction(async (tx) => {
+      const [claimedArtifact] = await tx
+        .update(recordingMediaArtifacts)
+        .set({ status: 'completing' })
+        // Never out of a purge that committed since `findAttempt`: the artifact would end `ready`
+        // and no retry would remove the media (PR #1698).
+        .where(
+          and(
+            eq(recordingMediaArtifacts.id, artifact.id),
+            notInArray(recordingMediaArtifacts.status, ['purging', 'purged']),
+          ),
+        )
+        .returning({ id: recordingMediaArtifacts.id })
+      // The same answer as `markReady`, before storage builds an object the purge must delete.
+      if (!claimedArtifact) throw mediaError('MEDIA_RECORDING_PURGED', HttpStatus.GONE)
+      const [claimed] = await tx
+        .update(recordingMediaUploads)
+        .set({
+          status: 'completing',
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(recordingMediaUploads.id, upload.id),
+            // `or()` brackets itself; a raw `… OR …` in here would escape the id and claim any upload.
+            or(
+              and(
+                eq(recordingMediaUploads.status, 'uploading'),
+                gt(recordingMediaUploads.expiresAt, now),
+              ),
+              and(
+                eq(recordingMediaUploads.status, 'completing'),
+                lt(
+                  recordingMediaUploads.updatedAt,
+                  new Date(now.getTime() - RECORDING_MEDIA_COMPLETION_LEASE_MS),
+                ),
+              ),
+            ),
+          ),
+        )
+        .returning({ id: recordingMediaUploads.id })
+      if (!claimed) throw mediaError('MEDIA_UPLOAD_COMPLETING', HttpStatus.CONFLICT)
+    })
 
     try {
       const actual = await this.storage.listParts(upload.storageKey, upload.storageUploadId)

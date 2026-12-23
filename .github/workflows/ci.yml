@@ -23,7 +23,10 @@ on:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The checked-out ref is part of the key: a dispatch on main with another `inputs.ref` must not
+  # cancel main's own run. '' (push / PR) and 'main' (the dispatch default, used by
+  # auto-merge-on-label and owner-verdict-merge) share one group, so merges still supersede each other.
+  group: ci-${{ github.ref }}-${{ (inputs.ref == '' || inputs.ref == 'main') && 'main' || inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -920,6 +923,7 @@ jobs:
               - 'apps/api/src/assets/fonts/**'
               - 'apps/api/src/resumes/resume-source.util.ts'
               - 'apps/api/src/resumes/resume-pdf-inspect.util.ts'
+              - 'apps/api/src/resumes/resume-source-refusal.ts'
               - 'apps/api/src/common/pdf/pdf.utils.ts'
               - 'apps/api/Dockerfile'
               - 'apps/api/package.json'
@@ -1032,6 +1036,7 @@ jobs:
               - 'apps/api/src/assets/fonts/**'
               - 'apps/api/src/resumes/resume-source.util.ts'
               - 'apps/api/src/resumes/resume-pdf-inspect.util.ts'
+              - 'apps/api/src/resumes/resume-source-refusal.ts'
               - 'apps/api/src/common/pdf/pdf.utils.ts'
               - 'apps/api/Dockerfile'
               - 'apps/api/package.json'
@@ -1343,6 +1348,13 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
           PARITY_WORK_DIR: ${{ runner.temp }}/ddl-parity
         run: PARITY_BASE_SHA="$(git rev-parse HEAD^1)" scripts/devops/ci-schema-ddl-parity.sh
+
+      # Audit F4: the restore drill's verify query on a real Postgres (seconds,
+      # always runs; its guard test only sees the query through a docker shim).
+      - name: Restore-drill verify query on a real Postgres
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/devops/ci-restore-drill-verify-sql.sh
 
       - name: Skipped (no schema or manual DDL changes)
         if: steps.scope.outputs.run != 'true'
@@ -2616,14 +2628,16 @@ jobs:
       - if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @crm/api db:seed
 
+      # env -u GITHUB_EVENT_PATH: pnpm 7 reads that file as JSON at start while the runner
+      # rewrites it for the next step; an empty read killed the server (F8).
       - name: Start API
         if: steps.scope.outputs.code == 'true'
-        run: nohup pnpm --filter @crm/api start > /tmp/api.log 2>&1 &
+        run: nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/api start > /tmp/api.log 2>&1 &
 
       # landing shard never navigates apps/web — skip starting it for that leg.
       - name: Start Web
         if: steps.scope.outputs.code == 'true' && matrix.shard.name != 'landing'
-        run: nohup pnpm --filter @crm/web start > /tmp/web.log 2>&1 &
+        run: nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/web start > /tmp/web.log 2>&1 &
 
       # Every shard (including landing) needs the API. Split out of the old
       # combined "Wait for services" step so the apps/web wait can be skipped
@@ -2911,11 +2925,12 @@ jobs:
       # Same VITE_PROXY_API_TARGET override apps/landing/vite.config.ts's
       # `preview.proxy['/api']` documents for local dev — proxies the built
       # SPA's /api/* calls to the API started earlier in this job.
+      # env -u GITHUB_EVENT_PATH: see Start API (F8).
       - name: Start landing preview
         if: steps.scope.outputs.code == 'true' && matrix.shard.name == 'landing'
         env:
           VITE_PROXY_API_TARGET: http://localhost:3001
-        run: nohup pnpm --filter @crm/landing start > /tmp/landing.log 2>&1 &
+        run: nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/landing start > /tmp/landing.log 2>&1 &
 
       - name: Wait for landing preview
         if: steps.scope.outputs.code == 'true' && matrix.shard.name == 'landing'
@@ -3072,8 +3087,19 @@ jobs:
     name: Post-merge Alert
     runs-on: ubuntu-latest
     needs: [quality, integration, e2e_summary, mutation_summary, timing_specs]
-    # `always()` so the job still runs when a leg failed. Guarded to main +
-    # non-PR so PR runs and feature-branch dispatches never open alerts.
+    # `!cancelled()`, not `always()`: the job still runs when a leg failed, and is
+    # skipped when the whole run was cancelled (`cancel-in-progress` on the next
+    # merge). The aggregators `quality` / `e2e_summary` / `mutation_summary` keep
+    # `always()` as required contexts, so in a cancelled run they fail on their
+    # `cancelled` legs; with `always()` here that read as a red main (audit J1).
+    # A leg cut by its own `timeout-minutes` leaves `cancelled()` false in dependent
+    # jobs (measured in run 51371263528, audit J1), so this job still runs: a timed-out
+    # leg behind `quality` / `integration` / `e2e_summary` / `mutation_summary` alerts
+    # through that aggregator's failure. `timing_specs` has no aggregator: its own
+    # timeout reads `cancelled` here and lands in `inconclusive` (a warning, no issue).
+    # The whole `if:` is pinned by
+    # scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh.
+    # Guarded to main + non-PR so PR runs and feature-branch dispatches never open alerts.
     #
     # Третье условие (review PR #441, MED) закрывает расцепление «какой код
     # исполняется» и «какие гарды проверяются»: `github.ref` на диспатче — это
@@ -3085,10 +3111,11 @@ jobs:
     # контрибьютору недоступно), но blast-radius скомпрометированного
     # агентского доступа включал бы телеметрийный PAT.
     if: >-
-      always() && github.ref == 'refs/heads/main' &&
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
       github.event_name != 'pull_request' &&
-      (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main')
+      (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main') }}
     permissions:
+      contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
     env:
       # PRIVATE repo — same channel as telemetry-digest.yml, which is what the
@@ -3106,8 +3133,10 @@ jobs:
       # Roll the five legs (quality, integration, e2e, mutation, timing) into one verdict.
       #   any failure            → failure (alert)
       #   all success            → success (close any open alert)
-      #   anything else          → neither; a run cancelled by the next merge's
-      #                            `cancel-in-progress` is NOT a red main.
+      #   anything else          → neither (inconclusive). A run cancelled by the
+      #                            next merge's `cancel-in-progress` is NOT a red
+      #                            main, and never gets here: the job-level
+      #                            `!cancelled()` skips it.
       - name: Aggregate post-merge result
         id: agg
         env:

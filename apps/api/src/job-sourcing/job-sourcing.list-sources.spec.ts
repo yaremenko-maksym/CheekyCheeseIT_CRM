@@ -208,7 +208,10 @@ describe('listSources — Task 6.5 operational fields', () => {
     const h = harness([ROW], [])
     await h.service.listSources(ADMIN)
     const { sql } = dialect.sqlToQuery(h.execute.mock.calls[0]?.[0] as SQL)
-    expect(sql).toContain('CASE WHEN h.paused_until > clock_timestamp()')
+    expect(sql.replace(/\s+/g, ' ')).toContain(
+      'CASE WHEN h.paused_until > clock_timestamp() THEN (extract(epoch FROM h.paused_until) * 1000)::float8 END',
+    )
+    expect(sql).toContain('CASE WHEN h.paused_until > clock_timestamp() THEN h.pause_reason END')
     expect(sql).toContain('LEFT JOIN job_source_hosts h ON h.host_key = s.host_key')
     expect(sql).toContain('LEFT JOIN job_account_meters m ON m.id = s.account_meter_id')
     // The ledger's own `inheritedCheckpoint` (CR-L-1), bound to the listed row, compared with `{}`.
@@ -216,6 +219,26 @@ describe('listSources — Task 6.5 operational fields', () => {
     expect(sql).toContain('WHERE l.source_id = s.id AND true')
     expect(sql).toContain("'{}'::jsonb) <> '{}'::jsonb")
     expect(sql).toContain('AS resume_checkpoint')
+  })
+
+  it('shows what the current budget window has used', async () => {
+    const row = {
+      ...ROW,
+      budgetLimit: 100,
+      budgetWindow: 'MONTH',
+      budgetUsed: 7,
+      budgetWindowStartedAt: at('2026-11-01T00:00:00.000Z'),
+    }
+    const now = at('2026-11-15T12:00:00.000Z')
+    const [source] = await harness([row], []).service.listSources(ADMIN, now)
+    expect(source?.budget).toEqual({
+      state: 'ACTIVE',
+      limit: 100,
+      window: 'MONTH',
+      used: 7,
+      remaining: 93,
+      resetsAt: '2026-12-01T00:00:00.000Z',
+    })
   })
 
   it('a non-ADMIN is refused before any query', async () => {

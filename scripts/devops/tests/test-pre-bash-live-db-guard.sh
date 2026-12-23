@@ -486,8 +486,8 @@ assert_launch_green "два полностью закреплённых запу
   -- h "$P_API & $P_WEB"
 
 # ═══ SR-H-14 - package scripts that boot a server ARE launches ═════════════════
-# `start` is `node dist/main` for the api and `vite preview` for the web app, and ci.yml,
-# e2e.yml and sw-smoke.spec.ts all boot the api that way, so an agent mirroring CI used to
+# `start` is `node dist/main` for the api and `vite preview` for the web app, and ci.yml
+# and sw-smoke.spec.ts both boot the api that way, so an agent mirroring CI used to
 # get no pin at all. `-r` was wrongly a value flag (it swallowed `dev`), and run-script was
 # treated as exec. Each form: recognised, refused unpinned, accepted pinned.
 for form in 'pnpm --filter @crm/api start' 'pnpm -C apps/api start' 'pnpm --dir apps/api start' \

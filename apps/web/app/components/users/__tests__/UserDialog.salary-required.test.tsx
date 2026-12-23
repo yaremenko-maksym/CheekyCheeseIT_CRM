@@ -259,6 +259,27 @@ describe('UserDialog: what #1790 gave the salary field', () => {
     )
   })
 
+  // The highest whole amount passes, one more is refused at the field, in the shown currency.
+  it.each([
+    ['USD', '500000', '500001', '500 000'],
+    ['EUR', '454545', '454546', '454 545'],
+  ])('a %s salary above the limit is refused at the field', async (currency, max, over, shown) => {
+    withRates(RATES)
+    const user = await typeSalary(currency, over)
+    await saveEdit(user)
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      `Сума не може перевищувати ${shown}`,
+    )
+    expect(mockPatch).not.toHaveBeenCalled()
+    await waitFor(() => expect(salaryInput()).toHaveFocus())
+
+    await user.clear(salaryInput())
+    await user.type(salaryInput(), max)
+    expect(screen.queryByTestId('user-monthly-salary-error')).not.toBeInTheDocument()
+    await saveEdit(user)
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1))
+  })
+
   it('a loaded rate that is not usable is no rate: refused, with a way to ask again', async () => {
     withRates({ ...RATES, usdUah: '0' })
     await typeSalary('UAH', '40000')
