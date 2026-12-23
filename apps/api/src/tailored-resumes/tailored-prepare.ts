@@ -30,7 +30,7 @@ import {
 import type { ContactContext } from '../resumes/verification/contact-scan'
 import { contentToFacts } from '../resumes/verification/derive-content'
 import { loadOwnerContacts } from '../resumes/verification/verification-runner'
-import { eligibilityOf } from './tailored-eligibility'
+import { eligibilityOf, isTextLatin } from './tailored-eligibility'
 import { bucketOf, capPosting, extractRequirements, type Bucket } from './tailored-requirements'
 import { TailoredRunFailure } from './tailored-run'
 
@@ -174,8 +174,12 @@ export function checkBase<R extends BaseRow>(
     return { code: 'BASE_NOT_VERIFIED' }
   }
   if (row.version !== runBaseVersion) return { code: 'BASE_CHANGED' }
-  // Stryker disable next-line BooleanLiteral: equivalent — only NON_LATIN_NAME and NON_ENGLISH are read, and POSTING_PENDING is neither
-  const eligibility = eligibilityOf({ base: row, displayName, detailPending: false })
+  const eligibility = eligibilityOf({
+    base: { verificationStatus: row.verificationStatus, textLatin: isTextLatin(row.content) },
+    displayName,
+    // Stryker disable next-line BooleanLiteral: equivalent — only NON_LATIN_NAME and NON_ENGLISH are read, and POSTING_PENDING is neither
+    detailPending: false,
+  })
   return eligibility === 'NON_LATIN_NAME' || eligibility === 'NON_ENGLISH'
     ? { code: eligibility }
     : { row: { ...row, pdfS3Key: row.pdfS3Key } }
