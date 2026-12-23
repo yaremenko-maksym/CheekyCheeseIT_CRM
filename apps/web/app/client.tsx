@@ -2,8 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from '@tanstack/react-router'
 import { createRouter } from './router'
+import { reloadOnPreloadError } from './lib/preload-error'
 import {
-  decidePreloadReload,
   PRELOAD_RELOAD_COUNT_KEY,
   PRELOAD_RELOAD_RESET_MS,
   PRELOAD_RELOAD_TS_KEY,
@@ -34,34 +34,8 @@ import { stashPrefillFromLocation } from './lib/external-prefill'
 // свежий shell → новые чанки). Логика guard'а (throttle + cap) — в ./lib/preload-reload
 // (покрыта unit-тестами); здесь — обвязка вокруг sessionStorage / window.
 if (typeof window !== 'undefined') {
-  window.addEventListener('vite:preloadError', (event: Event) => {
-    let state: { last: number; count: number }
-    try {
-      state = {
-        last: Number(sessionStorage.getItem(PRELOAD_RELOAD_TS_KEY) || '0'),
-        count: Number(sessionStorage.getItem(PRELOAD_RELOAD_COUNT_KEY) || '0'),
-      }
-    } catch {
-      // sessionStorage недоступен (напр. Safari private mode) — без рабочего
-      // guard'а авто-reload пропускаем, чтобы не уйти в бесконечный цикл.
-      return
-    }
-
-    const now = Date.now()
-    const { shouldReload, nextCount } = decidePreloadReload(now, state)
-    if (!shouldReload) return
-
-    try {
-      sessionStorage.setItem(PRELOAD_RELOAD_COUNT_KEY, String(nextCount))
-      sessionStorage.setItem(PRELOAD_RELOAD_TS_KEY, String(now))
-    } catch {
-      // не смогли записать guard-состояние — не перезагружаемся (иначе цикл).
-      return
-    }
-
-    event.preventDefault()
-    window.location.reload()
-  })
+  // The event is deliberately not cancelled: see ./lib/preload-error.
+  window.addEventListener('vite:preloadError', reloadOnPreloadError)
 }
 
 // Deferred reload of open tabs on redeploy (a new SW takes control).
