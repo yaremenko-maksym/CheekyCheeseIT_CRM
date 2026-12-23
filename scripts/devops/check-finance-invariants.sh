@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# check-finance-invariants.sh — nightly read-only finance invariant check
+# (task-audit-hardening §H2). Workflow: .github/workflows/finance-invariants-nightly.yml.
+#
+# Modes:
+#   (default)           run scripts/devops/finance-invariants.sql on the VPS
+#                       database over plain ssh, then interpret the output.
+#   --interpret         read psql output on stdin and judge it (CI controls and
+#                       the guard test drive this mode directly).
+#   --list-invariants   print the invariant names declared in the .sql file.
+#
+# Output contract (public): exactly ONE stdout line, `finance invariants verdict: <v>`,
+# v = ok | violations | not_run. `verdict=<v>` also goes to $GITHUB_OUTPUT.
+# Everything else (which invariant, how many rows, why not_run) goes ONLY to
+# $DETAIL_FILE, read by the alert step for the private telemetry issue. Never
+# print an amount, a name, an id, a row, or SQL error text: the repo and its
+# Actions logs are public. The exit code is 0 whenever a verdict was written;
+# the workflow fails the run on any verdict but `ok`.
+#
+# Why plain ssh and not appleboy/ssh-action (the restore drill's transport):
+# its captured stdout comes back twice (run 51441081783) and a step output
+# passed through `env:` is printed in the public job log. Here the remote
+# output never leaves a file under $RUNNER_TEMP. The host key is still pinned:
+# ssh-keyscan output is kept only if its fingerprint equals HOST_KEY_FINGERPRINT,
+# the literal the drill pins for appleboy (`fingerprint:` in restore-drill.yml).
+#
+# Interpreter rules (not_run unless every one holds):
+#   - the remote command exited 0 (ssh, timeout and psql errors are not_run);
+#   - exactly one distinct DB= value, equal to $EXPECTED_DB;
+#   - exactly one distinct READ_ONLY= value, `on`;
+#   - a line END;
+#   - the INV names equal the `-- invariant:` markers of the .sql file, one
+#     distinct value each, a non-negative integer.
+#   Lines that repeat exactly count once (a transport that echoes the block
+#   twice is not a failure); two different values for one key are not_run.
+#   Any other line (transport banners) is ignored.
+#
+# Env (default mode): VPS_HOST, VPS_USER, VPS_SSH_KEY (secrets), optional
+#   SSH_PORT (22), FI_SSH_TIMEOUT (600 s), SSH_EXTRA_OPTS (tests only).
+# Env (both modes): EXPECTED_DB (crm_db), DETAIL_FILE ($RUNNER_TEMP/finance-invariants-detail),
+#   SSH_RC (--interpret only: exit code of the producer; required).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SQL_FILE="${FI_SQL_FILE:-$HERE/finance-invariants.sql}"
+EXPECTED_DB="${EXPECTED_DB:-crm_db}"
+DETAIL_FILE="${DETAIL_FILE:-${RUNNER_TEMP:-/tmp}/finance-invariants-detail}"
+HOST_KEY_FINGERPRINT='SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo'
+NAME_RE='^[a-z_][a-z0-9_]*$'
+
+list_invariants() {
+  sed -n 's/^-- invariant: \([a-z_][a-z0-9_]*\)[[:space:]]*$/\1/p' "$SQL_FILE" | sort
+}
+
+# verdict <v> <detail>: the one public line, plus the private detail file.
+verdict() {
+  local v="$1" detail="$2"
+  printf '%s\n' "$detail" >"$DETAIL_FILE"
+  printf 'verdict=%s\n' "$v" >>"${GITHUB_OUTPUT:-/dev/null}"
+  echo "finance invariants verdict: $v"
+  exit 0
+}
+
+interpret() {
+  local raw="$1" rc="$2" kept uniq keys dup expected seen bad viol line name count
+  case "$rc" in '' | *[!0-9]*) verdict not_run "not_run: producer exit code unknown" ;; esac
+  [ "$rc" = 0 ] || verdict not_run "not_run: producer exit ${rc}"
+  kept="$(printf '%s\n' "$raw" | tr -d '\r' | grep -E '^(DB=|READ_ONLY=|INV\||END$)' || true)"
+  [ -n "$kept" ] || verdict not_run "not_run: no output"
+  uniq="$(printf '%s\n' "$kept" | sort -u)"
+  keys="$(printf '%s\n' "$uniq" | sed -E 's/^(DB|READ_ONLY)=.*/\1/; s/^(INV\|[^|]*)\|.*/\1/')"
+  dup="$(printf '%s\n' "$keys" | sort | uniq -d)"
+  [ -z "$dup" ] || verdict not_run "not_run: differing repeats for ${dup%%$'\n'*}"
+  grep -qx "DB=${EXPECTED_DB}" <<<"$uniq" || verdict not_run "not_run: wrong or missing database"
+  grep -qx 'READ_ONLY=on' <<<"$uniq" || verdict not_run "not_run: session not read-only"
+  grep -qx 'END' <<<"$uniq" || verdict not_run "not_run: output incomplete (no END)"
+  expected="$(list_invariants)"
+  [ -n "$expected" ] || verdict not_run "not_run: no invariant markers in the sql file"
+  seen="$(printf '%s\n' "$uniq" | sed -n 's/^INV|\([^|]*\)|.*/\1/p' | sort)"
+  [ "$seen" = "$expected" ] || verdict not_run "not_run: invariant set differs from the sql file ($(printf '%s\n' "$seen" | grep -c . || true) of $(printf '%s\n' "$expected" | grep -c .))"
+  bad=""
+  viol=""
+  while IFS= read -r line; do
+    case "$line" in INV\|*) ;; *) continue ;; esac
+    name="${line#INV|}"
+    name="${name%%|*}"
+    count="${line##*|}"
+    if ! [[ "$name" =~ $NAME_RE ]] || ! [[ "$count" =~ ^[0-9]{1,12}$ ]]; then
+      bad="$name"
+      break
+    fi
+    [ "$count" -eq 0 ] || viol="${viol:+$viol,}${name}=${count}"
+  done <<EOF
+$uniq
+EOF
+  [ -z "$bad" ] || verdict not_run "not_run: unreadable count for ${bad}"
+  [ -z "$viol" ] || verdict violations "violations: ${viol}"
+  verdict ok "ok: $(printf '%s\n' "$expected" | grep -c .) invariants clean"
+}
+
+case "${1:-}" in
+  --list-invariants)
+    list_invariants
+    exit 0
+    ;;
+  --interpret)
+    : "${SSH_RC?SSH_RC (exit code of the producer) is required}"
+    interpret "$(cat)" "$SSH_RC"
+    ;;
+  '') ;;
+  *)
+    echo "usage: $0 [--interpret | --list-invariants]" >&2
+    exit 2
+    ;;
+esac
+
+# ── default mode: the VPS run ─────────────────────────────────────────────────
+umask 077
+WORK="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/finance-invariants-XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+for var in VPS_HOST VPS_USER VPS_SSH_KEY; do
+  [ -n "${!var:-}" ] || verdict not_run "not_run: ${var} is not set"
+done
+[[ "$VPS_HOST" =~ ^[A-Za-z0-9.:-]{1,253}$ ]] || verdict not_run "not_run: VPS_HOST has an unexpected shape"
+[[ "$VPS_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || verdict not_run "not_run: VPS_USER has an unexpected shape"
+PORT="${SSH_PORT:-22}"
+[[ "$PORT" =~ ^[0-9]{1,5}$ ]] || verdict not_run "not_run: SSH_PORT has an unexpected shape"
+[ -s "$SQL_FILE" ] || verdict not_run "not_run: sql file missing"
+
+printf '%s\n' "$VPS_SSH_KEY" >"$WORK/key"
+chmod 600 "$WORK/key"
+
+# Host key: keep only the scanned key whose fingerprint is the pinned one.
+ssh-keyscan -T 10 -p "$PORT" "$VPS_HOST" >"$WORK/scanned" 2>"$WORK/keyscan.err" || true
+: >"$WORK/known_hosts"
+while IFS= read -r line; do
+  case "$line" in '' | \#*) continue ;; esac
+  printf '%s\n' "$line" >"$WORK/one"
+  fp="$(ssh-keygen -lf "$WORK/one" 2>/dev/null | awk '{print $2}')" || fp=""
+  if [ "$fp" = "$HOST_KEY_FINGERPRINT" ]; then printf '%s\n' "$line" >>"$WORK/known_hosts"; fi
+done <"$WORK/scanned"
+[ -s "$WORK/known_hosts" ] || verdict not_run "not_run: no host key matching the pinned fingerprint"
+
+# Same compose invocation as pg-backup.sh; psql reads the .sql file from stdin.
+REMOTE="timeout -k 30 540 docker compose -f /opt/crm/docker-compose.prod.yml -f /opt/crm/docker-compose.ghcr.yml --env-file /opt/crm/.env.production exec -T postgres psql -X -q -At -v ON_ERROR_STOP=1 -v expected_db=${EXPECTED_DB} -U crm_user -d ${EXPECTED_DB} --no-password"
+
+set +e
+# shellcheck disable=SC2086 # SSH_EXTRA_OPTS is a test hook, split on purpose
+timeout -k 30 "${FI_SSH_TIMEOUT:-600}" ssh -p "$PORT" -i "$WORK/key" \
+  -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
+  -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+  -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$WORK/known_hosts" \
+  -o LogLevel=ERROR ${SSH_EXTRA_OPTS:-} \
+  "${VPS_USER}@${VPS_HOST}" "$REMOTE" <"$SQL_FILE" >"$WORK/out" 2>"$WORK/err"
+rc=$?
+set -e
+
+# A SQLSTATE (a code, never the message) goes to the private detail only.
+state="$(grep -oE 'ERROR: +[0-9A-Z]{5}' "$WORK/err" | head -1 | awk '{print $2}' || true)"
+if [ "$rc" != 0 ] && [ -n "$state" ]; then
+  verdict not_run "not_run: producer exit ${rc}, sqlstate ${state}"
+fi
+interpret "$(cat "$WORK/out")" "$rc"
