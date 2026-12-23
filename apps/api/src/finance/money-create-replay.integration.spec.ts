@@ -101,7 +101,7 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
     return req!.id
   }
 
-  /** A PENDING_PAYMENT payout the senior owes on his project, as a payout request leaves it. */
+  /** A PENDING_PAYMENT payout the senior owes on their project, as a payout request leaves it. */
   async function seedPendingPayout(): Promise<string> {
     const id = randomUUID()
     await q(
@@ -255,6 +255,33 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
     }),
   }
 
+  /**
+   * The exact answers per case: the first and the repeated request in a row, and the two answers
+   * of the parallel pair sorted. A keyed create replays its first answer; a repeated state change
+   * (confirm, pay, request) is refused with 400 once the first one has run.
+   */
+  const ANSWERS: Record<string, { sequential: [number, number]; parallel: [number, number] }> = {
+    'TransactionsController.createAdminIncome': { sequential: [201, 201], parallel: [201, 201] },
+    'TransactionsController.createSeniorIncome': { sequential: [201, 201], parallel: [201, 201] },
+    'TransactionsController.createDropIncome': { sequential: [201, 201], parallel: [201, 201] },
+    'TransactionsController.createExpense': { sequential: [201, 201], parallel: [201, 201] },
+    'TransactionsController.createSalary': { sequential: [201, 201], parallel: [201, 201] },
+    'TransactionsController.createAdminTransfer': { sequential: [201, 201], parallel: [201, 201] },
+    'TransactionsController.createManagerPayout': { sequential: [201, 201], parallel: [201, 201] },
+    'TransactionsController.confirmPayout': { sequential: [201, 400], parallel: [201, 400] },
+    'FinanceSummaryController.declareUsdtProjectIncome': {
+      sequential: [201, 201],
+      parallel: [201, 201],
+    },
+    'FinanceSummaryController.backfillSalaryMonth': {
+      sequential: [201, 201],
+      parallel: [201, 201],
+    },
+    'PayoutRequestsController.create': { sequential: [201, 400], parallel: [201, 400] },
+    'PayoutRequestsController.pay': { sequential: [200, 400], parallel: [200, 400] },
+    'PayoutRequestsController.manualConfirm': { sequential: [201, 400], parallel: [201, 400] },
+  }
+
   /** Mutating routes that are not cases, by `Controller.handler`, each with its reason. */
   const EXCLUDED: Record<string, string> = {
     'TransactionsController.updateSeniorIncome': EDITS_EXISTING,
@@ -267,45 +294,179 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
     'TransactionsController.releaseOnChainHash': EDITS_EXISTING,
     'TransactionsController.adminDelete': EDITS_EXISTING,
     'TransactionsController.restore': EDITS_EXISTING,
+    'PendingSettlementController.settleAdminBySourceTransaction':
+      'settles an IOU by updating its source transactions row in place; inserts no transactions row',
+    'ProjectFinanceSettingsController.upsert':
+      'writes the project finance settings; no transactions row',
+    'InvoicesController.sign':
+      'stores an invoice signature and repoints the invoice document of an existing row; inserts no transactions row',
+    'ManagerShareSettingsController.setUserDefault':
+      'stores a manager share percent on a user; no transactions row',
+    'ManagerShareSettingsController.setTeamOverride':
+      'stores a manager share percent on a team; no transactions row',
+    'ManagerShareSettingsController.setProjectOverride':
+      'stores a manager share percent on a project; no transactions row',
+    'TransactionManagerAttributionController.setTransactionAttribution':
+      'changes the manager attribution of an existing transactions row; inserts none',
   }
   /** Whole controllers none of whose mutating routes writes a `transactions` row. */
-  const EXCLUDED_CONTROLLERS: Record<string, string> = {
-    AuthController: NO_MONEY,
-    CompanyDetailsController: NO_MONEY,
-    ContactController: NO_MONEY,
-    ContractTemplatesController: NO_MONEY,
-    CredentialsController: NO_MONEY,
-    CspReportsController: NO_MONEY,
-    DocumentsController: NO_MONEY,
-    EmployeeContractsController: NO_MONEY,
-    InterviewRecordingsController: NO_MONEY,
-    InterviewsController: NO_MONEY,
-    InvoicesController: NO_MONEY,
-    JobQueueController: NO_MONEY,
-    JobSourceAdminController: NO_MONEY,
-    JobSourceSwitchController: NO_MONEY,
-    JobSourcingController: NO_MONEY,
-    LegendsController: NO_MONEY,
-    ManagerShareSettingsController: NO_MONEY,
-    MeetingRecorderAdminController: NO_MONEY,
-    MeetingRecorderWebhookController: NO_MONEY,
-    NotificationsController: NO_MONEY,
-    PendingSettlementController: NO_MONEY,
-    ProjectFinanceSettingsController: NO_MONEY,
-    ProjectsController: NO_MONEY,
-    PublicVacanciesController: NO_MONEY,
-    RecordingMediaController: NO_MONEY,
-    SeniorAvailabilityController: NO_MONEY,
-    SeniorResumesController: NO_MONEY,
-    SignedContractsController: NO_MONEY,
-    TailoredResumesController: NO_MONEY,
-    TeamsController: NO_MONEY,
-    TelemetryController: NO_MONEY,
-    TosController: NO_MONEY,
-    TransactionManagerAttributionController: NO_MONEY,
-    UserCredentialsController: NO_MONEY,
-    UsersController: NO_MONEY,
-    VacanciesController: NO_MONEY,
+  /**
+   * Controllers with no money write. Each one pins its current non-GET handlers, so a handler added
+   * later is not excluded unseen: it fails the spec until it is a case or pinned here.
+   */
+  const EXCLUDED_CONTROLLERS: Record<string, { reason: string; handlers: string[] }> = {
+    AuthController: {
+      reason: NO_MONEY,
+      handlers: ['devLogin', 'googleOneTap', 'impersonate', 'logout', 'stopImpersonating'],
+    },
+    CompanyDetailsController: { reason: NO_MONEY, handlers: ['update'] },
+    ContactController: { reason: NO_MONEY, handlers: ['submit'] },
+    ContractTemplatesController: { reason: NO_MONEY, handlers: ['previewPdf', 'publish'] },
+    CredentialsController: { reason: NO_MONEY, handlers: ['create', 'remove', 'update'] },
+    CspReportsController: { reason: NO_MONEY, handlers: ['report'] },
+    DocumentsController: {
+      reason: NO_MONEY,
+      handlers: ['hardDelete', 'reconcileOrphans', 'restore', 'softDelete', 'upload'],
+    },
+    EmployeeContractsController: {
+      reason: NO_MONEY,
+      handlers: ['markReady', 'reset', 'revert', 'update', 'updateCustomValues'],
+    },
+    InterviewRecordingsController: {
+      reason: NO_MONEY,
+      handlers: ['link', 'mediaPlayback', 'purgeRecording'],
+    },
+    InterviewsController: { reason: NO_MONEY, handlers: ['create', 'move', 'remove', 'update'] },
+    JobQueueController: {
+      reason: NO_MONEY,
+      handlers: [
+        'cancel',
+        'createManualCard',
+        'dismiss',
+        'grantTeamTriage',
+        'opened',
+        'parseManual',
+        'pickManual',
+        'recompute',
+        'revokeTeamTriage',
+        'submit',
+        'subscribeTeamTriage',
+        'suppress',
+        'undo',
+        'unsubscribeTeamTriage',
+      ],
+    },
+    JobSourceAdminController: { reason: NO_MONEY, handlers: ['addNote', 'resetFailures'] },
+    JobSourceSwitchController: { reason: NO_MONEY, handlers: ['setEnabled'] },
+    JobSourcingController: {
+      reason: NO_MONEY,
+      handlers: [
+        'collect',
+        'createExclusion',
+        'deleteExclusion',
+        'openOpportunity',
+        'updateStatus',
+      ],
+    },
+    LegendsController: { reason: NO_MONEY, handlers: ['addEntry', 'upsertLegend'] },
+    MeetingRecorderAdminController: {
+      reason: NO_MONEY,
+      handlers: [
+        'createConnection',
+        'replaceMediaToken',
+        'resetPairing',
+        'setSecret',
+        'updateConnection',
+      ],
+    },
+    MeetingRecorderWebhookController: { reason: NO_MONEY, handlers: ['receiveWebhook'] },
+    NotificationsController: {
+      reason: NO_MONEY,
+      handlers: ['delete', 'markAllRead', 'markRead', 'updatePreferences'],
+    },
+    ProjectsController: {
+      reason: NO_MONEY,
+      handlers: [
+        'addMember',
+        'approveDraft',
+        'approveSeniorShareChange',
+        'archive',
+        'cancelSeniorShareChange',
+        'create',
+        'rejectDraft',
+        'rejectSeniorShareChange',
+        'removeMember',
+        'unarchive',
+        'update',
+      ],
+    },
+    PublicVacanciesController: { reason: NO_MONEY, handlers: ['apply'] },
+    RecordingMediaController: {
+      reason: NO_MONEY,
+      handlers: ['complete', 'create', 'part', 'playback'],
+    },
+    SeniorAvailabilityController: { reason: NO_MONEY, handlers: ['set'] },
+    SeniorResumesController: {
+      reason: NO_MONEY,
+      handlers: [
+        'confirm',
+        'editStaged',
+        'ingestText',
+        'regenerateStaged',
+        'remove',
+        'submit',
+        'update',
+        'updateFacts',
+        'updateHeader',
+        'updateLayout',
+        'updateTemplate',
+        'uploadSource',
+      ],
+    },
+    SignedContractsController: { reason: NO_MONEY, handlers: ['sign'] },
+    TailoredResumesController: { reason: NO_MONEY, handlers: ['edit', 'generate'] },
+    TeamsController: {
+      reason: NO_MONEY,
+      handlers: [
+        'addMember',
+        'archive',
+        'create',
+        'removeMember',
+        'rotateSenior',
+        'unarchive',
+        'update',
+      ],
+    },
+    TelemetryController: { reason: NO_MONEY, handlers: ['reportError', 'reportEvents'] },
+    TosController: { reason: NO_MONEY, handlers: ['accept', 'previewPdf', 'publish'] },
+    UserCredentialsController: { reason: NO_MONEY, handlers: ['update'] },
+    UsersController: {
+      reason: NO_MONEY,
+      handlers: [
+        'approveSeniorShareChange',
+        'archiveDrop',
+        'archiveUser',
+        'cancelSeniorShareChange',
+        'changePersonalEmail',
+        'changeRequisites',
+        'changeRole',
+        'changeSalary',
+        'createDrop',
+        'createUser',
+        'rejectSeniorShareChange',
+        'rejoinTeam',
+        'resendPersonalEmailInvite',
+        'setNote',
+        'unarchiveUser',
+        'updateMe',
+        'updateMeRequisites',
+        'updateUser',
+      ],
+    },
+    VacanciesController: {
+      reason: NO_MONEY,
+      handlers: ['create', 'remove', 'removeApplication', 'update', 'updateApplication'],
+    },
   }
 
   async function cleanup() {
@@ -395,43 +556,69 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
   it('every mutating route is a case or excluded with a reason, and no entry is stale', () => {
     const mutating = app.routes.filter((r) => r.method !== 'GET')
     const keys = new Set(mutating.map((r) => `${r.controller}.${r.handler}`))
-    const controllers = new Set(mutating.map((r) => r.controller))
+    const pinned = new Set(
+      Object.entries(EXCLUDED_CONTROLLERS).flatMap(([c, { handlers }]) =>
+        handlers.map((h) => `${c}.${h}`),
+      ),
+    )
     const unclassified = [...keys].filter(
       (k) => !(k in CASES) && !(k in EXCLUDED) && !(k.split('.')[0]! in EXCLUDED_CONTROLLERS),
+    )
+    const unpinned = [...keys].filter(
+      (k) => k.split('.')[0]! in EXCLUDED_CONTROLLERS && !pinned.has(k) && !(k in CASES),
     )
     const stale = [
       ...Object.keys(CASES).filter((k) => !keys.has(k)),
       ...Object.keys(EXCLUDED).filter((k) => !keys.has(k)),
-      ...Object.keys(EXCLUDED_CONTROLLERS).filter((c) => !controllers.has(c)),
+      ...[...pinned].filter((k) => !keys.has(k)),
     ]
     expect(mutating.length).toBeGreaterThan(0)
-    expect(unclassified.sort()).toEqual([])
-    expect(stale).toEqual([])
+    expect(Object.keys(ANSWERS).sort()).toEqual(Object.keys(CASES).sort())
+    expect(
+      unclassified.sort(),
+      'a mutating route that is neither a case nor excluded: add it to CASES if it can insert a ' +
+        'transactions row, otherwise to EXCLUDED with the reason',
+    ).toEqual([])
+    expect(
+      unpinned.sort(),
+      'a new mutating handler in an excluded controller: add it to CASES if it can insert a ' +
+        "transactions row, otherwise pin it in that controller's handlers",
+    ).toEqual([])
+    expect(stale, 'an entry names a route the app no longer has: remove it').toEqual([])
   })
 
   /** Sends `req` twice at once while inserts into `transactions` are held, then lets them go. */
   async function sendTwiceAtOnce(req: Req) {
     const holder: PoolClient = await app.pool.connect()
+    let calls: Array<ReturnType<ManagerDenyApp['call']>> = []
     try {
       await holder.query('BEGIN')
       await holder.query('LOCK TABLE transactions IN SHARE MODE')
-      const both = Promise.all([
+      calls = [
         app.call(req.who, req.method, req.url, req.body),
         app.call(req.who, req.method, req.url, req.body),
-      ])
+      ]
+      // Sessions blocked by the holder, directly or behind another blocked session (the second
+      // request may wait on the first one's row or key rather than on the table lock).
       let waiting = 0
       for (let i = 0; i < 200 && waiting < 2; i++) {
         await new Promise((r) => setTimeout(r, 25))
         const { rows } = await holder.query<{ n: number }>(
-          `SELECT count(*)::int AS n FROM pg_stat_activity
-           WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'`,
+          `WITH RECURSIVE blocked(pid) AS (
+             SELECT pid FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid))
+             UNION
+             SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid = ANY (pg_blocking_pids(a.pid))
+           )
+           SELECT count(*)::int AS n FROM blocked`,
         )
         waiting = rows[0]!.n
       }
       await holder.query('COMMIT')
-      return { results: await both, waiting }
+      return { results: await Promise.all(calls), waiting }
     } catch (err) {
       await holder.query('ROLLBACK').catch(() => undefined)
+      // No request outlives its test: both finish before the error leaves.
+      await Promise.allSettled(calls)
       throw err
     } finally {
       holder.release()
@@ -445,8 +632,8 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
       const req = await CASES[key]!()
       const before = await allIds()
       const res = await app.call(req.who, req.method, req.url, req.body)
-      expect(res.status, JSON.stringify(res.body)).toBeLessThan(300)
       single = await writtenSince(before)
+      expect(res.status, JSON.stringify(res.body)).toBe(ANSWERS[key]!.sequential[0])
       expect(single.length).toBeGreaterThan(0)
     })
 
@@ -455,8 +642,10 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
       const req = await CASES[key]!()
       const before = await allIds()
       const first = await app.call(req.who, req.method, req.url, req.body)
-      expect(first.status, JSON.stringify(first.body)).toBeLessThan(300)
-      await app.call(req.who, req.method, req.url, req.body)
+      const second = await app.call(req.who, req.method, req.url, req.body)
+      expect([first.status, second.status], JSON.stringify([first.body, second.body])).toEqual(
+        ANSWERS[key]!.sequential,
+      )
       expect(await writtenSince(before)).toEqual(single)
     })
 
@@ -468,9 +657,9 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
       // Both requests were in flight together: each was waiting on a lock before either finished.
       expect(waiting).toBeGreaterThanOrEqual(2)
       expect(
-        results.some((r) => r.status < 300),
+        results.map((r) => r.status).sort((x, y) => x - y),
         JSON.stringify(results.map((r) => r.body)),
-      ).toBe(true)
+      ).toEqual(ANSWERS[key]!.parallel)
       expect(await writtenSince(before)).toEqual(single)
     })
   })

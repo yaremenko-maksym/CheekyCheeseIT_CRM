@@ -15,8 +15,9 @@
 -- ORDER
 --   After 2026-12-07_transaction_type_manager_payout.sql, which adds the `MANAGER_PAYOUT` label
 --   the predicate names (a label added in the same transaction cannot be used there).
---   `transactions.idempotency_key` is long in production. Apply before the API that writes the
---   key.
+--   The `transactions.idempotency_key` column has been in production for a long time (the
+--   earlier idempotency indexes use it), so this file adds no column, only the index. Apply it
+--   before the API that writes the key.
 --
 -- EXISTING ROWS
 --   The index is partial on `idempotency_key IS NOT NULL` and on `type = 'MANAGER_PAYOUT'`.
