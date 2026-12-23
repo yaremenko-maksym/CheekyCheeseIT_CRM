@@ -75,6 +75,8 @@ export function confirmPayoutDbtx(
   const defaultReturning = (table: unknown, keys: string): unknown[] => {
     const name = getTableName(table as Table)
     if (name === 'payout_requests') return [CLAIMED_REQUEST]
+    // `validateTransaction` asks for the link of the row it locked.
+    if (keys === 'receiptExternalUrl') return [{ receiptExternalUrl: null }]
     if (name === 'transactions') return keys === 'id' ? [{ id: payout['id'] }] : []
     throw new Error(`unscripted update returning on ${name}`)
   }

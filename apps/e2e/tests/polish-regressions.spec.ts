@@ -29,6 +29,7 @@
 import { test, expect, USERS, PROJECTS, TEAMS, API_GLOB, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { Page, ConsoleMessage } from '@playwright/test'
+import { settled } from '../fixtures/settled'
 
 // Same result as `getInitials` in apps/web/app/components/users/constants.ts, which
 // UserAvatar renders. Inlined because that module pulls in the `@/` alias, which the
@@ -246,7 +247,7 @@ test.describe('AC3 — console clean: forwardRef / nested-a / 403', () => {
     // Wait for the animated rows to actually mount — the forwardRef warning
     // only fires once framer-motion tries to attach a ref to each <tr>.
     await expect(asAdmin.getByTestId(`tx-row-${TX_USDT_SENIOR.id}`)).toBeVisible()
-    await asAdmin.waitForTimeout(300)
+    await settled(asAdmin)
 
     const refWarnings = console_.messages.filter((m) =>
       /Function components cannot be given refs/i.test(m),
@@ -262,7 +263,7 @@ test.describe('AC3 — console clean: forwardRef / nested-a / 403', () => {
     // The member cards are what nest the anchors — wait until they render.
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Учасники команди'))).toBeVisible()
     await expect(asAdmin.getByText(USERS.senior.displayName).first()).toBeVisible()
-    await asAdmin.waitForTimeout(300)
+    await settled(asAdmin)
 
     const nestingWarnings = console_.messages.filter(
       (m) => /validateDOMNesting/i.test(m) || /cannot (?:appear|be a descendant)/i.test(m),
@@ -292,7 +293,7 @@ test.describe('AC3 — console clean: forwardRef / nested-a / 403', () => {
     await asSenior.goto('/interviews')
     // Board renders the senior's own cards without the selector.
     await expect(asSenior.getByText('Acme Corp').first()).toBeVisible()
-    await asSenior.waitForTimeout(300)
+    await settled(asSenior)
 
     expect(
       usersRequests,

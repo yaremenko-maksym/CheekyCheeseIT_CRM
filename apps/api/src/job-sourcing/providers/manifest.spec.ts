@@ -1583,6 +1583,7 @@ describe('the manifest is not a registry', () => {
     for (const f of [
       'job-sourcing.module.ts',
       'job-sourcing.service.ts',
+      'job-sourcing.collector.ts',
       'job-sourcing.cron.ts',
       'job-sourcing.controller.ts',
     ]) {

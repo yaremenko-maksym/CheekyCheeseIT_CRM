@@ -66,11 +66,11 @@ async function mockNotOnboarded(page: Page): Promise<void> {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        id: 'tos-v1',
+        id: 'a0000000-0000-4000-8000-0000000000e1',
         version: 1,
         bodyMarkdown: '# Terms of Service',
         isActive: true,
-        createdByUserId: 'admin-id',
+        createdByUserId: USERS.admin.id,
         createdAt: '2026-01-01T00:00:00.000Z',
       }),
     }),
@@ -112,6 +112,12 @@ test.describe('MANAGER role (PR 2)', () => {
     await page.goto('/')
     await expect(page).toHaveURL(/\/onboarding/, { timeout: 10_000 })
     await expect(page.getByTestId('onboarding-step-tos')).toBeVisible()
+    // The form itself, not only its step marker: the text he accepts, and a button that waits for the box.
+    const form = page.getByTestId('accept-tos-form')
+    await expect(form.getByRole('heading', { name: 'Terms of Service' })).toBeVisible()
+    await expect(form.getByTestId('accept-tos-button')).toBeDisabled()
+    await form.getByTestId('accept-tos-checkbox').click()
+    await expect(form.getByTestId('accept-tos-button')).toBeEnabled()
     await expect(page.getByTestId('onboarding-step-contract')).toHaveCount(0)
     await expect(page.getByTestId('contract-wait-screen')).toHaveCount(0)
   })
@@ -326,8 +332,20 @@ async function createOnboardedManager(
   createdUserIds.push(id)
 
   // A MANAGER signs no contract: accepting the ToS is his whole onboarding.
-  await loginViaApi(page, email)
-  await expectOk(await page.request.post(`${REAL_API_BASE}/api/tos/accept`), 'ToS accept')
+  try {
+    await loginViaApi(page, email)
+    await expectOk(await page.request.post(`${REAL_API_BASE}/api/tos/accept`), 'ToS accept')
+    const status = await page.request.get(`${REAL_API_BASE}/api/onboarding/status`)
+    await expectOk(status, 'onboarding status')
+    expect(await status.json(), `MANAGER ${tag} is onboarded`).toMatchObject({
+      requiresTos: false,
+      requiresContract: false,
+    })
+  } catch (err) {
+    // The first error is the one to report; a failed re-login must not replace it.
+    await loginViaApi(page, SEED_ADMIN_EMAIL).catch((relogin) => console.error(relogin))
+    throw err
+  }
   await loginViaApi(page, SEED_ADMIN_EMAIL)
   return { id, email }
 }

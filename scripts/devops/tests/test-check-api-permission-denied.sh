@@ -401,7 +401,7 @@ assert_green "contract regex is a subset of the full regex (everything contract 
 assert_red "contract regex does NOT match the belt-and-braces text (the two are distinguishable)" -- \
   bash -c "printf '%s\n' 'permission denied for table x' | grep -aEi -e '$CONTRACT_RE'"
 assert_red "pattern: a bare number 42501 elsewhere (an id, a port) does NOT fire" -- bash -c "$(declare -f pat_hits); RE='$RE'; pat_hits 'processed 42501 rows'"
-assert_red "pattern: the pool-listener's other codes (57P01, 28P01) do NOT fire" -- bash -c "$(declare -f pat_hits); RE='$RE'; pat_hits 'Postgres pool idle-client error sqlstate=57P01: terminating connection'"
+assert_red "pattern: the pool-listener's other codes (57P01, 28P01) do NOT fire" -- bash -c "$(declare -f pat_hits); RE='$RE'; pat_hits 'Postgres pool client error sqlstate=57P01: terminating connection'"
 assert_red "pattern: the Drizzle wrapper message alone does NOT fire (why the API must log .cause)" -- bash -c "$(declare -f pat_hits); RE='$RE'; pat_hits 'Failed query: DELETE FROM telemetry_events WHERE ts < \$1'"
 
 # ═══ 2. the real remote script and deploy block, against a fake docker ═════════

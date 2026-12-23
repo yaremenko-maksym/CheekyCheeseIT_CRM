@@ -947,12 +947,15 @@ test.describe('login auth-guard', () => {
     await page.route(`${API_GLOB}/auth/me`, (r) =>
       r.fulfill({ status: 401, contentType: 'application/json', body: '{}' }),
     )
+    const probe = page.waitForResponse(`${API_GLOB}/auth/me`)
     await page.goto('/login')
-    // Give the redirect effect a chance to (not) fire.
-    await page.waitForTimeout(500)
-    expect(new URL(page.url()).pathname).toBe('/login')
+    // The redirect effect runs on the probe's answer: let it (not) fire.
+    await probe
     // The login UI is rendered (header copy serves as a fingerprint).
     await expect(page.getByText('CheekyCheeseIT CRM')).toBeVisible()
+    // Proves an absence: no event marks "the redirect will not come".
+    await page.waitForTimeout(500)
+    expect(new URL(page.url()).pathname).toBe('/login')
   })
 })
 

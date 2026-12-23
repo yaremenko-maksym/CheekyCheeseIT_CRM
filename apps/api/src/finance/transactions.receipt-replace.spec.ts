@@ -270,7 +270,7 @@ describe('TransactionsService.updateSeniorIncome — receipt replace-with-delete
     // Providing receiptExternalUrl (XOR) — old doc receipt is replaced with URL
     await h.service.updateSeniorIncome(
       'tx-1',
-      { receiptExternalUrl: 'https://etherscan.io/tx/0xabc' },
+      { receiptExternalUrl: 'https://drive.google.com/file/d/1abc/view' },
       SENIOR,
     )
     // DB delete inside dbtx

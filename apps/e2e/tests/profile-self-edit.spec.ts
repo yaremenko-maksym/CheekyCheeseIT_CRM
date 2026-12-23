@@ -109,10 +109,13 @@ test.describe('Profile self-edit — debounced autosave', () => {
     // Type something to trigger autosave — PhoneInput's input has placeholder
     // "Номер телефону" but no <label htmlFor="phone">, so use getByPlaceholder.
     const phoneInput = page.getByPlaceholder('Номер телефону')
+    const failedSave = page.waitForResponse(
+      (r) => r.request().method() === 'PATCH' && r.status() === 500,
+    )
     await phoneInput.fill('+380661111111')
 
-    // Wait long enough for debounce to fire
-    await page.waitForTimeout(1200)
+    // The debounce has fired and the save has failed.
+    await failedSave
 
     // Page is still showing the profile — no crash
     await expect(page.getByRole('heading', { name: 'Admin User' })).toBeVisible()

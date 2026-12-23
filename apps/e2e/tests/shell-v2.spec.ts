@@ -19,6 +19,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
 import { loginViaApi } from './fixtures/api-helpers/auth'
 import { SEED_EMAILS } from './fixtures/api-helpers/common'
 import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
+import { settled } from '../fixtures/settled'
 
 interface Dest {
   label: string
@@ -172,7 +173,7 @@ test.describe('shell v2 — phone (375)', () => {
       // Profile row + every hidden destination, nothing else.
       await expect(sheet.getByRole('link')).toHaveCount(role.more.length + 1)
       if (SHOTS && role.name === 'ADMIN') {
-        await page.waitForTimeout(400) // the sheet's open transition
+        await settled(page) // the sheet's open transition
         await page.screenshot({
           path: `${SHOTS}/shell-375-more-sheet-ADMIN-${test.info().project.name}.png`,
         })

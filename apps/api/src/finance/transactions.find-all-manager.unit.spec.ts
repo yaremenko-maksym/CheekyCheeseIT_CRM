@@ -205,6 +205,21 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     expect((await svc.findAll(admin, { seniorId: 'sen-a' })).map((t) => t.id)).toEqual(['t-a'])
   })
 
+  // #1667: a query uuid may arrive upper case; the stored ids are lower case.
+  it('projectId and seniorId match in any letter case', async () => {
+    const rows = [
+      { ...tx('t-a', 'SENIOR_INCOME', 'p-1'), senderId: 'sen-a' },
+      { ...tx('t-b', 'SENIOR_INCOME', 'p-2'), receiverId: 'sen-b' },
+    ]
+    const admin = { ...manager, role: 'ADMIN' } as SessionUser
+    const ids = async (user: SessionUser, filters: { projectId?: string; seniorId?: string }) =>
+      (await setup(rows).svc.findAll(user, filters)).map((t) => t.id)
+    expect(await ids(admin, { projectId: 'P-1' })).toEqual(['t-a'])
+    expect(await ids(manager, { projectId: 'P-2' })).toEqual(['t-b'])
+    expect(await ids(admin, { seniorId: 'SEN-A' })).toEqual(['t-a'])
+    expect(await ids(admin, { seniorId: 'SEN-B' })).toEqual(['t-b'])
+  })
+
   it('a SENIOR (not a MANAGER) still gets the unstripped row of his own', async () => {
     const row = { ...tx('t-s', 'SENIOR_INCOME', 'p-1'), receiverId: 'mgr-1', notes: 'mine' }
     const { svc } = setup([row])

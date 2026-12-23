@@ -78,6 +78,7 @@ interface Harness {
   findOne: ReturnType<typeof vi.fn>
   debug: ReturnType<typeof vi.fn>
   onChain: {
+    assertIncomeLinkFree: ReturnType<typeof vi.fn>
     resolveReceiptHashTransition: ReturnType<typeof vi.fn>
     recordReclaimAfterRelease: ReturnType<typeof vi.fn>
     logReclaimAfterRelease: ReturnType<typeof vi.fn>
@@ -197,6 +198,7 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   vi.spyOn(svc, 'findOne').mockImplementation(findOne as never)
 
   const onChain = {
+    assertIncomeLinkFree: vi.fn(async () => undefined),
     resolveReceiptHashTransition: vi.fn().mockImplementation(async () => {
       events.push('claim:resolve')
       return opts.transition ?? { txHashPatch: {}, claimHash: null, staleClaim: false }
@@ -547,6 +549,29 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
         receiptDocumentId: 'doc-new',
         receiptExternalUrl: 'https://both',
       })
+    })
+  })
+
+  // #1721: the author's own resubmit is an entry point for a link too.
+  describe('on-chain link', () => {
+    it('hands the link the row will carry, with the stored row, to the claim check', async () => {
+      const tx = incomeRow(kind)
+      const h = makeHarness({ tx })
+      await call(h, { receiptExternalUrl: EXPLORER_URL_A })
+      expect(h.onChain.assertIncomeLinkFree).toHaveBeenCalledExactlyOnceWith(
+        EXPLORER_URL_A,
+        owner,
+        tx,
+      )
+    })
+
+    it('a refused link writes nothing', async () => {
+      const h = makeHarness({ tx: incomeRow(kind) })
+      const refusal = new Error('spent')
+      h.onChain.assertIncomeLinkFree.mockRejectedValueOnce(refusal)
+      expect(await rejection(call(h, { receiptExternalUrl: EXPLORER_URL_A }))).toBe(refusal)
+      expect(h.transaction).not.toHaveBeenCalled()
+      expect(h.deleteS3Keys).not.toHaveBeenCalled()
     })
   })
 
