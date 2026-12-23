@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# Guard tests for scripts/devops/check-post-deploy-smoke.py (audit F3).
+#
+# The smoke check runs on the runner after a deploy and looks at production
+# from OUTSIDE, with no credentials. Here it runs against a local fixture
+# server (lib/fake-smoke-origin.py) that serves a healthy site by default; each
+# red case breaks exactly one thing and asserts the check notices it, each
+# green case proves the check does not cry wolf on a variant that is fine.
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SELF_DIR/lib/harness.sh"
+
+SMOKE="$GUARD_DIR/check-post-deploy-smoke.py"
+WS="$(guard_test_workspace)"
+SRV_PID=""
+cleanup() {
+  [ -n "$SRV_PID" ] && kill "$SRV_PID" 2>/dev/null
+  [ -n "$SRV_PID" ] && wait "$SRV_PID" 2>/dev/null
+  rm -rf "$WS"
+}
+trap cleanup EXIT
+
+# ── the healthy site ──────────────────────────────────────────────────────────
+cat >"$WS/base.py" <<'PY'
+import json, sys
+crm_index = """<!doctype html>
+<html lang="uk"><head><meta charset="UTF-8" /><title>CRM CheekyCheeseIT</title>
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/site.webmanifest" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Inter"
+/>
+<script type="module" crossorigin src="/assets/index-abc123.js"></script>
+<link rel="modulepreload" crossorigin href="/assets/vendor-def456.js">
+<link rel="stylesheet" crossorigin href="/assets/index-ghi789.css">
+</head><body><div id="root"></div></body></html>"""
+health = {"status": "ok", "timestamp": "2026-12-23T00:00:00Z",
+          "commit": "abc1234def5678", "buildTime": "2026-12-23T00:00:00Z"}
+routes = {
+  "/landing/": {"status": 200, "type": "text/html; charset=utf-8",
+    "body": "<!doctype html><html lang=\"en\" class=\"dark\"><head><title>CheekyCheeseIT — AI, EdTech, E-Commerce</title></head><body></body></html>"},
+  "/": {"status": 200, "type": "text/html; charset=utf-8", "body": crm_index},
+  "/api/health": {"status": 200, "type": "application/json; charset=utf-8", "body": json.dumps(health)},
+  "/api/auth/me": {"status": 401, "type": "application/json; charset=utf-8",
+    "body": json.dumps({"message": "Unauthorized", "statusCode": 401})},
+  "/favicon.ico": {"status": 200, "type": "image/x-icon", "body": "ICO"},
+  "/favicon.svg": {"status": 200, "type": "image/svg+xml", "body": "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"},
+  "/apple-touch-icon.png": {"status": 200, "type": "image/png", "body": "PNG"},
+  "/site.webmanifest": {"status": 200, "type": "application/manifest+json", "body": "{\"name\":\"CRM\"}"},
+  "/assets/index-abc123.js": {"status": 200, "type": "application/javascript", "body": "console.log(1)"},
+  "/assets/vendor-def456.js": {"status": 200, "type": "application/javascript", "body": "export{}"},
+  "/assets/index-ghi789.css": {"status": 200, "type": "text/css", "body": "body{}"},
+}
+# argv[2] (optional) is a JSON patch: {path: route-or-null}. A route given as
+# {"merge": {...}} is merged over the healthy route instead of replacing it.
+patch = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
+for path, route in patch.items():
+    if route is None:
+        routes.pop(path, None)
+    elif "merge" in route:
+        routes[path] = {**routes[path], **route["merge"]}
+    else:
+        routes[path] = route
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    json.dump(routes, f)
+PY
+
+routes() {
+  local patch="${1:-}"
+  [ -n "$patch" ] || patch='{}'
+  python3 "$WS/base.py" "$WS/srv/routes.json" "$patch"
+}
+
+mkdir -p "$WS/srv"
+routes
+python3 "$LIB_DIR/fake-smoke-origin.py" --root "$WS/srv" --port-file "$WS/srv/port" \
+  >"$WS/srv.log" 2>&1 &
+SRV_PID=$!
+i=0
+while [ ! -s "$WS/srv/port" ] && [ "$i" -lt 100 ]; do
+  sleep 0.05
+  i=$((i + 1))
+done
+if [ ! -s "$WS/srv/port" ]; then
+  echo "fixture server did not start:" >&2
+  cat "$WS/srv.log" >&2
+  exit 1
+fi
+BASE="http://127.0.0.1:$(cat "$WS/srv/port")"
+
+# The route is passed without its leading slash: Git Bash on Windows rewrites
+# a bare /path argument into a filesystem path before python sees it.
+hits() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("/" + sys.argv[2], 0))' "$WS/srv/hits.json" "$1"; }
+reset_hits() { rm -f "$WS/srv/hits.json"; }
+
+# Runs the smoke check against the fixture server with fast polling. Extra
+# VAR=value arguments override the defaults (env applies them left to right).
+smoke() {
+  env CRM_URL="$BASE" LANDING_URL="$BASE/landing/" EXPECTED_COMMIT=abc1234 \
+    SMOKE_HEALTH_TRIES=3 SMOKE_HEALTH_INTERVAL=0 SMOKE_ALLOW_UNKNOWN_COMMIT= \
+    "$@" python3 "$SMOKE"
+}
+
+# ── green: the healthy site passes ───────────────────────────────────────────
+routes
+assert_green "healthy site passes every check" \
+  --contains "SMOKE_RESULT=pass" --contains "assets_checked=7" --contains "assets_external=1" \
+  -- smoke
+assert_green "health commit given as full sha prefix-matches a short EXPECTED_COMMIT" \
+  -- smoke EXPECTED_COMMIT=abc1234def5678aa
+
+# ── public pages ──────────────────────────────────────────────────────────────
+routes '{"/landing/": {"merge": {"status": 500, "body": "SENTINEL_BODY_TEXT"}}}'
+assert_red "landing answering 500 is red" \
+  --contains "landing" --contains "SMOKE_RESULT=fail" --not-contains "SENTINEL_BODY_TEXT" -- smoke
+routes '{"/landing/": {"merge": {"body": "<html><body>parked domain</body></html>"}}}'
+assert_red "landing 200 without the stable marker is red" --contains "landing" -- smoke
+routes '{"/landing/": {"merge": {"type": "text/plain"}}}'
+assert_red "landing served as text/plain is red" --contains "landing" -- smoke
+routes '{"/": {"merge": {"body": "<!doctype html><html><head><title>CRM CheekyCheeseIT</title></head><body>maintenance</body></html>"}}}'
+assert_red "CRM shell without the #root mount point is red" --contains "crm_shell" -- smoke
+routes '{"/landing/": {"status": 403, "type": "text/html", "body": "<html><title>Just a moment...</title></html>", "headers": {"cf-mitigated": "challenge"}}}'
+assert_red "a Cloudflare challenge page is red with its own reason" \
+  --contains "cloudflare_challenge" -- smoke
+
+# ── health endpoint ───────────────────────────────────────────────────────────
+routes '{"/api/health": {"merge": {"body": "{\"status\":\"ok\",\"commit\":\"0000000aaaa\"}"}}}'
+reset_hits
+assert_red "health reporting another commit is red" --contains "commit_mismatch" -- smoke
+assert_green "a commit mismatch is polled exactly SMOKE_HEALTH_TRIES times" \
+  -- test "$(hits api/health)" = "3"
+routes '{"/api/health": {"merge": {"bodies": ["{\"status\":\"ok\",\"commit\":\"0000000aaaa\"}", "{\"status\":\"ok\",\"commit\":\"0000000aaaa\"}", "{\"status\":\"ok\",\"commit\":\"abc1234def\"}"]}}}'
+reset_hits
+assert_green "health that catches up within the tries is green (cache lag)" -- smoke
+assert_green "the lagging health endpoint was really polled until it caught up" \
+  -- test "$(hits api/health)" = "3"
+routes '{"/api/health": {"merge": {"body": "{\"status\":\"degraded\",\"commit\":\"abc1234def\"}"}}}'
+assert_red "health status other than ok is red" --contains "health" -- smoke
+routes '{"/api/health": {"merge": {"status": 502, "type": "text/html", "body": "<html>bad gateway</html>"}}}'
+assert_red "health answering 502 is red" --contains "health" -- smoke
+routes '{"/api/health": {"merge": {"body": "{\"status\":\"ok\",\"commit\":\"unknown\"}"}}}'
+assert_red "health commit 'unknown' is red on a normal deploy" --contains "commit_mismatch" -- smoke
+assert_green "health commit 'unknown' is accepted when SMOKE_ALLOW_UNKNOWN_COMMIT=1 (rollback)" \
+  -- smoke SMOKE_ALLOW_UNKNOWN_COMMIT=1
+
+# ── protected route without a cookie ──────────────────────────────────────────
+routes '{"/api/auth/me": {"merge": {"status": 200, "body": "{\"id\":1}"}}}'
+assert_red "protected route answering 200 without a cookie is red" --contains "protected_401" -- smoke
+routes '{"/api/auth/me": {"merge": {"type": "text/html", "body": "<!doctype html><html></html>"}}}'
+assert_red "401 with an HTML body (no JSON envelope) is red" --contains "protected_401" -- smoke
+routes '{"/api/auth/me": {"merge": {"body": "{\"error\":\"nope\"}"}}}'
+assert_red "401 JSON without statusCode 401 + message is red" --contains "protected_401" -- smoke
+routes '{"/api/auth/me": {"merge": {"status": 404, "body": "{\"message\":\"Not Found\",\"statusCode\":404}"}}}'
+assert_red "protected route answering 404 is red" --contains "protected_401" -- smoke
+
+# ── assets referenced by the served index.html ────────────────────────────────
+routes '{"/assets/index-abc123.js": null}'
+assert_red "a missing JS asset (404) is red" --contains "/assets/index-abc123.js" -- smoke
+routes '{"/assets/vendor-def456.js": {"status": 200, "type": "text/html", "body": "<!doctype html><html><div id=\"root\"></div></html>"}}'
+assert_red "SPA fallback HTML behind a .js URL is red" --contains "/assets/vendor-def456.js" -- smoke
+routes '{"/assets/vendor-def456.js": {"merge": {"body": "<!DOCTYPE html><html></html>"}}}'
+assert_red "an HTML body behind a .js URL is red even with a JS content type" \
+  --contains "html_body" -- smoke
+routes '{"/assets/index-ghi789.css": {"merge": {"type": "text/plain"}}}'
+assert_red "a stylesheet with a non-CSS content type is red" --contains "/assets/index-ghi789.css" -- smoke
+routes '{"/site.webmanifest": null}'
+assert_red "a missing manifest is red" --contains "/site.webmanifest" -- smoke
+routes '{"/favicon.svg": {"merge": {"type": "text/html"}}}'
+assert_red "an icon served as HTML is red" --contains "/favicon.svg" -- smoke
+routes '{"/": {"merge": {"body": "<!doctype html><html><head><title>CRM CheekyCheeseIT</title></head><body><div id=\"root\"></div></body></html>"}}}'
+assert_red "an index.html with zero assets is red" --contains "zero_assets" -- smoke
+routes '{"/": {"merge": {"body": "<!doctype html><html><head><title>CRM CheekyCheeseIT</title><link rel=\"icon\" href=\"/favicon.ico\"></head><body><div id=\"root\"></div></body></html>"}}}'
+assert_red "an index.html with no script asset is red" --contains "no_script" -- smoke
+
+# ── configuration ─────────────────────────────────────────────────────────────
+routes
+assert_red "missing EXPECTED_COMMIT refuses to run" --contains "EXPECTED_COMMIT" \
+  -- smoke EXPECTED_COMMIT=
+assert_red "a non-hex EXPECTED_COMMIT refuses to run" --contains "EXPECTED_COMMIT" \
+  -- smoke 'EXPECTED_COMMIT=abc1234;x'
+
+guard_test_summary "check-post-deploy-smoke"
