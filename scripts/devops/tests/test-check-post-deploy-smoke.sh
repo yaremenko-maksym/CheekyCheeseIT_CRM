@@ -45,6 +45,7 @@ routes = {
     "body": "<!doctype html><html lang=\"en\" class=\"dark\"><head><title>CheekyCheeseIT — AI, EdTech, E-Commerce</title></head><body></body></html>"},
   "/": {"status": 200, "type": "text/html; charset=utf-8", "body": crm_index},
   "/api/health": {"status": 200, "type": "application/json; charset=utf-8", "body": json.dumps(health)},
+  "/api/health/ready": {"status": 200, "type": "application/json; charset=utf-8", "body": json.dumps({"status": "ok"})},
   "/api/auth/me": {"status": 401, "type": "application/json; charset=utf-8",
     "body": json.dumps({"message": "Unauthorized", "statusCode": 401})},
   "/favicon.ico": {"status": 200, "type": "image/x-icon", "body": "ICO"},
@@ -147,6 +148,14 @@ assert_red "health commit 'unknown' is red on a normal deploy" --contains "commi
 assert_green "health commit 'unknown' is accepted when SMOKE_ALLOW_UNKNOWN_COMMIT=1 (rollback)" \
   -- smoke SMOKE_ALLOW_UNKNOWN_COMMIT=1
 
+# ── readiness (database reachable) ────────────────────────────────────────────
+routes '{"/api/health/ready": {"merge": {"status": 503, "body": "{\"status\":\"unavailable\"}"}}}'
+assert_red "readiness answering 503 (database unreachable) is red" --contains "FAIL ready: http_503" -- smoke
+routes '{"/api/health/ready": {"merge": {"body": "{\"status\":\"degraded\"}"}}}'
+assert_red "readiness 200 with a status other than ok is red" --contains "FAIL ready: status_not_ok" -- smoke
+routes '{"/api/health/ready": null}'
+assert_red "a missing readiness route is red" --contains "FAIL ready: http_404" -- smoke
+
 # ── protected route without a cookie ──────────────────────────────────────────
 routes '{"/api/auth/me": {"merge": {"status": 200, "body": "{\"id\":1}"}}}'
 assert_red "protected route answering 200 without a cookie is red" --contains "protected_401" -- smoke
@@ -176,6 +185,25 @@ assert_red "an index.html with zero assets is red" --contains "zero_assets" -- s
 routes '{"/": {"merge": {"body": "<!doctype html><html><head><title>CRM CheekyCheeseIT</title><link rel=\"icon\" href=\"/favicon.ico\"></head><body><div id=\"root\"></div></body></html>"}}}'
 assert_red "an index.html with no script asset is red" --contains "no_script" -- smoke
 
+# ── redirects: the final URL must stay on the requested scheme and host ──────
+PORT="${BASE##*:}"
+LANDING_OK='{"status": 200, "type": "text/html", "body": "<html><title>CheekyCheese</title></html>"}'
+routes "{\"/landing/\": {\"status\": 302, \"type\": \"text/plain\", \"body\": \"\", \"headers\": {\"Location\": \"http://localhost:${PORT}/moved/\"}}, \"/moved/\": ${LANDING_OK}}"
+assert_red "a redirect to another host is red even when that host answers 200" \
+  --contains "FAIL landing: redirect_off_origin" -- smoke
+routes "{\"/landing/\": {\"status\": 302, \"type\": \"text/plain\", \"body\": \"\", \"headers\": {\"Location\": \"/moved/\"}}, \"/moved/\": ${LANDING_OK}}"
+assert_green "a redirect on the same scheme and host is green" -- smoke
+
+# ── one wall-clock limit for the whole run ────────────────────────────────────
+routes '{"/api/health": {"merge": {"body": "{\"status\":\"ok\",\"commit\":\"0000000aaaa\"}"}}}'
+t0=$(date +%s)
+assert_red "the wall-clock limit ends a long run with a FAIL (never a job timeout)" \
+  --contains "FAIL deadline" --contains "SMOKE_RESULT=fail" \
+  -- smoke SMOKE_DEADLINE=3 SMOKE_HEALTH_TRIES=100 SMOKE_HEALTH_INTERVAL=1
+assert_green "the wall-clock limit really stopped the run early" -- test "$(($(date +%s) - t0))" -lt 20
+assert_green "the default limit stays clearly under the smoke job's 10-minute timeout" \
+  -- grep -q 'SMOKE_DEADLINE", "420"' "$SMOKE"
+
 # ── configuration ─────────────────────────────────────────────────────────────
 routes
 assert_red "missing EXPECTED_COMMIT refuses to run" --contains "EXPECTED_COMMIT" \
@@ -194,6 +222,8 @@ smoke_wiring() {
     --require "^    if: \\$\\{\\{ needs\\.deploy\\.result == 'success' \\}\\}" \
     --require '^      contents: read\s*$' \
     --require 'EXPECTED_COMMIT: \$\{\{ needs\.build\.outputs\.image_tag \}\}' \
+    --require "SMOKE_ALLOW_UNKNOWN_COMMIT: \\$\\{\\{ inputs\\.image_tag != '' && '1' \\|\\| '' \\}\\}" \
+    --require '^    timeout-minutes: 10\s*$' \
     --forbid 'secrets\.' \
     --forbid '^    environment:' \
     --forbid '^      (issues|packages|pull-requests|id-token): write'
@@ -214,5 +244,9 @@ open(sys.argv[2], "w", encoding="utf-8").write(s)
 PY
 assert_red "wiring: a smoke job handed a secret is red" --contains "secrets" \
   -- smoke_wiring "$WS/with-secret.yml"
+
+sed "s/inputs.image_tag != '' \&\& '1'/'1'/" "$DEPLOY_YML" >"$WS/always-unknown.yml"
+assert_red "wiring: a smoke that always accepts an unknown commit is red" \
+  --contains "SMOKE_ALLOW_UNKNOWN_COMMIT" -- smoke_wiring "$WS/always-unknown.yml"
 
 guard_test_summary "check-post-deploy-smoke"

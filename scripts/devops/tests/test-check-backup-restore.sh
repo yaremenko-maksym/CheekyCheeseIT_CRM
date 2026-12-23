@@ -20,13 +20,20 @@ mkdir -p "$WS/tmp" "$WS/dockerroot"
 
 guard_test_shim "$SHIMS" docker '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG"
+[ -n "${POSTGRES_PASSWORD:-}" ] && echo "docker $1" >>"$FAKE_LEAK_LOG"
 case "$1" in
   info)
     [ "${FAKE_DOCKER_DOWN:-}" = 1 ] && exit 1
     case "$*" in *DockerRootDir*) printf "%s\n" "$FAKE_DOCKER_ROOT" ;; esac
     exit 0 ;;
   image) [ "${FAKE_IMAGE_MISSING:-}" = 1 ] && exit 1; exit 0 ;;
-  volume) [ "$2" = create ] && printf "%s\n" "$3"; exit 0 ;;
+  ps) [ -n "${FAKE_PS_NAMES:-}" ] && printf "%s\n" $FAKE_PS_NAMES; exit 0 ;;
+  volume)
+    case "$2" in
+      create) printf "%s\n" "$3" ;;
+      ls) [ -n "${FAKE_VOL_NAMES:-}" ] && printf "%s\n" $FAKE_VOL_NAMES ;;
+    esac
+    exit 0 ;;
   run) [ -n "${FAKE_RUN_RC:-}" ] && exit "$FAKE_RUN_RC"; echo deadbeef; exit 0 ;;
   inspect)
     case "$*" in *Running*) echo "${FAKE_RUNNING:-true}" ;; *Pid*) echo 4242 ;; esac
@@ -36,6 +43,7 @@ case "$1" in
     sql="$(cat)"
     case "$sql" in
       *"restore-drill:verify"*)
+        printf "%s\n" "$sql" >"$FAKE_VERIFY_SQL"
         [ -n "${FAKE_VERIFY_RC:-}" ] && exit "$FAKE_VERIFY_RC"
         printf "%s|%s|%s\n" "${FAKE_RESTORED-90}" "${FAKE_MISSING_NAMES:-}" "${FAKE_CORE_EMPTY:-}"
         exit 0 ;;
@@ -49,6 +57,7 @@ exit 0'
 
 guard_test_shim "$SHIMS" aws '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_AWS_LOG"
+[ -n "${POSTGRES_PASSWORD:-}" ] && echo "aws $1" >>"$FAKE_LEAK_LOG"
 case "$1 $2" in
   "s3api list-objects-v2")
     [ -n "${FAKE_LIST_RC:-}" ] && exit "$FAKE_LIST_RC"
@@ -62,21 +71,33 @@ case "$1 $2" in
 esac
 exit 0'
 
+# Answers per path: FAKE_DF_ROOT_KB for the docker root, FAKE_DF_KB otherwise.
 guard_test_shim "$SHIMS" df '#!/usr/bin/env bash
+kb="${FAKE_DF_KB:-50000000}"
+[ "${!#}" = "$FAKE_DOCKER_ROOT" ] && kb="${FAKE_DF_ROOT_KB:-$kb}"
 printf "Filesystem 1024-blocks Used Available Capacity Mounted\n"
-printf "/dev/fake 99999999 1 %s 1%% /\n" "${FAKE_DF_KB:-50000000}"'
+printf "/dev/fake 99999999 1 %s 1%% /\n" "$kb"'
 
 # setsid is util-linux; Git Bash has none. The shim runs the watchdog in the
 # background like setsid would (the drill kills it by PID on exit).
 guard_test_shim "$SHIMS" setsid '#!/usr/bin/env bash
+printf "%s\n" "$*" >>"$FAKE_SETSID_LOG"
 exec "$@"'
+
+# flock is util-linux too: the shim answers busy when FAKE_FLOCK_RC says so.
+guard_test_shim "$SHIMS" flock '#!/usr/bin/env bash
+printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG.flock"
+exit "${FAKE_FLOCK_RC:-0}"'
 
 cat >"$WS/backup.env" <<'EOF'
 S3_BUCKET=fake-bucket
 AWS_ACCESS_KEY_ID=fake-id
 AWS_SECRET_ACCESS_KEY=SENTINEL_SECRET_VALUE
 S3_REGION=fake-region
+POSTGRES_PASSWORD=SENTINEL_PG_PASSWORD
 EOF
+printf 'MemTotal:        8000000 kB\nMemAvailable:    4000000 kB\n' >"$WS/meminfo"
+printf 'MemTotal:        8000000 kB\nMemAvailable:     500000 kB\n' >"$WS/meminfo-low"
 cat >"$WS/compose.yml" <<'EOF'
 services:
   api:
@@ -88,13 +109,21 @@ services:
   nginx:
     image: nginx:alpine
 EOF
-printf 'SELECT 1; -- SENTINEL_ROW_DATA\n' | gzip -c >"$WS/good.sql.gz"
+# pg_dump's plain format ends with this comment; newer 16.x adds \unrestrict after it.
+printf 'SELECT 1; -- SENTINEL_ROW_DATA\n--\n-- PostgreSQL database dump complete\n--\n\n\\unrestrict abc\n' |
+  gzip -c >"$WS/good.sql.gz"
+printf 'SELECT 1; -- SENTINEL_ROW_DATA\nCOPY public.users (id) FROM stdin;\n' | gzip -c >"$WS/truncated.sql.gz"
 printf 'this is not gzip SENTINEL_ROW_DATA\n' >"$WS/corrupt.sql.gz"
 
 drill() {
   : >"$LOG"
   : >"$WS/aws.log"
+  : >"$WS/leak.log"
+  : >"$WS/setsid.log"
+  rm -f "$WS/verify.sql"
   env PATH="$SHIMS/bin:$PATH" \
+    FAKE_LEAK_LOG="$WS/leak.log" FAKE_SETSID_LOG="$WS/setsid.log" FAKE_VERIFY_SQL="$WS/verify.sql" \
+    MEMINFO_FILE="$WS/meminfo" DRILL_LOCK_FILE="$WS/drill.lock" \
     CRM_BACKUP_ENV_FILE="$WS/backup.env" COMPOSE_FILE="$WS/compose.yml" \
     DRILL_TMP_ROOT="$WS/tmp" FAKE_DOCKER_LOG="$LOG" FAKE_AWS_LOG="$WS/aws.log" \
     FAKE_DOCKER_ROOT="$WS/dockerroot" FAKE_DUMP="$WS/good.sql.gz" \
@@ -145,7 +174,8 @@ if len(runs) != 1:
     print(f"expected exactly one docker run, got {len(runs)}"); sys.exit(1)
 r = runs[0]
 for flag in ("--network none", "--memory ", "--memory-swap ", "--cpus ", "--pull never",
-             "--pids-limit ", "--security-opt no-new-privileges", "postgres:16-alpine"):
+             "--pids-limit ", "--security-opt no-new-privileges", "--oom-score-adj 1000",
+             "postgres:16-alpine"):
     if flag not in r:
         print(f"docker run lacks {flag.strip()}"); sys.exit(1)
 if re.search(r"(^| )(-p|--publish|-P|--publish-all)( |=|$)", r):
@@ -172,6 +202,14 @@ assert_green "ok run: docker run is isolated and never touches compose" -- isola
 assert_green "ok run: container, volume and work dir removed by exact name" -- cleaned
 assert_green "ok run: the restore is fed through psql with ON_ERROR_STOP in one transaction" \
   -- grep -q -- "psql .*-v ON_ERROR_STOP=1.*--single-transaction" "$LOG"
+assert_green "ok run: POSTGRES_PASSWORD from the env file never reaches docker or aws" \
+  -- test ! -s "$WS/leak.log"
+assert_green "ok run: the watchdog starts with an empty environment and a fixed PATH" \
+  -- grep -q -- "^env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c " "$WS/setsid.log"
+assert_green "ok run: the drill holds a non-blocking lock" -- grep -qx -- "-n 9" "$LOG.flock"
+assert_green "ok run: the verify query sent is the one --verify-sql prints (the one CI runs for real)" \
+  -- bash -c "DECLARED_TABLES=projects,transactions,users CORE_TABLES=users,projects,transactions \
+    bash '$DRILL' --verify-sql | diff -q - '$WS/verify.sql'"
 
 # ── could not run (not_run) ───────────────────────────────────────────────────
 assert_green "missing env file: not_run not_configured" \
@@ -185,6 +223,18 @@ assert_green "listing the bucket fails: not_run aws_failed" \
   --contains "STATUS=not_run" --contains "REASON=aws_failed" -- drill FAKE_LIST_RC=255
 assert_green "empty bucket: not_run no_backup" \
   --contains "STATUS=not_run" --contains "REASON=no_backup" -- drill FAKE_NO_BACKUP=1
+assert_green "another drill holds the lock: not_run busy, nothing else runs" \
+  --contains "STATUS=not_run" --contains "REASON=busy" -- drill FAKE_FLOCK_RC=1
+assert_green "busy: no container started, nothing downloaded" \
+  -- bash -c "! grep -q '^run ' '$LOG' && ! grep -q 's3 cp' '$WS/aws.log'"
+assert_green "low memory: not_run low_memory before any container" \
+  --contains "STATUS=not_run" --contains "REASON=low_memory" --contains "MEM_AVAILABLE_MB=488" \
+  -- drill MEMINFO_FILE="$WS/meminfo-low"
+assert_green "low memory: no container was started" -- bash -c "! grep -q '^run ' '$LOG'"
+assert_green "unreadable meminfo: not_run memory_unreadable" \
+  --contains "STATUS=not_run" --contains "REASON=memory_unreadable" -- drill MEMINFO_FILE="$WS/absent"
+assert_green "low disk under the docker root only: not_run low_disk (both paths count)" \
+  --contains "STATUS=not_run" --contains "REASON=low_disk" -- drill FAKE_DF_ROOT_KB=1000
 assert_green "low disk: not_run low_disk BEFORE any download" \
   --contains "STATUS=not_run" --contains "REASON=low_disk" -- drill FAKE_DF_KB=1000
 assert_green "low disk: nothing was downloaded" -- bash -c "! grep -q 's3 cp' '$WS/aws.log'"
@@ -208,11 +258,32 @@ assert_green "bad_input: no container started" -- bash -c "! grep -q '^run ' '$L
 assert_green "an empty DECLARED_TABLES list: not_run bad_input" \
   --contains "REASON=bad_input" -- drill DECLARED_TABLES=
 
+# ── leftovers of a killed run (host reboot) ───────────────────────────────────
+NOW=$(date +%s)
+mkdir -p "$WS/tmp/crm-restore-drill.OLDdir" "$WS/tmp/crm-restore-drill.NEWdir" "$WS/tmp/keep-me"
+touch -d '2 hours ago' "$WS/tmp/crm-restore-drill.OLDdir" "$WS/tmp/keep-me"
+drill FAKE_PS_NAMES="crm-restore-drill-1000-11 crm-restore-drill-${NOW}-22 crm-restore-drill-x crm-postgres-1" \
+  FAKE_VOL_NAMES="crm-restore-drill-1000-11 crm-restore-drill-${NOW}-22 crm_pgdata" >"$WS/sweep.out"
+assert_green "sweep: a stale drill container and volume are removed by exact name" \
+  -- bash -c "grep -qx 'rm -f -v crm-restore-drill-1000-11' '$LOG' && grep -qx 'volume rm crm-restore-drill-1000-11' '$LOG'"
+assert_green "sweep: a fresh drill name, a foreign name and production are left alone" \
+  -- bash -c "! grep -E '(rm|volume rm) .*(crm-restore-drill-${NOW}-22|crm-restore-drill-x|crm-postgres-1|crm_pgdata)' '$LOG'"
+assert_green "sweep: a stale drill temp dir is removed" -- test ! -e "$WS/tmp/crm-restore-drill.OLDdir"
+assert_green "sweep: a fresh drill temp dir and another dir are kept" \
+  -- test -d "$WS/tmp/crm-restore-drill.NEWdir" -a -d "$WS/tmp/keep-me"
+assert_green "sweep: the drill itself still runs: STATUS=ok" -- grep -q "STATUS=ok" "$WS/sweep.out"
+assert_green "sweep: never a prune" -- bash -c "! grep -q prune '$LOG'"
+rm -rf "$WS/tmp/crm-restore-drill.NEWdir" "$WS/tmp/keep-me"
+
 # ── the backup is bad (bad) ───────────────────────────────────────────────────
 assert_green "corrupt archive: bad corrupt_archive" \
   --contains "STATUS=bad" --contains "REASON=corrupt_archive" --not-contains "SENTINEL_ROW_DATA" \
   -- drill FAKE_DUMP="$WS/corrupt.sql.gz"
 assert_green "corrupt run still cleans up" -- bash -c "! ls '$WS/tmp' | grep -q crm-restore-drill"
+assert_green "a dump without pg_dump's completion line: bad dump_incomplete, no row data" \
+  --contains "STATUS=bad" --contains "REASON=dump_incomplete" --not-contains "SENTINEL_ROW_DATA" \
+  -- drill FAKE_DUMP="$WS/truncated.sql.gz"
+assert_green "dump_incomplete: no container was started" -- bash -c "! grep -q '^run ' '$LOG'"
 assert_green "restore stops on an error: bad restore_failed with SQLSTATE only" \
   --contains "STATUS=bad" --contains "REASON=restore_failed" --contains "SQLSTATE=23505" \
   --not-contains "SENTINEL_ROW_DATA" --not-contains "duplicate key" \
@@ -220,9 +291,34 @@ assert_green "restore stops on an error: bad restore_failed with SQLSTATE only" 
   'FAKE_RESTORE_ERR=psql:<stdin>:4711: ERROR:  23505: duplicate key value violates unique constraint "users_email_key"
 DETAIL:  Key (email)=(SENTINEL_ROW_DATA@example.com) already exists.'
 assert_green "restore_failed run still cleans up by exact name" -- cleaned
+assert_green "restore stopped by a resource error (SQLSTATE class 53): not_run restore_resource" \
+  --contains "STATUS=not_run" --contains "REASON=restore_resource" --contains "SQLSTATE=53100" \
+  --not-contains "SENTINEL_ROW_DATA" \
+  -- drill FAKE_RESTORE_RC=3 'FAKE_RESTORE_ERR=psql:<stdin>:9: ERROR:  53100: could not extend file SENTINEL_ROW_DATA'
+assert_green "restore stopped by an admin shutdown (class 57): not_run restore_resource" \
+  --contains "REASON=restore_resource" \
+  -- drill FAKE_RESTORE_RC=3 'FAKE_RESTORE_ERR=psql:<stdin>:9: ERROR:  57P01: terminating connection'
+assert_green "restore stopped by a system error (class 58): not_run restore_resource" \
+  --contains "REASON=restore_resource" \
+  -- drill FAKE_RESTORE_RC=3 'FAKE_RESTORE_ERR=psql:<stdin>:9: ERROR:  58030: could not write'
+assert_green "a restore error of another class (42P01) stays bad restore_failed" \
+  --contains "STATUS=bad" --contains "REASON=restore_failed" \
+  -- drill FAKE_RESTORE_RC=3 'FAKE_RESTORE_ERR=psql:<stdin>:9: ERROR:  42P01: relation does not exist'
+
 assert_green "declared tables missing after restore: bad tables_missing with count" \
   --contains "STATUS=bad" --contains "REASON=tables_missing" --contains "MISSING_TABLES=2" \
   -- drill FAKE_MISSING_NAMES=projects,users
+assert_green "a table declared by a schema change newer than the backup: not_run schema_newer_than_backup" \
+  --contains "STATUS=not_run" --contains "REASON=schema_newer_than_backup" --contains "MISSING_TABLES=1" \
+  -- drill FAKE_MISSING_NAMES=projects SCHEMA_EPOCH=$(($(date +%s) + 3600))
+assert_green "a table missing from a backup newer than the schema change stays bad tables_missing" \
+  --contains "STATUS=bad" --contains "REASON=tables_missing" \
+  -- drill FAKE_MISSING_NAMES=projects SCHEMA_EPOCH=1000
+assert_green "schema newer than the backup does not hide an empty core table: bad core_empty" \
+  --contains "STATUS=bad" --contains "REASON=core_empty" \
+  -- drill FAKE_MISSING_NAMES=projects FAKE_CORE_EMPTY=users SCHEMA_EPOCH=$(($(date +%s) + 3600))
+assert_green "a malformed SCHEMA_EPOCH: not_run bad_input" \
+  --contains "STATUS=not_run" --contains "REASON=bad_input" -- drill 'SCHEMA_EPOCH=12;x'
 assert_green "an empty core table: bad core_empty naming the table" \
   --contains "STATUS=bad" --contains "REASON=core_empty" --contains "CORE_EMPTY=transactions" \
   -- drill FAKE_CORE_EMPTY=transactions
@@ -230,6 +326,27 @@ assert_green "verification query fails: not_run verify_failed (not a green)" \
   --contains "STATUS=not_run" --contains "REASON=verify_failed" -- drill FAKE_VERIFY_RC=1
 assert_green "garbage from the verification query: not_run verify_failed" \
   --contains "STATUS=not_run" --contains "REASON=verify_failed" -- drill 'FAKE_RESTORED=12 rows'
+
+# ── the verify query's predicates ─────────────────────────────────────────────
+# CI runs this query against a real Postgres (ci-restore-drill-verify-sql.sh);
+# these pin the two predicates the shim above cannot evaluate.
+DECLARED_TABLES=a,b CORE_TABLES=a bash "$DRILL" --verify-sql >"$WS/vsql.txt"
+assert_green "verify SQL: a declared table is missing exactly when to_regclass finds nothing" \
+  -- python3 -c 'import re,sys; s=open(sys.argv[1]).read(); sys.exit(0 if re.search(r"FROM declared\s+WHERE to_regclass\(format\(\x27public\.%I\x27, t\)\) IS NULL\)", s) else 1)' "$WS/vsql.txt"
+assert_green "verify SQL: a core table counts as empty unless EXISTS says true (NULL counts as empty)" \
+  -- grep -qF "))[1]::text IS DISTINCT FROM 'true' END)" "$WS/vsql.txt"
+assert_red "verify SQL: a malformed table list refuses to print" -- bash -c "DECLARED_TABLES='a;b' CORE_TABLES=a bash '$DRILL' --verify-sql"
+CI_YML="$REPO_ROOT/.github/workflows/ci.yml"
+verify_wiring() {
+  python3 "$LIB_DIR/job-wiring.py" "$1" \
+    --anchor '^\s+run: bash scripts/devops/ci-restore-drill-verify-sql\.sh\s*$' \
+    --require '^      postgres:\s*$' \
+    --step-require 'ci-restore-drill-verify-sql::PG_CONTAINER: \$\{\{ job\.services\.postgres\.id \}\}'
+}
+assert_green "ci.yml runs the verify query on its Postgres service" -- verify_wiring "$CI_YML"
+grep -v 'ci-restore-drill-verify-sql' "$CI_YML" >"$WS/ci-no-verify.yml"
+assert_red "wiring: a ci.yml without the real-Postgres verify step is red" --contains "no job runs" \
+  -- verify_wiring "$WS/ci-no-verify.yml"
 
 # ── interpret mode (runner side) ──────────────────────────────────────────────
 interp() {
@@ -252,6 +369,11 @@ assert_green "interpret: STATUS=ok but the ssh step failed -> not ok" \
 assert_green "interpret: prep (deployed schema) failed -> verdict=not_run prep_failed" \
   --contains "verdict=not_run" --contains "prep_failed" \
   -- interp SSH_OUTCOME=skipped PREP_OUTCOME=failure SSH_STDOUT=
+assert_green "interpret: prep_failed detail names the prep step only" --not-contains "copy" \
+  -- interp SSH_OUTCOME=skipped PREP_OUTCOME=failure COPY_OUTCOME=skipped SSH_STDOUT=
+assert_green "interpret: a failed script copy -> verdict=not_run copy_failed, not prep_failed" \
+  --contains "verdict=not_run" --contains "copy_failed" --not-contains "prep_failed" \
+  -- interp SSH_OUTCOME=skipped PREP_OUTCOME=success COPY_OUTCOME=failure SSH_STDOUT=
 assert_green "interpret: an unknown STATUS value -> verdict=not_run" --contains "verdict=not_run" \
   -- interp SSH_OUTCOME=success PREP_OUTCOME=success SSH_STDOUT=STATUS=fresh
 assert_green "interpret: detail drops values outside the allow-list (no free text)" \
@@ -293,7 +415,15 @@ drill_wiring() {
     --require "source: 'scripts/devops/check-backup-restore\\.sh'" \
     --require 'fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo' \
     --require 'capture_stdout: true' \
-    --require 'envs: DECLARED_TABLES' \
+    --require 'envs: DECLARED_TABLES,SCHEMA_EPOCH' \
+    --require "^    if: \\$\\{\\{ github\\.ref == 'refs/heads/main' \\}\\}" \
+    --require 'PREP_OUTCOME: \$\{\{ steps\.prep\.outcome \}\}\s*$' \
+    --require 'COPY_OUTCOME: \$\{\{ steps\.drill_copy\.outcome \}\}\s*$' \
+    --require "RESULT: \\$\\{\\{ steps\\.drill_status\\.outputs\\.verdict == 'ok' && 'success' \\|\\| 'failure' \\}\\}\\s*$" \
+    --step-require 'id: drill_status::^        if: always\(\)\s*$' \
+    --step-require 'id: channel::^        if: always\(\)\s*$' \
+    --step-require 'KIND: restore-drill::^        if: always\(\)\s*$' \
+    --step-require 'VERDICT: ::^        if: always\(\)\s*$' \
     --require 'run: bash scripts/devops/check-backup-restore\.sh --interpret' \
     --require 'KIND: restore-drill' \
     --require 'run: \./scripts/devops/post-merge-alert\.sh' \
@@ -319,5 +449,29 @@ assert_red "wiring: a drill workflow that never turns red is red" --contains "VE
 sed 's|          KIND: restore-drill|          KIND: restore-drill\n          AWS_SECRET_ACCESS_KEY: ${{ secrets.X }}|' "$DRILL_YML" >"$WS/with-s3.yml"
 assert_red "wiring: backup credentials handed to the workflow are red" --contains "AWS_SECRET" \
   -- drill_wiring "$WS/with-s3.yml"
+
+# Each line below was broken one at a time in review and the suite stayed green.
+mutate() { python3 -c 'import sys; s=open(sys.argv[1],encoding="utf-8").read(); assert sys.argv[2] in s; open(sys.argv[4],"w",encoding="utf-8").write(s.replace(sys.argv[2],sys.argv[3],1))' "$DRILL_YML" "$1" "$2" "$3"; }
+mutate "verdict == 'ok' && 'success' || 'failure'" "verdict != 'bad' && 'success' || 'failure'" "$WS/m-result.yml"
+assert_red "wiring: an alert RESULT that is green on not_run is red" --contains "RESULT" -- drill_wiring "$WS/m-result.yml"
+mutate "PREP_OUTCOME: \${{ steps.prep.outcome }}" "PREP_OUTCOME: success" "$WS/m-prep.yml"
+assert_red "wiring: a hard-coded PREP_OUTCOME is red" --contains "PREP_OUTCOME" -- drill_wiring "$WS/m-prep.yml"
+mutate "COPY_OUTCOME: \${{ steps.drill_copy.outcome }}" "COPY_OUTCOME: success" "$WS/m-copy.yml"
+assert_red "wiring: a hard-coded COPY_OUTCOME is red" --contains "COPY_OUTCOME" -- drill_wiring "$WS/m-copy.yml"
+mutate "    if: \${{ github.ref == 'refs/heads/main' }}" "    if: true" "$WS/m-main.yml"
+assert_red "wiring: a drill job runnable from any ref is red" --contains "refs/heads/main" -- drill_wiring "$WS/m-main.yml"
+for step in "id: drill_status" "id: channel" "KIND: restore-drill" "VERDICT: "; do
+  python3 - "$DRILL_YML" "$step" "$WS/m-always.yml" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+steps = re.split(r"(?m)^(?=      - )", s)
+i = next(i for i, st in enumerate(steps) if sys.argv[2] in st)
+assert "        if: always()\n" in steps[i]
+steps[i] = steps[i].replace("        if: always()\n", "", 1)
+open(sys.argv[3], "w", encoding="utf-8").write("".join(steps))
+PY
+  assert_red "wiring: the '$step' step without if: always() is red" --contains "always" \
+    -- drill_wiring "$WS/m-always.yml"
+done
 
 guard_test_summary "check-backup-restore"

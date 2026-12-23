@@ -12,6 +12,8 @@ Checks, each reported as one line:
   health         CRM_URL/api/health answers status "ok" and reports the
                  deployed commit; polled SMOKE_HEALTH_TRIES times because the
                  edge may lag the origin for a moment after a restart
+  ready          CRM_URL/api/health/ready answers 200 status "ok": the API
+                 reaches its database (the public health route does not)
   protected_401  CRM_URL/api/auth/me with no cookie answers 401 with the JSON
                  error body (statusCode 401 + a message)
   assets         every same-origin script / modulepreload / stylesheet / icon /
@@ -21,7 +23,12 @@ Checks, each reported as one line:
                  assets, or no script, is a failure
 
 A Cloudflare challenge page is reported as `cloudflare_challenge`, separate
-from an origin failure, because the fix is a WAF rule and not the deploy.
+from an origin failure, because the fix is a WAF rule and not the deploy. A
+page whose redirects end on another scheme or host is `redirect_off_origin`.
+
+One wall-clock limit (SMOKE_DEADLINE) covers the whole run, retries included,
+and stays under the job's timeout-minutes: a job timeout ends as `cancelled`,
+which deploy-alert.yml ignores, so expiry is reported as FAIL deadline, exit 1.
 
 Output: response bodies are never printed (only status codes, content types,
 public asset paths and counts). The last line is
@@ -35,6 +42,8 @@ Env:
   SMOKE_HEALTH_TRIES          default 10
   SMOKE_HEALTH_INTERVAL       seconds between tries, default 15
   SMOKE_TIMEOUT               per-request seconds, default 20
+  SMOKE_DEADLINE              seconds for the whole run, default 420 (the
+                              smoke job's timeout-minutes is 10)
   SMOKE_ALLOW_UNKNOWN_COMMIT  "1" on a rollback run: an older image may
                               report commit "unknown"
 """
@@ -69,6 +78,18 @@ CHALLENGE_MARKERS = (b"just a moment", b"cf-chl", b"challenge-platform")
 
 failures = 0
 checks = 0
+DEADLINE = time.monotonic() + float(os.environ.get("SMOKE_DEADLINE", "420"))
+
+
+class DeadlineReached(Exception):
+    pass
+
+
+def remaining():
+    left = DEADLINE - time.monotonic()
+    if left <= 0:
+        raise DeadlineReached()
+    return left
 
 
 def report(name, ok, detail=""):
@@ -111,21 +132,22 @@ class Response:
 
 
 def fetch(url, tmp, follow=False):
-    timeout = os.environ.get("SMOKE_TIMEOUT", "20")
+    timeout = f"{min(float(os.environ.get('SMOKE_TIMEOUT', '20')), remaining()):.1f}"
     body_f, head_f = os.path.join(tmp, "body"), os.path.join(tmp, "head")
     for f in (body_f, head_f):
         if os.path.exists(f):
             os.remove(f)
     cmd = ["curl", "-sS", "--max-time", timeout, "-H", "Cache-Control: no-cache",
-           "-o", body_f, "-D", head_f, "-w", "%{http_code}\n%{content_type}"]
+           "-o", body_f, "-D", head_f, "-w", "%{http_code}\n%{content_type}\n%{url_effective}"]
     if follow:
         cmd += ["-L", "--max-redirs", "3"]
     proc = subprocess.run(cmd + [url], capture_output=True, text=True)
     if proc.returncode != 0:
         # curl's own message names the failure class (DNS, TLS, timeout); it never
         # carries a response body.
+        remaining()  # a request cut short by the deadline is a deadline, not a curl failure
         return Response(0, "", b"", {}, f"curl_exit_{proc.returncode}")
-    code, _, ctype = proc.stdout.partition("\n")
+    code, ctype, final = (proc.stdout.split("\n") + ["", ""])[:3]
     body = open(body_f, "rb").read() if os.path.exists(body_f) else b""
     headers = {}
     if os.path.exists(head_f):
@@ -137,7 +159,10 @@ def fetch(url, tmp, follow=False):
         status = int(code)
     except ValueError:
         status = 0
-    return Response(status, ctype.strip(), body, headers, "")
+    error = ""
+    if follow and (urlparse(final).scheme, urlparse(final).netloc) != (urlparse(url).scheme, urlparse(url).netloc):
+        error = "redirect_off_origin"
+    return Response(status, ctype.strip(), body, headers, error)
 
 
 def check_page(name, url, marker, tmp):
@@ -183,8 +208,23 @@ def check_health(crm, expected, tmp):
             report("health", True, f"attempt {attempt}/{tries}")
             return
         if attempt < tries:
-            time.sleep(interval)
+            time.sleep(min(interval, remaining()))
     report("health", False, f"{why} after {tries} attempts")
+
+
+def check_ready(crm, tmp):
+    r = fetch(crm + "/api/health/ready", tmp)
+    why = r.problem(200)
+    if not why:
+        try:
+            data = json.loads(r.body)
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            why = "not_json"
+        elif data.get("status") != "ok":
+            why = "status_not_ok"
+    report("ready", not why, why)
 
 
 def check_protected(crm, tmp):
@@ -269,16 +309,20 @@ def main():
         return 2
     crm = os.environ.get("CRM_URL", "https://app.cheekycheese.tech").rstrip("/")
     landing = os.environ.get("LANDING_URL", "https://cheekycheese.tech/")
+    stats = "assets_checked=0 assets_external=0"
     with tempfile.TemporaryDirectory() as tmp:
-        check_page("landing", landing, "CheekyCheese", tmp)
-        index = check_page("crm_shell", crm + "/", 'id="root"', tmp)
-        check_health(crm, expected, tmp)
-        check_protected(crm, tmp)
-        if index is None:
-            report("assets", False, "crm_shell_unavailable")
-            stats = "assets_checked=0 assets_external=0"
-        else:
-            stats = check_assets(crm, index, tmp)
+        try:
+            check_page("landing", landing, "CheekyCheese", tmp)
+            index = check_page("crm_shell", crm + "/", 'id="root"', tmp)
+            check_health(crm, expected, tmp)
+            check_ready(crm, tmp)
+            check_protected(crm, tmp)
+            if index is None:
+                report("assets", False, "crm_shell_unavailable")
+            else:
+                stats = check_assets(crm, index, tmp)
+        except DeadlineReached:
+            report("deadline", False, f"wall-clock limit of {os.environ.get('SMOKE_DEADLINE', '420')}s reached")
     result = "pass" if failures == 0 else "fail"
     print(f"SMOKE_RESULT={result} checks={checks} failed={failures} {stats}")
     return 0 if failures == 0 else 1

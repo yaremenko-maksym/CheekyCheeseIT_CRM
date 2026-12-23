@@ -1344,6 +1344,13 @@ jobs:
           PARITY_WORK_DIR: ${{ runner.temp }}/ddl-parity
         run: PARITY_BASE_SHA="$(git rev-parse HEAD^1)" scripts/devops/ci-schema-ddl-parity.sh
 
+      # Audit F4: the restore drill's verify query on a real Postgres (seconds,
+      # always runs; its guard test only sees the query through a docker shim).
+      - name: Restore-drill verify query on a real Postgres
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/devops/ci-restore-drill-verify-sql.sh
+
       - name: Skipped (no schema or manual DDL changes)
         if: steps.scope.outputs.run != 'true'
         run: echo "No Drizzle schema, @crm/shared source or manual DDL change — schema parity skipped."
