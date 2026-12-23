@@ -44,6 +44,7 @@ function recordingDb(rows: unknown[]) {
 const JOIN = { table: 'teams', on: { sql: '"teams"."id" = "team_members"."team_id"', params: [] } }
 const ACTIVE = '"team_members"."user_id" = $1 and "team_members"."left_at" is null'
 const BY_ID = { sql: '"teams"."id" asc', params: [] }
+const LAST_ARCHIVED_FIRST = { sql: '"teams"."archived_at" desc', params: [] }
 const LIVE_FIRST = { sql: '"teams"."archived_at" is not null asc', params: [] }
 
 describe('seniorRegularTeamId', () => {
@@ -58,18 +59,19 @@ describe('seniorRegularTeamId', () => {
         sql: `(${ACTIVE} and ("teams"."type" <> $2 and "teams"."archived_at" is null))`,
         params: ['s1', 'DROP'],
       },
-      order: [BY_ID],
+      order: [LAST_ARCHIVED_FIRST, BY_ID],
       limit: 1,
     })
   })
 
-  it('pair-unarchive: his archived non-DROP team', async () => {
+  it('pair-unarchive: his archived non-DROP team, the last archived first', async () => {
     const { db, seen } = recordingDb([{ teamId: 't3' }])
     expect(await seniorRegularTeamId(db, 's1', true)).toBe('t3')
     expect(seen.where).toEqual({
       sql: `(${ACTIVE} and ("teams"."type" <> $2 and "teams"."archived_at" is not null))`,
       params: ['s1', 'DROP'],
     })
+    expect(seen.order).toEqual([LAST_ARCHIVED_FIRST, BY_ID])
   })
 
   it('no row -> null', async () => {
@@ -106,7 +108,7 @@ describe('dropTeamIdOf', () => {
       from: 'team_members',
       join: JOIN,
       where: { sql: `(${ACTIVE} and "teams"."type" = $2)`, params: ['u1', 'DROP'] },
-      order: [{ sql: '"teams"."archived_at" desc', params: [] }, BY_ID],
+      order: [LAST_ARCHIVED_FIRST, BY_ID],
       limit: 1,
     })
   })

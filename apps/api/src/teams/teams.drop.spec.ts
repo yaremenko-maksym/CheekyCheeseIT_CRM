@@ -338,6 +338,9 @@ describe('TeamsService.archiveDropTeam', () => {
     db.select = vi.fn().mockImplementation(() => ({
       from: () => ({
         where: () => ({
+          orderBy() {
+            return this
+          },
           for: () => ({
             then: (fn: (rows: unknown[]) => unknown) =>
               Promise.resolve(
@@ -364,6 +367,9 @@ describe('TeamsService.archiveDropTeam', () => {
     db.select = vi.fn().mockImplementation(() => ({
       from: () => ({
         where: () => ({
+          orderBy() {
+            return this
+          },
           for: () => ({
             then: (fn: (rows: unknown[]) => unknown) => Promise.resolve(fn([])),
           }),
@@ -380,6 +386,9 @@ describe('TeamsService.archiveDropTeam', () => {
     db.select = vi.fn().mockImplementation(() => ({
       from: () => ({
         where: () => ({
+          orderBy() {
+            return this
+          },
           for: () => ({
             then: (fn: (rows: unknown[]) => unknown) =>
               Promise.resolve(

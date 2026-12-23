@@ -2,7 +2,9 @@
  * Shared UI parts: the touch size of the small segmented toggle, the select focus ring, and the
  * focus return of a dialog opened by state.
  */
+import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect, USERS } from './fixtures'
+import { jsonValid } from './fixtures/route-helpers'
 
 const TABS = [
   ['/users', 'users-status-tabs'],
@@ -15,7 +17,7 @@ for (const width of [320, 375, 768, 1024, 1280]) {
   test(`${width}px: small segmented toggles`, async ({ asAdmin: page }) => {
     await page.setViewportSize({ width, height: 900 })
     // The shared mocks do not cover this list.
-    await page.route('**/api/vacancies', (route) => route.fulfill({ json: [] }))
+    await page.route('**/api/vacancies', (route) => jsonValid(route, vacancySchema.array(), []))
     for (const [path, testId] of TABS) {
       await page.goto(path)
       const toggle = page.locator(`[role="tablist"][data-testid^="${testId}"]:visible`)

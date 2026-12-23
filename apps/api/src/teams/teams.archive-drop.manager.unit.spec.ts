@@ -8,8 +8,10 @@
  * refused).
  */
 import type { SessionUser } from '@crm/shared'
+import { asc, type SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
+import { users } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { TeamsService } from './teams.service'
 
@@ -32,12 +34,17 @@ const dropTeam = { id: 't1', type: 'DROP', archivedAt: null }
  */
 function harness(selects: unknown[][]) {
   const log: string[] = []
+  const orders: SQL[][] = []
   const queue = [...selects]
   const tx = {
     select: vi.fn(() => {
       const rows = queue.shift() ?? []
       const c: Record<string, unknown> = {}
       for (const m of ['from', 'innerJoin', 'where']) c[m] = () => c
+      c.orderBy = (...cols: SQL[]) => {
+        orders.push(cols)
+        return c
+      }
       c.for = (mode: string) => {
         log.push(`lock:${mode}`)
         return c
@@ -60,7 +67,7 @@ function harness(selects: unknown[][]) {
     { record: vi.fn().mockResolvedValue(undefined) } as never,
     makeNotificationsStub(),
   )
-  return { service, tx, log }
+  return { service, tx, log, orders }
 }
 
 const OUT = apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403)
@@ -75,6 +82,8 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
     await h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', mgr)
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-1')
     expect(h.log.slice(0, 4)).toEqual(['lock:update', 'lock:update', 'gate', 'write'])
+    // PR #1798, CR-L-4: the drops are locked in the id order of `lockDropOfTeam`.
+    expect(h.orders).toEqual([[asc(users.id)]])
   })
 
   it('a drop added since the early check is checked under the lock; out of scope archives nothing', async () => {

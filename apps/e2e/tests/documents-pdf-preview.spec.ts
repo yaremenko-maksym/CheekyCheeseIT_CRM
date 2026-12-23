@@ -17,6 +17,8 @@
 
 import { test, expect, USERS, mockAuthAs, API_GLOB } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { presignedDownloadSchema } from '../../../packages/shared/src/schemas/documents'
 
 // i18n server-text PR2: a virtual contract's name is rendered by the client
 // from `nameKind` — the spec asserts the CURRENT catalog text, not a literal.
@@ -335,5 +337,40 @@ test.describe('AC3: виртуальный контракт — PDF превью
     // Проверяем что превью рендерится без ошибки
     const errorState = page.getByTestId('document-pdf-preview-error')
     await expect(errorState).toHaveCount(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Mock-contract controls for jsonValid (tests/fixtures/route-helpers.ts). They live in this
+// sharded spec so CI runs them. The pair serves one probe URL through jsonValid: the valid body
+// must pass, the broken one must fail. `test.fail()` alone would also pass when the probe never
+// opens (any error counts), so the valid twin goes red in exactly that case.
+// ---------------------------------------------------------------------------
+
+// Fulfilled by page.route before any DNS lookup; no server is involved.
+const PROBE_URL = 'http://mock-contract.invalid/api/documents/probe/download'
+
+test.describe('mock contract: jsonValid controls', () => {
+  test('a mock body that matches its schema passes', async ({ page }) => {
+    const valid = { url: 'https://example.com/a', expiresAt: '2026-01-01T00:00:00.000Z' }
+    await page.route(PROBE_URL, (r) => jsonValid(r, presignedDownloadSchema, valid))
+
+    const response = await page.goto(PROBE_URL)
+
+    expect(response?.status()).toBe(200)
+    expect(await response?.json()).toEqual(valid)
+  })
+
+  test('a mock body that breaks its schema fails the test', async ({ page }) => {
+    // Goes red the day a contract mismatch stops failing tests (the soft expect removed or weakened).
+    test.fail()
+    const broken = { url: 42, expiresAt: 'not-a-date' }
+    await page.route(PROBE_URL, (r) => jsonValid(r, presignedDownloadSchema, broken))
+
+    const response = await page.goto(PROBE_URL)
+
+    // Everything else in this test passes: the only failure is the contract check.
+    expect(response?.status()).toBe(200)
+    expect(await response?.json()).toEqual(broken)
   })
 })

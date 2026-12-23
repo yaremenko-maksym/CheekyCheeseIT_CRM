@@ -787,7 +787,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   TEAM_HR_MEMBER_MUST_BE_HR: 'A team HR must be a user with the HR role',
   TECHNICAL_ROLES_SENIOR_ONLY: 'Technical roles can only be set for a senior',
   TOS_ACCEPT_ACCOUNT_CHANGED:
-    'This browser is now signed in to another account, so the terms were not accepted. Reload the page and check who you are signed in as',
+    'This browser is now signed in to another account, so the terms were not accepted. Refresh the page and check who you are signed in as',
   USER_ALREADY_ARCHIVED: 'The user is already archived',
   USER_EMAIL_EXISTS: 'This email is already taken. Enter a different one',
   USER_NOT_ARCHIVED: 'The user is not archived',

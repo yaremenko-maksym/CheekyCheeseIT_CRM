@@ -17,11 +17,8 @@ import {
 import * as schema from '../database/schema'
 import { DouRssProvider } from './dou.provider'
 import type { NormalizedPosting } from './job-source.provider'
-import {
-  SUGGESTIONS_PAGE_SIZE,
-  SUGGESTION_RANKING_WINDOW,
-  JobSourcingService,
-} from './job-sourcing.service'
+import { JobSourcingService } from './job-sourcing.service'
+import { SUGGESTIONS_PAGE_SIZE, SUGGESTION_RANKING_WINDOW } from './job-sourcing.suggestions'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
 /**

@@ -4,6 +4,7 @@ import type { DatabaseService } from '../database/database.service'
 import { users } from '../database/schema'
 import { resolveDropShare } from './drop-share-resolver'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
+import { resolveSeniorShare, type ResolverTeam } from './senior-share-resolver'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 
 /**
@@ -51,6 +52,20 @@ export function owesSeniorCut(
   senior: { role: string },
 ): boolean {
   return senior.role !== 'ADMIN' && !isManagerOwnedProject(project)
+}
+
+/** The senior cut from rows already loaded: 0 when the company owes none, else the resolved share. */
+export function resolveSeniorCut(
+  project: {
+    seniorId: string | null
+    managerId: string | null
+    seniorSharePercentOverride: number | null | undefined
+  },
+  senior: { role: string; seniorSharePercent: number | null },
+  teams?: ResolverTeam[],
+): SeniorCutSnapshot {
+  if (!owesSeniorCut(project, senior)) return NO_SENIOR_CUT
+  return resolveSeniorShare(project, senior, teams)
 }
 
 /** The senior cut the company books from this project's income, 0 when it owes none. */

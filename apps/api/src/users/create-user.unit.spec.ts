@@ -26,6 +26,7 @@ import {
   uniqueViolation,
   usersInsertValues,
 } from '../test/create-user-harness'
+import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { joinJuniorProject } from './junior-project.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -534,6 +535,15 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
     expect(h.sendInvite).not.toHaveBeenCalled()
   })
 
+  it('unique violation on the users row (a creation at the same moment) -> the same 409; nothing after it runs', async () => {
+    const h = makeHarness({ userInsertError: uniqueViolation() })
+    await expect(h.service.createUser(baseInput())).rejects.toMatchObject(
+      code('EMAIL_ALREADY_IN_USE', 409),
+    )
+    expect(inserts(h.log, 'user_emails')).toHaveLength(0)
+    expect(h.auditRecord).not.toHaveBeenCalled()
+  })
+
   it('unique violation on the PERSONAL row -> 409 EMAIL_ALREADY_IN_USE; no invite, no audit, no mail', async () => {
     const h = makeHarness({ personalInsertError: uniqueViolation() })
     await expect(
@@ -551,6 +561,19 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
       boom,
     )
     expect(h.auditRecord).not.toHaveBeenCalled()
+  })
+
+  it('a deadlock runs the whole creation again; the audit entry and the mail go out once', async () => {
+    const h = makeHarness()
+    h.db.transaction.mockRejectedValueOnce(
+      Object.assign(new Error('Failed query'), { cause: { code: PG_DEADLOCK_DETECTED } }),
+    )
+    await expect(h.service.createUser(baseInput({ personalEmail: 'me@home.com' }))).resolves.toBe(
+      CREATED,
+    )
+    expect(h.db.transaction).toHaveBeenCalledTimes(2)
+    expect(h.auditRecord).toHaveBeenCalledTimes(1)
+    expect(h.sendInvite).toHaveBeenCalledTimes(1)
   })
 
   it('users insert returning no row -> Error "Failed to create user" inside the tx; nothing after it runs', async () => {

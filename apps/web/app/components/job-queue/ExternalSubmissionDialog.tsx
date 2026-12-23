@@ -43,7 +43,7 @@ import {
 import { useSeniorResume } from '@/hooks/use-senior-resume'
 import { getAxiosStatus, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { decodeBlockMap } from './decode-block-map'
-import { JOB_QUEUE_TOAST, SENIOR_CARD_ARCHIVED_NOTE } from './JobQueueActions'
+import { JOB_QUEUE_TOAST, SENIOR_CARD_ARCHIVED_NOTE } from './write-notices'
 import { PossibleDuplicates } from './PossibleDuplicates'
 
 type Field = 'url' | 'title' | 'company' | 'description'

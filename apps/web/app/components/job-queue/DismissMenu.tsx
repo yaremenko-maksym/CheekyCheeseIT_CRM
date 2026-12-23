@@ -18,7 +18,7 @@ import {
   useUndoJobQueueDismissal,
   type QueueScopeSignature,
 } from '@/hooks/use-job-queue'
-import { CONFLICT_NOTE, isQueueConflict, JOB_QUEUE_TOAST } from './JobQueueActions'
+import { CONFLICT_NOTE, isQueueConflict, JOB_QUEUE_TOAST } from './write-notices'
 
 const UNDO_MS = 8000
 

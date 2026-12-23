@@ -17,7 +17,9 @@
 
 import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_RE } from '../fixtures'
+import { jsonValid } from '../fixtures/route-helpers'
 import { WIDTHS, lowContrast } from '../fixtures/screen-check'
+import { documentSchema } from '../../../../packages/shared/src/schemas/documents'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
 import { recordNetwork, expectNoDuplicates } from '../../fixtures/network-log'
 
@@ -25,15 +27,20 @@ import { recordNetwork, expectNoDuplicates } from '../../fixtures/network-log'
 // Document fixtures
 // ---------------------------------------------------------------------------
 
+/** Stable ids in the shape the API sends. */
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const RESUME_A = uuid(1001)
+const RESUME_B = uuid(1002)
+const SCAN_X = uuid(1003)
+
 function makeDoc(overrides: Record<string, unknown>) {
   return {
-    id: `doc-${String(overrides['id'] ?? Math.random())}`,
+    id: uuid(0),
     ownerId: USERS.admin.id,
     projectId: null,
     category: 'RESUME',
     name: 'file.pdf',
     originalName: 'file.pdf',
-    s3Key: 'documents/RESUME/x/file.pdf',
     thumbnailS3Key: null,
     sizeBytes: 1024,
     mimeType: 'application/pdf',
@@ -45,14 +52,13 @@ function makeDoc(overrides: Record<string, unknown>) {
     statusBadge: null,
     invoiceTransactionId: null,
     invoicePendingSignature: false,
-    source: null,
     ...overrides,
   }
 }
 
 // Three docs: two share "Резюме" in originalName, one "Скан"
 const DOC_RESUME_A = makeDoc({
-  id: 'resume-a',
+  id: RESUME_A,
   name: 'resume-alpha.pdf',
   originalName: 'Резюме Alpha.pdf',
   sizeBytes: 5000,
@@ -60,7 +66,7 @@ const DOC_RESUME_A = makeDoc({
 })
 
 const DOC_RESUME_B = makeDoc({
-  id: 'resume-b',
+  id: RESUME_B,
   name: 'resume-beta.pdf',
   originalName: 'Резюме Beta.pdf',
   sizeBytes: 1000,
@@ -68,7 +74,7 @@ const DOC_RESUME_B = makeDoc({
 })
 
 const DOC_SCAN = makeDoc({
-  id: 'scan-x',
+  id: SCAN_X,
   category: 'SCAN',
   name: 'scan-passport.jpg',
   originalName: 'Скан паспорта.jpg',
@@ -87,11 +93,7 @@ async function mockDocumentsList(page: Page, docs: ReturnType<typeof makeDoc>[])
   // restore) registered by mockAuthAs remain intact (LIFO stack in Playwright).
   await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) => {
     if (r.request().method() === 'GET') {
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(docs),
-      })
+      return jsonValid(r, documentSchema.array(), docs)
     }
     return r.fallback()
   })
@@ -178,9 +180,9 @@ test.describe('AC2: sort select changes document order', () => {
     await expect(rows).toHaveCount(3)
 
     // Row order: Alpha < Beta < Скан (ru locale)
-    await expect(rows.nth(0)).toHaveAttribute('data-doc-id', 'resume-a')
-    await expect(rows.nth(1)).toHaveAttribute('data-doc-id', 'resume-b')
-    await expect(rows.nth(2)).toHaveAttribute('data-doc-id', 'scan-x')
+    await expect(rows.nth(0)).toHaveAttribute('data-doc-id', RESUME_A)
+    await expect(rows.nth(1)).toHaveAttribute('data-doc-id', RESUME_B)
+    await expect(rows.nth(2)).toHaveAttribute('data-doc-id', SCAN_X)
   })
 
   test('AC2b: sort by size largest first puts resume-a (5000B) first', async ({ page }) => {
@@ -201,9 +203,9 @@ test.describe('AC2: sort select changes document order', () => {
     await expect(rows).toHaveCount(3)
 
     // Sorted inside each section; the résumés come before the scans.
-    await expect(rows.nth(0)).toHaveAttribute('data-doc-id', 'resume-a')
-    await expect(rows.nth(1)).toHaveAttribute('data-doc-id', 'resume-b')
-    await expect(rows.nth(2)).toHaveAttribute('data-doc-id', 'scan-x')
+    await expect(rows.nth(0)).toHaveAttribute('data-doc-id', RESUME_A)
+    await expect(rows.nth(1)).toHaveAttribute('data-doc-id', RESUME_B)
+    await expect(rows.nth(2)).toHaveAttribute('data-doc-id', SCAN_X)
   })
 })
 
@@ -215,7 +217,7 @@ const rowsOf = (page: Page) => page.getByTestId('document-row')
 const many = (count: number) =>
   Array.from({ length: count }, (_, i) =>
     makeDoc({
-      id: `many-${i}`,
+      id: uuid(i),
       originalName: `Скан ${String(i + 1).padStart(3, '0')}.jpg`,
       category: 'SCAN',
       mimeType: 'image/jpeg',
@@ -262,10 +264,10 @@ test.describe('requests', () => {
     const uk = await loadMessages('uk')
     let docs = ALL_DOCS
     await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) => {
-      if (r.request().method() !== 'POST') return r.fulfill({ json: docs })
-      const added = makeDoc({ id: 'added', originalName: 'Новий скан.pdf', category: 'SCAN' })
+      if (r.request().method() !== 'POST') return jsonValid(r, documentSchema.array(), docs)
+      const added = makeDoc({ id: uuid(2001), originalName: 'Новий скан.pdf', category: 'SCAN' })
       docs = [added, ...docs]
-      return r.fulfill({ status: 201, json: added })
+      return jsonValid(r, documentSchema, added, 201)
     })
     await page.goto('/documents')
     await expect(rowsOf(page)).toHaveCount(3)
@@ -319,11 +321,11 @@ test('an ADMIN takes a delete back from the toast', async ({ page }) => {
   let gone = false
   await mockAuthAs(page, USERS.admin)
   await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) =>
-    r.fulfill({ json: gone ? [DOC_RESUME_B, DOC_SCAN] : ALL_DOCS }),
+    jsonValid(r, documentSchema.array(), gone ? [DOC_RESUME_B, DOC_SCAN] : ALL_DOCS),
   )
-  await page.route(new RegExp(`${API_RE}/documents/resume-a(/restore)?$`), (r) => {
+  await page.route(new RegExp(`${API_RE}/documents/${RESUME_A}(/restore)?$`), (r) => {
     gone = r.request().method() === 'DELETE'
-    return r.fulfill({ json: DOC_RESUME_A })
+    return r.fallback()
   })
   await page.goto('/documents')
   await page.getByRole('button', { name: 'Дії: Резюме Alpha.pdf' }).click()
@@ -339,7 +341,7 @@ test('geometry, touch size and contrast on every width', async ({ page }) => {
   await mockAuthAs(page, USERS.admin)
   await mockDocumentsList(page, [
     ...many(60),
-    makeDoc({ id: 'long', originalName: `${'Довга-назва-без-пробілів'.repeat(6)}.pdf` }),
+    makeDoc({ id: uuid(2000), originalName: `${'Довга-назва-без-пробілів'.repeat(6)}.pdf` }),
   ])
   await page.goto('/documents')
   const root = page.getByTestId('documents-page')

@@ -115,10 +115,10 @@ export class ProjectReadService {
    * the column's own schema comment).
    */
   async loadPendingSeniorShare(
-    projectId: string,
-    senior:
-      { id: string; displayName: string; seniorSharePercent: number | null } | null | undefined,
-    pendingValue: number | null | undefined,
+    project: Pick<
+      ProjectWithRelations,
+      'id' | 'seniorId' | 'managerId' | 'pendingSeniorSharePercentOverride' | 'senior'
+    >,
     // NOT optional — every call site already computes this via
     // `loadTeamOverridesBySenior` before calling in, so an optional-chaining
     // `?.` here had no live path where it could ever short-circuit. `.get(
@@ -127,13 +127,14 @@ export class ProjectReadService {
     teamOverridesBySeniorId: TeamOverridesBySeniorId | null,
     db: DbHandle = this.db.db,
   ): Promise<PendingSeniorShare | null> {
+    const { senior } = project
     if (!senior) return null
-    const status = await this.approvals.getStatus(PROJECT_SENIOR_SHARE_SUBJECT_TYPE, projectId, db)
+    const status = await this.approvals.getStatus(PROJECT_SENIOR_SHARE_SUBJECT_TYPE, project.id, db)
     if (status !== 'PENDING') return null
     // shortcut: on a failed overrides load (null) `effectivePercentAfterApproval` still resolves
     // without the team step — the schema field is non-nullable and hiding the proposal would block
     // the approver; widen `pendingSeniorShareSchema` (with UI copy) to fix it properly.
-    return buildPendingSeniorShareDto(senior, pendingValue, teamOverridesBySeniorId ?? new Map())
+    return buildPendingSeniorShareDto(project, senior, teamOverridesBySeniorId ?? new Map())
   }
 
   async findOne(id: string, currentUser: SessionUser) {
@@ -176,12 +177,7 @@ export class ProjectReadService {
     // `mapProjectToDto` masks the field for every other role, same "don't pay
     // for a value nobody sees" reasoning as effectiveTeam immediately above.
     const pendingSeniorShare = canSeePendingSeniorShare(currentUser.role)
-      ? await this.loadPendingSeniorShare(
-          project.id,
-          project.senior,
-          project.pendingSeniorSharePercentOverride,
-          teamOverridesBySeniorId,
-        )
+      ? await this.loadPendingSeniorShare(project, teamOverridesBySeniorId)
       : null
     return {
       ...mapProjectToDto(
@@ -293,13 +289,7 @@ export class ProjectReadService {
     // applies this exact gate; the two response paths must agree about who may
     // even ask.
     const pendingSeniorShare = canSeePendingSeniorShare(currentUser.role)
-      ? await this.loadPendingSeniorShare(
-          project.id,
-          project.senior,
-          project.pendingSeniorSharePercentOverride,
-          teamOverridesBySeniorId,
-          db,
-        )
+      ? await this.loadPendingSeniorShare(project, teamOverridesBySeniorId, db)
       : null
     return mapProjectToDto(
       project,

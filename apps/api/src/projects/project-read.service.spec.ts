@@ -173,19 +173,27 @@ describe('ProjectReadService.findOne — failed team-override load (backlog 187)
 })
 
 describe('ProjectReadService.loadPendingSeniorShare', () => {
-  const senior = { id: 's1', displayName: 'Senior One', seniorSharePercent: 40 }
+  const senior = { id: 's1', displayName: 'Senior One', role: 'SENIOR', seniorSharePercent: 40 }
+  const project = (senior: unknown, pendingSeniorSharePercentOverride: number | null) =>
+    ({
+      id: 'p1',
+      seniorId: 's1',
+      managerId: null,
+      pendingSeniorSharePercentOverride,
+      senior,
+    }) as never
 
   it('returns null without asking approvals when there is no senior', async () => {
     const h = build()
-    expect(await h.service.loadPendingSeniorShare('p1', null, 30, new Map())).toBeNull()
-    expect(await h.service.loadPendingSeniorShare('p1', undefined, 30, new Map())).toBeNull()
+    expect(await h.service.loadPendingSeniorShare(project(null, 30), new Map())).toBeNull()
+    expect(await h.service.loadPendingSeniorShare(project(undefined, 30), new Map())).toBeNull()
     expect(h.approvals.getStatus).not.toHaveBeenCalled()
   })
 
   it('asks the senior-share subject type and returns null unless PENDING', async () => {
     const h = build()
     h.approvals.getStatus.mockResolvedValueOnce('NONE')
-    expect(await h.service.loadPendingSeniorShare('p1', senior, 30, new Map())).toBeNull()
+    expect(await h.service.loadPendingSeniorShare(project(senior, 30), new Map())).toBeNull()
     expect(h.approvals.getStatus).toHaveBeenCalledWith(
       'PROJECT_SENIOR_SHARE',
       'p1',
@@ -197,25 +205,25 @@ describe('ProjectReadService.loadPendingSeniorShare', () => {
     const h = build()
     h.approvals.getStatus.mockResolvedValueOnce('NONE')
     const tx = { tx: true }
-    await h.service.loadPendingSeniorShare('p1', senior, 30, new Map(), tx as never)
+    await h.service.loadPendingSeniorShare(project(senior, 30), new Map(), tx as never)
     expect(h.approvals.getStatus).toHaveBeenCalledWith('PROJECT_SENIOR_SHARE', 'p1', tx)
   })
 
   it('builds the DTO when PENDING, including a cleared (null) proposal', async () => {
     const h = build()
-    expect(await h.service.loadPendingSeniorShare('p1', senior, 30, new Map())).toEqual({
+    expect(await h.service.loadPendingSeniorShare(project(senior, 30), new Map())).toEqual({
       percent: 30,
       effectivePercentAfterApproval: 30,
       approverId: 's1',
       approverName: 'Senior One',
     })
-    const cleared = await h.service.loadPendingSeniorShare('p1', senior, null, new Map())
+    const cleared = await h.service.loadPendingSeniorShare(project(senior, null), new Map())
     expect(cleared?.percent).toBeNull()
   })
 
   it('still builds the DTO when the overrides load failed (null) — residual of backlog 187', async () => {
     const h = build()
-    const dto = await h.service.loadPendingSeniorShare('p1', senior, null, null)
+    const dto = await h.service.loadPendingSeniorShare(project(senior, null), null)
     expect(dto?.effectivePercentAfterApproval).toBe(40)
   })
 })

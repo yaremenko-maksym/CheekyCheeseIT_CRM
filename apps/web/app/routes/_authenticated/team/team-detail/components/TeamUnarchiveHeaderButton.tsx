@@ -14,7 +14,7 @@ export function TeamUnarchiveHeaderButton({ teamId }: { teamId: string }) {
     <Button
       size="sm"
       variant="outline"
-      onClick={() => void unarchive.mutateAsync({})}
+      onClick={() => unarchive.mutate({})}
       disabled={unarchive.isPending}
       className="gap-1.5"
       data-testid="team-unarchive-button"

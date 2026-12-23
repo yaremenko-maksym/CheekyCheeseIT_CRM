@@ -20,6 +20,8 @@ import {
  * Round 5 (SO-R4-1):
  * - SENIOR_A: on live drop team DTEAM_A (the older row, with HR_D) and on his ARCHIVED regular team
  *   TEAM_A — any regular team, even an archived one, wins over a drop team.
+ * PR #1798, CR-L-3:
+ * - DROP_R, SENIOR_R: archived, each on two archived teams of their kind (OLD archived before LAST).
  */
 
 const NS = 'b2a10011-0011'
@@ -39,9 +41,21 @@ const HR_D = nsId(NS, 18)
 const HR_N = nsId(NS, 19)
 const TEAM_A = nsId(NS, 24)
 const DTEAM_A = nsId(NS, 25)
+const DROP_R = nsId(NS, 30)
+const SENIOR_R = nsId(NS, 31)
+const DTEAM_OLD = nsId(NS, 32)
+const DTEAM_LAST = nsId(NS, 33)
+const TEAM_OLD = nsId(NS, 34)
+const TEAM_LAST = nsId(NS, 35)
 
-const USERS = [SENIOR_S, SENIOR_O, DROP_S, DROP_O, DROP_U, HR_1, HR_2, SENIOR_A, HR_D, HR_N]
-const TEAMS = [TEAM_S, DTEAM_S, DTEAM_O, DTEAM_U, TEAM_A, DTEAM_A]
+const USERS = [
+  ...[SENIOR_S, SENIOR_O, DROP_S, DROP_O, DROP_U, HR_1, HR_2, SENIOR_A, HR_D, HR_N],
+  ...[DROP_R, SENIOR_R],
+]
+const TEAMS = [
+  ...[TEAM_S, DTEAM_S, DTEAM_O, DTEAM_U, TEAM_A, DTEAM_A],
+  ...[DTEAM_OLD, DTEAM_LAST, TEAM_OLD, TEAM_LAST],
+]
 const DOMAIN = '@lookups.spec'
 const CREATED_EMAIL = `created-uppercase${DOMAIN}`
 
@@ -107,6 +121,8 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
       [SENIOR_A, 'SENIOR'],
       [HR_D, 'HR'],
       [HR_N, 'HR'],
+      [DROP_R, 'DROP'],
+      [SENIOR_R, 'SENIOR'],
     ]) {
       await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
         id,
@@ -126,6 +142,15 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
        ($1, 'Lookups regular A', 'SENIOR', now()), ($2, 'Lookups drop A', 'DROP', NULL)`,
       [TEAM_A, DTEAM_A],
     )
+    await q(
+      `INSERT INTO teams (id, name, type, archived_at) VALUES
+       ($1, 'Lookups drop old', 'DROP', now() - interval '2 days'),
+       ($2, 'Lookups drop last', 'DROP', now() - interval '1 day'),
+       ($3, 'Lookups regular old', 'SENIOR', now() - interval '2 days'),
+       ($4, 'Lookups regular last', 'SENIOR', now() - interval '1 day')`,
+      [DTEAM_OLD, DTEAM_LAST, TEAM_OLD, TEAM_LAST],
+    )
+    await q(`UPDATE users SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[DROP_R, SENIOR_R]])
     // Insertion order is the point: the "wrong" team's row comes first for SENIOR_S and DROP_S.
     for (const [t, u] of [
       [DTEAM_S, SENIOR_S],
@@ -139,6 +164,10 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
       [DTEAM_A, SENIOR_A],
       [DTEAM_A, HR_D],
       [TEAM_A, SENIOR_A],
+      [DTEAM_LAST, DROP_R],
+      [DTEAM_OLD, DROP_R],
+      [TEAM_LAST, SENIOR_R],
+      [TEAM_OLD, SENIOR_R],
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [t, u])
     }
@@ -267,7 +296,35 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     expect(senior.body).toMatchObject({ role: 'SENIOR', teamName: 'Lookups regular S' })
     const drop = await app.call(app.admin, 'GET', `/api/users/${DROP_S}/archive-impact`)
     expect(drop.status).toBe(200)
-    expect(drop.body).toMatchObject({ role: 'DROP', teamName: 'Lookups drop S' })
+    // The archive detaches the live senior of the drop team, so the preview names them (PR #1798, CR-L-2).
+    expect(drop.body).toMatchObject({
+      role: 'DROP',
+      teamName: 'Lookups drop S',
+      detachedSeniorName: 'Lookups SENIOR',
+    })
+    const alone = await app.call(app.admin, 'GET', `/api/users/${DROP_U}/archive-impact`)
+    expect(alone.body).toMatchObject({ teamName: 'Lookups drop U', detachedSeniorName: null })
+  })
+
+  // PR #1807, CR-L-1: an add refuses a second senior, a role change of an HR on the team does not.
+  it('archive impact: both seniors of a drop team are named, by the drop and by the team', async () => {
+    await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [DTEAM_S, HR_2])
+    try {
+      const promoted = await app.call(app.admin, 'PATCH', `/api/users/${HR_2}`, {
+        role: 'SENIOR',
+        technicalRoles: SENIOR_TECHNICAL_ROLES,
+      })
+      expect(promoted.status, JSON.stringify(promoted.body)).toBe(200)
+      const names = (value: unknown) => String(value).split(', ').sort()
+      const both = ['Lookups HR', 'Lookups SENIOR']
+      const drop = await app.call(app.admin, 'GET', `/api/users/${DROP_S}/archive-impact`)
+      expect(names((drop.body as { detachedSeniorName: string }).detachedSeniorName)).toEqual(both)
+      const team = await app.call(app.admin, 'GET', `/api/teams/${DTEAM_S}/archive-impact`)
+      expect(names((team.body as { seniorName: string }).seniorName)).toEqual(both)
+    } finally {
+      await q(`DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`, [DTEAM_S, HR_2])
+      await q(`UPDATE users SET role = 'HR', technical_roles = '{}' WHERE id = $1`, [HR_2])
+    }
   })
 
   it('archive / unarchive a senior: only his regular team follows, never his drop team (SO-R2-3)', async () => {
@@ -363,4 +420,57 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     expect((await team(DTEAM_U)).archived_at).not.toBeNull()
     expect((await team(DTEAM_A)).archived_at).toBeNull()
   })
+
+  // PR #1798, CR-L-3: a restore takes the team archived last. Asked for another one, it answered
+  // 201 while a different team came back.
+  it('a team restore that waits while another team becomes the one to restore is refused', async () => {
+    const rival = await app.pool.connect()
+    try {
+      await rival.query('BEGIN')
+      await rival.query(`SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, [DROP_R])
+      await rival.query(`UPDATE teams SET archived_at = now() WHERE id = $1`, [DTEAM_OLD])
+      const restore = app.call(app.admin, 'POST', `/api/teams/${DTEAM_LAST}/unarchive`)
+      await waitUntilBlockedBy(app.pool, rival)
+      await rival.query('COMMIT')
+      const res = await restore
+      expect(res.status, JSON.stringify(res.body)).toBe(409)
+      expect(codeOf(res.body)).toBe('TEAM_RESTORES_ANOTHER_TEAM')
+      expect(await userArchivedAt(DROP_R)).not.toBeNull()
+      expect((await team(DTEAM_OLD)).archived_at).not.toBeNull()
+    } finally {
+      await rival.query('ROLLBACK')
+      rival.release()
+      // The state the next test starts from, also when this one is red.
+      await q(`UPDATE teams SET archived_at = now() - interval '2 days' WHERE id = $1`, [DTEAM_OLD])
+      await q(`UPDATE users SET archived_at = now() WHERE id = $1`, [DROP_R])
+    }
+  })
+
+  it.each([
+    ['drop', 'smaller', DROP_R, DTEAM_OLD, DTEAM_LAST],
+    ['drop', 'larger', DROP_R, DTEAM_LAST, DTEAM_OLD],
+    ['senior', 'smaller', SENIOR_R, TEAM_OLD, TEAM_LAST],
+    ['senior', 'larger', SENIOR_R, TEAM_LAST, TEAM_OLD],
+  ])(
+    'restore of the older archived %s team (%s id) is refused, of the last one works',
+    async (...row) => {
+      const [, , user, old, last] = row
+      await q(`UPDATE users SET archived_at = now() WHERE id = $1`, [user])
+      await q(`UPDATE teams SET archived_at = now() - interval '2 days' WHERE id = $1`, [old])
+      await q(`UPDATE teams SET archived_at = now() - interval '1 day' WHERE id = $1`, [last])
+
+      const refused = await app.call(app.admin, 'POST', `/api/teams/${old}/unarchive`)
+      expect(refused.status, JSON.stringify(refused.body)).toBe(409)
+      expect(codeOf(refused.body)).toBe('TEAM_RESTORES_ANOTHER_TEAM')
+      expect(await userArchivedAt(user)).not.toBeNull()
+      expect((await team(old)).archived_at).not.toBeNull()
+      expect((await team(last)).archived_at).not.toBeNull()
+
+      const back = await app.call(app.admin, 'POST', `/api/teams/${last}/unarchive`)
+      expect(back.status, JSON.stringify(back.body)).toBe(201)
+      expect(await userArchivedAt(user)).toBeNull()
+      expect((await team(old)).archived_at).not.toBeNull()
+      expect((await team(last)).archived_at).toBeNull()
+    },
+  )
 })

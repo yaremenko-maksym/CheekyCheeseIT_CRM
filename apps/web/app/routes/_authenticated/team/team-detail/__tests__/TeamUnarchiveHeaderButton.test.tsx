@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const mutateAsync = vi.hoisted(() => vi.fn())
+const mutate = vi.hoisted(() => vi.fn())
 const useUnarchiveEntity = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-archive', () => ({ useUnarchiveEntity }))
 
@@ -18,10 +18,9 @@ function renderButton() {
 
 beforeEach(async () => {
   await loadCatalog('uk')
-  mutateAsync.mockReset()
-  mutateAsync.mockResolvedValue(undefined)
+  mutate.mockReset()
   useUnarchiveEntity.mockReset()
-  useUnarchiveEntity.mockReturnValue({ mutateAsync, isPending: false })
+  useUnarchiveEntity.mockReturnValue({ mutate, isPending: false })
 })
 
 describe('TeamUnarchiveHeaderButton', () => {
@@ -36,16 +35,16 @@ describe('TeamUnarchiveHeaderButton', () => {
   it('click triggers the unarchive mutation with an empty payload', () => {
     renderButton()
     fireEvent.click(screen.getByTestId('team-unarchive-button'))
-    expect(mutateAsync).toHaveBeenCalledTimes(1)
-    expect(mutateAsync).toHaveBeenCalledWith({})
+    expect(mutate).toHaveBeenCalledTimes(1)
+    expect(mutate).toHaveBeenCalledWith({})
   })
 
   it('is disabled while the mutation is pending and does not fire on click', () => {
-    useUnarchiveEntity.mockReturnValue({ mutateAsync, isPending: true })
+    useUnarchiveEntity.mockReturnValue({ mutate, isPending: true })
     renderButton()
     const btn = screen.getByTestId('team-unarchive-button')
     expect(btn.hasAttribute('disabled')).toBe(true)
     fireEvent.click(btn)
-    expect(mutateAsync).not.toHaveBeenCalled()
+    expect(mutate).not.toHaveBeenCalled()
   })
 })

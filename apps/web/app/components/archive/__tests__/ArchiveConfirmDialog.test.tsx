@@ -222,15 +222,16 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     expect(text).toContain('профіль')
     expect(text).toContain('дропа')
     expect(text).toContain('В архів підуть')
-    expect(text).toContain('Активний сеньйор Ihor Senior')
-    expect(text).toContain('від’єднається')
+    expect(text).toContain(
+      'Активних сеньйорів буде від’єднано від команди без архівації: Ihor Senior.',
+    )
     // `{' '}` boundaries: "дроп" -> dropName, block1 -> block2.
     expect(text).toContain('дроп Dmytro Drop')
-    expect(text).toContain('стосується. Активний сеньйор')
+    expect(text).toContain('стосується. Активних сеньйорів')
     // MUT-1 (fix-round 2): the `</Trans>{' '}<Trans>` boundary itself,
     // right after block1's closing ").").
     expect(text).toContain(
-      '). Команду дропа відновити не можна — після відновлення профілю створіть нову. 1 HR у команді залишається активним учасником',
+      '). Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо. 1 HR у команді залишається активним учасником',
     )
     expect(text).toContain('архівація його не стосується')
   })
@@ -253,12 +254,12 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     await screen.findByText(/і її дроп/)
     const text = dialog.textContent ?? ''
     expect(text).toContain('Активного сеньйора в команді немає')
-    expect(text).not.toContain('від’єднається')
+    expect(text).not.toContain('від’єднано')
     expect(text).toContain('стосується. Активного сеньйора')
   })
 
-  it('DROP team: seniorWillBeDetached=true with NO seniorName omits the name suffix ("Активний сеньйор" alone)', async () => {
-    // Pins the `impact.seniorName ? \` ${name}\` : ''` FALSE branch — every
+  it('DROP team: seniorWillBeDetached=true with NO seniorName shows "—" for it', async () => {
+    // Pins the `impact.seniorName || '—'` fallback — every
     // other seniorWillBeDetached=true test in this file provides a
     // non-empty seniorName, so that branch had zero coverage.
     mockGet({
@@ -277,8 +278,7 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     const dialog = await screen.findByRole('dialog')
     await screen.findByText(/і її дроп/)
     const text = dialog.textContent ?? ''
-    expect(text).toContain('Активний сеньйор від’єднається від')
-    expect(text).not.toContain('Активний сеньйор  ') // no double space / stray name
+    expect(text).toContain('Активних сеньйорів буде від’єднано від команди без архівації: —.')
   })
 
   it('DROP team: dropName absent falls back to "—" (dropName?.trim() || "—")', async () => {

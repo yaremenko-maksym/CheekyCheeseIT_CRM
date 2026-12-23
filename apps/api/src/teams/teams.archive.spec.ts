@@ -411,7 +411,9 @@ describe('TeamsService.archive', () => {
       const thenable: {
         then: (onF: (v: unknown[]) => unknown) => Promise<unknown>
         for: (mode: string) => typeof thenable
+        orderBy: () => typeof thenable
       } = {
+        orderBy: () => thenable,
         then: (onF: (v: unknown[]) => unknown) => Promise.resolve(onF(rows)),
         // security-review PR #584 round 2 (MED-4): archiveDropTeam's own
         // team-row read now locks with `.for('update')`. This fake has no
@@ -598,7 +600,12 @@ describe('TeamsService.unarchive', () => {
     const team = makeArchivedTeam()
     const { service, usersService } = buildService({ team })
     await service.unarchive('team-1', adminUser)
-    expect(usersService.unarchive).toHaveBeenCalledWith('senior-1', adminUser.id, adminUser)
+    expect(usersService.unarchive).toHaveBeenCalledWith(
+      'senior-1',
+      adminUser.id,
+      adminUser,
+      'team-1',
+    )
   })
 
   it('throws NotFoundException when team not found', async () => {

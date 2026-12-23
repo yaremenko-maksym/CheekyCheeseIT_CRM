@@ -28,7 +28,7 @@ import { HrAccessService, hrScopeCoversProject } from '../common/hr-access.servi
 import { resolveManagerAssignment } from '../common/manager-assign'
 import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
-import { resolveSeniorShare } from '../finance/senior-share-resolver'
+import { resolveSeniorCut } from '../finance/income-share-snapshot.util'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
 import { withDeadlockRetry } from '../database/pg-errors'
 import {
@@ -732,9 +732,14 @@ export class ProjectsService {
       // A failed overrides load (null, backlog 187) sends no percent rather than a wrong one.
       const effectiveAfterApproval =
         teamOverridesBySeniorId && project.senior
-          ? resolveSeniorShare(
-              { seniorSharePercentOverride: overrideEffective },
-              { seniorSharePercent: project.senior.seniorSharePercent },
+          ? resolveSeniorCut(
+              {
+                seniorId: project.seniorId,
+                // The manager as this PATCH leaves it.
+                managerId: managerId !== undefined ? managerId : before.managerId,
+                seniorSharePercentOverride: overrideEffective,
+              },
+              project.senior,
               teamOverridesBySeniorId.get(project.senior.id),
             )
           : undefined
@@ -797,12 +802,7 @@ export class ProjectsService {
     // was the third response path asking `approvals` a question whose answer
     // it then threw away, the one SR-bm-3 missed in round 2.
     const pendingSeniorShare = canSeePendingSeniorShare(currentUser.role)
-      ? await this.read.loadPendingSeniorShare(
-          updated.id,
-          updated.senior,
-          updated.pendingSeniorSharePercentOverride,
-          teamOverridesBySeniorId,
-        )
+      ? await this.read.loadPendingSeniorShare(updated, teamOverridesBySeniorId)
       : null
     // Pass currentUser.role so mapProject can apply SENIOR dropName masking
     // (defense-in-depth: callers of update are ADMIN/HR whose role

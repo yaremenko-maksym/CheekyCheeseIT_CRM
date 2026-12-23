@@ -1,6 +1,6 @@
 import type { PendingSeniorShare } from '@crm/shared'
 import { DEFAULT_DROP_SHARE_PERCENT } from '../finance/drop-share-resolver'
-import { resolveSeniorShare } from '../finance/senior-share-resolver'
+import { resolveSeniorCut } from '../finance/income-share-snapshot.util'
 
 /**
  * Pure senior/drop share math (extracted verbatim from `ProjectsService.update`
@@ -61,12 +61,17 @@ export function isDropOverrideChange(
 
 /**
  * Pure DTO compute for a LIVE PENDING senior-share proposal: resolves what the
- * effective percent WOULD become if approved, via the same resolver
- * `mapProject` uses, substituting the PENDING value for the live override.
+ * effective percent WOULD become if approved, by the same rule `mapProject`
+ * uses (0 when the company owes this senior no cut), substituting the PENDING
+ * value for the live override.
  */
 export function buildPendingSeniorShareDto(
-  senior: { id: string; displayName: string; seniorSharePercent: number | null },
-  pendingValue: number | null | undefined,
+  project: {
+    seniorId: string | null
+    managerId: string | null
+    pendingSeniorSharePercentOverride: number | null | undefined
+  },
+  senior: { id: string; displayName: string; role: string; seniorSharePercent: number | null },
   teamOverridesBySeniorId: Map<string, { id: string; seniorSharePercentOverride: number | null }[]>,
 ): PendingSeniorShare {
   // task-648-fix-round-1 (COPY-H-2/COPY-H-3): `percent: null` ("clear the
@@ -77,13 +82,13 @@ export function buildPendingSeniorShareDto(
   // be — indistinguishable through the only consumer below.
   // Stryker disable next-line ArrayDeclaration: the fallback value is unobservable through resolveSeniorShare's filter.
   const applicableTeams = teamOverridesBySeniorId.get(senior.id) ?? []
-  const effectivePercentAfterApproval = resolveSeniorShare(
-    { seniorSharePercentOverride: pendingValue },
-    { seniorSharePercent: senior.seniorSharePercent },
+  const effectivePercentAfterApproval = resolveSeniorCut(
+    { ...project, seniorSharePercentOverride: project.pendingSeniorSharePercentOverride },
+    senior,
     applicableTeams,
   ).value
   return {
-    percent: pendingValue ?? null,
+    percent: project.pendingSeniorSharePercentOverride ?? null,
     effectivePercentAfterApproval,
     approverId: senior.id,
     approverName: senior.displayName,

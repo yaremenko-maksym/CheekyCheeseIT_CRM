@@ -10,7 +10,7 @@ import { api } from '@/lib/axios'
 import { useSeniorResume } from '@/hooks/use-senior-resume'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { ExternalSubmissionDialog } from '../ExternalSubmissionDialog'
-import { JOB_QUEUE_TOAST } from '../JobQueueActions'
+import { JOB_QUEUE_TOAST } from '../write-notices'
 
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@/hooks/use-senior-resume', () => ({ useSeniorResume: vi.fn() }))
