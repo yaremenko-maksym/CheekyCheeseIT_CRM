@@ -322,6 +322,19 @@ DISK_FREE_MB=$((tmp_free < root_free ? tmp_free : root_free))
 umask 077
 WORK="$(mktemp -d "${DRILL_TMP_ROOT%/}/crm-restore-drill.XXXXXX")"
 chmod 700 "$WORK"
+# A detached watchdog removes the container, the volume and the dump if this
+# script is killed before its trap runs (SIGKILL after the outer timeout).
+# Started before the download, so the dump is covered too. Values go in as
+# arguments, never spliced into the command text.
+WATCHDOG_AFTER=$((DRILL_LIMIT_SECONDS + 600))
+# shellcheck disable=SC2016
+WATCHDOG_BODY='sleep "$1"; docker rm -f -v "$2"; docker volume rm "$2"; rm -rf -- "$3"'
+if command -v setsid >/dev/null 2>&1; then
+  setsid sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" >/dev/null 2>&1 </dev/null &
+else
+  nohup sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" >/dev/null 2>&1 </dev/null &
+fi
+WATCHDOG_PID=$!
 DUMP="$WORK/dump.sql.gz"
 set +e
 budget aws s3 cp "s3://${S3_BUCKET}/${KEY}" "$DUMP" --region "$S3_REGION" \
@@ -340,17 +353,7 @@ set -e
 [ "$rc" = 124 ] && result not_run timeout
 [ "$rc" = 0 ] || result bad corrupt_archive
 
-# 6. the throwaway Postgres. A detached watchdog removes it if this script is
-#    killed before its trap runs (SIGKILL after the outer timeout).
-WATCHDOG_AFTER=$((DRILL_LIMIT_SECONDS + 600))
-if command -v setsid >/dev/null 2>&1; then
-  setsid sh -c "sleep ${WATCHDOG_AFTER}; docker rm -f -v ${NAME}; docker volume rm ${NAME}" \
-    >/dev/null 2>&1 </dev/null &
-else
-  nohup sh -c "sleep ${WATCHDOG_AFTER}; docker rm -f -v ${NAME}; docker volume rm ${NAME}" \
-    >/dev/null 2>&1 </dev/null &
-fi
-WATCHDOG_PID=$!
+# 6. the throwaway Postgres.
 
 VOLUME_MADE=1
 docker volume create "$NAME" >/dev/null 2>&1 || result not_run container_failed
