@@ -162,14 +162,16 @@ export function UserDialog(props: UserDialogProps) {
 
   // A refused save asked for the rate. The user sees the converted amount before it is saved, so the
   // rate does not send the form by itself; it only says that the save is still to be done.
+  // Stryker disable next-line BooleanLiteral: equivalent — the `[open]` effect below clears it at mount, before the effect that reads it.
   const rateAsked = useRef(false)
+  const lacksRate = (currency: string) => convertAmount(1, currency, 'USD', exchangeRates) === null
 
   const form = useForm({
     defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
     // UX-M-2: after a failed submit, take the user to the first invalid control.
     onSubmitInvalid: ({ value }) => {
       // The salary may be refused for want of a rate: ask for it again before the next try.
-      if (convertAmount(1, value.salaryCurrency, 'USD', exchangeRates) === null) {
+      if (lacksRate(value.salaryCurrency)) {
         rateAsked.current = true
         void queryClient.invalidateQueries({ queryKey: ['exchange-rate'] })
       }
@@ -332,7 +334,7 @@ export function UserDialog(props: UserDialogProps) {
   }, [open])
   useEffect(() => {
     if (!rateAsked.current) return
-    if (convertAmount(1, form.state.values.salaryCurrency, 'USD', exchangeRates) === null) return
+    if (lacksRate(form.state.values.salaryCurrency)) return
     rateAsked.current = false
     toast.info(
       t`Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз.`,

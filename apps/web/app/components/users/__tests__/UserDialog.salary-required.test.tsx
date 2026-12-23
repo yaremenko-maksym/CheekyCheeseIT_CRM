@@ -277,6 +277,16 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     )
   })
 
+  it('the hint for 600,000 USD keeps to the salary limit without a rate too', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
+    await user.clear(salaryInput())
+    await user.type(salaryInput(), '600,000')
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      'Напишіть 600 або суму до 500000.',
+    )
+  })
+
   it('a loaded rate that is not usable is asked for again', async () => {
     vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
       queryKey[0] === 'exchange-rate' ? loaded({ ...RATES, usdUah: '0' }) : loaded(),
@@ -329,6 +339,42 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     )
     rerender(dialog())
     expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('a rate that comes unusable is not announced; the usable one after it is, once', async () => {
+    const user = userEvent.setup()
+    const dialog = () => (
+      <UserDialog
+        mode="edit"
+        user={{ ...storedJunior, salaryCurrency: 'UAH' } as never}
+        onClose={vi.fn()}
+      />
+    )
+    const { rerender } = render(dialog())
+    await user.click(screen.getByTestId('user-dialog-submit'))
+    await screen.findByTestId('user-monthly-salary-error')
+    const rateComes = (rate: typeof RATES) => {
+      const answer = loaded(rate)
+      vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
+        queryKey[0] === 'exchange-rate' ? answer : loaded(),
+      )
+      rerender(dialog())
+    }
+    rateComes({ ...RATES, usdUah: '0' })
+    expect(toast.info).not.toHaveBeenCalled()
+    rateComes(RATES)
+    expect(toast.info).toHaveBeenCalledExactlyOnceWith(RATE_CAME)
+    rateComes({ ...RATES, usdUah: '41' })
+    expect(toast.info).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refused save in USD asks for no rate, even with none loaded', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
+    await user.clear(salaryInput())
+    await user.click(screen.getByTestId('user-dialog-submit'))
+    expect(await screen.findByTestId('user-monthly-salary-error')).toBeInTheDocument()
+    expect(useQueryClient().invalidateQueries).not.toHaveBeenCalled()
   })
 
   it('with a rate loaded, a refused save does not ask for it again', async () => {

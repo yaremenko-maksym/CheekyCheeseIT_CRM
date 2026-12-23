@@ -307,6 +307,23 @@ describe('LinkRecordingDialog — choosing and linking', () => {
     expect(screen.getByRole('button', { name: 'opener' })).not.toHaveFocus()
   })
 
+  it('a dialog cancelled the first time gives the focus back to its opener', async () => {
+    const user = userEvent.setup()
+    const page = (open: boolean) => (
+      <>
+        <button type="button">opener</button>
+        {dialog({ open, onLinked: vi.fn() })}
+      </>
+    )
+    const { rerender } = render(page(false), { wrapper: I18nTestProvider })
+    const opener = screen.getByRole('button', { name: 'opener' })
+    await user.click(opener)
+    rerender(page(true))
+    expect(opener).not.toHaveFocus()
+    rerender(page(false))
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
   it('a cancelled dialog gives the focus back to its opener, also after an earlier link', async () => {
     const onLinked = vi.fn()
     const user = userEvent.setup()

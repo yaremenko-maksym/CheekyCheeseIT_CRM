@@ -124,8 +124,8 @@ export function PaySalaryDialog({
   // edits the field themselves.
   useEffect(() => {
     if (amountTouched) return
-    // The amount is there now, so an earlier "no rate" refusal is out of date.
-    if (expectedAmount !== null) setAmountSubmitError(null)
+    // The amount changed, so an earlier "no rate" refusal is out of date.
+    setAmountSubmitError(null)
     // No rate: empty, not the figure left from another currency (40 000 UAH would be paid as USDT).
     setAmountInput(expectedAmount === null ? '' : expectedAmount.toFixed(2))
   }, [expectedAmount, amountTouched])

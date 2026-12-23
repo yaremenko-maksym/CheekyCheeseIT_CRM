@@ -113,6 +113,12 @@ describe('BookmarkletInstallDialog', () => {
     android: 'меню «⋮» → «☆»',
     ios: 'квадрат зі стрілкою вгору',
   } as const
+  const shownMarkers = () => {
+    const steps = screen.getByTestId('bookmarklet-steps').textContent ?? ''
+    return Object.entries(MARKERS)
+      .filter(([, marker]) => steps.includes(marker))
+      .map(([name]) => name)
+  }
   it.each([
     ['chromium', CHROME_MAC, 'Cmd+Option+B'],
     ['chromium', EDGE_WIN, 'Ctrl+Shift+O'],
@@ -127,10 +133,7 @@ describe('BookmarkletInstallDialog', () => {
       const steps = screen.getByTestId('bookmarklet-steps')
       expect(steps.dataset.browser).toBe(browser)
       expect(steps).toHaveTextContent(keys)
-      const present = Object.entries(MARKERS)
-        .filter(([, marker]) => steps.textContent?.includes(marker))
-        .map(([name]) => name)
-      expect(present).toEqual([browser])
+      expect(shownMarkers()).toEqual([browser])
     },
   )
 
@@ -150,6 +153,7 @@ describe('BookmarkletInstallDialog', () => {
       renderDialog()
       const dialog = screen.getByTestId('bookmarklet-install-dialog')
       expect(screen.getByTestId('bookmarklet-steps').dataset.browser).toBe(browser)
+      expect(shownMarkers()).toEqual([browser])
       expect(dialog).not.toHaveTextContent(/Cmd|Ctrl|панель закладок|правою кнопкою/)
       expect(screen.queryByTestId('bookmarklet-drag-link')).toBeNull()
       expect(screen.getByTestId('bookmarklet-how-it-works')).toHaveTextContent(run)

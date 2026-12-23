@@ -139,6 +139,7 @@ export function AmountCurrencyInput({
   })
 
   // A rate that cannot convert (`usdUah: "0"`) is no rate: no hint, not "Infinity".
+  // Stryker disable next-line StringLiteral: equivalent — an unknown target converts as USD; it differs only for USD without rates, where `data` is undefined too.
   const rates = convertAmount(1, currency, 'USD', data) === null ? undefined : data
 
   const textError = wholeNumber
@@ -150,6 +151,7 @@ export function AmountCurrencyInput({
   const error = unfinished ? undefined : textError ? i18n._(textError) : callerError
   const amountNum = (wholeNumber ? parseWholeNumber : parseStrictAmount)(String(amount))
   const convertedUsd =
+    // Stryker disable next-line StringLiteral: equivalent — an unknown target converts as USD, and the hint is not shown for an amount in USD.
     !error && amountNum > 0 ? convertAmount(amountNum, currency, 'USD', rates)?.toFixed(2) : null
 
   return (

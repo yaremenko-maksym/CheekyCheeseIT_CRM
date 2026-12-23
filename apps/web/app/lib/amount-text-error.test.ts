@@ -39,6 +39,12 @@ describe('amountTextError', () => {
     )
   })
 
+  it('offers the limit itself where the other reading has too many decimals', () => {
+    expect(i18n._(amountTextError('600.125', 2, 600_125)!)).toBe(
+      'Суму «600.125» можна прочитати по-різному. Напишіть 600125 або число, де не більше 2 знаків після крапки.',
+    )
+  })
+
   // The limit itself is offered; one above it is not.
   it.each([
     ['500,000', undefined, '500000 або 500'],
