@@ -1,7 +1,8 @@
 import { isLatinScript, type ResumeContent, type TailoredEligibility } from '@crm/shared'
 
 export type EligibilityInput = {
-  base: { verificationStatus: string; content: ResumeContent } | null
+  /** `textLatin` is `isTextLatin` of the base's content; it matters only for a VERIFIED base. */
+  base: { verificationStatus: string; textLatin: boolean } | null
   displayName: string
   /** True only while a DETAIL_FETCH for the posting is queued (an open 404 or a manual card is not). */
   detailPending: boolean
@@ -16,12 +17,17 @@ function sentTexts(c: ResumeContent): string[] {
   ]
 }
 
+/** Whether every text a tailored run sends is Latin-script; a base that fails is NON_ENGLISH. */
+export function isTextLatin(content: ResumeContent): boolean {
+  return sentTexts(content).every(isLatinScript)
+}
+
 /** Whether a tailored resume can start, in the order the senior must fix things. */
 export function eligibilityOf(input: EligibilityInput): TailoredEligibility {
   const { base } = input
   if (base === null || base.verificationStatus !== 'VERIFIED') return 'NO_VERIFIED_RESUME'
   if (!isLatinScript(input.displayName)) return 'NON_LATIN_NAME'
-  if (!sentTexts(base.content).every(isLatinScript)) return 'NON_ENGLISH'
+  if (!base.textLatin) return 'NON_ENGLISH'
   if (input.detailPending) return 'POSTING_PENDING'
   return 'READY'
 }

@@ -41,7 +41,7 @@ import { AuditLogService } from '../users/audit-log.service'
 import { authorizeSenior, visibleSeniors } from './tailored-access'
 import { assertUnderDailyCap, lockDailyCap } from './tailored-cap'
 import { applyEdit } from './tailored-edit'
-import { eligibilityOf } from './tailored-eligibility'
+import { eligibilityOf, isTextLatin } from './tailored-eligibility'
 import { tailoredFilename } from './tailored-filename'
 import { isTailoredActive, startRun, type StartResult } from './tailored-run'
 import { TailoredRunner } from './tailored-runner'
@@ -69,7 +69,7 @@ export type TailoredRow = {
   editedAt: Date | null
 }
 
-type Base = { version: number; verificationStatus: string; content: ResumeContent }
+type Base = { version: number; verificationStatus: string; textLatin: boolean }
 type Person = { displayName: string; base: Base | undefined }
 
 /** A senior the read did not find (deleted meanwhile) has no verified resume either. */
@@ -458,9 +458,15 @@ export class TailoredResumesService {
            WHERE job_opportunity_id = ${opportunityId}::uuid AND senior_user_id IN ${set}`,
     )
     const { rows: people } = await db.execute(
-      sql`SELECT u.id, u.display_name, r.version, r.verification_status, r.content, r.header
+      sql`SELECT u.id, u.display_name, r.version, r.verification_status, r.header,
+                 CASE WHEN r.verified_text_latin_at = r.verified_at THEN r.verified_text_latin END
+                   AS text_latin
             FROM users u LEFT JOIN senior_resumes r ON r.user_id = u.id
            WHERE u.id IN ${set}`,
+    )
+    const checked = await this.checkTexts(
+      db,
+      people.filter((p) => p['verification_status'] === 'VERIFIED' && p['text_latin'] == null),
     )
     return {
       title: opportunity.canonical.fields.title,
@@ -479,12 +485,44 @@ export class TailoredResumesService {
                 : {
                     version: Number(p['version']),
                     verificationStatus: String(p['verification_status']),
-                    content: p['content'] as ResumeContent,
+                    textLatin: p['text_latin'] === true || checked.get(String(p['id'])) === true,
                   },
           },
         ]),
       ),
     }
+  }
+
+  /**
+   * Verified bases with no stored answer (verified before the flag existed, or by an API that does
+   * not know it): read their text this once and store the answer. Inside a transaction (POST) the
+   * answer is only used, because storing it would lock the base resume until the commit.
+   */
+  private async checkTexts(
+    db: SqlExecutor,
+    people: readonly Record<string, unknown>[],
+  ): Promise<Map<string, boolean>> {
+    const answers = new Map<string, boolean>()
+    if (people.length === 0) return answers
+    const ids = JSON.stringify(people.map((p) => p['id']))
+    const { rows } = await db.execute(
+      sql`SELECT user_id, content, verified_at::text AS verified_at FROM senior_resumes
+           WHERE verification_status = 'VERIFIED'
+             AND user_id IN (SELECT jsonb_array_elements_text(${ids}::jsonb)::uuid)`,
+    )
+    for (const row of rows) {
+      const latin = isTextLatin(row['content'] as ResumeContent)
+      answers.set(String(row['user_id']), latin)
+      if (db !== this.db.db) continue
+      // Only for the verification this text was read under; a newer one brings its own answer.
+      await db.execute(
+        sql`UPDATE senior_resumes
+               SET verified_text_latin = ${latin}, verified_text_latin_at = verified_at
+             WHERE user_id = ${row['user_id']}::uuid
+               AND verified_at = ${row['verified_at']}::timestamptz`,
+      )
+    }
+    return answers
   }
 
   /** D1: pending only while a DETAIL_FETCH for a missing record is really queued or claimed. */

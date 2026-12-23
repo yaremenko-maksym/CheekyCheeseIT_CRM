@@ -537,14 +537,27 @@ const projectNameSchema = z
   .min(1, 'zod.CREDENTIAL_LABEL_REQUIRED')
   .max(PROJECT_NAME_MAX, 'zod.NAME_TOO_LONG')
 
+/** The fields of the hire dialog: one definition for `createProjectSchema` and `hiredProjectSchema`. */
+const projectDialogShape = {
+  name: projectNameSchema,
+  companyName: projectNameSchema,
+  domain: itDomainSchema,
+  logoDocumentId: z.string().uuid().nullable().optional(),
+  logoExternalUrl: z.string().url('zod.LINK_FORMAT').nullable().optional(),
+  startDate: z.string().datetime(),
+  rate: projectRateSchema,
+  currency: currencySchema,
+}
+
+/**
+ * QA-M-40: the project a move to HIRED carries (`PATCH /interviews/:id/move`), so the project
+ * the hire creates is born with what the user entered. Strict: nothing beyond the dialog's fields.
+ */
+export const hiredProjectSchema = z.strictObject(projectDialogShape).superRefine(refineLogoXor)
+
 export const createProjectSchema = z
   .object({
-    name: projectNameSchema,
-    companyName: projectNameSchema,
-    domain: itDomainSchema,
-    logoDocumentId: z.string().uuid().nullable().optional(),
-    logoExternalUrl: z.string().url('zod.LINK_FORMAT').nullable().optional(),
-    startDate: z.string().datetime(),
+    ...projectDialogShape,
     seniorId: z.string().uuid(),
     /**
      * Drop role - phase 2. Optional DROP user reference. When set, the
@@ -553,8 +566,6 @@ export const createProjectSchema = z
      * a regular senior-project with unchanged finance behavior.
      */
     dropId: z.string().uuid().nullable().optional(),
-    rate: projectRateSchema,
-    currency: currencySchema,
     // Optional at create time; only ADMIN/MANAGER may pass this — service
     // throws ForbiddenException for other roles. Absent on a drop-project →
     // DROP_PROJECT_SENIOR_SHARE_PERCENT; an explicit value (incl. null) wins.
@@ -660,6 +671,7 @@ export type HrContactDto = z.infer<typeof hrContactSchema>
 export type ProjectMemberDto = z.infer<typeof projectMemberSchema>
 export type ProjectDto = z.infer<typeof projectSchema>
 export type CreateProjectDto = z.infer<typeof createProjectSchema>
+export type HiredProjectDto = z.infer<typeof hiredProjectSchema>
 export type UpdateProjectDto = z.infer<typeof updateProjectSchema>
 export type AddProjectMemberDto = z.infer<typeof addProjectMemberSchema>
 export type EffectiveTeam = z.infer<typeof effectiveTeamSchema>

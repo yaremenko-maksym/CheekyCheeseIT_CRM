@@ -14,6 +14,7 @@ export const RESUME_ERROR_CODES = [
   'RESUME_INCOMPLETE',
   'RESUME_STAGED_TEXT_INVALID',
   'RESUME_VERIFICATION_BUSY',
+  'RESUME_SOURCE_REPLACED',
   'RESUME_UPLOAD_NOT_MULTIPART',
   'RESUME_UPLOAD_UNREADABLE',
   'RESUME_UPLOAD_NO_FILE',
@@ -77,6 +78,7 @@ export const RESUME_ERROR_PARAMS = {
   // `reason` is NON_LATIN or CONTACT_IN_TEXT; the matched text is never echoed (ruling P7).
   RESUME_STAGED_TEXT_INVALID: ['reason'],
   RESUME_VERIFICATION_BUSY: [],
+  RESUME_SOURCE_REPLACED: [],
   RESUME_UPLOAD_NOT_MULTIPART: [],
   RESUME_UPLOAD_UNREADABLE: [],
   RESUME_UPLOAD_NO_FILE: [],
@@ -155,6 +157,11 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   RESUME_VERIFICATION_BUSY: /* i18n */ {
     id: 'api-error.RESUME_VERIFICATION_BUSY',
     message: 'Резюме зараз перевіряється. Зачекайте, доки перевірка завершиться.',
+  },
+  RESUME_SOURCE_REPLACED: /* i18n */ {
+    id: 'api-error.RESUME_SOURCE_REPLACED',
+    message:
+      'Файл не збережено: тим часом завантажили новіший. Оновіть сторінку й за потреби спробуйте ще раз.',
   },
   RESUME_UPLOAD_NOT_MULTIPART: /* i18n */ {
     id: 'api-error.RESUME_UPLOAD_NOT_MULTIPART',
@@ -374,6 +381,8 @@ export const RESUME_ERROR_FALLBACK_EN: Record<ResumeErrorCode, string> = {
   RESUME_STAGED_TEXT_INVALID:
     'The text was not saved: {reason, select, NON_LATIN {use Latin letters only} CONTACT_IN_TEXT {remove the name, email or phone number} other {check the text}}.',
   RESUME_VERIFICATION_BUSY: 'The resume is being checked right now. Wait until the check finishes.',
+  RESUME_SOURCE_REPLACED:
+    'The file was not saved: a newer one was uploaded in the meantime. Refresh the page and try again if needed.',
   RESUME_UPLOAD_NOT_MULTIPART: 'Could not upload the file. Try again.',
   RESUME_UPLOAD_UNREADABLE: 'The uploaded file could not be read. Upload it again.',
   RESUME_UPLOAD_NO_FILE: 'No resume file was attached. Attach one and try again.',

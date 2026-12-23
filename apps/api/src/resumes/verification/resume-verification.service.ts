@@ -61,6 +61,7 @@ import { describeDbError } from '../../database/pg-errors'
 import { markSeniorResumeDirty } from '../../job-sourcing/dirty-producers'
 import { S3Service } from '../../documents/s3.service'
 import { seniorResumes, teamMembers, users, type SeniorResume } from '../../database/schema'
+import { isTextLatin } from '../../tailored-resumes/tailored-eligibility'
 import { gatedWrite, type ResumeWriteGate } from '../manager-resume-scope'
 import { resolveTemplateName } from '../resume-typst.service'
 import { hasContact } from './content-gates'
@@ -587,6 +588,9 @@ export class ResumeVerificationService {
           version: sql`${seniorResumes.version} + 1`,
           verifiedVersion: sql`${seniorResumes.version} + 1`,
           verifiedAt: now,
+          // The run id in the WHERE pins the staged content to the one read into `row`.
+          verifiedTextLatin: row.stagedContent && isTextLatin(row.stagedContent),
+          verifiedTextLatinAt: now,
           verifiedByUserId: viewerId,
           verificationStatus: 'VERIFIED',
           // Backlog 442: this confirm read the owner as they are now, so a pending re-check is done.

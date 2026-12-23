@@ -230,6 +230,17 @@ describe('ResumeVerificationService.confirm', () => {
     expect(compiled('verifiedVersion')).toBe('"senior_resumes"."version" + 1')
   })
 
+  it.each([
+    ['Latin', STAGED, true],
+    ['Cyrillic', { ...STAGED, summary: 'Інженер' }, false],
+    ['no', null, null],
+  ])('stores whether the promoted text is Latin-script: %s text', async (_, staged, latin) => {
+    const { svc, log } = service([OWNER, [{ key: null }], [ROW]])
+    await svc.confirm({ ...ROW, stagedContent: staged }, input, HR1, 'fp', OWNER_REF)
+    expect(log[2]?.set?.['verifiedTextLatin']).toBe(latin)
+    expect(log[2]?.set?.['verifiedTextLatinAt']).toBe(log[2]?.set?.['verifiedAt'])
+  })
+
   it('a row gone from the locked read still confirms and deletes nothing', async () => {
     const { svc, s3 } = service([OWNER, [], [ROW]])
     await expect(svc.confirm(ROW, input, HR1, 'fp', OWNER_REF)).resolves.toBe(ROW)

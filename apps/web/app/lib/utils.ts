@@ -5,8 +5,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-/** `1,000`, `1.000`, `45,500`: 1000 or 1? Both readings are normal in uk and en, and they differ 1000 times. */
-export const AMBIGUOUS_AMOUNT = /^([1-9]\d{0,2})([.,])(\d{3})$/
+/**
+ * `1,000`, `1.000`, `45,500`, `01,000`: 1000 or 1? Both readings are normal in uk and en, and they
+ * differ 1000 times. `0,125` has one reading, and all zeros are zero either way.
+ */
+export const AMBIGUOUS_AMOUNT = /^(?!0[.,]|[0.,]+$)\d{1,3}[.,]\d{3}$/
 
 /**
  * The amount a money field holds, or `NaN` when the text is not one clear number. The field keeps the

@@ -818,7 +818,6 @@ msgid "Пошук за іменем, email, telegram…"
 msgstr "Search by name, email, telegram…"
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
-#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
 msgid "Не вдалося зберегти — спробуйте ще раз"
 msgstr "Could not save — try again"
@@ -839,11 +838,6 @@ msgstr "Applications · {0}"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Лист скопійовано"
 msgstr "Letter copied"
-
-#. placeholder {0}: hiredInterview?.companyName
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Створити новий проєкт на основі співбесіди «{0}»?"
-msgstr "Create a new project based on the interview “{0}”?"
 
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Проєктна робота"
@@ -1519,6 +1513,10 @@ msgstr "file larger than 1 MB"
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Скасувати пропозицію {pendingPercent}%?"
 msgstr "Cancel the {pendingPercent}% proposal?"
+
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
+msgstr "The candidate moved to “Hired”, but no project was created. Create it on the “Projects” page."
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Вставте сюди текст резюме цілком"
@@ -3732,6 +3730,11 @@ msgstr "Interview not found. Refresh the page."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.INTERVIEW_PROJECT_ALREADY_EXISTS"
+msgstr "A project for this candidate already exists. Check its values in the project."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.INTERVIEW_SENIOR_ID_INVALID"
 msgstr "Couldn't recognize the selected senior — pick one from the list"
 
@@ -4454,6 +4457,11 @@ msgstr "The original resume file could not be read. Upload it again or paste the
 #: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_SOURCE_MISSING"
 msgstr "The original resume file has not been uploaded."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/resume.ts
+msgid "api-error.RESUME_SOURCE_REPLACED"
+msgstr "The file was not saved: a newer one was uploaded in the meantime. Refresh the page and try again if needed."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
@@ -5798,10 +5806,6 @@ msgstr "Total: {0}"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 msgid "Усі категорії"
 msgstr "All categories"
-
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти."
-msgstr "Write only the number, for example 1000.50: no thousands separators, minus or currency."
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
@@ -7921,10 +7925,6 @@ msgstr "3+ currencies — see the dialog for the exact amount"
 msgid "Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі."
 msgstr "The employee's interface language — they can change it in their own profile."
 
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Ні"
-msgstr "No"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Транзакцію не перевірено"
 msgstr "The transaction was not verified"
@@ -8178,7 +8178,7 @@ msgstr "section headings out of order"
 msgid "Підтвердження: прибрати співробітника зі складу проєкту."
 msgstr "Confirm removing the member from the project."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/lib/amount-text-error.ts
 msgid "Вкажіть коректну суму"
 msgstr "Enter a valid amount"
 
@@ -9693,10 +9693,6 @@ msgstr "Period"
 #: apps/web/app/lib/telemetry/ErrorBoundary.tsx
 msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
 msgstr "An unexpected error occurred. We've been notified — try reloading the page."
-
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Проєкт буде створено на основі цієї співбесіди."
-msgstr "The project will be created based on this interview."
 
 #. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -12166,6 +12162,10 @@ msgstr "Text"
 msgid "Посада"
 msgstr "Position"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Зараз немає курсу {salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD."
+msgstr "There is no {salaryCurrency} rate right now, so nothing was saved. Try again or enter the amount in USD."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Вже розраховано"
 msgstr "Already settled"
@@ -12580,10 +12580,6 @@ msgstr "File drop zone"
 #: apps/web/app/hooks/use-archive.ts
 msgid "Проєкт відновлено"
 msgstr "Project restored"
-
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Так, перейти"
-msgstr "Yes, go there"
 
 #: apps/web/app/lib/axios-utils.ts
 msgid "Конфлікт даних. Оновіть сторінку і спробуйте ще раз."
@@ -13950,6 +13946,10 @@ msgstr "· No senior assigned"
 msgid "Не вдалося завантажити команди."
 msgstr "Could not load teams."
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти."
+msgstr "Write only the number, for example 1000.50 or 1 000.50: no minus or currency."
+
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
@@ -14388,11 +14388,6 @@ msgstr "Seniors: {names}"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Максимум не може бути меншим за мінімум"
 msgstr "Maximum cannot be less than minimum"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
-msgid "Некоректна сума"
-msgstr "Invalid amount"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/upload-document-dialog.tsx
@@ -15316,10 +15311,6 @@ msgstr "Internal note, visible only to admins…"
 msgid "Додати ({0})"
 msgstr "Add ({0})"
 
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Створити проєкт?"
-msgstr "Create the project?"
-
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенеровано"
 msgstr "Generated"
@@ -16092,6 +16083,11 @@ msgstr "Emails about confirmation and signing requests cannot be turned off"
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.PREFERENCE_TYPE_DUPLICATE"
 msgstr "Couldn't save the settings — refresh the page"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.PROJECT_ONLY_WITH_HIRED"
+msgstr "Project details can be sent only with a move to Hired"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

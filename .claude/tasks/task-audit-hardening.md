@@ -52,18 +52,27 @@ Done when: a regression test is red on the old code and green on the new code fo
 
 Goal: two failure classes stop before merge instead of during deploy.
 
-- C1. In PR CI, build `apps/api/Dockerfile` and `apps/web/Dockerfile` (no push, layer cache) when the diff
-  can affect them (apps, packages, lockfile, Dockerfiles, workflow). Precedent: `@crm/inference` missing
-  from the API image failed 16 deploys.
+- C1. In PR CI, build the two images production deploys, `apps/api/Dockerfile` and `nginx/Dockerfile` (the
+  CRM SPA and the landing), with no push and the layer cache, when the diff can affect them (apps,
+  packages, lockfile, Dockerfiles, workflow). Precedent: `@crm/inference` missing from the API image failed
+  16 deploys. (Corrected from `apps/web/Dockerfile`: see Assumptions.)
 - C2. Start the built API image against a disposable Postgres with a `db:push` schema and non-secret dummy
   configuration. Wait with a deadline for the health endpoint, then request one public and one protected
   route (the protected one must answer 401).
-- C3. Schema parity. Database 1: `db:push` from the PR base commit, then every file under
-  `apps/api/drizzle/manual/` that the PR adds or changes, in the order `deploy.yml` applies them.
-  Database 2: `db:push` from the PR head. `pg_dump --schema-only` of both, normalised, must be equal.
-  A difference fails the check and prints the statement that is missing. Manual files create objects
-  Drizzle does not model (triggers, partial indexes): list those in one explicit allowlist with a reason
-  each, or compare only what Drizzle models; decide from the real data and record it.
+- C3. Schema parity. Database 1: `db:push` from the PR base commit, then the roles file, then every file
+  under `apps/api/drizzle/manual/` that `deploy.yml` applies, in deploy order (production re-applies them
+  all on every deploy). A manual file the diff adds but `deploy.yml` does not apply is reported, and the
+  wiring guard fails on it. Database 2: `db:push` from the PR head. `pg_dump --schema-only` of both,
+  normalised. Every item database 2 holds must exist in database 1; a missing item fails the check and
+  prints the statement. Manual files create objects Drizzle does not model (triggers, partial indexes):
+  list those in one explicit allowlist with a reason each, or compare only what Drizzle models; decide
+  from the real data and record it (decided: see Assumptions). The reverse direction: an item the base push
+  declared, the head push no longer declares, and database 1 still holds after the manual DDL is a removal
+  without a DROP. It fails only when it is a constraint (CHECK, UNIQUE, PRIMARY KEY, FOREIGN KEY) or a
+  unique index on a table the head still declares, because production would keep rejecting rows the app
+  now allows. A removed NOT NULL column with no default fails through the manual-only column rule. Every
+  other removal (a nullable column, a column with a default, a plain index, a whole table, an enum label)
+  only warns (decision by Master, fix round 2).
 - C4. Negative controls: a schema column without a manual file fails C3; a package missing from the image
   fails C1 or C2.
 
@@ -85,22 +94,6 @@ none. A new handler without a decision must fail a test.
   role outside the list gets 403. Generated from the metadata, not written by hand.
 
 The guard's runtime behaviour does not change in this PR.
-
-## Assumptions — section D
-
-- A1: JUNIOR is in no `@Roles` list, so the D4 check "every role is onboarded and passes the guards"
-  proves JUNIOR on `NotificationsController.list`, a handler with no `@Roles` behind no OnboardingGuard
-  bypass path.
-- A1: widening a role list together with its pin keeps both specs green, by design. The reviewed signal
-  is the diff of `endpoint-roles.pin.json`, which every such change has to carry.
-- A1: the `@Public` handlers are pinned in the decisions spec (`PUBLIC_HANDLERS`, one reason each), not in
-  `endpoint-roles.pin.json`: a public route has no role list, and its reason is a reviewer's sentence.
-- A1: `enforcedBy` is `Class.method` or `file.function`, `file` being the source basename without `.ts`;
-  the check needs exactly one such file and a module-level `function` declaration in it.
-- A1: classes that a provider builds with `new` (outside the DI graph) are listed by name in the
-  `enforcedBy` check rather than loosening it to any class found in a source file.
-- A1: the walker-vs-served comparison ignores the automatic HEAD twin of a served GET; any other served
-  route the walker does not see needs a named `NON_HANDLER_ROUTES` entry with a reason.
 
 ## E. E2E mocks are checked against the API contract
 
@@ -159,3 +152,31 @@ production needs an owner decision on access and is not part of this PR.
   not exist for a user-owned repository. Before the squash, compare the PR base with `main`; when both
   changed the same package since the last green run, update the branch and wait for the checks.
 - J4. Backlog: verify every item without a closing mark against the code and close what is already done.
+
+## Assumptions
+
+- A1 (C1): the images built are the two production deploys: `apps/api/Dockerfile` and `nginx/Dockerfile`
+  (which builds the CRM SPA and the landing). `apps/web/Dockerfile` is not built: nothing in `deploy.yml`
+  or `docker-compose.prod.yml` builds it. It is kept, not deleted; removing it is a separate decision.
+- A1 (C3): "compare only what Drizzle models", chosen from the real data rather than an allowlist. With
+  every wired manual file applied to the base push, 49 items exist only on the manual side (13 functions,
+  11 triggers, 13 ALTER TABLE statements, 2 tables, 8 column or CHECK items, 2 comments). An allowlist
+  would need one entry per object and would go stale with every new trigger. Every item the head push
+  declares must exist after the manual DDL; removals with no DROP are judged as C3 states. Of the
+  manual-only items, three kinds are judged across the whole schema: a NOT NULL column with no default
+  (identity and generated columns count as having one) on a table Drizzle declares fails; a UNIQUE or
+  PRIMARY KEY index or constraint on a declared table is a visible warning; everything else is a listed
+  notice.
+- A1 (D): JUNIOR is in no `@Roles` list, so the D4 check "every role is onboarded and passes the guards"
+  proves JUNIOR on `NotificationsController.list`, a handler with no `@Roles` behind no OnboardingGuard
+  bypass path.
+- A1 (D): widening a role list together with its pin keeps both specs green, by design. The reviewed signal
+  is the diff of `endpoint-roles.pin.json`, which every such change has to carry.
+- A1 (D): the `@Public` handlers are pinned in the decisions spec (`PUBLIC_HANDLERS`, one reason each), not in
+  `endpoint-roles.pin.json`: a public route has no role list, and its reason is a reviewer's sentence.
+- A1 (D): `enforcedBy` is `Class.method` or `file.function`, `file` being the source basename without `.ts`;
+  the check needs exactly one such file and a module-level `function` declaration in it.
+- A1 (D): classes that a provider builds with `new` (outside the DI graph) are listed by name in the
+  `enforcedBy` check rather than loosening it to any class found in a source file.
+- A1 (D): the walker-vs-served comparison ignores the automatic HEAD twin of a served GET; any other served
+  route the walker does not see needs a named `NON_HANDLER_ROUTES` entry with a reason.

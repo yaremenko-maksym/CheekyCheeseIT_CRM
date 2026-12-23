@@ -3586,6 +3586,28 @@ docker compose \
   < "$SENIOR_RESUMES_RENDER_CLAIMED_AT_FILE"
 echo "==> senior_resumes pdf_render_claimed_at applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql
+# senior_resumes.verified_text_latin and verified_text_latin_at (backlog 489). Nullable, idempotent; MUST
+# precede the container swap: the new API names both in every senior_resumes select, the old API
+# ignores them.
+SENIOR_RESUMES_VERIFIED_TEXT_LATIN_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql"
+
+if [ ! -f "$SENIOR_RESUMES_VERIFIED_TEXT_LATIN_FILE" ]; then
+  echo "ERROR: DDL file not found at $SENIOR_RESUMES_VERIFIED_TEXT_LATIN_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying senior_resumes verified_text_latin (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$SENIOR_RESUMES_VERIFIED_TEXT_LATIN_FILE"
+echo "==> senior_resumes verified_text_latin applied successfully"
+
 # ── job queue append-only triggers (r5 Task 1.3b, PR #1026) ──
 # Attach to the job_queue_* tables created by the store DDL above, so they MUST
 # run after it. They also MUST run after the roles file (db_roles, applied earlier
