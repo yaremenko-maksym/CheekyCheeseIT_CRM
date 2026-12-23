@@ -66,6 +66,7 @@ jobs:
     name: Sync labels from .github/labels.yml
     runs-on: ubuntu-latest
     permissions:
+      contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write # labels — issue-level objects, нужен write
       pull-requests: write # apply labels на PR'ы тоже под этой perm
     steps:

@@ -2,7 +2,7 @@ import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Pencil, UserPlus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import {
   adminUpdateUserSchema,
@@ -45,6 +45,7 @@ import { useTeamSelection } from './user-dialog/useTeamSelection'
 export { WizardStep2 }
 import { buildUserDialogDefaults } from './user-dialog/form-defaults'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { convertAmount } from '@/routes/_authenticated/finance/constants'
 import {
   buildCreateDropPayload,
   buildCreateUserPayload,
@@ -159,15 +160,26 @@ export function UserDialog(props: UserDialogProps) {
     'role' | 'monthlySalary'
   > | null>(null)
 
+  // A refused save asked for the rate. The user sees the converted amount before it is saved, so the
+  // rate does not send the form by itself; it only says that the save is still to be done.
+  // Stryker disable next-line BooleanLiteral: equivalent — the `[open]` effect below clears it at mount, before the effect that reads it.
+  const rateAsked = useRef(false)
+  const lacksRate = (currency: string) => convertAmount(1, currency, 'USD', exchangeRates) === null
+
   const form = useForm({
     defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
     // UX-M-2: after a failed submit, take the user to the first invalid control.
-    onSubmitInvalid: () => {
+    onSubmitInvalid: ({ value }) => {
       // The salary may be refused for want of a rate: ask for it again before the next try.
-      if (!exchangeRates) void queryClient.invalidateQueries({ queryKey: ['exchange-rate'] })
+      if (lacksRate(value.salaryCurrency)) {
+        rateAsked.current = true
+        void queryClient.invalidateQueries({ queryKey: ['exchange-rate'] })
+      }
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: async ({ value }) => {
+      // The salary passed its check, so a rate that comes later is no news.
+      rateAsked.current = false
       const isSenior = value.role === 'SENIOR'
       const isDrop = value.role === 'DROP'
       const hrIds = selectedHrIdsRef.current
@@ -316,6 +328,18 @@ export function UserDialog(props: UserDialogProps) {
     // `form` is stable and intentionally excluded (re-running on every form
     // change would clobber edits in progress).
   }, [editingUser?.id, isEdit, fullProfileLoadedId])
+
+  useEffect(() => {
+    rateAsked.current = false
+  }, [open])
+  useEffect(() => {
+    if (!rateAsked.current) return
+    if (lacksRate(form.state.values.salaryCurrency)) return
+    rateAsked.current = false
+    toast.info(
+      t`Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз.`,
+    )
+  }, [exchangeRates])
 
   const handleClose = () => {
     if (isCreate) {

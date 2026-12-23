@@ -1,0 +1,382 @@
+#!/usr/bin/env bash
+# test-check-scheduled-workflows.sh — proves scripts/devops/check-scheduled-workflows.py
+# (task-audit-hardening F5) opens one alert issue per scheduled workflow that has
+# been red for more than 2 days or has stopped running, updates it in place,
+# closes it when the workflow is green again, ignores cancelled and skipped runs,
+# and fails (touching no issue it could not judge) when a GitHub call fails.
+# `gh` is replaced by lib/fake-gh.py through the test-only GH_CMD, so nothing
+# here talks to GitHub. The workflow list comes from fixture workflow files.
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SELF_DIR/lib/harness.sh"
+
+WS="$(guard_test_workspace)"
+trap 'rm -rf "$WS"' EXIT
+
+# Windows python needs C:/ paths inside env values; Linux keeps them as they are.
+native() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
+FAKE_GH="$(native "$SELF_DIR/lib/fake-gh.py")"
+
+NOW=1797768000 # 2026-12-20T12:00:00Z
+META_OLD='{"state":"active","created_at":"2026-01-01T00:00:00Z"}'
+TITLE='Scheduled workflow unhealthy: nightly.yml'
+
+# new_case <name>: a fake repo with a daily `nightly.yml` (schedule) and a
+# `manual.yml` (no schedule, must never be queried). Sets CASE.
+new_case() {
+  CASE="$WS/$1"
+  guard_test_fake_repo "$CASE" check-scheduled-workflows.py
+  mkdir -p "$CASE/gh"
+  cat >"$CASE/.github/workflows/nightly.yml" <<'YML'
+name: Nightly
+on:
+  schedule:
+    # a comment inside the block
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+YML
+  cat >"$CASE/.github/workflows/manual.yml" <<'YML'
+name: Manual
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+YML
+  printf '%s' "$META_OLD" >"$CASE/gh/wf-nightly.yml.json"
+}
+
+# runs <json>: the scheduled-run list the fake returns for nightly.yml.
+runs() { printf '%s' "$1" >"$CASE/gh/runs-nightly.yml.json"; }
+
+check() {
+  REPO=acme/app ALERT_REPO=acme/telemetry NOW_EPOCH="$NOW" \
+    GH_CMD="python3 $FAKE_GH" FAKE_GH_DIR="$(native "$CASE/gh")" \
+    python3 "$CASE/scripts/devops/check-scheduled-workflows.py"
+}
+
+r() { # r <id> <conclusion> <createdAt>
+  printf '{"databaseId":%s,"status":"completed","conclusion":"%s","createdAt":"%s","url":"https://example.invalid/runs/%s"}' "$1" "$2" "$3" "$1"
+}
+
+# ── red for more than 2 days ──────────────────────────────────────────────────
+new_case red
+runs "[$(r 5 failure 2026-12-20T04:17:00Z),$(r 4 failure 2026-12-19T04:17:00Z),$(r 3 cancelled 2026-12-18T05:00:00Z),$(r 2 failure 2026-12-18T04:17:00Z),$(r 1 success 2026-12-17T04:17:00Z)]"
+assert_green "red since 2026-12-18 (cancelled run inside the streak ignored) opens an issue" \
+  --contains "nightly.yml: red since 2026-12-18T04:17:00Z" \
+  --contains "opened issue for nightly.yml" \
+  -- check
+assert_green "the issue names the workflow and the first red run" \
+  --contains "nightly.yml" --contains "https://example.invalid/runs/2" \
+  --not-contains "https://example.invalid/runs/3" \
+  -- cat "$CASE/gh/created-body.txt"
+assert_green "the issue goes to the alert repo with the stable title" \
+  --contains "issue create --repo acme/telemetry --title $TITLE" \
+  -- cat "$CASE/gh/calls.log"
+assert_green "a workflow without schedule: is never queried" \
+  --not-contains "manual.yml" \
+  -- cat "$CASE/gh/calls.log"
+
+# Same state again, the open issue already carries this exact body: no edit.
+python3 -c 'import json,sys; print(json.dumps([{"number":12,"title":sys.argv[1],"body":open(sys.argv[2],encoding="utf-8").read()}]))' \
+  "$TITLE" "$CASE/gh/created-body.txt" >"$CASE/gh/issues.json"
+rm -f "$CASE/gh/calls.log"
+assert_green "an unchanged state leaves the open issue alone" \
+  --contains "issue #12 for nightly.yml unchanged" \
+  -- check
+assert_green "no edit and no second issue on an unchanged state" \
+  --not-contains "issue edit" --not-contains "issue create" \
+  -- cat "$CASE/gh/calls.log"
+
+# A new red run since: the body changes, the same issue is edited in place.
+runs "[$(r 6 failure 2026-12-20T11:00:00Z),$(r 5 failure 2026-12-20T04:17:00Z),$(r 4 failure 2026-12-19T04:17:00Z),$(r 2 failure 2026-12-18T04:17:00Z),$(r 1 success 2026-12-17T04:17:00Z)]"
+rm -f "$CASE/gh/calls.log"
+assert_green "a changed state edits the open issue in place" \
+  --contains "updated issue #12 for nightly.yml" \
+  -- check
+assert_green "edited, not re-created" \
+  --contains "issue edit 12 --repo acme/telemetry" --not-contains "issue create" \
+  -- cat "$CASE/gh/calls.log"
+
+# Green again: the open issue is closed.
+runs "[$(r 7 success 2026-12-20T11:30:00Z),$(r 6 failure 2026-12-20T11:00:00Z)]"
+rm -f "$CASE/gh/calls.log"
+assert_green "green again closes the open issue" \
+  --contains "closed issue #12 for nightly.yml" \
+  -- check
+assert_green "closed with a comment" \
+  --contains "issue close 12 --repo acme/telemetry --comment" \
+  -- cat "$CASE/gh/calls.log"
+
+# ── red inside the 2-day grace ───────────────────────────────────────────────
+new_case grace
+runs "[$(r 3 failure 2026-12-20T04:17:00Z),$(r 2 failure 2026-12-19T04:17:00Z),$(r 1 success 2026-12-18T04:17:00Z)]"
+printf '[{"number":12,"title":"%s","body":"x"}]' "$TITLE" >"$CASE/gh/issues.json"
+assert_green "red for 1 day 8 hours is not reported yet; the green run since the alert closes it" \
+  --contains "nightly.yml: healthy" --contains "closed issue #12" --not-contains "opened issue" \
+  -- check
+assert_green "the close comment links the green run, not the newest (red) one" \
+  --contains "green again: https://example.invalid/runs/1" --not-contains "runs/3" \
+  -- cat "$CASE/gh/calls.log"
+
+# ── timed_out and startup_failure are red; a window with no green at all ─────
+new_case timedout
+runs "[$(r 3 timed_out 2026-12-20T04:17:00Z),$(r 2 startup_failure 2026-12-19T04:17:00Z),$(r 1 timed_out 2026-12-17T04:17:00Z)]"
+assert_green "timed_out / startup_failure streak with no green in the window is red since its oldest run" \
+  --contains "nightly.yml: red since 2026-12-17T04:17:00Z" --contains "opened issue for nightly.yml" \
+  -- check
+
+# ── cancelled and skipped are neither red nor green ──────────────────────────
+new_case skipped
+runs "[$(r 3 skipped 2026-12-20T04:17:00Z),$(r 2 cancelled 2026-12-19T04:17:00Z),$(r 1 failure 2026-12-17T04:17:00Z)]"
+assert_green "cancelled and skipped on top of an old failure: still red, not green" \
+  --contains "nightly.yml: red since 2026-12-17T04:17:00Z" \
+  -- check
+
+new_case onlycancelled
+runs "[$(r 2 cancelled 2026-12-20T04:17:00Z),$(r 1 skipped 2026-12-19T04:17:00Z)]"
+printf '%s' '{"state":"active","created_at":"2026-12-18T00:00:00Z"}' >"$CASE/gh/wf-nightly.yml.json"
+printf '[{"number":12,"title":"%s","body":"x"}]' "$TITLE" >"$CASE/gh/issues.json"
+assert_green "only cancelled / skipped runs on a workflow younger than interval + 2 days: no verdict" \
+  --contains "nightly.yml: no verdict" \
+  -- check
+assert_green "no verdict neither opens nor closes" \
+  --not-contains "issue close" --not-contains "issue create" --not-contains "issue edit" \
+  -- cat "$CASE/gh/calls.log"
+
+new_case oldcancelled
+runs "[$(r 2 cancelled 2026-12-20T04:17:00Z),$(r 1 skipped 2026-12-19T04:17:00Z)]"
+assert_green "only cancelled / skipped runs on an old workflow is unhealthy" \
+  --contains "nightly.yml: not running (no scheduled run finished with success or failure" \
+  --contains "opened issue for nightly.yml" \
+  -- check
+
+# 23 nightly cancelled runs (12-20 back to 11-28) over a success 28 days old.
+new_case cancelledstreak
+list=""
+for day in 20 19 18 17 16 15 14 13 12 11 10 09 08 07 06 05 04 03 02 01; do
+  list="$list$(r "1$day" cancelled "2026-12-${day}T04:17:00Z"),"
+done
+for day in 30 29 28; do
+  list="$list$(r "2$day" cancelled "2026-11-${day}T04:17:00Z"),"
+done
+runs "[$list$(r 1 success 2026-11-22T04:17:00Z)]"
+printf '[{"number":12,"title":"%s","body":"x"}]' "$TITLE" >"$CASE/gh/issues.json"
+assert_green "23 cancelled nights over a 28-day-old success are unhealthy, not green" \
+  --contains "nightly.yml: not running (no scheduled run finished with success or failure since 2026-11-22T04:17:00Z)" \
+  --contains "updated issue #12 for nightly.yml" \
+  -- check
+assert_green "the open issue stays open" \
+  --not-contains "issue close" \
+  -- cat "$CASE/gh/calls.log"
+assert_green "the body names the newest conclusive run and the newest run of any kind" \
+  --contains "https://example.invalid/runs/1 " --contains "https://example.invalid/runs/120" \
+  -- python3 -c 'import sys; print(open(sys.argv[1], encoding="utf-8").read())' "$CASE/gh/calls.log"
+
+new_case cancelledlastnight
+runs "[$(r 2 cancelled 2026-12-20T04:17:00Z),$(r 1 success 2026-12-19T04:17:00Z)]"
+assert_green "one cancelled run last night over a success the night before is healthy" \
+  --contains "nightly.yml: healthy" --not-contains "opened issue" \
+  -- check
+
+# ── not running ──────────────────────────────────────────────────────────────
+new_case stopped
+runs "[$(r 1 success 2026-12-16T04:17:00Z)]"
+assert_green "a daily workflow whose newest scheduled run is 4 days old is not running" \
+  --contains "nightly.yml: not running" --contains "opened issue for nightly.yml" \
+  -- check
+assert_green "the not-running issue says so" \
+  --contains "not running" --contains "https://example.invalid/runs/1" \
+  -- cat "$CASE/gh/created-body.txt"
+
+new_case late
+runs "[$(r 1 success 2026-12-18T04:17:00Z)]"
+assert_green "2 days 8 hours since the last daily run is still inside interval + 2 days" \
+  --contains "nightly.yml: healthy" \
+  -- check
+
+new_case never
+runs "[]"
+assert_green "a schedule that never ran is not running" \
+  --contains "nightly.yml: not running" --contains "opened issue for nightly.yml" \
+  -- check
+
+new_case new
+runs "[]"
+printf '%s' '{"state":"active","created_at":"2026-12-19T00:00:00Z"}' >"$CASE/gh/wf-nightly.yml.json"
+assert_green "a workflow added yesterday is not reported as not running" \
+  --contains "nightly.yml: too new" --not-contains "opened issue" \
+  -- check
+
+new_case disabled
+runs "[$(r 1 success 2026-12-20T04:17:00Z)]"
+printf '%s' '{"state":"disabled_inactivity","created_at":"2026-01-01T00:00:00Z"}' >"$CASE/gh/wf-nightly.yml.json"
+assert_green "a disabled workflow is not running whatever its last run" \
+  --contains "nightly.yml: not running" --contains "disabled_inactivity" \
+  -- check
+
+new_case twocrons
+cat >"$CASE/.github/workflows/nightly.yml" <<'YML'
+name: Nightly
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+    - cron: 0 * * * * # unquoted
+jobs: {}
+YML
+runs "[$(r 1 success 2026-12-17T07:00:00Z)]"
+assert_green "the most frequent cron sets the interval: hourly + weekly, 3 days silent = not running" \
+  --contains "nightly.yml: not running" \
+  -- check
+
+new_case flowstyle
+cat >"$CASE/.github/workflows/flow.yml" <<'YML'
+name: Flow
+on:
+  schedule: [{ cron: '0 1 * * *' }]
+jobs: {}
+YML
+runs "[$(r 1 success 2026-12-20T04:17:00Z)]"
+printf '[{"number":15,"title":"Scheduled workflow unhealthy: flow.yml","body":"x"}]' >"$CASE/gh/issues.json"
+assert_red "a schedule: key this check cannot read is an error, not an unmonitored workflow" \
+  --contains "::error::" --contains "flow.yml" --contains "nightly.yml: healthy" \
+  -- check
+assert_green "the issue of a workflow whose schedule could not be read stays open" \
+  --not-contains "issue close 15" \
+  -- cat "$CASE/gh/calls.log"
+
+new_case orphan
+runs "[$(r 1 success 2026-12-20T04:17:00Z)]"
+printf '[{"number":12,"title":"%s","body":"x"},{"number":13,"title":"Scheduled workflow unhealthy: gone.yml","body":"x"},{"number":14,"title":"Something else: gone.yml","body":"x"}]' "$TITLE" >"$CASE/gh/issues.json"
+assert_green "an open issue for a workflow no longer scheduled is closed" \
+  --contains "closed issue #13 for gone.yml (no longer scheduled)" --contains "closed issue #12 for nightly.yml" \
+  -- check
+assert_green "the close says why; an issue with another title form is left alone" \
+  --contains "issue close 13 --repo acme/telemetry --comment" --contains "no longer scheduled" \
+  --not-contains "issue close 14" \
+  -- cat "$CASE/gh/calls.log"
+
+# ── a failed GitHub call makes the run red and touches no issue ──────────────
+new_case apifail
+runs "[$(r 1 failure 2026-12-10T04:17:00Z)]"
+touch "$CASE/gh/fail-runs-nightly.yml"
+printf '[{"number":12,"title":"%s","body":"x"}]' "$TITLE" >"$CASE/gh/issues.json"
+assert_red "a failed run-list call is an error" \
+  --contains "::error::" --contains "nightly.yml" \
+  -- check
+assert_green "after a failed read nothing is opened, edited or closed (the workflow is still discovered)" \
+  --not-contains "issue close" --not-contains "issue create" --not-contains "issue edit" \
+  -- cat "$CASE/gh/calls.log"
+
+new_case metafail
+runs "[$(r 1 success 2026-12-20T04:17:00Z)]"
+rm -f "$CASE/gh/wf-nightly.yml.json"
+assert_red "a failed workflow-metadata call is an error" --contains "::error::" -- check
+
+new_case issuesfail
+runs "[$(r 1 failure 2026-12-10T04:17:00Z)]"
+touch "$CASE/gh/fail-issues"
+assert_red "a failed issue-list call is an error" --contains "::error::" -- check
+
+new_case writefail
+runs "[$(r 1 failure 2026-12-10T04:17:00Z)]"
+touch "$CASE/gh/fail-write"
+assert_red "a failed issue write is an error" --contains "::error::" -- check
+
+new_case none
+rm -f "$CASE/.github/workflows/nightly.yml"
+assert_red "no scheduled workflow found is an error, not an all-clear" \
+  --contains "::error::" \
+  -- check
+
+# ── the real host: audit-nightly.yml runs the check with the right env ───────
+# Line-based, like the other workflow guards. Each mutation below removes or
+# swaps one line in a temp copy and must turn the check red.
+cat >"$WS/host-check.py" <<'PY'
+import re, sys
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+errors = []
+run = [i for i, l in enumerate(lines) if re.match(r"^\s+run: python3 scripts/devops/check-scheduled-workflows\.py\s*$", l)]
+if len(run) != 1:
+    sys.exit("FAIL: no step runs scripts/devops/check-scheduled-workflows.py")
+start = run[0]
+while not re.match(r"^      - ", lines[start]):
+    start -= 1
+end = start + 1
+while end < len(lines) and not re.match(r"^      - |^  \S|^\S", lines[end]):
+    end += 1
+step = {m.group(1): m.group(2).strip() for m in (re.match(r"^\s+-?\s*([A-Za-z_]+):\s*(.*)$", l) for l in lines[start:end]) if m}
+if step.get("if") != "always()":
+    errors.append("the step needs `if: always()`: without it a red earlier step skips it")
+want = {
+    "REPO": "${{ github.repository }}",
+    "ALERT_REPO": "${{ steps.channel.outputs.repo }}",
+    "READ_TOKEN": "${{ github.token }}",
+    "GH_TOKEN": "${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}",
+}
+for key, value in want.items():
+    if step.get(key) != value:
+        errors.append(f"env {key} must be {value}, found {step.get(key)!r}")
+job_perms = [l.strip() for l in lines[:start] if re.match(r"^      [a-z-]+: (read|write)", l)]
+if "actions: read" not in job_perms:
+    errors.append("the job needs `actions: read` to read the scheduled runs")
+for e in errors:
+    print("FAIL:", e)
+print("host OK" if not errors else f"{len(errors)} problem(s)")
+sys.exit(1 if errors else 0)
+PY
+HOST="$REPO_ROOT/.github/workflows/audit-nightly.yml"
+assert_green "the real audit-nightly.yml runs the check with the right if, env and permission" \
+  --contains "host OK" \
+  -- python3 "$WS/host-check.py" "$HOST"
+
+mutate() { # mutate <name> <sed expression>: a temp copy of the host with one change
+  sed "$2" "$HOST" >"$WS/host-$1.yml"
+  printf '%s' "$WS/host-$1.yml"
+}
+assert_red "host check: the step removed" --contains "no step runs" \
+  -- python3 "$WS/host-check.py" "$(mutate norun '/run: python3 scripts\/devops\/check-scheduled-workflows.py/d')"
+assert_red "host check: if: always() removed" --contains "if: always()" \
+  -- python3 "$WS/host-check.py" "$(mutate noif '/^        id: schedule_health/{n;d;}')"
+assert_red "host check: actions: read removed" --contains "actions: read" \
+  -- python3 "$WS/host-check.py" "$(mutate noactions '/^      actions: read/d')"
+for key in REPO ALERT_REPO READ_TOKEN GH_TOKEN; do
+  assert_red "host check: env $key removed" --contains "env $key must be" \
+    -- python3 "$WS/host-check.py" "$(mutate "no$key" "/- name: Scheduled workflow health/,/run: python3/{/^          $key: /d;}")"
+done
+python3 - "$HOST" "$WS/host-swap.yml" <<'PY'
+import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+read = "          READ_TOKEN: ${{ github.token }}\n"
+gh = "          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}\n          READ_TOKEN"
+head, tail = s.split("      - name: Scheduled workflow health", 1)
+tail = tail.replace(gh, "          GH_TOKEN: ${{ github.token }}\n          READ_TOKEN", 1)
+tail = tail.replace("          READ_TOKEN: ${{ github.token }}\n", "          READ_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}\n", 1)
+open(sys.argv[2], "w", encoding="utf-8").write(head + "      - name: Scheduled workflow health" + tail)
+PY
+assert_red "host check: READ_TOKEN and GH_TOKEN swapped" \
+  --contains "env READ_TOKEN must be" --contains "env GH_TOKEN must be" \
+  -- python3 "$WS/host-check.py" "$WS/host-swap.yml"
+
+# ── the issue label is declared in labels.yml ────────────────────────────────
+# labels-sync.yml deletes undeclared labels: an undeclared one would vanish from
+# the fallback repo, and the next run would open a duplicate issue.
+cat >"$WS/label-check.py" <<'PY'
+import re, sys
+label = re.search(r'^LABEL = "([^"]+)"', open(sys.argv[1], encoding="utf-8").read(), re.M).group(1)
+declared = re.findall(r"^- name: (\S+)\s*$", open(sys.argv[2], encoding="utf-8").read(), re.M)
+print(f"label {label} declared" if label in declared else f"FAIL: label {label} is not in labels.yml")
+sys.exit(0 if label in declared else 1)
+PY
+LABELS="$REPO_ROOT/.github/labels.yml"
+assert_green "the script's issue label is declared in .github/labels.yml" \
+  --contains "declared" \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$LABELS"
+grep -v "^- name: scheduled-workflow-health" "$LABELS" >"$WS/labels-missing.yml"
+assert_red "label check: the declaration removed" --contains "is not in labels.yml" \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$WS/labels-missing.yml"
+
+guard_test_summary "test-check-scheduled-workflows.sh"

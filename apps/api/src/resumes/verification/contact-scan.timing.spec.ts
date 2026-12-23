@@ -316,8 +316,17 @@ describe('wall-clock and stopwatch assertions (moved from contact-scan.spec.ts)'
       const stored: ContactContext = { fullName: name.join(ZWSP), emails: [] }
       // a joiner the run gap takes, a run of them, and one it does not take (every start near-hits)
       for (const joiner of [' / ', ' -- ;; ', ' : ']) {
-        const short = medianCpuMs(() => scanContacts(ofText(2_000, joiner), stored))
-        const long = medianCpuMs(() => scanContacts(ofText(16_000, joiner), stored))
+        const arm = (length: number) => {
+          const text = ofText(length, joiner)
+          return (repeats: number): number =>
+            medianCpuMs(() => {
+              for (let i = 0; i < repeats; i++) scanContacts(text, stored)
+            })
+        }
+        // one short scan is a few ms: too little to divide by
+        const repeats = armRepeats(arm(2_000))
+        const short = arm(2_000)(repeats) / repeats
+        const long = arm(16_000)(1)
         expect(long / short).toBeLessThan(24)
         expect(long).toBeLessThan(BUDGET_MS * 10)
       }

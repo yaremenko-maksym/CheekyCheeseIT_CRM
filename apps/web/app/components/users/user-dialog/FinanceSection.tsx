@@ -1,11 +1,17 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Percent } from 'lucide-react'
-import { SALARY_REQUIRED_ROLES, type UserProfileDto } from '@crm/shared'
+import {
+  MAX_TRANSACTION_AMOUNT,
+  SALARY_AMOUNT_DECIMAL_PLACES,
+  SALARY_REQUIRED_ROLES,
+  type UserProfileDto,
+} from '@crm/shared'
 import { PendingShareEditNotice } from '@/components/pending-share/cancel-pending-share'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { ShareSlider } from '@/components/ui/share-slider'
 import { translateZodCode } from '@/lib/axios-utils'
+import { convertAmount } from '@/routes/_authenticated/finance/constants'
 import { Field, Section } from '../section'
 import { NEW_SENIOR_SHARE_PERCENT } from './form-defaults'
 import { computeMonthlySalaryUsd } from './payloads'
@@ -55,7 +61,7 @@ export function FinanceSection({
     const error = monthlySalaryError(salaryRole(formRole), monthlySalary, original)
     if (error) return error
     return Number.isNaN(computeMonthlySalaryUsd({ monthlySalary, salaryCurrency, exchangeRates }))
-      ? t`Зараз немає курсу ${salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD.`
+      ? t`Зараз немає курсу ${salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD.`
       : undefined
   }
   return (
@@ -225,6 +231,16 @@ export function FinanceSection({
                         label={t`Сума`}
                         currencyLabel={t`Валюта`}
                         placeholder="0"
+                        maxDecimals={SALARY_AMOUNT_DECIMAL_PLACES}
+                        // The salary is limited in USD, after the conversion.
+                        maxAmount={
+                          convertAmount(
+                            MAX_TRANSACTION_AMOUNT,
+                            'USD',
+                            curField.state.value,
+                            exchangeRates,
+                          ) ?? Infinity
+                        }
                         // Recomputed after the first submit, so the message follows every change.
                         error={
                           attempts > 0

@@ -107,6 +107,32 @@ function postedExpense(): Record<string, unknown> {
   return call![1] as Record<string, unknown>
 }
 
+describe('CreateTransactionDialog: a refused submit', () => {
+  it('moves the focus to the wrong amount', async () => {
+    openExpense()
+    fillValidExpense()
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '600000' } })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(screen.getByPlaceholderText('0.00')).toHaveFocus())
+    expect(screen.getByText('Сума не може перевищувати 500 000')).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('leaves the focus where it is when the amount is right', async () => {
+    openExpense()
+    fillValidExpense()
+    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
+      target: { value: '' },
+    })
+    const submit = screen.getByTestId('create-transaction-submit')
+    submit.focus()
+    fireEvent.click(submit)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(submit).toHaveFocus()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+})
+
 describe('CreateTransactionDialog — EXPENSE scope (owner 2026-12-12)', () => {
   it('defaults to the company, explains it, and shows no project or manager picker', () => {
     openExpense()

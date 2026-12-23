@@ -236,6 +236,17 @@ describe('VacancySheet — create mode submit', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(apiPost).not.toHaveBeenCalled()
   })
+
+  it('a bound over the limit: explained at its field, which takes the focus', async () => {
+    renderSheet(null)
+    const max = screen.getByTestId('vacancy-form-salary-max')
+    fireEvent.change(screen.getByTestId('vacancy-form-salary-min'), { target: { value: '3000' } })
+    fireEvent.change(max, { target: { value: '10000001' } })
+    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
+    await waitFor(() => expect(max).toHaveFocus())
+    expect(max).toHaveAccessibleDescription(/^Сума не може перевищувати 10\s000\s000$/)
+    expect(apiPost).not.toHaveBeenCalled()
+  })
 })
 
 it.each(ENTERED_AMOUNTS)('the salary minimum %s, %s: sends %s', async (text, how, sent) => {

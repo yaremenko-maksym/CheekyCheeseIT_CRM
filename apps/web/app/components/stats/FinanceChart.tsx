@@ -183,8 +183,9 @@ export function FinanceChart({
   const maxVal = values.length ? Math.max(...values) : 0
   const hasNegative = minVal < 0
   const yPad = (maxVal - minVal) * 0.1 || Math.abs(minVal) * 0.1 || 10
+  // Zero stays on the axis when every month is a loss: ticks around a narrow band share a label.
   const yDomain: [number, number] = hasNegative
-    ? [Math.floor(minVal - yPad), Math.ceil(maxVal + yPad)]
+    ? [Math.floor(minVal - yPad), Math.max(0, Math.ceil(maxVal + yPad))]
     : [0, Math.ceil(maxVal + yPad)]
 
   return (

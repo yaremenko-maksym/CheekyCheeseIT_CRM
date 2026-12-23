@@ -11,6 +11,7 @@
  *
  * Pure, no I/O.
  */
+import { normalizeUnicode } from '@crm/shared'
 
 /** Fixed neutral replacement. Contains nothing any pattern below can match, so the strip is idempotent. */
 export const CONTACT_TOKEN = '[contact]'
@@ -157,7 +158,7 @@ const rules = (): ReadonlyArray<readonly [RegExp, keyof ContactCounts]> => [
 export function stripContacts(input: string): StrippedText {
   const removed: ContactCounts = { email: 0, phone: 0, messenger: 0, profileUrl: 0 }
   // NFKC folds fullwidth `＠`/`．`/digits to ASCII before matching; then drop what hides a contact.
-  let text = input.normalize('NFKC').replace(INVISIBLE, '').replace(CONTROL, '')
+  let text = normalizeUnicode(input, 'NFKC').replace(INVISIBLE, '').replace(CONTROL, '')
   for (const [pattern, kind] of rules()) {
     text = text.replace(pattern, () => {
       removed[kind] += 1

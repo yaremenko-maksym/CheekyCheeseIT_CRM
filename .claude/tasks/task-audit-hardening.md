@@ -40,8 +40,10 @@ to a module without that export after a deploy (stale chunk, or a preload-error 
 instead of throwing). Prove or refute it with a red test before the fix.
 
 - B1. Fix the root cause for every lazy route, not for the two routes in the reports.
+  B1 accepted by Master on 2026-12-22 together with its consequence: the event is no longer cancelled, so the import rejects, and telemetry drops that chunk-load error for 10 s while the reload it started is in flight (otherwise every deploy would add telemetry noise).
 - B2. `showPicker` failures (#140, #91, #67): find every caller, handle the documented rejections
   (`NotAllowedError`, `InvalidStateError`, `NotSupportedError`, missing method) in one shared helper.
+  B2 closed on 2026-12-22 as already fixed by #1182: it removed the only `showPicker` caller (salary-month input) on 2026-10-27, no caller remains, so no helper was added.
 - B3. #54 (wallet extension rejection): confirm from the code whether the app itself calls the wallet. If
   it does not, drop errors whose stack is only extension code from reporting, with a test that an
   application error is still reported.
@@ -119,6 +121,13 @@ Goal: a mock that the real API could not return fails the test.
   non-empty core tables, destroy it. Dump content and row data never reach logs or artifacts.
 - F5. Any scheduled workflow red for more than 2 days opens one issue in the telemetry repository, updated
   in place, naming the workflow and the first red run.
+- F6. Follow-up: every job with its own `permissions:` block that runs `actions/checkout` lists
+  `contents: read`, and `check-actions-pinned-sha.py` fails on the next job that does not.
+- F7. Follow-up (CR-M-1 of PR #1765): `check-schema-ddl-parity.py` fails, not only warns, on a removed table
+  whose FOREIGN KEY references a table the schema still declares.
+- F8. Follow-up (job 158391600424 of #1766, 2026-12-23): the E2E job starts the API, web and landing servers
+  in the background without letting pnpm read the runner's per-step event file, so a server no longer dies
+  on a half-written copy of it.
 
 ## G. Money writes: replay and concurrency
 
@@ -167,6 +176,46 @@ production needs an owner decision on access and is not part of this PR.
   (identity and generated columns count as having one) on a table Drizzle declares fails; a UNIQUE or
   PRIMARY KEY index or constraint on a declared table is a visible warning; everything else is a listed
   notice.
+- A1 (F1): references to the two deleted workflows are fixed outside the DevOps zone only as comments and
+  table rows (`.claude/agents/devops.md`, `.claude/agents/project-state.md`, `.claude/hooks/lib/cmdscan.py`,
+  `scripts/devops/tests/test-pre-bash-live-db-guard.sh`, `.husky/pre-push`). Two are left: a comment and a test
+  title in `apps/api/src/database/seed-db-guard*.ts` (Coder zone; an edit there starts the Mutation Gate), and
+  the PM-era wake-up prompts in `scripts/pm/wakeup-prompts/` (Master zone; the whole template is obsolete).
+  Backlog, lessons and dated docs keep the old names as history.
+- A1 (F1): `owner-verdict-merge.yml` listened for a workflow named `E2E Tests`, which only `e2e.yml` had. The
+  required `E2E Tests` check is a job in `ci.yml`, whose completion already starts that run, so the name is
+  dropped from its list.
+- A1 (F6): the check lives in `check-actions-pinned-sha.py`, which already reads every workflow file in the
+  guard tests, and is line-based like the rest of it. A job without its own block inherits the workflow block
+  and is checked against it. The `mutation-nightly.yml` `alert` job gets the line PR #1769 also adds, so the
+  check is green on `main` whichever PR lands first.
+- A1 (F7): every FOREIGN KEY into a declared table fails, `ON DELETE CASCADE` and `SET NULL` included: the
+  leftover table still constrains the declared one (a cascade deletes its rows unseen), and the remedy is the
+  same hand-written DROP in every case.
+- A1 (F5): the host is `audit-nightly.yml` (daily; it already holds the alert channel and `issues: write`), so
+  an alert lands up to a day after the 2-day mark. If `audit-nightly.yml` itself stops running, nothing
+  reports it: that one blind spot is accepted.
+- A1 (F5): only `schedule` runs count. Red is failure, timed_out or startup_failure; green is success;
+  cancelled, skipped, neutral and unfinished runs are neither. A red streak younger than 2 days began after a
+  green run, so it counts as green again and closes an open issue.
+- A1 (F5): "not running" is a disabled workflow, or a newest scheduled run (with none, the workflow's creation)
+  older than the cron interval plus 2 days. It is also a workflow whose newest conclusive scheduled run
+  (success or red) is older than that limit, whatever cancelled, skipped or unfinished runs sit on top (SR-M-1);
+  with no conclusive run among those read, the creation date decides the same way, and a younger workflow
+  gets no verdict. Healthy needs a conclusive run inside the limit. The interval is an upper bound per cron (month field set: 366
+  days, day of month: 31, day of week: 7, hour: 1 day, else 1 hour), the shortest across the workflow's crons.
+- A1 (F5): the newest 200 scheduled runs are read; a red streak that fills all of them is reported from its
+  oldest fetched run. The issues carry their own label `scheduled-workflow-health`, one per workflow by exact
+  title, so the check never touches another alert's issue. The label is declared in `.github/labels.yml`,
+  because `labels-sync.yml` deletes any undeclared label. An open issue for a workflow that is no longer
+  discovered (and did not fail to parse) is closed with a comment that it is no longer scheduled.
+- A1 (F5): an unhealthy workflow does not fail the step (the issue is the alert; a red host would report
+  itself as well). Any failed GitHub call fails it, except `gh label create`, which is best effort (the label
+  usually exists already); a workflow whose read failed keeps its issue as it is.
+- A1 (F8): pnpm 7 reads `GITHUB_EVENT_PATH` as JSON at start when `GITHUB_ACTIONS` is set (bundled
+  `@yarnpkg/core` Configuration, to decide whether the repository is public). The three background
+  `nohup pnpm ... start` steps in `ci.yml` drop that one variable with `env -u`; the servers need nothing
+  from the event. No other workflow starts pnpm in the background.
 - A1 (D): JUNIOR is in no `@Roles` list, so the D4 check "every role is onboarded and passes the guards"
   proves JUNIOR on `NotificationsController.list`, a handler with no `@Roles` behind no OnboardingGuard
   bypass path.
@@ -189,3 +238,7 @@ production needs an owner decision on access and is not part of this PR.
 - A1 (A): `GITHUB_STEP_SUMMARY` is emptied for the Stryker child only.
 - A1 (A): A `cancelled` sweep alerts. No run of this repo has timed out yet (60 nightly runs, 335 jobs: only success or failure), so "a timeout ends as cancelled" is GitHub's documented behaviour, not an observation here. A manual cancel of a running sweep alerts too.
 - A1 (A): A `packages` dispatch input that runs fewer than four packages reads `incomplete`: it is a debug tool, not a night.
+- A1 (B): B1 stops cancelling `vite:preloadError` rather than keeping `preventDefault()` and hiding the TypeError, because every other lazy import (`React.lazy`, `FinanceChart`, `ContractEditor`) would still crash on `undefined`.
+- A1 (B): the telemetry suppression window after a reload is 10 s (the existing throttle) and limited to chunk-load messages.
+- A1 (B): the extension-only filter never judges an error whose message contains a newline: it is always reported. A V8 stack puts `Name: message` at its head and Firefox and Safari have none, so every attempt to locate that header failed on some shape (review CR-M-1..6). Accepted cost: an extension error with a multi-line message is reported as noise.
+- Master decision 2026-12-22 (B): B2 closes as "already fixed by #1182"; no helper.

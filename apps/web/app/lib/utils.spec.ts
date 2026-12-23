@@ -79,6 +79,9 @@ describe('parseStrictAmount: the amount as typed, or NaN', () => {
     '01,000',
     '001.000',
     '000,125',
+    '0001,000',
+    '0012,500',
+    '00001.000',
     '045.125',
     ' 1,000 ',
     // one separator repeated

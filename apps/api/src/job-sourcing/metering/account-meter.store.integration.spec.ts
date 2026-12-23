@@ -9,11 +9,8 @@ import { LedgerFixtures, LedgerKit, SpecCatalog, specRegistry } from '../../test
 import { assertRealDbSchema, hasDatabaseUrl } from '../../test/require-real-db'
 import { JobRunLedger } from '../ownership/job-run-ledger'
 import { RunFencedError } from '../ownership/run-ownership'
-import {
-  AccountMeterError,
-  createAccountMeter,
-  type AccountMeterBinding,
-} from './account-meter.store'
+import { AccountMeterError, type AccountMeterBinding } from './account-meter.binding'
+import { createAccountMeter } from './account-meter.store'
 
 /**
  * r5 Task 3.5a — the shared account-meter reservation store, against REAL Postgres.

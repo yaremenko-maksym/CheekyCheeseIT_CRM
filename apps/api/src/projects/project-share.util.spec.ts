@@ -89,10 +89,15 @@ describe('isDropOverrideChange', () => {
 })
 
 describe('buildPendingSeniorShareDto', () => {
-  const senior = { id: 's1', displayName: 'Sen', seniorSharePercent: 28 }
+  const senior = { id: 's1', displayName: 'Sen', role: 'SENIOR', seniorSharePercent: 28 }
+  const project = (pendingSeniorSharePercentOverride: number | null | undefined) => ({
+    seniorId: 's1',
+    managerId: 'm1',
+    pendingSeniorSharePercentOverride,
+  })
 
   it('pending value wins over senior default', () => {
-    const dto = buildPendingSeniorShareDto(senior, 35, new Map())
+    const dto = buildPendingSeniorShareDto(project(35), senior, new Map())
     expect(dto).toEqual({
       percent: 35,
       effectivePercentAfterApproval: 35,
@@ -103,24 +108,38 @@ describe('buildPendingSeniorShareDto', () => {
 
   it('null pending resolves to the team override of this senior', () => {
     const teams = new Map([['s1', [{ id: 't1', seniorSharePercentOverride: 33 }]]])
-    const dto = buildPendingSeniorShareDto(senior, null, teams)
+    const dto = buildPendingSeniorShareDto(project(null), senior, teams)
     expect(dto.percent).toBeNull()
     expect(dto.effectivePercentAfterApproval).toBe(33)
   })
 
   it('null pending without team override falls back to the senior default', () => {
-    const dto = buildPendingSeniorShareDto(senior, null, new Map())
+    const dto = buildPendingSeniorShareDto(project(null), senior, new Map())
     expect(dto.percent).toBeNull()
     expect(dto.effectivePercentAfterApproval).toBe(28)
   })
 
   it('ignores team overrides of other seniors', () => {
     const teams = new Map([['other', [{ id: 't1', seniorSharePercentOverride: 40 }]]])
-    const dto = buildPendingSeniorShareDto(senior, null, teams)
+    const dto = buildPendingSeniorShareDto(project(null), senior, teams)
     expect(dto.effectivePercentAfterApproval).toBe(28)
   })
 
+  // CR-L-1 of #1799: the same rule as the live share on the project page.
+  it('a senior who is owed no cut stays at 0, whatever is proposed', () => {
+    const none = { effectivePercentAfterApproval: 0 }
+    const admin = { ...senior, role: 'ADMIN' }
+    expect(buildPendingSeniorShareDto(project(35), admin, new Map())).toMatchObject({
+      ...none,
+      percent: 35,
+    })
+    expect(buildPendingSeniorShareDto(project(null), admin, new Map())).toMatchObject(none)
+    const owned = { ...project(35), managerId: 's1' }
+    const manager = { ...senior, role: 'MANAGER' }
+    expect(buildPendingSeniorShareDto(owned, manager, new Map())).toMatchObject(none)
+  })
+
   it('undefined pending maps to percent null', () => {
-    expect(buildPendingSeniorShareDto(senior, undefined, new Map()).percent).toBeNull()
+    expect(buildPendingSeniorShareDto(project(undefined), senior, new Map()).percent).toBeNull()
   })
 })

@@ -130,9 +130,9 @@ assert_green "identical dumps -> parity" \
 
 # Removals (CR-L-1 / SO-5). Each base-push-* fixture is the head schema plus one item the
 # PR removes from the schema; with no manual DROP, database 1 is that base push itself.
-# A removal fails only for a constraint or a unique index on a table the head still
-# declares; a NOT NULL column with no default fails through the manual-only rule;
-# everything else warns.
+# A removal fails for a constraint or a unique index on a table the head still declares,
+# and for a FOREIGN KEY of a removed table into a declared table; a NOT NULL column with
+# no default fails through the manual-only rule; everything else warns.
 users_line() { sed "s/^    role public.role NOT NULL,\$/    role public.role NOT NULL,\n    $1,/" "$WS/head.sql"; }
 head_plus() { grep -v '^\\unrestrict' "$WS/head.sql"; printf '%s\n' "$@"; }
 users_line 'legacy text NOT NULL' >"$WS/base-push-legacy.sql"
@@ -146,6 +146,22 @@ head_plus 'CREATE TABLE public.legacy (' '    id uuid NOT NULL,' "    CONSTRAINT
   'ALTER TABLE ONLY public.legacy' '    ADD CONSTRAINT legacy_pkey PRIMARY KEY (id);' \
   'CREATE UNIQUE INDEX legacy_uq ON public.legacy USING btree (id);' >"$WS/base-push-table.sql"
 sed "s/^    'DROP'\$/    'DROP',\n    'LEGACY'/" "$WS/head.sql" >"$WS/base-push-label.sql"
+
+# CR-M-1 of PR #1765: a removed table keeps its FOREIGN KEY into a table the head still declares.
+head_plus 'CREATE TABLE public.legacy_ref (' '    id uuid NOT NULL,' '    user_id uuid NOT NULL' ');' \
+  'ALTER TABLE ONLY public.legacy_ref' '    ADD CONSTRAINT legacy_ref_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id);' \
+  >"$WS/base-push-fk.sql"
+# The same with ON DELETE CASCADE / SET NULL: the leftover table still constrains users.
+for action in CASCADE 'SET NULL'; do
+  tag="$(printf '%s' "$action" | tr 'A-Z ' 'a-z-')"
+  head_plus "CREATE TABLE public.legacy_$tag (" '    id uuid NOT NULL,' '    user_id uuid' ');' \
+    "ALTER TABLE ONLY public.legacy_$tag" "    ADD CONSTRAINT legacy_${tag}_user_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE $action;" \
+    >"$WS/base-push-fk-$tag.sql"
+done
+head_plus 'CREATE TABLE public.legacy_parent (' '    id uuid NOT NULL' ');' \
+  'CREATE TABLE public.legacy_child (' '    parent_id uuid NOT NULL' ');' \
+  'ALTER TABLE ONLY public.legacy_child' '    ADD CONSTRAINT legacy_child_parent_fk FOREIGN KEY (parent_id) REFERENCES public.legacy_parent(id);' \
+  >"$WS/base-push-fk-removed-target.sql"
 
 removed() { run compare "$WS/base-push-$1.sql" "$WS/head.sql" --base-push "$WS/base-push-$1.sql"; }
 
@@ -194,6 +210,26 @@ assert_green "removed whole table with its constraints and unique index -> warni
   --contains "Schema parity: OK" \
   --not-contains "::error::" \
   -- removed table
+
+assert_red "removed table with a FOREIGN KEY into a declared table, no manual DROP -> blocked, names it (CR-M-1)" \
+  --contains "x ALTER TABLE ONLY public.legacy_ref ADD CONSTRAINT legacy_ref_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id)" \
+  --contains "FOREIGN KEY" \
+  --not-contains "~ ALTER TABLE ONLY public.legacy_ref ADD CONSTRAINT" \
+  -- removed fk
+
+assert_red "removed table with a FOREIGN KEY ... ON DELETE CASCADE into a declared table -> blocked" \
+  --contains "x ALTER TABLE ONLY public.legacy_cascade ADD CONSTRAINT legacy_cascade_user_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE" \
+  -- removed fk-cascade
+
+assert_red "removed table with a FOREIGN KEY ... ON DELETE SET NULL into a declared table -> blocked" \
+  --contains "x ALTER TABLE ONLY public.legacy_set-null ADD CONSTRAINT legacy_set-null_user_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL" \
+  -- removed fk-set-null
+
+assert_green "removed table with a FOREIGN KEY into another removed table -> warning, not a failure" \
+  --contains "~ ALTER TABLE ONLY public.legacy_child ADD CONSTRAINT legacy_child_parent_fk FOREIGN KEY" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- removed fk-removed-target
 
 assert_green "removed enum label, no manual change -> warning, not a failure" \
   --contains "~ ENUM public.role LABEL 'LEGACY'" \

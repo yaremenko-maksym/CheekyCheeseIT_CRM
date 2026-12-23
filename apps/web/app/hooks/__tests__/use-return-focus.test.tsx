@@ -20,17 +20,32 @@ afterEach(() => {
 describe('useReturnFocus', () => {
   it('returns focus to the opener captured on open', () => {
     const opener = button('A')
-    const elsewhere = button('elsewhere')
+    const inside = button('inside')
     const { result } = renderHook(() => useReturnFocus(undefined, undefined))
     opener.focus()
     result.current.onOpenAutoFocus(new Event('focus', { cancelable: true }))
-    // Focus has moved away (into the surface) by close, so only opener.focus() can bring it back.
-    elsewhere.focus()
-    expect(opener).not.toHaveFocus()
+    // Focus moved into the surface, which is gone by close, so only opener.focus() can bring it back.
+    inside.focus()
+    inside.remove()
+    expect(document.body).toHaveFocus()
     const close = new Event('focus', { cancelable: true })
     result.current.onCloseAutoFocus(close)
     expect(close.defaultPrevented).toBe(true)
     expect(opener).toHaveFocus()
+  })
+
+  it('leaves focus where the page put it while the surface closed', () => {
+    const opener = button('A')
+    const nextRow = button('next row')
+    const { result } = renderHook(() => useReturnFocus(undefined, undefined))
+    opener.focus()
+    result.current.onOpenAutoFocus(new Event('focus', { cancelable: true }))
+    nextRow.focus()
+    const close = new Event('focus', { cancelable: true })
+    result.current.onCloseAutoFocus(close)
+    // Prevented, so Radix does not move it to its trigger either.
+    expect(close.defaultPrevented).toBe(true)
+    expect(nextRow).toHaveFocus()
   })
 
   it('does not reuse a previous opener when the next open skips onOpenAutoFocus', () => {

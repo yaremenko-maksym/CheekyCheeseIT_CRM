@@ -26,7 +26,9 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
 import {
+  SALARY_AMOUNT_DECIMAL_PLACES,
   VACANCY_SALARY_CURRENCIES,
+  VACANCY_SALARY_MAX,
   VACANCY_SALARY_PERIODS,
   salaryAmountFloorError,
 } from '@crm/shared'
@@ -72,11 +74,14 @@ const MAX_BELOW_MIN_MSG = msg`Максимум не може бути менши
 // `form.Field`'s `validators.onBlur`, outside any component render (same
 // convention as `zodIssueRu`/`getVacancyPublishGate` in `../constants`).
 function validateAmount(value: string): string | undefined {
-  const textError = amountTextError(value)
+  const textError = amountTextError(value, SALARY_AMOUNT_DECIMAL_PLACES)
   if (textError) return i18n._(textError)
   // An empty field is NaN: no check below refuses it.
   const n = parseStrictAmount(value)
   if (n <= 0) return i18n._(POSITIVE_NUMBER_MSG)
+  if (n > VACANCY_SALARY_MAX) {
+    return i18n._(msg`Сума не може перевищувати ${i18n.number(VACANCY_SALARY_MAX)}`)
+  }
   return translateZodMessage(salaryAmountFloorError(n))
 }
 

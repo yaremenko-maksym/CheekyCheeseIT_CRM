@@ -372,15 +372,14 @@ describe('SegmentedToggle', () => {
     })
   })
 
-  // PR #696 fix-round 1 (CR-M-3/UX-M-1, via UX-H-1) — 44px touch target on
-  // mobile only; desktop keeps the pre-existing height.
-  it('size="md" buttons carry the mobile-only 44px touch target class', () => {
+  // 44x44px touch target below lg; from lg each size keeps its dense height.
+  const TOUCH_TARGET = ['min-h-11', 'min-w-11', 'lg:min-h-0', 'lg:min-w-0']
+  it('size="md" buttons carry the 44px touch target below lg only', () => {
     render(<Controlled />)
-    expect(screen.getByTestId('payment-method-USDT_ERC20').className).toContain('min-h-11')
-    expect(screen.getByTestId('payment-method-USDT_ERC20').className).toContain('sm:min-h-0')
+    expect(screen.getByTestId('payment-method-USDT_ERC20')).toHaveClass(...TOUCH_TARGET)
   })
 
-  it('size="sm" buttons do NOT carry the 44px touch target class', () => {
+  it('size="sm" buttons carry the same touch target', () => {
     function ThreeOptionsSmall() {
       const [v, setV] = React.useState<'l' | 'c' | 'r'>('c')
       return (
@@ -399,7 +398,7 @@ describe('SegmentedToggle', () => {
       )
     }
     render(<ThreeOptionsSmall />)
-    expect(screen.getByTestId('align-sm-c').className).not.toContain('min-h-11')
+    expect(screen.getByTestId('align-sm-c')).toHaveClass(...TOUCH_TARGET)
   })
 
   it('supports a 3-option layout (sm size)', () => {

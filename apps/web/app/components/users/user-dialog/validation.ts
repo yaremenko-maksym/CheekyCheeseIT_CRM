@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { PaymentMethod, UserProfileDto } from '@crm/shared'
 import {
   isMonthlySalaryMissing,
+  SALARY_AMOUNT_DECIMAL_PLACES,
   salaryAmountFloorError,
   seniorRolesSchema,
   updateProfileSchema,
@@ -49,7 +50,7 @@ export function monthlySalaryError(
   // An empty field is sent as null (`payloads.ts`), so it is null here too: the shared rule tells a
   // legacy NULL resubmitted as is from NULL -> 0 (QA-L-2).
   const text = String(raw ?? '').trim()
-  const textError = amountTextError(text)
+  const textError = amountTextError(text, SALARY_AMOUNT_DECIMAL_PLACES)
   if (textError) return i18n._(textError)
   const amount = text === '' ? null : parseStrictAmount(text)
   if (isMonthlySalaryMissing(role, amount, original)) {

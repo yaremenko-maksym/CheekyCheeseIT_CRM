@@ -5,7 +5,7 @@
  * number, vocabulary skill and capitalised (likely proper) noun in the output
  * has to exist in the source. Pure: no I/O, no Nest providers.
  */
-import { canonicalSkill, mentionsSkill, SKILL_SYNONYM_GROUPS } from '@crm/shared'
+import { canonicalSkill, mentionsSkill, normalizeUnicode, SKILL_SYNONYM_GROUPS } from '@crm/shared'
 
 export interface FactSource {
   text: string
@@ -89,7 +89,7 @@ function* skillSpans(text: string): Generator<Candidate & { canonical: string }>
  * A capitalised word is skipped when it opens a sentence or is one letter long.
  */
 export function findUngroundedTokens(text: string, source: FactSource): string[] {
-  const output = text.normalize('NFC')
+  const output = normalizeUnicode(text, 'NFC')
   const grounded = (token: string) => {
     const lower = token.toLowerCase()
     // Stryker disable next-line StringLiteral: the masked word sits between non-token characters on both sides, so '' and ' ' tokenise alike (probed: 23,716 source shapes x every dictionary spelling, 0 differences)
