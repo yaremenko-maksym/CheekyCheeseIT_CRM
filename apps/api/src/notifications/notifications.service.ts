@@ -226,8 +226,8 @@ export class NotificationsService {
    * Unlike `refuse()`, a `try/catch` without a savepoint is enough here:
    * the whole producer path is ALREADY wrapped in a nested transaction
    * (`emitInTx`), and a Postgres error that would abort the event's transaction
-   * is rolled back to its savepoint. A savepoint of its own would add a second
-   * rollback round where the first already exists.
+   * is rolled back to its savepoint. The notification row is inside that savepoint, so a database
+   * error here costs the notification too; any other error costs only the email.
    */
   private async enqueueEmailInTx(
     tx: DrizzleTx,
@@ -270,7 +270,7 @@ export class NotificationsService {
       // Not a failure of the channel: `emitInTx` hands it to the retry of the whole transaction.
       if (isTransactionConflict(err)) throw err
       this.logger.error(
-        `Failed to enqueue notification email (the event and its notification are NOT rolled back): ${
+        `Failed to enqueue notification email (the event is NOT rolled back; after a database error its notification is): ${
           err instanceof Error ? err.message : String(err)
         } [type=${type}]`,
       )
