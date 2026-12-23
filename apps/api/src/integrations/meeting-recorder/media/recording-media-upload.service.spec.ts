@@ -1421,11 +1421,17 @@ describe('CRM media multipart completion contract', () => {
       expect(claim.table).toBe(recordingMediaUploads)
       expect(claim.values).toEqual({ status: 'completing', updatedAt: clock })
       const claimQuery = new PgDialect().sqlToQuery(claim.filter as never)
-      expect(claimQuery.params).toContain(upload.id)
-      expect(claimQuery.params).toContainEqual(clock)
-      expect(claimQuery.params).toContainEqual(new Date(clock.getTime() - 2 * 60 * 1000))
-      expect(claimQuery.sql).toContain('"status" = \'uploading\'')
-      expect(claimQuery.sql).toContain('"status" = \'completing\'')
+      // The id bounds both branches: outside one bracket the second would claim any stale upload.
+      expect(claimQuery.sql.replaceAll('"recording_media_uploads".', '')).toBe(
+        '("id" = $1 and (("status" = $2 and "expires_at" > $3) or ("status" = $4 and "updated_at" < $5)))',
+      )
+      expect(claimQuery.params).toEqual([
+        upload.id,
+        'uploading',
+        clock.toISOString(),
+        'completing',
+        new Date(clock.getTime() - 2 * 60 * 1000).toISOString(),
+      ])
       expect(returning).toHaveBeenCalledWith({ id: recordingMediaUploads.id })
 
       expect(claimRecords[0]).toMatchObject({

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { meetingRecorderMediaArtifactSchema } from '@crm/shared'
-import { and, asc, count, desc, eq, gt, inArray, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, lt, notInArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { DatabaseService } from '../../../database/database.service'
@@ -402,7 +402,20 @@ export class RecordingMediaUploadService {
         .where(
           and(
             eq(recordingMediaUploads.id, upload.id),
-            sql`(${recordingMediaUploads.status} = 'uploading' AND ${recordingMediaUploads.expiresAt} > ${now}) OR (${recordingMediaUploads.status} = 'completing' AND ${recordingMediaUploads.updatedAt} < ${new Date(now.getTime() - RECORDING_MEDIA_COMPLETION_LEASE_MS)})`,
+            // `or()` brackets itself; a raw `… OR …` in here would escape the id and claim any upload.
+            or(
+              and(
+                eq(recordingMediaUploads.status, 'uploading'),
+                gt(recordingMediaUploads.expiresAt, now),
+              ),
+              and(
+                eq(recordingMediaUploads.status, 'completing'),
+                lt(
+                  recordingMediaUploads.updatedAt,
+                  new Date(now.getTime() - RECORDING_MEDIA_COMPLETION_LEASE_MS),
+                ),
+              ),
+            ),
           ),
         )
         .returning({ id: recordingMediaUploads.id })
