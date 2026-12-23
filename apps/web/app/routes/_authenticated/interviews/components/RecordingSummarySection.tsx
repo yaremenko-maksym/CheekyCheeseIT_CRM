@@ -3,24 +3,22 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useInterviewRecordings } from '@/lib/meeting-recorder-api'
+import type { useInterviewRecordings } from '@/lib/meeting-recorder-api'
 import { RecordingDuration } from './RecordingDuration'
 
 type RecordingSummarySectionProps = {
-  interviewId: string
-  enabled: boolean
+  /** Owned by the sheet above its presentation, so a breakpoint swap that remounts this section does not refetch. */
+  recordingsQuery: ReturnType<typeof useInterviewRecordings>
   headingRef: RefObject<HTMLHeadingElement | null>
   onOpenRecording: (recordingId: string) => void
 }
 
 export function RecordingSummarySection({
-  interviewId,
-  enabled,
+  recordingsQuery,
   headingRef,
   onOpenRecording,
 }: RecordingSummarySectionProps) {
   const { t, i18n } = useLingui()
-  const recordingsQuery = useInterviewRecordings(interviewId, enabled)
 
   return (
     <section className="space-y-3" aria-labelledby="interview-recordings-heading">

@@ -296,6 +296,7 @@ export function InterviewDetailView({
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent
+              data-testid="confirm-delete-dialog"
               // Phone: anchored to the bottom like an action sheet (frame delete-confirm-320/375);
               // tablet and desktop: the centred dialog.
               className="gap-3 max-sm:bottom-0 max-sm:top-auto max-sm:translate-y-0 max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:max-w-md"
@@ -313,6 +314,7 @@ export function InterviewDetailView({
                   desktop: two equal halves, «Скасувати» left (spec §9 "Dialog footers"). */}
               <AlertDialogFooter className="gap-2 pt-1 sm:grid sm:grid-cols-2 sm:space-x-0">
                 <AlertDialogCancel
+                  data-testid="cancel-button"
                   disabled={pending}
                   className="mt-0 h-auto border-transparent bg-secondary font-semibold text-secondary-foreground min-h-11 lg:min-h-9"
                 >
