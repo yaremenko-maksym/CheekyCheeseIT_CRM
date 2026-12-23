@@ -375,36 +375,39 @@ export class RecordingMediaUploadService {
         throw mediaError('MEDIA_PARTS_INVALID', HttpStatus.UNPROCESSABLE_ENTITY)
     }
 
-    // Claim a bounded completion lease atomically, protecting against concurrent completes.
+    // Claim a bounded completion lease atomically, protecting against concurrent completes. Both
+    // claims or none: a lease left on a purging artifact would hold its deletion back.
     const now = new Date()
-    const [claimed] = await this.db.db
-      .update(recordingMediaUploads)
-      .set({
-        status: 'completing',
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(recordingMediaUploads.id, upload.id),
-          sql`(${recordingMediaUploads.status} = 'uploading' AND ${recordingMediaUploads.expiresAt} > ${now}) OR (${recordingMediaUploads.status} = 'completing' AND ${recordingMediaUploads.updatedAt} < ${new Date(now.getTime() - RECORDING_MEDIA_COMPLETION_LEASE_MS)})`,
-        ),
-      )
-      .returning({ id: recordingMediaUploads.id })
-    if (!claimed) throw mediaError('MEDIA_UPLOAD_COMPLETING', HttpStatus.CONFLICT)
-    const [claimedArtifact] = await this.db.db
-      .update(recordingMediaArtifacts)
-      .set({ status: 'completing' })
-      // Never out of a purge that committed since `findAttempt`: the artifact would end `ready`
-      // and no retry would remove the media (PR #1698).
-      .where(
-        and(
-          eq(recordingMediaArtifacts.id, artifact.id),
-          notInArray(recordingMediaArtifacts.status, ['purging', 'purged']),
-        ),
-      )
-      .returning({ id: recordingMediaArtifacts.id })
-    // The same answer as `markReady`, before storage builds an object the purge must delete.
-    if (!claimedArtifact) throw mediaError('MEDIA_RECORDING_PURGED', HttpStatus.GONE)
+    await this.db.db.transaction(async (tx) => {
+      const [claimedArtifact] = await tx
+        .update(recordingMediaArtifacts)
+        .set({ status: 'completing' })
+        // Never out of a purge that committed since `findAttempt`: the artifact would end `ready`
+        // and no retry would remove the media (PR #1698).
+        .where(
+          and(
+            eq(recordingMediaArtifacts.id, artifact.id),
+            notInArray(recordingMediaArtifacts.status, ['purging', 'purged']),
+          ),
+        )
+        .returning({ id: recordingMediaArtifacts.id })
+      // The same answer as `markReady`, before storage builds an object the purge must delete.
+      if (!claimedArtifact) throw mediaError('MEDIA_RECORDING_PURGED', HttpStatus.GONE)
+      const [claimed] = await tx
+        .update(recordingMediaUploads)
+        .set({
+          status: 'completing',
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(recordingMediaUploads.id, upload.id),
+            sql`(${recordingMediaUploads.status} = 'uploading' AND ${recordingMediaUploads.expiresAt} > ${now}) OR (${recordingMediaUploads.status} = 'completing' AND ${recordingMediaUploads.updatedAt} < ${new Date(now.getTime() - RECORDING_MEDIA_COMPLETION_LEASE_MS)})`,
+          ),
+        )
+        .returning({ id: recordingMediaUploads.id })
+      if (!claimed) throw mediaError('MEDIA_UPLOAD_COMPLETING', HttpStatus.CONFLICT)
+    })
 
     try {
       const actual = await this.storage.listParts(upload.storageKey, upload.storageUploadId)

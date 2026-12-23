@@ -686,9 +686,10 @@ function retryFixture(total: number, isFailing: (index: number) => boolean) {
   const scan = (filter: unknown) => {
     const query = new PgDialect().sqlToQuery(filter as never)
     const [status, after] = query.params as [string, string | undefined]
-    const limit = async (count: number) =>
-      rows.filter((row) => row.status === status && (!after || row.id > after)).slice(0, count)
+    const matching = () => rows.filter((row) => row.status === status && (!after || row.id > after))
+    const limit = async (count: number) => matching().slice(0, count)
     return {
+      matching,
       limit,
       orderBy: (order: unknown) => {
         scans.push(`${query.sql} order by ${new PgDialect().sqlToQuery(order as never).sql}`)
@@ -720,6 +721,7 @@ function retryFixture(total: number, isFailing: (index: number) => boolean) {
         },
       }),
     }),
+    $count: async (_table: unknown, filter: unknown) => scan(filter).matching().length,
     transaction: (fn: (value: typeof tx) => Promise<unknown>) => fn(tx),
   }
   const deleteObject = vi.fn(async (key: string) => {
@@ -776,17 +778,25 @@ describe('retryPendingPurges reaches every pending artifact', () => {
   })
 
   it('says where the next run goes on when a run hits its limit, and nothing when it saw all', async () => {
-    const full = retryFixture(100, () => true)
+    const full = retryFixture(102, () => true)
     await full.service.retryPendingPurges()
     expect(log.mock.calls).toEqual([
       [
-        `Meeting Recorder media purge retry: limit of 100 reached, the next run goes on after artifact ${full.rows[99]!.id}`,
+        `Meeting Recorder media purge retry: limit of 100 reached, 2 left, the next run goes on after artifact ${full.rows[99]!.id}`,
       ],
     ])
     log.mockClear()
 
     await retryFixture(99, () => true).service.retryPendingPurges()
     expect(log).not.toHaveBeenCalled()
+  })
+
+  it('starts over after a full batch that was also the last one', async () => {
+    const { service, deleteObject } = retryFixture(100, () => true)
+    await service.retryPendingPurges()
+    expect(log).not.toHaveBeenCalled()
+    await service.retryPendingPurges()
+    expect(deleteObject).toHaveBeenCalledTimes(200)
   })
 
   it('never runs twice at once, though storage timeouts can make a run outlast the next tick', () => {

@@ -202,6 +202,13 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
     ).rejects.toMatchObject({ response: { code: 'MEDIA_RECORDING_PURGED' } })
     // Still `purging`, the marker `retryPendingPurges` looks for.
     expect(await artifactStatus()).toBe('purging')
+    // And no lease, which would hold the deletion back for two minutes.
+    const { rows } = await raw.query(
+      `SELECT status FROM recording_media_uploads
+        WHERE artifact_id IN (SELECT id FROM recording_media_artifacts WHERE connection_id = $1)`,
+      [CONNECTION_ID],
+    )
+    expect(rows).toEqual([{ status: 'uploading' }])
   })
 
   it('a whole transfer and a new media token pass the foreign key lock of an open audit insert', async () => {
