@@ -130,9 +130,10 @@ CI активных PR) и alert-fatigue. Отсюда — прогон **на �
 
 ## 4. Алерт о красном main
 
-Job `post_merge_alert` (`ci.yml`) агрегирует четыре ноги (`quality` /
-`integration` / `e2e_summary` / `mutation` — `mutation` добавлен 2026-09-03,
-task-infra-split-mutation-gate) и вызывает `scripts/devops/post-merge-alert.sh`.
+Job `post_merge_alert` (`ci.yml`) rolls up five legs (`quality` /
+`integration` / `e2e_summary` / `mutation_summary` / `timing_specs`;
+`mutation` was added 2026-09-03, task-infra-split-mutation-gate) and calls
+`scripts/devops/post-merge-alert.sh`.
 
 **Канал:** приватный репо `yaremenko-maksym/cheekycheese-telemetry` через
 `TELEMETRY_ISSUES_PAT` (тот же секрет, что у telemetry-digest) — это канал,
@@ -175,8 +176,12 @@ validates the superset) never reaches the verdict: the job's `if:` is
 `!cancelled()`, not `always()`. With `always()` it did run, and the aggregators
 `quality` / `e2e_summary` / `mutation_summary` (kept on `always()` as required
 contexts) had already failed on their `cancelled` legs, so every superseded run
-opened a false alert (audit J1). A single leg cut by its own `timeout-minutes`
-does not cancel the run and still alerts through its aggregator.
+opened a false alert (audit J1). A leg cut by its own `timeout-minutes` leaves
+`cancelled()` false in dependent jobs (measured in run 51371263528; the run
+itself then concludes `cancelled`), so the alert job still runs: a timed-out leg
+behind `quality` / `integration` / `e2e_summary` / `mutation_summary` alerts
+through that aggregator's failure. `timing_specs` has no aggregator, so its own
+timeout reads `cancelled` and lands in `inconclusive` (a warning, no issue).
 
 **About `inconclusive`.** In a run that was not cancelled, this means an
 infrastructure failure: a job did not start, a runner died, a docker pull timed
@@ -247,7 +252,10 @@ task-infra-silent-failures (2026-08-01) добавил `.github/workflows/deploy
 
 ## 5. Конфликты и гонки (проверено)
 
-- **`concurrency` с деплоем.** `ci.yml` → группа `ci-${{ github.ref }}`,
+- **`concurrency` с деплоем.** `ci.yml` → группа
+  `ci-${{ github.ref }}-<checked-out ref>` (`main` for a push, a PR, or a
+  dispatch with `inputs.ref` empty or `main`; otherwise `inputs.ref`, so a
+  dispatch on main that checks out another ref cannot cancel main's own run),
   `deploy.yml` → `deploy-production`. Группы не пересекаются, взаимной отмены
   нет. Post-merge CI и деплой идут **параллельно**.
 - **Post-merge CI НЕ гейтит деплой** — сознательно. Гейтить = +15-20 мин к
@@ -255,12 +263,14 @@ task-infra-silent-failures (2026-08-01) добавил `.github/workflows/deploy
   задеплоенному состоянию, и в теле issue это написано прямым текстом (решение
   — откат или хотфикс).
 - **Частые мержи подряд.** `cancel-in-progress: true` на группе
-  `ci-refs/heads/main`: следующий мерж отменяет незавершённый post-merge
+  `ci-refs/heads/main-main`: следующий мерж отменяет незавершённый post-merge
   прогон. Промежуточный коммит остаётся невалидированным, но валидируется
   надмножество — актуальный main. Поэтому `cancelled` в алерте трактуется как
   «ничего не делать»: отменённый прогон ≠ красный main. The alert job enforces
   this with `if: !cancelled()` (skipped in a cancelled run), pinned by
-  `scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh`.
+  `scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh`. During a
+  burst of merges nothing reports while each run is cancelled by the next; the
+  last run of the burst is not cancelled and reports for the whole burst.
 - **Рекурсии нет.** `ci.yml` больше вообще ничего не диспатчит: единственный
   диспатч живёт в `auto-merge-on-label.yml`, который работает на
   `pull_request: labeled` и в post-merge прогонах не участвует.

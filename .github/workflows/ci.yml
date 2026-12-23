@@ -23,7 +23,10 @@ on:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The checked-out ref is part of the key: a dispatch on main with another `inputs.ref` must not
+  # cancel main's own run. '' (push / PR) and 'main' (the dispatch default, used by
+  # auto-merge-on-label and owner-verdict-merge) share one group, so merges still supersede each other.
+  group: ci-${{ github.ref }}-${{ (inputs.ref == '' || inputs.ref == 'main') && 'main' || inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -3080,8 +3083,12 @@ jobs:
     # merge). The aggregators `quality` / `e2e_summary` / `mutation_summary` keep
     # `always()` as required contexts, so in a cancelled run they fail on their
     # `cancelled` legs; with `always()` here that read as a red main (audit J1).
-    # A leg cut by its own `timeout-minutes` does not cancel the run, so it still
-    # alerts through its aggregator. Pinned by
+    # A leg cut by its own `timeout-minutes` leaves `cancelled()` false in dependent
+    # jobs (measured in run 51371263528, audit J1), so this job still runs: a timed-out
+    # leg behind `quality` / `integration` / `e2e_summary` / `mutation_summary` alerts
+    # through that aggregator's failure. `timing_specs` has no aggregator: its own
+    # timeout reads `cancelled` here and lands in `inconclusive` (a warning, no issue).
+    # The whole `if:` is pinned by
     # scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh.
     # Guarded to main + non-PR so PR runs and feature-branch dispatches never open alerts.
     #

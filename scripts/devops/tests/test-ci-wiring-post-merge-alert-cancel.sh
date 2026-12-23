@@ -7,12 +7,19 @@
 # contexts: a skipped required check can count as passing), so in a cancelled run they still run,
 # see `cancelled` legs and fail. With `always()` the `post_merge_alert` job then read those failures
 # and opened a false "CI is red on main" alert (runs 51334268378, 51341323172, 51348144580).
-# `!cancelled()` skips the alert job when the whole run was cancelled; a single leg cut by its own
-# `timeout-minutes` does not cancel the run, so it still alerts through its aggregator.
+# `!cancelled()` skips the alert job when the whole run was cancelled. A leg cut by its own
+# `timeout-minutes` leaves `cancelled()` false in dependent jobs (measured: run 51371263528), so a
+# timed-out leg behind an aggregator still alerts; `timing_specs` has no aggregator and reads
+# `inconclusive`.
 #
 # The checker asserts, on the REAL ci.yml:
-#   1. job `post_merge_alert` has an `if:` that contains `!cancelled()` and not `always()`;
-#   2. jobs `quality`, `e2e_summary`, `mutation_summary` still have `always()` in their `if:`.
+#   1. job `post_merge_alert` has a job-level `if:` that, whitespace-collapsed, is EXACTLY the
+#      expected expression: one `${{ }}` pair from the first to the last character (text after the
+#      braces makes GitHub read a non-empty string, i.e. always true), `!cancelled()` with no other
+#      status function, and the main-only, non-PR and dispatch-ref guards;
+#   2. jobs `quality`, `e2e_summary`, `mutation_summary` still have `always()` in their `if:`;
+#   3. the workflow concurrency group keys on the checked-out ref, so a dispatch on main with another
+#      `inputs.ref` cannot cancel main's own run.
 # The negative cases run the same checker against mutated copies of the real file.
 set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -35,93 +42,148 @@ except OSError as e:
     print(f"FAIL: cannot read {path}: {e}")
     sys.exit(1)
 
-# Job-level `if:` per job under top-level `jobs:` (2-space job keys, 4-space job fields).
-# A block scalar (`>-`, `|`, ...) takes every following line indented deeper than 4 spaces.
+EXPECTED_ALERT_IF = (
+    "${{ !cancelled() && github.ref == 'refs/heads/main' && "
+    "github.event_name != 'pull_request' && "
+    "(github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main') }}"
+)
+EXPECTED_GROUP = (
+    "ci-${{ github.ref }}-${{ (inputs.ref == '' || inputs.ref == 'main') && 'main' || inputs.ref }}"
+)
+
+def scalar(i, value, field_indent):
+    """Value of a key at line i: inline, or a block scalar (`>-`, `|`, ...) taking every following
+    line indented deeper than the key. Returns (value, last line index)."""
+    if re.fullmatch(r"[>|][+-]?", value):
+        parts = []
+        deeper = re.compile(r"^ {%d,}\S" % (field_indent + 1))
+        while i + 1 < len(lines) and (lines[i + 1].strip() == "" or deeper.match(lines[i + 1])):
+            i += 1
+            parts.append(lines[i].strip())
+        value = " ".join(p for p in parts if p)
+    return value, i
+
+# Job-level `if:` per job under top-level `jobs:` (2-space job keys, 4-space job fields), and the
+# workflow-level `concurrency.group`.
 conds = {}
-in_jobs = False
+group = None
+section = None
 job = None
 i = 0
 while i < len(lines):
     line = lines[i]
-    if re.match(r"^jobs:\s*$", line):
-        in_jobs = True
-    elif in_jobs and re.match(r"^\S", line) and not line.startswith("#"):
-        in_jobs = False
+    top = re.match(r"^([A-Za-z_][A-Za-z0-9_-]*):", line)
+    if top:
+        section = top.group(1)
         job = None
-    elif in_jobs:
+    elif section == "jobs":
         m = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
         if m:
             job = m.group(1)
         else:
             m = re.match(r"^    if:\s*(.*)$", line)
             if m and job:
-                value = m.group(1).strip()
-                if re.fullmatch(r"[>|][+-]?", value):
-                    parts = []
-                    while i + 1 < len(lines) and (
-                        lines[i + 1].strip() == "" or re.match(r"^ {5,}\S", lines[i + 1])
-                    ):
-                        i += 1
-                        parts.append(lines[i].strip())
-                    value = " ".join(p for p in parts if p)
-                conds[job] = value
+                conds[job], i = scalar(i, m.group(1).strip(), 4)
+    elif section == "concurrency":
+        m = re.match(r"^  group:\s*(.*)$", line)
+        if m:
+            group, i = scalar(i, m.group(1).strip(), 2)
     i += 1
 
+def norm(s):
+    return re.sub(r"\s+", " ", s).strip() if s is not None else None
+
 errors = []
-alert = conds.get("post_merge_alert")
-if alert is None:
+if "post_merge_alert" not in conds:
     errors.append("job post_merge_alert has no job-level if:")
-else:
-    if "!cancelled()" not in alert:
-        errors.append(f"post_merge_alert if: does not contain !cancelled(): {alert}")
-    if "always()" in alert:
-        errors.append(f"post_merge_alert if: still contains always(): {alert}")
+elif norm(conds["post_merge_alert"]) != EXPECTED_ALERT_IF:
+    errors.append(
+        "post_merge_alert if: is not the expected expression\n"
+        f"  expected: {EXPECTED_ALERT_IF}\n  actual:   {norm(conds['post_merge_alert'])}"
+    )
 for agg in ("quality", "e2e_summary", "mutation_summary"):
     c = conds.get(agg)
     if c is None or "always()" not in c:
         errors.append(f"required aggregator {agg} lost always() in its if: {c}")
+if norm(group) != EXPECTED_GROUP:
+    errors.append(
+        "concurrency group does not key on the checked-out ref\n"
+        f"  expected: {EXPECTED_GROUP}\n  actual:   {norm(group)}"
+    )
 
 if errors:
     for e in errors:
         print(f"FAIL: {e}")
     sys.exit(1)
-print("OK: post_merge_alert skips cancelled runs; quality, e2e_summary, mutation_summary keep always()")
+print("OK: post_merge_alert if: is the expected !cancelled() expression; "
+      "quality, e2e_summary, mutation_summary keep always(); concurrency keys on the checked-out ref")
 PY
 }
 
 # mutate <name> <sed-script> -> path of a copy of the real ci.yml with the edit applied.
+# Fails the test when the edit changed nothing, so a red case can never pass vacuously.
 mutate() {
   local out="$WS/$1.yml"
   sed -E "$2" "$CI_YML" >"$out"
+  if cmp -s "$CI_YML" "$out"; then
+    echo "harness: mutation '$1' did not change ci.yml" >&2
+    exit 2
+  fi
   printf '%s' "$out"
 }
 
-# The pre-fix condition: `always()` in place of `!cancelled()` on the alert job.
-OLD_ALWAYS="$(mutate old-always 's#\$\{\{ !cancelled\(\) && github\.ref#${{ always() \&\& github.ref#')"
-# Both functions: `always()` still runs the job in a cancelled run.
-BOTH="$(mutate both 's#\$\{\{ !cancelled\(\) && github\.ref#${{ always() \&\& !cancelled() \&\& github.ref#')"
-# An aggregator moved off always(): a skipped required check can count as passing.
-QUALITY_OFF="$(mutate quality-off '/^  quality:$/,/^    if:/s#^    if: always\(\)$#    if: ${{ !cancelled() }}#')"
+# Every alert-job edit is scoped to the job, from its key to its `permissions:` line.
+ALERT='/^  post_merge_alert:$/,/^    permissions:/'
 
-assert_green "real ci.yml: alert skips cancelled runs, aggregators keep always()" \
-  --contains "OK: post_merge_alert skips cancelled runs" \
+OLD_ALWAYS="$(mutate old-always "$ALERT"'s#\$\{\{ !cancelled\(\) && #${{ always() \&\& #')" || exit 2
+BOTH="$(mutate both "$ALERT"'s#\$\{\{ !cancelled\(\) && #${{ always() \&\& !cancelled() \&\& #')" || exit 2
+WITH_SUCCESS="$(mutate with-success "$ALERT"'s#\$\{\{ !cancelled\(\) && #${{ !cancelled() \&\& success() \&\& #')" || exit 2
+WITH_NOT_FAILURE="$(mutate with-not-failure "$ALERT"'s#\$\{\{ !cancelled\(\) && #${{ !cancelled() \&\& !failure() \&\& #')" || exit 2
+TRAILING_TEXT="$(mutate trailing-text "$ALERT"'{s#\$\{\{ !cancelled\(\) && #${{ !cancelled() }} \&\& #;s#inputs\.ref == '"'main'"'\) \}\}$#inputs.ref == '"'main'"')#;}')" || exit 2
+NO_MAIN="$(mutate no-main "$ALERT"'s# github\.ref == '"'refs/heads/main'"' &&##')" || exit 2
+NO_NON_PR="$(mutate no-non-pr "$ALERT"'{/^ +github\.event_name != '"'pull_request'"' &&$/d;}')" || exit 2
+NO_DISPATCH_REF="$(mutate no-dispatch-ref "$ALERT"'{s#(github\.event_name != '"'pull_request'"') &&$#\1 }}#;/^ +\(github\.event_name != '"'workflow_dispatch'"'/d;}')" || exit 2
+NO_IF="$(mutate no-if "$ALERT"'{/^    if: >-$/,/\}\}$/d;}')" || exit 2
+RENAMED="$(mutate renamed 's#^  post_merge_alert:$#  post_merge_alarm:#')" || exit 2
+QUALITY_OFF="$(mutate quality-off '/^  quality:$/,/^    if:/s#^    if: always\(\)$#    if: ${{ !cancelled() }}#')" || exit 2
+E2E_OFF="$(mutate e2e-off '/^  e2e_summary:$/,/^    if:/s#^    if: always\(\) && #    if: !cancelled() \&\& #')" || exit 2
+MUTATION_OFF="$(mutate mutation-off '/^  mutation_summary:$/,/^    if:/s#^    if: always\(\) && #    if: !cancelled() \&\& #')" || exit 2
+OLD_GROUP="$(mutate old-group 's#^  group: ci-\$\{\{ github\.ref \}\}-.*$#  group: ci-${{ github.ref }}#')" || exit 2
+
+assert_green "real ci.yml: exact alert if:, aggregators keep always(), group keys on the ref" \
+  --contains "OK: post_merge_alert if: is the expected !cancelled() expression" \
   -- check_wiring "$CI_YML"
 
+NOT_EXPECTED="post_merge_alert if: is not the expected expression"
 assert_red "alert job back on always() (the false-alarm condition) -> red" \
-  --contains "post_merge_alert if: does not contain !cancelled()" \
-  --contains "post_merge_alert if: still contains always()" \
-  -- check_wiring "$OLD_ALWAYS"
-
+  --contains "$NOT_EXPECTED" -- check_wiring "$OLD_ALWAYS"
 assert_red "alert job with always() && !cancelled() -> red" \
-  --contains "post_merge_alert if: still contains always()" \
-  -- check_wiring "$BOTH"
-
+  --contains "$NOT_EXPECTED" -- check_wiring "$BOTH"
+assert_red "alert job with !cancelled() && success() (no alert on a failed leg) -> red" \
+  --contains "$NOT_EXPECTED" -- check_wiring "$WITH_SUCCESS"
+assert_red "alert job with !cancelled() && !failure() (no alert on a failed leg) -> red" \
+  --contains "$NOT_EXPECTED" -- check_wiring "$WITH_NOT_FAILURE"
+assert_red "text after the closing braces (an always-true string) -> red" \
+  --contains "$NOT_EXPECTED" -- check_wiring "$TRAILING_TEXT"
+assert_red "main-only guard dropped -> red" \
+  --contains "$NOT_EXPECTED" -- check_wiring "$NO_MAIN"
+assert_red "non-PR guard dropped -> red" \
+  --contains "$NOT_EXPECTED" -- check_wiring "$NO_NON_PR"
+assert_red "dispatch-ref guard dropped -> red" \
+  --contains "$NOT_EXPECTED" -- check_wiring "$NO_DISPATCH_REF"
+assert_red "alert job without an if: -> red" \
+  --contains "job post_merge_alert has no job-level if:" -- check_wiring "$NO_IF"
+assert_red "alert job renamed -> red" \
+  --contains "job post_merge_alert has no job-level if:" -- check_wiring "$RENAMED"
 assert_red "aggregator quality moved to !cancelled() -> red" \
-  --contains "required aggregator quality lost always()" \
-  -- check_wiring "$QUALITY_OFF"
-
+  --contains "required aggregator quality lost always()" -- check_wiring "$QUALITY_OFF"
+assert_red "aggregator e2e_summary moved to !cancelled() -> red" \
+  --contains "required aggregator e2e_summary lost always()" -- check_wiring "$E2E_OFF"
+assert_red "aggregator mutation_summary moved to !cancelled() -> red" \
+  --contains "required aggregator mutation_summary lost always()" -- check_wiring "$MUTATION_OFF"
+assert_red "concurrency group back to ci-\${{ github.ref }} -> red" \
+  --contains "concurrency group does not key on the checked-out ref" -- check_wiring "$OLD_GROUP"
 assert_red "ci.yml missing -> red, never a silent pass" \
-  --contains "FAIL: cannot read" \
-  -- check_wiring "$WS/absent.yml"
+  --contains "FAIL: cannot read" -- check_wiring "$WS/absent.yml"
 
 guard_test_summary "test-ci-wiring-post-merge-alert-cancel.sh"
