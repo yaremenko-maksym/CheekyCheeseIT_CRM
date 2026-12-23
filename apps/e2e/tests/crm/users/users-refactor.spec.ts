@@ -480,7 +480,8 @@ test.describe('Users page refactor (PR 2)', () => {
         const dialog = await openConfirm(page, width, USERS.senior)
         const input = page.getByTestId('archive-confirm-name-input')
         const submit = page.getByTestId('archive-confirm-submit')
-        const cancel = dialog.getByRole('button', { name: 'Скасувати' })
+        // «Скасувати», and «Закрити» while the request runs.
+        const cancel = dialog.getByRole('button', { name: /^(Скасувати|Закрити)$/ })
         await expect(page.getByTestId('archive-warning-senior')).toBeVisible()
         await expect(input).not.toBeFocused()
         await shot('archive-sheet-full')
@@ -513,23 +514,23 @@ test.describe('Users page refactor (PR 2)', () => {
 
         const bar = async () => [
           await dialog.boundingBox(),
-          await cancel.boundingBox(),
+          (await cancel.boundingBox())?.y,
           await submit.boundingBox(),
         ]
         const before = await bar()
         await submit.click()
         await expect(submit).toHaveAttribute('aria-busy', 'true')
         expect(await bar()).toEqual(before)
-        await cancel.click({ force: true })
-        await page.keyboard.press('Escape')
-        await page.mouse.click(width / 2, 8)
-        await expect(submit).toHaveAttribute('aria-busy', 'true')
         // The bar may follow the keyboard down, the impact does not unfold over the running request.
         await expect(page.getByTestId('archive-impact-summary')).toBeVisible()
         await shot('archive-sheet-pending')
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
         ).toBeLessThanOrEqual(0)
+        // Closed while it runs: the list says so instead of losing it.
+        await cancel.click()
+        await expect(dialog).toHaveCount(0)
+        await expect(page.getByTestId('user-write-archive-pending')).toBeVisible()
       })
     }
   })

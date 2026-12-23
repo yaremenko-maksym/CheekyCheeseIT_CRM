@@ -1,0 +1,125 @@
+/**
+ * What the user form and the archive confirm show when something went wrong (spec `users.md` §2.5,
+ * §2.9): every state fits every device class and its texts can be read (WCAG 1.4.3).
+ */
+import type { Page, Route } from '@playwright/test'
+import { test, expect, USERS } from '../../fixtures'
+import { onEveryWidth } from '../../fixtures/screen-check'
+import { fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
+
+const JUNIOR = USERS.junior
+const HR = USERS.hr
+
+/** Answers every `method` request to `url` with `how`. */
+const answer = (page: Page, method: string, url: RegExp, how: (route: Route) => Promise<void>) =>
+  page.route(url, (route) => (route.request().method() === method ? how(route) : route.fallback()))
+const lose = (route: Route) => route.abort('connectionreset')
+const refuse = (status: number, body: object) => (route: Route) =>
+  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+const form = (page: Page) => page.getByTestId('user-dialog')
+
+async function saveName(page: Page, how: (route: Route) => Promise<void>) {
+  await answer(page, 'PATCH', new RegExp(`/api/users/${JUNIOR.id}$`), how)
+  await page.goto('/users')
+  await page.getByTestId(`user-row-edit-${JUNIOR.id}`).click()
+  await expect(page.getByTestId('user-dialog-name')).toBeEnabled()
+  await page.getByTestId('user-dialog-name').fill('Junior Renamed')
+  await page.getByTestId('user-dialog-submit').click()
+}
+
+async function create(page: Page) {
+  await page.goto('/users')
+  await openCreateForm(page)
+  await fillPerson(page, { email: 'daryna@example.com', name: 'Дарина Ярошенко' })
+  await toStep(page, 3)
+  await page.getByTestId('user-dialog-legal-full-name').fill('Ярошенко Дарина Іванівна')
+  await page.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
+  await page.getByTestId('user-dialog-wallet').fill('0x' + '0'.repeat(40))
+  await page.getByTestId('amount-currency-amount-input').fill('1000')
+}
+
+test.describe('Users: states of the form', () => {
+  test('an edit without an answer: «Перевірити» in the place of «Зберегти»', async ({
+    asAdmin: page,
+  }) => {
+    await saveName(page, lose)
+    await expect(page.getByTestId('user-edit-unknown')).toBeFocused()
+    await expect(page.getByTestId('user-dialog-check')).toBeVisible()
+    await expect(page.getByTestId('user-dialog-submit')).toHaveCount(0)
+    await onEveryWidth(page, 'edit-unknown', form(page))
+  })
+
+  test('a refused field: the message stands at it, and it has the focus', async ({
+    asAdmin: page,
+  }) => {
+    await saveName(
+      page,
+      refuse(400, {
+        statusCode: 400,
+        message: 'Validation failed',
+        errors: [{ path: 'displayName', code: 'DISPLAY_NAME_MIN', message: 'English' }],
+      }),
+    )
+    const name = page.getByTestId('user-dialog-name')
+    await expect(name).toBeFocused()
+    await expect(name).toHaveAttribute('aria-invalid', 'true')
+    await expect(form(page).getByText('Ім’я: мінімум 2 символи')).toBeVisible()
+    await onEveryWidth(page, 'edit-field-refused', form(page))
+  })
+
+  test('a create without an answer', async ({ asAdmin: page }) => {
+    await answer(page, 'POST', /\/api\/users$/, lose)
+    await create(page)
+    await page.getByTestId('user-dialog-submit').click()
+    await expect(page.getByTestId('user-create-unknown')).toBeVisible()
+    await onEveryWidth(page, 'create-unknown', form(page))
+  })
+
+  test('no exchange rate: the reason and the retry at the salary', async ({ asAdmin: page }) => {
+    test.slow()
+    await page.route(/\/api\/finance\/exchange-rate/, refuse(503, {}))
+    await create(page)
+    await page.getByLabel('Валюта').click()
+    await page.getByRole('option', { name: 'UAH' }).click()
+    const retry = page.getByTestId('user-salary-rate-retry')
+    await onEveryWidth(page, 'create-no-rate', form(page), async () => {
+      // Another container asks for the rate anew, so every width waits for its failure.
+      await expect(form(page).getByText(/Не вдалося завантажити курс валют/)).toBeVisible({
+        timeout: 20_000,
+      })
+      await retry.scrollIntoViewIfNeeded()
+    })
+  })
+
+  test('after the create: the result, then the steps with the fields that are fixed now', async ({
+    asAdmin: page,
+  }) => {
+    await create(page)
+    await page.getByTestId('user-dialog-submit').click()
+    await expect(page.getByTestId('user-create-result')).toBeVisible()
+    await onEveryWidth(page, 'create-result', form(page))
+    await page.getByTestId('wizard-back-btn').click()
+    await toStep(page, 1)
+    await expect(page.getByTestId('user-form-lock-note')).toBeVisible()
+    await onEveryWidth(page, 'create-back-locked', form(page))
+  })
+})
+
+test.describe('Users: states of the archive confirm', () => {
+  const CASES = [
+    ['archive-unknown', lose],
+    ['archive-failed', refuse(403, { statusCode: 403, code: 'FORBIDDEN' })],
+  ] as const
+  for (const [state, how] of CASES) {
+    test(`${state}: the reason stays in the dialog`, async ({ asAdmin: page }) => {
+      await answer(page, 'DELETE', new RegExp(`/api/users/${HR.id}$`), how)
+      await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${HR.id}`).click()
+      await page.getByTestId(`user-row-archive-${HR.id}`).click()
+      await page.getByTestId('archive-confirm-name-input').fill(HR.displayName)
+      await page.getByTestId('archive-confirm-submit').click()
+      await expect(page.getByTestId(state)).toBeVisible()
+      await onEveryWidth(page, state, page.getByRole('dialog').or(page.getByRole('alertdialog')))
+    })
+  }
+})

@@ -1,5 +1,5 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button'
 import { ArchiveUserConfirmDialog } from '@/components/users/ArchiveUserConfirmDialog'
 import { cn } from '@/lib/utils'
 import { UserDialog } from '@/components/users/UserDialog'
+import { UserWriteBanners } from '@/components/users/UserWriteBanners'
+import { dropWrite } from '@/lib/user-writes'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useLocale } from '@/lib/i18n'
@@ -106,6 +108,7 @@ function UsersPageContent({
 }) {
   const { i18n } = useLingui()
   const locale = useLocale()
+  const navigate = useNavigate()
   const [createOpen, setCreateOpen] = useState(false)
   const [editUser, setEditUser] = useState<UserProfileDto | null>(null)
   const [archiveUser, setArchiveUser] = useState<UserProfileDto | null>(null)
@@ -151,6 +154,7 @@ function UsersPageContent({
 
   const openCreate = () => {
     setEditUser(null)
+    setArchiveUser(null)
     setCreateOpen(true)
   }
   // No layout ever draws another status's rows: while the kept previous data stands in for an
@@ -218,13 +222,46 @@ function UsersPageContent({
     const active = document.activeElement ?? document.body
     if (!active.isConnected || active === document.body) focusSearch()
   }, [filtered])
+  const openEdit = (user: UserProfileDto) => {
+    setCreateOpen(false)
+    setArchiveUser(null)
+    setEditUser(user)
+  }
+  const openArchive = (user: UserProfileDto) => {
+    setCreateOpen(false)
+    setEditUser(null)
+    setArchiveUser(user)
+  }
+  const banners = (className: string) => (
+    <UserWriteBanners
+      className={className}
+      users={users}
+      onOpenUser={({ id, kind, userId }) => {
+        dropWrite(id)
+        const row = users?.find((user) => user.id === userId)
+        // Not in the list on the screen (filtered by status): the profile has the same actions.
+        if (!row) void navigate({ to: '/profile/$userId', params: { userId } })
+        else if (kind === 'archive') openArchive(row)
+        else openEdit(row)
+      }}
+      onShowInList={(email) => onSearchChange({ q: email, status: 'all' })}
+    />
+  )
   // Phone and tablet list on the v2 shell (Task 2.1 slice 2).
   const touchList = (device: 'mobile' | 'tablet') => (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <UsersTouchList device={device} onCreate={openCreate} {...listProps} />
+      <UsersTouchList
+        device={device}
+        onCreate={openCreate}
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        banners={banners('px-3 pt-2')}
+        {...listProps}
+      />
     </div>
   )
 
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+  const deskBanners = banners('px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-3')
   // Desktop table (Task 2.1 slice 3). The add button stays in the page: a route cannot fill the
   // shell top bar's action slot.
   const desktop = (
@@ -237,6 +274,7 @@ function UsersPageContent({
           </Button>
         </div>
       </PageHeader>
+      {deskBanners}
       <UsersDeskTable {...listProps} selectedId={editUser?.id ?? archiveUser?.id ?? null} />
     </>
   )
@@ -263,13 +301,21 @@ function UsersPageContent({
           // Add button after the dialog closes (mirrors Radix DialogTrigger).
           requestAnimationFrame(() => createTriggerRef.current?.focus())
         }}
+        onReopen={openCreate}
       />
-      <UserDialog mode="edit" docked user={editUser} onClose={closeRowContainer} />
+      <UserDialog
+        mode="edit"
+        docked
+        user={editUser}
+        onClose={closeRowContainer}
+        onReopen={(user) => user && openEdit(user)}
+      />
       <ArchiveUserConfirmDialog
         user={archiveUser}
         // The undo is the archived row's own restore, so it has that row's gate.
         canRestore={(user) => getUserRowActions({ ...user, archivedAt: new Date() }, meId).restore}
         onClose={closeRowContainer}
+        onReopen={openArchive}
       />
     </div>
   )

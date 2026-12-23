@@ -54,7 +54,7 @@ export function IdentitySection({
   isCreate,
   managerViewer = false,
   hideTitle,
-  locked = false,
+  locked,
   children,
 }: IdentitySectionProps) {
   const { t } = useLingui()

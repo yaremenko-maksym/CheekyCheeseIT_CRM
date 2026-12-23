@@ -207,7 +207,9 @@ test.describe('Users management page', () => {
       await page.goto('/users')
       await openCreateForm(page)
       await expect(page.getByTestId('user-dialog')).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'Створення', exact: true })).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: 'Новий користувач', exact: true }),
+      ).toBeVisible()
     })
 
     test('submits POST with all required fields', async ({ asAdmin: page }) => {

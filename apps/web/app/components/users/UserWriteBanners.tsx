@@ -1,0 +1,336 @@
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { CircleAlert, CircleHelp, Info, Loader2 } from 'lucide-react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { msg } from '@lingui/core/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { UserProfileDto } from '@crm/shared'
+import { Button } from '@/components/ui/button'
+import { snackbar } from '@/lib/undo-toast'
+import { cn } from '@/lib/utils'
+import { ConfirmCard } from './user-dialog/ConfirmCard'
+import {
+  checkWrite,
+  dropWrite,
+  patchWrite,
+  readArchived,
+  useWrites,
+  type Write,
+  type WriteState,
+} from '@/lib/user-writes'
+
+/** «Перевірити» of an archive or a restore: where the user is now is the whole answer. */
+export async function checkArchiveWrite(
+  queryClient: QueryClient,
+  { id, kind, userId, name }: Pick<Write, 'id' | 'kind' | 'name'> & { userId: string },
+): Promise<() => void> {
+  const archived = await readArchived(queryClient, userId)
+  return () => {
+    if (archived !== (kind === 'archive')) {
+      patchWrite(id, { state: 'failed' })
+      return
+    }
+    dropWrite(id)
+    void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
+    snackbar({ message: archived ? msg`Архівовано: ${name}` : msg`Користувача відновлено` })
+  }
+}
+
+/** Breaks before «@» and after a dot, never inside a word (R7-30). */
+function Email({ children }: { children: string }) {
+  return children.split(/(?=@)|(?<=\.)/).map((part, at) => (
+    <Fragment key={at}>
+      {at > 0 ? <wbr /> : null}
+      {part}
+    </Fragment>
+  ))
+}
+
+function Title({ write, name }: { write: Write; name: string }) {
+  const { kind, state, reloaded } = write
+  // Stryker disable next-line StringLiteral: only a create after a reload has none, and its title does not name one
+  const email = write.email ?? ''
+  if (kind === 'create') {
+    if (state === 'pending') {
+      return (
+        <Trans>
+          Створюємо користувача: <Email>{email}</Email>
+        </Trans>
+      )
+    }
+    if (state === 'exists') return <Trans>Схоже, цього користувача вже створено</Trans>
+    if (state === 'unchanged') {
+      return (
+        <Trans>
+          <Email>{email}</Email> у списку немає, схоже, користувача не створено.
+        </Trans>
+      )
+    }
+    if (reloaded) {
+      return (
+        <Trans>
+          Сторінку перезавантажено: невідомо, чи створено користувача. Перевірте список.
+        </Trans>
+      )
+    }
+    if (state === 'unknown') {
+      return (
+        <Trans>
+          Невідомо, чи створено <Email>{email}</Email>
+        </Trans>
+      )
+    }
+    return <Trans>Не вдалося створити користувача: {name}</Trans>
+  }
+  if (state === 'pending') {
+    if (kind === 'edit') return <Trans>Зберігаємо зміни: {name}</Trans>
+    if (kind === 'archive') return <Trans>Архівуємо: {name}</Trans>
+    if (kind === 'restore') return <Trans>Відновлюємо: {name}</Trans>
+    return <Trans>Зберігаємо контракт: {name}</Trans>
+  }
+  if (state === 'unknown') {
+    if (kind === 'edit') return <Trans>Невідомо, чи зміни збережено: {name}</Trans>
+    if (kind === 'archive') return <Trans>Невідомо, чи користувача {name} архівовано</Trans>
+    if (kind === 'restore') return <Trans>Невідомо, чи користувача {name} відновлено</Trans>
+    if (kind === 'contract') return <Trans>Невідомо, чи контракт збережено: {name}</Trans>
+    return <Trans>Невідомо, чи контракт позначено готовим до підписання: {name}</Trans>
+  }
+  if (state === 'conflict') {
+    return <Trans>Профіль змінили, поки зберігалися ваші зміни: {name}</Trans>
+  }
+  if (kind === 'edit') return <Trans>Не вдалося зберегти зміни: {name}</Trans>
+  if (kind === 'archive') return <Trans>Не вдалося архівувати: {name}</Trans>
+  if (kind === 'restore') return <Trans>Не вдалося відновити: {name}</Trans>
+  if (kind === 'contract') return <Trans>Не вдалося зберегти контракт: {name}</Trans>
+  return <Trans>Не вдалося позначити контракт готовим до підписання: {name}</Trans>
+}
+
+function Detail({ write }: { write: Write }) {
+  const { kind, state, reloaded, checkFailed, onOpen } = write
+  if (checkFailed) return <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans>
+  const form = kind === 'edit' || kind === 'contract' || kind === 'ready'
+  if (!form) return null
+  if (reloaded) {
+    return state === 'failed' ? (
+      <Trans>Сторінку перезавантажено: зміни не збережено. «Відкрити» покаже дані з сервера.</Trans>
+    ) : (
+      <Trans>Сторінку перезавантажено. «Відкрити» покаже дані з сервера.</Trans>
+    )
+  }
+  if (state !== 'unchanged') return null
+  return onOpen ? (
+    <Trans>Схоже, зміни не збережено. «Відкрити» поверне введене.</Trans>
+  ) : (
+    <Trans>Схоже, зміни не збережено. «Відкрити» покаже дані з сервера.</Trans>
+  )
+}
+
+const TONES = {
+  // Stryker disable StringLiteral: colours only; the icon and the text tell the tones apart
+  wait: { Icon: Loader2, box: 'border-border bg-card', icon: 'animate-spin text-primary' },
+  unknown: {
+    Icon: CircleHelp,
+    box: 'border-amber-500/40 bg-amber-500/10',
+    icon: 'text-amber-300',
+  },
+  failed: {
+    Icon: CircleAlert,
+    box: 'border-destructive/40 bg-destructive/10',
+    icon: 'text-red-400',
+  },
+  notice: { Icon: Info, box: 'border-border bg-card', icon: 'text-muted-foreground' },
+  // Stryker restore StringLiteral
+}
+const TONE_OF: Record<WriteState, keyof typeof TONES> = {
+  pending: 'wait',
+  unknown: 'unknown',
+  conflict: 'unknown',
+  exists: 'notice',
+  failed: 'failed',
+  unchanged: 'failed',
+}
+
+export interface UserWriteBannersProps {
+  /** The rows of the list: a banner restored after a reload finds its name there. */
+  users: readonly UserProfileDto[] | undefined
+  /** Opens the container of a write whose own one is gone. */
+  onOpenUser: (write: Write & { userId: string }) => void
+  onShowInList: (email: string) => void
+  /** The gaps around it, which the page knows. */
+  className?: string
+}
+
+/**
+ * The unsettled writes whose container is closed, above the list (spec `users.md` §2.9.1): newest
+ * first, two shown, the rest behind «Ще {n}».
+ */
+export function UserWriteBanners({
+  users,
+  onOpenUser,
+  onShowInList,
+  className,
+}: UserWriteBannersProps) {
+  const queryClient = useQueryClient()
+  const { t } = useLingui()
+  const closed = useWrites().filter((write) => !write.open)
+  const [expanded, setExpanded] = useState(false)
+  const [hiding, setHiding] = useState<string | null>(null)
+  const region = useRef<HTMLElement>(null)
+
+  if (closed.length === 0) return null
+  const nameOf = (write: Write) =>
+    write.name || users?.find((user) => user.id === write.userId)?.displayName || t`користувач`
+
+  const hide = (id: string) => {
+    setHiding(null)
+    dropWrite(id)
+    // The pressed button is gone: the focus stays with the banners, then goes to the status filter.
+    requestAnimationFrame(() => {
+      const next =
+        region.current ??
+        document.querySelector<HTMLElement>('[data-testid="users-status-tabs"] [aria-checked=true]')
+      next?.focus()
+    })
+  }
+
+  const actionOf = (write: Write): { label: ReactNode; run: () => void } | null => {
+    const { id, kind, state, userId, onOpen, onRetry, onCheck } = write
+    const reopen = () => {
+      // Stryker disable next-line ConditionalExpression: a type guard, the action is offered only with an id
+      if (userId) onOpenUser({ ...write, userId })
+    }
+    if (state === 'exists') {
+      return { label: <Trans>Показати в списку</Trans>, run: () => show(write) }
+    }
+    if (state === 'conflict' && onOpen) return { label: <Trans>Порівняти</Trans>, run: onOpen }
+    if (state === 'unknown') {
+      const check =
+        onCheck ??
+        (userId && (kind === 'archive' || kind === 'restore')
+          ? () => checkArchiveWrite(queryClient, { id, kind, userId, name: nameOf(write) })
+          : undefined)
+      if (check) {
+        return {
+          label: write.checking ? <Trans>Перевіряємо…</Trans> : <Trans>Перевірити</Trans>,
+          run: () => {
+            patchWrite(id, { onCheck: check })
+            void checkWrite(id)
+          },
+        }
+      }
+    }
+    if (onRetry) return { label: <Trans>Повторити</Trans>, run: onRetry }
+    if (onOpen) {
+      return {
+        label:
+          kind === 'create' && state === 'unchanged' ? (
+            <Trans>Створити знову</Trans>
+          ) : (
+            <Trans>Відкрити</Trans>
+          ),
+        run: onOpen,
+      }
+    }
+    return userId ? { label: <Trans>Відкрити</Trans>, run: reopen } : null
+  }
+  const show = ({ id, email }: Write) => {
+    dropWrite(id)
+    onShowInList(email ?? '')
+  }
+
+  const shown = expanded ? closed : closed.slice(0, 2)
+  const folded = closed.slice(shown.length)
+  return (
+    <section
+      ref={region}
+      tabIndex={-1}
+      aria-label={t`Незавершені зміни`}
+      data-testid="user-write-banners"
+      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+      className={cn('@container flex shrink-0 flex-col gap-1.5 outline-none', className)}
+    >
+      {shown.map((write) => {
+        const { Icon, box, icon } = TONES[TONE_OF[write.state]]
+        const action = actionOf(write)
+        return (
+          <div
+            key={write.id}
+            role={TONE_OF[write.state] === 'failed' ? 'alert' : 'status'}
+            data-testid={`user-write-${write.kind}-${write.state}`}
+            className={cn(
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              'flex flex-col gap-2 rounded-xl border p-3 text-sm @[40rem]:flex-row @[40rem]:items-center',
+              box,
+            )}
+          >
+            <div className="flex min-w-0 flex-1 gap-2.5">
+              {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
+              <Icon aria-hidden className={cn('mt-0.5 h-4 w-4 shrink-0', icon)} />
+              <div className="min-w-0 [overflow-wrap:break-word]">
+                <p className="font-medium">
+                  <Title write={write} name={nameOf(write)} />
+                </p>
+                <p className="text-muted-foreground empty:hidden">
+                  <Detail write={write} />
+                </p>
+              </div>
+            </div>
+            {write.state === 'pending' ? null : (
+              <div className="flex gap-2 pl-6.5 @[40rem]:pl-0">
+                {action ? (
+                  <Button
+                    variant="secondary"
+                    className="min-h-11 flex-1 @[40rem]:flex-none lg:pointer-fine:min-h-9"
+                    aria-disabled={write.checking || undefined}
+                    onClick={action.run}
+                    data-testid="user-write-act"
+                  >
+                    {action.label}
+                  </Button>
+                ) : null}
+                <Button
+                  variant="ghost"
+                  className="min-h-11 flex-1 @[40rem]:flex-none lg:pointer-fine:min-h-9"
+                  onClick={() => (write.holdsValues ? setHiding(write.id) : hide(write.id))}
+                  data-testid="user-write-hide"
+                >
+                  <Trans>Приховати</Trans>
+                </Button>
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {folded[0] ? (
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => setExpanded(true)}
+          data-testid="user-write-more"
+          className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-card px-3 py-1 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="min-w-0 flex-1 [overflow-wrap:break-word]">
+            <Trans>
+              Ще {folded.length}: <Title write={folded[0]} name={nameOf(folded[0])} />
+            </Trans>
+          </span>
+          <span className="font-medium text-primary">
+            <Trans>Показати</Trans>
+          </span>
+        </button>
+      ) : null}
+      <ConfirmCard
+        open={hiding !== null}
+        title={<Trans>Приховати й забути введене?</Trans>}
+        description={
+          <Trans>Значення з форми не збережено, після «Приховати» їх не повернути.</Trans>
+        }
+        safe={<Trans>Залишити</Trans>}
+        act={<Trans>Приховати</Trans>}
+        destructive
+        onSafe={() => setHiding(null)}
+        onAct={() => hiding && hide(hiding)}
+        testId="user-write-hide-confirm"
+      />
+    </section>
+  )
+}

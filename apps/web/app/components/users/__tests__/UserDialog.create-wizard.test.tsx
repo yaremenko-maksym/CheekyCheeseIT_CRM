@@ -468,7 +468,7 @@ describe('UserDialog — email/displayName field errors (fix-round 2, CI-5/CR-H-
     await user.type(input, 'A')
     await user.tab()
 
-    expect(await screen.findByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
+    expect(await screen.findByText('Ім’я: мінімум 2 символи')).toBeInTheDocument()
   })
 
   it('shows LEGAL_FULL_NAME_MIN for a non-empty legalFullName under the 5-char minimum', async () => {
@@ -482,7 +482,7 @@ describe('UserDialog — email/displayName field errors (fix-round 2, CI-5/CR-H-
     await user.type(input, 'Абв')
     await user.tab()
 
-    expect(await screen.findByText('ПІБ — мінімум 5 символів')).toBeInTheDocument()
+    expect(await screen.findByText('ПІБ: мінімум 5 символів')).toBeInTheDocument()
   })
 })
 

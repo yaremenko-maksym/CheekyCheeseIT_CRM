@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { ShareSlider } from '@/components/ui/share-slider'
 import { translateZodCode } from '@/lib/axios-utils'
 import { useFieldIssue } from '../form-issues'
-import { Field, Section } from '../section'
+import { Field, Section, FieldNote } from '../section'
 import { NEW_SENIOR_SHARE_PERCENT } from './form-defaults'
 
 // TanStack Form render props require many generics — same suppression as
@@ -69,7 +69,12 @@ export function FinanceSection({
                 const val = field.state.value ?? NEW_SENIOR_SHARE_PERCENT
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
-                  <Field label={t`Частка сеньйора (%)`} error={err} required={isCreate}>
+                  <Field
+                    label={t`Частка сеньйора (%)`}
+                    name="seniorSharePercent"
+                    error={err}
+                    required={isCreate}
+                  >
                     <ShareSlider
                       value={val}
                       onChange={(v) => field.handleChange(v)}
@@ -144,6 +149,7 @@ export function FinanceSection({
                 return (
                   <Field
                     label={t`Частка дропа (%)`}
+                    name="dropSharePercent"
                     hint={t`Скільки дроп залишає собі з кожної виплати`}
                     error={err}
                     required={isCreate}
@@ -173,6 +179,7 @@ export function FinanceSection({
                   return (
                     <Field
                       label={t`Частка менеджера (%)`}
+                      name="managerSharePercent"
                       hint={t`Скільки чистого прибутку отримує менеджер`}
                       error={managerShareIssue}
                       required
@@ -212,6 +219,7 @@ export function FinanceSection({
                         error={salaryIssue}
                         errorTestId="user-monthly-salary-error"
                       />
+                      <FieldNote name="monthlySalary" />
                       {rateRetry ? (
                         <Button
                           type="button"

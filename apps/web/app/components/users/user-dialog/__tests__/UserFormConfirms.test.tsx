@@ -3,9 +3,48 @@ import { render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { PAYMENT_METHOD_LABELS } from '../money-changes'
-import { MoneyConfirm } from '../UserFormConfirms'
+import { LeaveConfirm, MoneyConfirm } from '../UserFormConfirms'
 
 beforeEach(() => loadCatalog('uk'))
+
+describe('LeaveConfirm', () => {
+  const LOSES = ['Вийти без збереження?', 'Вийти'] as const
+  const KEEPS = ['Закрити форму?', 'Закрити'] as const
+  it.each([
+    ['create', LOSES, 'Користувача не створено. Введені дані буде втрачено.'],
+    ['created', LOSES, 'Користувача вже створено. Незбережені зміни на цьому кроці буде втрачено.'],
+    [
+      'contract',
+      LOSES,
+      'Користувача вже створено. Незбережені зміни в тексті контракту буде втрачено.',
+    ],
+    ['edit', LOSES, 'Незбережені зміни буде втрачено.'],
+    [
+      'unknown',
+      KEEPS,
+      'Ще невідомо, чи створено a@example.com. Список оновиться, а над ним залишиться нагадування, доки це не з’ясується.',
+    ],
+    [
+      'unsaved',
+      KEEPS,
+      'Ще невідомо, чи зміни збережено. Над списком користувачів залишиться нагадування, доки це не з’ясується.',
+    ],
+    ['writing', KEEPS, 'Запит ще виконується, закриття його не скасує. Згодом перевірте список.'],
+  ] as const)('%s', (reason, [title, act], text) => {
+    render(
+      <LeaveConfirm
+        open
+        reason={reason}
+        email="a@example.com"
+        onStay={vi.fn()}
+        onLeave={vi.fn()}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByRole('alertdialog', { name: title })).toHaveAccessibleDescription(text)
+    expect(screen.getByTestId('user-dialog-leave-act')).toHaveTextContent(act)
+  })
+})
 
 describe('MoneyConfirm', () => {
   it('«Було» and «Стане» of every value; nothing stored reads «Не вказано»', () => {

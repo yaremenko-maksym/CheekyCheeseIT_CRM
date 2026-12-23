@@ -46,8 +46,8 @@ export type PendingShareScope = 'user' | 'project'
 // task-i18n-stage3c-pr3: module-level `msg` descriptors resolved through the
 // shared `@lingui/core` `i18n` singleton (not a hook) inside `useMutation`
 // callbacks — same non-component pattern as `project-approval-caption.ts`.
-const CANCELLED_KEEPS_PREVIOUS: MessageDescriptor = msg`Пропозицію скасовано — діє попередній відсоток`
-const CANCELLED_KEEPS_PERCENT: MessageDescriptor = msg`Пропозицію скасовано — діє {percent}%`
+const CANCELLED_KEEPS_PREVIOUS: MessageDescriptor = msg`Пропозицію скасовано. Діє попередній відсоток`
+const CANCELLED_KEEPS_PERCENT: MessageDescriptor = msg`Пропозицію скасовано. Діє {percent}%`
 const CANCEL_FAILED: MessageDescriptor = msg`Не вдалося скасувати пропозицію`
 
 /**

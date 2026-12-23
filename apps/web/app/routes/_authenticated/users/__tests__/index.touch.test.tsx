@@ -43,6 +43,8 @@ const { address, navigateMock, apiGet, apiDelete, dialog } = vi.hoisted(() => {
       realEdit: false,
       /** A user the page's archive handler is called with directly, past the row's own refusal. */
       rawArchive: null as Record<string, unknown> | null,
+      /** How a banner asks the page for a closed container again. */
+      reopen: {} as Record<string, ((user: never) => void) | undefined>,
     },
   }
 })
@@ -82,14 +84,15 @@ vi.mock('@/components/users/ArchiveUserConfirmDialog', async (orig) => {
   const real = await orig<typeof import('@/components/users/ArchiveUserConfirmDialog')>()
   type Props = Parameters<typeof real.ArchiveUserConfirmDialog>[0]
   return {
-    ArchiveUserConfirmDialog: (props: Props) =>
-      dialog.realArchive ? (
-        <real.ArchiveUserConfirmDialog {...props} />
-      ) : props.user ? (
+    ArchiveUserConfirmDialog: (props: Props) => {
+      dialog.reopen.archive = props.onReopen
+      if (dialog.realArchive) return <real.ArchiveUserConfirmDialog {...props} />
+      return props.user ? (
         <div role="alertdialog" aria-label="archive-stub">
           {props.user.displayName}
         </div>
-      ) : null,
+      ) : null
+    },
   }
 })
 
@@ -145,15 +148,18 @@ vi.mock('@/components/users/UserDialog', async (orig) => {
     ) : null
   }
   return {
-    UserDialog: (props: RealProps) =>
-      dialog.realEdit && props.mode === 'edit' ? (
+    UserDialog: (props: RealProps) => {
+      dialog.reopen[props.mode] = props.onReopen
+      return dialog.realEdit && props.mode === 'edit' ? (
         <real.UserDialog {...props} />
       ) : (
         <Stub {...(props as Parameters<typeof Stub>[0])} />
-      ),
+      )
+    },
   }
 })
 
+import { dropWrite, findWrite, putWrite, type Write } from '@/lib/user-writes'
 import { Route } from '../index'
 
 const LEGACY_SEARCH = 'Пошук за ім’ям, email, Telegram, технологіями…'
@@ -709,5 +715,109 @@ describe('/users on a phone: the controls round-trip through the address', () =>
     expect(address.search).toStrictEqual({ status: 'all' })
     expect(screen.getByRole('radio', { name: 'Усі' })).toHaveAttribute('aria-checked', 'true')
     expect(apiGet).toHaveBeenLastCalledWith('/users?archived=all')
+  })
+})
+
+// Spec §2.9.1: what a closed container left unsettled stands above the list on every layout.
+describe('/users: the unsettled writes', () => {
+  const put = (over: Partial<Write> = {}) =>
+    putWrite({
+      id: 'w',
+      kind: 'edit',
+      state: 'failed',
+      userId: 'u-1',
+      name: 'Олена',
+      open: false,
+      holdsValues: false,
+      ...over,
+    })
+  beforeEach(() => dropWrite('w'))
+  const press = () => userEvent.click(screen.getByTestId('user-write-act'))
+  const edit = () => screen.queryByRole('dialog', { name: 'edit-stub' })
+  const create = () => screen.queryByRole('dialog', { name: 'create-stub' })
+  const archive = () => screen.queryByRole('alertdialog', { name: 'archive-stub' })
+
+  it.each([375, 768, 1440])('at %i one banner, before the search field', async (width) => {
+    put()
+    renderRoute(width)
+    await screen.findByTestId(width === 1440 ? 'user-row-menu-u-1' : 'user-row-u-1')
+    const banner = screen.getByTestId('user-write-banners')
+    const search = screen.getByTestId(width === 1440 ? 'users-desk-search' : 'users-touch-search')
+    expect(banner.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('on a phone it follows the title of the page', async () => {
+    put()
+    renderRoute(375)
+    const title = await screen.findByRole('heading', { level: 1, name: 'Користувачі' })
+    expect(title.compareDocumentPosition(screen.getByTestId('user-write-banners'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it.each([
+    ['edit', edit],
+    ['archive', archive],
+  ] as const)('«Відкрити» of a gone %s opens it anew for the row', async (kind, shown) => {
+    put({ kind })
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    await press()
+    expect(shown()).toHaveTextContent('Олена Коваль')
+    expect(findWrite('w')).toBeUndefined()
+  })
+
+  it('a user who is not in the shown list opens as a profile', async () => {
+    put({ userId: 'other' })
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    navigateMock.mockImplementationOnce(() => {})
+    await press()
+    expect(navigateMock).toHaveBeenLastCalledWith({
+      to: '/profile/$userId',
+      params: { userId: 'other' },
+    })
+    expect(edit()).toBeNull()
+  })
+
+  it('before the list came «Відкрити» leads to the profile', async () => {
+    apiGet.mockReturnValue(new Promise(() => {}))
+    put()
+    renderRoute(375)
+    navigateMock.mockImplementationOnce(() => {})
+    await press()
+    expect(navigateMock).toHaveBeenLastCalledWith({
+      to: '/profile/$userId',
+      params: { userId: 'u-1' },
+    })
+  })
+
+  it('«Показати в списку» searches the email among every status', async () => {
+    put({ kind: 'create', state: 'exists', userId: null, email: 'new@example.com' })
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    await press()
+    expect(address.search).toStrictEqual({ q: 'new@example.com', status: 'all' })
+  })
+
+  it('a container that asks to come back replaces whichever is open', async () => {
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    const reopen = (mode: string) => act(() => dialog.reopen[mode]?.(USER as never))
+    reopen('create')
+    expect(create()).toBeInTheDocument()
+    reopen('edit')
+    expect(edit()).toHaveTextContent('Олена Коваль')
+    expect(create()).toBeNull()
+    reopen('archive')
+    expect(archive()).toBeInTheDocument()
+    expect(edit()).toBeNull()
+    reopen('edit')
+    expect(archive()).toBeNull()
+    reopen('archive')
+    reopen('create')
+    expect(archive()).toBeNull()
+    reopen('archive')
+    expect(create()).toBeNull()
   })
 })

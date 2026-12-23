@@ -79,8 +79,9 @@ export function ConfirmCard({
               BUTTON,
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               'order-1 sm:order-2',
+              // The red of the theme leaves white text at 3.6:1.
               // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
-              destructive && 'bg-destructive text-white hover:bg-destructive/90',
+              destructive && 'bg-red-700 text-white hover:bg-red-700/90',
             )}
             data-testid={`${testId}-act`}
           >

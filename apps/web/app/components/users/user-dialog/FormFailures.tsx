@@ -74,6 +74,7 @@ export function CreateFailureAlert({
   if (failure === 'unknown') {
     return (
       <FormAlert
+        tone="unknown"
         testId="user-create-unknown"
         title={
           drop ? (
@@ -162,7 +163,38 @@ export function addressesOf(value: { email: string; personalEmail: string }): st
   return `${value.email} ${value.personalEmail}`
 }
 
-export function EditFailureAlert({ error }: { error: unknown }) {
+interface CheckedProps {
+  error: unknown
+  /** A check found that nothing was saved. */
+  checked: boolean
+  /** The last check got no answer. */
+  checkFailed: boolean | undefined
+}
+
+const NoAnswer = ({ checkFailed }: { checkFailed: boolean | undefined }) =>
+  checkFailed ? (
+    <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans>
+  ) : (
+    <Trans>Відповідь не надійшла. Введене залишилось у формі.</Trans>
+  )
+
+/** Someone else changed the same fields while this save had no answer. */
+export function ConflictNotice() {
+  return (
+    <FormAlert
+      tone="unknown"
+      testId="user-edit-conflict"
+      title={<Trans>Профіль змінили, поки зберігалися ваші зміни</Trans>}
+    >
+      <Trans>
+        Поля показують поточні значення з сервера. Ваше значення стоїть під кожним зміненим полем.
+        Перевірте й збережіть вручну.
+      </Trans>
+    </FormAlert>
+  )
+}
+
+export function EditFailureAlert({ error, checked, checkFailed }: CheckedProps) {
   const { t } = useLingui()
   if (error instanceof ManagerShareNotSavedError) {
     return (
@@ -174,35 +206,61 @@ export function EditFailureAlert({ error }: { error: unknown }) {
       </FormAlert>
     )
   }
-  if (isUnknownOutcome(error)) {
+  if (isUnknownOutcome(error) && !checked) {
     return (
-      <FormAlert testId="user-edit-unknown" title={<Trans>Невідомо, чи зміни збережено</Trans>}>
-        <Trans>Відповідь не надійшла. Введене залишилось у формі, збережіть ще раз.</Trans>
+      <FormAlert
+        tone="unknown"
+        testId="user-edit-unknown"
+        title={<Trans>Невідомо, чи зміни збережено</Trans>}
+      >
+        <NoAnswer checkFailed={checkFailed} />
       </FormAlert>
     )
   }
   return (
     <FormAlert testId="user-edit-failed" title={<Trans>Не вдалося зберегти зміни</Trans>}>
-      {getApiErrorMessage(error, t`Дані залишилися у формі, спробуйте ще раз.`)}
+      {checked
+        ? t`Дані залишилися у формі, спробуйте ще раз.`
+        : getApiErrorMessage(error, t`Дані залишилися у формі, спробуйте ще раз.`)}
     </FormAlert>
   )
 }
 
-export function ContractFailure({ error }: { error: unknown }) {
+export function ContractFailure({ error, checked, checkFailed }: CheckedProps) {
   const { t } = useLingui()
-  return error instanceof ContractNotReadyError ? (
+  const ready = error instanceof ContractNotReadyError
+  const cause = ready ? error.original : error
+  if (isUnknownOutcome(cause) && !checked) {
+    return (
+      <FormAlert
+        tone="unknown"
+        testId="user-contract-unknown"
+        title={
+          ready ? (
+            <Trans>Невідомо, чи контракт позначено готовим до підписання</Trans>
+          ) : (
+            <Trans>Невідомо, чи контракт збережено</Trans>
+          )
+        }
+      >
+        <NoAnswer checkFailed={checkFailed} />
+      </FormAlert>
+    )
+  }
+  const said = (fallback: string) => (checked ? fallback : getApiErrorMessage(cause, fallback))
+  return ready ? (
     <FormAlert
       testId="user-contract-ready-failed"
       title={<Trans>Не вдалося позначити контракт готовим до підписання</Trans>}
     >
-      {getApiErrorMessage(error.original, t`Текст збережено як чернетку. Спробуйте ще раз.`)}
+      {said(t`Текст збережено як чернетку. Спробуйте ще раз.`)}
     </FormAlert>
   ) : (
     <FormAlert
       testId="user-contract-save-failed"
       title={<Trans>Не вдалося зберегти контракт</Trans>}
     >
-      {getApiErrorMessage(error, t`Текст залишився в редакторі. Спробуйте ще раз.`)}
+      {said(t`Текст залишився в редакторі. Спробуйте ще раз.`)}
     </FormAlert>
   )
 }

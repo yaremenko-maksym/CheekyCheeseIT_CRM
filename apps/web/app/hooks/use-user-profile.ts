@@ -11,8 +11,9 @@ import type {
   UserWithPermissionsResponse,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
-import { dismissUndoOf } from '@/lib/undo-toast'
+import { getApiErrorMessage, getAxiosStatus, hasNoAnswer } from '@/lib/axios-utils'
+import { dismissUndoOf, feedbackSession } from '@/lib/undo-toast'
+import { dropWrite, putWrite } from '@/lib/user-writes'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
 // `cancel-pending-share.tsx` itself imports `seniorShareErrorMessage` FROM
 // this file (see pending-share.ts's own doc for why that class of cycle is
@@ -439,8 +440,10 @@ function useUnarchiveOptions(userId: string, opts?: { isSenior?: boolean }) {
  */
 function useOneRestore(
   userId: string,
-  options: Omit<ReturnType<typeof useUnarchiveOptions>, 'onSuccess'> & {
+  options: Pick<ReturnType<typeof useUnarchiveOptions>, 'mutationFn'> & {
+    onMutate: () => unknown
     onSuccess: () => unknown
+    onError: (error: Error, variables: void, session: unknown) => void
   },
 ) {
   const qc = useQueryClient()
@@ -474,13 +477,39 @@ export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) 
  *
  * The cached lists take the new status from the successful write first: if the refetch then fails,
  * the row is already gone from the archive (or active under «Усі») and offers no second restore.
+ *
+ * A failure stays above the list until it is settled (`lib/user-writes.ts`), not in a toast: the
+ * control may be gone with its row.
  */
-export function useGuardedUnarchive(userId: string, opts?: { isSenior?: boolean }) {
+export function useGuardedUnarchive(userId: string, opts: { name: string; isSenior?: boolean }) {
   const qc = useQueryClient()
-  const { onSuccess, ...options } = useUnarchiveOptions(userId, opts)
-  return useOneRestore(userId, {
-    ...options,
+  const { mutationFn, onMutate, onSuccess } = useUnarchiveOptions(userId, opts)
+  const writeId = `restore-${userId}`
+  const restore = useOneRestore(userId, {
+    mutationFn,
+    onMutate: () => {
+      onMutate()
+      return feedbackSession()
+    },
+    onError: (error, _, session) => {
+      // The account changed meanwhile: the name is not for the new one.
+      if (session !== feedbackSession()) return
+      putWrite({
+        id: writeId,
+        kind: 'restore',
+        state: hasNoAnswer(error) ? 'unknown' : 'failed',
+        userId,
+        name: opts.name,
+        open: false,
+        holdsValues: false,
+        onRetry: () => {
+          dropWrite(writeId)
+          restore.mutate()
+        },
+      })
+    },
     onSuccess: () => {
+      dropWrite(writeId)
       for (const query of qc.getQueryCache().findAll({ queryKey: ['users-admin'] })) {
         const rows = query.state.data
         if (!Array.isArray(rows)) continue
@@ -498,4 +527,5 @@ export function useGuardedUnarchive(userId: string, opts?: { isSenior?: boolean 
       return onSuccess()
     },
   })
+  return restore
 }

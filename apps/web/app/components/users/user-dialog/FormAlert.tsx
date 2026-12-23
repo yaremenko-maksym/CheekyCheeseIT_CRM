@@ -1,4 +1,4 @@
-import { CircleAlert, Info } from 'lucide-react'
+import { CircleAlert, CircleHelp, Info } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,12 @@ const TONES = {
     Icon: CircleAlert,
     box: 'border-destructive/40 bg-destructive/10',
     icon: 'text-destructive',
+  },
+  unknown: {
+    role: 'alert',
+    Icon: CircleHelp,
+    box: 'border-amber-500/40 bg-amber-500/10',
+    icon: 'text-amber-300',
   },
   notice: {
     role: 'status',
@@ -32,7 +38,7 @@ export function FormAlert({
   actions = [],
   testId,
 }: {
-  /** `notice` is a fact, not a failure. */
+  /** `notice` is a fact, not a failure; `unknown` waits for a look at the data. */
   tone?: keyof typeof TONES
   title: React.ReactNode
   children?: React.ReactNode

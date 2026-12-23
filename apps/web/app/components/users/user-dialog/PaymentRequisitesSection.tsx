@@ -127,7 +127,7 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                     </form.Field>
                     <form.Field name="walletUsdtLabel">
                       {(field) => (
-                        <Field label={t`Мітка гаманця (необов’язково)`}>
+                        <Field label={t`Мітка гаманця (необов’язково)`} name="walletUsdtLabel">
                           {(control) => (
                             <Input
                               {...control}
@@ -256,7 +256,7 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                     </form.Field>
                     <form.Field name="bankUahBankName">
                       {(field) => (
-                        <Field label={t`Банк (необов’язково)`}>
+                        <Field label={t`Банк (необов’язково)`} name="bankUahBankName">
                           {(control) => (
                             <Input
                               {...control}

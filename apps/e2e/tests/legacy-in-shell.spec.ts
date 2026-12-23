@@ -57,7 +57,9 @@ const dialogTriggers: Record<
     trigger: (content) => content.getByRole('button', { name: 'Створити сеньйора' }),
     hiddenFor: ['ADMIN', 'SENIOR', 'JUNIOR', 'DROP'],
   },
-  '/users': { trigger: (content) => content.getByTestId('users-create-button') },
+  '/users': {
+    trigger: (content) => content.getByRole('button', { name: 'Додати користувача' }),
+  },
   '/vacancies': { trigger: (content) => content.getByTestId('vacancy-create-button') },
 }
 

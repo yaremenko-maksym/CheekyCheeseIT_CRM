@@ -51,6 +51,7 @@ import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import { createQueryClient } from '@/lib/query-client'
 import { clearSnackbars } from '@/lib/undo-toast'
+import { dropWrite, findWrite } from '@/lib/user-writes'
 import { UploadIndicator } from '@/components/shell/UploadIndicator'
 import { ArchiveUserConfirmDialog } from '../ArchiveUserConfirmDialog'
 
@@ -89,8 +90,13 @@ function makeUser(overrides: Partial<UserProfileDto>): UserProfileDto {
 // `ArchivePendingTransactionsList` (`components/archive/`), which now calls
 // `useLingui()` — outside this file's own perimeter back then; both are
 // migrated as of this wave.
+const WRITE = 'archive-u-1'
+/** The footer's way out; the dialog's «×» has the same name. */
+const closeButton = () => screen.getAllByRole('button', { name: 'Закрити' }).at(-1)!
+
 beforeEach(async () => {
   clearSnackbars()
+  dropWrite(WRITE)
   await loadCatalog('uk')
 })
 
@@ -103,7 +109,12 @@ function renderDialog(user: UserProfileDto | null, onClose = vi.fn()) {
   const utils = render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
-        <ArchiveUserConfirmDialog user={user} canRestore={() => true} onClose={onClose} />
+        <ArchiveUserConfirmDialog
+          user={user}
+          canRestore={() => true}
+          onClose={onClose}
+          onReopen={vi.fn()}
+        />
         <UploadIndicator />
       </QueryClientProvider>
     </I18nTestProvider>,
@@ -198,7 +209,12 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     const { rerender } = render(
       <I18nTestProvider>
         <QueryClientProvider client={qc}>
-          <ArchiveUserConfirmDialog user={userA} canRestore={() => true} onClose={vi.fn()} />
+          <ArchiveUserConfirmDialog
+            user={userA}
+            canRestore={() => true}
+            onClose={vi.fn()}
+            onReopen={vi.fn()}
+          />
         </QueryClientProvider>
       </I18nTestProvider>,
     )
@@ -217,7 +233,12 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     rerender(
       <I18nTestProvider>
         <QueryClientProvider client={qc}>
-          <ArchiveUserConfirmDialog user={userB} canRestore={() => true} onClose={vi.fn()} />
+          <ArchiveUserConfirmDialog
+            user={userB}
+            canRestore={() => true}
+            onClose={vi.fn()}
+            onReopen={vi.fn()}
+          />
         </QueryClientProvider>
       </I18nTestProvider>,
     )
@@ -381,26 +402,26 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     expect(api.delete).toHaveBeenCalledWith('/users/u-1')
   })
 
-  it('onError falls back to a translated message when the API gives no structured error', async () => {
+  it('a refused archive says why in the dialog and keeps the typed name', async () => {
     ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { type: 'user', role: 'ADMIN', noDependencies: true },
     })
-    // `null` is the shape `getApiErrorMessage` short-circuits to the fallback
-    // on immediately (`err === null`) — a plain `Error('...')` would instead
-    // surface its own `.message` via `extractBackendMessage`'s priority 3,
-    // which does NOT exercise this component's own fallback string at all.
-    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(null)
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({
+      response: { status: 400, data: {} },
+    })
     const user = userEvent.setup()
     renderDialog(makeUser({ role: 'ADMIN', displayName: 'Oleksiy Kovalenko' }))
 
     await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
     await user.click(screen.getByTestId('archive-confirm-submit'))
 
-    await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Не вдалося архівувати користувача — спробуйте ще раз',
-      ),
-    )
+    const alert = await screen.findByTestId('archive-failed')
+    expect(alert).toHaveTextContent('Не вдалося архівувати користувача. Спробуйте ще раз')
+    expect(alert).toHaveTextContent('Нічого не змінено. Введене ім’я залишилось.')
+    expect(alert).toHaveFocus()
+    expect(screen.getByTestId('archive-confirm-name-input')).toHaveValue('Oleksiy Kovalenko')
+    expect(closeButton()).toBeInTheDocument()
+    expect(findWrite(WRITE)?.open).toBe(true)
   })
 
   it('Скасувати closes without calling DELETE', async () => {
@@ -681,40 +702,26 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     expect(invalidatedKeys).toContainEqual(['users-admin'])
   })
 
-  it('Скасувати is disabled while the DELETE is pending, and does not close the dialog if clicked', async () => {
-    // security-review PR #584 round 3: this is what makes `user` provably
-    // non-null inside mutation.onSuccess's `user?.role` checks — without it,
-    // a dismiss gesture mid-mutation could null out `user` before onSuccess
-    // reads it (TanStack Query v5 always uses the LATEST render's callback,
-    // not the one active at `.mutate()` time).
-    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
-      data: { type: 'user', role: 'SENIOR', pendingTransactions: [] },
-    })
-    let resolveDelete!: () => void
-    ;(api.delete as ReturnType<typeof vi.fn>).mockReturnValue(
-      new Promise((resolve) => {
-        resolveDelete = () => resolve({ data: {} })
-      }),
-    )
-    const user = userEvent.setup()
-    const { onClose } = renderDialog(makeUser({ role: 'SENIOR', displayName: 'Oleksiy Kovalenko' }))
+  it.each(['Закрити', 'Escape'])(
+    'while the DELETE runs «%s» closes the dialog and cancels nothing',
+    async (way) => {
+      ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: { type: 'user', role: 'SENIOR', pendingTransactions: [] },
+      })
+      ;(api.delete as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
+      const user = userEvent.setup()
+      const { onClose } = renderDialog(makeUser({ role: 'SENIOR' }))
 
-    await screen.findByRole('dialog')
-    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
-    await user.click(screen.getByTestId('archive-confirm-submit'))
+      await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+      await user.click(screen.getByTestId('archive-confirm-submit'))
+      await vi.waitFor(() => expect(api.delete).toHaveBeenCalledTimes(1))
 
-    const cancel = await screen.findByRole('button', { name: 'Скасувати' })
-    await vi.waitFor(() => expect(cancel).toBeDisabled())
-
-    // A disabled button ignores clicks — this proves onClose is not
-    // reachable via Cancel during the pending window, not just that the
-    // attribute is set.
-    await user.click(cancel)
-    expect(onClose).not.toHaveBeenCalled()
-
-    resolveDelete()
-    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
-  })
+      if (way === 'Escape') await user.keyboard('{Escape}')
+      else await user.click(closeButton())
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(findWrite(WRITE)?.state).toBe('pending')
+    },
+  )
 
   it('Escape closes the dialog normally when NOT pending (baseline for the guard below)', async () => {
     // Proves onOpenChange -> handleClose actually wires up to a REAL Radix
@@ -730,36 +737,6 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     await user.keyboard('{Escape}')
 
     expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it('Escape does NOT close the dialog while the DELETE is pending', async () => {
-    // security-review PR #584 round 3: the SAME guard as the disabled
-    // Cancel button, reached through the OTHER dismiss path (Radix's
-    // built-in Escape handling goes through onOpenChange, not the Cancel
-    // button's onClick) — both must be closed for `user` to be provably
-    // non-null in mutation.onSuccess.
-    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
-      data: { type: 'user', role: 'SENIOR', pendingTransactions: [] },
-    })
-    let resolveDelete!: () => void
-    ;(api.delete as ReturnType<typeof vi.fn>).mockReturnValue(
-      new Promise((resolve) => {
-        resolveDelete = () => resolve({ data: {} })
-      }),
-    )
-    const user = userEvent.setup()
-    const { onClose } = renderDialog(makeUser({ role: 'SENIOR', displayName: 'Oleksiy Kovalenko' }))
-
-    await screen.findByRole('dialog')
-    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
-    await user.click(screen.getByTestId('archive-confirm-submit'))
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Скасувати' })).toBeDisabled())
-
-    await user.keyboard('{Escape}')
-    expect(onClose).not.toHaveBeenCalled()
-
-    resolveDelete()
-    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 })
 
@@ -790,10 +767,12 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       <>
         <button onClick={() => setUser(target)}>open</button>
         <button onClick={() => setUser(OTHER)}>open other</button>
+        <button onClick={() => setUser({ ...target, displayName: 'Нове Ім’я' })}>open newer</button>
         <ArchiveUserConfirmDialog
           user={user}
           canRestore={() => canRestore}
           onClose={() => setUser(null)}
+          onReopen={setUser}
         />
       </>
     )
@@ -994,7 +973,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     const input = await screen.findByTestId('archive-confirm-name-input')
     await vi.waitFor(() => expect(status()).toHaveTextContent(CHANGED))
     expect(del).not.toHaveBeenCalled()
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(findWrite(WRITE)).toBeUndefined()
 
     // Confirmed against the new impact: archived, with no undo.
     get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
@@ -1036,7 +1015,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       fireEvent.click(screen.getByTestId('archive-confirm-submit'))
       expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
       expect(status()).toBeEmptyDOMElement()
-      expect(toast.error).not.toHaveBeenCalled()
+      expect(findWrite(WRITE)).toBeUndefined()
     } finally {
       get.mockResolvedValue({ data: EMPTY_HR })
       act(() => onlineManager.setOnline(true))
@@ -1175,7 +1154,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     act(() => clearSnackbars())
     await act(async () => fail(null))
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(findWrite(WRITE)).toBeUndefined()
   })
 
   it('an account changed during the check sends no DELETE under the new session', async () => {
@@ -1193,16 +1172,274 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
 
-  it('a failed undo says so', async () => {
-    post.mockRejectedValue(null)
+  const REFUSED = { response: { status: 409, data: {} } }
+
+  it('a failed undo stays with the unsettled writes, named', async () => {
+    post.mockRejectedValue(REFUSED)
     renderPage()
     await confirmPlain()
     fireEvent.click(await undoButton())
     await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Не вдалося відновити користувача. Спробуйте ще раз',
-      ),
+      expect(findWrite('restore-u-1')).toMatchObject({ state: 'failed', name: HR.displayName }),
     )
+  })
+
+  /** Confirms, closes while the DELETE runs, and hands over its answer. */
+  const closePending = async (qc?: QueryClient) => {
+    let ok!: (value: unknown) => void
+    let fail!: (reason: unknown) => void
+    del.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        ok = resolve
+        fail = reject
+      }),
+    )
+    const view = renderPage(<Page />, qc)
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    fireEvent.click(closeButton())
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    return { ...view, ok, fail }
+  }
+
+  it('closed while it runs: a success ends the entry and offers the undo', async () => {
+    const { ok } = await closePending()
+    expect(findWrite(WRITE)).toMatchObject({
+      kind: 'archive',
+      state: 'pending',
+      name: HR.displayName,
+      userId: 'u-1',
+      open: false,
+      holdsValues: false,
+    })
+    await act(async () => ok({ data: {} }))
+    expect(await undoButton()).toBeInTheDocument()
+    expect(findWrite(WRITE)).toBeUndefined()
+  })
+
+  it('an answer for a closed dialog does not close another user’s one', async () => {
+    const { ok } = await closePending()
+    fireEvent.click(screen.getByText('open other'))
+    await screen.findByTestId('archive-plain-confirm')
+    await act(async () => ok({ data: {} }))
+    await vi.waitFor(() => expect(findWrite(WRITE)).toBeUndefined())
+    expect(screen.getByTestId('archive-confirm-user-name')).toHaveTextContent('Ірина Мельник')
+  })
+
+  it('a closed dialog keeps its state under another user’s one, once per user', async () => {
+    const { fail } = await closePending()
+    fireEvent.click(screen.getByText('open other'))
+    await screen.findByTestId('archive-plain-confirm')
+    await act(async () => fail(REFUSED))
+    const problems = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fireEvent.click(screen.getByText('open'))
+    expect(await screen.findByTestId('archive-failed')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('open other'))
+    fireEvent.click(screen.getByText('open'))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    // Two of one user would share a key.
+    expect(problems).not.toHaveBeenCalled()
+    problems.mockRestore()
+  })
+
+  it('the typed name waits too, while another user is asked about', async () => {
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    let fail!: (reason: unknown) => void
+    del.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    fireEvent.change(input, { target: { value: HR.displayName } })
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByText('open other'))
+    await act(async () => fail(REFUSED))
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-failed')
+    expect(await screen.findByTestId('archive-confirm-name-input')).toHaveValue(HR.displayName)
+  })
+
+  it('a list that was read again shows its newer data in the one dialog of that user', async () => {
+    const problems = vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    fireEvent.click(screen.getByText('open newer'))
+    expect(screen.getByTestId('archive-confirm-user-name')).toHaveTextContent('Нове Ім’я')
+    // Two of one user would share a key.
+    expect(problems).not.toHaveBeenCalled()
+    problems.mockRestore()
+  })
+
+  it('a banner that was hidden takes the typed name and the failure with it', async () => {
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    let fail!: (reason: unknown) => void
+    del.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    renderPage()
+    const open = async () => {
+      fireEvent.click(screen.getByText('open'))
+      return screen.findByTestId('archive-confirm-name-input')
+    }
+    fireEvent.change(await open(), { target: { value: HR.displayName } })
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
+    fireEvent.click(closeButton())
+    await act(async () => fail(REFUSED))
+    act(() => dropWrite(WRITE))
+    expect(await open()).toHaveValue('')
+    expect(screen.queryByTestId('archive-failed')).toBeNull()
+  })
+
+  it('a check of the impact that failed keeps the typed name', async () => {
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    fireEvent.change(input, { target: { value: HR.displayName } })
+    get.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await screen.findByTestId('archive-impact-error')
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByTestId('archive-confirm-name-input')).toHaveValue(HR.displayName)
+  })
+
+  it('closed and refused: the retry asks for the impact again, then sends', async () => {
+    const { fail } = await closePending()
+    const asked = get.mock.calls.length
+    await act(async () => fail(REFUSED))
+    expect(findWrite(WRITE)?.state).toBe('failed')
+    // Nobody looks at the impact of a closed dialog.
+    expect(get).toHaveBeenCalledTimes(asked)
+    act(() => findWrite(WRITE)?.onRetry?.())
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(2))
+    expect(get.mock.calls.length).toBeGreaterThan(asked)
+    expect(await undoButton()).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a retry whose check has no answer stays a failure above the list', async () => {
+    const { fail } = await closePending()
+    await act(async () => fail(REFUSED))
+    get.mockRejectedValueOnce(new Error('offline'))
+    act(() => findWrite(WRITE)?.onRetry?.())
+    await vi.waitFor(() => expect(findWrite(WRITE)?.state).toBe('failed'))
+    // The retry's own callback comes a few ticks later.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(del).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a retry that finds an impact sends nothing and opens the typed confirm', async () => {
+    const { fail } = await closePending()
+    await act(async () => fail(REFUSED))
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    act(() => findWrite(WRITE)?.onRetry?.())
+    expect(await screen.findByTestId('archive-confirm-name-input')).toHaveValue('')
+    expect(del).toHaveBeenCalledTimes(1)
+  })
+
+  it('an archive with an impact has no blind retry: its banner opens the dialog', async () => {
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    del.mockRejectedValue(REFUSED)
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    fireEvent.change(input, { target: { value: HR.displayName } })
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await screen.findByTestId('archive-failed')
+    expect(findWrite(WRITE)?.onRetry).toBeUndefined()
+    // Seen and closed: nothing is left to say.
+    fireEvent.click(closeButton())
+    expect(findWrite(WRITE)).toBeUndefined()
+  })
+
+  it.each([
+    ['a changed impact', { ...EMPTY_HR, teamsCount: 1 }, false],
+    ['no impact answer', null, true],
+  ])('closed during the check, %s: failed, and nothing was sent', async (_, data, retry) => {
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    await screen.findByTestId('archive-plain-confirm')
+    let answer!: (value: unknown) => void
+    let refuse!: (reason: unknown) => void
+    get.mockReturnValue(
+      new Promise((resolve, reject) => {
+        answer = resolve
+        refuse = reject
+      }),
+    )
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    fireEvent.click(await vi.waitFor(closeButton))
+    await act(async () => (data ? answer({ data }) : refuse(new Error('Network Error'))))
+    await vi.waitFor(() => expect(findWrite(WRITE)?.state).toBe('failed'))
+    expect(Boolean(findWrite(WRITE)?.onRetry)).toBe(retry)
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  describe('without an answer', () => {
+    const lost = async () => {
+      del.mockRejectedValueOnce(new Error('Network Error'))
+      renderPage()
+      fireEvent.click(screen.getByText('open'))
+      await screen.findByTestId('archive-plain-confirm')
+      fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+      return screen.findByTestId('archive-unknown')
+    }
+    const check = () => screen.getByTestId('archive-check')
+    const list = (archivedAt: string | null) => ({ data: [{ ...HR, archivedAt }] })
+
+    it('the dialog says so and asks the server instead of sending again', async () => {
+      expect(await lost()).toHaveTextContent('Невідомо, чи користувача архівовано')
+      expect(screen.queryByTestId('archive-confirm-submit')).not.toBeInTheDocument()
+      let answer!: (value: unknown) => void
+      get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      fireEvent.click(check())
+      expect(check()).toHaveTextContent('Перевіряємо…')
+      expect(check()).toHaveAttribute('aria-disabled', 'true')
+      await act(async () => answer(list('2026-12-23T10:00:00Z')))
+      expect(await undoButton()).toBeInTheDocument()
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(del).toHaveBeenCalledTimes(1)
+    })
+
+    it('not archived: the failure alert, a fresh impact, and the same confirm again', async () => {
+      await lost()
+      get.mockImplementation(async (url: string) =>
+        url.startsWith('/users?') ? list(null) : { data: EMPTY_HR },
+      )
+      const asked = get.mock.calls.length
+      fireEvent.click(check())
+      expect(await screen.findByTestId('archive-failed')).toHaveTextContent(/Нічого не змінено\.$/)
+      expect(screen.getByTestId('archive-confirm-submit')).toBeInTheDocument()
+      expect(get.mock.calls.length).toBe(asked + 2)
+    })
+
+    it('a check without an answer keeps the question open', async () => {
+      const alert = await lost()
+      get.mockRejectedValue(new Error('Network Error'))
+      fireEvent.click(check())
+      await vi.waitFor(() =>
+        expect(alert).toHaveTextContent('Перевірка не вдалася. Спробуйте ще раз.'),
+      )
+      expect(check()).toHaveTextContent('Перевірити')
+      expect(check()).not.toHaveAttribute('aria-disabled')
+    })
+
+    it('closed it stays a question; once hidden, the next open starts afresh', async () => {
+      await lost()
+      fireEvent.click(closeButton())
+      expect(findWrite(WRITE)).toMatchObject({ state: 'unknown', open: false })
+      act(() => findWrite(WRITE)?.onOpen?.())
+      expect(await screen.findByTestId('archive-unknown')).toBeInTheDocument()
+      fireEvent.click(closeButton())
+      act(() => dropWrite(WRITE))
+      fireEvent.click(screen.getByText('open'))
+      await screen.findByTestId('archive-plain-confirm')
+      expect(screen.queryByTestId('archive-unknown')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('archive-failed')).not.toBeInTheDocument()
+    })
   })
 
   it('every open asks for a fresh impact: a cached empty one never allows a plain confirm', async () => {
@@ -1225,7 +1462,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
   })
 
   it('a failed archive keeps the dialog and refetches the impact before the next press (§2.9.3)', async () => {
-    del.mockRejectedValueOnce(null)
+    del.mockRejectedValueOnce(REFUSED)
     renderPage()
     fireEvent.click(screen.getByText('open'))
     await screen.findByTestId('archive-plain-confirm')
@@ -1234,7 +1471,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       .mockResolvedValueOnce({ data: EMPTY_HR })
       .mockReturnValue(new Promise((resolve) => (answer = resolve)))
     fireEvent.click(screen.getByTestId('archive-confirm-submit'))
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await screen.findByTestId('archive-failed')
     // The open, the check before the DELETE, the refetch after it.
     expect(get).toHaveBeenCalledTimes(3)
     // The text stays where it is, only the button waits.
@@ -1331,7 +1568,7 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
     expect(fireEvent.mouseDown(submit())).toBe(false)
   })
 
-  it('nothing closes it while the archive runs, then it closes itself', async () => {
+  it('the archive runs on when the sheet is closed; an answer closes only an open one', async () => {
     let finish!: (value: unknown) => void
     del.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     const { onClose } = renderDialog(HR)
@@ -1339,13 +1576,12 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
     fireEvent.click(submit())
     await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
     expect(submit()).toHaveAttribute('aria-busy', 'true')
-    expect(cancel()).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
-    fireEvent.click(cancel())
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
-    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(closeButton())
+    expect(onClose).toHaveBeenCalledTimes(1)
+    // This page never took the user away, so the sheet still counts as open.
     await act(async () => finish({ data: {} }))
-    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(2))
   })
 
   it('stays folded while the archive runs and shows the whole impact again when it fails', async () => {
@@ -1369,7 +1605,12 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
     const tree = (user: UserProfileDto | null) => (
       <I18nTestProvider>
         <QueryClientProvider client={qc}>
-          <ArchiveUserConfirmDialog user={user} canRestore={() => true} onClose={onClose} />
+          <ArchiveUserConfirmDialog
+            user={user}
+            canRestore={() => true}
+            onClose={onClose}
+            onReopen={vi.fn()}
+          />
         </QueryClientProvider>
       </I18nTestProvider>
     )

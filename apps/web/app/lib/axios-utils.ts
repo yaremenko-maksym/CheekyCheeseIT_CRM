@@ -319,7 +319,7 @@ const STATUS_MESSAGES: Readonly<Record<number, MessageDescriptor>> = {
   429: msg`Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз`,
 }
 
-const SERVER_ERROR_MESSAGE = msg`Помилка на нашій стороні. Ми вже знаємо про проблему — спробуйте трохи пізніше.`
+const SERVER_ERROR_MESSAGE = msg`Помилка на нашій стороні. Ми вже знаємо про проблему. Спробуйте трохи пізніше.`
 const NETWORK_ERROR_MESSAGE = msg`Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз.`
 // COPY-L-core-22: было ДВА разных текста последнего рубежа
 // (getApiErrorMessage's default param 'Произошла ошибка' vs
@@ -380,4 +380,13 @@ export function getUserFacingErrorMessage(err: unknown): string {
   if (isAxiosErrorShape(err)) return i18n._(NETWORK_ERROR_MESSAGE)
 
   return i18n._(UNKNOWN_ERROR_FALLBACK)
+}
+
+/**
+ * No answer, or a server that failed after it may have written: neither «saved» nor «not saved».
+ * A 4xx is an answer, and nothing was written.
+ */
+export function hasNoAnswer(error: unknown): boolean {
+  const status = getAxiosStatus(error)
+  return status === undefined || status >= 500
 }

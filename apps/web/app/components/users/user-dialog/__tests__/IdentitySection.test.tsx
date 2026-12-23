@@ -96,7 +96,7 @@ describe('RoleField — role options (RBAC)', () => {
   it("edit mode explains a MANAGER's locked role with a hint linked to the picker (QA-L-4)", () => {
     render(<Harness role="MANAGER" />)
     const hint = screen.getByText(
-      'Роль менеджера задають лише під час створення профілю — змінити її не можна',
+      'Роль менеджера задають лише під час створення профілю. Змінити її не можна',
     )
     expect(hint.id).not.toBe('')
     expect(screen.getByTestId('user-dialog-role-trigger')).toHaveAttribute(
@@ -109,7 +109,7 @@ describe('RoleField — role options (RBAC)', () => {
     render(<Harness role="SENIOR" />)
     expect(
       screen.queryByText(
-        'Роль менеджера задають лише під час створення профілю — змінити її не можна',
+        'Роль менеджера задають лише під час створення профілю. Змінити її не можна',
       ),
     ).toBeNull()
     expect(screen.getByTestId('user-dialog-role-trigger')).not.toHaveAttribute('aria-describedby')
@@ -230,7 +230,7 @@ describe('IdentitySection — fields and validation', () => {
     const input = screen.getByTestId('user-dialog-name')
     fireEvent.change(input, { target: { value: 'А' } })
     fireEvent.blur(input)
-    expect(await screen.findByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
+    expect(await screen.findByText('Ім’я: мінімум 2 символи')).toBeInTheDocument()
     expect(input).toHaveClass('border-destructive')
   })
 
@@ -239,7 +239,7 @@ describe('IdentitySection — fields and validation', () => {
     const input = screen.getByTestId('user-dialog-name')
     fireEvent.change(input, { target: { value: ' А ' } })
     fireEvent.blur(input)
-    expect(await screen.findByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
+    expect(await screen.findByText('Ім’я: мінімум 2 символи')).toBeInTheDocument()
   })
 
   it('an untouched blur of the display name leaves no stale error once the user types', async () => {
@@ -248,7 +248,7 @@ describe('IdentitySection — fields and validation', () => {
     fireEvent.blur(input)
     fireEvent.change(input, { target: { value: 'Іван Петренко' } })
     await screen.findByTestId('values')
-    expect(screen.queryByText('Ім’я — мінімум 2 символи')).toBeNull()
+    expect(screen.queryByText('Ім’я: мінімум 2 символи')).toBeNull()
     expect(input).not.toHaveClass('border-destructive')
   })
 

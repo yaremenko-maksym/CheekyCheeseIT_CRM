@@ -16,6 +16,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { clearSnackbars, undoToast, useVisibleFeedback } from '@/lib/undo-toast'
+import { dropWrite, findWrite } from '@/lib/user-writes'
 import { useGuardedUnarchive, useUnarchiveUser } from '../use-user-profile'
 
 function deferred<T>() {
@@ -29,7 +30,7 @@ function deferred<T>() {
 }
 
 function Control({ id, userId }: { id: string; userId: string }) {
-  const restore = useGuardedUnarchive(userId)
+  const restore = useGuardedUnarchive(userId, { name: `Ім’я ${userId}` })
   return (
     <button data-testid={id} aria-busy={restore.isPending} onClick={restore.mutate}>
       restore
@@ -79,6 +80,7 @@ const settle = () => act(async () => new Promise<void>((done) => setTimeout(done
 const busy = (id: string) => screen.getByTestId(id).getAttribute('aria-busy')
 
 beforeEach(async () => {
+  for (const id of ['u-1', 'u-2']) dropWrite(`restore-${id}`)
   await loadCatalog('uk')
   vi.clearAllMocks()
 })
@@ -115,6 +117,61 @@ describe('useUnarchiveUser (profile menu)', () => {
     expect(busy('profile')).toBe('false')
     // The cached list is the server's to change: this hook does not rewrite it.
     expect(screen.getByTestId('list-true')).toHaveTextContent(/^u-1:archived$/)
+  })
+})
+
+// Spec §2.9.1: the control may be gone with its row, so a failure waits above the list.
+describe('a restore that did not go through', () => {
+  const REFUSED = { response: { status: 409, data: {} } }
+  const press = async () => {
+    setup(<Control id="row" userId="u-1" />)
+    fireEvent.click(screen.getByTestId('row'))
+    await waitFor(() => expect(findWrite('restore-u-1')).toBeDefined())
+    return findWrite('restore-u-1')
+  }
+
+  it.each([
+    ['refused', REFUSED, 'failed'],
+    ['no answer', new Error('Network Error'), 'unknown'],
+  ])('%s', async (_, error, state) => {
+    post.mockRejectedValue(error)
+    expect(await press()).toMatchObject({
+      kind: 'restore',
+      state,
+      userId: 'u-1',
+      name: 'Ім’я u-1',
+      open: false,
+      holdsValues: false,
+    })
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('is sent again from there, and a success ends it', async () => {
+    post.mockRejectedValueOnce(REFUSED).mockResolvedValue({ data: {} })
+    const write = await press()
+    act(() => write?.onRetry?.())
+    expect(findWrite('restore-u-1')).toBeUndefined()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'))
+    expect(post).toHaveBeenCalledTimes(2)
+  })
+
+  it('a success from any control ends a waiting failure', async () => {
+    post.mockRejectedValueOnce(REFUSED).mockResolvedValue({ data: {} })
+    await press()
+    fireEvent.click(screen.getByTestId('row'))
+    await waitFor(() => expect(findWrite('restore-u-1')).toBeUndefined())
+  })
+
+  it('leaves nothing for another account', async () => {
+    const write = deferred<{ data: unknown }>()
+    post.mockReturnValue(write.promise)
+    setup(<Control id="row" userId="u-1" />)
+    fireEvent.click(screen.getByTestId('row'))
+    await waitFor(() => expect(post).toHaveBeenCalled())
+    act(() => clearSnackbars())
+    await act(async () => write.reject(REFUSED))
+    await settle()
+    expect(findWrite('restore-u-1')).toBeUndefined()
   })
 })
 
@@ -305,7 +362,7 @@ describe('a restore from elsewhere spends the archive undo', () => {
     fireEvent.click(screen.getByTestId(id))
     await waitFor(() => expect(screen.getByTestId('offers')).toHaveTextContent(/^u-2$/))
     await act(async () => write.reject({}))
-    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await settle()
     expect(screen.getByTestId('offers')).toHaveTextContent(/^u-2$/)
   })
 })

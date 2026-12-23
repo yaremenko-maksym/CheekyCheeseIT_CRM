@@ -95,8 +95,6 @@ export interface UserFormPanelProps {
   open: boolean
   /** Asked by every way out: the lead, Esc, a swipe, a press outside. */
   onRequestClose: () => void
-  /** A request is in flight: no way out until it is answered. */
-  busy: boolean
   /** Stand beside the list where there is room for it. */
   docked: boolean
   /** Unsaved input: a press outside the docked panel asks before it does anything. */
@@ -105,7 +103,7 @@ export interface UserFormPanelProps {
   /** The accessible name: it says more than the short visible title. */
   name: string
   closeLabel: string
-  /** For screen readers while `busy`. */
+  /** For screen readers while a request is in flight. */
   status: string | null
   back?: PanelAction | undefined
   secondary?: PanelAction | undefined
@@ -120,7 +118,6 @@ export interface UserFormPanelProps {
 export function UserFormPanel({
   open,
   onRequestClose,
-  busy,
   docked,
   dirty,
   title: shortTitle,
@@ -138,7 +135,6 @@ export function UserFormPanel({
   const beside = docked && roomToDock
   // A phone or a tablet would open its keyboard; there the focus stays on the way out.
   const focus = useReturnFocus(device === 'desktop' ? focusFirstField : undefined, undefined)
-  const requestClose = () => !busy && onRequestClose()
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== 'Enter' || !(IS_APPLE ? e.metaKey : e.ctrlKey)) return
@@ -162,9 +158,15 @@ export function UserFormPanel({
   if (device !== 'desktop') {
     const footer = (
       <div className="flex gap-2" onKeyDown={onKeyDown}>
-        {back ? <ActionButton action={back} variant="secondary" className="min-w-31 px-6" /> : null}
+        {back ? (
+          <ActionButton
+            action={back}
+            variant="secondary"
+            className="min-w-24 px-4 min-[22.5rem]:min-w-31"
+          />
+        ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <ActionButton action={primary} className="w-full" />
+          <ActionButton action={primary} className="w-full whitespace-normal px-3 leading-tight" />
           {secondary ? (
             <ActionButton action={secondary} variant="ghost" className="w-full" />
           ) : null}
@@ -175,8 +177,7 @@ export function UserFormPanel({
       return (
         <BottomSheet
           open={open}
-          onOpenChange={requestClose}
-          dismissible={!busy}
+          onOpenChange={onRequestClose}
           // Stryker disable next-line ArrayDeclaration,StringLiteral: layout only; happy-dom computes no layout
           detents={['full']}
           closeLabel={closeLabel}
@@ -191,7 +192,7 @@ export function UserFormPanel({
       )
     }
     return (
-      <DialogPrimitive.Root open={open} onOpenChange={requestClose}>
+      <DialogPrimitive.Root open={open} onOpenChange={onRequestClose}>
         <PanelContent
           beside={false}
           focus={focus}
@@ -199,8 +200,7 @@ export function UserFormPanel({
           title={title}
           lead={
             <DialogPrimitive.Close
-              aria-disabled={busy || undefined}
-              className="-ml-2 h-11 justify-self-start rounded-sm px-2 text-[17px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:opacity-45"
+              className="-ml-2 h-11 justify-self-start rounded-sm px-2 text-[17px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               data-testid="user-dialog-cancel"
             >
               {closeLabel}
@@ -216,7 +216,7 @@ export function UserFormPanel({
   }
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={requestClose} modal={!beside}>
+    <DialogPrimitive.Root open={open} onOpenChange={onRequestClose} modal={!beside}>
       {beside && open && dirty ? (
         <DialogPrimitive.Portal>
           {/* The list stays in view, but a press on it would lose what was typed: it asks first. */}
@@ -224,7 +224,7 @@ export function UserFormPanel({
             aria-hidden
             data-testid="user-dialog-guard"
             className="fixed inset-0 z-40"
-            onClick={requestClose}
+            onClick={onRequestClose}
           />
         </DialogPrimitive.Portal>
       ) : null}
@@ -243,9 +243,8 @@ export function UserFormPanel({
             </kbd>
             <DialogPrimitive.Close
               aria-label={t`Закрити`}
-              aria-disabled={busy || undefined}
               data-testid="dialog-close"
-              className="flex h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:w-11"
+              className="flex h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11"
             >
               <X className="h-4 w-4" aria-hidden />
             </DialogPrimitive.Close>
@@ -260,7 +259,6 @@ export function UserFormPanel({
                   secondary ?? {
                     label: closeLabel,
                     onClick: onRequestClose,
-                    disabled: busy,
                     testId: 'user-dialog-cancel',
                   }
                 }

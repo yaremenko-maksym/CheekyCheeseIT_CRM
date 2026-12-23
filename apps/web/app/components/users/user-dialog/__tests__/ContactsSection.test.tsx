@@ -14,7 +14,7 @@ function render(ui: ReactElement) {
   return rtlRender(ui, { wrapper: I18nTestProvider })
 }
 
-const TELEGRAM_ERROR = 'Нік у Telegram: 5–32 символи — латиниця, цифри або _'
+const TELEGRAM_ERROR = 'Нік у Telegram: 5–32 символи (латиниця, цифри або _)'
 const PHONE_ERROR = 'Введіть номер у міжнародному форматі, напр. +380671234567'
 
 function Harness({ telegram = '', phone = '' }: { telegram?: string; phone?: string }) {

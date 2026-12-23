@@ -213,7 +213,10 @@ function DeskRow({
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const reasonId = useId()
-  const restore = useGuardedUnarchive(user.id, { isSenior: user.role === 'SENIOR' })
+  const restore = useGuardedUnarchive(user.id, {
+    name: user.displayName,
+    isSenior: user.role === 'SENIOR',
+  })
   const actions = getUserRowActions(user, meId)
   const archiveRefused = actions.archive === 'disabled'
   const name = user.displayName

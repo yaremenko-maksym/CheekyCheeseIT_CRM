@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Loader2, RefreshCw } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ArchiveImpact, UserProfileDto } from '@crm/shared'
-import { toast } from 'sonner'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,14 +18,25 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 import { feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
+import {
+  checkWrite,
+  dropWrite,
+  patchWrite,
+  putWrite,
+  readArchived,
+  useContainerWrite,
+} from '@/lib/user-writes'
 import { cn, isImeKey } from '@/lib/utils'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
 import { UserArchiveImpact, UserArchiveImpactSummary } from '@/components/archive/UserArchiveImpact'
 import { isPlainUserArchive, isUserArchiveImpact } from '@/hooks/use-archive'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
+import { FormAlert } from './user-dialog/FormAlert'
+
+const archiveWriteId = (userId: string) => `archive-${userId}`
 
 type UserImpact = Extract<ArchiveImpact, { type: 'user' }>
 
@@ -34,23 +44,29 @@ type ArchiveDialogProps = {
   /** Whether the viewer may restore this user once archived: the gate of the undo. */
   canRestore: (user: UserProfileDto) => boolean
   onClose: () => void
+  /** A banner asks for the closed dialog of this user again. */
+  onReopen: (user: UserProfileDto) => void
 }
 
 /**
  * The Users list's archive confirmation (spec `users.md` §2.9, N5). Open while `user` is set.
  *
- * The last user stays mounted under his own key after a close. So an undo in the snackbar keeps
- * restoring the person it names when the dialog is closed or already shows someone else.
+ * Everyone it was opened for stays mounted under his own key, closed. So an undo in the snackbar
+ * keeps restoring the person it names when the dialog is closed or already shows someone else, and
+ * an archive that is not settled keeps the state its answer and its retry need.
  */
 export function ArchiveUserConfirmDialog({
   user,
   ...props
 }: ArchiveDialogProps & { user: UserProfileDto | null }) {
-  const [shown, setShown] = useState(user)
-  if (user && user !== shown) setShown(user)
-  return shown ? (
-    <ArchiveDialog key={shown.id} user={shown} open={user !== null} {...props} />
-  ) : null
+  // Stryker disable next-line ArrayDeclaration: equivalent, a stand-in is nobody's closed dialog and draws nothing
+  const [people, setPeople] = useState<UserProfileDto[]>([])
+  if (user && !people.includes(user)) {
+    setPeople([...people.filter(({ id }) => id !== user.id), user])
+  }
+  return people.map((one) => (
+    <ArchiveDialog key={one.id} user={one} open={one === user} {...props} />
+  ))
 }
 
 /**
@@ -64,13 +80,15 @@ export function ArchiveUserConfirmDialog({
  *    and a changed one sends nothing and has to be confirmed again (SOL-U3B-H-1).
  *  - Under 640 px the same confirm is a bottom sheet, and the impact folds into one line while the
  *    name is typed (`archive-*-375` frames).
- *  - The dialog does not close while the DELETE runs (security-review PR #584 round 3).
+ *  - It can close while the DELETE runs, which cancels nothing: the outcome comes to the banners
+ *    above the list (§2.9.1), and an unknown one is asked for, never resent (§2.9.2).
  */
 function ArchiveDialog({
   user,
   open,
   canRestore,
   onClose,
+  onReopen,
 }: ArchiveDialogProps & { user: UserProfileDto; open: boolean }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -87,7 +105,11 @@ function ArchiveDialog({
     if (open) setTyping(false)
   }
   // No `isSenior`: the undo exists only when no team went along, so its text names the person alone.
-  const restore = useGuardedUnarchive(user.id)
+  const restore = useGuardedUnarchive(user.id, { name: user.displayName })
+
+  const writeId = archiveWriteId(user.id)
+  const { write, isOpen } = useContainerWrite(writeId, open)
+  const unknown = write?.state === 'unknown'
 
   const impactQuery = {
     queryKey: ['users-archive-impact', user.id],
@@ -129,55 +151,107 @@ function ArchiveDialog({
       await api.delete(`/users/${user.id}`)
       return undefined
     },
-    onSuccess: (outcome, { shown, session }) => {
-      // A failed check shows the impact error, a changed one its notice; both stay in the dialog.
-      if (outcome === 'unchecked') return
-      if (outcome === 'changed') {
-        setTyped('')
+    onMutate: () =>
+      putWrite({
+        id: writeId,
+        kind: 'archive',
+        state: 'pending',
+        userId: user.id,
+        name: user.displayName,
+        open: isOpen.current,
+        holdsValues: false,
+        onOpen: () => onReopen(user),
+      }),
+    onSuccess: (outcome, sent) => {
+      if (!outcome) {
+        archived(sent)
         return
       }
-      handleClose()
-      void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-      // DROP cascades team and projects like SENIOR.
-      if (user.role === 'SENIOR' || user.role === 'DROP') {
-        void queryClient.invalidateQueries({ queryKey: ['teams'] })
-        void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      }
-      // The lists above are refreshed for whoever is signed in; the name and the undo are not theirs.
-      if (session !== feedbackSession()) return
-      const name = user.displayName
-      const message = msg`Архівовано: ${name}`
-      if (isPlainUserArchive(shown) && canRestore(user)) {
-        undoToast({
-          message,
-          label: msg`Відновити`,
-          subject: user.id,
-          // The guard owns the outcome: one request per user, its own success and failure text.
-          undo: async () => restore.mutate(),
-        })
-      } else {
-        snackbar({ message })
-      }
+      // A failed check shows the impact error, a changed one its notice; both stay in the dialog.
+      if (isOpen.current) dropWrite(writeId)
+      else fail(outcome === 'unchecked' ? sent.shown : undefined)
+      if (outcome === 'changed') setTyped('')
     },
     // Whatever stopped the archive, the impact is read in full again.
     onSettled: (outcome, error) => {
       if (outcome || error) setTyping(false)
     },
-    onError: (err: unknown, { session }) => {
-      if (session !== feedbackSession()) {
-        handleClose()
+    onError: (error: unknown, sent) => {
+      if (sent.session !== feedbackSession()) {
+        dismiss()
         return
       }
-      toast.error(getApiErrorMessage(err, t`Не вдалося архівувати користувача — спробуйте ще раз`))
-      // A retry is never blind: the next press waits for a fresh impact (§2.9.3).
-      void refetch()
+      if (hasNoAnswer(error)) {
+        patchWrite(writeId, {
+          state: 'unknown',
+          onCheck: async () => {
+            const done = await readArchived(queryClient, user.id)
+            return () => (done ? archived(sent) : fail(sent.shown))
+          },
+        })
+      } else fail(sent.shown)
     },
   })
 
-  const handleClose = () => {
+  /** Without an impact the banner may send it again; the write asks for the impact first anyway. */
+  const fail = (shown: UserImpact | undefined) => {
+    patchWrite(writeId, {
+      state: 'failed',
+      onRetry:
+        shown && isPlainUserArchive(shown)
+          ? () =>
+              mutation.mutate(
+                { shown, session: feedbackSession() },
+                // Something is attached to the user by now: that needs the typed confirm.
+                { onSuccess: (outcome) => outcome === 'changed' && onReopen(user) },
+              )
+          : undefined,
+    })
+    // A retry is never blind: the next press waits for a fresh impact (§2.9.3).
+    if (isOpen.current) void refetch()
+  }
+
+  const archived = ({ shown, session }: { shown: UserImpact; session: symbol }) => {
+    dismiss()
+    void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
+    // DROP cascades team and projects like SENIOR.
+    if (user.role === 'SENIOR' || user.role === 'DROP') {
+      void queryClient.invalidateQueries({ queryKey: ['teams'] })
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    }
+    // The lists above are refreshed for whoever is signed in; the name and the undo are not theirs.
+    if (session !== feedbackSession()) return
+    const name = user.displayName
+    const message = msg`Архівовано: ${name}`
+    if (isPlainUserArchive(shown) && canRestore(user)) {
+      undoToast({
+        message,
+        label: msg`Відновити`,
+        subject: user.id,
+        // The guard owns the outcome: one request per user, its own success and failure text.
+        undo: async () => restore.mutate(),
+      })
+    } else {
+      snackbar({ message })
+    }
+  }
+
+  /** Nothing is left to wait for: the dialog starts afresh next time. */
+  const dismiss = () => {
     setTyped('')
     mutation.reset()
-    onClose()
+    dropWrite(writeId)
+    if (isOpen.current) onClose()
+  }
+  // Its banner was hidden: the next open knows nothing of that archive.
+  useEffect(() => {
+    if (open || write) return
+    setTyped('')
+    mutation.reset()
+  }, [open, write])
+  const handleClose = () => {
+    if (mutation.isPending || unknown) onClose()
+    else dismiss()
   }
 
   // From the first press on, the shown text stays in place while the impact is asked again.
@@ -188,7 +262,7 @@ function ArchiveDialog({
   const blocked = !ready || !confirmed
   const submit = () => {
     // `open`: the closing dialog still takes a press. The cache check: two presses in one tick.
-    if (!open || blocked || queryClient.isMutating({ mutationKey }) > 0) return
+    if (!open || blocked || unknown || queryClient.isMutating({ mutationKey }) > 0) return
     // A press from the keyboard has left the field: the impact stays folded until the answer.
     setTyping(true)
     mutation.mutate({ shown: userImpact, session: feedbackSession() })
@@ -199,8 +273,30 @@ function ArchiveDialog({
     <Trans>{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву.</Trans>
   )
 
+  const failure = unknown ? (
+    <FormAlert
+      tone="unknown"
+      testId="archive-unknown"
+      title={<Trans>Невідомо, чи користувача архівовано</Trans>}
+    >
+      {write.checkFailed ? <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans> : null}
+    </FormAlert>
+  ) : write?.state === 'failed' ? (
+    <FormAlert
+      key={mutation.submittedAt}
+      testId="archive-failed"
+      title={<Trans>Не вдалося архівувати користувача. Спробуйте ще раз</Trans>}
+    >
+      {getApiErrorMessage(
+        hasNoAnswer(mutation.error) ? null : mutation.error,
+        typed ? t`Нічого не змінено. Введене ім’я залишилось.` : t`Нічого не змінено.`,
+      )}
+    </FormAlert>
+  ) : null
+
   const body = (
     <div className="space-y-3 text-sm">
+      {failure}
       {loading ? (
         <div data-testid="archive-impact-loading">
           <Skeleton className="h-4 w-full" />
@@ -264,7 +360,7 @@ function ArchiveDialog({
             className={cn(phone && 'h-11 scroll-mb-14')}
             data-testid="archive-confirm-name-input"
             value={typed}
-            readOnly={mutation.isPending}
+            readOnly={mutation.isPending || unknown}
             onFocus={() => setTyping(true)}
             onBlur={() => open && !mutation.isPending && setTyping(false)}
             onChange={(e) => {
@@ -288,13 +384,26 @@ function ArchiveDialog({
       ) : null}
     </>
   )
-  const submitButton = (
+  const submitButton = unknown ? (
+    <Button
+      data-testid="archive-check"
+      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+      className={phone ? 'h-11 w-full' : 'pointer-coarse:h-11'}
+      aria-disabled={write.checking || undefined}
+      onClick={() => void checkWrite(writeId)}
+    >
+      {write.checking ? <Trans>Перевіряємо…</Trans> : <Trans>Перевірити</Trans>}
+    </Button>
+  ) : (
     <Button
       data-testid="archive-confirm-submit"
       variant="destructive"
       aria-disabled={blocked || mutation.isPending || undefined}
       aria-busy={mutation.isPending || undefined}
       className={cn(
+        // The red of the theme leaves white text at 3.6:1.
+        // Stryker disable next-line StringLiteral: colour only, the label says what the button does
+        'bg-red-700 hover:bg-red-700/90',
         phone ? 'h-11 w-full' : 'pointer-coarse:h-11',
         blocked && !mutation.isPending && 'cursor-default opacity-45',
       )}
@@ -316,13 +425,16 @@ function ArchiveDialog({
     </Button>
   )
 
+  // After a request has been sent there is nothing left to cancel.
+  const closeLabel =
+    mutation.isPending || mutation.isError ? <Trans>Закрити</Trans> : <Trans>Скасувати</Trans>
+
   if (phone) {
     return (
       <BottomSheet
         open={open}
         onOpenChange={handleClose}
-        dismissible={!mutation.isPending}
-        closeLabel={<Trans>Скасувати</Trans>}
+        closeLabel={closeLabel}
         title={<Trans>Архівувати</Trans>}
         description={description}
         footer={submitButton}
@@ -344,7 +456,7 @@ function ArchiveDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && !mutation.isPending && handleClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <CrmDialogContent maxWidth="sm:max-w-[520px]" data-testid="archive-confirm-dialog">
         <CrmDialogHeader>
           <DialogTitle>
@@ -363,13 +475,8 @@ function ArchiveDialog({
         </div>
         {/* Two equal halves from a tablet up (owner 2026-12-06); stacked on a phone. */}
         <CrmDialogFooter className="border-t-0 pb-6 sm:grid sm:grid-cols-2">
-          <Button
-            variant="secondary"
-            className="pointer-coarse:h-11"
-            onClick={handleClose}
-            disabled={mutation.isPending}
-          >
-            <Trans>Скасувати</Trans>
+          <Button variant="secondary" className="pointer-coarse:h-11" onClick={handleClose}>
+            {closeLabel}
           </Button>
           {submitButton}
         </CrmDialogFooter>

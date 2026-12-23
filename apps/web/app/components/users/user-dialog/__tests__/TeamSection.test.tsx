@@ -548,6 +548,7 @@ describe('TeamSection of a created user', () => {
     [undefined, 'Без проєкту'],
   ])('JUNIOR on the project: %s', (project, shown) => {
     setup({ role: 'JUNIOR', locked: { ...NONE, project } })
+    expect(screen.getByRole('heading', { name: 'Команда' })).toBeInTheDocument()
     expect(readOnly('user-dialog-junior-project-trigger', 'Проєкт (необов’язково)')).toHaveValue(
       shown,
     )

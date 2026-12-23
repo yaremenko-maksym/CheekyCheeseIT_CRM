@@ -94,7 +94,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
     await withdraw(user, 'user')
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано — діє 26%'))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє 26%'))
   })
 
   it('names it from the PROJECT response shape, which carries a different field', async () => {
@@ -102,7 +102,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
     await withdraw(user, 'project')
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано — діє 30%'))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє 30%'))
   })
 
   it('falls back to a number-free sentence when the response carries no percent', async () => {
@@ -111,7 +111,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
     await withdraw(user, 'user')
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано — діє попередній відсоток'),
+      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток'),
     )
   })
 
@@ -151,7 +151,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
     await withdraw(user, 'user')
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано — діє попередній відсоток'),
+      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток'),
     )
   })
 
@@ -161,7 +161,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
     await withdraw(user, 'project')
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано — діє попередній відсоток'),
+      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток'),
     )
   })
 
@@ -173,7 +173,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
     await withdraw(user, 'project')
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано — діє попередній відсоток'),
+      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток'),
     )
   })
 

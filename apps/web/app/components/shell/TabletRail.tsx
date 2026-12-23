@@ -18,7 +18,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { badgeName, formatBadge, useShellNav } from './use-shell-nav'
+import { AttentionDot } from './AttentionDot'
+import { formatBadge, navItemName, useShellNav } from './use-shell-nav'
 import { RAIL_CLASS } from './shell-ids'
 
 interface TabletRailProps {
@@ -41,7 +42,7 @@ const RAIL_ITEM =
  */
 export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailProps) {
   const { t, i18n } = useLingui()
-  const { rail, badgeOf } = useShellNav(user)
+  const { rail, badgeOf, alertOf } = useShellNav(user)
   const handleLogout = useLogout()
   const listRef = useRef<HTMLUListElement>(null)
   const overflowRef = useRef<HTMLDivElement>(null)
@@ -76,6 +77,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
   // Stryker disable next-line ConditionalExpression: `current !== undefined` only narrows the type; `includes(undefined)` is false for NavItem[] anyway.
   const moreActive = current !== undefined && hidden.includes(current)
   const moreBadge = hidden.reduce((sum, item) => sum + badgeOf(item), 0)
+  const moreAlert = hidden.some(alertOf)
   const profile = { to: '/profile' as const }
 
   return (
@@ -86,7 +88,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
         <ul ref={listRef} className="flex min-h-0 flex-1 flex-col items-center overflow-hidden">
           {visible.map((item) => (
             <li key={item.id}>
-              <RailLink item={item} badge={badgeOf(item)} />
+              <RailLink item={item} badge={badgeOf(item)} alert={alertOf(item)} />
             </li>
           ))}
           {overflowing ? (
@@ -96,7 +98,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
                 onClick={() => setMoreOpen(true)}
                 aria-haspopup="dialog"
                 aria-expanded={moreOpen}
-                aria-label={moreBadge ? badgeName(i18n, t`Ще`, moreBadge) : t`Ще`}
+                aria-label={navItemName(i18n, t`Ще`, moreBadge, moreAlert)}
                 data-testid="rail-more"
                 className={cn(
                   RAIL_ITEM,
@@ -115,6 +117,9 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
                 >
                   <MoreHorizontal className="h-6 w-6" />
                   {moreBadge ? <RailBadge count={moreBadge} /> : null}
+                  {moreAlert && !moreBadge ? (
+                    <AttentionDot className="absolute top-0 right-2.5" />
+                  ) : null}
                 </span>
                 <span aria-hidden>{t`Ще`}</span>
               </button>
@@ -197,6 +202,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
                         <OverflowRow
                           item={item}
                           badge={badgeOf(item)}
+                          alert={alertOf(item)}
                           onNavigate={() => setMoreOpen(false)}
                         />
                       </li>
@@ -212,7 +218,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
   )
 }
 
-function RailLink({ item, badge }: { item: NavItem; badge: number }) {
+function RailLink({ item, badge, alert }: { item: NavItem; badge: number; alert: boolean }) {
   const { i18n } = useLingui()
   const label = i18n._(item.label)
   const link = (
@@ -221,7 +227,7 @@ function RailLink({ item, badge }: { item: NavItem; badge: number }) {
       // Stryker disable next-line ObjectLiteral: the only item with activeOptions is «Дашборд» at `/`, which the router already matches exactly.
       {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
       // The full name, also when the rail shows the short label (OD-7).
-      aria-label={badge ? badgeName(i18n, label, badge) : label}
+      aria-label={navItemName(i18n, label, badge, alert)}
       // Stryker disable next-line StringLiteral: active text colour only; the active state itself is aria-current, which the tests assert.
       className={cn(RAIL_ITEM, 'data-[status=active]:text-foreground')}
       style={{ height: ROW_PX }}
@@ -229,6 +235,7 @@ function RailLink({ item, badge }: { item: NavItem; badge: number }) {
       <span className="relative flex h-8 w-14 items-center justify-center rounded-lg group-data-[status=active]:bg-accent">
         <item.icon className="h-6 w-6 group-data-[status=active]:text-primary" />
         {badge ? <RailBadge count={badge} /> : null}
+        {alert ? <AttentionDot className="absolute top-0 right-2.5" /> : null}
       </span>
       <span className="w-full whitespace-nowrap">
         {item.railLabel ? i18n._(item.railLabel) : label}
@@ -247,10 +254,12 @@ function RailLink({ item, badge }: { item: NavItem; badge: number }) {
 function OverflowRow({
   item,
   badge,
+  alert,
   onNavigate,
 }: {
   item: NavItem
   badge: number
+  alert: boolean
   onNavigate: () => void
 }) {
   const { i18n } = useLingui()
@@ -260,11 +269,13 @@ function OverflowRow({
       // Stryker disable next-line ObjectLiteral: the only item with activeOptions is «Дашборд» at `/`, which the router already matches exactly.
       {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
       onClick={onNavigate}
+      aria-label={alert ? navItemName(i18n, i18n._(item.label), badge, alert) : undefined}
       className="relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:bg-accent before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary before:opacity-0 data-[status=active]:before:opacity-100"
     >
       <item.icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
       {/* OD-7: a menu item wraps, never «…». */}
       <span className="min-w-0 flex-1 py-2">{i18n._(item.label)}</span>
+      {alert ? <AttentionDot /> : null}
       {badge ? (
         <span className="rounded-full bg-primary px-1.5 text-xs font-bold tabular-nums text-primary-foreground">
           {formatBadge(badge)}

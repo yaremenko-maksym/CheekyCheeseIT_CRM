@@ -17,6 +17,11 @@ describe('FormAlert', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('an unknown outcome is read out like a failure', () => {
+    render(<FormAlert testId="a" tone="unknown" title="Невідомо" />)
+    expect(screen.getByRole('alert')).toHaveFocus()
+  })
+
   it('takes the focus once, not on every render', () => {
     const ui = (title: string) => (
       <>

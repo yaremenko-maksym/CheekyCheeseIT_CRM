@@ -1,6 +1,28 @@
+import { i18n } from '@lingui/core'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { Field, Section } from '../section'
+import { TECHNICAL_ROLE_LABELS } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { FieldNotesContext } from '../form-issues'
+import { Field, FieldNote, Section } from '../section'
+
+describe('FieldNote', () => {
+  it('says what was typed: texts as they are, messages in the language of the person', async () => {
+    await loadCatalog('uk')
+    const roles = [TECHNICAL_ROLE_LABELS.BACKEND_ENGINEER, TECHNICAL_ROLE_LABELS.QA_ENGINEER]
+    render(
+      <FieldNotesContext value={{ techStack: ['Go {x}', 'Rust'], technicalRoles: roles }}>
+        <FieldNote name="techStack" />
+        <FieldNote name="technicalRoles" />
+      </FieldNotesContext>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('field-note-techStack')).toHaveTextContent('Ваше: Go {x}, Rust')
+    expect(screen.getByTestId('field-note-technicalRoles').textContent).toBe(
+      `Ваше: ${roles.map((role) => i18n._(role)).join(', ')}`,
+    )
+  })
+})
 
 describe('Section', () => {
   it('names its group; a hidden title stays for screen readers', () => {

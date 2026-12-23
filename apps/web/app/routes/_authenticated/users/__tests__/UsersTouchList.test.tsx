@@ -749,7 +749,7 @@ describe('UsersTouchList: exact contracts', () => {
     ['JUNIOR', false],
   ] as const)('restores a %s with the senior flag %s', (role, isSenior) => {
     setup({ all: [makeUser({ role })] })
-    expect(restoreArgs).toStrictEqual([['u-1', { isSenior }]])
+    expect(restoreArgs).toStrictEqual([['u-1', { name: 'Олена Коваль', isSenior }]])
   })
 
   it('flags only the own row as self', () => {

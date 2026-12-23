@@ -1,10 +1,10 @@
 import { Lock } from 'lucide-react'
-import { useId } from 'react'
-import { useLingui } from '@lingui/react/macro'
+import { useContext, useId } from 'react'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useFieldIssue } from './form-issues'
+import { FieldNotesContext, useFieldIssue } from './form-issues'
 
 /**
  * Generic section wrapper for sectioned dialogs
@@ -98,6 +98,22 @@ export function LockedField({
   )
 }
 
+/** «Ваше: …» under a field that shows the server's newer value (R7-02). */
+export function FieldNote({ name }: { name: string }) {
+  const { i18n, t } = useLingui()
+  const note = useContext(FieldNotesContext)[name]
+  if (!note) return null
+  const mine = note.map((part) => (typeof part === 'string' ? part : i18n._(part))).join(', ')
+  return (
+    <p
+      className="text-xs text-amber-300 [overflow-wrap:anywhere]"
+      data-testid={`field-note-${name}`}
+    >
+      <Trans>Ваше: {mine || t`Не вказано`}</Trans>
+    </p>
+  )
+}
+
 export function Field({
   label,
   name,
@@ -138,6 +154,7 @@ export function Field({
             'aria-describedby': error || hint ? messageId : undefined,
           })
         : children}
+      {name ? <FieldNote name={name} /> : null}
       <div
         // Stryker disable next-line ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout
         className={cn('grid text-xs', name ? 'min-h-8' : 'empty:hidden')}

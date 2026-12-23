@@ -18,7 +18,6 @@ function panel({ children, ...props }: Partial<UserFormPanelProps> = {}) {
       <UserFormPanel
         open
         onRequestClose={onRequestClose}
-        busy={false}
         docked
         dirty={false}
         title="Створення"
@@ -69,9 +68,6 @@ describe('UserFormPanel', () => {
     rerender(panel({ dirty: true }))
     fireEvent.click(screen.getByTestId('user-dialog-guard'))
     expect(onRequestClose).toHaveBeenCalledTimes(1)
-    rerender(panel({ dirty: true, busy: true }))
-    fireEvent.click(screen.getByTestId('user-dialog-guard'))
-    expect(onRequestClose).toHaveBeenCalledTimes(1)
   })
 
   it('the guard stands under the form, in whatever order they joined the page', () => {
@@ -115,16 +111,18 @@ describe('UserFormPanel', () => {
   it.each([
     [768, 'Скасувати'],
     [1280, 'Закрити'],
-  ])('at %i the way out is marked while busy, and does nothing', (width, name) => {
+  ])('at %i the way out stays open while a request runs', (width, name) => {
     setWidth(width)
-    const { rerender } = render(panel())
-    const out = screen.getByRole('button', { name: width === 768 ? 'Скасувати' : 'Закрити' })
-    expect(out).toHaveAccessibleName(name)
+    render(
+      panel({
+        status: 'Зберігаємо',
+        primary: { label: 'Далі', onClick: onPrimary, testId: 'primary', pending: true },
+      }),
+    )
+    const out = screen.getByRole('button', { name })
     expect(out).not.toHaveAttribute('aria-disabled')
-    rerender(panel({ busy: true }))
-    expect(out).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(out)
-    expect(onRequestClose).not.toHaveBeenCalled()
+    expect(onRequestClose).toHaveBeenCalledOnce()
   })
 
   it('an action says it waits or cannot be pressed, and nothing when it can', () => {

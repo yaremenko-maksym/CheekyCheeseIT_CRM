@@ -2,7 +2,7 @@ import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { useLingui } from '@lingui/react/macro'
 import { TechAutocompleteInput } from '@/components/ui/tech-autocomplete-input'
 import { useFieldIssue } from '../form-issues'
-import { Field, Section } from '../section'
+import { Field, Section, FieldNote } from '../section'
 import { RolesSection } from './RolesSection'
 
 // TanStack Form render props require many generics — same suppression as
@@ -29,11 +29,14 @@ export function TechStackSection({ form }: TechStackSectionProps) {
           role === 'SENIOR' ? (
             <form.Field name="technicalRoles">
               {(field) => (
-                <RolesSection
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  error={rolesIssue}
-                />
+                <>
+                  <RolesSection
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    error={rolesIssue}
+                  />
+                  <FieldNote name="technicalRoles" />
+                </>
               )}
             </form.Field>
           ) : (

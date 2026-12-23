@@ -57,7 +57,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
             />
             {namesSuffix}). Вхід у CRM для цього акаунта буде закрито.
           </Trans>{' '}
-          <Trans>Відновлення можливе — профіль повернеться, але проєкти відновлювати окремо.</Trans>
+          <Trans>Відновлення можливе: профіль повернеться, але проєкти відновлювати окремо.</Trans>
         </>
       )
     }
@@ -72,7 +72,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
     return (
       <>
         <Trans>
-          <Name>{entityName}</Name> та команда «<strong>{impact.teamName}</strong>» — пов’язана
+          <Name>{entityName}</Name> та команда «<strong>{impact.teamName}</strong>»: це пов’язана
           пара, архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її
           проєкти (
           <Plural
@@ -87,7 +87,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
         {totalAffected > 0 && (
           <>
             <Trans>
-              У команді {impact.hrAccountantsOnTeam ?? 0} HR, на проєктах —{' '}
+              У команді {impact.hrAccountantsOnTeam ?? 0} HR, на проєктах:{' '}
               <Plural
                 value={impact.juniorsAffected ?? 0}
                 one="# джуніор"
@@ -115,7 +115,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
           <>
             <Trans>Профіль можна відновити з архіву, а проєкти відновлюються окремо.</Trans>{' '}
             <Trans>
-              Команду дропа відновити не можна — після відновлення профілю створіть нову.
+              Команду дропа відновити не можна. Після відновлення профілю створіть нову.
             </Trans>
           </>
         )}

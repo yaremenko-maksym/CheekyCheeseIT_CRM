@@ -6,6 +6,17 @@ import userEvent from '@testing-library/user-event'
 import { NAV_GROUPS, railItemsFor } from '@/lib/nav-model'
 import { TabletRail } from '../TabletRail'
 import { renderInRouter, testUser } from './shell-test-utils'
+import { dropWrite, putWrite } from '@/lib/user-writes'
+
+const CLOSED_WRITE = {
+  id: 'w',
+  kind: 'edit',
+  state: 'failed',
+  userId: 'u-1',
+  name: 'Ірина',
+  open: false,
+  holdsValues: false,
+} as const
 
 let pendingMine: unknown[] = []
 vi.mock('@/hooks/use-pending-items', async (orig) => ({
@@ -32,6 +43,7 @@ let listHeight = 0
 const observers: { cb: () => void; disconnect: ReturnType<typeof vi.fn> }[] = []
 
 beforeEach(async () => {
+  dropWrite('w')
   pendingMine = []
   listHeight = 0
   observers.length = 0
@@ -206,11 +218,47 @@ describe('TabletRail', () => {
     renderRail()
     const more = await screen.findByTestId('rail-more')
     expect(more).toHaveAccessibleName('Ще, 3 нові')
+    expect(within(more).queryByTestId('nav-attention-dot')).toBeNull()
     expect(within(more).getByText('3')).toBeInTheDocument()
     fireEvent.click(more)
     const dialog = await screen.findByRole('dialog', { name: 'Ще' })
     const row = within(dialog).getByRole('link', { name: /Чекають рішення/ })
     expect(within(row).getByText('3')).toBeInTheDocument()
+  })
+
+  const UNSETTLED = 'Користувачі: є невирішені повідомлення'
+
+  it('an unsettled write of the Users screen marks its destination while its container is closed', async () => {
+    putWrite(CLOSED_WRITE)
+    renderRail()
+    const link = await screen.findByRole('link', { name: UNSETTLED })
+    expect(within(link).getByTestId('nav-attention-dot')).toBeInTheDocument()
+    expect(screen.getAllByTestId('nav-attention-dot')).toHaveLength(1)
+    act(() => putWrite({ ...CLOSED_WRITE, open: true }))
+    expect(screen.queryByTestId('nav-attention-dot')).toBeNull()
+  })
+
+  it('a hidden Users destination moves its mark onto «Ще» and into the dialog row', async () => {
+    listHeight = 2 * ROW_PX
+    putWrite(CLOSED_WRITE)
+    renderRail()
+    const more = await screen.findByTestId('rail-more')
+    expect(more).toHaveAccessibleName('Ще: є невирішені повідомлення')
+    expect(within(more).getByTestId('nav-attention-dot')).toBeInTheDocument()
+    fireEvent.click(more)
+    const row = await screen.findByRole('link', { name: UNSETTLED })
+    expect(within(row).getByTestId('nav-attention-dot')).toBeInTheDocument()
+  })
+
+  it('«Ще» without news has no mark, and a count takes the place of the dot', async () => {
+    listHeight = 2 * ROW_PX
+    renderRail()
+    const more = await screen.findByTestId('rail-more')
+    expect(within(more).queryByTestId('nav-attention-dot')).toBeNull()
+    pendingMine = [{ id: '1' }, { id: '2' }]
+    act(() => putWrite(CLOSED_WRITE))
+    expect(more).toHaveAccessibleName('Ще, 2 нові: є невирішені повідомлення')
+    expect(within(more).queryByTestId('nav-attention-dot')).toBeNull()
   })
 
   it('the avatar menu links to the profile and signs out', async () => {

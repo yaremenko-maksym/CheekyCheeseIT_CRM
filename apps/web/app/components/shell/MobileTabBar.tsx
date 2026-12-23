@@ -5,7 +5,8 @@ import { useLingui } from '@lingui/react/macro'
 import type { SessionUser } from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { navItemForPath, type NavItem } from '@/lib/nav-model'
-import { badgeName, formatBadge, useShellNav } from './use-shell-nav'
+import { AttentionDot } from './AttentionDot'
+import { badgeName, formatBadge, navItemName, useShellNav } from './use-shell-nav'
 import { MoreSheet } from './MoreSheet'
 import { SHELL_CONTENT_ID, TAB_BAR_CLASS, TAB_BAR_ROW_CLASS } from './shell-ids'
 
@@ -27,7 +28,7 @@ const TAB_CELL =
  */
 export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileTabBarProps) {
   const { t, i18n } = useLingui()
-  const { tabs, more, badgeOf } = useShellNav(user)
+  const { tabs, more, badgeOf, alertOf } = useShellNav(user)
   const [moreOpen, setMoreOpen] = useState(false)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const current = navItemForPath(pathname)
@@ -59,6 +60,7 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
           {tabs.map((item) => {
             const label = i18n._(item.label)
             const badge = badgeOf(item)
+            const alert = alertOf(item)
             return (
               <li key={item.id} className="flex min-w-0 flex-1">
                 <Link
@@ -66,7 +68,7 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
                   // Stryker disable next-line ObjectLiteral: the only item with activeOptions is «Дашборд» at `/`, which the router already matches exactly.
                   {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
                   onClick={() => onTabClick(item)}
-                  aria-label={badge ? badgeName(i18n, label, badge) : undefined}
+                  aria-label={badge || alert ? navItemName(i18n, label, badge, alert) : undefined}
                   className={cn(
                     TAB_CELL,
                     // Stryker disable next-line StringLiteral: active tab styling only; the active state itself is aria-current, set by the router.
@@ -76,6 +78,7 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
                   <span className="relative">
                     <item.icon className="h-6 w-6 group-data-[status=active]:text-primary" />
                     {badge ? <TabBadge count={badge} /> : null}
+                    {alert ? <AttentionDot className="absolute -top-0.5 -right-1" /> : null}
                   </span>
                   <span className="max-w-full truncate px-1">{label}</span>
                 </Link>

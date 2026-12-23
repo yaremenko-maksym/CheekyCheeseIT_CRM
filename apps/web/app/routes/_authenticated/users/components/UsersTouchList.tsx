@@ -47,6 +47,8 @@ export interface UsersTouchListProps {
   onCreate: () => void
   onEdit: (user: UserProfileDto) => void
   onArchive: (user: UserProfileDto) => void
+  /** Between the title and the toolbar (spec §2.9.1). */
+  banners?: ReactNode
 }
 
 // Module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -305,6 +307,7 @@ export function UsersTouchList({
   onCreate,
   onEdit,
   onArchive,
+  banners,
 }: UsersTouchListProps) {
   const { t, i18n } = useLingui()
   const online = useOnline()
@@ -465,6 +468,7 @@ export function UsersTouchList({
           <Trans>Користувачі</Trans>
         </h1>
       )}
+      {banners}
       <div className="sticky top-0 z-20 flex flex-col gap-2 bg-background pt-3">
         <div className="flex items-center gap-3 px-4">
           <div className="relative min-w-0 flex-1">

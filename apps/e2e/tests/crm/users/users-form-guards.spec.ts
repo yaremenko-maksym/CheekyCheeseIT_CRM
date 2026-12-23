@@ -137,8 +137,10 @@ test.describe('User form: leaving the page', () => {
     await page.getByTestId('user-dialog-name').fill('Junior Renamed')
     await page.goBack().catch(() => {})
     await expect(card(page)).toBeVisible()
-    await expect(page).toHaveURL(/\/users/)
+    // The router puts the address back once the question is answered.
     await page.getByTestId('user-dialog-leave-safe').click()
+    await expect(page).toHaveURL(/\/users/)
+    await expect(page.getByTestId('user-dialog-name')).toHaveValue('Junior Renamed')
 
     let answer = () => {}
     const held = new Promise<void>((resolve) => (answer = resolve))
@@ -150,7 +152,7 @@ test.describe('User form: leaving the page', () => {
     await expect(page.getByTestId('user-dialog-submit')).toHaveAttribute('aria-busy', 'true')
     await page.goBack().catch(() => {})
     await expect(card(page)).toContainText('Запит ще виконується')
-    await expect(page).toHaveURL(/\/users/)
+    await expect(page.getByTestId('user-dialog-name')).toBeVisible()
     answer()
   })
 
@@ -180,7 +182,7 @@ test.describe('User form: after the create', () => {
     asAdmin: page,
   }) => {
     const writes: string[] = []
-    await page.route(/\/api\/users\/[0-9a-f-]{36}$/, (r) => {
+    await page.route(/\/api\/users\/new-user-id$/, (r) => {
       if (r.request().method() !== 'PATCH') return r.fallback()
       writes.push(r.request().postData() ?? '')
       return r.fulfill({
@@ -238,7 +240,8 @@ test.describe('User form: after the create', () => {
 })
 
 test('the archive dialog keeps both actions on a short screen', async ({ asAdmin: page }) => {
-  await page.setViewportSize({ width: 568, height: 320 })
+  // Under 640 the confirm is a bottom sheet; a low desktop window has the centred dialog.
+  await page.setViewportSize({ width: 1024, height: 320 })
   await page.goto('/users')
   await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
   await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()

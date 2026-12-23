@@ -1,0 +1,245 @@
+/**
+ * A write of the Users screen whose container was closed (spec `users.md` §2.9.1, §2.9.2): the
+ * banner above the list, the dot in the navigation, «Перевірити» and what it can find.
+ */
+import type { Page, Route } from '@playwright/test'
+import { test, expect, ALL_USERS, USERS } from '../../fixtures'
+import { lowContrast, onEveryWidth as checkScreen } from '../../fixtures/screen-check'
+import { fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
+
+const JUNIOR = USERS.junior
+const HR = USERS.hr
+const NEW = { email: 'daryna@example.com', name: 'Дарина Ярошенко' }
+const SHOTS = process.env['USERS_SCREENSHOTS_DIR']
+
+const json = (route: Route, body: unknown, status = 200) =>
+  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+
+/** Holds the next `method` request to `url` until it is told how to end. */
+async function hold(page: Page, method: string, url: RegExp) {
+  let end!: (how: (route: Route) => Promise<void>) => void
+  const how = new Promise<(route: Route) => Promise<void>>((resolve) => (end = resolve))
+  let held = false
+  await page.route(url, async (route) => {
+    if (held || route.request().method() !== method) return route.fallback()
+    held = true
+    return (await how)(route)
+  })
+  const sent = page.waitForRequest((r) => r.method() === method && url.test(r.url()))
+  return { end, sent }
+}
+const lose = (route: Route) => route.abort('connectionreset')
+const refuse = (route: Route) => json(route, { statusCode: 403, code: 'FORBIDDEN' }, 403)
+
+const banner = (page: Page, kind: string, state: string) =>
+  page.getByTestId(`user-write-${kind}-${state}`)
+const act = (page: Page) => page.getByTestId('user-write-act').first()
+const dot = (page: Page) => page.getByTestId('nav-attention-dot').filter({ visible: true })
+
+/** The banners on every device class, with targets a finger can hit. */
+const onEveryWidth = (page: Page, name: string) =>
+  checkScreen(page, name, page.getByTestId('user-write-banners'), async (width) => {
+    const region = page.getByTestId('user-write-banners')
+    // They stand off the edges of the page, not on them.
+    const first = await region.locator('> *').first().boundingBox()
+    expect(first?.x).toBeGreaterThanOrEqual(12)
+    expect((first?.x ?? 0) + (first?.width ?? 0)).toBeLessThanOrEqual(width - 12)
+    const box = await page.getByTestId('user-write-hide').first().boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
+  })
+
+/** Renames the junior and closes the form while the save runs. */
+async function closeEdit(page: Page) {
+  const save = await hold(page, 'PATCH', new RegExp(`/api/users/${JUNIOR.id}$`))
+  await page.goto('/users')
+  await page.getByTestId(`user-row-edit-${JUNIOR.id}`).click()
+  await expect(page.getByTestId('user-dialog-name')).toBeEnabled()
+  await page.getByTestId('user-dialog-name').fill('Junior Renamed')
+  await page.getByTestId('user-dialog-submit').click()
+  await save.sent
+  await page.getByTestId('user-dialog-cancel').click()
+  await expect(page.getByTestId('user-dialog')).toHaveCount(0)
+  return save
+}
+
+const profileIs = (page: Page, over: object) =>
+  page.route(new RegExp(`/api/users/${JUNIOR.id}$`), (route) =>
+    route.request().method() === 'GET'
+      ? json(route, { user: { ...JUNIOR, ...over }, permissions: {}, data: {} })
+      : route.fallback(),
+  )
+
+test.describe('Users: a write closed before its answer', () => {
+  test('a lost create: pending, unknown, not in the list, then again with every value', async ({
+    asAdmin: page,
+  }) => {
+    const create = await hold(page, 'POST', /\/api\/users$/)
+    await page.goto('/users')
+    await openCreateForm(page)
+    await fillPerson(page, NEW)
+    await toStep(page, 3)
+    await page.getByTestId('user-dialog-legal-full-name').fill('Ярошенко Дарина Іванівна')
+    await page.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
+    await page.getByTestId('user-dialog-wallet').fill('0x' + '0'.repeat(40))
+    await page.getByTestId('amount-currency-amount-input').fill('1000')
+    await page.getByTestId('user-dialog-submit').click()
+    await create.sent
+    await page.getByTestId('user-dialog-cancel').click()
+
+    await expect(banner(page, 'create', 'pending')).toContainText(
+      `Створюємо користувача: ${NEW.email}`,
+    )
+    await expect(dot(page)).toHaveCount(1)
+    create.end(lose)
+    await expect(banner(page, 'create', 'unknown')).toContainText(
+      `Невідомо, чи створено ${NEW.email}`,
+    )
+    await onEveryWidth(page, 'banner-create-unknown')
+
+    await act(page).click()
+    await expect(banner(page, 'create', 'unchanged')).toContainText('у списку немає')
+    await expect(act(page)).toHaveText('Створити знову')
+    await act(page).click()
+    await expect(page.getByTestId('wizard-stepper')).toHaveAttribute('data-step', '1')
+    await expect(page.getByTestId('user-dialog-email')).toHaveValue(NEW.email)
+    await expect(page.getByTestId('user-write-banners')).toHaveCount(0)
+    await toStep(page, 3)
+    await expect(page.getByTestId('amount-currency-amount-input')).toHaveValue(/^1.?000$/)
+  })
+
+  test('a lost edit that landed: «Перевірити» says it is saved', async ({ asAdmin: page }) => {
+    const save = await closeEdit(page)
+    await expect(banner(page, 'edit', 'pending')).toContainText('Зберігаємо зміни')
+    save.end(lose)
+    await expect(banner(page, 'edit', 'unknown')).toBeVisible()
+    await profileIs(page, { displayName: 'Junior Renamed' })
+    await act(page).click()
+    await expect(page.getByText('Зміни збережено: Junior Renamed')).toBeVisible()
+    await expect(page.getByTestId('user-write-banners')).toHaveCount(0)
+    await expect(dot(page)).toHaveCount(0)
+  })
+
+  test('someone else changed the name meanwhile: compare, then save by hand', async ({
+    asAdmin: page,
+  }) => {
+    const save = await closeEdit(page)
+    save.end(lose)
+    await expect(banner(page, 'edit', 'unknown')).toBeVisible()
+    await profileIs(page, { displayName: 'Junior Elsewhere' })
+    await act(page).click()
+    await expect(banner(page, 'edit', 'conflict')).toContainText('Профіль змінили')
+    await act(page).click()
+    await expect(page.getByTestId('user-edit-conflict')).toBeVisible()
+    await expect(page.getByTestId('user-dialog-name')).toHaveValue('Junior Elsewhere')
+    await expect(page.getByTestId('field-note-displayName')).toHaveText('Ваше: Junior Renamed')
+    await checkScreen(page, 'edit-conflict', page.getByTestId('user-dialog'))
+    const again = page.waitForRequest((r) => r.method() === 'PATCH')
+    await page.getByTestId('user-dialog-name').fill('Junior Renamed')
+    await page.getByTestId('user-dialog-submit').click()
+    expect(JSON.parse((await again).postData() ?? '{}')).toMatchObject({
+      displayName: 'Junior Renamed',
+    })
+  })
+
+  test('refused behind a closed form: the banner brings the typed values back', async ({
+    asAdmin: page,
+  }) => {
+    const save = await closeEdit(page)
+    save.end(refuse)
+    await expect(banner(page, 'edit', 'failed')).toContainText('Не вдалося зберегти зміни')
+    await onEveryWidth(page, 'banner-edit-failed')
+
+    // Hiding would lose them, so it asks.
+    await page.getByTestId('user-write-hide').click()
+    await expect(page.getByTestId('user-write-hide-confirm')).toContainText(
+      'Приховати й забути введене?',
+    )
+    await expect(page.getByTestId('user-write-hide-confirm-safe')).toBeFocused()
+    expect(await lowContrast(page.getByTestId('user-write-hide-confirm'))).toEqual([])
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/banner-hide-confirm-1280.png` })
+    await page.getByTestId('user-write-hide-confirm-safe').click()
+
+    await act(page).click()
+    await expect(page.getByTestId('user-dialog-name')).toHaveValue('Junior Renamed')
+    await expect(page.getByTestId('user-edit-failed')).toBeVisible()
+  })
+
+  test('the dot stays on another page; leaving with typed values asks first', async ({
+    asAdmin: page,
+  }) => {
+    const save = await closeEdit(page)
+    save.end(refuse)
+    await expect(banner(page, 'edit', 'failed')).toBeVisible()
+    await page.getByRole('link', { name: 'Проєкти' }).first().click()
+    await expect(page.getByTestId('user-dialog-leave')).toBeVisible()
+    await page.getByTestId('user-dialog-leave-safe').click()
+    await expect(page).toHaveURL(/\/users$/)
+
+    const archive = await hold(page, 'DELETE', new RegExp(`/api/users/${HR.id}$`))
+    await page.getByTestId('user-write-hide').click()
+    await page.getByTestId('user-write-hide-confirm-act').click()
+    await page.getByTestId(`user-row-menu-${HR.id}`).click()
+    await page.getByTestId(`user-row-archive-${HR.id}`).click()
+    const name = page.getByTestId('archive-confirm-name-input')
+    if (await name.isVisible({ timeout: 2_000 }).catch(() => false)) await name.fill(HR.displayName)
+    await page.getByTestId('archive-confirm-submit').click()
+    await archive.sent
+    await page.getByRole('button', { name: 'Закрити' }).last().click()
+    archive.end(lose)
+    await expect(banner(page, 'archive', 'unknown')).toBeVisible()
+    // Nothing typed waits here: the way out is free.
+    await page.getByRole('link', { name: 'Проєкти' }).first().click()
+    await expect(page).toHaveURL(/\/projects$/)
+    await expect(dot(page)).toHaveCount(1)
+    await expect(
+      page.getByRole('link', { name: 'Користувачі: є невирішені повідомлення' }),
+    ).toBeVisible()
+  })
+
+  test('a reload keeps the question, without any name in the storage', async ({
+    asAdmin: page,
+  }) => {
+    const save = await closeEdit(page)
+    save.end(lose)
+    await expect(banner(page, 'edit', 'unknown')).toBeVisible()
+    const stored = await page.evaluate(() => sessionStorage.getItem('users-writes'))
+    expect(stored).toContain(JUNIOR.id)
+    expect(stored).not.toContain(JUNIOR.displayName)
+    expect(stored).not.toContain('Renamed')
+    page.on('dialog', (dialog) => void dialog.accept())
+    await page.reload()
+    const box = banner(page, 'edit', 'unknown')
+    await expect(box).toContainText(JUNIOR.displayName)
+    await expect(box).toContainText('Сторінку перезавантажено.')
+    await onEveryWidth(page, 'banner-reloaded')
+    await act(page).click()
+    await expect(page.getByTestId('user-dialog-name')).toHaveValue(JUNIOR.displayName)
+  })
+
+  test('three at once: two are shown, the third names itself', async ({ asAdmin: page }) => {
+    await page.goto('/users')
+    const rows = ALL_USERS.filter((user) => user.id !== USERS.admin.id).slice(0, 3)
+    await page.evaluate(
+      ([viewer, ids]) =>
+        sessionStorage.setItem(
+          'users-writes',
+          JSON.stringify({
+            viewer,
+            writes: (ids as string[]).map((userId, at) => ({
+              kind: at === 0 ? 'edit' : 'archive',
+              userId,
+              failed: at === 1,
+            })),
+          }),
+        ),
+      [USERS.admin.id, rows.map((user) => user.id)] as const,
+    )
+    await page.reload()
+    await expect(banner(page, 'edit', 'unknown')).toBeVisible()
+    await expect(banner(page, 'archive', 'failed')).toBeVisible()
+    await expect(page.getByTestId('user-write-more')).toContainText('Ще 1:')
+    await onEveryWidth(page, 'banners-stack')
+    await page.getByTestId('user-write-more').click()
+    await expect(banner(page, 'archive', 'unknown')).toBeVisible()
+  })
+})

@@ -49,7 +49,7 @@ export function ArchivePendingTransactionsList({
     >
       <p className="text-sm font-medium text-destructive">
         <Trans>
-          Незакриті транзакції, що чекають виплати ({transactions.length}) — залишаться в системі і
+          Незакриті транзакції, що чекають виплати ({transactions.length}) залишаться в системі і
           підлягатимуть виплаті
         </Trans>
       </p>
