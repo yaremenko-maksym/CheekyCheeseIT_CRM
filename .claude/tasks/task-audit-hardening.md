@@ -160,7 +160,9 @@ production needs an owner decision on access and is not part of this PR.
 - J3. Merge skew: `strict: false` allows a PR tested on an old base to break `main`, and a merge queue does
   not exist for a user-owned repository. Before the squash, compare the PR base with `main`; when both
   changed the same package since the last green run, update the branch and wait for the checks.
+  One update per PR: `main` moves faster than the checks run, so repeating it would never end.
 - J4. Backlog: verify every item without a closing mark against the code and close what is already done.
+- J5. A red signal is true: the post-merge alert does not fire for a run that the next merge cancelled.
 
 ## Assumptions
 
