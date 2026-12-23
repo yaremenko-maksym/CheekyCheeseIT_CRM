@@ -1,0 +1,28 @@
+import { i18n, type MessageDescriptor } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
+import { transactionAmountError } from '@crm/shared'
+import { translateZodMessage } from './axios-utils'
+import { AMBIGUOUS_AMOUNT, amountFieldText, parseStrictAmount } from './utils'
+
+/** A thousands group still being typed (`1 0` on the way to `1 000`): not an error until the user leaves the field. */
+export const UNFINISHED_GROUP = /^[1-9]\d{0,2}([\s.,]\d{3})*[\s.,]\d{0,2}$/
+
+/** Why the entered text is not a readable amount; `undefined` for an empty field and for a clear number. */
+export function amountTextError(value: string): MessageDescriptor | undefined {
+  const text = value.trim()
+  if (text === '' || !Number.isNaN(parseStrictAmount(text))) return undefined
+  if (AMBIGUOUS_AMOUNT.test(text)) {
+    const whole = Number(text.replace(/[.,]/, ''))
+    const point = amountFieldText(text.replace(',', '.'))
+    const decimal = text.includes(',') ? point.replace('.', ',') : point
+    return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або ${decimal}.`
+  }
+  return msg`Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.`
+}
+
+/** Why the API would refuse this transaction amount, with the limit it breaks; `null` when it is fine. */
+export function transactionAmountTextError(value: string): string | null {
+  const amount = parseStrictAmount(value)
+  if (!(amount > 0)) return i18n._(msg`Вкажіть коректну суму`)
+  return translateZodMessage(transactionAmountError(amount)) ?? null
+}

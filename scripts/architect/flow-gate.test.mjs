@@ -498,7 +498,7 @@ test('BLOCK after APPROVE → Review rejected', () => {
   assert.equal(status(r, 'Review'), 'rejected')
   assert.match(
     failureFor(r, 'Review'),
-    /latest `Verdict:` verdict \(by @a-reviewer, 2026-10-21T11:00:00Z\) is negative/,
+    /latest `Verdict:` verdict \(by @a-reviewer, 2026-10-21T11:00:00Z\) is negative \(a review edited after posting counts as negative\)/,
   )
 })
 
@@ -635,6 +635,10 @@ test('a security BLOCK on a diff outside every zone fails the gate until a later
   const blocked = run(block)
   assert.equal(status(blocked, 'Security-Review'), 'rejected')
   assert.equal(blocked.pass, false)
+  // flow-gate-reviews.sh turns an edited review into this BLOCK, so the text must name the edit too
+  assert.match(failureFor(blocked, 'Security-Review'), /edited after posting/)
+  // the "required by" part, for an edited APPROVE on a diff outside every zone
+  assert.match(failureFor(blocked, 'Security-Review'), /BLOCK is posted, or a review was edited/)
   const cleared = run(block, rv('Security Review: APPROVE', { at: '2026-10-21T12:00:00Z' }))
   assert.equal(cleared.pass, true)
   // a code-reviewer BLOCK is not a security verdict

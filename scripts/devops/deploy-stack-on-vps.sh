@@ -463,7 +463,7 @@ echo "==> vacancies module DDL applied successfully"
 # #412). So this step SOFT-SKIPS via ::notice when the file isn't present yet,
 # instead of the fail-loud "scp-action flattened the tree" check every other DDL
 # step uses — a missing file here is the EXPECTED steady state until #412 merges,
-# not an error. copy-compose's "Check for telemetry DDL file" step mirrors this
+# not an error. copy-compose's OPTIONAL list mirrors this
 # same guard on the scp side. Once #412 merges, the file exists on every
 # subsequent deploy and this step applies it exactly like the others (idempotent:
 # guarded CREATE TYPE + CREATE TABLE/INDEX IF NOT EXISTS).
@@ -548,9 +548,8 @@ echo "==> company_account.requisites_markdown DDL applied successfully"
 # expected steady state until Part A merges, not an error, so this soft-skips via
 # ::notice like Step 2f rather than the fail-loud "scp-action flattened the tree"
 # check every OTHER DDL step above uses.
-# Source: apps/api/drizzle/manual/2026-07-26_csp_reports.sql (see the copy-compose
-# job's "COORDINATION NOTE" comment for why this exact filename is a best-effort
-# guess, not a guaranteed match, and how a mismatch gets caught/fixed).
+# Source: apps/api/drizzle/manual/2026-07-26_csp_reports.sql (in the
+# copy-compose job's OPTIONAL list).
 CSP_REPORTS_FILE="/opt/crm/apps/api/drizzle/manual/2026-07-26_csp_reports.sql"
 
 if [ ! -f "$CSP_REPORTS_FILE" ]; then
@@ -769,8 +768,7 @@ fi
 # GUARDED for the same reason as Steps 2f/2i/2j/2m above — DevOps zone-of-write
 # excludes apps/api/**, this wiring lands separately from the Coder branch, and a
 # missing file here is the expected steady state until #456 merges, not an error.
-# copy-compose job's matching "Check for transaction soft-delete DDL file" step
-# mirrors this guard on the scp side.
+# copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 #
 # CONCURRENTLY note — verified EMPIRICALLY, not by reading the file (this is
 # exactly the incident class scripts/devops/check-prod-ddl-wiring.py already
@@ -847,9 +845,8 @@ fi
 # could omit), and list/aggregate/join reads across three modules now go through
 # it instead of the raw `transactions` table.
 # GUARDED for the same reason as every block above — missing file is the expected
-# steady state until #456 merges, not an error. copy-compose job's matching "Check
-# for non_deleted_transactions view DDL file" step mirrors this guard on the scp
-# side.
+# steady state until #456 merges, not an error. copy-compose job's OPTIONAL
+# list mirrors this guard on the scp side.
 #
 # ORDER MATTERS — UNLIKE Step 2o vs Step 2n above (those two are mutually
 # independent). This view's `SELECT *` includes `deleted_at`, which only exists
@@ -898,8 +895,7 @@ fi
 # GUARDED for the same reason as the blocks above — DevOps zone-of-write excludes
 # apps/api/**, this wiring lands separately from the Coder branch, and a missing
 # file here is the expected steady state until #485 merges, not an error.
-# copy-compose job's matching "Check for salary paid-amount DDL file" step mirrors
-# this guard on the scp side.
+# copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 # ORDER REQUIRED, unlike e.g. Step 2n vs Step 2o above (mutually independent): the
 # api reads these three columns on EVERY transaction read (part of the row SELECT
 # and the DTO) — a new image against an un-migrated DB errors on every transactions
@@ -934,8 +930,7 @@ fi
 # GUARDED for the same reason as the blocks above — DevOps zone-of-write excludes
 # apps/api/**, this wiring lands separately from the Coder branch, and a missing
 # file here is the expected steady state until that branch merges, not an error.
-# copy-compose job's matching "Check for vacancy domain expansion DDL file" step
-# mirrors this guard on the scp side.
+# copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 #
 # ORDER CRITICAL, stricter than the usual "new columns" case above (e.g. Step 2q):
 # the new api image starts WRITING domain values the current enum type does not
@@ -985,8 +980,7 @@ fi
 # for the same reason as the blocks above — DevOps zone-of-write excludes
 # apps/api/**, this wiring lands separately from the Coder branch, and a missing
 # file here is the expected steady state until #493 merges, not an error.
-# copy-compose job's matching "Check for job sourcing DDL file" step mirrors this
-# guard on the scp side.
+# copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 # Still placed BEFORE Step 3 (like every DDL step above): the new api image reads/
 # writes these tables on every job-sourcing request the moment it serves traffic —
 # a new image against an un-migrated DB would 500 on that surface. The reverse
@@ -1025,8 +1019,8 @@ fi
 # addition to an already-live enum is. GUARDED for the same reason as the blocks
 # above — DevOps zone-of-write excludes apps/api/**, this wiring lands separately
 # from the Coder branch, and a missing file here is the expected steady state until
-# #504 merges, not an error. copy-compose job's matching "Check for senior resume
-# template DDL file" step mirrors this guard on the scp side.
+# #504 merges, not an error. copy-compose job's OPTIONAL
+# list mirrors this guard on the scp side.
 # Still placed BEFORE Step 3 (like every DDL step above): the new api image reads/
 # writes senior_resumes on every resume request the moment it serves traffic — a new
 # image against an un-migrated DB would 500 on that surface. The reverse order is
@@ -1063,8 +1057,8 @@ fi
 # the way an enum-VALUE addition to an already-live enum is (Step 2r). GUARDED for
 # the same reason as the blocks above — DevOps zone-of-write excludes apps/api/**,
 # this wiring lands separately from the Coder branch, and a missing file here is the
-# expected steady state until #515 merges, not an error. copy-compose job's matching
-# "Check for job source budgets DDL file" step mirrors this guard on the scp side.
+# expected steady state until #515 merges, not an error. copy-compose job's OPTIONAL
+# list mirrors this guard on the scp side.
 # Still placed BEFORE Step 3 (like every DDL step above): the new api image's job
 # collector reads these columns BEFORE it goes to the network on every collection
 # run the moment it serves traffic — a new image against an un-migrated DB would 500
@@ -1101,8 +1095,7 @@ fi
 # (Step 2r). GUARDED for the same reason as the blocks above — DevOps zone-of-write
 # excludes apps/api/**, this wiring lands separately from the Coder branch, and a
 # missing file here is the expected steady state until #517 merges, not an error.
-# copy-compose job's matching "Check for admin-income drop-backfill column DDL file"
-# step mirrors this guard on the scp side.
+# copy-compose job's OPTIONAL list mirrors this guard on the scp side.
 #
 # Placed BEFORE Step 3 (like every DDL step above): once the companion
 # task-admin-income-payment-type-guard PR's code ships, the api reads this column on
@@ -1189,9 +1182,8 @@ fi
 # already-live enum is (Step 2r). GUARDED for the same reason as the blocks above
 # — DevOps zone-of-write excludes apps/api/**, this wiring lands separately from
 # the Coder branch, and a missing file here is the expected steady state until
-# #523 merges, not an error. copy-compose job's matching "Check for drop-
-# obligation company-name snapshot DDL file" step mirrors this guard on the scp
-# side.
+# #523 merges, not an error. copy-compose job's OPTIONAL
+# list mirrors this guard on the scp side.
 #
 # Placed BEFORE Step 3 (like every DDL step above): once #523's code ships, every
 # `bookAdminObligations` call writes this column on the DROP/senior obligation
@@ -1289,8 +1281,8 @@ fi
 # lands. GUARDED for the same reason as the blocks above — DevOps zone-of-write
 # excludes apps/api/**, this wiring lands separately from the Coder branch, and
 # a missing file here is the expected steady state until #568 merges, not an
-# error. copy-compose job's matching "Check for sender/receiver invariant DDL
-# file" step mirrors this guard on the scp side.
+# error. copy-compose job's OPTIONAL
+# list mirrors this guard on the scp side.
 #
 # The DDL file's own DO block already runs with the equivalent of
 # ON_ERROR_STOP semantics baked into its validation query (it RAISE EXCEPTIONs
@@ -3572,6 +3564,73 @@ docker compose \
   psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
   < "$INTERVIEWS_RESUBMITTED_AT_FILE"
 echo "==> interviews resubmitted_at applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql
+# senior_resumes.pdf_render_claimed_at (backlog 459). Nullable, idempotent; MUST precede the container
+# swap: the new API names the column in every senior_resumes select, the old API ignores it.
+SENIOR_RESUMES_RENDER_CLAIMED_AT_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql"
+
+if [ ! -f "$SENIOR_RESUMES_RENDER_CLAIMED_AT_FILE" ]; then
+  echo "ERROR: DDL file not found at $SENIOR_RESUMES_RENDER_CLAIMED_AT_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying senior_resumes pdf_render_claimed_at (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$SENIOR_RESUMES_RENDER_CLAIMED_AT_FILE"
+echo "==> senior_resumes pdf_render_claimed_at applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql
+# senior_resumes.verified_text_latin and verified_text_latin_at (backlog 489). Nullable, idempotent; MUST
+# precede the container swap: the new API names both in every senior_resumes select, the old API
+# ignores them.
+SENIOR_RESUMES_VERIFIED_TEXT_LATIN_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql"
+
+if [ ! -f "$SENIOR_RESUMES_VERIFIED_TEXT_LATIN_FILE" ]; then
+  echo "ERROR: DDL file not found at $SENIOR_RESUMES_VERIFIED_TEXT_LATIN_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying senior_resumes verified_text_latin (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$SENIOR_RESUMES_VERIFIED_TEXT_LATIN_FILE"
+echo "==> senior_resumes verified_text_latin applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-23_manager_payout_idempotency.sql
+# Partial unique index on transactions(idempotency_key) for MANAGER_PAYOUT (backlog 529). MUST precede
+# the container swap: the new API writes the key, and without the index two concurrent requests with
+# one key book two payouts. Runs after the MANAGER_PAYOUT label file above. Plain CREATE UNIQUE INDEX,
+# one transaction, ten lock attempts of 2s: a blocked build fails the deploy here, with the old API
+# still serving; re-run it. Idempotent (returns before the lock when the index exists).
+MANAGER_PAYOUT_IDEMPOTENCY_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-23_manager_payout_idempotency.sql"
+
+if [ ! -f "$MANAGER_PAYOUT_IDEMPOTENCY_FILE" ]; then
+  echo "ERROR: DDL file not found at $MANAGER_PAYOUT_IDEMPOTENCY_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying manager payout idempotency index (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$MANAGER_PAYOUT_IDEMPOTENCY_FILE"
+echo "==> manager payout idempotency index applied successfully"
 
 # ── job queue append-only triggers (r5 Task 1.3b, PR #1026) ──
 # Attach to the job_queue_* tables created by the store DDL above, so they MUST

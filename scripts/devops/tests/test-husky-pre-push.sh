@@ -399,12 +399,45 @@ FAKE_PUSH_REFS="refs/tags/v1 $(git -C "$root" rev-parse v1) refs/tags/v1 $ZERO"
 assert_red "an annotated tag of HEAD is HEAD, not another ref" \
   --contains "commit these edits" \
   -- run_hook "$root"
+
+# ── case 4x (#1747 CR-L-1): git prints an expression as typed, and it may contain spaces ──
+root="$(make_repo c4x-expression "apps/api/src/foo.ts")"
+FAKE_PUSH_REFS="HEAD^{/bump 0 deps} $(git -C "$root" rev-parse HEAD) refs/heads/n $ZERO"
+assert_green "a local ref with spaces is a push of HEAD, not a delete and not another ref" \
+  --contains "turbo run test --filter=" \
+  --not-contains "only deletes refs" \
+  --not-contains "does not check that ref" \
+  -- run_hook "$root"
+
+# ── case 4y (#1747 CR-L-2) ──
+FAKE_PUSH_REFS="refs/heads/other $OTHER refs/heads/other $ZERO"
+assert_green "another ref pushed from a docs-only branch -> says that the ref is not checked" \
+  --contains "does not check that ref" \
+  -- run_hook "$(make_repo c4y-other-docs "docs/a.md")"
 unset FAKE_PUSH_REFS
 
 # ── case 4w (#1741 CR-L-3): git quotes a non-ASCII path unless told not to ──
 assert_green "the only product file has a non-ASCII name -> the checks run" \
   --contains "turbo run test --filter=" \
   -- run_hook "$(make_repo c4w-non-ascii "apps/api/src/тест.ts")"
+
+# ── case 4z (#1747 CR-L-3): a quoted name, and a file that leaves apps/ ──
+assert_green "the only product file has a double quote in its name -> the checks run" \
+  --contains "turbo run test --filter=" \
+  -- run_hook "$(make_repo c4z-quote 'apps/api/src/quo"te.ts')"
+
+assert_green "a package.json below a directory with a double quote -> the full suite" \
+  --contains "@crm/landing test" \
+  -- run_hook "$(make_repo c4z-quote-end 'apps/we"b/package.json')"
+
+root="$(make_repo c4z-move "apps/api/src/foo.ts")"
+git -C "$root" update-ref refs/remotes/origin/main HEAD
+mkdir -p "$root/docs"
+git -C "$root" mv apps/api/src/foo.ts docs/foo.ts
+git -C "$root" commit -q -m "move out of apps"
+assert_green "a product file moved out of apps/ -> the checks run" \
+  --contains "turbo run test --filter=" \
+  -- run_hook "$root"
 
 # ── case 5: PREPUSH_FULL=1 -> full suite regardless of diff, turbo never called
 export PREPUSH_FULL=1

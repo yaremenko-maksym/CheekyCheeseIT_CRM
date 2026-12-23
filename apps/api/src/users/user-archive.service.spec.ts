@@ -142,7 +142,7 @@ const DROP_TEAM_READ = (id: string): Read => ({
   join: TEAM_JOIN,
   where: `(${ACTIVE} and "teams"."type" = $2)`,
   params: [id, 'DROP'],
-  order: ['"teams"."archived_at" is not null asc', BY_ID],
+  order: ['"teams"."archived_at" desc', BY_ID],
   limit: 1,
 })
 const REGULAR_ROWS_READ = (id: string): Read => ({
@@ -533,6 +533,63 @@ describe('UserArchiveService.unarchive / unarchivePairTx', () => {
     expect(ptx).toBe(tx)
   })
 
+  it('DROP: his archived drop team comes back with him, both audited', async () => {
+    const teamArchivedAt = new Date('2026-01-02T03:04:06.000Z')
+    const { svc, updates, reads, audit, teamAudit, tx } = makeService([
+      [user('DROP', { archivedAt })],
+      [{ teamId: 't9' }],
+      [{ id: 't9', archivedAt: teamArchivedAt }],
+      [user('DROP')],
+    ])
+    await svc.unarchive('u1', 'a1')
+    expect(reads[1]).toEqual(DROP_TEAM_READ('u1'))
+    expect(updates.map((u) => u.table)).toEqual([users, teams])
+    expect(updates[1]!.set.archivedAt).toBeNull()
+    expect(audit.record).toHaveBeenCalledTimes(1)
+    expect(teamAudit.record.mock.calls).toEqual([
+      [
+        {
+          actorId: 'a1',
+          targetId: 't9',
+          action: 'team_unarchived',
+          changes: { archivedAt: { before: teamArchivedAt.toISOString(), after: null } },
+        },
+        tx,
+      ],
+    ])
+  })
+
+  it('DROP restored earlier without his team: only the team is written and audited', async () => {
+    const { svc, updates, audit, teamAudit } = makeService([
+      [user('DROP')],
+      [{ teamId: 't9' }],
+      [{ id: 't9', archivedAt }],
+      [user('DROP')],
+    ])
+    await svc.unarchive('u1', 'a1')
+    expect(updates.map((u) => u.table)).toEqual([teams])
+    expect(audit.record).not.toHaveBeenCalled()
+    expect(teamAudit.record).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a DROP on a live team', user('DROP'), null],
+    ['a SENIOR on an archived team', user('SENIOR'), archivedAt],
+  ])('%s who is not archived: 400, nothing written', async (_name, row, teamArchived) => {
+    const { svc, updates, audit, teamAudit } = makeService([
+      [row],
+      [{ teamId: 't9' }],
+      [{ id: 't9', archivedAt: teamArchived }],
+    ])
+    await expect(svc.unarchive('u1', 'a1')).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'USER_NOT_ARCHIVED' },
+    })
+    expect(updates).toHaveLength(0)
+    expect(audit.record).not.toHaveBeenCalled()
+    expect(teamAudit.record).not.toHaveBeenCalled()
+  })
+
   // R10-L-1: the primitive writes rows, but marks nothing. Each caller (unarchive, the project
   // cascade) marks the senior after its own last row write, so the lock never comes before a row.
   it('unarchivePairTx alone marks no senior dirty, even for a SENIOR with an archived team', async () => {
@@ -709,6 +766,13 @@ describe('UserArchiveService.getArchiveImpact', () => {
       expect(svc.dbInner.query.teams.findFirst).toHaveBeenCalledWith({
         where: expect.anything(),
       })
+      // LOW-8 (QA r1 of #1733): only an active HR counts, not a second senior of the team.
+      expect(svc.wheres.map((w) => sqlOf(w))).toContainEqual(
+        expect.objectContaining({
+          sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null and "users"."role" = $2)',
+          params: ['t1', 'HR'],
+        }),
+      )
       const juniorsWhere = svc.wheres[svc.wheres.length - 1] as SQL
       expect(new PgDialect().sqlToQuery(juniorsWhere).params).toEqual(['p1', 'p2'])
       expect(out).toEqual({

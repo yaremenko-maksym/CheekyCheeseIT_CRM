@@ -27,6 +27,7 @@ interface Chain {
   from: (t: unknown) => Chain
   where: (p: unknown) => Chain
   limit: (n: number) => Chain
+  orderBy: (...p: unknown[]) => Chain
   then: (res: (rows: unknown[]) => unknown, rej: (e: unknown) => unknown) => Promise<unknown>
 }
 
@@ -34,6 +35,7 @@ interface Harness {
   svc: InvoiceCreationService
   froms: unknown[]
   wheres: unknown[]
+  orders: unknown[][]
   userWheres: unknown[]
   projectWheres: unknown[]
   updates: { table: unknown; values: unknown; where: unknown }[]
@@ -65,6 +67,7 @@ function makeHarness(o: {
   const projectQueue = [...(o.projects ?? [])]
   const froms: unknown[] = []
   const wheres: unknown[] = []
+  const orders: unknown[][] = []
   const userWheres: unknown[] = []
   const projectWheres: unknown[] = []
   const updates: Harness['updates'] = []
@@ -81,6 +84,10 @@ function makeHarness(o: {
         return chain
       },
       limit: () => chain,
+      orderBy: (...p) => {
+        orders.push(p)
+        return chain
+      },
       then: (res, rej) => Promise.resolve(selectQueue.shift() ?? []).then(res, rej),
     }
     return chain
@@ -146,6 +153,7 @@ function makeHarness(o: {
     svc,
     froms,
     wheres,
+    orders,
     userWheres,
     projectWheres,
     updates,
@@ -485,6 +493,11 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
     await h.svc.autoCreateForPayout(PAYOUT_ID)
     expect(h.froms).toEqual([nonDeletedTransactions, nonDeletedTransactions])
     expect(params(h.wheres[1])).toEqual(['req-1', 'SENIOR_INCOME', 'DROP_INCOME'])
+    // The same order as the reissue read in `InvoicesService`, so both print the same names.
+    expect(h.orders.flat().map((o) => dialect.sqlToQuery(o as SQL).sql)).toEqual([
+      '"non_deleted_transactions"."created_at" asc',
+      '"non_deleted_transactions"."id" asc',
+    ])
   })
 
   it('warns and stops when there are no linked incomes', async () => {

@@ -14,7 +14,7 @@
  * so there is exactly one copy of each and spies on the facade keep working.
  */
 import { Logger } from '@nestjs/common'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { ContractTargetRole } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
@@ -154,6 +154,7 @@ export class InvoiceCreationService {
           inArray(nonDeletedTransactions.type, ['SENIOR_INCOME', 'DROP_INCOME']),
         ),
       )
+      .orderBy(asc(nonDeletedTransactions.createdAt), asc(nonDeletedTransactions.id))
     if (linkedIncomes.length === 0) {
       this.logger.warn(
         `autoCreateForPayout: PAYOUT ${payoutTxId} has no linked SENIOR_INCOME/DROP_INCOME — skip`,
@@ -215,14 +216,9 @@ export class InvoiceCreationService {
     const aggregatedCurrency = resolvedAmount.currency
     // security-review round 6 (PR #600, LOW): `salaryMonth` below reads the
     // "first" linked income by the SAME deterministic order the amount/
-    // currency above were just resolved with (`resolvePayoutAggregateAmount`'s
-    // `ORDER BY createdAt ASC`) — `linkedIncomes` itself (fetched above, no
-    // `ORDER BY`) is NOT that order, so indexing `[0]` on it directly would
-    // silently mean two different things by "first linked income" in the
-    // same function: an unordered Postgres row for the date, an ordered one
-    // for the money. Sorting a copy here (not `linkedIncomes` itself — the
-    // project-name lookup below keeps the fetched order, so mutating in
-    // place would be a needless side effect) restores single meaning.
+    // currency above were just resolved with: both reads order by
+    // `createdAt, id`, and this stable sort keeps the `id` order of a tie.
+    // It sorts a copy: the project-name lookup below keeps the fetched order.
     const earliestLinkedIncome = [...linkedIncomes].sort(
       (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
     )[0]

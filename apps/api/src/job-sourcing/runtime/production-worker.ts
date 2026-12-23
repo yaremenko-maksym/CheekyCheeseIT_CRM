@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import type { Env } from '../../config/env'
+import { logLostConnections } from '../../database/log-lost-connections'
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- drizzle() takes the whole schema; a raw `transactions` read stays banned by the syntax selectors
 import * as schema from '../../database/schema'
 import { detailTailPortFactory } from '../availability/detail-gone-closure'
@@ -48,22 +49,14 @@ export function lateBoundDb(database: { readonly db: unknown }): MeterDb {
 }
 
 /**
- * The heartbeat's reserved pool (one connection, pool `N + 1`), with the `'error'` listener
- * `DatabaseService` has for its own pool (T7 CR-H-1 / SR-M-1). Without it, an error on the idle
- * client (a Postgres restart, a terminated backend, a dropped link) is an unhandled `'error'` event
- * and kills the API process. pg discards the broken client and opens a new one on the next query,
- * so the listener only makes the event visible; a missed heartbeat degrades through the local
+ * The heartbeat's reserved pool (one connection, pool `N + 1`), guarded like `DatabaseService`'s own
+ * pool (T7 CR-H-1 / SR-M-1): a lost connection (a Postgres restart, a terminated backend, a dropped
+ * link) is logged and does not end the API process. A missed heartbeat degrades through the local
  * lease (SR-L-22).
  */
 export function createHeartbeatPool(connectionString: string, logger: Pick<Logger, 'error'>): Pool {
   const pool = new Pool({ connectionString, max: 1 })
-  pool.on('error', (err: Error & { code?: string }) => {
-    const sqlstate = err.code ? ` sqlstate=${err.code}` : ''
-    logger.error(
-      `Run-worker heartbeat pool idle-client error${sqlstate}: ${err.message}`,
-      err.stack,
-    )
-  })
+  logLostConnections(pool, 'Run-worker heartbeat pool', logger)
   return pool
 }
 

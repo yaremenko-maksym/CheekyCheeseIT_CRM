@@ -44,7 +44,7 @@
  *
  * EXCLUDED apps/api/src paths (unmigrated / data-by-design, handled separately)
  * -----------------------------------------------------------------------------
- * contracts/, contact/, resumes/, job-sourcing/, assets/, test/,
+ * contracts/, job-sourcing/, assets/, test/,
  * database/seed* (files) , database/seed-templates/, database/seed-fixtures/,
  * and every *.spec.ts (incl. *.integration.spec.ts).
  *
@@ -99,7 +99,7 @@ const CATALOGS = ['uk', 'en'].map((l) =>
   join(ROOT, 'packages', 'shared', 'src', 'i18n', 'locales', l, 'messages.po'),
 )
 
-const EXCLUDED_DIRS = new Set(['contracts', 'contact', 'resumes', 'job-sourcing', 'assets', 'test'])
+const EXCLUDED_DIRS = new Set(['contracts', 'job-sourcing', 'assets', 'test'])
 
 const AGENT_ROOT = join(ROOT, '.claude', 'hooks')
 

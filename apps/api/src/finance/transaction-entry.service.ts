@@ -15,11 +15,7 @@ import {
 import type { DrizzleTx } from '../database/types'
 import { resolveExpenseAttribution } from './expense-attribution.util'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
-import {
-  assertReceiptDocumentBindable,
-  receiptAlreadyBound,
-  rethrowReceiptAlreadyBound,
-} from './receipt.util'
+import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
 import {
   assertSalaryCreationIntent,
   assertSalaryReplayTargetLive,
@@ -613,9 +609,12 @@ export class TransactionEntryService {
    * service body as well as on the route. The recipient row is locked `FOR SHARE` for the check
    * and the insert, so a concurrent archive or role change of that manager commits before or
    * after this booking, never between the check and the row (`## Concurrency design` of the PR).
+   * Backlog 529: the key replays the first row. The partial unique index
+   * `uq_transactions_manager_payout_idempotency_key` holds it; the read before the write is the fast path.
    */
   async createManagerPayout(
     data: {
+      idempotencyKey: string
       receiverId: string
       amount: number
       currency?: string | undefined
@@ -642,8 +641,23 @@ export class TransactionEntryService {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
 
-    const tx = await this.db.db
-      .transaction(async (dbtx) => {
+    // Last before the write: a replay skips none of the checks above.
+    const findReplay = () =>
+      findTransactionCreateReplay(this.db.db, 'MANAGER_PAYOUT', data.idempotencyKey, currentUser, {
+        amount: data.amount,
+        currency: currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+        receiverId: data.receiverId,
+        notes: data.notes ?? null,
+        receiptDocumentId: data.receiptDocumentId ?? null,
+        receiptExternalUrl: data.receiptExternalUrl ?? null,
+        txDate: data.txDate,
+      })
+    const replay = await findReplay()
+    if (replay) return { id: replay.id }
+
+    let tx: typeof transactions.$inferSelect
+    try {
+      tx = await this.db.db.transaction(async (dbtx) => {
         const [receiver] = await dbtx
           .select({ role: users.role, archivedAt: users.archivedAt })
           .from(users)
@@ -661,6 +675,7 @@ export class TransactionEntryService {
           .values(
             withPeriodMonth({
               type: 'MANAGER_PAYOUT',
+              idempotencyKey: data.idempotencyKey,
               status: 'PAID',
               amount: String(data.amount),
               currency: currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
@@ -676,7 +691,18 @@ export class TransactionEntryService {
           .returning()
         return row!
       })
-      .catch(rethrowReceiptAlreadyBound)
+    } catch (err) {
+      const constraint = uniqueViolationConstraint(err)
+      if (
+        constraint === 'uq_transactions_manager_payout_idempotency_key' ||
+        constraint === 'uq_transactions_receipt_document_id'
+      ) {
+        const winner = await findReplay()
+        if (winner) return { id: winner.id }
+      }
+      if (constraint === 'uq_transactions_receipt_document_id') throw receiptAlreadyBound()
+      throw err
+    }
 
     await this.lifecycle.afterTransactionCreated(tx.id, tx, currentUser)
     return { id: tx.id }

@@ -376,7 +376,7 @@ health-check retry-циклов главного шага — регрессия
   (историческая, НЕ применялась, снята из деплоя — см. §3/§5; файл остаётся в
   репозитории). Каждый несёт полную контекст-шапку (предикат отбора,
   self-loop exclusion, idempotency, "How to apply").
-- Workflow: `.github/workflows/deploy.yml` — `copy-compose` job (guarded scp,
+- Workflow: `.github/workflows/deploy.yml` — `copy-compose` job (OPTIONAL list,
   2 файла), `deploy` job (Steps 2k/2l, Step 3.5 — Step 4 удалён).
 - Guard: `scripts/devops/check-prod-ddl-wiring.py` — третий файл в
   `KNOWN_NOT_WIRED`.

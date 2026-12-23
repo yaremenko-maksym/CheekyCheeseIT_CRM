@@ -1,6 +1,6 @@
 import { EMPTY_RESUME_CONTENT, type ResumeContent } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
-import { eligibilityOf } from './tailored-eligibility'
+import { eligibilityOf, isTextLatin } from './tailored-eligibility'
 
 const content: ResumeContent = {
   ...EMPTY_RESUME_CONTENT,
@@ -11,13 +11,13 @@ const content: ResumeContent = {
   languages: [{ name: 'Українська', level: 'C2' }],
 }
 const ready = {
-  base: { verificationStatus: 'VERIFIED', content },
+  base: { verificationStatus: 'VERIFIED', textLatin: isTextLatin(content) },
   displayName: 'José Müller',
   detailPending: false,
 }
 const withContent = (over: Partial<ResumeContent>) => ({
   ...ready,
-  base: { verificationStatus: 'VERIFIED', content: { ...content, ...over } },
+  base: { verificationStatus: 'VERIFIED', textLatin: isTextLatin({ ...content, ...over }) },
 })
 const item = content.experience[0] as ResumeContent['experience'][number]
 
@@ -31,9 +31,19 @@ describe('eligibilityOf', () => {
   })
 
   it('a base that is not VERIFIED → NO_VERIFIED_RESUME', () => {
-    expect(eligibilityOf({ ...ready, base: { verificationStatus: 'DRAFT', content } })).toBe(
-      'NO_VERIFIED_RESUME',
-    )
+    expect(
+      eligibilityOf({ ...ready, base: { verificationStatus: 'DRAFT', textLatin: true } }),
+    ).toBe('NO_VERIFIED_RESUME')
+  })
+
+  it('a VERIFIED base whose text was not found any more → NO_VERIFIED_RESUME, before the name', () => {
+    expect(
+      eligibilityOf({
+        ...ready,
+        base: { verificationStatus: 'VERIFIED', textLatin: undefined },
+        displayName: 'Іван Петренко',
+      }),
+    ).toBe('NO_VERIFIED_RESUME')
   })
 
   it('Cyrillic display name → NON_LATIN_NAME, before any field check', () => {

@@ -29,7 +29,8 @@ const SENIOR = nsId(NS, 0x11)
 const PROJECT = nsId(NS, 0x20)
 const USDT_PROJECT = nsId(NS, 0x21)
 const ADMIN_PROJECT = nsId(NS, 0x22)
-const PROJECTS = [PROJECT, USDT_PROJECT, ADMIN_PROJECT]
+const SENIOR_PROJECT = nsId(NS, 0x23)
+const PROJECTS = [PROJECT, USDT_PROJECT, ADMIN_PROJECT, SENIOR_PROJECT]
 const PLAIN_LINK = 'https://example.com/claim-integrity-receipt'
 
 const newHash = () => `0x${randomBytes(32).toString('hex')}`
@@ -79,6 +80,8 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
   async function cleanupPeople() {
     await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = $1`, [SENIOR])
+    await q(`DELETE FROM employee_contracts WHERE user_id = $1`, [SENIOR])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [[JUNIOR, SENIOR]])
   }
 
@@ -95,8 +98,15 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id, payment_type)
        VALUES ($1, 'Claims fop', 'Claims Co', 'Other', now(), $3, 1000, 'ACTIVE', $3, 'FOP'),
               ($2, 'Claims usdt', 'Claims Co', 'Other', now(), $4, 1000, 'ACTIVE', $3, 'USDT'),
-              ($5, 'Claims admin', 'Claims Co', 'Other', now(), $6, 1000, 'ACTIVE', NULL, 'FOP')`,
-      [PROJECT, USDT_PROJECT, app.manager.id, SENIOR, ADMIN_PROJECT, app.admin.id],
+              ($5, 'Claims admin', 'Claims Co', 'Other', now(), $6, 1000, 'ACTIVE', NULL, 'FOP'),
+              ($7, 'Claims senior', 'Claims Co', 'Other', now(), $4, 1000, 'ACTIVE', $3, 'FOP')`,
+      [PROJECT, USDT_PROJECT, app.manager.id, SENIOR, ADMIN_PROJECT, app.admin.id, SENIOR_PROJECT],
+    )
+    await app.signContracts([SENIOR])
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+      [SENIOR],
     )
     await q(
       `INSERT INTO project_members (project_id, user_id, joined_at) VALUES ($1, $2, '2026-01-01')`,
@@ -215,6 +225,27 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
     return id
   }
 
+  /**
+   * The requests start together, and at least one waits at the registry insert while a rival holds
+   * the hash. The other may still be on its way there.
+   */
+  async function race(hash: string, runs: Array<() => Promise<HttpResult>>) {
+    const rival = await app.pool.connect()
+    try {
+      await rival.query('BEGIN')
+      await rival.query(
+        `INSERT INTO consumed_tx_hashes (tx_hash, purpose, reference_id) VALUES ($1, 'PAYOUT', $2)`,
+        [hash, randomUUID()],
+      )
+      const running = runs.map((run) => run())
+      await waitUntilBlockedBy(app.pool, rival)
+      await rival.query('ROLLBACK')
+      return await Promise.all(running)
+    } finally {
+      rival.release(true)
+    }
+  }
+
   describe('a malformed hash is refused with nothing written (criterion 9)', () => {
     it('createAdminIncome and declareUsdtProjectIncome', async () => {
       for (const who of [app.admin, app.manager]) {
@@ -298,24 +329,6 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       const retry = await pay(app.admin, first, { receiptExternalUrl: linkOf(hash) })
       expect(refusalOf(retry)).toEqual({ status: 400, code: 'FINANCE_TRANSACTION_NOT_PENDING' })
     })
-
-    /** Both requests reach the registry insert while a rival holds it, so they really overlap. */
-    async function race(hash: string, runs: Array<() => Promise<HttpResult>>) {
-      const rival = await app.pool.connect()
-      try {
-        await rival.query('BEGIN')
-        await rival.query(
-          `INSERT INTO consumed_tx_hashes (tx_hash, purpose, reference_id) VALUES ($1, 'PAYOUT', $2)`,
-          [hash, randomUUID()],
-        )
-        const running = runs.map((run) => run())
-        await waitUntilBlockedBy(app.pool, rival)
-        await rival.query('ROLLBACK')
-        return await Promise.all(running)
-      } finally {
-        rival.release(true)
-      }
-    }
 
     it('two salaries race for one hash: one is paid, the other stays PENDING', async () => {
       const hash = newHash()
@@ -435,6 +448,216 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       okay(await restore(id))
       expect(await activeClaims(legacy)).toEqual([])
     })
+  })
+
+  describe('a senior income link (#1721)', () => {
+    const senior: Session = { id: SENIOR, email: `senior-${NS}@claims.spec`, role: 'SENIOR' }
+    const declare = async (receiptExternalUrl: string) => {
+      const notes = randomUUID()
+      const res = await app.call(senior, 'POST', '/api/transactions/senior-income', {
+        projectId: SENIOR_PROJECT,
+        amount: 100,
+        currency: 'USDT',
+        idempotencyKey: randomUUID(),
+        receiptExternalUrl,
+        notes,
+      })
+      return { res, id: await incomeId(notes) }
+    }
+    const declared = async (hash: string) => {
+      const { res, id } = await declare(linkOf(hash))
+      okay(res)
+      return id!
+    }
+    const decide = (id: string, action: 'validate' | 'reject') =>
+      app.call(app.admin, 'PATCH', url(id, '/validate'), { action, rejectionReason: 'spent' })
+
+    it('a malformed or spent transfer is refused on creation, with nothing written', async () => {
+      const spent = newHash()
+      await paidSalary(spent)
+      const bad = await declare(malformedLink())
+      expect(refusalOf(bad.res)).toEqual(INVALID)
+      expect(bad.id).toBeUndefined()
+      const held = await declare(linkOf(spent))
+      expect(refusalOf(held.res)).toEqual(CONSUMED)
+      expect(held.id).toBeUndefined()
+    })
+
+    it('a change to a spent transfer is refused at every entrance', async () => {
+      const spent = newHash()
+      await paidSalary(spent)
+      const own = newHash()
+      const id = await declared(own)
+      expect(refusalOf(await attach(app.admin, id, linkOf(spent)))).toEqual(CONSUMED)
+      expect(refusalOf(await adminEdit(id, linkOf(spent)))).toEqual(CONSUMED)
+      okay(await decide(id, 'reject'))
+      const resubmit = (hash: string) =>
+        app.call(senior, 'PATCH', `/api/transactions/senior-income/${id}`, {
+          receiptExternalUrl: linkOf(hash),
+        })
+      expect(refusalOf(await resubmit(spent))).toEqual(CONSUMED)
+      expect(await rowOf(id)).toMatchObject({
+        status: 'REJECTED',
+        receipt_external_url: linkOf(own),
+      })
+      okay(await resubmit(newHash()))
+    })
+
+    it('a free transfer validates and stays unclaimed; one spent meanwhile does not validate', async () => {
+      const free = newHash()
+      const first = await declared(free)
+      okay(await decide(first, 'validate'))
+      expect(await activeClaims(free)).toEqual([])
+
+      const hash = newHash()
+      const id = await declared(hash)
+      await paidSalary(hash)
+      expect(refusalOf(await decide(id, 'validate'))).toEqual(CONSUMED)
+      expect((await rowOf(id)).status).toBe('PENDING')
+      expect(
+        await q(`SELECT action FROM transaction_audit_log WHERE target_id = $1`, [id]),
+      ).toEqual([{ action: 'CREATE' }])
+      okay(await decide(id, 'reject'))
+    })
+
+    it('a validation that waits for a link change judges the link it finds', async () => {
+      const spent = newHash()
+      await paidSalary(spent)
+      const id = await declared(newHash())
+      const rival = await app.pool.connect()
+      try {
+        await rival.query('BEGIN')
+        await rival.query(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [
+          id,
+          linkOf(spent),
+        ])
+        const running = decide(id, 'validate')
+        await waitUntilBlockedBy(app.pool, rival)
+        await rival.query('COMMIT')
+        expect(refusalOf(await running)).toEqual(CONSUMED)
+      } finally {
+        rival.release(true)
+      }
+      expect((await rowOf(id)).status).toBe('PENDING')
+    })
+  })
+
+  describe('a restore of a row that never claimed its transfer (#1688)', () => {
+    /** Deleted rows as old code left them: a settled row with no claim. */
+    async function deletedIncome(hash: string) {
+      const id = await seedIncome(PLAIN_LINK)
+      await q(`UPDATE transactions SET receipt_external_url = $2, tx_hash = NULL WHERE id = $1`, [
+        id,
+        linkOf(hash),
+      ])
+      okay(await remove(id))
+      return id
+    }
+    async function deletedDeposit(hash: string) {
+      const id = randomUUID()
+      await q(
+        `INSERT INTO transactions (id, type, status, amount, currency, sender_id, period_month, tx_date,
+           created_by, tx_hash, idempotency_key, deleted_at)
+         VALUES ($1, 'COMPANY_DEPOSIT', 'PAID', 100, 'USDT', $2, '2026-12', now(), $2, $3, $1, now())`,
+        [id, SENIOR, hash],
+      )
+      return id
+    }
+    const SHAPES = [
+      ['ADMIN_INCOME', deletedIncome],
+      ['COMPANY_DEPOSIT', deletedDeposit],
+    ] as const
+    const isDeleted = async (id: string) =>
+      (await q(`SELECT 1 FROM transactions WHERE id = $1 AND deleted_at IS NOT NULL`, [id]))
+        .length === 1
+
+    it.each(SHAPES)(
+      '%s claims its transfer, or stays deleted if it is spent',
+      async (type, seed) => {
+        const hash = newHash()
+        const id = await seed(hash)
+        expect(await activeClaims(hash)).toEqual([])
+        okay(await restore(id))
+        expect(await activeClaims(hash)).toEqual(claimOf(id, type))
+
+        const spent = newHash()
+        const salary = await paidSalary(spent)
+        const late = await seed(spent)
+        expect(refusalOf(await restore(late))).toEqual(RESTORE_CONSUMED)
+        expect(await isDeleted(late)).toBe(true)
+        expect(await activeClaims(spent)).toEqual(claimOf(salary))
+      },
+    )
+
+    it('a row that still holds its claim is restored by an upper-case id', async () => {
+      const hash = newHash()
+      const id = await seedIncome(linkOf(hash))
+      okay(await remove(id))
+      okay(await restore(id.toUpperCase()))
+      expect(await activeClaims(hash)).toEqual(claimOf(id, 'ADMIN_INCOME'))
+    })
+
+    /** Production has such rows (#1688): the hash is only in the link, and two may share it. */
+    it('two paid salaries that share one unclaimed transfer stay editable and restorable', async () => {
+      const link = linkOf(newHash())
+      const ids = [await seedSalary(), await seedSalary()]
+      for (const id of ids) {
+        okay(await pay(app.admin, id, {}))
+        await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, link])
+      }
+      for (const id of ids) {
+        okay(await app.call(app.admin, 'PATCH', url(id, '/admin-edit'), { notes: 'checked' }))
+        okay(await remove(id))
+        okay(await restore(id))
+        expect(await rowOf(id)).toMatchObject({ status: 'PAID', receipt_external_url: link })
+        expect(await isDeleted(id)).toBe(false)
+      }
+    })
+
+    it('a link-only salary stays deleted once a payout has spent its transfer', async () => {
+      const hash = newHash()
+      const id = await seedSalary()
+      okay(await pay(app.admin, id, {}))
+      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [id, linkOf(hash)])
+      okay(await remove(id))
+      const payout = await seedPayout()
+      okay(await confirm(payout, hash))
+      expect(refusalOf(await restore(id))).toEqual(RESTORE_CONSUMED)
+      expect(await isDeleted(id)).toBe(true)
+      expect(await activeClaims(hash)).toEqual(claimOf(payout, 'PAYOUT'))
+    })
+
+    it('an income with a recorded but unclaimed hash is edited, deleted and restored', async () => {
+      const hash = newHash()
+      const id = await seedIncome(linkOf(hash))
+      await q(`DELETE FROM consumed_tx_hashes WHERE reference_id = $1`, [id])
+      okay(await app.call(app.admin, 'PATCH', url(id, '/admin-edit'), { notes: 'checked' }))
+      okay(await remove(id))
+      okay(await restore(id))
+      expect(await activeClaims(hash)).toEqual(claimOf(id, 'ADMIN_INCOME'))
+    })
+
+    it.each(SHAPES)(
+      '%s races a payout for one transfer: exactly one takes it',
+      async (type, seed) => {
+        const hash = newHash()
+        const id = await seed(hash)
+        const payout = await seedPayout()
+        const [restored, confirmed] = await race(hash, [
+          () => restore(id),
+          () => confirm(payout, hash),
+        ])
+        const restoreWon = restored!.status < 300
+        expect(confirmed!.status < 300).toBe(!restoreWon)
+        expect(refusalOf(restoreWon ? confirmed! : restored!)).toEqual(
+          restoreWon ? CONSUMED : RESTORE_CONSUMED,
+        )
+        expect(await isDeleted(id)).toBe(!restoreWon)
+        expect(await activeClaims(hash)).toEqual(
+          restoreWon ? claimOf(id, type) : claimOf(payout, 'PAYOUT'),
+        )
+      },
+    )
   })
 
   describe('who holds the hash (criteria 7 and 18)', () => {

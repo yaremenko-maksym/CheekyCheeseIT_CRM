@@ -312,13 +312,14 @@ describe('the managed-list writer (SR-M-6)', () => {
       expect(events).toEqual([{ type: 'STATE_RESET', store: 'managed-list', reason: 'oversized' }])
     })
 
-    it('says so for an unreadable file, and replaces it', async () => {
-      const { fs, write, events } = writer(doc({ gemini: [G] }))
-      fs.openError = 'EACCES'
-      expect(await write('groq', [Q])).toBe(true)
-      delete fs.openError
-      expect(JSON.parse(fs.files.get(PATH)!)).toEqual(NEXT)
-      expect(events).toEqual([{ type: 'STATE_RESET', store: 'managed-list', reason: 'unreadable' }])
+    it.each(['EIO', 'EMFILE', 'EACCES'])('refuses the write on %s, and says so', async (code) => {
+      const before = doc({ gemini: [G] })
+      const { fs, write, events } = writer(before)
+      fs.openError = code
+      expect(await write('groq', [Q])).toBe(false)
+      expect(fs.files.get(PATH)).toBe(before)
+      expect(fs.tempNames).toEqual([])
+      expect(events).toEqual([{ type: 'STATE_WRITE_FAILED', store: 'managed-list' }])
     })
 
     it('says nothing when it refuses the new list: nothing was overwritten', async () => {

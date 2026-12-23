@@ -13,6 +13,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common'
+import { z } from 'zod'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import {
@@ -83,8 +84,9 @@ export class TransactionsController {
     @CurrentUser() user: SessionUser,
     @Query('type') type: string | undefined,
     @Query('status') status: string | undefined,
-    @Query('projectId') projectId: string | undefined,
-    @Query('seniorId') seniorId: string | undefined,
+    // A repeated query parameter arrives as an array.
+    @Query('projectId') projectId: unknown,
+    @Query('seniorId') seniorId: unknown,
     @Query('month') month: string | undefined,
     // task-soft-delete-and-money-audit (AC3): «показать удалённые» — the
     // service enforces the RBAC gate (ADMIN only, and default
@@ -94,8 +96,8 @@ export class TransactionsController {
     return this.svc.findAll(user, {
       ...(type !== undefined && { type }),
       ...(status !== undefined && { status }),
-      ...(projectId !== undefined && { projectId }),
-      ...(seniorId !== undefined && { seniorId }),
+      ...(projectId !== undefined && { projectId: z.string().parse(projectId) }),
+      ...(seniorId !== undefined && { seniorId: z.string().parse(seniorId) }),
       ...(month !== undefined && { month }),
       ...(includeDeleted !== undefined && { includeDeleted: includeDeleted === 'true' }),
     })

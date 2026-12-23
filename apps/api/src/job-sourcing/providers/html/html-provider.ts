@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type ZodType, z } from 'zod'
+import { type ZodType } from 'zod'
 import {
   SourceBlockedError,
   SourceHttpStatusError,
@@ -8,13 +8,7 @@ import {
 } from '../../http/source-errors'
 import { checkStoredLink } from '../../normalize/url-policy'
 import { isRunFenced } from '../../ownership/run-ownership'
-import type { AiInputSignal, ModelInputPolicy } from '../../structuring/ai-input-gate'
-import {
-  MODEL_FILLABLE_FIELDS,
-  type DiscoveredRecord,
-  type HtmlStructurer,
-  type StructurerOutcome,
-} from '../../structuring/html-structurer.port'
+import { MODEL_FILLABLE_FIELDS } from '../../structuring/html-structurer.port'
 import type { RobotsCheck } from '../../structuring/robots-policy'
 import { collectPages, type DecodedEnvelope, type PageTarget } from '../api-json.provider'
 import {
@@ -37,16 +31,31 @@ import {
 } from '../reporting-provider'
 import {
   type EnrichmentRecord,
-  type EnrichmentStatePort,
-  type HostGatePort,
   type HtmlDetailFields,
-  type HtmlDiscoveryStrategy,
   type HtmlListingPage,
   hostGapMs,
-  type RobotsPort,
 } from './html-ports'
-import { parks, settledRecord, settlementsOf, type ModelSettlement } from './model-settlement'
 import type { HtmlSourceType } from './html-source-types'
+import {
+  type HtmlLimits,
+  type StageStatus,
+  type HtmlDiscoveryReport,
+  type DetailStop,
+  type HtmlDetailReport,
+  type FieldMethod,
+  type HtmlEnrichment,
+  type HtmlCollectionResult,
+  type HtmlProviderDeps,
+} from './html-provider.types'
+import {
+  EMPTY_MODEL,
+  runModelStage,
+  settleModelPending,
+  type ModelCandidate,
+} from './html-model-stage'
+import { listingItemSchema, mapListingItem } from './html-listing-item'
+
+export type { HtmlLimits, HtmlProviderDeps } from './html-provider.types'
 
 /**
  * The `HtmlProvider` base (r5 Task 5.5) for the seven `*_HTML` source types. Three stages:
@@ -65,24 +74,9 @@ import type { HtmlSourceType } from './html-source-types'
  * code. Model-named URLs are never fetched and never carried out of Stage C.
  */
 
-export interface HtmlLimits {
-  /** Listing pages per attempt (the loop's `maxPages`). */
-  maxPages: number
-  /** Items one listing page may carry; more is drift (the loop's rule). */
-  maxItemsPerPage: number
-  maxListingBytes: number
-  /** Detail fetches per attempt: the per-source quota. */
-  maxDetails: number
-  maxDetailBytes: number
-  /** All response bytes of the attempt, listing and detail together. */
-  maxTotalBytes: number
-  /** A succeeded detail is due again after this long. */
-  revisitAfterMs: number
-  /** A failed detail is due again after this long. */
-  retryAfterMs: number
-}
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
-export const DEFAULT_HTML_LIMITS: HtmlLimits = {
+const DEFAULT_HTML_LIMITS: HtmlLimits = {
   maxPages: 5,
   maxItemsPerPage: 100,
   maxListingBytes: 2 * 1024 * 1024,
@@ -91,136 +85,6 @@ export const DEFAULT_HTML_LIMITS: HtmlLimits = {
   maxTotalBytes: 8 * 1024 * 1024,
   revisitAfterMs: 72 * 60 * 60 * 1000,
   retryAfterMs: 6 * 60 * 60 * 1000,
-}
-
-export type StageStatus = 'COMPLETE' | 'PARTIAL' | 'FAILED' | 'POLICY_BLOCKED' | 'SKIPPED'
-
-export interface HtmlDiscoveryReport {
-  readonly method: 'HTML_LISTING'
-  readonly status: StageStatus
-  /** What the discovery covers: board, query, config version, window. */
-  readonly scope: SourceCoverageScope
-  readonly items: number
-  /** Why discovery stopped short, or `null` when it read to the end. */
-  readonly stop: CollectionErrorCode | null
-  /** Every stop code the attempt recorded, counted. */
-  readonly stops: Readonly<Partial<Record<CollectionErrorCode, number>>>
-  readonly duplicatePages: number
-  /** Posting links refused by `checkStoredLink` (the observation builder quarantines the item). */
-  readonly rejectedLinks: number
-  /** Items whose posting URL is off the approved hosts: kept as navigation, never detail-fetched. */
-  readonly navigationOnly: number
-  /** The robots reason when the whole source is policy-blocked. */
-  readonly policyReason: string | null
-}
-
-export type DetailStop =
-  | 'DETAIL_QUOTA'
-  | 'BYTE_BUDGET'
-  | 'COST_STOP'
-  | 'DEADLINE'
-  | 'CANCELLED'
-  | 'METER_FAILED'
-  | CollectionErrorCode
-
-export interface HtmlDetailReport {
-  readonly method: 'HTML_DETAIL'
-  readonly status: StageStatus
-  readonly fetched: number
-  readonly unchanged: number
-  readonly notDue: number
-  readonly failed: number
-  readonly policyDenied: number
-  readonly navigationOnly: number
-  readonly stop: DetailStop | null
-  /** The items still due when the stage stopped early; the next attempt resumes from them. */
-  readonly checkpoint: {
-    readonly reason: DetailStop
-    readonly remainingIds: readonly string[]
-  } | null
-}
-
-export interface HtmlModelReport {
-  readonly method: 'MODEL'
-  readonly status: StageStatus
-  /** The structurer's outcome kind (or `NOT_CONFIGURED` / `PORT_THREW`), never model text. */
-  readonly reason: string | null
-  readonly requested: number
-  readonly applied: number
-  /** Records naming an id discovery never produced: dropped. */
-  readonly falseIdentity: number
-  readonly remainingIds: readonly string[]
-  /** Items whose third record-caused failure this was: not offered again until their content changes. */
-  readonly parkedIds: readonly string[]
-}
-
-export type FieldMethod = 'DETAIL_HTML' | 'MODEL'
-
-export interface HtmlEnrichment {
-  readonly id: string
-  readonly fields: HtmlDetailFields
-  readonly methods: Readonly<Partial<Record<keyof HtmlDetailFields, FieldMethod>>>
-  /** Model quotes for the fields the model filled. */
-  readonly evidence: readonly { readonly field: string; readonly quote: string }[]
-}
-
-export interface HtmlCollectionResult {
-  readonly batch: CollectionBatch
-  readonly discovery: HtmlDiscoveryReport
-  readonly detail: HtmlDetailReport
-  readonly model: HtmlModelReport
-  readonly enrichments: readonly HtmlEnrichment[]
-  /** Every subrequest this provider sent (listing and detail), and their response bytes. */
-  readonly usage: { readonly requests: number; readonly bytes: number }
-}
-
-export interface HtmlProviderDeps {
-  readonly robots: RobotsPort
-  readonly hostGate: HostGatePort
-  readonly enrichment: EnrichmentStatePort
-  readonly strategy: HtmlDiscoveryStrategy
-  /** Optional: absent, Stage C is skipped and A/B complete on their own. */
-  readonly model?: { readonly structurer: HtmlStructurer; readonly policy: ModelInputPolicy }
-  readonly limits?: Partial<HtmlLimits>
-}
-
-const MAX_ID_CHARS = 256
-const MAX_RAW_LINK_CHARS = 4_096
-const optionalText = z.string().max(20_000).nullable().optional()
-
-/**
- * One listing item. The id is trimmed and NFC-normalised HERE, the same normalisation identity
- * applies, so the id discovery recorded is the `nativeId` the observation carries.
- */
-const listingItemSchema = z.object({
-  id: z
-    .string()
-    .transform((s) => s.trim().normalize('NFC'))
-    .pipe(z.string().min(1).max(MAX_ID_CHARS)),
-  postingUrl: z.string().min(1).max(MAX_RAW_LINK_CHARS),
-  applicationUrl: z.string().max(MAX_RAW_LINK_CHARS).nullable().optional(),
-  title: optionalText,
-  companyName: optionalText,
-  location: optionalText,
-})
-
-type ListingItem = z.infer<typeof listingItemSchema>
-
-const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
-
-const strictestAiInput = (signals: readonly AiInputSignal[]): AiInputSignal =>
-  signals.includes('no') ? 'no' : signals.includes('unspecified') ? 'unspecified' : 'yes'
-
-/** A Stage B result that left a fillable field empty: what Stage C needs to fill it. */
-interface ModelCandidate {
-  readonly url: string
-  /** The detail page text, passed to the structurer and nowhere else. */
-  readonly text: string
-  readonly aiInput: AiInputSignal
-  readonly enrichment: HtmlEnrichment
-  /** The enrichment-state key and the record Stage B wrote, for settling `modelPending`. */
-  readonly key: string
-  readonly record: EnrichmentRecord
 }
 
 /** What `admit` lets through: the checked URL and the robots answer it was admitted under. */
@@ -353,7 +217,7 @@ export abstract class HtmlProvider<
         nextCursor: (page) => page.nextCursor,
         nativeIdOf: (item) => item.id,
         mapItem: (item, cfg) => {
-          const mapped = this.mapListingItem(item, base, attempt.approved, linkStats)
+          const mapped = mapListingItem(item, base, attempt.approved, linkStats)
           discovered.set(item.id, mapped.discovered)
           return { ...mapped.fields, namespace: cfg.namespace }
         },
@@ -381,12 +245,23 @@ export abstract class HtmlProvider<
     const detailStop = stageB.report.stop
     const stageC = RUN_ENDING_STOPS.has(detailStop)
       ? { report: { ...EMPTY_MODEL, status: 'SKIPPED' as const, reason: detailStop } }
-      : await this.runModelStage(stageB.enrichments, stageB.modelCandidates, ctx)
+      : await runModelStage(
+          this.deps.model,
+          this.parserVersion,
+          stageB.enrichments,
+          stageB.modelCandidates,
+          ctx,
+        )
     const modelReport =
       'settlements' in stageC
         ? {
             ...stageC.report,
-            parkedIds: await this.settleModelPending(stageB.modelCandidates, stageC.settlements),
+            parkedIds: await settleModelPending(
+              this.deps.enrichment,
+              this.limits.revisitAfterMs,
+              stageB.modelCandidates,
+              stageC.settlements,
+            ),
           }
         : stageC.report
 
@@ -529,41 +404,6 @@ export abstract class HtmlProvider<
     }
     if (page === null) return { ok: false, code: 'PARSE_DRIFT', message: 'not a listing page' }
     return { ok: true, value: page }
-  }
-
-  /**
-   * Resolve the posting and application links against the validated base. A refused posting link
-   * is passed on unresolved so the observation builder quarantines the item under its real reason;
-   * a posting off the approved hosts is kept as navigation and never becomes a detail target.
-   */
-  private mapListingItem(
-    item: ListingItem,
-    base: URL,
-    approved: ReadonlySet<string>,
-    stats: { rejected: number; navigationOnly: number },
-  ) {
-    const posting = resolveLink(item.postingUrl, base)
-    let detailUrl: string | null = null
-    if (posting === null) {
-      stats.rejected += 1
-    } else if (approved.has(posting.hostname)) {
-      detailUrl = posting.href
-    } else {
-      stats.navigationOnly += 1
-    }
-    // Never fetched: an application URL is navigation by definition.
-    const application = item.applicationUrl ? resolveLink(item.applicationUrl, base) : null
-    return {
-      discovered: { id: item.id, detailUrl },
-      fields: {
-        nativeId: item.id,
-        url: posting?.href ?? item.postingUrl,
-        applicationUrl: application?.href ?? null,
-        title: item.title ?? null,
-        companyName: item.companyName ?? null,
-        location: item.location ?? null,
-      },
-    }
   }
 
   private discoveryReport(
@@ -926,155 +766,6 @@ export abstract class HtmlProvider<
       }
     }
   }
-
-  // -------------------------------------------------------------------------
-  // Stage C
-  // -------------------------------------------------------------------------
-
-  private async runModelStage(
-    enrichments: Map<string, HtmlEnrichment>,
-    candidates: Map<string, ModelCandidate>,
-    ctx: CollectionContext,
-  ): Promise<{
-    report: Omit<HtmlModelReport, 'parkedIds'>
-    settlements: ReadonlyMap<string, ModelSettlement>
-  }> {
-    const model = this.deps.model
-    const ids = [...candidates.keys()]
-    if (model === undefined) {
-      return {
-        report: { ...EMPTY_MODEL, status: 'SKIPPED', reason: 'NOT_CONFIGURED' },
-        settlements: new Map(),
-      }
-    }
-    if (candidates.size === 0) {
-      return {
-        report: { ...EMPTY_MODEL, status: 'SKIPPED', reason: 'NOTHING_TO_FILL' },
-        settlements: new Map(),
-      }
-    }
-    const entries = [...candidates]
-    const records: DiscoveredRecord[] = [
-      ...entries.filter(([, c]) => c.record.modelOfferLast !== true),
-      ...entries.filter(([, c]) => c.record.modelOfferLast === true),
-    ].map(([id, c]) => ({
-      id,
-      url: c.url,
-      text: c.text,
-    }))
-    let outcome: StructurerOutcome
-    try {
-      outcome = await model.structurer.structure({
-        aiInput: strictestAiInput([...candidates.values()].map((c) => c.aiInput)),
-        policy: model.policy,
-        records,
-        extractionVersion: this.parserVersion,
-        signal: ctx.signal,
-      })
-    } catch {
-      return {
-        report: {
-          ...EMPTY_MODEL,
-          status: 'FAILED',
-          reason: 'PORT_THREW',
-          requested: records.length,
-        },
-        settlements: settlementsOf(null, ids),
-      }
-    }
-
-    const remainingIds = 'remainingIds' in outcome ? outcome.remainingIds : []
-    const settlements = settlementsOf(outcome, ids)
-    if (outcome.kind !== 'EXTRACTED' && outcome.kind !== 'PARTIAL') {
-      return {
-        report: {
-          ...EMPTY_MODEL,
-          status: outcome.kind.startsWith('SKIPPED') ? 'SKIPPED' : 'FAILED',
-          reason: outcome.kind,
-          requested: records.length,
-          remainingIds,
-        },
-        settlements,
-      }
-    }
-
-    let applied = 0
-    let falseIdentity = 0
-    const done = new Set<string>()
-    for (const record of outcome.records) {
-      // FALSE IDENTITY: the model named a record discovery never sent it. Dropped, never fetched.
-      const candidate = candidates.get(record.sourceId)
-      if (candidate === undefined) {
-        falseIdentity += 1
-        continue
-      }
-      if (done.has(record.sourceId)) continue
-      done.add(record.sourceId)
-      const fields = { ...candidate.enrichment.fields }
-      const methods = { ...candidate.enrichment.methods }
-      const filled: string[] = []
-      const fill = <K extends (typeof MODEL_FILLABLE_FIELDS)[number]>(
-        field: K,
-        value: HtmlDetailFields[K] | null,
-      ) => {
-        // Deterministic values win: the model only fills what Stage B left empty.
-        if (fields[field] !== undefined || value === null) return
-        fields[field] = value
-        methods[field] = 'MODEL'
-        filled.push(field)
-      }
-      fill('description', record.description)
-      fill('location', record.location)
-      fill('employmentType', record.employmentType)
-      fill('remote', record.remote)
-      if (filled.length === 0) continue
-      applied += 1
-      enrichments.set(record.sourceId, {
-        id: record.sourceId,
-        fields,
-        methods,
-        evidence: record.evidence.filter((e) => filled.includes(e.field)),
-      })
-    }
-    return {
-      report: {
-        method: 'MODEL',
-        status: outcome.kind === 'PARTIAL' ? 'PARTIAL' : 'COMPLETE',
-        reason: outcome.kind === 'PARTIAL' ? outcome.stoppedBy.kind : null,
-        requested: records.length,
-        applied,
-        falseIdentity,
-        remainingIds,
-      },
-      settlements,
-    }
-  }
-
-  /**
-   * Settles every owed item after a model pass, per the outcome table (ADR 5.4; `model-settlement`).
-   * Returns the items this pass parked, which the report must name.
-   */
-  private async settleModelPending(
-    candidates: Map<string, ModelCandidate>,
-    settlements: ReadonlyMap<string, ModelSettlement>,
-  ): Promise<string[]> {
-    const parked: string[] = []
-    for (const [id, { key, record }] of candidates) {
-      const settlement = settlements.get(id)
-      // No settlement only when no model is configured: those candidates were never made pending.
-      if (settlement === undefined) continue
-      try {
-        await this.deps.enrichment.put(
-          key,
-          settledRecord(record, settlement, this.limits.revisitAfterMs),
-        )
-        if (parks(record, settlement)) parked.push(id)
-      } catch {
-        // Left pending: the item is offered to the model again, which costs a pass, loses nothing.
-      }
-    }
-    return parked
-  }
 }
 
 const EMPTY_DETAIL: Omit<HtmlDetailReport, 'status'> = {
@@ -1087,23 +778,6 @@ const EMPTY_DETAIL: Omit<HtmlDetailReport, 'status'> = {
   navigationOnly: 0,
   stop: null,
   checkpoint: null,
-}
-
-const EMPTY_MODEL: Omit<HtmlModelReport, 'status' | 'reason'> = {
-  method: 'MODEL',
-  requested: 0,
-  applied: 0,
-  falseIdentity: 0,
-  remainingIds: [],
-  parkedIds: [],
-}
-
-/** A link from page text, resolved against the validated base and held to `checkStoredLink`. */
-function resolveLink(raw: string, base: URL): URL | null {
-  // No trim: the URL parser already strips leading/trailing C0 and space. An unparseable link
-  // reaches `checkStoredLink` as null, which refuses it as UNPARSEABLE.
-  const checked = checkStoredLink(URL.canParse(raw, base.href) ? new URL(raw, base).href : null)
-  return checked.ok ? checked.url : null
 }
 
 /** A strong ETag, or null: a weak one (`W/...`) does not promise identical bytes. */

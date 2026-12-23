@@ -2,9 +2,11 @@
  * ResumeOrphanSweepCron — deletes CVs under `senior-resumes/` (backlog 441) and staged PDFs under
  * `resumes/<id>/staged/` (backlog 448) that no row points at.
  *
- * Orphans come from three places, and this job collects all of them:
+ * Orphans come from four places, and this job collects all of them:
  *   - the resumes service deletes a superseded or unreferenced source right after the write that
  *     unreferences it; when that delete fails it only logs;
+ *   - an upload whose row write failed without a clear refusal (a lost connection) keeps its
+ *     object, because that write may still land;
  *   - a render superseded while its row still exists leaves its upload here on purpose: a newer
  *     run of the same input writes the same key, so deleting it at once could erase the live PDF;
  *   - a Typst failure clears `pdf_s3_key`, so the older PDF it pointed at is unreferenced.

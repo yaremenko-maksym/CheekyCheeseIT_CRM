@@ -264,8 +264,8 @@ test.describe('AC2: кнопка «Скачать» использует blob �
     await downloadBtn.click()
 
     // Проверяем: НЕТ новых обращений к S3 или /download endpoint
-    // Небольшая пауза чтобы возможные async запросы завершились
-    await page.waitForTimeout(500)
+    // The handler has finished once it has clicked the download link.
+    await page.waitForFunction(() => window.localStorage.getItem('__download_clicked__'))
 
     expect(s3FetchCount).toBe(s3CountBeforeDownload)
     expect(downloadApiCallCount).toBe(downloadApiCountBeforeDownload)

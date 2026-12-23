@@ -3,12 +3,13 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { Percent } from 'lucide-react'
 import { SALARY_REQUIRED_ROLES, type UserProfileDto } from '@crm/shared'
 import { PendingShareEditNotice } from '@/components/pending-share/cancel-pending-share'
-import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
+import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { ShareSlider } from '@/components/ui/share-slider'
 import { translateZodCode } from '@/lib/axios-utils'
 import { Field, Section } from '../section'
 import { NEW_SENIOR_SHARE_PERCENT } from './form-defaults'
-import { managerShareError, monthlySalaryError } from './validation'
+import { computeMonthlySalaryUsd } from './payloads'
+import { managerShareError, monthlySalaryError, type ExchangeRates } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -23,6 +24,8 @@ interface FinanceSectionProps {
     | (Pick<UserProfileDto, 'id' | 'pendingSeniorShare'> &
         Partial<Pick<UserProfileDto, 'role' | 'monthlySalary'>>)
     | null
+  /** Today's rates: a salary in EUR / UAH is saved in USD, so without them it is refused. */
+  exchangeRates: ExchangeRates | undefined
   /** ADMIN viewer: only he sees and sets a MANAGER's share of net profit (#1578 SR-H-1). */
   canSetManagerShare?: boolean
 }
@@ -37,6 +40,7 @@ export function FinanceSection({
   form,
   isCreate,
   editingUser,
+  exchangeRates,
   canSetManagerShare = false,
 }: FinanceSectionProps) {
   const { t } = useLingui()
@@ -47,6 +51,13 @@ export function FinanceSection({
   // SO1 SO-1: an update PATCH sends no `role` (`payloads.ts`), so the API judges the stored role; the
   // salary rule here does too. Only a create writes the role picked in the form.
   const salaryRole = (formRole: string) => original?.role ?? formRole
+  const salaryError = (formRole: string, monthlySalary: unknown, salaryCurrency: Currency) => {
+    const error = monthlySalaryError(salaryRole(formRole), monthlySalary, original)
+    if (error) return error
+    return Number.isNaN(computeMonthlySalaryUsd({ monthlySalary, salaryCurrency, exchangeRates }))
+      ? t`Зараз немає курсу ${salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD.`
+      : undefined
+  }
   return (
     <form.Subscribe selector={(s) => [s.values.role as string, s.submissionAttempts] as const}>
       {([role, attempts]) => (
@@ -195,7 +206,8 @@ export function FinanceSection({
             <form.Field
               name="monthlySalary"
               validators={{
-                onSubmit: ({ value }) => monthlySalaryError(salaryRole(role), value, original),
+                onSubmit: ({ value, fieldApi }) =>
+                  salaryError(role, value, fieldApi.form.getFieldValue('salaryCurrency')),
               }}
             >
               {(field) => (
@@ -216,7 +228,7 @@ export function FinanceSection({
                         // Recomputed after the first submit, so the message follows every change.
                         error={
                           attempts > 0
-                            ? monthlySalaryError(salaryRole(role), field.state.value, original)
+                            ? salaryError(role, field.state.value, curField.state.value)
                             : undefined
                         }
                         errorTestId="user-monthly-salary-error"

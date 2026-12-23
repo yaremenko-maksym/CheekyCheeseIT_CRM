@@ -9,6 +9,7 @@ import {
   SHELL_NODE_ENV,
 } from './dev-live-db-preflight'
 import { decideLiveDbBoot, SHELL_API_LIVE_DB_CONFIRM } from './live-db-boot-guard'
+import { logLostConnections } from './log-lost-connections'
 import * as schema from './schema'
 
 export const APP_PG_OPTIONS = '-c jit=off'
@@ -26,15 +27,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       connectionString: this.config.get('DATABASE_URL', { infer: true }),
       options: APP_PG_OPTIONS,
     })
-    // An error on an IDLE client is emitted on the pool; with no listener Node treats it as an
-    // unhandled 'error' event and kills the process (a database restart then crash-loops the API).
-    // pg already discards the broken client and opens a fresh one on the next query, so the
-    // listener only has to make the event visible. The SQLSTATE rides in the message because the
-    // production log alert matches on it (e.g. 42501).
-    this.pool.on('error', (err: Error & { code?: string }) => {
-      const sqlstate = err.code ? ` sqlstate=${err.code}` : ''
-      this.logger.error(`Postgres pool idle-client error${sqlstate}: ${err.message}`, err.stack)
-    })
+    logLostConnections(this.pool, 'Postgres pool', this.logger)
     // One round-trip shared by both checks below.
     let dbName: Promise<string> | undefined
     const queryDbName = (): Promise<string> =>

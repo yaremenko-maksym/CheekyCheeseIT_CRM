@@ -8,6 +8,7 @@ import { DatabaseModule } from '../database/database.module'
 import { NotificationsModule } from '../notifications/notifications.module'
 import { DatabaseService } from '../database/database.service'
 import { JobSourceAdminService } from './admin/job-source-admin.service'
+import { warmRoleClassifier } from './funnel/role-classifier'
 import { JobMatchReconciliationCronService } from './job-match-reconciliation.cron'
 import { JobSourcingModule } from './job-sourcing.module'
 import { StubNotificationsModule } from './stub-notifications-module.test-helper'
@@ -50,6 +51,8 @@ class StubGlobalsModule {}
 @Module({})
 class StubAuthModule {}
 
+vi.mock('./funnel/role-classifier', { spy: true })
+
 const ADMIN = { id: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', role: 'ADMIN' } as SessionUser
 
 describe('JobSourcingModule, booted: the ledger reaches the database the app opens at init', () => {
@@ -64,7 +67,10 @@ describe('JobSourcingModule, booted: the ledger reaches the database the app ope
       .overrideModule(NotificationsModule)
       .useModule(StubNotificationsModule)
       .compile()
+    // Backlog 496: the regex warm-up runs once at boot, not at import and not in the first titles.
+    expect(warmRoleClassifier).not.toHaveBeenCalled()
     await moduleRef.init()
+    expect(warmRoleClassifier).toHaveBeenCalledTimes(1)
 
     const admin = moduleRef.get(JobSourceAdminService)
     await expect(

@@ -20,6 +20,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -141,12 +142,12 @@ describe('EditSeniorIncomeDialog — static labels (mutation-gate coverage)', ()
     expect(screen.getByTestId('edit-senior-income-cancel')).toHaveTextContent('Скасувати')
   })
 
-  it('an invalid (zero) amount surfaces the localised "Некоректна сума" error, not a raw exception', async () => {
+  it('an invalid (zero) amount surfaces the localised error, not a raw exception', async () => {
     renderDialog(LEGACY_HTTP_TX)
     const amountInput = screen.getByPlaceholderText('0.00')
     fireEvent.change(amountInput, { target: { value: '0' } })
     fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
-    expect(await screen.findByText('Некоректна сума')).toBeInTheDocument()
+    expect(await screen.findByText('Вкажіть коректну суму')).toBeInTheDocument()
     expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
   })
 })
@@ -211,8 +212,9 @@ describe('EditSeniorIncomeDialog — a malformed transaction link', () => {
       fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: amount } })
       type(MALFORMED)
       fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
-      expect(await screen.findByText('Некоректна сума')).toBeInTheDocument()
-      expect(await scrolled()).toEqual([])
+      expect(await screen.findByText('Вкажіть коректну суму')).toBeInTheDocument()
+      expect(await scrolled()).toEqual([[screen.getByPlaceholderText('0.00'), { block: 'center' }]])
+      expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
       expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
     },
   )
@@ -238,4 +240,44 @@ describe('EditSeniorIncomeDialog — a malformed transaction link', () => {
     await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
     expect(updateSeniorIncomeMock.mock.calls[0]?.[1]).not.toHaveProperty('receiptExternalUrl')
   })
+})
+
+it.each(ENTERED_AMOUNTS)('the amount %s, %s: sends %s', async (text, how, sent) => {
+  updateSeniorIncomeMock.mockClear()
+  renderDialog(LEGACY_HTTP_TX)
+  await enterAmount(screen.getByPlaceholderText('0.00'), text, how)
+  fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+  await expectAmountSent(updateSeniorIncomeMock, 'amount', sent)
+})
+
+describe('EditSeniorIncomeDialog — a refused amount', () => {
+  beforeEach(() => {
+    updateSeniorIncomeMock.mockClear()
+  })
+
+  it.each([
+    ['', 'Вкажіть коректну суму'],
+    ['600000', 'Сума не може перевищувати 500 000'],
+    ['1.1234567', 'Не більше 6 знаків після крапки — інакше суму буде округлено'],
+  ])(
+    '"%s" is refused on its field, and the error goes with the first edit',
+    async (text, message) => {
+      renderDialog(LEGACY_HTTP_TX)
+      const amount = screen.getByPlaceholderText('0.00')
+      fireEvent.change(amount, { target: { value: text } })
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+      expect(screen.getByRole('alert')).toHaveTextContent(message)
+      expect(amount).toHaveAccessibleDescription(message)
+      await waitFor(() => expect(amount).toHaveFocus())
+      expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
+
+      fireEvent.change(amount, { target: { value: '500000' } })
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+      await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
+      expect(updateSeniorIncomeMock.mock.calls[0]?.[1]).toMatchObject({ amount: 500000 })
+    },
+  )
 })

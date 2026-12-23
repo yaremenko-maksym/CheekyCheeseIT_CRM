@@ -338,6 +338,33 @@ test.describe('Partner accounts — ADMIN /stats', () => {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       )
       expect(pageScroll).toBeLessThanOrEqual(0)
+
+      // 515: the minus stands before the dollar sign, as in the partner accounts below.
+      await expect(view.getByText('−$67,979,724.00', { exact: true })).toBeVisible()
+      await expect(view).not.toContainText('$-')
+
+      // 517: every y-axis label is drawn inside its fixed-width axis, for income and for a
+      // negative profit; an SVG text that starts left of the axis is cut, not scrolled.
+      const axis = asAdmin.getByTestId('finance-chart').locator('svg.recharts-surface').first()
+      const cutLabels = () =>
+        axis.evaluate((svg) => {
+          const box = svg.getBoundingClientRect()
+          const labels = [...svg.querySelectorAll('text')].map((el) => ({
+            text: el.textContent ?? '',
+            left: el.getBoundingClientRect().left - box.left,
+          }))
+          return { count: labels.length, cut: labels.filter((l) => l.left < 0) }
+        })
+      await expect(axis.locator('text').last()).toHaveText(/^\$[\d.]+M$/)
+      const income = await cutLabels()
+      expect(income.count).toBeGreaterThan(2)
+      expect(income.cut).toEqual([])
+      await asAdmin.getByTestId('finance-chart').getByRole('combobox').click()
+      await asAdmin.getByRole('option', { name: /^(Прибуток|Profit)$/ }).click()
+      await expect(axis.locator('text').first()).toHaveText(/^−\$[\d.]+M$/)
+      const profit = await cutLabels()
+      expect(profit.count).toBeGreaterThan(2)
+      expect(profit.cut).toEqual([])
     })
   }
 
@@ -556,6 +583,10 @@ test.describe('Partner accounts — MANAGER_PAYOUT warning', () => {
       ),
       dialog.getByTestId('create-transaction-submit').click(),
     ])
-    expect(payout.postDataJSON()).toMatchObject({ receiverId: OLHA })
+    // Backlog 529: the payout carries its idempotency key.
+    expect(payout.postDataJSON()).toMatchObject({
+      receiverId: OLHA,
+      idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    })
   })
 })

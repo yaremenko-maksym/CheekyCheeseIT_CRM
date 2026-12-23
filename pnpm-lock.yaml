@@ -29,6 +29,7 @@ overrides:
   terser: '>=5.51.3 <6.0.0'
   semver@^6.0.0: '>=6.3.2 <7.0.0'
   semver@^7.0.0: '>=7.8.6 <8.0.0'
+  es-toolkit: '>=1.53.1 <2.0.0'
 
 packageExtensionsChecksum: 3e6385e2c6493444306f762c08afaf93
 
@@ -8383,8 +8384,8 @@ packages:
       is-symbol: 1.1.1
     dev: true
 
-  /es-toolkit/1.46.1:
-    resolution: {integrity: sha512-5eNtXOs3tbfxXOj04tjjseeWkRWaoCjdEI+96DgwzZoe6c9juL49pXlzAFTI72aWC9Y8p7168g6XIKjh7k6pyQ==}
+  /es-toolkit/1.54.0:
+    resolution: {integrity: sha512-FJGi3boRWj37yPXkjLxSJnz0NZoDrBZbmWFz1EBu4bi57oeiOubUrucPwm4TEF4z5G4RIfD28utqMrXa/evTNQ==}
     dev: false
 
   /esbuild/0.25.12:
@@ -11937,7 +11938,7 @@ packages:
       '@reduxjs/toolkit': 2.11.2_x4ftxgghcughoc3tnpbgoudlse
       clsx: 2.1.1
       decimal.js-light: 2.5.1
-      es-toolkit: 1.46.1
+      es-toolkit: 1.54.0
       eventemitter3: 5.0.4
       immer: 11.1.21
       react: 19.3.1

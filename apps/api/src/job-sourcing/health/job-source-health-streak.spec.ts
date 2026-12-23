@@ -1,3 +1,4 @@
+import { HttpException, HttpStatus, Logger } from '@nestjs/common'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../../database/database.service'
 import { classifyHealth } from './classify-health'
@@ -13,6 +14,7 @@ vi.mock('./classify-health', () => ({ classifyHealth: vi.fn() }))
  * `source-health-alerts.integration.spec`, which the mutation gate cannot run.
  */
 const SOURCE_ID = '22222222-2222-4222-8222-222222222222'
+const SECOND_SOURCE_ID = '44444444-4444-4444-8444-444444444444'
 const EVENT_ID = '11111111-1111-4111-8111-111111111111'
 const EVENT_AT = new Date('2026-03-10T08:00:00.000Z')
 const NOW = new Date('2026-03-10T09:00:00.000Z')
@@ -35,6 +37,8 @@ function harness(opts: {
   manifestId?: string | null
   type?: string
   runs?: unknown[]
+  /** A second source after the first, with no event in the log yet. */
+  second?: boolean
 }) {
   vi.mocked(classifyHealth).mockReturnValue(opts.verdict as never)
   const source = {
@@ -48,7 +52,7 @@ function harness(opts: {
   }
   const latest = opts.latest === undefined ? { toState: 'FAILING', reasonCode: null } : opts.latest
   const selects = [
-    [source],
+    opts.second ? [source, { ...source, id: SECOND_SOURCE_ID }] : [source],
     (opts.runs ?? []).map((r) => ({ sourceId: SOURCE_ID, ...(r as object) })),
   ]
   const values = vi.fn((_row: Record<string, unknown>) => ({
@@ -112,6 +116,50 @@ describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch',
     await expect(h.service.runDetectorPass(NOW)).resolves.toEqual({ sources: 1, eventsWritten })
     expect(h.db.transaction).toHaveBeenCalledTimes(2)
     expect(h.alertOnTransition).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a repeat alert', 'FAILING'],
+    ['an event with its alert', 'HEALTHY'],
+  ])('%s lost to three deadlocks skips that source only', async (_name, toState) => {
+    const h = harness({
+      failures: 2,
+      verdict: { state: 'FAILING', reasonCode: null },
+      latest: { toState, reasonCode: null },
+      second: true,
+    })
+    const deadlock = Object.assign(new Error('x'), { code: '40P01' })
+    for (let i = 0; i < 3; i += 1) h.db.transaction.mockRejectedValueOnce(deadlock)
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+
+    const result = await h.service.runDetectorPass(NOW)
+
+    expect(result).toEqual({ sources: 2, eventsWritten: 1 }) // the second source's event
+    expect(h.values.mock.calls.map(([row]) => row['sourceId'])).toEqual([SECOND_SOURCE_ID])
+    expect(h.alertOnTransition.mock.calls.map(([, a]) => a.sourceId)).toEqual([SECOND_SOURCE_ID])
+    expect(error.mock.calls).toEqual([
+      [
+        `health detector pass: source ${SOURCE_ID} skipped until the next pass, a deadlock every try`,
+      ],
+    ])
+    error.mockRestore()
+  })
+
+  it.each([
+    ['a repeat alert', 'FAILING', new Error('connection lost')],
+    ['an event with its alert', 'HEALTHY', new Error('connection lost')],
+    ['an event with its alert', 'HEALTHY', new HttpException('refused', HttpStatus.FORBIDDEN)],
+  ])('%s that fails for any other reason stops the pass', async (_name, toState, reason) => {
+    const h = harness({
+      failures: 2,
+      verdict: { state: 'FAILING', reasonCode: null },
+      latest: { toState, reasonCode: null },
+      second: true,
+    })
+    h.db.transaction.mockRejectedValueOnce(reason)
+
+    await expect(h.service.runDetectorPass(NOW)).rejects.toBe(reason)
+    expect(h.db.transaction).toHaveBeenCalledTimes(1)
   })
 
   // GermanTechJobs declares a 10 MiB cap; one request, so the run's bytes are its page.

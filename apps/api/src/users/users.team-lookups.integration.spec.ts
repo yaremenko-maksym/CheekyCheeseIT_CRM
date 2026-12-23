@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { waitUntilBlockedBy } from '../finance/__test-helpers__/real-locks'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
 import {
@@ -15,7 +16,7 @@ import {
  * - SENIOR_S: on drop team DTEAM_S (the older row, so an unordered first-row lookup lands on it)
  *   and on his regular team TEAM_S with HR_1; DROP_S is on TEAM_S (older row) and on DTEAM_S;
  * - SENIOR_O: only on drop team DTEAM_O (with DROP_O) — no regular team;
- * - DROP_U: alone on drop team DTEAM_U — archived, unarchived, archived again.
+ * - DROP_U: alone on drop team DTEAM_U — archived and restored with it, also in a race.
  * Round 5 (SO-R4-1):
  * - SENIOR_A: on live drop team DTEAM_A (the older row, with HR_D) and on his ARCHIVED regular team
  *   TEAM_A — any regular team, even an archived one, wins over a drop team.
@@ -287,18 +288,79 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     expect(await activeTeamMembers(DTEAM_O)).toEqual([SENIOR_O, DROP_O].sort())
   })
 
-  it('drop archive, unarchive, archive again: refused as on main, the drop-team row stays (SO-R2-4)', async () => {
-    const first = await app.call(app.admin, 'DELETE', `/api/users/drops/${DROP_U}`)
-    expect(first.status, JSON.stringify(first.body)).toBe(200)
-    expect((await team(DTEAM_U)).archived_at).not.toBeNull()
-    const back = await app.call(app.admin, 'POST', `/api/users/${DROP_U}/unarchive`)
-    expect(back.status, JSON.stringify(back.body)).toBe(201)
-    for (const path of [`/api/users/drops/${DROP_U}`, `/api/users/${DROP_U}`]) {
-      const again = await app.call(app.admin, 'DELETE', path)
-      expect(again.status, `${path} ${JSON.stringify(again.body)}`).toBe(400)
-      expect(codeOf(again.body)).toBe('TEAM_ALREADY_ARCHIVED')
+  it('drop archive, unarchive, archive again: his drop team follows him each time (#1733 QA r1)', async () => {
+    for (let round = 0; round < 2; round++) {
+      const archived = await app.call(app.admin, 'DELETE', `/api/users/drops/${DROP_U}`)
+      expect(archived.status, JSON.stringify(archived.body)).toBe(200)
+      expect(await userArchivedAt(DROP_U)).not.toBeNull()
+      expect((await team(DTEAM_U)).archived_at).not.toBeNull()
+      const back = await app.call(app.admin, 'POST', `/api/users/${DROP_U}/unarchive`)
+      expect(back.status, JSON.stringify(back.body)).toBe(201)
       expect(await userArchivedAt(DROP_U)).toBeNull()
+      expect((await team(DTEAM_U)).archived_at).toBeNull()
       expect(await activeTeamMembers(DTEAM_U)).toEqual([DROP_U])
     }
+  })
+
+  it('a drop restored earlier without his team: his archive is refused, a restore brings the team back', async () => {
+    await q(`UPDATE teams SET archived_at = now() WHERE id = $1`, [DTEAM_U])
+    const refused = await app.call(app.admin, 'DELETE', `/api/users/drops/${DROP_U}`)
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400)
+    expect(codeOf(refused.body)).toBe('TEAM_ALREADY_ARCHIVED')
+    const back = await app.call(app.admin, 'POST', `/api/teams/${DTEAM_U}/unarchive`)
+    expect(back.status, JSON.stringify(back.body)).toBe(201)
+    expect((await team(DTEAM_U)).archived_at).toBeNull()
+  })
+
+  it('two restores of one drop at once: one restores the pair, the other answers USER_NOT_ARCHIVED', async () => {
+    const archived = await app.call(app.admin, 'DELETE', `/api/users/drops/${DROP_U}`)
+    expect(archived.status, JSON.stringify(archived.body)).toBe(200)
+    await q(`DELETE FROM team_audit_log WHERE target_id = $1`, [DTEAM_U])
+    const holder = await app.pool.connect()
+    try {
+      await holder.query('BEGIN')
+      await holder.query(`SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, [DROP_U])
+      const both = Promise.all([
+        app.call(app.admin, 'POST', `/api/users/${DROP_U}/unarchive`),
+        app.call(app.admin, 'POST', `/api/teams/${DTEAM_U}/unarchive`),
+      ])
+      await waitUntilBlockedBy(app.pool, holder)
+      await holder.query('COMMIT')
+      const answers = await both
+      expect(answers.map((r) => r.status).sort()).toEqual([201, 400])
+      expect(codeOf(answers.find((r) => r.status === 400)?.body)).toBe('USER_NOT_ARCHIVED')
+    } finally {
+      await holder.query('ROLLBACK')
+      holder.release()
+    }
+    expect((await team(DTEAM_U)).archived_at).toBeNull()
+    const audit = await q(`SELECT action FROM team_audit_log WHERE target_id = $1`, [DTEAM_U])
+    expect(audit.rows).toEqual([{ action: 'team_unarchived' }])
+  })
+
+  // The slot guard of a join ignores an archived drop team, so a restore must read his teams only
+  // under his row lock: otherwise he ends up on two live ones.
+  it('a restore that waits for his join to another drop team leaves the old team archived', async () => {
+    await q(`UPDATE teams SET archived_at = now() WHERE id = $1`, [DTEAM_U])
+    const rival = await app.pool.connect()
+    try {
+      await rival.query('BEGIN')
+      await rival.query(`SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, [DROP_U])
+      await rival.query(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [
+        DTEAM_A,
+        DROP_U,
+      ])
+      const restore = app.call(app.admin, 'POST', `/api/teams/${DTEAM_U}/unarchive`)
+      await waitUntilBlockedBy(app.pool, rival)
+      await rival.query('COMMIT')
+      const res = await restore
+      expect(res.status, JSON.stringify(res.body)).toBe(400)
+      expect(codeOf(res.body)).toBe('USER_NOT_ARCHIVED')
+    } finally {
+      await rival.query('ROLLBACK')
+      rival.release()
+    }
+    expect((await team(DTEAM_U)).archived_at).not.toBeNull()
+    expect((await team(DTEAM_A)).archived_at).toBeNull()
   })
 })

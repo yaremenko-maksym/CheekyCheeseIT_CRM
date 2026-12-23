@@ -67,7 +67,7 @@ PO_REF="$(new_root po-reference-comment)"
 printf '#: apps/web/ыэъё.tsx:1\nmsgid "A"\nmsgstr "B"\n' >>"$PO_REF/packages/shared/src/i18n/locales/uk/messages.po"
 
 EXCL="$(new_root excluded)"
-for d in contracts contact resumes job-sourcing assets test database/seed-templates database/seed-fixtures; do
+for d in contracts job-sourcing assets test database/seed-templates database/seed-fixtures; do
   mkdir -p "$EXCL/apps/api/src/$d"
   printf "export const x = 'Кошелёк';\n" >"$EXCL/apps/api/src/$d/x.ts"
 done
@@ -122,7 +122,7 @@ assert_green "Russian in a .po '#:' reference line is NOT flagged" \
   --contains "OK, 0 Russian-letter literals" \
   -- run_guard "$PO_REF"
 
-assert_green "Russian in excluded paths (contracts/contact/resumes/job-sourcing/assets/test/seed*/*.spec.ts) is NOT flagged" \
+assert_green "Russian in excluded paths (contracts/job-sourcing/assets/test/seed*/*.spec.ts) is NOT flagged" \
   --contains "OK, 0 Russian-letter literals" \
   -- run_guard "$EXCL"
 

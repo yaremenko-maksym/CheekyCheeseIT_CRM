@@ -673,7 +673,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(is2xx(project), JSON.stringify(project.body)).toBe(true)
     })
 
-    it('drop team: his archive 2xx; the unarchive keeps its 404; the other manager refused first', async () => {
+    it('drop team: his archive and unarchive 2xx, the drop with it; the other manager refused first', async () => {
       expect(
         deniedReason(await app.call(app.otherManager, 'DELETE', `/api/teams/${TEAM_DROP_A}`)),
       ).toBeNull()
@@ -685,9 +685,12 @@ describe.skipIf(!hasDatabaseUrl())(
           await app.call(app.otherManager, 'POST', `/api/teams/${TEAM_DROP_A}/unarchive`),
         ),
       ).toBeNull()
-      expect(
-        (await app.call(app.manager, 'POST', `/api/teams/${TEAM_DROP_A}/unarchive`)).status,
-      ).toBe(404)
+      expect(await archivedAt('teams', TEAM_DROP_A)).not.toBeNull()
+      expect(await archivedAt('users', DROP_A)).not.toBeNull()
+      const back = await app.call(app.manager, 'POST', `/api/teams/${TEAM_DROP_A}/unarchive`)
+      expect(is2xx(back), JSON.stringify(back.body)).toBe(true)
+      expect(await archivedAt('teams', TEAM_DROP_A)).toBeNull()
+      expect(await archivedAt('users', DROP_A)).toBeNull()
     })
 
     it('user impact: in scope 200 with only his money; out of scope and the other manager 403', async () => {

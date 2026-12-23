@@ -461,6 +461,7 @@ export const transactions = pgTable(
      *   - backlog 73/A-3: DROP_INCOME      (createDropIncome).
      *   - multipart salary: SALARY          (createSalary).
      *   - Task 1.1: EXPENSE, ADMIN_TRANSFER, COMPANY_DEPOSIT.
+     *   - backlog 529: MANAGER_PAYOUT     (createManagerPayout).
      * The caller generates a UUID and passes it on the first request; a
      * subsequent request with the same key returns the existing row (no-op).
      * NULL for all other rows and historical salary rows created before the
@@ -636,6 +637,10 @@ export const transactions = pgTable(
     uniqueIndex('uq_transactions_company_deposit_idempotency_key')
       .on(t.idempotencyKey)
       .where(sql`${t.type} = 'COMPANY_DEPOSIT' AND ${t.idempotencyKey} IS NOT NULL`),
+    // Backlog 529. Production DDL: drizzle/manual/2026-12-23_manager_payout_idempotency.sql.
+    uniqueIndex('uq_transactions_manager_payout_idempotency_key')
+      .on(t.idempotencyKey)
+      .where(sql`${t.type} = 'MANAGER_PAYOUT' AND ${t.idempotencyKey} IS NOT NULL`),
     // Multipart salary: an idempotency key names one manual salary-part intent.
     // Two equal-looking parts with DIFFERENT keys remain legal; retrying the
     // SAME intent (including a concurrent retry) cannot create a second row.

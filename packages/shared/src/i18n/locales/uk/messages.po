@@ -818,7 +818,6 @@ msgid "Пошук за іменем, email, telegram…"
 msgstr "Пошук за іменем, email, telegram…"
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
-#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
 msgid "Не вдалося зберегти — спробуйте ще раз"
 msgstr "Не вдалося зберегти — спробуйте ще раз"
@@ -839,11 +838,6 @@ msgstr "Відгуки · {0}"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Лист скопійовано"
 msgstr "Лист скопійовано"
-
-#. placeholder {0}: hiredInterview?.companyName
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Створити новий проєкт на основі співбесіди «{0}»?"
-msgstr "Створити новий проєкт на основі співбесіди «{0}»?"
 
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Проєктна робота"
@@ -1519,6 +1513,10 @@ msgstr "файл більший за 1 МБ"
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Скасувати пропозицію {pendingPercent}%?"
 msgstr "Скасувати пропозицію {pendingPercent}%?"
+
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
+msgstr "Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Вставте сюди текст резюме цілком"
@@ -2559,6 +2557,16 @@ msgstr "У складі проєкту має залишитися хоча б �
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.COMPANY_DETAILS_STALE"
 msgstr "Реквізити компанії щойно змінив інший адміністратор. Завантажте нові значення та повторіть зміни."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/applications.ts
+msgid "api-error.CONTACT_FORM_UNAVAILABLE"
+msgstr "Форма тимчасово не працює. Напишіть нам на {email}"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/applications.ts
+msgid "api-error.CONTACT_SEND_FAILED"
+msgstr "Не вдалося надіслати заявку. Напишіть нам на {email}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3722,6 +3730,11 @@ msgstr "Співбесіду не знайдено. Оновіть сторін�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.INTERVIEW_PROJECT_ALREADY_EXISTS"
+msgstr "Проєкт для цього кандидата вже існує. Перевірте його дані в проєкті."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.INTERVIEW_SENIOR_ID_INVALID"
 msgstr "Не вдалося розпізнати вибраного сеньйора — виберіть зі списку"
 
@@ -4272,6 +4285,11 @@ msgstr "Резюме саме зараз змінюється. Повторіт�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
+msgid "api-error.RESUME_DELETE_STORAGE_FAILED"
+msgstr "Сховище файлів не відповідає, тому резюме не видалено. Спробуйте ще раз за хвилину."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_DOCX_CONTENT_TOO_LARGE"
 msgstr "Текст усередині DOCX більший за {mb} МБ — це не схоже на резюме."
 
@@ -4439,6 +4457,11 @@ msgstr "Не вдалося прочитати оригінал файлу ре�
 #: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_SOURCE_MISSING"
 msgstr "Оригінал файлу резюме не завантажено."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/resume.ts
+msgid "api-error.RESUME_SOURCE_REPLACED"
+msgstr "Файл не збережено: тим часом завантажили новіший. Оновіть сторінку й за потреби спробуйте ще раз."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
@@ -5006,6 +5029,10 @@ msgstr "Очікує виплати"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Підписати рахунок"
 msgstr "Підписати рахунок"
+
+#: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
+msgid "Частка чистого прибутку"
+msgstr "Частка чистого прибутку"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Видалити транзакцію?"
@@ -6512,6 +6539,31 @@ msgid "Джуніора не призначено"
 msgstr "Джуніора не призначено"
 
 #. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.label.company"
+msgstr "Компанія"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.label.message"
+msgstr "Повідомлення"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.label.name"
+msgstr "Ім’я"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.subject"
+msgstr "Заявка з сайту — {name}"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.subject.with-company"
+msgstr "Заявка з сайту — {name}, {company}"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/invite-email-registry.ts
 msgid "email.invite.button"
 msgstr "Підтвердити адресу"
@@ -7873,10 +7925,6 @@ msgstr "3+ валюти — точна сума у вікні"
 msgid "Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі."
 msgstr "Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі."
 
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Ні"
-msgstr "Ні"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Транзакцію не перевірено"
 msgstr "Транзакцію не перевірено"
@@ -8130,7 +8178,7 @@ msgstr "заголовки розділів не в тому порядку"
 msgid "Підтвердження: прибрати співробітника зі складу проєкту."
 msgstr "Підтвердження: прибрати співробітника зі складу проєкту."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/lib/amount-text-error.ts
 msgid "Вкажіть коректну суму"
 msgstr "Вкажіть коректну суму"
 
@@ -9645,10 +9693,6 @@ msgstr "Період"
 #: apps/web/app/lib/telemetry/ErrorBoundary.tsx
 msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
 msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
-
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Проєкт буде створено на основі цієї співбесіди."
-msgstr "Проєкт буде створено на основі цієї співбесіди."
 
 #. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -11671,6 +11715,10 @@ msgstr "Вставити"
 msgid "Формат роботи"
 msgstr "Формат роботи"
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або {decimal}."
+msgstr "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або {decimal}."
+
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Частка прибутку з проєктів від {month}, мінус розрахунки менеджера."
 msgstr "Частка прибутку з проєктів від {month}, мінус розрахунки менеджера."
@@ -12114,6 +12162,10 @@ msgstr "Текст"
 msgid "Посада"
 msgstr "Посада"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Зараз немає курсу {salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD."
+msgstr "Зараз немає курсу {salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Вже розраховано"
 msgstr "Вже розраховано"
@@ -12528,10 +12580,6 @@ msgstr "Зона перетягування файлу"
 #: apps/web/app/hooks/use-archive.ts
 msgid "Проєкт відновлено"
 msgstr "Проєкт відновлено"
-
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Так, перейти"
-msgstr "Так, перейти"
 
 #: apps/web/app/lib/axios-utils.ts
 msgid "Конфлікт даних. Оновіть сторінку і спробуйте ще раз."
@@ -13898,6 +13946,10 @@ msgstr "· Сеньйора не призначено"
 msgid "Не вдалося завантажити команди."
 msgstr "Не вдалося завантажити команди."
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти."
+msgstr "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти."
+
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
@@ -14336,11 +14388,6 @@ msgstr "Сеньйори: {names}"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Максимум не може бути меншим за мінімум"
 msgstr "Максимум не може бути меншим за мінімум"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
-msgid "Некоректна сума"
-msgstr "Некоректна сума"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/upload-document-dialog.tsx
@@ -15264,10 +15311,6 @@ msgstr "Внутрішня нотатка, видна лише адмініст�
 msgid "Додати ({0})"
 msgstr "Додати ({0})"
 
-#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-msgid "Створити проєкт?"
-msgstr "Створити проєкт?"
-
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенеровано"
 msgstr "Згенеровано"
@@ -16040,6 +16083,11 @@ msgstr "Листи про запити на підтвердження та пі
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.PREFERENCE_TYPE_DUPLICATE"
 msgstr "Не вдалося зберегти налаштування — оновіть сторінку"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.PROJECT_ONLY_WITH_HIRED"
+msgstr "Дані проєкту можна передати лише під час переходу в «Найнято»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

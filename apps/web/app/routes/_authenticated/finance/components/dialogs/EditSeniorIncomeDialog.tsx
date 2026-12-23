@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
-import { msg } from '@lingui/core/macro'
-import { i18n } from '@lingui/core'
 import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
+import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalid, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -33,11 +32,6 @@ import {
 
 type ProjectOption = { id: string; name: string; seniorId: string }
 
-// task-i18n-stage3d-pr2 (COPY-H-fin-3). Thrown from `mutationFn` — a plain
-// event-handler callback, not a component render — so `i18n._()` (the
-// runtime function) is used here, not the `t` macro (component-scope only).
-const INVALID_AMOUNT_MESSAGE = msg`Некоректна сума`
-
 export function EditSeniorIncomeDialog({
   tx,
   onClose,
@@ -50,6 +44,7 @@ export function EditSeniorIncomeDialog({
   const qc = useQueryClient()
 
   const [amount, setAmount] = useState('')
+  const amountCheck = useCheckedError(amount, transactionAmountTextError)
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
   // A changed link only: the API keeps a stored one that is sent back as it was.
@@ -83,8 +78,6 @@ export function EditSeniorIncomeDialog({
 
   const mutation = useMutation({
     mutationFn: () => {
-      const amt = parseStrictAmount(amount)
-      if (isNaN(amt) || amt <= 0) throw new Error(i18n._(INVALID_AMOUNT_MESSAGE))
       const nextReceiptDocId = receipt.mode === 'file' ? receipt.documentId : null
       const nextReceiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
       // fix/external-receipt-rendering round 2 (security-review PR #470 MED-2):
@@ -97,7 +90,7 @@ export function EditSeniorIncomeDialog({
         nextReceiptDocId === (tx?.receiptDocumentId ?? null) &&
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
       return financeApi.updateSeniorIncome(tx!.id, {
-        amount: amt,
+        amount: parseStrictAmount(amount),
         currency,
         ...(!receiptUnchanged && {
           receiptDocumentId: nextReceiptDocId,
@@ -113,9 +106,7 @@ export function EditSeniorIncomeDialog({
     },
   })
 
-  // COPY-H-fin-3: `getApiErrorMessage` handles BOTH the local `Error` thrown
-  // above (falls through to its own `.message`, already localised via
-  // `i18n._`) and a real axios failure (status-based resolution) — no raw
+  // COPY-H-fin-3: `getApiErrorMessage` resolves an axios failure by its status — no raw
   // `.message` of an UNKNOWN shape ever reaches the screen.
   const error = mutation.error ? getApiErrorMessage(mutation.error) : null
 
@@ -159,6 +150,7 @@ export function EditSeniorIncomeDialog({
             currency={currency}
             onAmountChange={setAmount}
             onCurrencyChange={setCurrency}
+            error={amountCheck.error ?? undefined}
           />
 
           <ReceiptInput state={receipt} onChange={setReceipt} error={link.error ?? undefined} />
@@ -183,8 +175,12 @@ export function EditSeniorIncomeDialog({
           </Button>
           <Button
             onClick={() => {
-              // A wrong amount comes first: the mutation reports it and sends nothing.
-              if (parseStrictAmount(amount) > 0 && link.check()) scrollToReceiptError()
+              // A wrong amount comes first: its field is the first invalid one of the dialog.
+              if (amountCheck.check()) {
+                requestAnimationFrame(() =>
+                  focusFirstInvalid(document.querySelector('[role="dialog"]')),
+                )
+              } else if (link.check()) scrollToReceiptError()
               else mutation.mutate()
             }}
             disabled={mutation.isPending}

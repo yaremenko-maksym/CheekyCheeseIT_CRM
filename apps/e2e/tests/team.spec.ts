@@ -1,5 +1,6 @@
 import { test, expect, TEAMS, USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { settled } from '../fixtures/settled'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -983,8 +984,8 @@ test.describe('Team page', () => {
       // Verify page loads successfully
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Alpha Team')
 
-      // Wait a moment for any potential React warnings to appear
-      await page.waitForTimeout(1000)
+      // React logs these warnings while it renders
+      await settled(page)
 
       // Filter for React hooks-related warnings
       const hooksWarnings = consoleMessages.filter(
@@ -1063,7 +1064,7 @@ test.describe('Team page', () => {
       await expect(page.getByText(assertInCatalog(uk, 'Команду не знайдено'))).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'Повернутися до списку'))).toBeVisible()
 
-      await page.waitForTimeout(500)
+      await settled(page)
 
       // No hooks-related warnings should appear
       const hooksWarnings = consoleMessages.filter(
@@ -1154,7 +1155,7 @@ test.describe('Team page', () => {
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
       await expect(page.getByRole('dialog')).not.toBeVisible()
 
-      await page.waitForTimeout(500)
+      await settled(page)
 
       // All re-renders should maintain consistent hooks order
       const hooksWarnings = consoleMessages.filter(

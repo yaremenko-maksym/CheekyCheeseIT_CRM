@@ -21,11 +21,11 @@ export async function lockUserRowFirst(tx: DrizzleTx, userId: string): Promise<v
  * strength of each: a transaction that locked the senior first and then his HRs would deadlock with
  * one that locks them by id while a role change waits between the two.
  *
- * A role change waits for either strength, and either waits for a role change: the UPDATE of a
- * `users` row takes `FOR NO KEY UPDATE`, which conflicts with both. User archive holds its row
+ * A role change waits for each strength, and each waits for a role change: the UPDATE of a
+ * `users` row takes `FOR NO KEY UPDATE`, which conflicts with all three. User archive holds its row
  * `FOR UPDATE` until it commits. So `role` and `archivedAt`, returned as read under the lock, hold
- * until the caller's COMMIT. Neither strength conflicts with the `FOR KEY SHARE` of a foreign key, so
- * an audit or notification insert never waits for it.
+ * until the caller's COMMIT. Only `'update'` conflicts with the `FOR KEY SHARE` of a foreign key: an
+ * audit or notification insert that names the user waits for it, and never for the other two.
  */
 export async function lockUserRowsFirst(
   tx: DatabaseService['db'] | DrizzleTx,

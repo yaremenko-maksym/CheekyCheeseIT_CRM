@@ -8,25 +8,20 @@ import type {
   ClaimedRun,
   DetailPassScope,
   JobRunLedger,
-  RunEnding,
 } from '../ownership/job-run-ledger'
 import type { LedgerCatalog } from '../ownership/ledger-catalog'
 import type { ClaimPurpose } from '../ownership/ledger-policy'
 import { type RunHandle, isRunFenced } from '../ownership/run-ownership'
 import {
   type CollectionBatch,
-  type CollectionCounts,
   buildCollectionBatch,
-  collectionCodeOf,
-  type CollectionErrorCode,
   redactText,
-  toStoredReportCounts,
 } from '../providers/reporting-provider'
 import type { JobSourceRegistry } from '../registry/job-source-registry'
 import { chunkPage, saveObservationPage } from '../store/source-record.store'
 import type { HostBan } from '../scheduling/host-state'
 import { boundedWrite } from './bounded-write'
-import { ContextRefusedError, type RunControl, buildCollectionContext } from './collection-context'
+import { type RunControl, buildCollectionContext } from './collection-context'
 import { heldIdentityKeys } from '../store/held-identity-keys'
 import {
   type DetailTailPort,
@@ -34,6 +29,31 @@ import {
   createDetailTailPort,
   runDetailTail,
 } from './detail-tail'
+import {
+  ZERO_COUNTS,
+  nameOf,
+  RunSetupError,
+  MeterBindingRefusedError,
+  summaryCounts,
+  refusalOf,
+  endingOf,
+  shutdownEnding,
+} from './job-run-ending'
+import type { RunReport, Settled } from './job-run-ending'
+import { DEFAULT_WORKER_OPTIONS, validateWorkerOptions } from './job-run-worker.options'
+import type { WorkerOptions } from './job-run-worker.options'
+
+export { POOL_SIZE_CEILING, validateWorkerOptions } from './job-run-worker.options'
+export type { WorkerOptions } from './job-run-worker.options'
+
+export {
+  RunSetupError,
+  MeterBindingRefusedError,
+  refusalOf,
+  endingOf,
+  shutdownEnding,
+} from './job-run-ending'
+export type { RunReport } from './job-run-ending'
 
 /**
  * SFS U10 (ADR 6a): a run's scope. `LIST_AND_DETAIL` (the default) reads the list, then runs the
@@ -42,14 +62,6 @@ import {
  * carries `collectDetail`); for every other source the tail is a no-op, so the scope is inert.
  */
 export type RunScope = 'LIST_AND_DETAIL' | 'DETAIL_ONLY'
-
-const ZERO_COUNTS: CollectionCounts = {
-  raw: 0,
-  normalized: 0,
-  invalid: 0,
-  quarantined: 0,
-  discarded: 0,
-}
 
 /**
  * The batch of a `DETAIL_ONLY` run: it read NO list inventory, exactly like a 304, so it is a clean
@@ -76,62 +88,6 @@ export function detailOnlyBatch(namespace: string, configVersion: number): Colle
     invalidSamples: [],
   })
 }
-
-/**
- * THE RUN WORKER (r5 Task 2.5 T7; ADR 2026-10-24-job-source-run-ownership.md, T7). It runs
- * `REPORTING` adapters, and only through the ledger: `claimDue` / `claimSource` -> `runClaimed`.
- * Nothing else in the codebase runs a reporting adapter (SR-M-23); DOU stays on the legacy path.
- *
- *  - It calls `recoverExpired` ONCE, before its first claim (AC 16).
- *  - A bounded pool: at most `poolSize` runs at once; a claim asks for the free slots, never more.
- *  - Per run: a heartbeat every `H` on its OWN connection (`deps.heartbeat`, pool `N + 1`); a
- *    heartbeat that finds the run fenced closes the context. A per-run deadline aborts the signal,
- *    and after a grace period a run whose adapter has not settled is ended `PARTIAL` / `DEADLINE`
- *    by the worker itself (SR-M-18), so a never-settling request cannot hold the host forever.
- *  - The run row is ended BEFORE anything is summarised: a summary that fails to build leaves the
- *    run terminal with the counts its page writes already wrote (AC 5). One run's failure is caught and
- *    reported, never thrown: it cannot block another (AC 4).
- *  - A ban the context could not write is written again after `finish` (SR-M-21): `recordHostBan`
- *    is monotone and a same-source repeat is a no-op, so the retry is safe.
- *
- * Persisted error messages: a fixed sentence, our own refusal sentences (`ContextRefusedError`,
- * `RunSetupError`), or a failed batch's last request-report message. That last one is built by the
- * adapter loop (`buildRequestReport`, already redacted) and redacted once more against this run's
- * secrets and capped, but it CAN carry text the loop took from an exception, e.g. the meter store's
- * message in a SmartRecruiters `PERSISTENCE` report. A foreign exception thrown out of the adapter
- * itself persists only its class name. Logs carry our sentences and class names only, with ONE
- * exception: the `collector_invalid_samples` line at run end (backlog 481) carries the batch's
- * invalid-item samples. Those are adapter-built (`buildInvalidSample`: redacted, truncated, at most
- * `MAX_SAMPLES`) and are redacted once more here against this run's secrets before they are logged.
- */
-
-export const POOL_SIZE_CEILING = 8
-
-export interface WorkerOptions {
-  /** The ledger owner prefix of this process (`[a-z0-9._-]`). */
-  readonly owner: string
-  /** `N`, the bounded pool (1..`POOL_SIZE_CEILING`). */
-  readonly poolSize: number
-  /** `H`: the heartbeat interval and a page write's budget; `3 H <= L`. */
-  readonly heartbeatMs: number
-  /** The per-run deadline (#1138 SR-M-1). With the grace, within the ledger's `RUN_MAX_AGE`. */
-  readonly runDeadlineMs: number
-  /** How long after the deadline an unsettled adapter is waited for before the worker ends the run. */
-  readonly deadlineGraceMs: number
-  /**
-   * How long Nest's shutdown waits for the runs it cancelled to finish (self-heal 2026-12-12). Must
-   * stay under the container's stop grace (`stop_grace_period` of `api` in docker-compose.prod.yml).
-   */
-  readonly shutdownBudgetMs: number
-}
-
-export const DEFAULT_WORKER_OPTIONS: Omit<WorkerOptions, 'owner'> = Object.freeze({
-  poolSize: 2,
-  heartbeatMs: 60_000,
-  runDeadlineMs: 60 * 60_000,
-  deadlineGraceMs: 2 * 60_000,
-  shutdownBudgetMs: 45_000,
-})
 
 export interface WorkerDeps {
   readonly ledger: Pick<
@@ -175,47 +131,10 @@ export interface WorkerDeps {
   readonly onRunEnded?: ((report: RunReport) => unknown) | undefined
 }
 
-/** A thrown value's class name, the only part of a foreign error the worker logs. */
-const nameOf = (e: unknown): string => (e instanceof Error ? e.name : typeof e)
-
-/** What one run came to. `finished` is false when the ledger refused the ending (fenced). */
-export interface RunReport {
-  readonly runId: string
-  readonly sourceId: string
-  readonly sourceType: JobSourceType
-  readonly outcome: RunEnding['outcome']
-  readonly errorCode: CollectionErrorCode | null
-  readonly finished: boolean
-  /** The batch's counts, or null when there was no batch or its summary could not be built. */
-  readonly counts: { received: number; invalid: number; normalized: number } | null
-}
-
-/**
- * The worker could not set the run up (its row, adapter, host policy). Our own sentence, so the run
- * row may carry it; it never wraps an upstream or exception text.
- */
-export class RunSetupError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'RunSetupError'
-  }
-}
-
-/** The meter binding is refused: the source's meter is not the run's account (AC 13). */
-export class MeterBindingRefusedError extends RunSetupError {
-  constructor(message: string) {
-    super(message)
-    this.name = 'MeterBindingRefusedError'
-  }
-}
-
 /** Owner-verified free plans: TheirStack bills RECORDs, 200 a calendar month (ADR T7). */
 export const FREE_PLAN_METERS: Partial<
   Record<JobSourceType, { unit: JobMeterUnit; window: JobMeterWindow; limit: number }>
 > = Object.freeze({ THEIRSTACK_API: { unit: 'RECORD', window: 'MONTH', limit: 200 } })
-
-const DESIGNED_STOPS: ReadonlySet<string> = new Set(['PAGE_CAP', 'COST_STOP', 'DEADLINE'])
-const MESSAGE_MAX = 300
 
 interface RunRow {
   configVersion: number
@@ -264,205 +183,6 @@ export function meterWindowsFor(
     }
   }
   return meter === null ? null : { [meter.unit]: meter.window }
-}
-
-export function validateWorkerOptions(
-  o: WorkerOptions,
-  ledger: { leaseMs: number; runMaxAgeMs: number },
-): void {
-  const positive = (n: number) => Number.isSafeInteger(n) && n > 0
-  if (!/^[a-z0-9][a-z0-9._-]{0,40}$/.test(o.owner)) throw new RangeError('worker: invalid owner')
-  if (!positive(o.poolSize) || o.poolSize > POOL_SIZE_CEILING) {
-    throw new RangeError(`worker: poolSize must be 1..${POOL_SIZE_CEILING}`)
-  }
-  if (!positive(o.heartbeatMs) || 3 * o.heartbeatMs > ledger.leaseMs) {
-    throw new RangeError('worker: the heartbeat interval must be at most a third of the lease')
-  }
-  if (!positive(o.shutdownBudgetMs)) throw new RangeError('worker: the shutdown budget is positive')
-  if (!positive(o.runDeadlineMs) || !positive(o.deadlineGraceMs)) {
-    throw new RangeError('worker: the deadline and its grace are positive')
-  }
-  if (o.runDeadlineMs + o.deadlineGraceMs > ledger.runMaxAgeMs) {
-    throw new RangeError('worker: the deadline and its grace must end within RUN_MAX_AGE')
-  }
-}
-
-export type Settled =
-  | { readonly kind: 'BATCH'; readonly batch: CollectionBatch }
-  | { readonly kind: 'THREW'; readonly error: unknown }
-  | { readonly kind: 'UNSETTLED' }
-
-/** The summary's counts, or null when the batch's own counts do not balance (AC 5). */
-function summaryCounts(counts: CollectionBatch['counts']): RunReport['counts'] {
-  try {
-    return toStoredReportCounts(counts)
-  } catch {
-    return null
-  }
-}
-
-/**
- * sources-09 (CR-M-1 / SO-E1 / CR-L-1, fix round 1; CR-M-2, fix round 2; backlog 471): what the
- * attempt read and could not keep, split into the three the run row can tell apart — schema-invalid
- * items and discarded pages (`refused`, which the ledger adds to `invalid`), quarantined items
- * (`quarantined`, which it adds to `quarantined`) and the ones OUR OWN page write lost (`lost`,
- * which it adds to `persistence_errors`). Their sum is what the ledger adds to `received`, so
- * exactly one disposition answers for every item: that is the identity the run's two CHECK
- * constraints need.
- *
- * QUARANTINE IS NEVER `refused` (fix round 2, Master A1). A quarantined item (`counts.quarantined`:
- * identity or observation refused, e.g. a title-less or employer-less posting) counted as `invalid`
- * made a source whose every item is quarantined read as SCHEMA_DRIFT. It has its own column now
- * (backlog 471), so such a source stores received = N, quarantined = N, not an empty feed.
- *
- * `discarded` IS NOT A SYNONYM FOR "PERSISTENCE". `discardPageCounts` also runs where `observePage`
- * itself failed (parse drift mid-page) and where a page is dropped on the page cap — the page never
- * reached a database write in either case. So the split is taken from the attempt's OWN error code,
- * which is the failure that stopped the loop and discarded the page, and everything that is not a
- * `PERSISTENCE` failure stays in `refused`, exactly where this code put it before fix round 1.
- *
- * `committedInLostPages` is netted off both (CR-L-1): a page above the store's cap is written in
- * chunks, each its own transaction, so the chunks that committed before one failed are ALREADY in
- * the persisted `received` and must not be counted a second time.
- */
-export function refusalOf(
-  counts: CollectionCounts,
-  errorCode: CollectionErrorCode | null,
-  committedInLostPages: number,
-): { refused: number; quarantined: number; lost: number } {
-  // A committed chunk's observations are part of the page the provider then discarded, so this can
-  // only clamp a broken invariant — and the clamp keeps the two increments summing to the third,
-  // which a negative `lost` would not (the CHECK would then refuse the whole ending).
-  const committed = Math.min(committedInLostPages, counts.discarded)
-  const lost = errorCode === 'PERSISTENCE' ? counts.discarded - committed : 0
-  return {
-    refused: counts.invalid + counts.discarded - committed - lost,
-    quarantined: counts.quarantined,
-    lost,
-  }
-}
-
-function cap(text: string, secrets: readonly string[]): string {
-  return redactText(text, secrets).slice(0, MESSAGE_MAX)
-}
-
-/** How a run ends, from what the adapter returned and what the context saw (ADR "Every way a run ends"). */
-export function endingOf(
-  settled: Settled,
-  state: RunControl['state'],
-  secrets: readonly string[],
-): RunEnding {
-  if (state.closed === 'BANNED') {
-    return state.unrecordedBan !== null
-      ? {
-          outcome: 'FAILED',
-          errorCode: 'HOST_BAN_UNRECORDED',
-          errorMessage: 'the host refused a request and its ban could not be recorded',
-        }
-      : {
-          outcome: 'FAILED',
-          errorCode: state.banCode ?? 'ACCESS_POLICY',
-          errorMessage: 'the host refused a request; the run stopped',
-        }
-  }
-  if (state.closed === 'FENCED') {
-    // Whatever the adapter returned, a run that lost its lease claims nothing.
-    return {
-      outcome: 'FAILED',
-      errorCode: 'RUN_FENCED',
-      errorMessage: 'the run lost its lease (fenced out) before it ended',
-    }
-  }
-  if (settled.kind === 'UNSETTLED' || state.closed === 'DEADLINE') {
-    return {
-      outcome: 'PARTIAL',
-      errorCode: 'DEADLINE',
-      errorMessage:
-        settled.kind === 'UNSETTLED'
-          ? 'the adapter did not settle within the deadline grace'
-          : 'the run reached its deadline',
-    }
-  }
-  if (state.pageCapped === true) {
-    // Backlog 343 (i): a routine run stopped at its `routinePages` cap ends as the adapter's own page
-    // cap does: SUCCEEDED, PARTIAL coverage (pages past the cap were not read), no presence claim.
-    // Whatever the adapter made of the refusal is moot. A succeeded run's checkpoint is never
-    // inherited, so the next tick re-reads page 1 instead of resuming at page N+1.
-    return { outcome: 'SUCCEEDED', errorCode: null, coverage: 'PARTIAL' }
-  }
-  if (settled.kind === 'THREW') {
-    const e = settled.error
-    const code = collectionCodeOf(e)
-    return {
-      outcome: 'FAILED',
-      // LEASE_EXPIRED is recovery's alone (`validateEnding` refuses it from a live worker).
-      errorCode: code === null || code === 'LEASE_EXPIRED' ? 'ADAPTER_INVARIANT' : code,
-      errorMessage:
-        e instanceof ContextRefusedError || e instanceof RunSetupError || isRunFenced(e)
-          ? cap((e as Error).message, secrets)
-          : `the adapter threw ${e instanceof Error ? e.name : typeof e}`,
-    }
-  }
-  const { batch } = settled
-  // Backlog 470/472: only a SUCCEEDED batch hands the ledger a coverage claim and its presence.
-  if (batch.outcome === 'SUCCEEDED') {
-    return {
-      outcome: 'SUCCEEDED',
-      errorCode: null,
-      coverage: batch.coverage,
-      ...(batch.present !== undefined && { present: batch.present }),
-    }
-  }
-  if (batch.outcome === 'CANCELLED') {
-    return { outcome: 'CANCELLED', errorCode: 'CANCELLED', errorMessage: 'the run was cancelled' }
-  }
-  const last = [...batch.requests].reverse().find((r) => r.error !== null)?.error ?? null
-  const code: CollectionErrorCode =
-    last === null || last.code === 'LEASE_EXPIRED' ? 'ADAPTER_INVARIANT' : last.code
-  return {
-    outcome: DESIGNED_STOPS.has(code) ? 'PARTIAL' : 'FAILED',
-    errorCode: code,
-    errorMessage:
-      last === null ? 'the batch failed without a request error' : cap(last.message, secrets),
-  }
-}
-
-/** What an abort surfaces as: the closed context's `CANCELLED`, or an aborted fetch's transport error. */
-const ABORT_CODES: ReadonlySet<CollectionErrorCode | null> = new Set<CollectionErrorCode | null>([
-  'CANCELLED',
-  'TRANSIENT_NETWORK',
-])
-
-/**
- * Self-heal (2026-12-12): a run a shutdown cancelled ends `CANCELLED / CANCELLED` (neutral, due again
- * soon) when what the aborted adapter answered is what an abort produces: no answer, an uncoded
- * throw, or a `CANCELLED` / `TRANSIENT_NETWORK` (an aborted fetch) batch or coded throw.
- * Only when the shutdown's close came FIRST (BANNED / FENCED / DEADLINE keep their own ending).
- * Fix round 1: an answer with its own verdict (SUCCEEDED, a designed stop, or a real failure such
- * as PARSE_DRIFT / UPSTREAM, batch or coded throw) keeps it; a shutdown must not launder it.
- */
-export function shutdownEnding(
-  base: RunEnding,
-  cut: boolean,
-  state: RunControl['state'],
-  settled: Settled,
-): RunEnding {
-  if (!cut || state.closed !== 'CANCELLED') return base
-  // What the adapter answered: a batch's own ending, a throw's code (an uncoded throw reads as the
-  // abort), or nothing at all (UNSETTLED, or a run cut before its adapter started).
-  const answered =
-    settled.kind === 'BATCH'
-      ? base.errorCode
-      : // Stryker disable next-line ConditionalExpression: equivalent, UNSETTLED carries no error, so collectionCodeOf(undefined) is null and reads CANCELLED as well
-        settled.kind === 'THREW'
-        ? (collectionCodeOf(settled.error) ?? 'CANCELLED')
-        : 'CANCELLED'
-  if (!ABORT_CODES.has(answered)) return base
-  return {
-    outcome: 'CANCELLED',
-    errorCode: 'CANCELLED',
-    errorMessage: 'the worker shut down before the run ended',
-  }
 }
 
 export class JobRunWorker {

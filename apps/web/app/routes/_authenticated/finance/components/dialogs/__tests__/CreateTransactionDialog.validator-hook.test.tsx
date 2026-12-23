@@ -51,12 +51,20 @@ describe('amount', () => {
     expect(validate()).toEqual({})
   })
 
-  it.each(['', 'abc', '0', '-5', '1,5'])('"%s" is rejected', (amount) => {
+  it.each(['', 'abc', '0', '-5', '1,000'])('"%s" is rejected', (amount) => {
     expect(validate({ amount }).amount).toBe('Вкажіть коректну суму')
   })
 
-  it('the smallest positive amount is accepted', () => {
-    expect(validate({ amount: '0.01' }).amount).toBeUndefined()
+  it.each(['0.01', '1,5', '500000'])('%s is accepted', (amount) => {
+    expect(validate({ amount }).amount).toBeUndefined()
+  })
+
+  it.each([
+    ['600000', 'Сума не може перевищувати 500 000'],
+    ['1.1234567', 'Не більше 6 знаків після крапки — інакше суму буде округлено'],
+  ])('%s is refused with the limit it breaks', (amount, message) => {
+    expect(validate({ amount, type: 'EXPENSE' }).amount).toBe(message)
+    expect(validate({ amount, type: 'SENIOR_INCOME' }).amount).toBe(message)
   })
 })
 
