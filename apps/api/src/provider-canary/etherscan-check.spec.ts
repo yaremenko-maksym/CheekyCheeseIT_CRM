@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CANARY_TX, etherscanCheck } from './etherscan-check'
+
+// Global fetch is stubbed in every case: the production EtherscanService runs, no network is used.
+const USDT = '0xdac17f958d2ee523a2206206994597c13d831ec7'
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+const pad = (addr: string) => `0x${addr.slice(2).padStart(64, '0')}`
+
+function chain(opts: { amountMinor?: string; to?: string; status?: string; txFound?: boolean }) {
+  const block = '0x112a880' // 18,000,000
+  const amount = BigInt(opts.amountMinor ?? CANARY_TX.amountMinor)
+  const replies: Record<string, unknown> = {
+    eth_getTransactionByHash:
+      opts.txFound === false
+        ? null
+        : { hash: CANARY_TX.hash, blockNumber: block, from: pad('0x01').slice(0, 42), to: USDT },
+    eth_getTransactionReceipt: {
+      transactionHash: CANARY_TX.hash,
+      blockNumber: block,
+      status: opts.status ?? '0x1',
+      logs: [
+        {
+          address: USDT,
+          blockNumber: block,
+          transactionHash: CANARY_TX.hash,
+          topics: [
+            TRANSFER,
+            pad('0x0000000000000000000000000000000000000001'),
+            pad(opts.to ?? CANARY_TX.recipient),
+          ],
+          data: `0x${amount.toString(16).padStart(64, '0')}`,
+        },
+      ],
+    },
+    eth_blockNumber: '0x1500000',
+  }
+  const fetchStub = vi.fn(async (url: string) => {
+    const action = new URL(url).searchParams.get('action') ?? ''
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ jsonrpc: '2.0', result: replies[action] ?? null }),
+    }
+  })
+  vi.stubGlobal('fetch', fetchStub)
+  return fetchStub
+}
+
+const ENV = { ETHERSCAN_API_KEY: 'fake-etherscan-key' }
+
+describe('etherscanCheck (production EtherscanService, stubbed fetch)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('the known public transfer verifies: ok, in at most 3 calls', async () => {
+    const fetchStub = chain({})
+    expect(await etherscanCheck().run(ENV)).toEqual({ outcome: 'ok', count: 1 })
+    expect(fetchStub.mock.calls.length).toBeLessThanOrEqual(3)
+  })
+
+  it('a different amount is a schema mismatch, never ok', async () => {
+    chain({ amountMinor: '1' })
+    expect(await etherscanCheck().run(ENV)).toEqual({
+      outcome: 'failed',
+      failure: 'schema_mismatch',
+    })
+  })
+
+  it('a different recipient is a schema mismatch, never ok', async () => {
+    chain({ to: '0x2222222222222222222222222222222222222222' })
+    expect(await etherscanCheck().run(ENV)).toEqual({
+      outcome: 'failed',
+      failure: 'schema_mismatch',
+    })
+  })
+
+  it('a tx the explorer cannot find is empty', async () => {
+    chain({ txFound: false })
+    expect(await etherscanCheck().run(ENV)).toEqual({ outcome: 'failed', failure: 'empty' })
+  })
+
+  it('an explorer that answers 5xx is unreachable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 502, json: async () => ({}) })),
+    )
+    expect(await etherscanCheck().run(ENV)).toEqual({ outcome: 'failed', failure: 'unreachable' })
+  })
+})

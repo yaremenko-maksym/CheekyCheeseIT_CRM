@@ -40,7 +40,9 @@ export function jobSourceSecrets(provider: QuotaProvider): readonly string[] {
 }
 
 /** A batch's own facts, as the canary's outcome. Nothing from a request report is printed. */
-export function judgeBatch(batch: CollectionBatch): CheckResult {
+export function judgeBatch(batch: CollectionBatch, banReason: string | null = null): CheckResult {
+  // The collector stops a run on a ban and reports the request as CANCELLED; the ban says why.
+  if (banReason !== null) return failed(banReason === 'HTTP_429' ? 'rate_limited' : 'rejected')
   const code = batch.requests.find((r) => r.error != null)?.error?.code
   if (batch.outcome !== 'SUCCEEDED') return failed(classOfCode(code))
   if (batch.counts.raw === 0) return failed('empty')
@@ -92,13 +94,22 @@ export function jobSourceCheck(
       }
       const credential = readQuotaCredential(canary.provider, (k: QuotaEnvKey) => env[k])
       const adapter = canary.build({ credential })
-      const config = adapter.parseConfig({ ...entry.config, ...canary.smallest })
+      // As the manifest seeds it: configVersion is a column, absent means 1 (`manifest.ts`).
+      const config = adapter.parseConfig({
+        ...entry.config,
+        configVersion: entry.configVersion ?? 1,
+        ...canary.smallest,
+      })
       // The production host allow-list for this config, as the run worker resolves it.
       const hosts = new ReportingAdapter(adapter, wiring).allowedHostsFor(config)
+      let banReason: string | null = null
       const control = buildCollectionContext(
         {
           ...deps,
-          recordBan: async () => undefined,
+          // A host ban (HTTP_429, HTTP_401/403/451, ANTI_BOT_CHALLENGE) is kept in memory, not written.
+          recordBan: async (ban) => {
+            banReason ??= ban.reason
+          },
           savePage: async () => undefined,
           logger: { error: () => undefined },
         },
@@ -130,7 +141,8 @@ export function jobSourceCheck(
         },
       )
       try {
-        return judgeBatch(await adapter.collectReport(config, control.ctx))
+        const batch = await adapter.collectReport(config, control.ctx)
+        return judgeBatch(batch, banReason)
       } finally {
         control.close('CANCELLED')
       }
