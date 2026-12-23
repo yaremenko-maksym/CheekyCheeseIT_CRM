@@ -1,5 +1,6 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common'
+import { ConflictException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common'
 import { and, desc, eq, sql } from 'drizzle-orm'
+import { apiError } from '../common/api-error'
 import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
@@ -108,6 +109,7 @@ export class TosService {
     ip,
     userAgent,
     impersonatorId,
+    openedByUserId,
   }: {
     userId: string
     ip: string | null
@@ -129,6 +131,8 @@ export class TosService {
      * `user.impersonatorId ?? null`.
      */
     impersonatorId: string | null
+    /** #1730 QA-L-4: whose wizard sent this (`acceptTosSchema`); absent from an older client. */
+    openedByUserId?: string | undefined
   }) {
     if (impersonatorId) {
       return denyUnderImpersonation(this.db, {
@@ -137,6 +141,10 @@ export class TosService {
         targetId: userId,
         path: 'POST /tos/accept',
       })
+    }
+
+    if (openedByUserId && openedByUserId.toLowerCase() !== userId) {
+      throw apiError('TOS_ACCEPT_ACCOUNT_CHANGED', HttpStatus.CONFLICT)
     }
 
     const active = await this.getCurrent()

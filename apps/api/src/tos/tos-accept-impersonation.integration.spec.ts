@@ -196,4 +196,26 @@ describe.skipIf(!hasDatabaseUrl())('POST /tos/accept под имперсонац
     expect(rows).toHaveLength(1)
     expect(rows[0]!.tosVersionId).toBe(tosVersionId)
   })
+
+  it('a wizard opened for another account (#1730 QA-L-4): 409, no row; its own account: 200', async () => {
+    const send = (userId: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/tos/accept',
+        cookies: { jwt: tokenFor(SENIOR) },
+        payload: { userId },
+      })
+    const acceptedBy = async () =>
+      (await db.select().from(tosAcceptances).where(inArray(tosAcceptances.userId, ALL_IDS))).map(
+        (r) => r.userId,
+      )
+
+    const stale = await send(ADMIN.id)
+    expect(stale.statusCode).toBe(409)
+    expect(stale.json<{ code: string }>().code).toBe('TOS_ACCEPT_ACCOUNT_CHANGED')
+    expect(await acceptedBy()).toEqual([])
+
+    expect((await send(SENIOR.id)).statusCode).toBe(200)
+    expect(await acceptedBy()).toEqual([SENIOR.id])
+  })
 })

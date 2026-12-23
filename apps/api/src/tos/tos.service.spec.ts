@@ -345,5 +345,37 @@ describe('TosService', () => {
         })
       })
     })
+
+    describe('a wizard opened for another account (#1730 QA-L-4)', () => {
+      const accept = (mockDb: ReturnType<typeof makeDb>, extra: object) =>
+        new TosService(mockDb as unknown as DatabaseService).accept({
+          userId: 'senior-1',
+          ip: null,
+          userAgent: null,
+          impersonatorId: null,
+          ...extra,
+        })
+
+      it('409 TOS_ACCEPT_ACCOUNT_CHANGED, nothing written', async () => {
+        const mockDb = makeDb()
+        await expect(accept(mockDb, { openedByUserId: 'senior-2' })).rejects.toMatchObject({
+          status: 409,
+          response: expect.objectContaining({ code: 'TOS_ACCEPT_ACCOUNT_CHANGED' }),
+        })
+        expect(mockDb.db.insert).not.toHaveBeenCalled()
+      })
+
+      it('the same account, in any letter case, is accepted', async () => {
+        const inserted = makeAcceptance({ id: 'new-acceptance' })
+        const mockDb = makeDb({ insertedAcceptance: inserted })
+        expect(await accept(mockDb, { openedByUserId: 'SENIOR-1' })).toEqual(inserted)
+      })
+
+      it('impersonation is refused first, whoever opened the wizard', async () => {
+        await expect(
+          accept(makeDb(), { impersonatorId: 'admin-1', openedByUserId: 'senior-2' }),
+        ).rejects.toMatchObject({ status: 403 })
+      })
+    })
   })
 })

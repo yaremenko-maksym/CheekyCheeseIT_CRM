@@ -4701,6 +4701,11 @@ msgid "api-error.TECHNICAL_ROLES_SENIOR_ONLY"
 msgstr "Технічні ролі можна вказати лише сеньйору"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_ACCEPT_ACCOUNT_CHANGED"
+msgstr "У цьому браузері вже інший акаунт, тому умови не прийнято. Оновіть сторінку й перевірте, під ким ви увійшли"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.TOS_ACCEPT_IMPERSONATION"
 msgstr "Ви увійшли як інший співробітник — прийняти умови використання може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"

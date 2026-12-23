@@ -4701,6 +4701,11 @@ msgid "api-error.TECHNICAL_ROLES_SENIOR_ONLY"
 msgstr "Technical roles can only be set for a senior"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_ACCEPT_ACCOUNT_CHANGED"
+msgstr "This browser is now signed in to another account, so the terms were not accepted. Reload the page and check who you are signed in as"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.TOS_ACCEPT_IMPERSONATION"
 msgstr "You're signed in as another employee — only they can accept the terms. To act as yourself, click “Return to your profile”"
