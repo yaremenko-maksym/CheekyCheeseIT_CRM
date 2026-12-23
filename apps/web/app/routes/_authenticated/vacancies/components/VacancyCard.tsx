@@ -113,6 +113,7 @@ export function VacancyCard({ vacancy, onEdit }: VacancyCardProps) {
   return (
     <div
       className="flex flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition hover:shadow-md"
+      data-list-row
       data-testid={`vacancy-card-${vacancy.id}`}
     >
       <div className="flex items-start justify-between gap-2">

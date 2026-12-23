@@ -17,7 +17,9 @@
  * `<Link>` (PUBLISHED → «Отклики») is mocked to a plain anchor so no full
  * app route tree is needed — same approach as `route-guard.test.tsx`.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { useState } from 'react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Vacancy } from '@crm/shared'
@@ -94,6 +96,38 @@ function renderCard(vacancy: Vacancy) {
     </I18nTestProvider>,
   )
 }
+
+describe('VacancyCard — focus after a delete', () => {
+  it('goes to the next card, not to the page body', async () => {
+    function List() {
+      const [ids, setIds] = useState(['vac-1', 'vac-2'])
+      apiDelete.mockImplementationOnce(async () => {
+        setIds(['vac-2'])
+        return { data: {} }
+      })
+      return ids.map((id) => (
+        <VacancyCard key={id} vacancy={makeVacancy({ id, title: id })} onEdit={() => {}} />
+      ))
+    }
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <List />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    await userEvent.click(screen.getByTestId('vacancy-delete-vac-1'))
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Видалити' }))
+    await waitFor(() => {
+      expect(screen.queryByTestId('vacancy-delete-vac-1')).not.toBeInTheDocument()
+      expect(screen.getByTestId('vacancy-card-vac-2')).toContainElement(
+        // eslint-disable-next-line testing-library/no-node-access -- any control of the next card is right
+        document.activeElement as HTMLElement,
+      )
+    })
+  })
+})
 
 describe('VacancyCard — status action matrix (§4.1.1)', () => {
   beforeEach(() => {

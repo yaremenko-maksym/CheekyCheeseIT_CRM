@@ -382,3 +382,32 @@ describe('DocumentRow — virtual contract name (PR2)', () => {
     expect(await screen.findByTestId('document-row')).toHaveTextContent('Резюме.pdf')
   })
 })
+
+// QA-LOW-6 of PR 1790: the entry carries the contract's id, so DELETE /documents/:id answers 404.
+describe('DocumentRow: an employee contract cannot be archived', () => {
+  const admin: SessionUser = { ...viewer, role: 'ADMIN' }
+  const contract = (over: Partial<Document> = {}) =>
+    baseDoc({ category: 'CONTRACT', source: 'employee_contract', ownerId: admin.id, ...over })
+
+  it('offers no archive to its owner or to an admin', async () => {
+    renderRow(contract(), admin)
+    await screen.findByTestId('document-row')
+    expect(screen.queryByTestId('document-row-delete')).not.toBeInTheDocument()
+  })
+
+  it('offers no restore and no permanent delete', async () => {
+    renderRow(contract({ deletedAt: '2026-06-01T10:00:00.000Z' }), admin)
+    await screen.findByTestId('document-row')
+    expect(screen.queryByTestId('document-row-restore')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('document-row-hard-delete')).not.toBeInTheDocument()
+  })
+
+  it('an uploaded contract keeps all three', async () => {
+    const live = renderRow(contract({ source: 'file' }), admin)
+    expect(await screen.findByTestId('document-row-delete')).toBeInTheDocument()
+    live.unmount()
+    renderRow(contract({ source: 'file', deletedAt: '2026-06-01T10:00:00.000Z' }), admin)
+    expect(await screen.findByTestId('document-row-restore')).toBeInTheDocument()
+    expect(screen.getByTestId('document-row-hard-delete')).toBeInTheDocument()
+  })
+})

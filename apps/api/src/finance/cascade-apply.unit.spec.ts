@@ -1868,10 +1868,14 @@ describe('AC5: still-open obligation — both copies of the amount move together
     it('writes the accumulator, not the smaller new share, into BOTH copies', async () => {
       // 26% of 100 is 26 — below the 260 already paid.
       const ops = await editTo(100)
-      expect(updatesTargeting(ops, 'pending_obligations', SENIOR_DERIV_ID)[0]!.set.amount).toBe(
-        '260',
-      )
-      expect(updatesTargeting(ops, 'transactions', SENIOR_DERIV_ID)[0]!.set.amount).toBe('260')
+      // Audit H (F3): nothing is left to pay, so the same save closes it again
+      // (the close addresses the obligation by its own id).
+      const obligationUpdate = updatesTargeting(ops, 'pending_obligations', SENIOR_OBL_ID)[0]!
+      expect(obligationUpdate.set).toMatchObject({ amount: '260', status: 'PAID' })
+      expect(updatesTargeting(ops, 'transactions', SENIOR_DERIV_ID)[0]!.set).toMatchObject({
+        amount: '260',
+        status: 'PAID',
+      })
     })
 
     it('SR-M-3: on an OPEN obligation with a FOREIGN accumulator, what the plan shows is what gets written', async () => {
