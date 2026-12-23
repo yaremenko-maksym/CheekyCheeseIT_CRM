@@ -225,7 +225,10 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
     return id
   }
 
-  /** Both requests reach the registry insert while a rival holds it, so they really overlap. */
+  /**
+   * The requests start together, and at least one waits at the registry insert while a rival holds
+   * the hash. The other may still be on its way there.
+   */
   async function race(hash: string, runs: Array<() => Promise<HttpResult>>) {
     const rival = await app.pool.connect()
     try {
@@ -585,6 +588,14 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
         expect(await activeClaims(spent)).toEqual(claimOf(salary))
       },
     )
+
+    it('a row that still holds its claim is restored by an upper-case id', async () => {
+      const hash = newHash()
+      const id = await seedIncome(linkOf(hash))
+      okay(await remove(id))
+      okay(await restore(id.toUpperCase()))
+      expect(await activeClaims(hash)).toEqual(claimOf(id, 'ADMIN_INCOME'))
+    })
 
     /** Production has such rows (#1688): the hash is only in the link, and two may share it. */
     it('two paid salaries that share one unclaimed transfer stay editable and restorable', async () => {

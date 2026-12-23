@@ -131,8 +131,18 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
         { type: 'ADMIN_INCOME', status: 'PAID', txHash: HASH, receiptExternalUrl: null, ...over },
       ],
     })
-  const restore = (m: ReturnType<typeof makeDb>, actor = ADMIN) =>
-    new TransactionTrashService(m.db).restoreTransactionRow(TX_ID, 'reason', actor)
+  const restore = (m: ReturnType<typeof makeDb>, actor = ADMIN, id = TX_ID) =>
+    new TransactionTrashService(m.db).restoreTransactionRow(id, 'reason', actor)
+
+  it('the claim the row still holds is its own when the request id is upper case', async () => {
+    findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'row-a' })
+    const m = makeDb({
+      txRow: { ...DELETED_ROW, id: 'row-a' },
+      updatedRows: [{ type: 'ADMIN_INCOME', status: 'PAID', txHash: HASH }],
+    })
+    await expect(restore(m, ADMIN, 'ROW-A')).resolves.toBeUndefined()
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+  })
   const journalled = (m: ReturnType<typeof makeDb>) =>
     m.values.mock.calls.map(([row]) => (row as { action: string }).action)
 

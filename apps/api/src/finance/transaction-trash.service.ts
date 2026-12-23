@@ -215,7 +215,8 @@ export class TransactionTrashService {
         reclaimed = await this.claimRestoredTxHash(
           dbtx,
           {
-            id,
+            // The stored id: the one in the request may be upper case.
+            id: tx.id,
             purpose: settlement.kind,
             txHash,
             // A link-only SALARY is checked but stays unclaimed, as it was: two of them may share

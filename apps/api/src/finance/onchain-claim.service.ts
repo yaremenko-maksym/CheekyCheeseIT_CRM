@@ -188,7 +188,6 @@ export class OnChainClaimService {
   ): Promise<void> {
     if (row && nextExternalUrl === row.receiptExternalUrl) return
     const txHash = txHashOrRefuse(nextExternalUrl)
-    if (!txHash) return
     const holder = await findConsumedTxHash(this.db.db, txHash)
     if (!holder || (row?.payoutRequestId && holder.referenceId === row.payoutRequestId)) return
     throw await this.consumedRefusal(txHash, currentUser)
