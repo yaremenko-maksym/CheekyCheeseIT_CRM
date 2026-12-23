@@ -306,6 +306,7 @@ rm -rf "$WS/tmp" && mkdir -p "$WS/tmp"
 assert_green "a second signal during the cleanup still prints the one verdict line" \
   --contains "STATUS=ok" -- drill FAKE_TERM_ON_RM=1
 assert_green "a second signal during the cleanup still removes everything" -- cleaned
+rm -rf "$WS/tmp" && mkdir -p "$WS/tmp"
 
 # ── could not run (not_run) ───────────────────────────────────────────────────
 assert_green "missing env file: not_run not_configured" \
