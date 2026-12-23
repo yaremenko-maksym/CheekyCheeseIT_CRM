@@ -49,7 +49,7 @@ export function FinanceSection({
   exchangeRates,
   canSetManagerShare = false,
 }: FinanceSectionProps) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   // The stored row an edit starts from: a legacy JUNIOR / HR without a salary may resubmit as is.
   const original = editingUser?.role
     ? { role: editingUser.role, monthlySalary: editingUser.monthlySalary }
@@ -57,11 +57,18 @@ export function FinanceSection({
   // SO1 SO-1: an update PATCH sends no `role` (`payloads.ts`), so the API judges the stored role; the
   // salary rule here does too. Only a create writes the role picked in the form.
   const salaryRole = (formRole: string) => original?.role ?? formRole
+  /** The salary is limited in USD, after the conversion; here is that limit in the shown currency. */
+  const salaryLimit = (currency: Currency) =>
+    convertAmount(MAX_TRANSACTION_AMOUNT, 'USD', currency, exchangeRates) ?? Infinity
   const salaryError = (formRole: string, monthlySalary: unknown, salaryCurrency: Currency) => {
     const error = monthlySalaryError(salaryRole(formRole), monthlySalary, original)
     if (error) return error
-    return Number.isNaN(computeMonthlySalaryUsd({ monthlySalary, salaryCurrency, exchangeRates }))
-      ? t`Зараз немає курсу ${salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD.`
+    const usd = computeMonthlySalaryUsd({ monthlySalary, salaryCurrency, exchangeRates })
+    if (Number.isNaN(usd)) {
+      return t`Зараз немає курсу ${salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD.`
+    }
+    return (usd ?? 0) > MAX_TRANSACTION_AMOUNT
+      ? t`Сума не може перевищувати ${i18n.number(Math.floor(salaryLimit(salaryCurrency)))}`
       : undefined
   }
   return (
@@ -232,15 +239,7 @@ export function FinanceSection({
                         currencyLabel={t`Валюта`}
                         placeholder="0"
                         maxDecimals={SALARY_AMOUNT_DECIMAL_PLACES}
-                        // The salary is limited in USD, after the conversion.
-                        maxAmount={
-                          convertAmount(
-                            MAX_TRANSACTION_AMOUNT,
-                            'USD',
-                            curField.state.value,
-                            exchangeRates,
-                          ) ?? Infinity
-                        }
+                        maxAmount={salaryLimit(curField.state.value)}
                         // Recomputed after the first submit, so the message follows every change.
                         error={
                           attempts > 0

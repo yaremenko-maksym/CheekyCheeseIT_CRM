@@ -23,7 +23,10 @@ on:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The checked-out ref is part of the key: a dispatch on main with another `inputs.ref` must not
+  # cancel main's own run. '' (push / PR) and 'main' (the dispatch default, used by
+  # auto-merge-on-label and owner-verdict-merge) share one group, so merges still supersede each other.
+  group: ci-${{ github.ref }}-${{ (inputs.ref == '' || inputs.ref == 'main') && 'main' || inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -3084,8 +3087,19 @@ jobs:
     name: Post-merge Alert
     runs-on: ubuntu-latest
     needs: [quality, integration, e2e_summary, mutation_summary, timing_specs]
-    # `always()` so the job still runs when a leg failed. Guarded to main +
-    # non-PR so PR runs and feature-branch dispatches never open alerts.
+    # `!cancelled()`, not `always()`: the job still runs when a leg failed, and is
+    # skipped when the whole run was cancelled (`cancel-in-progress` on the next
+    # merge). The aggregators `quality` / `e2e_summary` / `mutation_summary` keep
+    # `always()` as required contexts, so in a cancelled run they fail on their
+    # `cancelled` legs; with `always()` here that read as a red main (audit J1).
+    # A leg cut by its own `timeout-minutes` leaves `cancelled()` false in dependent
+    # jobs (measured in run 51371263528, audit J1), so this job still runs: a timed-out
+    # leg behind `quality` / `integration` / `e2e_summary` / `mutation_summary` alerts
+    # through that aggregator's failure. `timing_specs` has no aggregator: its own
+    # timeout reads `cancelled` here and lands in `inconclusive` (a warning, no issue).
+    # The whole `if:` is pinned by
+    # scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh.
+    # Guarded to main + non-PR so PR runs and feature-branch dispatches never open alerts.
     #
     # Третье условие (review PR #441, MED) закрывает расцепление «какой код
     # исполняется» и «какие гарды проверяются»: `github.ref` на диспатче — это
@@ -3097,9 +3111,9 @@ jobs:
     # контрибьютору недоступно), но blast-radius скомпрометированного
     # агентского доступа включал бы телеметрийный PAT.
     if: >-
-      always() && github.ref == 'refs/heads/main' &&
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
       github.event_name != 'pull_request' &&
-      (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main')
+      (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main') }}
     permissions:
       contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
@@ -3119,8 +3133,10 @@ jobs:
       # Roll the five legs (quality, integration, e2e, mutation, timing) into one verdict.
       #   any failure            → failure (alert)
       #   all success            → success (close any open alert)
-      #   anything else          → neither; a run cancelled by the next merge's
-      #                            `cancel-in-progress` is NOT a red main.
+      #   anything else          → neither (inconclusive). A run cancelled by the
+      #                            next merge's `cancel-in-progress` is NOT a red
+      #                            main, and never gets here: the job-level
+      #                            `!cancelled()` skips it.
       - name: Aggregate post-merge result
         id: agg
         env:
