@@ -519,10 +519,10 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
   it('risk 5: edit up, then back down — the obligation closes on a zero remainder', async () => {
     // Reachable, not hypothetical: the cascade floors both copies of the figure
     // at the accumulator, so an income edited up and back down leaves an
-    // obligation exactly as large as what is already paid. If the dust check
-    // still compared against the obligation's full figure, this settle would be
-    // refused as "the payment rounded to zero" and the obligation would have
-    // nothing left that could close it.
+    // obligation exactly as large as what is already paid.
+    //
+    // Audit H (F3, owner decision 2026-12-23): the save that leaves nothing to
+    // pay closes it itself, so no zero settle is needed and none is accepted.
     const source = await paidDropOf100()
     const afterFirstPayment = await balance()
 
@@ -531,7 +531,12 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
 
     const reopened = await derivativeFor(DROP.id)
     expect(reopened.obligation.amount).toBe('100.000000')
-    await settleDropFromCompany(reopened.obligation.id, SECOND_RECEIPT)
+    expect(reopened.obligation.status).toBe('PAID')
+    await expect(
+      settleDropFromCompany(reopened.obligation.id, SECOND_RECEIPT),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'FINANCE_OBLIGATION_ALREADY_CLOSED' }),
+    })
 
     const closed = await derivativeFor(DROP.id)
     expect(closed.row.type).toBe('PAYOUT_DROP')
@@ -541,6 +546,37 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     // risk 10b: closing on a zero remainder is LEDGER-NEUTRAL — the row leaves
     // term 9 carrying `settled_amount` and enters term 8 carrying `amount`, and
     // this task is what makes those two the same number.
+    expect(await balance()).toBeCloseTo(afterFirstPayment, 6)
+  })
+
+  it('risk 5b: a row a save before audit H left PENDING with nothing to pay still settles, not refused as dust', async () => {
+    // Since audit H the round trip of risk 5 closes the row itself, so the zero-remainder
+    // settle is reached here from the state an earlier save left behind: reopened, then
+    // floored back to exactly what is already paid, still PENDING. That shape is set by
+    // hand; the settle itself is the real path.
+    const source = await paidDropOf100()
+    const afterFirstPayment = await balance()
+    await editWithPreview(source.id, 1300)
+    const reopened = await derivativeFor(DROP.id)
+    expect(reopened.obligation.status).toBe('PENDING')
+    await dbSvc.db
+      .update(pendingObligations)
+      .set({ amount: '100.000000' })
+      .where(eq(pendingObligations.id, reopened.obligation.id))
+    await dbSvc.db
+      .update(transactions)
+      .set({ amount: '100.000000' })
+      .where(eq(transactions.id, reopened.row.id))
+
+    await settleDropFromCompany(reopened.obligation.id, SECOND_RECEIPT, SECOND_TX_DATE)
+
+    const closed = await derivativeFor(DROP.id)
+    expect(closed.obligation.status).toBe('PAID')
+    expect(closed.row.type).toBe('PAYOUT_DROP')
+    expect(closed.row.status).toBe('PAID')
+    // Nothing added to the accumulator, and it equals the amount (ledger term 9 stays true).
+    expect(closed.row.settledAmount).toBe('100.000000')
+    expect(closed.row.amount).toBe('100.000000')
     expect(await balance()).toBeCloseTo(afterFirstPayment, 6)
   })
 

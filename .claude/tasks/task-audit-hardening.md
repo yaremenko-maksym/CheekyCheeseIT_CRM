@@ -115,6 +115,14 @@ Goal: a mock that the real API could not return fails the test.
   sources) through the production client code with a read-only request, and validates the answer with the
   production schema. One provider down never hides another. Secrets only from GitHub Actions secrets that
   already exist; a missing one is reported as "not checked", never as a pass.
+  F2 plan: (1) map each provider to its production client and env names; (2) one entry point under
+  `apps/api/src/test/provider-canary/` that builds the smallest real unit per provider (no Nest, no
+  database), runs each check alone under its own timeout, tries a transient failure once more, and
+  prints only a fixed vocabulary;
+  (3) `provider-canary.yml`, one step per provider with only its own secrets, a `!cancelled()` verdict
+  step; (4) replace `verify-job-source-credentials.yml`; (5) unit tests for the
+  three outcomes, isolation, zero-checked, redaction and the workflow wiring, each proven red by a
+  mutation; (6) a runbook section.
 - F3. Post-deploy smoke: public pages, the health endpoint, a protected route answering 401, and the served
   `index.html` whose every referenced asset loads. No production credentials.
 - F4. Restore drill, monthly: restore the newest backup into a disposable Postgres, compare table count and
@@ -152,6 +160,39 @@ whole to the cent, no part is negative, both payout paths give the same result f
 followed by its reversal restores the original state. A nightly read-only check of the same invariants on
 production needs an owner decision on access and is not part of this PR.
 
+The properties found three gaps; the owner decided all three on 2026-12-23 (see Assumptions, `(H)` lines):
+rounding ties are accepted, a USDT income declaration refuses shares over 100, and an income edit that
+leaves nothing to pay on a reopened paid share closes it again.
+
+### Concurrency design
+
+Applies to the new close step of the edit cascade (F3). It adds no lock and no new transaction: it runs
+inside the cascade transaction that already reopens a paid share.
+
+- **What is locked, in order.** `loadCascadeSnapshot(dbtx, id, { forUpdate: true })` runs
+  `lockCascadeRows`: a plain id-discovery read of the derivative rows (no row locks), then
+  `pending_obligations` of the source and every derivative `FOR UPDATE ORDER BY id`, then the company
+  advisory lock (`lockCompanyAccount`), then `transactions` (source and derivatives) `FOR UPDATE ORDER BY
+  id`. A payout settle (`settleByAdmin` → `settleObligationInTx`) takes no advisory lock (company-account
+  removal S2: every settle is ADMIN_PERSONAL); it locks the obligation row with its conditional claim, then
+  the transaction row with the in-place flip. Its two row locks come in the cascade's relative order
+  (obligation before transaction) and it never waits on the advisory lock, so there is no order inversion
+  and no deadlock cycle.
+- **Re-read under the lock.** The whole snapshot is read after the locks, and `computeCascadeVersion` is
+  compared with the version the preview showed; any difference answers `FINANCE_CASCADE_PREVIEW_STALE`
+  (409) before a write. The plan (`closesObligation`) is computed from that locked snapshot. The close
+  UPDATEs are scoped (`pending_obligations.status = 'PENDING'`, `transactions.status = 'PENDING_PAYMENT'`)
+  and counted; zero rows answers `FINANCE_SHARE_LEFT_PENDING_DURING_SAVE` and rolls the transaction back.
+- **Two edits at once.** Both lock the same obligation rows first; the second waits, then re-reads a
+  snapshot whose version moved and gets 409 STALE. Nothing is closed twice.
+- **An edit racing a payout settle.** Whichever takes the obligation row first wins. Settle first: the edit
+  sees a changed snapshot and gets 409 STALE. Edit first: the settle's conditional claim (`status =
+  'PENDING'`, after which it compares the claimed `amount` with the one it read before its transaction)
+  finds the row PAID and answers `FINANCE_OBLIGATION_ALREADY_CLOSED` (400). Either way the share is paid once and `settled_amount` never moves. Proved by a real-lock
+  integration test (both sides start while a rival holds the obligation lock; exactly one succeeds).
+- **F2** adds no lock: the share check runs before any write, after the idempotency lookup, so a replay of a
+  committed row is answered by the existing replay path.
+
 ## I. New kinds of UI tests
 
 - I1. `axe` on the main CRM pages by role; new violations fail, existing ones go to a ratchet.
@@ -168,9 +209,13 @@ production needs an owner decision on access and is not part of this PR.
   One update per PR: `main` moves faster than the checks run, so repeating it would never end.
 - J4. Backlog: verify every item without a closing mark against the code and close what is already done.
 - J5. A red signal is true: the post-merge alert does not fire for a run that the next merge cancelled.
+- J6. The `Verdict: APPROVE` line of a security review does not satisfy the Flow Gate `Review` step and does
+  not lift a code-reviewer's `Verdict: BLOCK` (seen on PR #1820); its `Verdict: BLOCK` still counts.
 
 ## Assumptions
 
+- A1 (J6): the gate knows a security review by its `Security Review:` line and ignores only the positive
+  `Verdict:` in it. After a security BLOCK the code reviewer posts a verdict again; that is the safe side.
 - A1 (C1): the images built are the two production deploys: `apps/api/Dockerfile` and `nginx/Dockerfile`
   (which builds the CRM SPA and the landing). `apps/web/Dockerfile` is not built: nothing in `deploy.yml`
   or `docker-compose.prod.yml` builds it. It is kept, not deleted; removing it is a separate decision.
@@ -255,6 +300,23 @@ production needs an owner decision on access and is not part of this PR.
 - A1 (F4): the drill needs 1536 MB of MemAvailable before it starts the container (`DRILL_MEM_MIN_MB`), and holds a lock on `/opt/crm/.crm-restore-drill.lock` (`DRILL_LOCK_FILE`).
 - A1 (F4): `check-backup-freshness.sh` changed too: it reads `/etc/crm-backup.env` the same way as the drill, in a subshell with all of the file's output discarded, and only the five credential variables come back. Why: both scripts' stdout is a verdict that a workflow reads, so no text from that file may reach stdout, stderr or the verdict. A line that does not parse now gives `not_configured` instead of a script error.
 - A1 (F4): the drill requires `setsid` (util-linux, part of every Ubuntu install, the VPS OS in `docs/runbooks/deployment.md`); without it the drill is `not_run tooling_missing`. There is no `nohup` fallback: it would stay in the drill's process group, where the outer timeout kills it with the drill.
+- A1 (F2): The canary replaces `verify-job-source-credentials.yml` rather than running beside it, so one thing is not checked twice. `scripts/devops/check-job-source-credentials.sh` stays as the local fixture-capture tool (`CAPTURE_DIR`, read by `__fixtures__/trim-keyed-captures.mjs`). The old workflow's company-name probe is dropped: the production normalized count proves the schema instead.
+- A1 (F2): The canary runs through `tsx` (already a devDependency), not from `dist`, because it is not production code: it reads the source manifest, which must stay out of the production build.
+- A1 (F2, Master 2026-12-23): The canary lives in `apps/api/src/test/provider-canary/` (the folder `manifest.spec.ts` already exempts as non-production), and `apps/api/tsconfig.build.json` gets one exclude line, `"src/test/provider-canary/**"`: tsc `exclude` does not stop transitive imports, so without it the build pulled in the canary and, through it, all 7 manifest modules. The only edit outside new files under `apps/**`; `manifest.spec.ts` is untouched; rollback = delete one line.
+- A1 (F2): Two workflows. A daily one, plus a Monday one for JSearch (RapidAPI, hard 200/month, 150 budgeted to production) and TheirStack (150 records/month budget): at most 10 requests a month each, retry included. A rarer cadence inside a daily workflow could never alert, while a weekly red stays red long enough for the 2-day scheduled-health rule to fire.
+- A1 (F2): A rate limit counts as failed. For the daily workflow the 2-day red-streak rule in `check-scheduled-workflows.py` absorbs a one-off; a red weekly run always alerts, because it stays red until the next Monday. A persistent one means the quota is gone, which production feels too.
+- A1 (F2): Only keyed job sources are checked: keyless feeds have no credential to rot and no Actions secret to gate on.
+- A1 (F2): The canary's job-source requests are not metered (`meter: null`): 1 request a day, 2 when retried, against each 50/day own budget, invisible to the production quota meter.
+- A1 (F2): Etherscan is checked by `EtherscanService.verifyDeposit` against one fixed public USDT transaction (block 18,000,000). Only its recipient and amount are compared; no company address is used. Up to 3 calls an attempt. Etherscan proves the Actions key and the answer shape of the API, which the payout check uses when a key is set. `deploy.yml` writes the same secret into the production env when it is not empty; the canary does not read what the running server holds.
+- A1 (F2): OpenRouter goes through the API's extraction client path (production `selectModel` over the listed catalog), restricted to ids ending `:free` with a zero prompt price: one catalogue read, then up to 2 chat calls a model. A model that is gone, answers 5xx or is rate limited gives way to the next, three models at most; any other failure, a refused key included, is final. All of them failing is red, with the last class. The worker's free router needs VPS-only config and is not exercised. OpenRouter proves the key, the catalogue and the free path only: that one of the first three free models answers, not the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- A1 (F2): Cloudflare Workers AI is checked through `ResumeAiService`, up to 3 calls an attempt. Whether they are free depends on the account's plan, and they bypass production's daily Cloudflare counter.
+- A1 (F2): `banScope` is left unset, so a 401/403 always surfaces as a host ban, and the canary reports it as `rejected`. A 429 ban is reported as `rate_limited`.
+- A1 (F2): Each seeded config is parsed as `manifest.ts` parses it (`configVersion ?? 1`), with only the page and result counts reduced to 1.
+- A1 (F2): Not checked: Gemini and Groq, providers of the extraction worker's router. No Actions secret exists for them; adding `GEMINI_API_KEY` / `GROQ_API_KEY` and one step each would cover them.
+- A1 (F2, Master 2026-12-23): A missing secret fails the verdict. It is still printed as `NOT CHECKED` and not counted as a failure of the provider. All 15 secrets exist today, so this is not red by default.
+- A1 (F2, Master 2026-12-23): A check that ends `unreachable`, `timeout` or `provider_error` is tried once more after 20 s, and the second result is final. No other class is retried: it would only repeat, or spend quota.
+- A1 (F2, Master 2026-12-23): A model check counts its one schema-valid answer, not the items extracted, so an empty extraction is `ok`. For a job source an empty result stays a failure.
+- A1 (F2): One attempt may take 200 s on Cloudflare (up to three 60 s calls of its production client) and 440 s on OpenRouter (the catalogue read and up to six 60 s chat calls). The step and job limits hold two attempts and the wait, computed by a spec.
 - A1 (F9): the env reader closes the lock fd in its subshell rather than reading the file before the lock, so the lock order stays as it is and a busy drill still reports `busy` first.
 - A1 (F9): a value that spans more than one line is `not_configured` with its own message, in both the drill and `check-backup-freshness.sh`; the freshness script keeps exporting the key pair, because its only child processes are `aws` and `python3`.
 - A1 (F9): the drill's interpreter answers `not_run` with "more than one STATUS line" when the SSH output has two or more; zero keeps the "no STATUS line" message. `interpret-backup-freshness.sh` is unchanged (not in this item).
@@ -265,3 +327,17 @@ production needs an owner decision on access and is not part of this PR.
 - A1 (B): the telemetry suppression window after a reload is 10 s (the existing throttle) and limited to chunk-load messages.
 - A1 (B): the extension-only filter never judges an error whose message contains a newline: it is always reported. A V8 stack puts `Name: message` at its head and Firefox and Safari have none, so every attempt to locate that header failed on some shape (review CR-M-1..6). Accepted cost: an extension error with a multi-line message is reported as noise.
 - Master decision 2026-12-22 (B): B2 closes as "already fixed by #1182"; no helper.
+- A3 decided by the owner 2026-12-23 (H): Rounding: when the shares tie, the parts may exceed the whole by 0.000001. Accepted. No production change. The property says: |sum of parts - whole| <= 1 micro-unit, exact otherwise, and the spec names the tie as the only reason. More than 1 micro-unit fails.
+- A3 decided by the owner 2026-12-23 (H): `declareUsdtProjectIncome` (admin-income.service.ts) refuses a declaration whose senior + drop shares add up to more than 100, with the existing error FINANCE_SHARES_SUM_EXCEEDS_100 and status 400, the same rule as `computeDropDistribution` (drop-distribution.util.ts). One shared rule, not a second copy: extract the check only if both callers can use it as is. Exactly 100 is allowed. Look for every OTHER path that turns two share percents into obligations and list each as guarded, fixed here, or not applicable (with the reason). An idempotent replay of an already committed row still returns that row; the refusal happens before any write.
+- A3 decided by the owner 2026-12-23 (H): A paid share reopened by an income edit becomes PAID again when, after a later edit, nothing is left to pay (recomputed share <= settled amount, same currency). Rules: the plan (`resolveDerivative`, packages/shared/src/schemas/edit-cascade/compute.ts) and the apply step (edit-cascade-apply.util.ts) must agree, so the preview shows what the save does; a currency mismatch (`settledCurrencyMismatch`) or a missing share snapshot never closes anything: the row stays as today; something still owed: stays PENDING as today; a row never paid (settled 0) is never closed by an edit; `settled_amount` stays monotonic, no payment row is created or changed, and every field that a normal settle writes and a reopen clears is put back consistently (status, settledSharePercent vs live sharePercent, settled dates and actor). Say in the PR where each value comes from; do not invent a payer or a date: if the original is gone, keep what is stored and write it down as an A1 line; audit log: the close is recorded like the reopen is today, with the acting user; the close happens in the same transaction and under the same row lock as the reopen. If the current data model cannot restore a field truthfully, STOP on that point and report it; do not add a migration on your own.
+- A1 (H): property runs use a fixed seed (`20_261_223`) and a fixed run count, so CI is reproducible; fast-check prints the seed and the shrunk counterexample on failure.
+- A1 (H): the F2 check is extracted as `assertShareSumWithin100` in drop-distribution.util.ts; `computeDropDistribution` and `declareUsdtProjectIncome` both call it as is. It runs after the idempotency lookup, so a replay of a committed key returns the committed row even when its shares would now be refused.
+- A1 (H): the close is planned only for a `SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT` derivative whose obligation is PENDING, whose settled amount is above 0, in the same currency, with nothing left to pay. Every other row keeps today's behaviour.
+- A1 (H): the reopen never clears the payer, the transaction date, the receipt, the validating user and time, the funding source, the payout request link or `settled_amount` / `settled_currency`, so the close keeps them as stored: they still are the original settle's values. No payer or date is invented.
+- A1 (H): the close writes the closed type the settle writes (`SENIOR_INCOME` / `PAYOUT_DROP`), status PAID, clears the live share percent and its sources as the settle does, and sets `settledSharePercent` to the plan's live share percent, which the reopen restored from the previous `settledSharePercent`.
+- A1 (H): for a drop share the original-amount / currency / rate triplet is written as a nothing-owed settle writes it: `finalizeDropPayout` with the recomputed share, nothing owed and the stored settled amount. Amount and obligation amount are the recomputed share floored at the settled amount, as today.
+- A1 (H): the audit entry is `CASCADE_CLOSE` with the acting user, plus the existing `CASCADE_OVERPAYMENT` entry when the recomputed share fell below what was paid. `transaction_audit_log.action` is text, so no migration.
+- A1 (H): a close that finds the row no longer PENDING under the lock reuses `FINANCE_SHARE_LEFT_PENDING_DURING_SAVE` (400) rather than adding an error code.
+- A1 (H): a direct edit of the reopened derivative row itself (not through the income cascade) is out of scope and unchanged; a manual settle with nothing owed still closes it.
+- A1 (H): no new web text. The preview's amounts and remainder match the save; the existing overpayment text in the cascade preview stays true (the overpaid part is not paid back); no "will close" marker is added to the preview in this PR; confirmed by Master 2026-12-23; the marker is a J4 backlog candidate.
+- A1 (H): the currency-mismatch integration test sets the mismatched pair directly in the scratch DB, because no API path produces it on a PENDING reopened row.

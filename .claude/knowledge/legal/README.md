@@ -20,7 +20,7 @@ The legal corpus for the Legal agent. It is the primary source when the agent an
     citation-rules.md       # citation format in answers
 ```
 
-Full consultations live in `.claude/knowledge/legal-consultations/`. Agent process lessons live in
+Full consultations are kept by the owner outside the repository. Agent process lessons live in
 `.claude/agents/memory/legal/lessons.md`.
 
 ## Topic folders

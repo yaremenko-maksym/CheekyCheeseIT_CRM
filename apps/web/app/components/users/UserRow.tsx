@@ -60,6 +60,7 @@ export function UserRow({ user, isSelf, onEdit, onArchive, onUnarchive }: UserRo
 
   return (
     <div
+      data-list-row
       data-testid={`user-row-${user.id}`}
       data-user-id={user.id}
       // Boolean data-attrs serialize as "true"/"false"; emit only when truthy so

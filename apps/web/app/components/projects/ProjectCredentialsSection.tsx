@@ -574,7 +574,6 @@ function CredentialDialog({
                 <Input
                   id="credentials-label"
                   data-testid="credentials-input-label"
-                  autoFocus
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(e) => field.handleChange(e.target.value)}

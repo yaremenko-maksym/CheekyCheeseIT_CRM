@@ -1,0 +1,144 @@
+name: Provider canary
+
+# task-audit-hardening F2: once a day, each provider below is called through the PRODUCTION client
+# code with one read-only request, and its answer is validated by the PRODUCTION schema. Entry point:
+# apps/api/src/test/provider-canary/main.ts. Runbook: docs/runbooks/provider-canary.md (what each red
+# means, who acts, which providers are not checked).
+#
+# Replaces verify-job-source-credentials.yml (a dispatch-only curl check of the same credentials).
+#
+# The repo and its logs are PUBLIC. A step prints exactly one line from a fixed vocabulary
+# (`provider=<id> outcome=ok count=N | failed class=<class> | not_checked reason=secret_missing`);
+# no key, URL, header, response body or provider error text is ever printed (canary-result.ts).
+#
+# One step per provider, each with ONLY its own secrets, each running whatever the earlier ones did
+# (`!cancelled()`); a step writes its result file and exits 0. The last step reads every result and
+# is the one that fails the job: any failed provider, any provider without a result, or any provider
+# not checked because its secret is missing.
+#
+# A check that ends unreachable, timeout or provider_error is tried once more after 20 s. The limits
+# below hold two attempts and that wait (workflow-wiring.spec.ts computes it).
+#
+# A failure reaches the existing alert path: audit-nightly.yml runs check-scheduled-workflows.py,
+# which discovers every workflow with a `schedule:` and opens the `scheduled-workflow-health` issue
+# when the red streak is older than two days (a one-day blip, e.g. a rate limit, does not page).
+#
+# JSearch (200 requests a month, hard) and TheirStack (billed per record) run weekly instead:
+# provider-canary-weekly.yml.
+
+on:
+  schedule:
+    - cron: '43 5 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provider-canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: Provider canary (daily)
+    # The job runs only when started from main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 73
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 7.32.4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
+
+      - run: pnpm --filter @crm/shared --filter @crm/inference build
+        timeout-minutes: 5
+
+      - name: etherscan (USDT explorer, one fixed public transfer)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" etherscan
+
+      - name: jev (decision API, one synthetic vacancy question)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" jev
+
+      - name: cloudflare-ai (Workers AI, one synthetic resume)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" cloudflare-ai
+
+      - name: openrouter (free models only, one synthetic extraction)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 16
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" openrouter
+
+      - name: jooble (one page)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" jooble
+
+      - name: reed (one record)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          REED_API_KEY: ${{ secrets.REED_API_KEY }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" reed
+
+      - name: adzuna (one record)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" adzuna
+
+      - name: careerjet (one record)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          CAREERJET_AFFID: ${{ secrets.CAREERJET_AFFID }}
+          CAREERJET_USER_IP: ${{ secrets.CAREERJET_USER_IP }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" careerjet
+
+      - name: web3career (one record)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          WEB3CAREER_API_TOKEN: ${{ secrets.WEB3CAREER_API_TOKEN }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" web3career
+
+      - name: findwork (one page)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          FINDWORK_API_TOKEN: ${{ secrets.FINDWORK_API_TOKEN }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" findwork
+
+      - name: Verdict (fails the job on any provider that failed or was not checked)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts verdict "$RUNNER_TEMP/provider-canary" etherscan jev cloudflare-ai openrouter jooble reed adzuna careerjet web3career findwork

@@ -66,6 +66,9 @@
 -- "check constraint is violated by some row" error.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 DO $$
 DECLARE
   bad_row_count integer;
