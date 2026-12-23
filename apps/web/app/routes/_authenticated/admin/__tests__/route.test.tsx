@@ -2,6 +2,7 @@
  * The admin layout: a link strip from 640 px, a list of sections on the phone. Who may open it is
  * pinned in `route.access.test.tsx`.
  */
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -10,6 +11,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  isRedirect,
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
@@ -18,8 +20,15 @@ import { installMatchMedia, setViewport } from '@/components/shell/__tests__/she
 
 const auth = vi.hoisted(() => ({
   value: { user: { id: 'admin-1', role: 'ADMIN' }, isLoading: false } as Record<string, unknown>,
+  changed: () => {},
 }))
-vi.mock('@/context/auth', () => ({ useAuth: () => auth.value }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => {
+    const [, render] = useState(0)
+    auth.changed = () => render((n) => n + 1)
+    return auth.value
+  },
+}))
 
 import { Route } from '../route'
 import { Route as IndexRoute } from '../index'
@@ -184,6 +193,18 @@ describe('the strip, from 640 px', () => {
     expect(document.body).toHaveFocus()
   })
 
+  it('leaves the focus alone when the session is known only after the page has loaded', async () => {
+    const { user, ...session } = auth.value
+    auth.value = { user: null, isLoading: true }
+    await open('/admin/company', 1024, 'admin-loading')
+    await settle()
+    auth.value = { ...session, user }
+    act(() => auth.changed())
+    await screen.findByText('own heading')
+    await settle()
+    expect(document.body).toHaveFocus()
+  })
+
   it('leaves the focus alone when the person comes from another page', async () => {
     const { router } = await open('/', 1024, 'home')
 
@@ -225,9 +246,20 @@ describe('the strip, from 640 px', () => {
     expect(screen.queryByTestId('admin-hub')).not.toBeInTheDocument()
     expect(screen.queryByTestId('admin-back')).not.toBeInTheDocument()
     expect(screen.getByTestId('admin-content')).toHaveClass('overflow-y-auto', 'px-4')
-    // Redirected before anything is drawn, so this is a first load and not a change of section.
-    await settle()
-    expect(document.body).toHaveFocus()
+  })
+
+  it('/admin is redirected before anything is drawn, and never on the phone', () => {
+    const beforeLoad = IndexRoute.options.beforeLoad as () => void
+    installMatchMedia(640)
+    let thrown: unknown
+    try {
+      beforeLoad()
+    } catch (error) {
+      thrown = error
+    }
+    expect(isRedirect(thrown)).toBe(true)
+    installMatchMedia(375)
+    expect(beforeLoad).not.toThrow()
   })
 })
 
