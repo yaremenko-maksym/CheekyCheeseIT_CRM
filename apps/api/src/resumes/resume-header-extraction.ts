@@ -10,6 +10,7 @@
  */
 import {
   normaliseTelegramHandle,
+  normalizeUnicode,
   resumeHeaderEmailSchema,
   resumeHeaderNameSchema,
   resumeHeaderPhoneSchema,
@@ -35,7 +36,7 @@ export const NO_EXTRACTED_CONTACTS: ExtractedContacts = {
 
 // Stryker disable next-line MethodExpression: both sides are folded alike, so upper case matches the same as lower case
 const fold = (s: string) => s.toLowerCase()
-const squash = (s: string) => fold(s.normalize('NFKC').replace(/\s+/g, ' '))
+const squash = (s: string) => fold(normalizeUnicode(s, 'NFKC').replace(/\s+/g, ' '))
 const digits = (s: string) => s.replace(/\D/g, '')
 const WORD_CHAR = /[\p{L}\p{N}_]/u
 

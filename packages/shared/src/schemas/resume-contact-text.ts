@@ -5,6 +5,8 @@
  *
  * Imported through `./resume-completeness`, which exports the public names.
  */
+import { normalizeUnicode } from '../utils/normalize-unicode'
+
 /**
  * A phone number: at least nine digits, with `+`, spaces, dots, parentheses, the middle dot
  * `·`, hyphens and every dash (U+2010, the non-breaking hyphen U+2011, U+2012, the en / em dash,
@@ -276,7 +278,7 @@ export function normaliseContactText(
     !CLUSTERED_CHAR.test(text) &&
     // Stryker disable next-line LogicalOperator: equivalent — `&&` only narrows the fast path; the loop returns the same text for any text the fast path takes, so skipping it is never wrong
     (!digits || !NON_ASCII_DIGIT.test(text)) &&
-    text.normalize('NFKC') === text
+    normalizeUnicode(text, 'NFKC') === text
   // Stryker disable next-line ConditionalExpression,BlockStatement: `false` and `{}` are equivalent (the loop returns the same); the `true` forms are killed when unsuppressed
   if (unchanged) {
     return { text, ...identityMaps(text), gaps: new Set() }
@@ -290,14 +292,14 @@ export function normaliseContactText(
     // Stripped characters between clusters: the next character starts after a gap.
     if (index > cursor) gaps.add(normalised.length)
     const stripped = cluster.replace(INVISIBLE_PATTERN, '')
-    const compatible = stripped.normalize('NFKC')
+    const compatible = normalizeUnicode(stripped, 'NFKC')
     // A digit stays a digit, so the fold comes after the edge test below and adds no edge.
     const piece = digits ? foldDigits(compatible) : compatible
     if (isJamoRun(cluster)) addJamoRunGaps(cluster, normalised.length, gaps)
     else if (stripped.length < cluster.length) gaps.add(normalised.length + piece.length)
     // A compatibility character (`™`, `²`, `ｘ`, `ﬁ`) is an edge on both sides, as it was before
     // NFKC made letters of it: `Petrenko™` still ends the name (PR #1351 round 6, SR-H-4).
-    if (compatible !== stripped.normalize('NFC')) {
+    if (compatible !== normalizeUnicode(stripped, 'NFC')) {
       gaps.add(normalised.length).add(normalised.length + piece.length)
     }
     normalised += piece
@@ -351,7 +353,7 @@ export function foldAccents(
 ): { text: string; from: number[]; to: number[]; gaps: Set<number> } {
   // No gap, no mark, nothing NFD splits and no hand-folded letter: the loop below would keep the text.
   // Stryker disable next-line ConditionalExpression,BlockStatement: `false` and `{}` are equivalent (the loop returns the same); the `true` forms are killed when unsuppressed
-  if (gaps.size === 0 && text.normalize('NFD') === text && !FOLDED_CHAR.test(text)) {
+  if (gaps.size === 0 && normalizeUnicode(text, 'NFD') === text && !FOLDED_CHAR.test(text)) {
     return { text, ...identityMaps(text), gaps: new Set() }
   }
   let folded = ''
@@ -361,7 +363,7 @@ export function foldAccents(
   for (const { 0: cluster, index } of text.matchAll(/\P{M}\p{M}*/gu)) {
     if (gaps.has(index)) foldedGaps.add(folded.length)
     // A cluster is one base letter plus marks, so after the marks go it is one key.
-    const base = cluster.normalize('NFD').replace(/\p{M}/gu, '')
+    const base = normalizeUnicode(cluster, 'NFD').replace(/\p{M}/gu, '')
     const piece = UNDECOMPOSED[base] ?? base
     folded += piece
     for (let k = 0; k < piece.length; k++) {
@@ -606,7 +608,7 @@ export function contactCheck(
     const { text, gaps } = normaliseContactText(raw)
     const plain = text.replace(CONTACT_APOSTROPHES, "'")
     const folded = foldAccents(plain, gaps)
-    const nfc = raw.normalize('NFC')
+    const nfc = normalizeUnicode(raw, 'NFC')
     // the text before the digit fold too: a non-ASCII digit there is the edge a URL needs
     const unfolded = NON_ASCII_DIGIT.test(raw) ? normaliseContactText(raw, false).text : text
     return (
