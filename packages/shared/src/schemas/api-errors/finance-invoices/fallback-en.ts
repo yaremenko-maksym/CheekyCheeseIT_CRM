@@ -2,7 +2,7 @@ import type { FinanceInvoicesErrorCode } from './codes'
 
 export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode, string> = {
   FINANCE_TRANSACTION_NOT_FOUND: 'Transaction not found',
-  FINANCE_TRANSACTION_DELETED_RESTORE_FIRST: 'The transaction is deleted — restore it first',
+  FINANCE_TRANSACTION_DELETED_RESTORE_FIRST: 'The transaction is deleted. Restore it first',
   FINANCE_TRANSACTION_ALREADY_DELETED: 'The transaction is already deleted',
   FINANCE_TRANSACTION_NOT_DELETED: "The transaction isn't deleted — there's nothing to restore",
   FINANCE_TRANSACTION_NOT_PENDING: "The transaction isn't pending",
@@ -14,26 +14,26 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_ROW_AMOUNT_MISMATCH:
     "One of the shares doesn't match what was already paid — the edit is blocked until a manual reconciliation",
   FINANCE_ROW_STATE_CHANGED_WHILE_EDITING:
-    'The record changed while you were working with it — reload the page and try again',
+    'The record changed while you were working with it. Reload the page and try again',
   FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW:
     "Changing a paid transaction's amount recalculates shares and obligations — open the preview first",
   FINANCE_PAYMENT_FACT_AMOUNT_LOCKED:
-    "This payment's amount is recorded together with the transfer rate — it can't be changed here, correct it with a reversing transaction",
+    "This payment's amount is recorded together with the transfer rate. It can't be changed here, correct it with a reversing transaction",
   FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE:
-    'At the recorded transfer rate this amount gives a salary obligation outside the allowed range — check the amount',
+    'At the recorded transfer rate this amount gives a salary obligation outside the allowed range. Check the amount',
   FINANCE_PAID_ROW_CURRENCY_LOCKED:
-    "The currency of a paid row can't be changed — the payment already went through in this currency, correct it with a reversing transaction",
+    "The currency of a paid row can't be changed. The payment already went through in this currency, correct it with a reversing transaction",
   FINANCE_PAID_ROW_SALARY_MONTH_LOCKED:
-    "The salary month of a paid row can't be changed — monthly totals are already calculated for it, correct it with a reversing transaction",
+    "The salary month of a paid row can't be changed. Monthly totals are already calculated for it, correct it with a reversing transaction",
   FINANCE_SETTLED_AMOUNT_LOCKED:
-    'Payouts have already been made on this row — its amount is backed by what was actually transferred, correct it with a reversing transaction',
+    'Payouts have already been made on this row. Its amount is backed by what was actually transferred, correct it with a reversing transaction',
   FINANCE_CLOSING_ROW_AMOUNT_LOCKED:
-    'This row closed an obligation — its amount is fixed in the settlement, correct it with a reversing transaction',
+    'This row closed an obligation. Its amount is fixed in the settlement, correct it with a reversing transaction',
   FINANCE_ONCHAIN_DEPOSIT_AMOUNT_LOCKED:
-    "The deposit amount has been matched against the blockchain — it can't be changed, record any discrepancy as a separate transaction",
+    "The deposit amount has been matched against the blockchain. It can't be changed, record any discrepancy as a separate transaction",
   FINANCE_CASCADE_PREVIEW_STALE: 'The data changed after the preview — refresh it and save again',
   FINANCE_SHARE_LEFT_PENDING_DURING_SAVE:
-    'One of the shares changed status while saving — nothing was saved, refresh the page and try again',
+    'One of the shares changed status while saving. Nothing was saved, refresh the page and try again',
   FINANCE_TX_HASH_INVALID:
     'Invalid transaction hash. Paste an Etherscan link or 0x followed by 64 hex characters',
   FINANCE_TX_HASH_ALREADY_CONSUMED:
@@ -82,7 +82,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS:
     "Income from November 2026 or earlier can't be paid out together with income from December 2026 or later — split the payout",
   FINANCE_EDIT_INCOME_CASH_SETTLED:
-    "Settlements have already been made against the admin's obligations for this income — the income date can't be moved across the November / December 2026 boundary",
+    "Settlements have already been made against the admin's obligations for this income. The income date can't be moved across the November / December 2026 boundary",
   FINANCE_MANAGER_CASH_OUT_OF_SCOPE:
     'This entry is outside your scope: the project is archived, unknown or not yours, the period is before December 2026, or this action is not available to a manager for this entry. As a manager you can record only entries on your own active projects and salaries of active juniors and HR, from December 2026.',
   FINANCE_MANAGER_CASH_PARTY_NOT_SELF:
@@ -127,15 +127,15 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     "A transaction that is the source of an admin obligation can't be deleted",
   FINANCE_PAY_SALARY_ONLY: 'Only a salary can be paid',
   FINANCE_DERIVATIVE_ROW_NO_SHARE_SNAPSHOT:
-    'One of the shares has no saved percentage — it can only be recalculated manually',
+    'One of the shares has no saved percentage. It can only be recalculated manually',
   FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH:
-    "The obligation for one of the shares is in another currency — it can't be recalculated",
+    "The obligation for one of the shares is in another currency. It can't be recalculated",
   FINANCE_DERIVATIVE_ROW_SETTLED_AMOUNT_UNKNOWN:
-    "How much was already paid on one of the shares isn't recorded — a manual reconciliation is needed",
+    "How much was already paid on one of the shares isn't recorded. A manual reconciliation is needed",
   FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE:
-    'One of the shares was already paid in {settledCurrency} and its new amount is in {currency} — a manual reconciliation is needed',
+    'One of the shares was already paid in {settledCurrency} and its new amount is in {currency}. A manual reconciliation is needed',
   FINANCE_DERIVATIVE_ROW_TYPE_MISMATCH_FOR_REOPEN:
-    "One of the shares was closed by an unusual transaction type — it can't return to pending payout",
+    "One of the shares was closed by an unusual transaction type. It can't return to pending payout",
   FINANCE_SALARY_ROLE_NOT_ELIGIBLE:
     'Salary can only be created for a junior, HR, a senior, or a drop',
   FINANCE_SALARY_RECEIVER_ARCHIVED: "The recipient is archived — a salary can't be created",
@@ -161,7 +161,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_DATE_LOCKED_ROW:
     "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements",
   FINANCE_TX_DATE_EDIT_REASON_REQUIRED:
-    'This date is too far back — enter a reason in the “Reason for changing the date” field',
+    'This date is too far back. Enter a reason in the “Reason for changing the date” field',
   FINANCE_PAYOUT_SINGLE_PROJECT_ONLY: 'A payout must cover only one project',
   FINANCE_NBU_RATE_UNAVAILABLE: 'The NBU exchange rate is unavailable — try again later',
   FINANCE_PAYOUT_REQUEST_NOT_FOUND: 'Payout request not found',

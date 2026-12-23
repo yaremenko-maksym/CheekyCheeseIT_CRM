@@ -60,6 +60,7 @@ const content = (over: Partial<EditContent> = {}): EditContent => ({
   run: vi.fn(() => Promise.resolve(row({ notes: 'new', updatedAt: 't2' }))),
   refresh: vi.fn(),
   onSaved: vi.fn(),
+  isFirstSend: true,
   ...over,
 })
 const losing = (over: Partial<EditContent> = {}) =>
@@ -202,7 +203,7 @@ describe('a later send asks the server first who is signed in', () => {
 
   it('an undo is a later send, though nothing is left of the save it takes back', async () => {
     confirmUserId.mockResolvedValue('u2')
-    const undo = content({ isLater: true })
+    const undo = content({ isFirstSend: false })
     expect(await sendEdit('u1', undo)).toBe('failed')
     expect(undo.run).not.toHaveBeenCalled()
   })

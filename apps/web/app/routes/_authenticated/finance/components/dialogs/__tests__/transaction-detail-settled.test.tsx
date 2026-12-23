@@ -42,6 +42,7 @@ function render(ui: ReactElement): RenderResult {
 
 const mockUser = vi.fn()
 
+vi.mock('@/hooks/use-leave-guard', () => ({ useLeaveGuard: () => ({ status: 'idle' }) }))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: mockUser() }),
 }))

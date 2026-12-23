@@ -50,12 +50,15 @@ export function ReceiptBlock({
   isExplorerOnly,
   finePointer,
   error,
+  transactionId,
 }: {
   receipt: ReceiptState
   onChange: (next: ReceiptState) => void
   isExplorerOnly: boolean
   finePointer: boolean
   error: string | undefined
+  /** The row the receipt is for, once it exists: the API scopes the upload of a MANAGER by it. */
+  transactionId?: string
 }) {
   const { t } = useLingui()
   const { user } = useAuth()
@@ -79,7 +82,8 @@ export function ReceiptBlock({
     isFocusDue.current = true
     onChange(next())
   }
-  const pick = (file: File | undefined) => file && replaceWith(() => startReceiptUpload(file, qc))
+  const pick = (file: File | undefined) =>
+    file && replaceWith(() => startReceiptUpload(file, qc, transactionId))
   // Stryker disable next-line OptionalChaining: equivalent, whoever calls it is shown together with the input.
   const choose = () => inputRef.current?.click()
 

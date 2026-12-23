@@ -9,7 +9,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TRANSACTION_DELETED_RESTORE_FIRST: /* i18n */ {
       id: 'api-error.FINANCE_TRANSACTION_DELETED_RESTORE_FIRST',
-      message: 'Транзакцію видалено — відновіть її перед цією дією',
+      message: 'Транзакцію видалено. Відновіть її перед цією дією',
     },
     FINANCE_TRANSACTION_ALREADY_DELETED: /* i18n */ {
       id: 'api-error.FINANCE_TRANSACTION_ALREADY_DELETED',
@@ -38,16 +38,16 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_ROW_AMOUNT_MISMATCH: /* i18n */ {
       id: 'api-error.FINANCE_ROW_AMOUNT_MISMATCH',
       message:
-        'Сума однієї з часток не збігається з уже виплаченим — правку заблоковано до ручної звірки',
+        'Сума однієї з часток не збігається з уже виплаченим. Правку заблоковано до ручної звірки',
     },
     FINANCE_ROW_STATE_CHANGED_WHILE_EDITING: /* i18n */ {
       id: 'api-error.FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
-      message: 'Запис змінився, поки ви з ним працювали — оновіть сторінку та спробуйте ще раз',
+      message: 'Запис змінився, поки ви з ним працювали. Оновіть сторінку та спробуйте ще раз',
     },
     FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW: /* i18n */ {
       id: 'api-error.FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW',
       message:
-        'Зміна суми оплаченої транзакції перераховує частки й зобов’язання — спершу відкрийте попередній перегляд',
+        'Зміна суми оплаченої транзакції перераховує частки й зобов’язання. Спершу відкрийте попередній перегляд',
     },
     // task-paid-salary-amount-edit — the `PAYMENT_FACT_RECORDED` refusal
     // (`classifyEditedRowLedgerFact`). A paid salary no longer lands here; what
@@ -57,7 +57,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_PAYMENT_FACT_AMOUNT_LOCKED: /* i18n */ {
       id: 'api-error.FINANCE_PAYMENT_FACT_AMOUNT_LOCKED',
       message:
-        'Суму цього платежу зафіксовано разом із курсом переказу — тут її не змінити, виправте сторнувальною транзакцією',
+        'Суму цього платежу зафіксовано разом із курсом переказу. Тут її не змінити, виправте сторнувальною транзакцією',
     },
     // CR-M-1 / COPY-M-5 — the `SALARY_OBLIGATION_OUT_OF_RANGE` refusal. The
     // salary IS editable, just not to this figure: the remedy is a different
@@ -65,7 +65,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE: /* i18n */ {
       id: 'api-error.FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE',
       message:
-        'За записаним курсом переказу ця сума дає зобов’язання поза допустимими межами — перевірте суму',
+        'За записаним курсом переказу ця сума дає зобов’язання поза допустимими межами. Перевірте суму',
     },
     // The five «this amount/field is pinned» refusals that used to be Russian
     // `@crm/shared` constants (`PAID_ROW_LOCKED_FIELD_MESSAGES`,
@@ -74,36 +74,36 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_PAID_ROW_CURRENCY_LOCKED: /* i18n */ {
       id: 'api-error.FINANCE_PAID_ROW_CURRENCY_LOCKED',
       message:
-        'Валюту оплаченого рядка не можна змінити — платіж уже пройшов у цій валюті, виправляйте сторнувальною транзакцією',
+        'Валюту оплаченого рядка не можна змінити. Платіж уже пройшов у цій валюті, виправляйте сторнувальною транзакцією',
     },
     FINANCE_PAID_ROW_SALARY_MONTH_LOCKED: /* i18n */ {
       id: 'api-error.FINANCE_PAID_ROW_SALARY_MONTH_LOCKED',
       message:
-        'Місяць зарплати в оплаченому рядку не можна змінити — за ним уже пораховано місячні підсумки, виправляйте сторнувальною транзакцією',
+        'Місяць зарплати в оплаченому рядку не можна змінити. За ним уже пораховано місячні підсумки, виправляйте сторнувальною транзакцією',
     },
     FINANCE_SETTLED_AMOUNT_LOCKED: /* i18n */ {
       id: 'api-error.FINANCE_SETTLED_AMOUNT_LOCKED',
       message:
-        'За цим рядком уже були виплати — його суму підтверджено фактично переказаним, виправляйте сторнувальною транзакцією',
+        'За цим рядком уже були виплати. Його суму підтверджено фактично переказаним, виправляйте сторнувальною транзакцією',
     },
     FINANCE_CLOSING_ROW_AMOUNT_LOCKED: /* i18n */ {
       id: 'api-error.FINANCE_CLOSING_ROW_AMOUNT_LOCKED',
       message:
-        'Цим рядком закрито зобов’язання — його суму зафіксовано в розрахунку, виправляйте сторнувальною транзакцією',
+        'Цим рядком закрито зобов’язання. Його суму зафіксовано в розрахунку, виправляйте сторнувальною транзакцією',
     },
     FINANCE_ONCHAIN_DEPOSIT_AMOUNT_LOCKED: /* i18n */ {
       id: 'api-error.FINANCE_ONCHAIN_DEPOSIT_AMOUNT_LOCKED',
       message:
-        'Суму депозиту звірено з блокчейном — її не можна змінити, розбіжність оформлюйте окремою транзакцією',
+        'Суму депозиту звірено з блокчейном. Її не можна змінити, розбіжність оформлюйте окремою транзакцією',
     },
     FINANCE_CASCADE_PREVIEW_STALE: /* i18n */ {
       id: 'api-error.FINANCE_CASCADE_PREVIEW_STALE',
-      message: 'Дані змінилися після попереднього перегляду — оновіть його і збережіть ще раз',
+      message: 'Дані змінилися після попереднього перегляду. Оновіть його і збережіть ще раз',
     },
     FINANCE_SHARE_LEFT_PENDING_DURING_SAVE: /* i18n */ {
       id: 'api-error.FINANCE_SHARE_LEFT_PENDING_DURING_SAVE',
       message:
-        'Під час збереження одна з часток змінила статус — нічого не збережено, оновіть сторінку й повторіть',
+        'Під час збереження одна з часток змінила статус. Нічого не збережено, оновіть сторінку й повторіть',
     },
     FINANCE_TX_HASH_INVALID: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_INVALID',
@@ -229,7 +229,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_EDIT_INCOME_CASH_SETTLED: /* i18n */ {
       id: 'api-error.FINANCE_EDIT_INCOME_CASH_SETTLED',
       message:
-        'За зобов’язаннями адміністратора з цього доходу вже були розрахунки — дату доходу не можна перенести через межу листопада й грудня 2026 року',
+        'За зобов’язаннями адміністратора з цього доходу вже були розрахунки. Дату доходу не можна перенести через межу листопада й грудня 2026 року',
     },
     FINANCE_MANAGER_CASH_OUT_OF_SCOPE: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
@@ -361,26 +361,26 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_DERIVATIVE_ROW_NO_SHARE_SNAPSHOT: /* i18n */ {
       id: 'api-error.FINANCE_DERIVATIVE_ROW_NO_SHARE_SNAPSHOT',
-      message: 'В однієї з часток не збережено відсоток — перерахувати її можна лише вручну',
+      message: 'В однієї з часток не збережено відсоток. Перерахувати її можна лише вручну',
     },
     FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH: /* i18n */ {
       id: 'api-error.FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH',
       message:
-        'Зобов’язання за однією з часток записане в іншій валюті — перерахувати його не можна',
+        'Зобов’язання за однією з часток записане в іншій валюті. Перерахувати його не можна',
     },
     FINANCE_DERIVATIVE_ROW_SETTLED_AMOUNT_UNKNOWN: /* i18n */ {
       id: 'api-error.FINANCE_DERIVATIVE_ROW_SETTLED_AMOUNT_UNKNOWN',
-      message: 'Не записано, скільки вже виплачено за однією з часток — потрібна ручна звірка',
+      message: 'Не записано, скільки вже виплачено за однією з часток. Потрібна ручна звірка',
     },
     FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE: /* i18n */ {
       id: 'api-error.FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE',
       message:
-        'За однією з часток уже виплачено в {settledCurrency}, а нова сума в {currency} — потрібна ручна звірка',
+        'За однією з часток уже виплачено в {settledCurrency}, а нова сума в {currency}. Потрібна ручна звірка',
     },
     FINANCE_DERIVATIVE_ROW_TYPE_MISMATCH_FOR_REOPEN: /* i18n */ {
       id: 'api-error.FINANCE_DERIVATIVE_ROW_TYPE_MISMATCH_FOR_REOPEN',
       message:
-        'Одну з часток закрила транзакція нетипового виду — повернути її до очікування виплати не можна',
+        'Одну з часток закрила транзакція нетипового виду. Повернути її до очікування виплати не можна',
     },
     FINANCE_SALARY_ROLE_NOT_ELIGIBLE: /* i18n */ {
       id: 'api-error.FINANCE_SALARY_ROLE_NOT_ELIGIBLE',
@@ -450,7 +450,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TX_DATE_EDIT_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_EDIT_REASON_REQUIRED',
-      message: 'Дата надто далеко в минулому — вкажіть причину в полі «Причина зміни дати»',
+      message: 'Дата надто далеко в минулому. Вкажіть причину в полі «Причина зміни дати»',
     },
     FINANCE_PAYOUT_SINGLE_PROJECT_ONLY: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_SINGLE_PROJECT_ONLY',

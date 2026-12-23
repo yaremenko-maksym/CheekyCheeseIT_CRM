@@ -135,12 +135,12 @@ describe('row actions of the redesigned detail on an ADMIN-period row', () => {
     expect(await screen.findByRole('button', { name: 'Дія' })).toBeInTheDocument()
   })
   it('pane: badge beside the title, no action buttons', async () => {
-    renderBoth(OLD, <TransactionDetailPane tx={OLD} actions={actions} />)
+    renderBoth(OLD, <TransactionDetailPane onAttachReceipt={() => {}} tx={OLD} actions={actions} />)
     expect(await screen.findByTestId('tx-admin-period-badge')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Дія' })).toBeNull()
   })
   it('pane control: actions, no badge', async () => {
-    renderBoth(ROW, <TransactionDetailPane tx={ROW} actions={actions} />)
+    renderBoth(ROW, <TransactionDetailPane onAttachReceipt={() => {}} tx={ROW} actions={actions} />)
     expect(await screen.findByRole('button', { name: 'Дія' })).toBeInTheDocument()
     expect(screen.queryByTestId('tx-admin-period-badge')).toBeNull()
   })

@@ -40,8 +40,8 @@ export interface EditContent {
   request: EditRequest
   form: EditForm
   run: () => Promise<TransactionDto>
-  /** Sent some time after its form, such as an undo: who is signed in may have changed. */
-  isLater?: boolean
+  /** `false` for a send some time after its form, such as an undo: another person may be signed in. */
+  isFirstSend: boolean
   /** Takes the row as the server has it now into the lists and refreshes them. */
   refresh: (now: TransactionDto | null) => void
   /** Called once, when the save is known to have landed. */
@@ -76,7 +76,9 @@ function emit(): void {
   for (const listener of listeners) listener()
 }
 
-const isBusy = (write: EditWrite): boolean => write.phase === 'saving' || write.phase === 'unknown'
+/** On its way, or without an answer: the row takes no other edit. */
+export const isBusyEdit = (write: EditWrite): boolean =>
+  write.phase === 'saving' || write.phase === 'unknown'
 
 /** Whether the person still has to do something about it. */
 export const isUnresolvedEdit = (write: EditWrite): boolean => write.phase !== 'saving'
@@ -93,7 +95,7 @@ function release(txId: string): void {
 
 function put(write: EditWrite): void {
   writes = [...writes.filter((w) => w.tx.id !== write.tx.id), write]
-  if (!isBusy(write)) release(write.tx.id)
+  if (!isBusyEdit(write)) release(write.tx.id)
   emit()
 }
 
@@ -165,7 +167,7 @@ export async function checkEdit(txId: string): Promise<void> {
 export async function sendEdit(userId: string, content: EditContent): Promise<EditResult> {
   const { tx } = content
   const last = getEdit(tx.id)
-  if (last && isBusy(last)) return 'held'
+  if (last && isBusyEdit(last)) return 'held'
   const write: EditWrite = {
     ...content,
     userId,
@@ -179,7 +181,7 @@ export async function sendEdit(userId: string, content: EditContent): Promise<Ed
   }
   put(write)
   holds.set(tx.id, holdReload('mutation'))
-  if (last || content.isLater) {
+  if (last || !content.isFirstSend) {
     // A sign-in in another tab changes the cookie under this page (see `resend` in create-drafts).
     const viewer = await confirmUserId()
     if (!isCurrent(write)) return 'failed'
@@ -207,7 +209,7 @@ export async function sendEdit(userId: string, content: EditContent): Promise<Ed
 /** The person let the values go. A save nobody knows the outcome of is not theirs to let go. */
 export function dropEdit(txId: string): void {
   const write = getEdit(txId)
-  if (!write || isBusy(write)) return
+  if (!write || isBusyEdit(write)) return
   if (write.form.receipt && write.form.receipt !== 'removed') dropReceiptUpload(write.form.receipt)
   remove(txId)
 }
@@ -220,6 +222,15 @@ export function forgetForeignEdits(userId: string): void {
     remove(tx.id)
     if (getRowWrite(tx.id)?.phase === 'unknown') loseRowWrite(tx.id)
   }
+}
+
+export function useForgetForeignEdits(): void {
+  const { user } = useAuth()
+  // Stryker disable next-line OptionalChaining: the pill is mounted for a signed-in user only.
+  const userId = user?.id
+  useEffect(() => {
+    if (userId) forgetForeignEdits(userId)
+  }, [userId])
 }
 
 /** Marks the form of a transaction as on screen for as long as it is. */

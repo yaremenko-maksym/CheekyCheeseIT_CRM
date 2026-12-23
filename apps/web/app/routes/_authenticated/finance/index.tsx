@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
 import { Hash, Plus, Wallet } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { formatMonthLabel } from '@crm/shared'
@@ -58,6 +58,8 @@ import { CheckHashDialog } from './components/dialogs/CheckHashDialog'
 import { RestoreTransactionDialog } from './components/dialogs/RestoreTransactionDialog'
 import { AdminEditTransactionDialog } from './components/dialogs/AdminEditTransactionDialog'
 import { AttachReceiptSheet } from './components/dialogs/AttachReceiptSheet'
+import type { EditKind } from './edit-request'
+import { openEdit, useEditRequest, type EditWrite } from './edit-writes'
 import { DropFinancePage } from './components/DropFinancePage'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutStrip } from './components/CompanySharePayoutStrip'
@@ -133,12 +135,14 @@ function FinancePage() {
   const isDrop = role === 'DROP'
 
   const [showCreate, setShowCreate] = useState(false)
-  const isFormWanted = useSheetRequest() !== null || showCreate
   const leaveForm = useRef<LeaveSheet>(null)
   const [salaryPartSource, setSalaryPartSource] = useState<TransactionDto | null>(null)
   const [validateTx, setValidateTx] = useState<TransactionDto | null>(null)
-  const [editTx, setEditTx] = useState<TransactionDto | null>(null)
-  const [adminEditTx, setAdminEditTx] = useState<TransactionDto | null>(null)
+  /** The transaction whose edit form is open; one form at a time. */
+  const [editing, setEditing] = useState<{ kind: EditKind; tx: TransactionDto } | null>(null)
+  const leaveAdminEdit = useRef<LeaveSheet>(null)
+  const leaveSeniorEdit = useRef<LeaveSheet>(null)
+  const leaveReceipt = useRef<LeaveSheet>(null)
   const [deleteTx, setDeleteTx] = useState<TransactionDto | null>(null)
   // task-soft-delete-and-money-audit (AC3). ADMIN-only «показать
   // удалённые» toggle — default OFF, matching the server's default-hidden
@@ -168,9 +172,6 @@ function FinancePage() {
   // dialog is currently open. Visible to ADMIN and MANAGER (the row
   // button itself is hidden for other roles — see TransactionRow).
   const [confirmPayoutTx, setConfirmPayoutTx] = useState<TransactionDto | null>(null)
-  // task-receipts-frontend. Row-icon entry point — opens AttachReceiptSheet
-  // for the clicked tx (attach if it has no receipt yet, replace otherwise).
-  const [attachReceiptTx, setAttachReceiptTx] = useState<TransactionDto | null>(null)
 
   const openPayoutDetail = useCallback((payoutRequestId: string) => {
     setPayoutDetailId(payoutRequestId)
@@ -243,13 +244,36 @@ function FinancePage() {
   const [detailTx, setDetailTx] = useListedDetail(transactions, txLoading, focusAfterDroppedDetail)
   const { rows: listedRows, onOpen: openRow } = useDraftRows(transactions, search, setDetailTx)
   const docked = useMediaQuery(DOCK_QUERY)
-  const isBesideForm = docked && isFormWanted
+  const isCreateWanted = useSheetRequest() !== null || showCreate
+  const isBesideForm = docked && (isCreateWanted || editing !== null)
   // Beside the open form the list stays in use: what a row opens takes the place of the form.
   const instead =
     <T,>(run: (arg: T) => void) =>
-    (arg: T) =>
-      // Stryker disable next-line OptionalChaining: the dialog is mounted wherever the form can open.
-      isBesideForm ? leaveForm.current?.(() => run(arg)) : run(arg)
+    (arg: T) => {
+      if (!isBesideForm) return run(arg)
+      if (!editing) {
+        // Stryker disable next-line OptionalChaining: the dialog is mounted wherever the form can open.
+        leaveForm.current?.(() => run(arg))
+        return
+      }
+      const leaves = { admin: leaveAdminEdit, senior: leaveSeniorEdit, receipt: leaveReceipt }
+      // Stryker disable next-line OptionalChaining: the form of `editing` is mounted.
+      leaves[editing.kind].current?.(() => {
+        setEditing(null)
+        run(arg)
+      })
+    }
+  const openEditOf = (kind: EditKind) => instead((tx: TransactionDto) => setEditing({ kind, tx }))
+  const closeEdit = () => setEditing(null)
+  const editOf = (kind: EditKind) => (editing?.kind === kind ? editing.tx : null)
+  // «Відкрити» of the pill: the form of the edit it stands for, on the row that edit started from.
+  const requestedEdit = useEditRequest()
+  const openRequestedEdit = useEffectEvent((write: EditWrite) => openEditOf(write.kind)(write.tx))
+  useEffect(() => {
+    if (!requestedEdit) return
+    openEdit(null)
+    openRequestedEdit(requestedEdit)
+  }, [requestedEdit])
   const openNewForm = instead(() => setShowCreate(true))
   const openListed = (tx: TransactionDto) => {
     openRow(tx)
@@ -543,15 +567,15 @@ function FinancePage() {
   // The §1.2 row actions, reached from the detail on phone / tablet (gates live in getRowActions).
   const rowActionHandlers: RowActionHandlers = {
     onValidate: setValidateTx,
-    onEdit: setEditTx,
-    onAdminEdit: setAdminEditTx,
+    onEdit: openEditOf('senior'),
+    onAdminEdit: openEditOf('admin'),
     onDelete: setDeleteTx,
     onPaySalary: setPaySalaryTx,
     onAddSalaryPart: instead(openSalaryPart),
     onSettleSeniorPayout,
     onOpenPayoutDetail: openPayoutDetail,
     onConfirmPayout: setConfirmPayoutTx,
-    onAttachReceipt: setAttachReceiptTx,
+    onAttachReceipt: openEditOf('receipt'),
     ...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {}),
     ...(isAdmin ? { onRestore: setRestoreTx } : {}),
   }
@@ -728,6 +752,7 @@ function FinancePage() {
                       key={detailTx.id}
                       tx={detailTx}
                       actions={renderRowActions(rowActionHandlers)}
+                      onAttachReceipt={openEditOf('receipt')}
                     />
                   ) : null
                 }
@@ -759,8 +784,8 @@ function FinancePage() {
                       search={search}
                       onSearchChange={onSearchChange}
                       onValidate={setValidateTx}
-                      onEdit={setEditTx}
-                      onAdminEdit={setAdminEditTx}
+                      onEdit={openEditOf('senior')}
+                      onAdminEdit={openEditOf('admin')}
                       onDelete={setDeleteTx}
                       onPaySalary={setPaySalaryTx}
                       onAddSalaryPart={instead(openSalaryPart)}
@@ -768,7 +793,7 @@ function FinancePage() {
                       onOpenPayoutDetail={openPayoutDetail}
                       {...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {})}
                       onConfirmPayout={setConfirmPayoutTx}
-                      onAttachReceipt={setAttachReceiptTx}
+                      onAttachReceipt={openEditOf('receipt')}
                       onDetail={instead(openListed)}
                       {...(canCreate ? { onCreate: () => openNewForm(undefined) } : {})}
                       selectedId={deskDetail?.id ?? null}
@@ -815,8 +840,16 @@ function FinancePage() {
               onClose={() => setValidateTx(null)}
               onAdvance={(nextTx) => setValidateTx(nextTx)}
             />
-            <EditSeniorIncomeDialog tx={editTx} onClose={() => setEditTx(null)} />
-            <AdminEditTransactionDialog tx={adminEditTx} onClose={() => setAdminEditTx(null)} />
+            <EditSeniorIncomeDialog
+              tx={editOf('senior')}
+              onClose={closeEdit}
+              leaveRef={leaveSeniorEdit}
+            />
+            <AdminEditTransactionDialog
+              tx={editOf('admin')}
+              onClose={closeEdit}
+              leaveRef={leaveAdminEdit}
+            />
             <PaySalaryDialog tx={paySalaryTx} onClose={() => setPaySalaryTx(null)} />
             {/* task-senior-settle-owner: senior IOU pay dialog (salary-style funding). */}
             <SettleSeniorPayoutDialog tx={settleSeniorTx} onClose={() => setSettleSeniorTx(null)} />
@@ -850,8 +883,12 @@ function FinancePage() {
                   }
                 : {})}
             />
-            {/* task-receipts-frontend: row-icon attach/replace entry point. */}
-            <AttachReceiptSheet tx={attachReceiptTx} onClose={() => setAttachReceiptTx(null)} />
+            {/* task-receipts-frontend: attach / replace from a row or its detail. */}
+            <AttachReceiptSheet
+              tx={editOf('receipt')}
+              onClose={closeEdit}
+              leaveRef={leaveReceipt}
+            />
 
             {/* Delete confirmation — soft delete with a mandatory reason. */}
             <DeleteTransactionDialog tx={deleteTx} onClose={() => setDeleteTx(null)} />
@@ -873,6 +910,10 @@ function FinancePage() {
           actions={renderRowActions(
             docked ? rowActionHandlers : closeDetailThen(rowActionHandlers),
           )}
+          onAttachReceipt={(tx) => {
+            if (!docked) setDetailTx(null)
+            openEditOf('receipt')(tx)
+          }}
         />
       </div>
     </div>

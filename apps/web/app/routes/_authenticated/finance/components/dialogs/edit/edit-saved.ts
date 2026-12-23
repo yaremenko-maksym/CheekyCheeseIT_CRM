@@ -1,0 +1,107 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { msg } from '@lingui/core/macro'
+import { toast } from 'sonner'
+import type { AdminUpdateTransactionDto, Locale, TransactionDto } from '@crm/shared'
+import { i18n } from '@/lib/i18n'
+import { snackbar, undoToast } from '@/lib/undo-toast'
+import { financeApi } from '../../../api'
+import { typeLabelMessage } from '../../../constants'
+import { signedAmount, signedMoney } from '../../../draft-view'
+import {
+  editFormOf,
+  hasStoredReceipt,
+  undoRequest,
+  type EditKind,
+  type EditRequest,
+} from '../../../edit-request'
+import { sendEdit } from '../../../edit-writes'
+import { openSavedRow } from '../../../open-saved-row'
+import type { Currency } from '../create-transaction/shared'
+
+/** «+1 250,50 USD» of a stored row. */
+export const rowMoney = (
+  tx: Pick<TransactionDto, 'type' | 'amount' | 'currency'>,
+  locale: Locale,
+): string => signedMoney(signedAmount(tx.type, Number(tx.amount)), tx.currency as Currency, locale)
+
+const KEYS: Record<EditKind, string[][]> = {
+  admin: [['finance-summary'], ['invoices'], ['documents'], ['admin', 'summary']],
+  senior: [['finance-summary'], ['senior', 'summary']],
+  receipt: [],
+}
+
+/** The saved row is in every list at once: the next edit starts from it, not from an older copy. */
+export function refreshEdited(
+  qc: QueryClient,
+  kind: EditKind,
+  id: string,
+  now: TransactionDto | null,
+): void {
+  if (now) {
+    qc.setQueriesData({ queryKey: ['transactions'] }, (rows: unknown) =>
+      Array.isArray(rows)
+        ? rows.map((row: TransactionDto) => (row.id === id ? { ...row, ...now } : row))
+        : rows,
+    )
+    qc.setQueryData(['transaction', id], now)
+  }
+  for (const queryKey of [['transactions'], ['transaction', id], ...KEYS[kind]])
+    void qc.invalidateQueries({ queryKey })
+}
+
+interface Saved {
+  kind: EditKind
+  before: TransactionDto
+  request: EditRequest
+  now: TransactionDto
+  userId: string
+  refresh: (now: TransactionDto | null) => void
+  locale: Locale
+}
+
+/** Says that an edit is saved, with the way back where there is one. */
+export function tellSaved({ kind, before, request, now, userId, refresh, locale }: Saved): void {
+  // The edit is saved, but its invoice is not in step with it: the server says which way out there is.
+  if (now.invoiceReissueIncomplete === 'SELF_REPAIRABLE')
+    toast.warning(i18n._(msg`Рахунок не перевипущено. Збережіть транзакцію ще раз.`))
+  else if (now.invoiceReissueIncomplete === 'MANUAL_CHECK')
+    toast.warning(i18n._(msg`Рахунок розійшовся із сумою. Потрібна ручна звірка.`))
+
+  const what = `${i18n._(typeLabelMessage(now.type))} ${rowMoney(now, locale)}`
+  const undo = kind === 'admin' ? undoRequest(before, request as AdminUpdateTransactionDto) : null
+  if (undo) {
+    undoToast({
+      message: msg`Зміни збережено. ${what}`,
+      undo: async () => {
+        // A failed undo stays with the pill and the row, like every edit that did not land.
+        await sendEdit(userId, {
+          kind,
+          tx: now,
+          request: undo,
+          form: { ...editFormOf(now), ...detailsOf(before, undo) },
+          run: () => financeApi.adminUpdateTransaction(now.id, undo),
+          isFirstSend: false,
+          refresh,
+          onSaved: () => snackbar({ message: msg`Зміни скасовано. ${what}` }),
+        })
+      },
+    })
+    return
+  }
+  snackbar({
+    message:
+      kind !== 'receipt'
+        ? msg`Зміни збережено. ${what}`
+        : hasStoredReceipt(before)
+          ? msg`Чек замінено. ${what}`
+          : msg`Чек прикріплено. ${what}`,
+    action: { label: msg`Відкрити`, run: () => openSavedRow(now.id, userId) },
+  })
+}
+
+/** The fields of the form an undo puts back, as they were. */
+function detailsOf(before: TransactionDto, undo: AdminUpdateTransactionDto) {
+  const { notes, category, salaryMonth, txDate } = editFormOf(before)
+  const details = { notes, category, salaryMonth, txDate }
+  return Object.fromEntries(Object.entries(details).filter(([field]) => field in undo))
+}

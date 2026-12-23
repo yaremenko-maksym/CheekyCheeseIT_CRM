@@ -14,14 +14,24 @@ const outcomes = new WeakMap<File, Outcome>()
 const requests = new WeakMap<File, AbortController>()
 
 /** Sends the file at once, through the upload queue, and returns the receipt it is part of. */
-export function startReceiptUpload(file: File, qc: QueryClient): ReceiptState {
+export function startReceiptUpload(
+  file: File,
+  qc: QueryClient,
+  transactionId?: string,
+): ReceiptState {
   const request = new AbortController()
   requests.set(file, request)
   const { id } = enqueueUpload(file.name, async (onProgress) => {
     try {
       if (!navigator.onLine) throw new OfflineWriteError()
       const { signal } = request
-      const doc = await uploadDocument({ file, category: 'RECEIPT', onProgress, signal })
+      const doc = await uploadDocument({
+        file,
+        category: 'RECEIPT',
+        onProgress,
+        signal,
+        ...(transactionId && { transactionId }),
+      })
       outcomes.set(file, { documentId: doc.id })
     } catch (error) {
       outcomes.set(file, { error })

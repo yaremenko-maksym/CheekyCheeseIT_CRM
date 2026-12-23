@@ -31,7 +31,8 @@ export const draftIdOfRow = (rowId: string): string | null =>
 /** The focusable part of a listed row: the table row itself, or the button of a list row. */
 export function txRowControl(rowId: string): HTMLElement | null {
   const row = document.querySelector<HTMLElement>(`[data-tx-id="${CSS.escape(rowId)}"]`)
-  return row && !row.matches('tr') ? row.querySelector('button') : row
+  // A swipe tile comes before the row in the page, but the keyboard skips it.
+  return row && !row.matches('tr') ? row.querySelector('button:not([tabindex="-1"])') : row
 }
 export const optimisticRowId = (draftId: string): string => `${OPTIMISTIC}${draftId}`
 

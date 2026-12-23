@@ -1,0 +1,948 @@
+/**
+ * What the three edits of an existing transaction do between opening and closing: validation, the
+ * confirms, each outcome of the save, the way out. The fields and requests per kind are in
+ * `edit-requests.test.tsx`; the plan of a paid amount in `cascade-impact-panel.test.tsx`.
+ */
+import type { ReactNode } from 'react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import type { TransactionDto } from '@crm/shared'
+import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+const send = vi.hoisted(() => ({
+  adminUpdateTransaction: vi.fn(),
+  updateSeniorIncome: vi.fn(),
+  attachReceipt: vi.fn(),
+  getEditCascadePreview: vi.fn(),
+  getTransaction: vi.fn(),
+}))
+const auth = vi.hoisted(() => ({ user: { id: 'u1', role: 'ADMIN' } }))
+const guard = vi.hoisted(() => ({
+  status: 'idle' as 'idle' | 'blocked',
+  reset: vi.fn(),
+  on: vi.fn((_isOn: boolean) => {}),
+}))
+const feedback = vi.hoisted(() => ({ snackbar: vi.fn(), undoToast: vi.fn() }))
+const media = vi.hoisted(() => ({ fine: true }))
+const upload = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-leave-guard', () => ({
+  useLeaveGuard: (isOn: boolean) => {
+    guard.on(isOn)
+    return { status: isOn ? guard.status : 'idle', reset: guard.reset }
+  },
+}))
+vi.mock('@/hooks/use-device-class', async (original) => ({
+  ...(await original<typeof import('@/hooks/use-device-class')>()),
+  useMediaQuery: () => media.fine,
+}))
+vi.mock('@/lib/undo-toast', () => feedback)
+vi.mock('@/components/ui/date-picker', () => ({
+  DatePickerField: ({
+    value,
+    onChange,
+    disabled,
+  }: {
+    value: string
+    onChange: (v: string) => void
+    disabled?: boolean
+  }) => (
+    <input
+      data-testid="admin-edit-tx-date"
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  ),
+}))
+vi.mock('@/context/auth', () => ({ useAuth: () => auth }))
+vi.mock('@/hooks/use-documents', async (original) => ({
+  ...(await original<typeof import('@/hooks/use-documents')>()),
+  uploadDocument: upload,
+}))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn().mockResolvedValue({ data: [] }) } }))
+vi.mock('../../../api', () => ({ financeApi: send }))
+
+import { setSessionCheck } from '@/lib/session-check'
+import { getEdit, resetEdits } from '../../../edit-writes'
+import { getRowWrite, resetRowWrites } from '../../../row-writes'
+import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
+import { AttachReceiptSheet } from '../AttachReceiptSheet'
+import { EditSeniorIncomeDialog } from '../EditSeniorIncomeDialog'
+
+const DOC = '11111111-1111-4111-8111-111111111111'
+const LINK = 'https://drive.google.com/file/receipt'
+const OTHER_LINK = 'https://drive.google.com/file/other'
+const BAD_LINK = 'https://etherscan.io/tx/0x12'
+
+const row = (over: Partial<TransactionDto> = {}) =>
+  ({
+    id: 'tx-1',
+    type: 'EXPENSE',
+    status: 'PENDING',
+    amount: '1200.000000',
+    currency: 'USD',
+    notes: 'Старий опис',
+    receiverLabel: 'Оренда',
+    salaryMonth: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    payoutRequestId: null,
+    projectName: 'Альфа',
+    rejectionReason: null,
+    txDate: '2026-11-09T00:00:00.000Z',
+    createdAt: '2026-11-09T10:00:00.000Z',
+    updatedAt: 't1',
+    ...over,
+  }) as TransactionDto
+const income = (over: Partial<TransactionDto> = {}) =>
+  row({ type: 'SENIOR_INCOME', status: 'REJECTED', receiverLabel: null, ...over })
+
+type Form = (p: { tx: TransactionDto | null; onClose: () => void }) => ReactNode
+interface Kind {
+  name: string
+  Form: Form
+  tx: TransactionDto
+  call: Mock
+  submit: string
+  sheet: string
+}
+const ADMIN: Kind = {
+  name: 'admin',
+  Form: AdminEditTransactionDialog,
+  tx: row(),
+  call: send.adminUpdateTransaction,
+  submit: 'admin-edit-save',
+  sheet: 'admin-edit',
+}
+const SENIOR: Kind = {
+  name: 'senior',
+  Form: EditSeniorIncomeDialog,
+  tx: income(),
+  call: send.updateSeniorIncome,
+  submit: 'edit-senior-income-resubmit',
+  sheet: 'edit-senior-income',
+}
+const RECEIPT: Kind = {
+  name: 'receipt',
+  Form: AttachReceiptSheet,
+  tx: row(),
+  call: send.attachReceipt,
+  submit: 'attach-receipt-sheet-submit',
+  sheet: 'attach-receipt-sheet',
+}
+const EDITS = [ADMIN, SENIOR]
+const ALL = [ADMIN, SENIOR, RECEIPT]
+
+function open({ Form }: Pick<Kind, 'Form'>, tx: TransactionDto | null) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const onClose = vi.fn()
+  const at = (next: TransactionDto | null) => (
+    <QueryClientProvider client={client}>
+      <Form tx={next} onClose={onClose} />
+    </QueryClientProvider>
+  )
+  const view = render(at(tx), { wrapper: I18nTestProvider })
+  return { client, onClose, show: (next: TransactionDto | null) => view.rerender(at(next)) }
+}
+
+const press = (id: string) => fireEvent.click(screen.getByTestId(id))
+const fill = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } })
+const amount = () => screen.getByTestId<HTMLInputElement>('amount-currency-amount-input')
+const notes = () => screen.getByLabelText<HTMLTextAreaElement>('Опис')
+const link = () => screen.getByTestId<HTMLInputElement>('receipt-input-url-field')
+const typeLink = (value: string) => {
+  press('receipt-input-mode-url')
+  fill(link(), value)
+}
+const tick = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+/** One change that saves without a confirm. */
+const change = (kind: Kind, value = 'Новий опис') =>
+  kind === RECEIPT ? typeLink(value === 'Новий опис' ? LINK : value) : fill(notes(), value)
+
+const refused = (code?: string, status = 400) =>
+  Object.assign(new Error('raw server text'), {
+    isAxiosError: true,
+    response: { status, data: { statusCode: status, code, message: 'raw server text' } },
+  })
+const lost = () => Object.assign(new Error('Network Error'), { isAxiosError: true })
+function pending() {
+  let settle = { resolve: (_: TransactionDto) => {}, reject: (_: unknown) => {} }
+  const promise = new Promise<TransactionDto>((resolve, reject) => (settle = { resolve, reject }))
+  return { promise, resolve: settle.resolve, reject: settle.reject }
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  vi.clearAllMocks()
+  resetRowWrites()
+  resetEdits()
+  auth.user = { id: 'u1', role: 'ADMIN' }
+  guard.status = 'idle'
+  media.fine = true
+  setSessionCheck({ confirmUserId: () => Promise.resolve('u1'), knownUserId: () => 'u1' })
+  for (const kind of ALL) kind.call.mockResolvedValue({ ...kind.tx, updatedAt: 't2' })
+  send.getTransaction.mockResolvedValue(row())
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('the heading', () => {
+  it('names the kind and the amount the row had', () => {
+    open(ADMIN, row())
+    const sheet = screen.getByTestId('admin-edit')
+    expect(within(sheet).getByRole('heading', { name: 'Редагування' })).toBeInTheDocument()
+    expect(sheet).toHaveTextContent('Витрата')
+    expect(sheet).toHaveTextContent(/було −1\s200,00\sUSD/)
+  })
+
+  it('a rejected income says what a save does and why it was rejected', () => {
+    open(SENIOR, income({ rejectionReason: 'Немає чека' }))
+    expect(screen.getByRole('heading', { name: 'Виправити дохід' })).toBeInTheDocument()
+    expect(screen.getByTestId('edit-senior-income-rejection-panel')).toHaveTextContent(
+      'Дохід відхилено. Після збереження він знову піде на валідацію.',
+    )
+    expect(screen.getByTestId('edit-senior-income-rejection-reason')).toHaveTextContent(
+      'Немає чека',
+    )
+    expect(screen.getByText('Альфа')).toBeInTheDocument()
+    expect(screen.getByTestId('edit-senior-income-resubmit')).toHaveTextContent(
+      'Зберегти й надіслати',
+    )
+  })
+
+  it('no reason and no project: neither is named', () => {
+    open(SENIOR, income({ projectName: null }))
+    expect(screen.queryByText('Причина відмови:')).toBeNull()
+    expect(screen.queryByText('Проєкт')).toBeNull()
+  })
+
+  it('an income that is not rejected any more is only read', () => {
+    open(SENIOR, income({ status: 'PENDING' }))
+    expect(screen.getByTestId('edit-senior-income-not-editable')).toBeInTheDocument()
+    expect(screen.queryByTestId('edit-senior-income-resubmit')).toBeNull()
+    expect(screen.getByTestId('edit-senior-income-cancel')).toHaveTextContent('Закрити')
+  })
+
+  it.each([
+    [{ payoutRequestId: DOC }, 'вона прив’язана до заявки на виплату'],
+    [{ type: 'PAYOUT_CONFIRMED' as const }, 'Суму виплати підтверджено виконаним переказом'],
+  ])('a row that cannot be edited says why: %o', (over, text) => {
+    open(ADMIN, row(over))
+    expect(screen.getByTestId('admin-edit-not-editable')).toHaveTextContent(text)
+  })
+
+  it('an edit is nothing while no row is chosen', () => {
+    open(ADMIN, null)
+    expect(screen.queryByTestId('admin-edit')).toBeNull()
+  })
+})
+
+describe.each(EDITS)('the amount in the $name edit', (kind) => {
+  it.each(ENTERED_AMOUNTS)('%s, %s: sends %s', async (text, how, sent) => {
+    open(kind, kind.tx)
+    await enterAmount(amount(), text, how)
+    press(kind.submit)
+    if (sent !== null) fireEvent.click(await screen.findByTestId('edit-confirm-money-save'))
+    await expectAmountSent(kind.call, 'amount', sent)
+  })
+
+  it.each([
+    ['', 'Вкажіть коректну суму'],
+    ['600000', 'Сума не може перевищувати 500 000'],
+    ['1.1234567', 'Не більше 6 знаків після крапки. Інакше суму буде округлено'],
+  ])('"%s" is refused on its field, and the error goes with the first edit', (text, message) => {
+    open(kind, kind.tx)
+    fill(amount(), text)
+    expect(screen.queryByText(message)).toBeNull()
+    press(kind.submit)
+    expect(amount()).toHaveAccessibleDescription(message)
+    expect(amount()).toHaveFocus()
+    expect(kind.call).not.toHaveBeenCalled()
+    fill(amount(), '500000')
+    expect(screen.queryByText(message)).toBeNull()
+  })
+
+  it('a stored amount with a fraction opens readable and is not sent again', async () => {
+    open(kind, { ...kind.tx, amount: '45.125000' })
+    expect(amount()).toHaveValue('45.1250')
+    change(kind)
+    press(kind.submit)
+    await waitFor(() => expect(kind.call).toHaveBeenCalledTimes(1))
+    expect(kind.call.mock.calls[0]).toEqual(['tx-1', { notes: 'Новий опис' }])
+  })
+
+  it('new money is asked about first, and sent once', async () => {
+    open(kind, kind.tx)
+    fill(amount(), '1250.5')
+    press(kind.submit)
+    const confirm = screen.getByTestId('edit-confirm-money')
+    const sign = kind === ADMIN ? '−' : '\\+'
+    expect(confirm).toHaveTextContent('Старий опис')
+    expect(confirm).toHaveTextContent('09 лист. 2026')
+    expect(confirm).toHaveTextContent(new RegExp(`Було${sign}1\\s200,00\\sUSD`))
+    expect(confirm).toHaveTextContent(new RegExp(`Стане${sign}1\\s250,50\\sUSD`))
+    expect(confirm).toHaveTextContent(new RegExp(`Різниця${sign}50,50\\sUSD`))
+    expect(kind.call).not.toHaveBeenCalled()
+
+    press('edit-confirm-money-back')
+    await waitFor(() => expect(screen.queryByTestId('edit-confirm-money')).toBeNull())
+    expect(amount()).toHaveValue('1250.5')
+    expect(kind.call).not.toHaveBeenCalled()
+
+    press(kind.submit)
+    press('edit-confirm-money-save')
+    await waitFor(() => expect(kind.call).toHaveBeenCalledTimes(1))
+    expect(kind.call).toHaveBeenCalledWith('tx-1', { amount: 1250.5 })
+  })
+})
+
+it('two currencies have no difference; a row without a text is named by its kind', async () => {
+  open(ADMIN, row({ notes: null, currency: 'USDT' }))
+  await userEvent.click(screen.getByRole('combobox', { name: /Валюта/ }))
+  await userEvent.click(await screen.findByRole('option', { name: /EUR/ }))
+  press('admin-edit-save')
+  const confirm = screen.getByTestId('edit-confirm-money')
+  expect(within(confirm).getByRole('heading')).toHaveTextContent('Витрата')
+  expect(confirm).not.toHaveTextContent('Різниця')
+  press('edit-confirm-money-save')
+  await waitFor(() =>
+    expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', { currency: 'EUR' }),
+  )
+})
+
+describe('the category of an expense', () => {
+  const category = () => screen.getByTestId<HTMLInputElement>('admin-edit-expense-category-input')
+  it('keeps an imported text as it is, and a chip fills in its translated one', () => {
+    open(ADMIN, row({ receiverLabel: 'RumpUp service' }))
+    expect(category()).toHaveValue('RumpUp service')
+    press('admin-edit-expense-category-suggestion-0')
+    expect(category().value).not.toBe('RumpUp service')
+    expect(category()).toHaveValue(
+      screen.getByTestId('admin-edit-expense-category-suggestion-0').textContent!,
+    )
+  })
+  it('a category that was there cannot be emptied', () => {
+    open(ADMIN, row())
+    fill(category(), ' ')
+    press('admin-edit-save')
+    expect(category()).toHaveAccessibleDescription('Вкажіть категорію витрати')
+    expect(category()).toHaveFocus()
+    expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+  })
+  it('one that never was does not stop another change', async () => {
+    open(ADMIN, row({ receiverLabel: null }))
+    expect(category()).toHaveValue('')
+    fill(notes(), '')
+    press('admin-edit-save')
+    await waitFor(() =>
+      expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', { notes: null }),
+    )
+  })
+})
+
+describe('the date', () => {
+  const date = () => screen.getByTestId<HTMLInputElement>('admin-edit-tx-date')
+  const reason = () => screen.getByTestId<HTMLInputElement>('admin-edit-tx-date-reason-input')
+  const NEEDS_REASON = 'Вкажіть причину зміни дати'
+
+  it('another day asks for a reason only when it is older than the window', async () => {
+    open(ADMIN, row())
+    expect(date()).toHaveValue('2026-11-09')
+    expect(screen.queryByTestId('admin-edit-tx-date-reason')).toBeNull()
+    fill(date(), '2020-01-01')
+    press('admin-edit-save')
+    expect(reason()).toHaveAccessibleDescription(NEEDS_REASON)
+    expect(reason()).toHaveFocus()
+    expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+    fill(reason(), '  Пізня виписка ')
+    expect(screen.queryByText(NEEDS_REASON)).toBeNull()
+    press('admin-edit-save')
+    await waitFor(() =>
+      expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', {
+        txDate: '2020-01-01',
+        backdateReason: 'Пізня виписка',
+      }),
+    )
+  })
+
+  it('a recent day goes without one', async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    open(ADMIN, row())
+    fill(date(), today)
+    press('admin-edit-save')
+    await waitFor(() =>
+      expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', { txDate: today }),
+    )
+  })
+
+  it('the server may ask for a reason this device did not: the field says so, once', async () => {
+    send.adminUpdateTransaction.mockRejectedValueOnce(
+      refused('FINANCE_TX_DATE_EDIT_REASON_REQUIRED'),
+    )
+    open(ADMIN, row())
+    fill(date(), new Date().toISOString().slice(0, 10))
+    press('admin-edit-save')
+    await waitFor(() => expect(reason()).toHaveAccessibleDescription(NEEDS_REASON))
+    expect(reason()).toHaveFocus()
+    expect(screen.queryByTestId('edit-outcome')).toBeNull()
+    fill(reason(), 'Пізня виписка')
+    expect(screen.queryByText(NEEDS_REASON)).toBeNull()
+    expect(screen.queryByTestId('edit-outcome')).toBeNull()
+  })
+
+  it('a locked one cannot be changed', () => {
+    open(ADMIN, row({ isDateLocked: true }))
+    expect(date()).toBeDisabled()
+  })
+})
+
+describe('the receipt in an edit form', () => {
+  const stored = { receiptDocumentId: DOC }
+  it.each(EDITS)('$name: a stored one stays unless it is replaced', async (kind) => {
+    open(kind, { ...kind.tx, ...stored })
+    expect(screen.getByTestId('current-receipt')).toHaveTextContent('Поточний чек')
+    press('current-receipt-replace')
+    expect(screen.getByTestId('receipt-pick')).toHaveFocus()
+    expect(screen.getByTestId('current-receipt')).not.toHaveTextContent('буде замінено')
+    typeLink(LINK)
+    expect(screen.getByTestId('current-receipt')).toHaveTextContent('буде замінено')
+    press('current-receipt-keep')
+    expect(screen.getByTestId('current-receipt-replace')).toHaveFocus()
+    expect(screen.queryByTestId('receipt-block')).toBeNull()
+    press('current-receipt-replace')
+    typeLink(OTHER_LINK)
+    press(kind.submit)
+    await waitFor(() =>
+      expect(kind.call).toHaveBeenCalledWith('tx-1', {
+        receiptDocumentId: null,
+        receiptExternalUrl: OTHER_LINK,
+      }),
+    )
+  })
+
+  it.each(EDITS)('$name: is taken away only by its own button', async (kind) => {
+    open(kind, { ...kind.tx, ...stored })
+    press('current-receipt-remove')
+    expect(screen.getByTestId('current-receipt')).toHaveTextContent('буде видалено')
+    expect(screen.getByTestId('current-receipt-keep')).toHaveFocus()
+    press(kind.submit)
+    await waitFor(() =>
+      expect(kind.call).toHaveBeenCalledWith('tx-1', {
+        receiptDocumentId: null,
+        receiptExternalUrl: null,
+      }),
+    )
+  })
+
+  it.each(EDITS)('$name: a wrong link is refused on its field', (kind) => {
+    open(kind, kind.tx)
+    typeLink(BAD_LINK)
+    press(kind.submit)
+    expect(link()).toHaveAttribute('aria-invalid', 'true')
+    expect(link()).toHaveFocus()
+    expect(kind.call).not.toHaveBeenCalled()
+  })
+
+  it('a stored http:// link never stops another change', async () => {
+    open(ADMIN, row({ receiptExternalUrl: 'http://old.example/receipt' }))
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() =>
+      expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', { notes: 'Новий опис' }),
+    )
+  })
+
+  it('a file still on its way is waited for, then sent as a document of this row', async () => {
+    let done = (_: { id: string }) => {}
+    upload.mockReturnValue(new Promise((resolve) => (done = resolve)))
+    open(ADMIN, row())
+    const file = new File(['x'], 'чек.png', { type: 'image/png' })
+    fireEvent.change(screen.getByTestId('receipt-input-file'), { target: { files: [file] } })
+    expect(upload).toHaveBeenCalledWith(expect.objectContaining({ file, transactionId: 'tx-1' }))
+    press('admin-edit-save')
+    expect(screen.getByText('Чек ще завантажується')).toBeInTheDocument()
+    expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+    await act(async () => done({ id: DOC }))
+    press('admin-edit-save')
+    await waitFor(() =>
+      expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', {
+        receiptDocumentId: DOC,
+        receiptExternalUrl: null,
+      }),
+    )
+  })
+})
+
+describe('attach a receipt', () => {
+  it('nothing chosen: the block says what is missing', () => {
+    open(RECEIPT, row())
+    expect(screen.getByRole('heading', { name: 'Прикріпити чек' })).toBeInTheDocument()
+    expect(screen.getByTestId('attach-receipt-sheet')).toHaveTextContent('Альфа')
+    expect(screen.getByTestId('attach-receipt-sheet')).toHaveTextContent('09 лист. 2026')
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toHaveTextContent('Прикріпити')
+    press('attach-receipt-sheet-submit')
+    expect(
+      screen.getByText('Прикріпіть чек або вкажіть посилання на підтвердження'),
+    ).toBeInTheDocument()
+    expect(send.attachReceipt).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ projectName: null }, 'Старий опис'],
+    [{ projectName: null, notes: null }, 'Витрата'],
+  ])('the summary names the row by what it has: %o', (over, text) => {
+    open(RECEIPT, row(over))
+    expect(screen.getByTestId('attach-receipt-sheet')).toHaveTextContent(text)
+  })
+
+  it('only a link for USDT', () => {
+    open(RECEIPT, row({ currency: 'USDT' }))
+    expect(link()).toBeInTheDocument()
+    expect(screen.queryByTestId('receipt-input-file')).toBeNull()
+  })
+
+  it('a stored receipt is replaced after a question, and never removed here', async () => {
+    open(RECEIPT, row({ receiptDocumentId: DOC }))
+    expect(screen.getByRole('heading', { name: 'Замінити чек' })).toBeInTheDocument()
+    expect(screen.queryByTestId('current-receipt-remove')).toBeNull()
+    expect(screen.queryByTestId('current-receipt-replace')).toBeNull()
+    typeLink(LINK)
+    press('attach-receipt-sheet-submit')
+    expect(screen.getByTestId('attach-receipt-confirm')).toHaveTextContent(
+      'Старий файл або посилання буде видалено без можливості відновлення.',
+    )
+    press('attach-receipt-confirm-safe')
+    expect(send.attachReceipt).not.toHaveBeenCalled()
+    press('attach-receipt-sheet-submit')
+    press('attach-receipt-confirm-act')
+    await waitFor(() => expect(send.attachReceipt).toHaveBeenCalledTimes(1))
+    expect(send.attachReceipt).toHaveBeenCalledWith('tx-1', {
+      receiptDocumentId: null,
+      receiptExternalUrl: LINK,
+    })
+    expect(feedback.snackbar.mock.lastCall![0].message.message).toMatch(/^Чек замінено/)
+  })
+
+  it('a wrong link is refused before the question', () => {
+    open(RECEIPT, row({ receiptDocumentId: DOC }))
+    typeLink(BAD_LINK)
+    press('attach-receipt-sheet-submit')
+    expect(screen.queryByTestId('attach-receipt-confirm')).toBeNull()
+    expect(link()).toHaveFocus()
+  })
+
+  it('the stored link again is nothing to replace', () => {
+    const { onClose } = open(RECEIPT, row({ receiptExternalUrl: LINK }))
+    typeLink(LINK)
+    press('attach-receipt-sheet-submit')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(send.attachReceipt).not.toHaveBeenCalled()
+  })
+})
+
+describe.each(ALL)('a save of the $name edit', (kind) => {
+  it('one press is one request; the form keeps its place, locked', async () => {
+    const answer = pending()
+    kind.call.mockReturnValue(answer.promise)
+    const { onClose } = open(kind, kind.tx)
+    change(kind)
+    const label = screen.getByTestId(kind.submit).textContent
+    press(kind.submit)
+    press(kind.submit)
+    await tick()
+    press(kind.submit)
+    expect(kind.call).toHaveBeenCalledTimes(1)
+    const submit = screen.getByTestId(kind.submit)
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
+    expect(submit).toHaveAttribute('aria-busy', 'true')
+    expect(submit).toBeEnabled()
+    expect(submit.textContent).toBe(label)
+    expect(screen.getByTestId('edit-spinner')).toBeInTheDocument()
+    expect(within(screen.getByTestId(kind.sheet)).getByText('Зберігаємо')).toBeInTheDocument()
+    expect(kind === RECEIPT ? link() : notes()).toBeDisabled()
+    expect(screen.getByTestId(`${kind.sheet}-cancel`)).toHaveTextContent('Закрити')
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => answer.resolve({ ...kind.tx, updatedAt: 't2' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refusal keeps the values and says why; the next press sends them again', async () => {
+    kind.call.mockRejectedValueOnce(refused('FINANCE_EDIT_REJECTED_ONLY'))
+    const { onClose } = open(kind, kind.tx)
+    change(kind)
+    press(kind.submit)
+    const alert = await screen.findByTestId('edit-outcome')
+    expect(alert).toHaveAttribute('data-phase', 'failed')
+    expect(alert).toHaveTextContent('Зміни не збережено')
+    expect(alert).toHaveTextContent('Редагувати можна лише відхилені транзакції')
+    expect(alert).not.toHaveTextContent('raw server text')
+    expect(getRowWrite('tx-1')).toBeUndefined()
+    expect(onClose).not.toHaveBeenCalled()
+    press(kind.submit)
+    await waitFor(() => expect(kind.call).toHaveBeenCalledTimes(2))
+    expect(kind.call.mock.calls[1]).toEqual(kind.call.mock.calls[0])
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('offline nothing is sent, and it says so', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    open(kind, kind.tx)
+    change(kind)
+    press(kind.submit)
+    expect(await screen.findByTestId('edit-outcome')).toHaveTextContent(
+      'Немає з’єднання. Нічого не змінено, дані у формі залишились.',
+    )
+    expect(kind.call).not.toHaveBeenCalled()
+  })
+
+  it('a sign-in that could not be checked: nothing is sent again', async () => {
+    kind.call.mockRejectedValueOnce(refused())
+    open(kind, kind.tx)
+    change(kind)
+    press(kind.submit)
+    await screen.findByTestId('edit-outcome')
+    setSessionCheck({
+      confirmUserId: () => Promise.resolve(undefined),
+      knownUserId: () => undefined,
+    })
+    press(kind.submit)
+    expect(await screen.findByText(/Не вдалося перевірити вхід/)).toBeInTheDocument()
+    expect(kind.call).toHaveBeenCalledTimes(1)
+  })
+
+  it('no answer: the form closes, the row stays marked and a second save is not sent', async () => {
+    kind.call.mockRejectedValueOnce(lost())
+    send.getTransaction.mockRejectedValue(lost())
+    const { onClose, show } = open(kind, kind.tx)
+    change(kind)
+    press(kind.submit)
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(getRowWrite('tx-1')?.phase).toBe('unknown')
+    show(null)
+    show(kind.tx)
+    const alert = await screen.findByTestId('edit-outcome')
+    expect(alert).toHaveTextContent('Невідомо, чи збережено зміни')
+    expect(alert).toHaveTextContent('Не вдалося перевірити, що збережено.')
+    press(kind.submit)
+    await tick()
+    expect(kind.call).toHaveBeenCalledTimes(1)
+    const before = send.getTransaction.mock.calls.length
+    send.getTransaction.mockResolvedValue(kind.tx)
+    press('edit-check')
+    await tick()
+    expect(send.getTransaction).toHaveBeenCalledTimes(before + 1)
+    expect(alert).toHaveTextContent('Перевіряємо, що збережено.')
+  })
+
+  it.each([
+    ['a refusal', () => refused()],
+    ['a stale plan', () => refused('FINANCE_CASCADE_PREVIEW_STALE', 409)],
+    ['no answer', lost],
+  ])('%s for the first row leaves the form of the second alone', async (_, error) => {
+    const answer = pending()
+    kind.call.mockReturnValueOnce(answer.promise)
+    const { onClose, show } = open(kind, kind.tx)
+    change(kind)
+    press(kind.submit)
+    show({ ...kind.tx, id: 'tx-2' })
+    await act(async () => answer.reject(error()))
+    await tick()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('edit-outcome')).toBeNull()
+    expect(screen.getByTestId(kind.submit)).toHaveAttribute('aria-disabled', 'false')
+  })
+
+  it('no answer does not close the same row opened again: it says what is known', async () => {
+    const answer = pending()
+    kind.call.mockReturnValueOnce(answer.promise)
+    send.getTransaction.mockRejectedValue(lost())
+    const { onClose, show } = open(kind, kind.tx)
+    change(kind)
+    press(kind.submit)
+    show(null)
+    show(kind.tx)
+    expect(screen.getByTestId(kind.submit)).toHaveAttribute('aria-busy', 'true')
+    await act(async () => answer.reject(lost()))
+    await tick()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('edit-outcome')).toHaveAttribute('data-phase', 'unknown')
+  })
+
+  it('an answer for the first row never touches the form of the second', async () => {
+    const answer = pending()
+    kind.call.mockReturnValueOnce(answer.promise)
+    const { onClose, show } = open(kind, kind.tx)
+    change(kind)
+    press(kind.submit)
+    show({ ...kind.tx, id: 'tx-2' })
+    change(kind, kind === RECEIPT ? OTHER_LINK : 'Для другої')
+    await act(async () => answer.resolve({ ...kind.tx, updatedAt: 't2' }))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(kind === RECEIPT ? link() : notes()).toHaveValue(
+      kind === RECEIPT ? OTHER_LINK : 'Для другої',
+    )
+    press(kind.submit)
+    await waitFor(() => expect(kind.call).toHaveBeenCalledTimes(2))
+    expect(kind.call.mock.calls[1]![0]).toBe('tx-2')
+  })
+})
+
+describe('after a check', () => {
+  const settle = (phase: 'check' | 'unchanged', now: TransactionDto) =>
+    act(async () => {
+      vi.setSystemTime(Date.now() + 80_000)
+      send.getTransaction.mockResolvedValue(now)
+      press('edit-check')
+      await Promise.resolve()
+      expect(['check', 'unchanged']).toContain(phase)
+    })
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime('2026-11-11T12:00:00.000Z')
+    send.adminUpdateTransaction.mockRejectedValueOnce(lost())
+    send.getTransaction.mockRejectedValue(lost())
+  })
+  afterEach(() => vi.useRealTimers())
+
+  async function lose(request: () => void) {
+    const { show, onClose } = open(ADMIN, row())
+    request()
+    press('admin-edit-save')
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    show(null)
+    show(row())
+  }
+
+  it('nothing was saved: what was typed is still there and can be saved', async () => {
+    await lose(() => fill(notes(), 'Новий опис'))
+    await settle('unchanged', row())
+    await waitFor(() =>
+      expect(screen.getByTestId('edit-outcome')).toHaveTextContent(
+        'Транзакцію перевірено: змін у ній немає. Введене залишилось. Збережіть ще раз.',
+      ),
+    )
+    expect(notes()).toHaveValue('Новий опис')
+    press('admin-edit-save')
+    await waitFor(() => expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(2))
+  })
+
+  it('another state: the form shows it beside what was typed, and starts from it', async () => {
+    await lose(() => fill(notes(), 'Новий опис'))
+    await settle('check', row({ notes: 'Їхній опис', updatedAt: 't3' }))
+    await waitFor(() => expect(notes()).toHaveValue('Їхній опис'))
+    expect(screen.getByTestId('edit-outcome')).toHaveTextContent('Перевірте транзакцію')
+    expect(screen.getByTestId('edit-entered')).toHaveTextContent('Ви вводили:ОписНовий опис')
+    fill(notes(), 'Разом')
+    press('admin-edit-save')
+    await waitFor(() => expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(2))
+    expect(send.adminUpdateTransaction).toHaveBeenLastCalledWith('tx-1', { notes: 'Разом' })
+  })
+
+  it('a removed receipt is no value to list', async () => {
+    await lose(() => typeLink(LINK))
+    await settle('check', row({ updatedAt: 't3' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('edit-outcome')).toHaveAttribute('data-phase', 'check'),
+    )
+    expect(screen.queryByTestId('edit-entered')).toBeNull()
+  })
+})
+
+describe('a saved edit', () => {
+  it('is in the lists at once, and everything it touches is asked again', async () => {
+    const { client } = open(ADMIN, row())
+    client.setQueryData(['transactions', { page: 1 }], [row(), row({ id: 'tx-2' })])
+    client.setQueryData(['transactions', 'count'], 2)
+    const asked = vi.spyOn(client, 'invalidateQueries')
+    send.adminUpdateTransaction.mockResolvedValue(row({ notes: 'Новий опис', updatedAt: 't2' }))
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(asked).toHaveBeenCalled())
+    const rows = client.getQueryData<TransactionDto[]>(['transactions', { page: 1 }])!
+    expect(rows.map((r) => r.notes)).toEqual(['Новий опис', 'Старий опис'])
+    expect(client.getQueryData(['transactions', 'count'])).toBe(2)
+    expect(client.getQueryData(['transaction', 'tx-1'])).toMatchObject({ updatedAt: 't2' })
+    expect(asked.mock.calls.map(([filter]) => filter!.queryKey)).toEqual([
+      ['transactions'],
+      ['transaction', 'tx-1'],
+      ['finance-summary'],
+      ['invoices'],
+      ['documents'],
+      ['admin', 'summary'],
+    ])
+  })
+
+  it.each([
+    [
+      SENIOR,
+      [['transactions'], ['transaction', 'tx-1'], ['finance-summary'], ['senior', 'summary']],
+    ],
+    [RECEIPT, [['transactions'], ['transaction', 'tx-1']]],
+  ])('$name asks only for what it can change', async (kind, keys) => {
+    const { client } = open(kind, kind.tx)
+    const asked = vi.spyOn(client, 'invalidateQueries')
+    change(kind)
+    press(kind.submit)
+    await waitFor(() => expect(asked).toHaveBeenCalled())
+    expect(asked.mock.calls.map(([filter]) => filter!.queryKey)).toEqual(keys)
+  })
+
+  it('details can be taken back: the undo is one more edit, of these fields only', async () => {
+    open(ADMIN, row())
+    send.adminUpdateTransaction.mockResolvedValue(row({ notes: 'Новий опис', updatedAt: 't2' }))
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
+    const confirm = vi.fn(() => Promise.resolve('u1'))
+    setSessionCheck({ confirmUserId: confirm, knownUserId: () => 'u1' })
+    await act(() => feedback.undoToast.mock.lastCall![0].undo())
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(send.adminUpdateTransaction).toHaveBeenLastCalledWith('tx-1', { notes: 'Старий опис' })
+    expect(feedback.snackbar.mock.lastCall![0].message.message).toMatch(/^Зміни скасовано/)
+  })
+
+  it('an undo under another sign-in is not sent', async () => {
+    open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
+    setSessionCheck({ confirmUserId: () => Promise.resolve('u2'), knownUserId: () => 'u1' })
+    await act(() => feedback.undoToast.mock.lastCall![0].undo())
+    expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('an undo that failed keeps the old values ready to be sent again', async () => {
+    open(ADMIN, row())
+    send.adminUpdateTransaction.mockResolvedValueOnce(row({ notes: 'Новий опис', updatedAt: 't2' }))
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
+    send.adminUpdateTransaction.mockRejectedValueOnce(refused())
+    await act(() => feedback.undoToast.mock.lastCall![0].undo())
+    expect(getEdit('tx-1')).toMatchObject({
+      phase: 'failed',
+      form: { notes: 'Старий опис', category: 'Оренда' },
+    })
+  })
+
+  it('new money has no undo, but a way to the row', async () => {
+    open(SENIOR, income())
+    fill(amount(), '10')
+    press('edit-senior-income-resubmit')
+    press('edit-confirm-money-save')
+    await waitFor(() => expect(feedback.snackbar).toHaveBeenCalledTimes(1))
+    expect(feedback.undoToast).not.toHaveBeenCalled()
+    expect(feedback.snackbar.mock.lastCall![0]).toMatchObject({
+      action: { label: { message: 'Відкрити' } },
+    })
+  })
+})
+
+describe('leaving', () => {
+  it('an untouched form closes at once', () => {
+    const { onClose } = open(ADMIN, row())
+    press('admin-edit-cancel')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a changed one asks first, by its button and by Escape', async () => {
+    const { onClose } = open(ADMIN, row())
+    change(ADMIN)
+    expect(guard.on).toHaveBeenLastCalledWith(true)
+    press('admin-edit-cancel')
+    expect(screen.getByTestId('edit-dirty-close')).toHaveTextContent('Введені зміни не збережуться')
+    press('edit-dirty-close-safe')
+    await waitFor(() => expect(screen.queryByTestId('edit-dirty-close')).toBeNull())
+    expect(notes()).toHaveValue('Новий опис')
+    fireEvent.keyDown(notes(), { key: 'Escape' })
+    press('edit-dirty-close-act')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a navigation is held by the same question', () => {
+    guard.status = 'blocked'
+    const { onClose } = open(ADMIN, row())
+    expect(screen.queryByTestId('edit-dirty-close')).toBeNull()
+    change(ADMIN)
+    press('edit-dirty-close-safe')
+    expect(guard.reset).toHaveBeenCalledTimes(1)
+    press('edit-dirty-close-act')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed edit that is let go of is gone', async () => {
+    send.adminUpdateTransaction.mockRejectedValueOnce(refused())
+    open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    await screen.findByTestId('edit-outcome')
+    press('admin-edit-cancel')
+    press('edit-dirty-close-act')
+    expect(getEdit('tx-1')).toBeUndefined()
+  })
+
+  it('a save on its way can be left without a question and goes on', async () => {
+    const answer = pending()
+    send.adminUpdateTransaction.mockReturnValue(answer.promise)
+    const { onClose, show } = open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    await tick()
+    expect(guard.on).toHaveBeenLastCalledWith(false)
+    press('admin-edit-cancel')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    show(null)
+    await act(async () => answer.resolve(row({ updatedAt: 't2' })))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(feedback.undoToast).toHaveBeenCalledTimes(1)
+  })
+
+  it('the same row opened again starts from the row; another person sees nothing of it', () => {
+    const { show } = open(ADMIN, row())
+    change(ADMIN)
+    show(null)
+    show(row())
+    expect(notes()).toHaveValue('Старий опис')
+    change(ADMIN)
+    auth.user = { id: 'u2', role: 'ADMIN' }
+    show(row())
+    expect(notes()).toHaveValue('Старий опис')
+  })
+
+  it('a list that reads the row again does not touch what is typed', () => {
+    const { show } = open(ADMIN, row())
+    change(ADMIN)
+    show(row({ notes: 'Їхній опис', updatedAt: 't3' }))
+    expect(notes()).toHaveValue('Новий опис')
+  })
+})
+
+describe('the keyboard', () => {
+  it('Enter in a field saves with a mouse at hand, Cmd+Enter from anywhere', async () => {
+    open(ADMIN, row())
+    change(ADMIN)
+    fireEvent.keyDown(notes(), { key: 'Enter' })
+    expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+    fireEvent.keyDown(notes(), { key: 'Enter', metaKey: true })
+    await waitFor(() => expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1))
+  })
+  it('Enter in the amount saves', async () => {
+    open(ADMIN, row())
+    change(ADMIN)
+    fireEvent.keyDown(amount(), { key: 'Enter' })
+    await waitFor(() => expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1))
+  })
+  it('on touch Enter only closes the keyboard', () => {
+    media.fine = false
+    open(ADMIN, row())
+    change(ADMIN)
+    act(() => amount().focus())
+    fireEvent.keyDown(amount(), { key: 'Enter' })
+    expect(amount()).not.toHaveFocus()
+    expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+    fireEvent.keyDown(amount(), { key: 'Enter', isComposing: true, ctrlKey: true })
+    expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+  })
+})

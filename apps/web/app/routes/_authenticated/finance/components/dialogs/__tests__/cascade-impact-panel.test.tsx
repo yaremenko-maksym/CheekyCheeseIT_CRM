@@ -44,6 +44,8 @@ configure({ asyncUtilTimeout: 5000 })
 
 import type { CascadeEditPreviewResponse, TransactionDto } from '@crm/shared'
 
+vi.mock('@/hooks/use-leave-guard', () => ({ useLeaveGuard: () => ({ status: 'idle' }) }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'adm-1', role: 'ADMIN' } }) }))
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn().mockResolvedValue({ data: [] }),
@@ -62,6 +64,9 @@ vi.mock('../../../api', () => ({
   },
 }))
 
+import { setSessionCheck } from '@/lib/session-check'
+import { resetEdits } from '../../../edit-writes'
+import { resetRowWrites } from '../../../row-writes'
 import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
 
 const PAID_TX = {
@@ -77,6 +82,8 @@ const PAID_TX = {
   receiverName: 'Иван Петров',
   salaryMonth: null,
   payoutRequestId: null,
+  createdAt: '2026-08-20T10:00:00.000Z',
+  updatedAt: '2026-08-20T10:00:00.000Z',
 } as unknown as TransactionDto
 
 const VERSION = 'src:v7:2026-08-24T00:00:00.000Z'
@@ -140,7 +147,7 @@ function axiosError(status: number, message: string, code?: string): Error {
 }
 
 const NO_SNAPSHOT_TEXT =
-  'В однієї з часток не збережено відсоток — перерахувати її можна лише вручну'
+  'В однієї з часток не збережено відсоток. Перерахувати її можна лише вручну'
 
 /** A coded refusal, as `apiError()` sends it: the screen shows the catalog text, never `message`. */
 const noSnapshotError = () =>
@@ -154,8 +161,10 @@ function bodilessError(status: number): Error {
   })
 }
 
+let lastClient: QueryClient
 function renderDialog(tx: TransactionDto = PAID_TX) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  lastClient = qc
   return render(
     <QueryClientProvider client={qc}>
       <AdminEditTransactionDialog tx={tx} onClose={() => {}} />
@@ -172,6 +181,21 @@ function typeAmount(value: string) {
   // every финансовый диалог is a separate change with its own blast radius.
   const input = screen.getByTestId('amount-currency-amount-input')
   fireEvent.change(input, { target: { value } })
+}
+
+/** «Зберегти зміни», and the question about the new money where it is asked. */
+function save() {
+  fireEvent.click(screen.getByTestId('admin-edit-save'))
+  const confirm = screen.queryByTestId('edit-confirm-money-save')
+  if (confirm) fireEvent.click(confirm)
+}
+
+/** An unavailable save is never `disabled`: it stays reachable and says why. */
+function expectSaveHeld(isHeld: boolean) {
+  const button = screen.getByTestId('admin-edit-save')
+  expect(button).toHaveAttribute('aria-disabled', String(isHeld))
+  if (isHeld) expect(button).toHaveAccessibleDescription(/\S/)
+  else expect(button).not.toHaveAccessibleDescription()
 }
 
 /**
@@ -200,7 +224,10 @@ beforeEach(async () => {
   vi.clearAllMocks()
   vi.useRealTimers()
   getEditCascadePreviewMock.mockResolvedValue(planWith([SENIOR_SHARE]))
-  adminUpdateTransactionMock.mockResolvedValue({})
+  adminUpdateTransactionMock.mockResolvedValue(PAID_TX)
+  resetEdits()
+  resetRowWrites()
+  setSessionCheck({ confirmUserId: () => Promise.resolve('adm-1'), knownUserId: () => 'adm-1' })
   await loadCatalog('uk')
 })
 
@@ -290,7 +317,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     // a friendlier client paraphrase — and no longer the old text that sent
     // the operator to a «документ об оплате» the system does not have.
     expect(banner.textContent).toContain('зафіксовано разом із курсом переказу')
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', true)
+    expectSaveHeld(true)
   })
 
   it('CP-6. saving sends back the version of the plan that was shown', async () => {
@@ -298,7 +325,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
 
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    save()
 
     await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalled())
     const payload = adminUpdateTransactionMock.mock.calls[0]?.[1] as { cascadeVersion?: string }
@@ -315,13 +342,15 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
 
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    save()
 
     const stale = await screen.findByTestId('cascade-stale-banner')
-    expect(stale.textContent).toContain('Дані змінилися з моменту перегляду')
+    expect(stale.textContent).toContain(
+      'Дані змінилися після попереднього перегляду. Оновіть його і збережіть ще раз',
+    )
     // Exactly one attempt: a silent retry would apply a plan nobody saw.
     expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1)
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', true)
+    expectSaveHeld(true)
   })
 
   it('CP-8. a stale plan offers exactly one way forward — re-request the preview', async () => {
@@ -331,13 +360,13 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     renderDialog()
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    save()
     await screen.findByTestId('cascade-stale-banner')
 
     fireEvent.click(screen.getByTestId('cascade-refresh-preview'))
 
     await waitFor(() => expect(screen.queryByTestId('cascade-stale-banner')).toBeNull())
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', false)
+    expectSaveHeld(false)
   })
 
   it('CP-9. a derivative with no share snapshot blocks Save and says why, next to the button', async () => {
@@ -358,7 +387,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
 
     await screen.findByTestId('cascade-derivative-warning-der-1-NO_SHARE_SNAPSHOT')
 
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', true)
+    expectSaveHeld(true)
     // WCAG 2.2 SC 1.4.13 — the reason is readable without hovering anything.
     expect(screen.getByTestId('cascade-save-blocked-note')).toBeTruthy()
   })
@@ -385,7 +414,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
 
     await screen.findByTestId('cascade-derivative-warning-der-1-OVERPAYMENT')
 
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', false)
+    expectSaveHeld(false)
     expect(screen.queryByTestId('cascade-save-blocked-note')).toBeNull()
   })
 
@@ -395,7 +424,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     typeAmount('25000')
 
     expect(await screen.findByTestId('cascade-preview-empty')).toBeTruthy()
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', false)
+    expectSaveHeld(false)
   })
 
   it('CP-12. a connection failure is named as one, with a retry — not left as «перераховуємо…»', async () => {
@@ -407,7 +436,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
 
     const err = await screen.findByTestId('cascade-preview-error')
 
-    expect(err.textContent).toContain('перевірте з’єднання')
+    expect(err.textContent).toContain('Перевірте з’єднання')
     expect(screen.getByTestId('cascade-preview-retry')).toBeTruthy()
   })
 
@@ -471,7 +500,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     // look like an absent one, is the wrong way to be right: it made silence
     // the correct answer to a server that answered. So the negative assertion
     // stays and a positive one joins it — the text of the server's error code is shown.
-    expect(err.textContent).not.toContain('перевірте з’єднання')
+    expect(err.textContent).not.toContain('Перевірте з’єднання')
     expect(err.textContent).toContain(NO_SNAPSHOT_TEXT)
   })
 
@@ -493,7 +522,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     const err = await screen.findByTestId('cascade-preview-error')
     expect(err.textContent).toBeTruthy()
     expect(screen.getByTestId('cascade-preview-retry')).toBeTruthy()
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', true)
+    expectSaveHeld(true)
   })
 
   it('CP-32. UX-6 — a failed preview blocks Save for a CASCADE edit only, never an ordinary one', async () => {
@@ -507,7 +536,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
 
     await passTime(600)
     expect(getEditCascadePreviewMock).not.toHaveBeenCalled()
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', false)
+    expectSaveHeld(false)
   })
 
   it('CP-33. a failed preview does not survive on screen once a NEW figure is being asked about', async () => {
@@ -543,7 +572,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
 
     const note = await screen.findByTestId('admin-edit-locked-currency-note')
     expect(note.textContent).toBe(
-      'Валюту оплаченого рядка не можна змінити — платіж уже пройшов у цій валюті, виправляйте сторнувальною транзакцією',
+      'Валюту оплаченого рядка не можна змінити. Платіж уже пройшов у цій валюті, виправляйте сторнувальною транзакцією',
     )
     // No English left in it — the defect was the language as much as the timing.
     expect(note.textContent).not.toMatch(/[A-Za-z]{4}/)
@@ -575,10 +604,10 @@ describe.sequential('cascade preview — the client half of the loop', () => {
 
     const note = await screen.findByTestId('admin-edit-locked-salary-month-note')
     expect(note.textContent).toBe(
-      'Місяць зарплати в оплаченому рядку не можна змінити — за ним уже пораховано місячні підсумки, виправляйте сторнувальною транзакцією',
+      'Місяць зарплати в оплаченому рядку не можна змінити. За ним уже пораховано місячні підсумки, виправляйте сторнувальною транзакцією',
     )
     expect(note.textContent).not.toMatch(/[A-Za-z]{4}/)
-    expect(screen.getByPlaceholderText('2025-03')).toHaveProperty('disabled', true)
+    for (const picker of screen.getAllByRole('combobox')) expect(picker).toBeDisabled()
   })
 
   it('CP-36. QA-M-1 — a failed save on ONE transaction does not greet the next one', async () => {
@@ -599,7 +628,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
 
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    save()
     await screen.findByText(NO_SNAPSHOT_TEXT)
 
     rerender(
@@ -620,32 +649,12 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
 
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    save()
 
     await waitFor(() => expect(screen.getByText(NO_SNAPSHOT_TEXT)).toBeTruthy())
     // «Обновить предпросмотр» would be useless advice here: re-fetching the
     // plan changes nothing about a refusal that is not about staleness.
     expect(screen.queryByTestId('cascade-stale-banner')).toBeNull()
-  })
-
-  it('CP-21. an empty plan leaves the dialog its normal width — no table to fit', async () => {
-    getEditCascadePreviewMock.mockResolvedValue(planWith([]))
-    renderDialog()
-    typeAmount('25000')
-    await screen.findByTestId('cascade-preview-empty')
-
-    expect(screen.getByRole('dialog').className).toContain('sm:max-w-md')
-  })
-
-  it('CP-22. a plan with rows widens the dialog — measured, not assumed', async () => {
-    renderDialog()
-    typeAmount('25000')
-    await screen.findByTestId('cascade-derivative-der-1')
-
-    // The five-column table forces ~750 px of content and overflowed the
-    // default `sm:max-w-md` at every breakpoint — found by measuring
-    // `scrollWidth` in a real Chromium at 768 px, not by looking at it.
-    expect(screen.getByRole('dialog').className).toContain('sm:max-w-3xl')
   })
 
   it('CP-23. a closed dialog (no transaction at all) renders and asks nothing', async () => {
@@ -677,7 +686,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
 
     freezeTimers()
     typeAmount('90000')
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    save()
     await passTime(100)
 
     // Stated as "no submission carries that token", not "the first one does
@@ -697,14 +706,14 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     renderDialog()
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', false)
+    expectSaveHeld(false)
 
     typeAmount('90000')
 
     // The gate that makes CP-24 true BY CONSTRUCTION rather than by the
     // operator noticing: the moment the field and the plan disagree, the
     // button is unavailable.
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', true)
+    expectSaveHeld(true)
   })
 
   it('CP-26. CR-M-1 — the panel says it is recomputing during the debounce window', async () => {
@@ -745,7 +754,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     typeAmount('25000')
 
     await waitFor(() => expect(getEditCascadePreviewMock).toHaveBeenCalled())
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', true)
+    expectSaveHeld(true)
 
     // COPY-H-2, the second of the two states the finding names: `preview` is
     // still `undefined` here, and `undefined !== false` satisfied the note's
@@ -771,7 +780,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     // A note underneath saying «устраните и сохраняйте» is the opposite
     // instruction, on a money screen, one line apart.
     expect(screen.queryByTestId('cascade-save-blocked-note')).toBeNull()
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', true)
+    expectSaveHeld(true)
   })
 
   it('CP-29. COPY-H-1 — the note names the reason, not a repair the operator cannot make', async () => {
@@ -807,7 +816,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     renderDialog()
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    save()
     await screen.findByTestId('cascade-stale-banner')
 
     fireEvent.click(screen.getByTestId('cascade-refresh-preview'))
@@ -835,7 +844,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     // Synchronous — no `await`, no `findBy*`: this is the exact instant the
     // window opens.
     expect(getEditCascadePreviewMock).not.toHaveBeenCalled()
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', true)
+    expectSaveHeld(true)
 
     // COPY-H-1 (copy-review, HIGH, PR #613 round 2): a disabled button is not
     // the whole fix. The round that closed the button-side of this window
@@ -858,7 +867,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     // A disabled button does not dispatch a click handler at all (real DOM
     // behaviour, honoured by jsdom) — so this is also the proof that a click
     // in this window cannot reach the server.
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    save()
     expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
   })
 
@@ -954,6 +963,64 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     // from its CONTENTS, which is what an operator actually sees.
   })
 
+  it('CP-43. a blocked plan can be left by taking the old amount back; the other changes stay', async () => {
+    getEditCascadePreviewMock.mockResolvedValue(
+      planWith([{ ...SENIOR_SHARE, newAmount: null, remainingToPay: null }]),
+    )
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('Опис'), { target: { value: 'Уточнено' } })
+    typeAmount('25000')
+    const restore = await screen.findByTestId('cascade-restore-amount')
+    expect(restore).toHaveTextContent(/Повернути 20\s000,00\sUSDT/)
+    fireEvent.click(restore)
+    expect(screen.getByTestId('amount-currency-amount-input')).toHaveValue('20000')
+    await waitFor(() => expectSaveHeld(false))
+    save()
+    await waitFor(() =>
+      expect(adminUpdateTransactionMock).toHaveBeenCalledWith(PAID_TX.id, { notes: 'Уточнено' }),
+    )
+  })
+
+  it('CP-44. the plan loaded while the question is open is not the one that was agreed to', async () => {
+    renderDialog()
+    typeAmount('25000')
+    await screen.findByTestId('cascade-derivative-der-1')
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    getEditCascadePreviewMock.mockResolvedValue({ ...planWith([]), version: 'newer' })
+    await act(() => lastClient.refetchQueries({ queryKey: ['cascade-preview'] }))
+    fireEvent.click(screen.getByTestId('edit-confirm-money-save'))
+    await waitFor(() =>
+      expect(adminUpdateTransactionMock).toHaveBeenCalledWith(PAID_TX.id, {
+        amount: 25000,
+        cascadeVersion: VERSION,
+      }),
+    )
+  })
+
+  it('CP-45. a 409 of a save that carried no plan is shown as a failure, not as an old plan', async () => {
+    adminUpdateTransactionMock.mockRejectedValue(axiosError(409, 'Рядок зайнятий'))
+    renderDialog({ ...PAID_TX, status: 'PENDING' })
+    typeAmount('25000')
+    save()
+    expect(await screen.findByTestId('edit-outcome')).toHaveTextContent('Зміни не збережено')
+    expectSaveHeld(false)
+  })
+
+  it('CP-46. a form opened again asks for a new plan, never shows the last one', async () => {
+    const { rerender } = renderDialog()
+    typeAmount('25000')
+    await screen.findByTestId('cascade-derivative-der-1')
+    const at = (tx: TransactionDto | null) => (
+      <QueryClientProvider client={lastClient}>
+        <AdminEditTransactionDialog tx={tx} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+    rerender(at(null))
+    rerender(at(PAID_TX))
+    typeAmount('25000')
+    await waitFor(() => expect(getEditCascadePreviewMock).toHaveBeenCalledTimes(2))
+  })
+
   it('CP-13. a non-PAID row behaves exactly as before — no preview, no panel', async () => {
     freezeTimers()
     renderDialog({ ...PAID_TX, status: 'PENDING' } as TransactionDto)
@@ -962,6 +1029,6 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     await passTime(500)
     expect(getEditCascadePreviewMock).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cascade-impact-panel')).toBeNull()
-    expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', false)
+    expectSaveHeld(false)
   })
 })

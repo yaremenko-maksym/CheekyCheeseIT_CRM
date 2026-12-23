@@ -14,6 +14,7 @@ export interface DeskDetailPanelProps {
   onClose: () => void
   /** The row's gated actions, in the pane's pinned footer (§3.3 «same field set and actions»). */
   actions?: (tx: TransactionDto) => ReactNode
+  onAttachReceipt: (tx: TransactionDto) => void
 }
 
 /**
@@ -21,7 +22,13 @@ export interface DeskDetailPanelProps {
  * (the caller wires that); `Esc` inside the panel closes it. Overlay: scrim, focus trap, `Esc` or
  * the scrim closes it and Radix returns focus to the row that opened it.
  */
-export function DeskDetailPanel({ tx, docked, onClose, actions }: DeskDetailPanelProps) {
+export function DeskDetailPanel({
+  tx,
+  docked,
+  onClose,
+  actions,
+  onAttachReceipt,
+}: DeskDetailPanelProps) {
   const { t } = useLingui()
   // Stryker disable next-line BooleanLiteral: every opening of the overlay sets it again.
   const closedHere = useRef(false)
@@ -32,7 +39,13 @@ export function DeskDetailPanel({ tx, docked, onClose, actions }: DeskDetailPane
   }
 
   const pane = (
-    <TransactionDetailPane key={tx.id} tx={tx} onClose={close} {...(actions ? { actions } : {})} />
+    <TransactionDetailPane
+      key={tx.id}
+      tx={tx}
+      onClose={close}
+      onAttachReceipt={onAttachReceipt}
+      {...(actions ? { actions } : {})}
+    />
   )
 
   if (docked) {

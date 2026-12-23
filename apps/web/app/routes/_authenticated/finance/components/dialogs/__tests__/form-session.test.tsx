@@ -68,11 +68,8 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
 import { toast } from 'sonner'
 import { resetRowWrites } from '../../../row-writes'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
-import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
-import { AttachReceiptSheet } from '../AttachReceiptSheet'
 import { CompanySharePayoutModal } from '../CompanySharePayoutModal'
 import { DeleteTransactionDialog } from '../DeleteTransactionDialog'
-import { EditSeniorIncomeDialog } from '../EditSeniorIncomeDialog'
 import { PaySalaryDialog } from '../PaySalaryDialog'
 import { PayoutDetailDialog } from '../PayoutDetailDialog'
 import { RestoreTransactionDialog } from '../RestoreTransactionDialog'
@@ -169,22 +166,6 @@ const CASES: Case[] = [
     },
   },
   {
-    name: 'AttachReceiptSheet',
-    over: {},
-    dialog: (tx, close) => <AttachReceiptSheet tx={tx} onClose={close} />,
-    field: RECEIPT_FIELD,
-    value: LINK,
-    submitId: 'attach-receipt-sheet-submit',
-  },
-  {
-    name: 'EditSeniorIncomeDialog',
-    over: { type: 'SENIOR_INCOME', status: 'REJECTED' },
-    dialog: (tx, close) => <EditSeniorIncomeDialog tx={tx} onClose={close} />,
-    field: () => screen.findByPlaceholderText('Додаткова інформація…'),
-    value: 'виправлено',
-    submitId: 'edit-senior-income-resubmit',
-  },
-  {
     name: 'ValidateDialog',
     over: { type: 'SENIOR_INCOME' },
     dialog: (tx, close, open) => (
@@ -202,14 +183,6 @@ const CASES: Case[] = [
     field: () => screen.findByPlaceholderText('Вкажіть причину у разі відмови…'),
     value: 'не той проєкт',
     submitId: 'validate-transaction-reject',
-  },
-  {
-    name: 'AdminEditTransactionDialog',
-    over: {},
-    dialog: (tx, close) => <AdminEditTransactionDialog tx={tx} onClose={close} />,
-    field: () => screen.findByTestId('admin-edit-expense-category-input'),
-    value: 'Хостинг',
-    submitId: 'admin-edit-save',
   },
   {
     name: 'ConfirmPayoutDialog',
@@ -362,34 +335,17 @@ describe.each(
     const refreshed = JSON.stringify(invalidate.mock.calls)
     expect(refreshed).toContain('["transactions"]')
     // A receipt moves no money, so it leaves the summary alone.
-    expect(refreshed.includes('["finance-summary"]')).toBe(c.name !== 'AttachReceiptSheet')
+    expect(refreshed.includes('["finance-summary"]')).toBe(true)
   })
 })
 
 describe('what was sent for A is reported as A', () => {
-  it('AttachReceiptSheet: the toast and the refreshed detail belong to A', async () => {
-    const c = CASES.find((x) => x.name === 'AttachReceiptSheet')!
-    await sendA(c)
-    open(row('b', { receiptExternalUrl: LINK }))
-    await settle(() => answers[0]!.resolve({}))
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Чек прикріплено')
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transaction', 'a'] })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['transaction', 'b'] })
-  })
   it('SettleSeniorPayoutDialog: the toast names the kind of A', async () => {
     const c = CASES.find((x) => x.name === 'SettleSeniorPayoutDialog')!
     await sendA(c)
     open(row('b', { type: 'DROP_PENDING_PAYOUT', status: 'PENDING_PAYMENT' }))
     await settle(() => answers[0]!.resolve({ created: [{ amount: '7', currency: 'USDT' }] }))
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Розрахунок із сеньйором проведено')
-  })
-  it('AdminEditTransactionDialog: the refreshed detail belongs to A', async () => {
-    const c = CASES.find((x) => x.name === 'AdminEditTransactionDialog')!
-    await sendA(c)
-    open(row('b'))
-    await settle(() => answers[0]!.resolve({ id: 'a' }))
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transaction', 'a'] })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['transaction', 'b'] })
   })
   it('PayoutDetailDialog: the refreshed payout is A', async () => {
     const c = CASES.find((x) => x.name.startsWith('PayoutDetailDialog'))!

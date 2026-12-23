@@ -160,21 +160,21 @@ describe('TransactionDetailDialog edges', () => {
 })
 
 describe('TransactionDetailPane receipt', () => {
-  it('«Прикріпити чек» opens the sheet, and the sheet closes again', async () => {
+  it('«Прикріпити чек» asks the page for the receipt sheet, and the pane opens none itself', async () => {
     viewer.role = 'ADMIN'
     const row = tx({})
     serve(row)
+    const onAttachReceipt = vi.fn()
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={qc}>
-        <TransactionDetailPane tx={row} />
+        <TransactionDetailPane onAttachReceipt={onAttachReceipt} tx={row} />
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
     )
     fireEvent.click(await screen.findByTestId('detail-attach-receipt'))
-    const sheet = await screen.findByRole('dialog')
-    fireEvent.keyDown(sheet, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(onAttachReceipt).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 

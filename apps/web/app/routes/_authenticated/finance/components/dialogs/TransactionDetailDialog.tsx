@@ -538,7 +538,8 @@ export function TransactionDetailDialog({
 
   return (
     <>
-      <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
+      {/* The receipt sheet takes the place of the dialog: two modals would fight over focus and Esc. */}
+      <Dialog open={!!tx && !attachOpen} onOpenChange={(o) => !o && onClose()}>
         <CrmDialogContent
           // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
           maxWidth={d.showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}
@@ -597,11 +598,7 @@ export function TransactionDetailDialog({
           {row && !d.readOnly && actions ? <CrmDialogFooter>{actions(row)}</CrmDialogFooter> : null}
         </CrmDialogContent>
       </Dialog>
-      {/* task-receipts-frontend: Sheet + Dialog are independent Radix portals
-          (Sheet is ALSO a Dialog.Root under the hood — sibling, not nested,
-          avoids stacking two Radix dialog roots which can fight over
-          Escape/focus-trap). */}
-      <AttachReceiptSheet tx={attachOpen ? row : null} onClose={() => setAttachOpen(false)} />
+      <AttachReceiptSheet tx={tx && attachOpen ? row : null} onClose={() => setAttachOpen(false)} />
     </>
   )
 }
@@ -615,14 +612,16 @@ export function TransactionDetailPane({
   tx,
   actions,
   onClose,
+  onAttachReceipt,
 }: {
   tx: TransactionDto
   actions?: (tx: TransactionDto) => ReactNode
+  /** The page opens the receipt sheet: it is one of its forms, one at a time. */
+  onAttachReceipt: (tx: TransactionDto) => void
   /** The desktop panel (§3.3) closes; the tablet split pane has no close button. */
   onClose?: () => void
 }) {
   const { t } = useLingui()
-  const [attachOpen, setAttachOpen] = useState(false)
   const d = useTransactionDetail(tx)
   const footer = d.row && !d.readOnly && actions ? actions(d.row) : null
   return (
@@ -655,14 +654,13 @@ export function TransactionDetailPane({
         ) : null}
       </header>
       <div className="flex-1 p-4">
-        <TransactionDetailBody d={d} onAttach={() => setAttachOpen(true)} stacked />
+        <TransactionDetailBody d={d} onAttach={() => d.row && onAttachReceipt(d.row)} stacked />
       </div>
       {footer ? (
         <footer className="sticky bottom-0 border-t border-border bg-background px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+16px)]">
           {footer}
         </footer>
       ) : null}
-      <AttachReceiptSheet tx={attachOpen ? d.row : null} onClose={() => setAttachOpen(false)} />
     </section>
   )
 }

@@ -14,33 +14,35 @@ export function ExpenseCategoryField({
   category,
   setCategory,
   error,
+  idPrefix = 'create-transaction',
 }: {
   category: string
   setCategory: (v: string) => void
   error?: string | undefined
+  idPrefix?: string
 }) {
   const { t, i18n } = useLingui()
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="create-transaction-expense-category-input" className={FIELD_LABEL}>
+      <Label htmlFor={`${idPrefix}-expense-category-input`} className={FIELD_LABEL}>
         <Trans>Категорія</Trans>
       </Label>
       <Input
-        id="create-transaction-expense-category-input"
+        id={`${idPrefix}-expense-category-input`}
         value={category}
         onChange={(e) => setCategory(e.target.value)}
         enterKeyHint="next"
         placeholder={t`Категорія витрати`}
         className={cn(FIELD, error && 'border-destructive')}
         aria-invalid={!!error}
-        aria-describedby={error ? 'create-transaction-category-error' : undefined}
-        data-testid="create-transaction-expense-category-input"
+        aria-describedby={error ? `${idPrefix}-category-error` : undefined}
+        data-testid={`${idPrefix}-expense-category-input`}
       />
       {error && (
         <p
-          id="create-transaction-category-error"
+          id={`${idPrefix}-category-error`}
           className={FIELD_ERROR}
-          data-testid="create-transaction-error-category"
+          data-testid={`${idPrefix}-error-category`}
         >
           {error}
         </p>
@@ -57,7 +59,7 @@ export function ExpenseCategoryField({
                 ? 'border-primary bg-primary/10 text-primary'
                 : 'border-border text-muted-foreground hover:border-border/80 hover:bg-muted/50',
             )}
-            data-testid={`create-transaction-expense-category-suggestion-${EXPENSE_CATEGORIES.indexOf(c)}`}
+            data-testid={`${idPrefix}-expense-category-suggestion-${EXPENSE_CATEGORIES.indexOf(c)}`}
           >
             {i18n._(EXPENSE_CATEGORY_MESSAGES[c]!)}
           </button>

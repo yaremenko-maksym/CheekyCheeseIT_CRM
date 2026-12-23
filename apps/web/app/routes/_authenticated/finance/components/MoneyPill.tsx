@@ -10,13 +10,18 @@ import { clock, draftMoney } from '../draft-view'
 import { useSavedRowRequest } from '../open-saved-row'
 import { tValues, typeLabelMessage } from '../constants'
 import { SessionUncheckedError } from '../row-writes'
+import { useForgetForeignEdits, useHiddenEdits, type EditWrite } from '../edit-writes'
+import { EditPill } from './EditPill'
 import { NOT_CHECKED, focusFirstDraftRow } from './PinnedDrafts'
 
 // A module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
 const NEED_CHECKING = msg`{n, plural, one {# потребує перевірки} few {# потребують перевірки} many {# потребують перевірки} other {# потребують перевірки}}`
 
 const FINANCE = '/finance'
+// Needs the person most first. An edit takes the rank of the draft state it matches.
 const RANK = { unknown: 0, failed: 1, saving: 2, saved: 3 }
+const rankOf = ({ phase }: EditWrite): number =>
+  phase === 'saving' ? RANK.saving : phase === 'unknown' || phase === 'check' ? 0 : RANK.failed
 
 /**
  * The state of the creates whose sheet is closed, at the base of the floating corner on every
@@ -25,6 +30,7 @@ const RANK = { unknown: 0, failed: 1, saving: 2, saved: 3 }
  */
 export function MoneyPill() {
   useForgetForeignFiles()
+  useForgetForeignEdits()
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const navigate = useNavigate()
@@ -34,6 +40,7 @@ export function MoneyPill() {
     .filter((d) => d.phase !== 'saved')
     .sort((a, b) => RANK[a.phase] - RANK[b.phase] || a.sentAt - b.sentAt)
   const [top] = drafts
+  const [topEdit] = useHiddenEdits().sort((a, b) => rankOf(a) - rankOf(b) || b.sentAt - a.sentAt)
   const unresolved = drafts.filter(isUnresolved)
   const [latest] = unresolved
     .filter((d) => !d.isChecking)
@@ -63,6 +70,18 @@ export function MoneyPill() {
         ].join(', ')}
     </span>
   )
+  const isEditFirst =
+    topEdit &&
+    (!top ||
+      rankOf(topEdit) < RANK[top.phase] ||
+      (rankOf(topEdit) === RANK[top.phase] && topEdit.sentAt > top.sentAt))
+  if (isEditFirst)
+    return (
+      <>
+        <EditPill write={topEdit} isWide={isOnFinance} onOpen={(open) => void go(open)} />
+        {announcement}
+      </>
+    )
   if (!top) return announcement
 
   const amount = draftMoney(top, locale)

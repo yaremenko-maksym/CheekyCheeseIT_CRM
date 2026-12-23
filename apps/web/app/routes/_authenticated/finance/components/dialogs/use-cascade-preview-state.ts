@@ -7,7 +7,6 @@ import { getAxiosStatus } from '@/lib/axios-utils'
 import { financeApi } from '../../api'
 import {
   canSaveCascadeEdit,
-  CASCADE_PREVIEW_LEAD_IN_MESSAGE,
   cascadePreviewErrorMessage,
   needsCascadePreview,
 } from '../../cascade-preview'
@@ -20,7 +19,7 @@ import {
  * split, QA-LOW-4); the comments below keep their original review ids.
  */
 export function useCascadePreviewState(tx: TransactionDto | null, amount: string) {
-  const { t, i18n } = useLingui()
+  const { t } = useLingui()
 
   // Stryker disable next-line StringLiteral: unobservable — the mount effect below sets this from `tx` before any render can read it, the same shape as the documented `useState` default in SettleSeniorPayoutDialog
   const [debouncedAmount, setDebouncedAmount] = useState('')
@@ -64,6 +63,8 @@ export function useCascadePreviewState(tx: TransactionDto | null, amount: string
     queryKey: ['cascade-preview', tx?.id, parsedPreviewAmount],
     queryFn: () => financeApi.getEditCascadePreview(tx!.id, parsedPreviewAmount),
     enabled: shouldPreview,
+    // A form opened again, after a save whose outcome was unknown, asks for a plan of the row as it is.
+    staleTime: 0,
     // A refusal (`editable: false`) is a 200 with a reason, so retries have
     // nothing to do with it. What they DO affect is a real connection failure:
     // without this the panel would sit in «пересчитываем…» for seconds while
@@ -108,7 +109,7 @@ export function useCascadePreviewState(tx: TransactionDto | null, amount: string
   const previewErrorMessage = !previewFailed
     ? null
     : getAxiosStatus(previewQuery.error) === undefined
-      ? t`${i18n._(CASCADE_PREVIEW_LEAD_IN_MESSAGE)} — перевірте з’єднання`
+      ? t`Перегляд недоступний. Перевірте з’єднання`
       : cascadePreviewErrorMessage(previewQuery.error)
 
   // SR-H-1 (security-review, HIGH). Is the plan on screen the plan for the

@@ -27,6 +27,8 @@ import {
 import { useLocale } from '@/lib/i18n'
 import { draftIdOfRow } from '../draft-view'
 import { getRowWrite, useRowWrite, useRowWritesSnapshot } from '../row-writes'
+import { useEdit } from '../edit-writes'
+import { useEditStateText } from './EditPill'
 import { cn } from '@/lib/utils'
 import {
   STATUS_COLORS,
@@ -134,6 +136,8 @@ function spokenParties(
 export function RowStatusPill({ tx }: { tx: TransactionDto }) {
   const { t, i18n } = useLingui()
   const write = useRowWrite(tx.id)
+  const edit = useEdit(tx.id)
+  const editText = useEditStateText()
   // A create on its way: its row is shown before the server confirmed it.
   if (draftIdOfRow(tx.id))
     return <span className="text-xs leading-5 text-muted-foreground">{t`Зберігаємо`}</span>
@@ -149,6 +153,17 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
         {t`Зберігається`}
       </span>
     )
+  if (edit && edit.phase !== 'saving' && edit.phase !== 'unknown')
+    return (
+      <span
+        role="alert"
+        data-testid={`tx-edit-${edit.phase}-${tx.id}`}
+        className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
+      >
+        <AlertTriangle aria-hidden="true" className="size-3" />
+        {editText(edit)}
+      </span>
+    )
   if (write?.phase === 'unknown')
     return (
       // §7 Live regions: announced once, as an alert, when the marker appears.
@@ -158,7 +173,10 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
         className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
       >
         <AlertTriangle aria-hidden="true" className="size-3" />
-        {t`Результат невідомий`}
+        {write.isEdit && (!edit || edit.isCheckFailed)
+          ? t`Перевірте транзакцію`
+          : t`Результат невідомий`}
+        {edit?.isChecking && <span>{t`Перевіряємо`}</span>}
       </span>
     )
   if (tx.deletedAt)

@@ -34,12 +34,12 @@ export const CASCADE_WARNING_MESSAGES = {
   NO_SHARE_SNAPSHOT: /* i18n */ {
     id: 'cascadeWarning.NO_SHARE_SNAPSHOT',
     message:
-      'Для цього рядка не збережено відсоток частки — перерахувати неможливо, потрібне ручне рішення',
+      'Для цього рядка не збережено відсоток частки. Перерахувати неможливо, потрібне ручне рішення',
   },
   SIGNED_INVOICE: /* i18n */ {
     id: 'cascadeWarning.SIGNED_INVOICE',
     message:
-      'За цим рядком рахунок уже підписано контрагентом — правка не відобразиться в підписаному документі',
+      'За цим рядком рахунок уже підписано контрагентом. Правка не відобразиться в підписаному документі',
   },
   // `paid` = `yes` for a PAID obligation that stays PAID (nothing is written);
   // anything else is a row reverted to PENDING earlier and still open — its amount
@@ -48,24 +48,24 @@ export const CASCADE_WARNING_MESSAGES = {
   OVERPAYMENT: /* i18n */ {
     id: 'cascadeWarning.OVERPAYMENT',
     message:
-      '{paid, select, yes {Вже виплачено {settledAmount} — перерахована частка {recomputedShare} менша за виплачене, рядок залишається оплаченим, різниця сама не повернеться} other {Вже виплачено {settledAmount} — перерахована частка {recomputedShare} менша за виплачене, сума залишиться на рівні виплаченого, різниця сама не повернеться}}',
+      '{paid, select, yes {Вже виплачено {settledAmount}. Перерахована частка {recomputedShare} менша за виплачене, рядок залишається оплаченим, різниця сама не повернеться} other {Вже виплачено {settledAmount}. Перерахована частка {recomputedShare} менша за виплачене, сума залишиться на рівні виплаченого, різниця сама не повернеться}}',
   },
   // `settledCurrencyKnown` = `no` when the currency of the paid sum was never
   // recorded: «unknown» is not «assume it matches».
   NON_USDT_CURRENCY: /* i18n */ {
     id: 'cascadeWarning.NON_USDT_CURRENCY',
     message:
-      '{settledCurrencyKnown, select, no {Валюту вже виплаченої суми ({settledAmount}) не зафіксовано — порівняти з новою часткою в {sourceCurrency} неможливо} other {Виплату за цим рядком враховано в {settledCurrency}, а не в {sourceCurrency} — «вже виплачено» і «нова частка» не в одній валюті}}',
+      '{settledCurrencyKnown, select, no {Валюту вже виплаченої суми ({settledAmount}) не зафіксовано. Порівняти з новою часткою в {sourceCurrency} неможливо} other {Виплату за цим рядком враховано в {settledCurrency}, а не в {sourceCurrency}. «Вже виплачено» і «нова частка» не в одній валюті}}',
   },
   SOURCE_SIGNED_INVOICE: /* i18n */ {
     id: 'cascadeWarning.SOURCE_SIGNED_INVOICE',
     message:
-      'За цим рядком уже є рахунок, підписаний контрагентом — правка суми не відобразиться в підписаному документі',
+      'За цим рядком уже є рахунок, підписаний контрагентом. Правка суми не відобразиться в підписаному документі',
   },
   OBLIGATION_CURRENCY_MISMATCH: /* i18n */ {
     id: 'cascadeWarning.OBLIGATION_CURRENCY_MISMATCH',
     message:
-      'Зобов’язання враховано в {obligationCurrency}, а сума джерела — в {sourceCurrency}: записати перераховану частку в зобов’язання іншої валюти не можна',
+      'Зобов’язання враховано в {obligationCurrency}, а сума джерела в {sourceCurrency}: записати перераховану частку в зобов’язання іншої валюти не можна',
   },
 } satisfies Record<RenderedCascadeWarningCode, MessageDescriptor>
 

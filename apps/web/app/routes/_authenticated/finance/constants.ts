@@ -46,8 +46,8 @@ export function tValues(d: MessageDescriptor, values: Record<string, string | nu
 }
 
 export const CASCADE_BLOCKED_REASON_OWN_MESSAGES = {
-  PAYOUT_FAMILY: msg`Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією`, // en: This is a payout row — the amount is confirmed by an executed transfer and is not editable, fix it with a reversing transaction
-  LINKED_TO_PAYOUT_REQUEST: msg`Рядок включено до оформленої заявки на виплату — сума вже увійшла до розрахунку переказу, виправляйте сторнувальною транзакцією`, // en: The row is included in a submitted payout request — the amount is already part of the transfer calculation, fix it with a reversing transaction
+  PAYOUT_FAMILY: msg`Суму виплати підтверджено виконаним переказом. Для виправлення створіть сторнувальну транзакцію.`,
+  LINKED_TO_PAYOUT_REQUEST: msg`Входить у заявку на виплату, суму не можна змінити. Для виправлення створіть сторнувальну транзакцію.`,
 } satisfies Record<'PAYOUT_FAMILY' | 'LINKED_TO_PAYOUT_REQUEST', MessageDescriptor>
 
 /**

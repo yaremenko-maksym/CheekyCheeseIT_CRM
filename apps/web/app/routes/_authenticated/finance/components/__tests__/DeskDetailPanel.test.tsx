@@ -67,6 +67,7 @@ function renderPanel(docked: boolean, onClose = vi.fn()) {
     <QueryClientProvider client={qc}>
       <I18nTestProvider>
         <DeskDetailPanel
+          onAttachReceipt={() => {}}
           tx={TX}
           docked={docked}
           onClose={onClose}
@@ -137,7 +138,7 @@ describe('DeskDetailPanel', () => {
     const { container } = render(
       <QueryClientProvider client={qc}>
         <I18nTestProvider>
-          <DeskDetailPanel tx={null} docked onClose={() => {}} />
+          <DeskDetailPanel onAttachReceipt={() => {}} tx={null} docked onClose={() => {}} />
         </I18nTestProvider>
       </QueryClientProvider>,
     )
@@ -178,7 +179,7 @@ describe('overlay: the focus after it closes', () => {
       <QueryClientProvider client={qc}>
         <I18nTestProvider>
           <button type="button">row</button>
-          <DeskDetailPanel tx={tx} docked={false} onClose={onClose} />
+          <DeskDetailPanel onAttachReceipt={() => {}} tx={tx} docked={false} onClose={onClose} />
         </I18nTestProvider>
       </QueryClientProvider>
     )

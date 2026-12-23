@@ -205,6 +205,7 @@ export function AmountCurrencyInput({
             <input
               id={amountId}
               value={text}
+              disabled={disabled || disableAmount}
               onChange={(e) => {
                 setTyping(true)
                 onAmountChange(e.target.value)
@@ -226,13 +227,13 @@ export function AmountCurrencyInput({
               data-testid="amount-currency-amount-input"
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? errorId : undefined}
-              className="absolute inset-0 w-full bg-transparent p-0 outline-none placeholder:text-muted-foreground"
+              className="absolute inset-0 w-full bg-transparent p-0 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
             />
           </span>
           <Select
             value={currency}
             onValueChange={(v) => onCurrencyChange(v as Currency)}
-            disabled={disableCurrency ?? false}
+            disabled={(disabled ?? false) || (disableCurrency ?? false)}
           >
             <SelectTrigger
               // The longest code fits, so another currency moves nothing.

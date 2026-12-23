@@ -14,6 +14,7 @@ const send = vi.hoisted(() => ({
   attachReceipt: vi.fn(),
   getEditCascadePreview: vi.fn(),
 }))
+vi.mock('@/hooks/use-leave-guard', () => ({ useLeaveGuard: () => ({ status: 'idle' }) }))
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn().mockResolvedValue({ data: [] }) } }))
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'u1', role: 'ADMIN' } }) }))
 vi.mock('../../../api', () => ({ financeApi: send }))
@@ -60,12 +61,12 @@ beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
   resetRowWrites()
-  for (const call of Object.values(send)) call.mockResolvedValue({})
+  for (const call of Object.values(send)) call.mockResolvedValue(row({ updatedAt: 't2' }))
 })
 
-const amount = () => screen.getByPlaceholderText<HTMLInputElement>('0.00')
+const amount = () => screen.getByTestId('amount-currency-amount-input')
 const category = () => screen.queryByTestId('admin-edit-expense-category-input')
-const month = () => screen.queryByText('Місяць')
+const month = () => screen.queryByTestId('admin-edit-salary-month')
 const receipt = () => screen.queryByTestId('receipt-input-mode-url')
 
 describe('admin edit: the fields of each kind', () => {
@@ -87,7 +88,7 @@ describe('admin edit: the fields of each kind', () => {
     '%s: a banner, no field and no save',
     (type) => {
       open(AdminEditTransactionDialog, row({ type }))
-      expect(screen.queryByPlaceholderText('0.00')).toBeNull()
+      expect(screen.queryByTestId('amount-currency-amount-input')).toBeNull()
       expect(screen.queryByTestId('admin-edit-save')).toBeNull()
     },
   )
@@ -108,18 +109,22 @@ describe('admin edit: the fields of each kind', () => {
   })
 })
 
-describe('the request', () => {
+describe('the request: what the person changed, and nothing else', () => {
   it('admin edit of the notes', async () => {
     open(AdminEditTransactionDialog, row())
     fireEvent.change(screen.getByDisplayValue('Старі примітки'), { target: { value: 'Нові' } })
     fireEvent.click(screen.getByTestId('admin-edit-save'))
     await waitFor(() => expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1))
-    expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', {
-      amount: 1200,
-      currency: 'USD',
-      notes: 'Нові',
-      category: 'Оренда',
-    })
+    expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', { notes: 'Нові' })
+  })
+
+  it('an unchanged row can be saved again: that is how a voided invoice is made anew', async () => {
+    open(
+      AdminEditTransactionDialog,
+      row({ type: 'SALARY', status: 'PAID', salaryMonth: '2026-10' }),
+    )
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', {}))
   })
 
   it('senior edit of the notes', async () => {
@@ -127,11 +132,7 @@ describe('the request', () => {
     fireEvent.change(screen.getByDisplayValue('Старі примітки'), { target: { value: 'Нові' } })
     fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
     await waitFor(() => expect(send.updateSeniorIncome).toHaveBeenCalledTimes(1))
-    expect(send.updateSeniorIncome).toHaveBeenCalledWith('tx-1', {
-      amount: 1200,
-      currency: 'USD',
-      notes: 'Нові',
-    })
+    expect(send.updateSeniorIncome).toHaveBeenCalledWith('tx-1', { notes: 'Нові' })
   })
 
   it('attach a link: both receipt fields, one of them null', async () => {

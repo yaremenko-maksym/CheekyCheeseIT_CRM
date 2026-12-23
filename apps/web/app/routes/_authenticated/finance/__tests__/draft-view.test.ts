@@ -52,9 +52,9 @@ describe('row ids and controls', () => {
     expect(draftIdOfRow('tx-1')).toBeNull()
   })
 
-  it('a table row is focused itself, a list row through its button', () => {
+  it('a table row is focused itself, a list row through its button and not a swipe tile', () => {
     document.body.innerHTML =
-      '<table><tbody><tr data-tx-id="t"><td><button></button></td></tr></tbody></table><ul><li data-tx-id="draft:l"><button id="b"></button></li></ul>'
+      '<table><tbody><tr data-tx-id="t"><td><button></button></td></tr></tbody></table><ul><li data-tx-id="draft:l"><button tabindex="-1"></button><button id="b"></button></li></ul>'
     expect(txRowControl('t')?.tagName).toBe('TR')
     expect(txRowControl('draft:l')?.id).toBe('b')
     expect(txRowControl('none')).toBeNull()
