@@ -6,12 +6,15 @@ import { ROW_WRITES_STORAGE_KEY } from '@/lib/persister'
 import {
   HELD_PENDING,
   HELD_UNKNOWN,
+  SERVER_LIMIT_MS,
   OfflineWriteError,
   RowWriteHeldError,
   UnknownOutcomeError,
   loadRowWritesFromStorage,
   useRowWrite,
   acknowledgeRowWrite,
+  endRowWrite,
+  loseRowWrite,
   classifyWriteError,
   getRowWrite,
   isUnknownOutcome,
@@ -385,5 +388,81 @@ describe('trackRowWrite without a browser navigator (SSR)', () => {
     await expect(
       trackRowWrite({ id: 'ssr', status: 'PENDING', deletedAt: null }, () => Promise.resolve('ok')),
     ).resolves.toBe('ok')
+  })
+})
+
+describe('an edit of the values of a row', () => {
+  const EDITED = { id: 'e1', status: 'PENDING' }
+  const stored = () => JSON.parse(localStorage.getItem(ROW_WRITES_STORAGE_KEY) ?? '[]') as unknown[]
+  const lose = () =>
+    trackRowWrite(EDITED, () => Promise.reject({ isAxiosError: true }), { isEdit: true }).catch(
+      () => undefined,
+    )
+  beforeEach(() => {
+    resetRowWrites()
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000_000)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('a reload while it is on its way leaves an unknown marker: the id and the time, no value', () => {
+    void trackRowWrite(EDITED, () => new Promise(() => {}), { isEdit: true })
+    expect(getRowWrite('e1')).toEqual({
+      phase: 'pending',
+      prevKey: 'PENDING|',
+      at: 1_000_000,
+      isEdit: true,
+      isHeld: true,
+    })
+    expect(stored()).toEqual([
+      ['e1', { phase: 'unknown', prevKey: 'PENDING|', at: 1_000_000, isEdit: true }],
+    ])
+  })
+
+  it('any other write on its way leaves none', () => {
+    void trackRowWrite(EDITED, () => new Promise(() => {}))
+    expect(getRowWrite('e1')).toEqual({ phase: 'pending', prevKey: 'PENDING|', at: 1_000_000 })
+    expect(stored()).toEqual([])
+  })
+
+  it('neither «Зрозуміло» nor another status ends it; the settled edit does', async () => {
+    await lose()
+    acknowledgeRowWrite('e1')
+    settleRowWrites([{ id: 'e1', status: 'PAID' }], 1_000_000 + SERVER_LIMIT_MS)
+    expect(getRowWrite('e1')?.phase).toBe('unknown')
+    endRowWrite('none')
+    endRowWrite('e1')
+    expect(getRowWrite('e1')).toBeUndefined()
+    expect(stored()).toEqual([])
+  })
+
+  it('without its values it ends with the first row read after the server had to be done', async () => {
+    await lose()
+    loseRowWrite('none')
+    loseRowWrite('e1')
+    expect(getRowWrite('e1')).toEqual({
+      phase: 'unknown',
+      prevKey: 'PENDING|',
+      at: 1_000_000,
+      isEdit: true,
+    })
+    settleRowWrites([{ id: 'e1', status: 'PAID' }], 1_000_000 + SERVER_LIMIT_MS - 1)
+    expect(getRowWrite('e1')?.phase).toBe('unknown')
+    settleRowWrites([EDITED], 1_000_000 + SERVER_LIMIT_MS)
+    expect(getRowWrite('e1')).toBeUndefined()
+  })
+
+  it('after a reload the marker is still that of an edit, and its values are gone', async () => {
+    await lose()
+    const raw = localStorage.getItem(ROW_WRITES_STORAGE_KEY)!
+    resetRowWrites()
+    localStorage.setItem(ROW_WRITES_STORAGE_KEY, raw)
+    loadRowWritesFromStorage()
+    expect(getRowWrite('e1')).toEqual({
+      phase: 'unknown',
+      prevKey: 'PENDING|',
+      at: 1_000_000,
+      isEdit: true,
+    })
   })
 })

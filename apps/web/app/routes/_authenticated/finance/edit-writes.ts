@@ -1,0 +1,266 @@
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import type { TransactionDto } from '@crm/shared'
+import { useAuth } from '@/context/auth'
+import { getAxiosStatus } from '@/lib/axios-utils'
+import { holdReload } from '@/lib/reload-guard'
+import { knownUserId } from '@/lib/session-check'
+import { financeApi } from './api'
+import { dropReceiptUpload } from './components/dialogs/create-transaction/receipt-upload'
+import { editOutcome, type EditForm, type EditKind, type EditRequest } from './edit-request'
+import {
+  SERVER_LIMIT_MS,
+  endRowWrite,
+  getRowWrite,
+  isUnknownOutcome,
+  loseRowWrite,
+  trackRowWrite,
+} from './row-writes'
+
+/**
+ * The edits of existing transactions that are not settled (spec «Edit lifecycle»). An edit is never
+ * optimistic, never repeated by itself and has no key, so a lost answer is settled by reading the
+ * row. Kept in memory only, one per transaction, each under the id of the person who sent it.
+ */
+export type EditPhase =
+  | 'saving'
+  /** Refused, or never left the device. */
+  | 'failed'
+  /** No answer: the row takes no other write until a check settles it. */
+  | 'unknown'
+  /** A check found that nothing was saved. */
+  | 'unchanged'
+  /** A check found another state than the one sent: `now` is shown before a new save. */
+  | 'check'
+
+export interface EditContent {
+  kind: EditKind
+  /** The row the form was filled from. */
+  tx: TransactionDto
+  request: EditRequest
+  form: EditForm
+  run: () => Promise<TransactionDto>
+  /** Takes the row as the server has it now into the lists and refreshes them. */
+  refresh: (now: TransactionDto | null) => void
+  /** Called once, when the save is known to have landed. */
+  onSaved: (now: TransactionDto) => void
+}
+
+export interface EditWrite extends EditContent {
+  userId: string
+  phase: EditPhase
+  sentAt: number
+  error: unknown
+  isChecking: boolean
+  /** The last check got no answer. */
+  isCheckFailed: boolean
+  /** The row as the settling check read it. */
+  now: TransactionDto | null
+}
+
+/** `held`: nothing was sent, the last save of this row is not settled. */
+export type EditResult = 'saved' | 'failed' | 'unknown' | 'held'
+
+let writes: readonly EditWrite[] = []
+/** The transactions whose form is on screen: it says itself what became of the save. */
+let shown: readonly string[] = []
+/** What the pill asked Фінанси to open. */
+let request: string | null = null
+const listeners = new Set<() => void>()
+const holds = new Map<string, () => void>()
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function emit(): void {
+  for (const listener of listeners) listener()
+}
+
+const isBusy = (write: EditWrite): boolean => write.phase === 'saving' || write.phase === 'unknown'
+
+/** Whether the person still has to do something about it. */
+export const isUnresolvedEdit = (write: EditWrite): boolean => write.phase !== 'saving'
+
+export const getEdit = (txId: string | undefined): EditWrite | undefined =>
+  writes.find((w) => w.tx.id === txId)
+
+function release(txId: string): void {
+  clearTimeout(timers.get(txId))
+  timers.delete(txId)
+  holds.get(txId)?.()
+  holds.delete(txId)
+}
+
+function put(write: EditWrite): void {
+  writes = [...writes.filter((w) => w.tx.id !== write.tx.id), write]
+  if (!isBusy(write)) release(write.tx.id)
+  emit()
+}
+
+function remove(txId: string): void {
+  release(txId)
+  writes = writes.filter((w) => w.tx.id !== txId)
+  emit()
+}
+
+/** The same send is still the one of its row: no later save, and no other person, took its place. */
+const isCurrent = (write: EditWrite): boolean => {
+  const viewer = knownUserId()
+  return (
+    getEdit(write.tx.id)?.sentAt === write.sentAt &&
+    (viewer === undefined || viewer === write.userId)
+  )
+}
+
+function finish(write: EditWrite, now: TransactionDto): void {
+  remove(write.tx.id)
+  write.refresh(now)
+  write.onSaved(now)
+}
+
+/**
+ * Reads the row once and settles the edit by what is stored. Until the server can no longer carry
+ * the request out, only a landed save settles it: «nothing saved» may still change.
+ */
+export async function checkEdit(txId: string): Promise<void> {
+  const write = getEdit(txId)
+  if (write?.phase !== 'unknown' || write.isChecking) return
+  put({ ...write, isChecking: true })
+  const askedAt = Date.now()
+  let now: TransactionDto
+  try {
+    now = await financeApi.getTransaction(txId)
+  } catch (error) {
+    if (!isCurrent(write)) return
+    const status = getAxiosStatus(error)
+    if (status === 404 || status === 403) {
+      // The row is gone for this person: there is nothing left to compare or to save.
+      endRowWrite(txId)
+      remove(txId)
+      write.refresh(null)
+    } else put({ ...write, isChecking: false, isCheckFailed: true })
+    return
+  }
+  if (!isCurrent(write)) return
+  const outcome = editOutcome(write, now)
+  const limit = write.sentAt + SERVER_LIMIT_MS
+  if (outcome === 'saved') {
+    endRowWrite(txId)
+    finish(write, now)
+  } else if (askedAt < limit) {
+    put({ ...write, isChecking: false, isCheckFailed: false })
+    clearTimeout(timers.get(txId))
+    timers.set(
+      txId,
+      setTimeout(() => void checkEdit(txId), limit - Date.now()),
+    )
+  } else {
+    endRowWrite(txId)
+    put({ ...write, phase: outcome, isChecking: false, isCheckFailed: false, now })
+    write.refresh(now)
+  }
+}
+
+/** Sends one edit. A second press while the first is on its way, or not settled, sends nothing. */
+export async function sendEdit(userId: string, content: EditContent): Promise<EditResult> {
+  const { tx } = content
+  const last = getEdit(tx.id)
+  if (last && isBusy(last)) return 'held'
+  const write: EditWrite = {
+    ...content,
+    userId,
+    phase: 'saving',
+    // Also the name of this send, so it differs from the last one of the same millisecond.
+    sentAt: Math.max(Date.now(), (last?.sentAt ?? 0) + 1),
+    error: null,
+    isChecking: false,
+    isCheckFailed: false,
+    now: null,
+  }
+  put(write)
+  holds.set(tx.id, holdReload('mutation'))
+  try {
+    const saved = await trackRowWrite(tx, content.run, { isEdit: true })
+    if (!isCurrent(write)) return 'saved'
+    finish(write, saved)
+    return 'saved'
+  } catch (error) {
+    const isUnknown = isUnknownOutcome(error)
+    if (isCurrent(write)) {
+      put({ ...write, phase: isUnknown ? 'unknown' : 'failed', error })
+      if (isUnknown) void checkEdit(tx.id)
+    } else if (isUnknown) loseRowWrite(tx.id)
+    return isUnknown ? 'unknown' : 'failed'
+  }
+}
+
+/** The person let the values go. A save nobody knows the outcome of is not theirs to let go. */
+export function dropEdit(txId: string): void {
+  const write = getEdit(txId)
+  if (!write || isBusy(write)) return
+  if (write.form.receipt && write.form.receipt !== 'removed') dropReceiptUpload(write.form.receipt)
+  remove(txId)
+}
+
+/** Another person is signed in: nothing the others typed or picked stays. */
+export function forgetForeignEdits(userId: string): void {
+  for (const { tx, form, userId: owner } of writes) {
+    if (owner === userId) continue
+    if (form.receipt && form.receipt !== 'removed') dropReceiptUpload(form.receipt)
+    remove(tx.id)
+    if (getRowWrite(tx.id)?.phase === 'unknown') loseRowWrite(tx.id)
+  }
+}
+
+/** Marks the form of a transaction as on screen for as long as it is. */
+export function useShownEdit(txId: string | undefined): void {
+  useEffect(() => {
+    if (!txId) return undefined
+    shown = [...shown, txId]
+    emit()
+    return () => {
+      const at = shown.indexOf(txId)
+      shown = shown.filter((_, i) => i !== at)
+      emit()
+    }
+  }, [txId])
+}
+
+export function openEdit(txId: string | null): void {
+  request = txId
+  emit()
+}
+
+/** Test seam: forget everything. */
+export function resetEdits(): void {
+  for (const { tx } of writes) release(tx.id)
+  writes = []
+  shown = []
+  request = null
+  emit()
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function useEdits(): EditWrite[] {
+  const { user } = useAuth()
+  const all = useSyncExternalStore(subscribe, () => writes)
+  // Stryker disable next-line OptionalChaining: every consumer renders for a signed-in user only.
+  const userId = user?.id
+  return useMemo(() => all.filter((w) => w.userId === userId), [all, userId])
+}
+
+export const useEdit = (txId: string | undefined): EditWrite | undefined =>
+  useEdits().find((w) => w.tx.id === txId)
+
+/** The edits whose form is closed. */
+export function useHiddenEdits(): EditWrite[] {
+  const onScreen = useSyncExternalStore(subscribe, () => shown)
+  return useEdits().filter((w) => !onScreen.includes(w.tx.id))
+}
+
+/** The edit the pill asked to open, for the person who sent it. */
+export function useEditRequest(): EditWrite | undefined {
+  const txId = useSyncExternalStore(subscribe, () => request)
+  return useEdit(txId ?? undefined)
+}

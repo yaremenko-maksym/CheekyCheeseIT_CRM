@@ -16,7 +16,17 @@ export interface RowWrite {
   prevKey: string
   /** When the marker was set: only list data fetched after it may end it (SOL3-M-3). */
   at: number
+  /**
+   * An edit of the row's values: no status tells whether it landed, so a changed status does not end
+   * the marker and neither does the person. `edit-writes.ts` does, by comparing the values.
+   */
+  isEdit?: boolean
+  /** Its values are still in this tab. After a reload nobody can compare them any more. */
+  isHeld?: boolean
 }
+
+/** The proxy gives up after 10 s to connect and 60 s to read; then a margin. */
+export const SERVER_LIMIT_MS = 75_000
 
 interface RowLike {
   id: string
@@ -100,6 +110,7 @@ function readStored(): Map<string, RowWrite> {
         prevKey: w.prevKey,
         // an entry without a time waits for a fetch made after this load
         at: typeof w.at === 'number' ? w.at : Date.now(),
+        ...(w.isEdit === true && { isEdit: true }),
       })
   }
   return out
@@ -107,7 +118,8 @@ function readStored(): Map<string, RowWrite> {
 
 /**
  * Read-modify-write of the changed ids only, so another tab's markers survive (SOL3-M-5). Only
- * unknown markers persist; a pending write does not outlive its tab.
+ * unknown markers persist; a pending write does not outlive its tab. A pending edit does, as an
+ * unknown one: nothing else would tell of it after a reload.
  */
 function persist(changed: Iterable<string>) {
   // A write that ends between the user-switch purge and the reload must not store its marker again.
@@ -116,7 +128,13 @@ function persist(changed: Iterable<string>) {
     const stored = readStored()
     for (const id of changed) {
       const w = writes.get(id)
-      if (w?.phase === 'unknown') stored.set(id, w)
+      if (w?.phase === 'unknown' || w?.isEdit)
+        stored.set(id, {
+          phase: 'unknown',
+          prevKey: w.prevKey,
+          at: w.at,
+          ...(w.isEdit && { isEdit: true }),
+        })
       else stored.delete(id)
     }
     if (stored.size) localStorage.setItem(STORAGE_KEY, JSON.stringify([...stored]))
@@ -134,7 +152,6 @@ function commit(next: Map<string, RowWrite>, changed: Iterable<string>) {
 
 function set(id: string, w: RowWrite | undefined) {
   const next = new Map(writes)
-  // Stryker disable next-line ConditionalExpression: `set` is only ever called with undefined (acknowledge), so `false` is equivalent; `true` is caught by the acknowledge test
   if (w) next.set(id, w)
   else next.delete(id)
   commit(next, [id])
@@ -172,6 +189,7 @@ export function resetRowWrites(): void {
 export async function trackRowWrite<T>(
   target: RowLike | readonly RowLike[],
   run: () => Promise<T>,
+  { isEdit = false }: { isEdit?: boolean } = {},
 ): Promise<T> {
   // One write may cover several rows (a payout request over many incomes): they share its life.
   const rows: readonly RowLike[] = Array.isArray(target) ? target : [target as RowLike]
@@ -185,7 +203,13 @@ export async function trackRowWrite<T>(
     const next = new Map(writes)
     const at = Date.now()
     for (const row of rows) {
-      if (phase) next.set(row.id, { phase, prevKey: rowWriteKey(row), at })
+      if (phase)
+        next.set(row.id, {
+          phase,
+          prevKey: rowWriteKey(row),
+          at,
+          ...(isEdit && { isEdit, isHeld: true }),
+        })
       else next.delete(row.id)
     }
     commit(
@@ -208,10 +232,25 @@ export async function trackRowWrite<T>(
   }
 }
 
-/** «Зрозуміло» (A-3). */
+/** «Зрозуміло» (A-3). It does not end an edit: the server may still carry it out. */
 export function acknowledgeRowWrite(id: string): void {
+  if (writes.has(id) && !writes.get(id)?.isEdit) set(id, undefined)
+}
+
+/** An edit is settled by its values. */
+export function endRowWrite(id: string): void {
   if (writes.has(id)) set(id, undefined)
 }
+
+/** The values of an edit are gone from this tab too: only time can end its marker now. */
+export function loseRowWrite(id: string): void {
+  const write = writes.get(id)
+  if (write) set(id, { phase: 'unknown', prevKey: write.prevKey, at: write.at, isEdit: true })
+}
+
+/** Whether data read at `fetchedAt` is the last word on an edit whose values a reload has lost. */
+const isLostEditOver = (w: RowWrite, fetchedAt: number): boolean =>
+  !w.isHeld && fetchedAt >= w.at + SERVER_LIMIT_MS
 
 /**
  * A response fetched after the marker was set (`fetchedAt` = the query's `dataUpdatedAt`) that
@@ -222,8 +261,11 @@ export function settleRowWrites(rows: readonly RowLike[], fetchedAt: number): vo
   const ended: string[] = []
   for (const row of rows) {
     const w = writes.get(row.id)
-    if (w?.phase === 'unknown' && fetchedAt >= w.at && rowWriteKey(row) !== w.prevKey)
-      ended.push(row.id)
+    if (w?.phase !== 'unknown') continue
+    const isOver = w.isEdit
+      ? isLostEditOver(w, fetchedAt)
+      : fetchedAt >= w.at && rowWriteKey(row) !== w.prevKey
+    if (isOver) ended.push(row.id)
   }
   if (!ended.length) return
   const next = new Map(writes)
