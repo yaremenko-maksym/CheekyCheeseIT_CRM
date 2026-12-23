@@ -4,7 +4,8 @@ import { loadCatalog } from '@/test/i18n'
 import { amountTextError, UNFINISHED_GROUP } from './amount-text-error'
 import { parseStrictAmount } from './utils'
 
-const NOT_A_NUMBER = 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'
+const NOT_A_NUMBER =
+  'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.'
 
 describe('amountTextError', () => {
   beforeEach(async () => {
@@ -28,6 +29,36 @@ describe('amountTextError', () => {
       `Суму «${shown}» можна прочитати по-різному. Напишіть ${whole} або ${decimal}.`,
     )
   })
+
+  it.each([
+    ['20.125', '20125 або число, де не більше 2 знаків після крапки'],
+    ['20.120', '20120 або 20.12'],
+  ])('%j where the field takes two decimals: only amounts it accepts', (text, offered) => {
+    expect(i18n._(amountTextError(text, 2)!)).toBe(
+      `Суму «${text}» можна прочитати по-різному. Напишіть ${offered}.`,
+    )
+  })
+
+  it('offers the limit itself where the other reading has too many decimals', () => {
+    expect(i18n._(amountTextError('600.125', 2, 600_125)!)).toBe(
+      'Суму «600.125» можна прочитати по-різному. Напишіть 600125 або число, де не більше 2 знаків після крапки.',
+    )
+  })
+
+  // The limit itself is offered; one above it is not.
+  it.each([
+    ['500,000', undefined, '500000 або 500'],
+    ['500,001', undefined, '500,0010 або суму до 500000'],
+    ['600.500', 2, '600.5 або суму до 500000'],
+    ['600.125', 2, 'суму до 500000, де не більше 2 знаків після крапки'],
+  ])(
+    '%j where the field takes at most 500000: only amounts it accepts',
+    (text, decimals, offered) => {
+      expect(i18n._(amountTextError(text, decimals, 500_000.9)!)).toBe(
+        `Суму «${text}» можна прочитати по-різному. Напишіть ${offered}.`,
+      )
+    },
+  )
 
   it.each(['-5', '1,000,000', '12 USD'])('%j is not a number', (text) => {
     expect(i18n._(amountTextError(text)!)).toBe(NOT_A_NUMBER)

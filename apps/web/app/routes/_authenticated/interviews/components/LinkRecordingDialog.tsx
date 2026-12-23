@@ -46,10 +46,10 @@ export function LinkRecordingDialog({
   const [mutationError, setMutationError] = useState<string | null>(null)
   const { data: seniors = [], isLoading: seniorsLoading } = useBoardSeniors(open)
   const linkMutation = useLinkInterviewRecording()
-  // After a link the parent moves the focus itself; a dismissed dialog returns it to its opener.
-  const isLinkedRef = useRef(false)
   // Interviews §6: a bottom sheet on a phone, a right panel from tablet up.
   const side = useDeviceClass() === 'mobile' ? 'bottom' : 'right'
+  // A link takes the opener's row away, so a parent with `onLinked` moves the focus itself.
+  const parentMovesFocus = useRef(false)
 
   const form = useForm({
     defaultValues: {
@@ -65,7 +65,7 @@ export function LinkRecordingDialog({
         {
           onSuccess: () => {
             toast.success(t`Запис прив’язано`)
-            isLinkedRef.current = true
+            parentMovesFocus.current = Boolean(onLinked)
             onLinked?.(interviewId)
             onOpenChange(false)
           },
@@ -122,8 +122,8 @@ export function LinkRecordingDialog({
         side={side}
         data-side={side}
         onCloseAutoFocus={(event) => {
-          if (isLinkedRef.current) event.preventDefault()
-          isLinkedRef.current = false
+          if (parentMovesFocus.current) event.preventDefault()
+          parentMovesFocus.current = false
         }}
         className={cn(
           'flex flex-col gap-0 overflow-hidden p-0',

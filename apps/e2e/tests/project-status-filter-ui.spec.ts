@@ -1282,7 +1282,9 @@ test.describe('Project status filter — AC5 (responsive)', () => {
     // `boundingBox()` can return `null` a beat after `toBeVisible()` already
     // resolved true, a transient CDP box-model race right after navigation
     // settles). `expect.poll` retries the CDP call itself.
-    const firstFullTab = fullTabs.locator('button').first()
+    // The label is measured, not the tab: below lg: a tab is at least 44px high
+    // (touch target), whatever its text does.
+    const firstFullTab = fullTabs.locator('button').first().locator('span').last()
     let firstBox: Awaited<ReturnType<typeof firstFullTab.boundingBox>> = null
     await expect
       .poll(async () => {
@@ -1336,11 +1338,11 @@ test.describe('Project status filter — AC5 (responsive)', () => {
       const count = await buttons.count()
       expect(count, `tab count at ${width}px`).toBeGreaterThan(0)
       for (let i = 0; i < count; i++) {
-        const box = await buttons.nth(i).boundingBox()
-        expect(box, `tab ${i} box at ${width}px`).not.toBeNull()
+        const box = await buttons.nth(i).locator('span').last().boundingBox()
+        expect(box, `tab ${i} label box at ${width}px`).not.toBeNull()
         expect(
           box!.height,
-          `tab ${i} height at ${width}px wraps to 2 lines (single-line reference ${singleLineHeight}px)`,
+          `tab ${i} label at ${width}px wraps to 2 lines (single-line reference ${singleLineHeight}px)`,
         ).toBeLessThanOrEqual(singleLineHeight + 2)
       }
 

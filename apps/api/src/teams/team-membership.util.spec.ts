@@ -309,6 +309,8 @@ describe('addTeamMember', () => {
         fields: ['id'],
         lock: 'update',
         lockOf: users,
+        // G3: on a team with two drops, two adds lock them in one order.
+        order: users.id,
       })
       expect(render(drop!.where!).params).toEqual(['T1', 'DROP'])
       expect(lockedTeam).toMatchObject({ table: teams, lock: 'update' })

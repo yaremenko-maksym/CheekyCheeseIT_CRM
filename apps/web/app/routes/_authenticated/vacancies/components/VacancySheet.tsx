@@ -23,6 +23,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useCreateVacancy, useUpdateVacancy } from '@/hooks/use-vacancies'
+import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { useFormAbandonTracking } from '@/lib/telemetry'
 import {
   buildVacancyDto,
@@ -95,6 +96,8 @@ export function VacancySheet({ vacancy, open, onClose }: VacancySheetProps) {
         setTranslationFocusRequest({ locale: result.firstTranslationLocale, nonce: Date.now() })
       }
       toast.error(t`Перевірте поля форми — є помилки`)
+      // In the next frame: the errors of this submit are not rendered yet.
+      requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: async ({ value }) => {
       const dto = buildVacancyDto(value)

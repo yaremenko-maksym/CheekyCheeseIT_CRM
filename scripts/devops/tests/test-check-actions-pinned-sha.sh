@@ -3,6 +3,8 @@
 # goes RED on a mutable action ref (tag, branch, SHA without its tag comment, an empty
 # pin-exempt reason), GREEN on a SHA + tag comment, a local path and a reasoned
 # exemption, exits 2 on a scan that found nothing, and passes on the real repository.
+# It also goes RED on a job that runs actions/checkout under a `permissions:` block (job
+# or workflow level) that lists no `contents:` (task-audit-hardening §F follow-up).
 #
 # Why by running: a tag ref works exactly like a SHA ref until the day the tag moves.
 # The guard is the only signal, so it must be seen going red on the broken input.
@@ -97,6 +99,69 @@ assert_red "one bad ref among good ones is still caught -> red" \
       - uses: actions/setup-node@v4
 ")"
 
+# ── checkout under a permissions block without contents (audit F follow-up) ────
+CO="      - uses: actions/checkout@$SHA # v4.4.0
+"
+JOB='jobs:
+  alert:
+    runs-on: ubuntu-latest
+'
+assert_red "job-level permissions without contents + checkout -> red, names the job" \
+  --contains "Checkout jobs without contents: 1" --contains "job \`alert\` runs actions/checkout" \
+  -- run_guard "$(make_case perm-job "name: A
+on: [push]
+${JOB}    permissions:
+      issues: write
+    steps:
+${CO}")"
+
+assert_red "workflow-level permissions without contents + checkout -> red" \
+  --contains "Checkout jobs without contents: 1" \
+  -- run_guard "$(make_case perm-wf "name: A
+on: [push]
+permissions:
+  issues: write
+${JOB}    steps:
+${CO}")"
+
+assert_red "permissions: {} + checkout -> red" \
+  --contains "Checkout jobs without contents: 1" \
+  -- run_guard "$(make_case perm-empty "name: A
+on: [push]
+${JOB}    permissions: {}
+    steps:
+${CO}")"
+
+assert_green "job-level block with contents overrides a workflow block without it -> green" \
+  --contains "Checkout jobs without contents: 0" \
+  -- run_guard "$(make_case perm-ok "name: A
+on: [push]
+permissions:
+  issues: write
+${JOB}    permissions:
+      contents: read # comment
+      issues: write
+    steps:
+${CO}")"
+
+assert_green "permissions block without contents but no checkout -> green" \
+  --contains "Checkout jobs without contents: 0" \
+  -- run_guard "$(make_case perm-no-co "name: A
+on: [push]
+${JOB}    permissions:
+      issues: write
+    steps:
+      - uses: ./.github/actions/setup
+")"
+
+assert_green "permissions: read-all + checkout -> green" \
+  --contains "Checkout jobs without contents: 0" \
+  -- run_guard "$(make_case perm-read-all "name: A
+on: [push]
+permissions: read-all
+${JOB}    steps:
+${CO}")"
+
 # ── a scan that reads nothing ──────────────────────────────────────────────────
 assert_red "empty workflows dir -> exit 2 (reading nothing is not a pass)" \
   --contains "EXIT=2" --contains "found 0 \`uses:\` lines" \
@@ -104,7 +169,7 @@ assert_red "empty workflows dir -> exit 2 (reading nothing is not a pass)" \
 
 # ── the real repository ────────────────────────────────────────────────────────
 assert_green "the real repository passes" \
-  --contains "Violations found:             0" \
+  --contains "Violations found:             0" --contains "Checkout jobs without contents: 0" \
   -- python3 "$SELF_DIR/../$GUARD"
 
 guard_test_summary "test-check-actions-pinned-sha.sh"

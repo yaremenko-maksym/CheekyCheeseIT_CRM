@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PhoneInput } from '@/components/ui/phone-input'
+import { hasRealPhone } from '@/lib/format-phone'
 import { TechAutocompleteInput } from '@/components/ui/tech-autocomplete-input'
 import type { SeniorSelectableRole, UserProfileDto } from '@crm/shared'
 import { useUpdateMe } from '@/hooks/use-user-profile'
@@ -111,11 +112,14 @@ export function ProfileEditFields({ user }: { user: UserProfileDto }) {
             <Trans>Телефон</Trans>
           </Label>
           <PhoneInput
+            id="phone"
             value={phone}
             onChange={(v) => {
               const val = v ?? ('' as PhoneValue)
               setPhone(val)
-              scheduleSave({ phone: val || null })
+              // The widget writes its country prefix by itself: that is still no phone.
+              if (hasRealPhone(val)) scheduleSave({ phone: val })
+              else if (hasRealPhone(phone)) scheduleSave({ phone: null })
             }}
           />
         </div>

@@ -193,8 +193,10 @@ export class AdminUserUpdateService {
       set.avatarDocumentId = data.avatarDocumentId ?? null
     }
 
-    // The strongest lock this edit takes on the target, so it is never raised later: `users.email` is
-    // a unique key, so its UPDATE locks `FOR UPDATE`, as the MANAGER gate does.
+    // The strongest lock this edit takes on the target, so an edit that sends HRs or makes a SENIOR
+    // never raises it later: `users.email` is a unique key, so its UPDATE locks `FOR UPDATE`, as the
+    // MANAGER gate does. An ADMIN edit of the e-mail together with the wallet or a resume field does
+    // raise it: the reads before the UPDATE take `FOR NO KEY UPDATE` (`withDeadlockRetry` covers it).
     const targetLock =
       actor.role === 'MANAGER' || (data.email !== undefined && data.email !== existing.email)
         ? 'update'

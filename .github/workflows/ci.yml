@@ -919,6 +919,7 @@ jobs:
               - 'apps/api/src/assets/workers/resume-extract.cjs'
               - 'apps/api/src/assets/fonts/**'
               - 'apps/api/src/resumes/resume-source.util.ts'
+              - 'apps/api/src/resumes/resume-pdf-inspect.util.ts'
               - 'apps/api/src/common/pdf/pdf.utils.ts'
               - 'apps/api/Dockerfile'
               - 'apps/api/package.json'
@@ -1030,6 +1031,7 @@ jobs:
               - 'apps/api/src/assets/workers/resume-extract.cjs'
               - 'apps/api/src/assets/fonts/**'
               - 'apps/api/src/resumes/resume-source.util.ts'
+              - 'apps/api/src/resumes/resume-pdf-inspect.util.ts'
               - 'apps/api/src/common/pdf/pdf.utils.ts'
               - 'apps/api/Dockerfile'
               - 'apps/api/package.json'
@@ -2269,7 +2271,7 @@ jobs:
             # drop-* leg, because those archive/rotate seed users it logs in as. ~31 s.
             # tests/ui-invariants-pr56.spec.ts (same move): mock-only (mockAuthAs + page.route), ~5 s.
             # Predicted leg specs ~136 s.
-            files: tests/projects.spec.ts tests/projects-senior-share-override.spec.ts tests/drop-attach-project.spec.ts tests/project-status-filter-ui.spec.ts tests/pending.spec.ts tests/notification-settings.spec.ts tests/project-credentials.spec.ts tests/vacancies.spec.ts tests/ui-invariants-pr56.spec.ts
+            files: tests/projects.spec.ts tests/projects-senior-share-override.spec.ts tests/drop-attach-project.spec.ts tests/project-status-filter-ui.spec.ts tests/pending.spec.ts tests/notification-settings.spec.ts tests/project-credentials.spec.ts tests/vacancies.spec.ts tests/ui-invariants-pr56.spec.ts tests/touch-and-focus.spec.ts
           - name: finance
             # company-share-cta.spec.ts (task-company-share-cta, PR #445): CTA
             # strip + two-step payout modal for the senior's company-share
@@ -2614,14 +2616,16 @@ jobs:
       - if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @crm/api db:seed
 
+      # env -u GITHUB_EVENT_PATH: pnpm 7 reads that file as JSON at start while the runner
+      # rewrites it for the next step; an empty read killed the server (F8).
       - name: Start API
         if: steps.scope.outputs.code == 'true'
-        run: nohup pnpm --filter @crm/api start > /tmp/api.log 2>&1 &
+        run: nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/api start > /tmp/api.log 2>&1 &
 
       # landing shard never navigates apps/web — skip starting it for that leg.
       - name: Start Web
         if: steps.scope.outputs.code == 'true' && matrix.shard.name != 'landing'
-        run: nohup pnpm --filter @crm/web start > /tmp/web.log 2>&1 &
+        run: nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/web start > /tmp/web.log 2>&1 &
 
       # Every shard (including landing) needs the API. Split out of the old
       # combined "Wait for services" step so the apps/web wait can be skipped
@@ -2909,11 +2913,12 @@ jobs:
       # Same VITE_PROXY_API_TARGET override apps/landing/vite.config.ts's
       # `preview.proxy['/api']` documents for local dev — proxies the built
       # SPA's /api/* calls to the API started earlier in this job.
+      # env -u GITHUB_EVENT_PATH: see Start API (F8).
       - name: Start landing preview
         if: steps.scope.outputs.code == 'true' && matrix.shard.name == 'landing'
         env:
           VITE_PROXY_API_TARGET: http://localhost:3001
-        run: nohup pnpm --filter @crm/landing start > /tmp/landing.log 2>&1 &
+        run: nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/landing start > /tmp/landing.log 2>&1 &
 
       - name: Wait for landing preview
         if: steps.scope.outputs.code == 'true' && matrix.shard.name == 'landing'
@@ -3087,6 +3092,7 @@ jobs:
       github.event_name != 'pull_request' &&
       (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main')
     permissions:
+      contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
     env:
       # PRIVATE repo — same channel as telemetry-digest.yml, which is what the

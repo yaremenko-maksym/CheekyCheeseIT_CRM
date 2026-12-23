@@ -9,6 +9,8 @@ type AutoFocusHandler = ((event: Event) => void) | undefined
  * (focus has not moved yet): the content wrapper stays mounted while the surface is closed.
  * <body> is no opener: leave it to Radix, which then focuses its trigger if there is one.
  * A caller's own handlers run first; a caller that prevents the close auto-focus keeps control.
+ * The surface is gone from the DOM by then, so focus on anything but <body> was put there by the
+ * page (the next row after an action, a heading): it stays.
  */
 export function useReturnFocus(
   onOpenAutoFocus: AutoFocusHandler,
@@ -28,7 +30,7 @@ export function useReturnFocus(
       openerRef.current = null
       if (event.defaultPrevented || !opener?.isConnected) return
       event.preventDefault()
-      opener.focus()
+      if (document.activeElement === document.body) opener.focus()
     },
   }
 }

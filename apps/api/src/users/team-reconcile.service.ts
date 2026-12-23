@@ -140,6 +140,8 @@ export class TeamReconcileService {
       .then((rows) => rows[0])
     if (existing) {
       if (existing.leftAt !== null) {
+        // The boolean is ignored, though the caller then audits an add: this caller holds the team row
+        // FOR UPDATE, so no other add can have brought the member back since the read above.
         await reactivateTeamMember(tx, existing.id)
       }
       return

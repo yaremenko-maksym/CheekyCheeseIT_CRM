@@ -150,9 +150,14 @@ function makeDb(store: FakeStore) {
           const team = store.teams.find((t) => t.id === m.teamId)
           return team ? [{ ...team, ...m }] : []
         })
-      : tableKey
-        ? store[tableKey]
-        : []
+      : tableKey === 'teamMembers' && joined === usersTable
+        ? store.teamMembers.flatMap((m) => {
+            const user = store.users.find((u) => u.id === m.userId)
+            return user ? [{ ...user, ...m }] : []
+          })
+        : tableKey
+          ? store[tableKey]
+          : []
 
   function selectChain(table: unknown, predicate?: unknown, joined?: unknown) {
     const tableKey = tableMap.get(table)
@@ -912,7 +917,8 @@ describe('UsersService.getArchiveImpact', () => {
       // task-archive-pending-modal (AC8): named list, not just a count.
       projectNames: ['P1', 'P2'],
       juniorsAffected: 2,
-      hrAccountantsOnTeam: 2,
+      // LOW-8: only the member whose user is an HR; the senior and `acc-1` (no user row) are not.
+      hrAccountantsOnTeam: 1,
       pendingTransactions: [],
     })
     // The projectNames above come from a `.select({ id, name })` that

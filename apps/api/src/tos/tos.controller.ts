@@ -14,7 +14,12 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { Throttle } from '@nestjs/throttler'
 
-import { createTosVersionSchema, tosPdfPreviewSchema, type SessionUser } from '@crm/shared'
+import {
+  acceptTosSchema,
+  createTosVersionSchema,
+  tosPdfPreviewSchema,
+  type SessionUser,
+} from '@crm/shared'
 import { AdminWriteThrottle, SensitiveWriteThrottle } from '../config/throttle-decorators'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { Roles } from '../common/decorators/roles.decorator'
@@ -74,7 +79,8 @@ export class TosController {
   @Post('accept')
   @HttpCode(HttpStatus.OK)
   @SensitiveWriteThrottle()
-  accept(@CurrentUser() user: SessionUser, @Req() request: FastifyRequest) {
+  accept(@CurrentUser() user: SessionUser, @Req() request: FastifyRequest, @Body() body?: unknown) {
+    const { userId: openedByUserId } = acceptTosSchema.parse(body ?? {})
     const ip = (request.ip as string | undefined) ?? null
     const userAgent = (request.headers['user-agent'] as string | undefined)?.slice(0, 1000) ?? null
     // Fix-раунд 3 (task-680, SR-M-3): propagate impersonatorId so the
@@ -85,6 +91,7 @@ export class TosController {
       ip,
       userAgent,
       impersonatorId: user.impersonatorId ?? null,
+      openedByUserId,
     })
   }
 

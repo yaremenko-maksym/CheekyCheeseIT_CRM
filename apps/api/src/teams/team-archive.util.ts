@@ -63,7 +63,7 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
         // + team locks (CR-H-2), and a drop changed since this read answers 409 via `expectedDropId`.
         let dropId: string | undefined
         if (currentUser.role === 'MANAGER') {
-          dropId = await activeDropId(tx, teamId)
+          dropId = await activeMemberId(tx, teamId, 'DROP')
           if (dropId) await assertArchiveCascadeInScope({ db: tx }, currentUser.id, dropId)
         }
         return deps.archiveDropTeam(teamId, tx, dropId, currentUser)
@@ -81,8 +81,8 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
 }
 
 /**
- * Pair-unarchive: restore SENIOR + team. Projects remain archived;
- * HR/Acc memberships remain closed (admin re-adds via Teams page).
+ * Pair-unarchive: restore SENIOR + team, on a drop team DROP + team. Projects remain archived, and
+ * the senior a drop archive detached stays off the team (re-added via the Teams page).
  */
 export async function unarchiveTeam(
   deps: TeamArchiveDeps,
@@ -98,26 +98,14 @@ export async function unarchiveTeam(
   assertManagerArchiveScope(team, currentUser)
   if (!team.archivedAt) throw apiError('TEAM_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
 
-  // Find SENIOR via team_members + users join — `with: { members: true }`
-  // above doesn't include user.role, so we run a focused lookup here.
-  // MED-2 (security-review round 2): `isNull(leftAt)` — without it, a
-  // team with rotation history (a detached ex-senior row PLUS the current
-  // active senior row, both role=SENIOR) has no ORDER BY guarantee on
-  // which row `rows[0]` picks. Picking the detached one would silently
-  // restore access to the WRONG (possibly still-fired) person instead of
-  // the team's actual current senior.
-  const seniorRow = await deps.db
-    .select({ userId: teamMembers.userId })
-    .from(teamMembers)
-    .innerJoin(users, eq(users.id, teamMembers.userId))
-    .where(
-      and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
-    )
-    .then((rows) => rows[0])
-  if (!seniorRow) {
-    throw apiError('SENIOR_NOT_FOUND', HttpStatus.NOT_FOUND)
+  // MED-2 (security-review round 2): the ACTIVE member only. A team with rotation history also keeps
+  // the detached ex-senior's row, and picking that one would restore access to the wrong person.
+  const onDropTeam = team.type === 'DROP'
+  const pairedId = await activeMemberId(deps.db, teamId, onDropTeam ? 'DROP' : 'SENIOR')
+  if (!pairedId) {
+    throw apiError(onDropTeam ? 'DROP_NOT_FOUND' : 'SENIOR_NOT_FOUND', HttpStatus.NOT_FOUND)
   }
-  await deps.usersService.unarchive(seniorRow.userId, currentUser.id, currentUser)
+  await deps.usersService.unarchive(pairedId, currentUser.id, currentUser)
   return deps.findOne(teamId, currentUser)
 }
 
@@ -260,12 +248,16 @@ function assertManagerArchiveScope(team: { managerId: string | null }, currentUs
   }
 }
 
-/** The active DROP member of a drop team, if any. */
-async function activeDropId(tx: DrizzleTx, teamId: string): Promise<string | undefined> {
-  const [row] = await tx
+/** The active SENIOR or DROP a team is paired with, if any. */
+async function activeMemberId(
+  db: TeamsDb | DrizzleTx,
+  teamId: string,
+  role: 'SENIOR' | 'DROP',
+): Promise<string | undefined> {
+  const [row] = await db
     .select({ id: users.id })
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
-    .where(and(eq(teamMembers.teamId, teamId), eq(users.role, 'DROP'), isNull(teamMembers.leftAt)))
+    .where(and(eq(teamMembers.teamId, teamId), eq(users.role, role), isNull(teamMembers.leftAt)))
   return row?.id
 }

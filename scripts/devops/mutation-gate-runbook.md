@@ -581,12 +581,27 @@ vacuum arm kill even one mutant, the script fails: either the fixture stopped
 reproducing the original state, the gate's configuration drifted, or a new test
 now reaches the defence and belongs in the script's `NEWER_DEFENCE_TESTS`.
 
-The proof restores every file it touches, including on Ctrl-C, and runs nightly
+Arm 4 asserts three counts separately: **killed = 0**, **timed out = 0**, and
+**survived = every mutant that finished**. A timeout is not a survival, and
+it is no longer read as a missing survivor: from 2026-12-18 to 2026-12-22 the
+self-check failed every night with "expected 8, got 6", because two static
+mutants (about 50 s each when run alone, one of them the planted constant) ran
+out the whole 161 s per-mutant budget while a third worker finished three static
+mutants back to back. A timeout in arm 4 now fails under its own name ("no
+mutant timed out"). The script therefore defaults to `MUTATION_CONCURRENCY=1`;
+set it explicitly to override. `scripts/devops/tests/test-mutation-gate-vacuum-proof.sh`
+drives the verdict alone (`--arm4-verdict <report.json> <expected>`, no Stryker)
+with fixture reports. Its negative control: a vacuum test that kills one mutant
+stays red.
+
+The proof restores every file it touches, including on Ctrl-C, deletes the arms'
+report (`reports/mutation/-crm-web.report.json`) so no leg can upload it as the
+package's, rejects a non-numeric expected count in `--arm4-verdict`, and runs nightly
 in the `@crm/web` sweep leg so it cannot rot.
 
 ## The nightly alert
 
-`mutation-nightly.yml` sweeps all three packages, tallies the reports with
+`mutation-nightly.yml` sweeps all four packages, tallies the reports with
 `check-mutation-tally.mjs`, and routes the verdict through the existing
 `post-merge-alert.sh` (`KIND=mutation`, label `mutants-surviving`) — one open
 issue at a time, one comment per night while red, auto-closed when nothing
@@ -620,6 +635,78 @@ Verify both bodies with `DRY_RUN=1 ... MUTATION_REASON=incomplete|survivors
 ./scripts/devops/post-merge-alert.sh` — pattern and worked example in
 `scripts/devops/post-merge-ci-runbook.md` §4.1 (that file, not this one; this
 runbook has no numbered sections of its own).
+
+**A failed leg no longer hides the other packages (audit A4, 2026-12-22).**
+Before an alert, the job reads the run's jobs API (`actions: read`) for the
+first failing step of each `Sweep (<package>)` job and passes it to the tally
+as `FAILED_STEPS`. Three cases:
+
+- A package has no report: the alert says "nothing was verified for <package>
+  (first failing step: <package>: <step>)", followed by the other packages'
+  counts.
+- Every package reported but a leg still failed: a night with survivors is a
+  `survivors` night, with the failed step named beside the counts.
+- Every package reported, nothing survived, and a leg failed: still red, as
+  `incomplete`.
+
+**What counts as verified (PR #1769).**
+
+- A package whose leg failed at a step before `Full mutation sweep` is not
+  verified, even if it uploaded a report: that report is not the package's. Its
+  counts are left out, and the alert names the package. The upload step also runs
+  only when the sweep step ran, and the self-check deletes its fixture report on
+  exit. Before this, a web leg whose self-check failed uploaded the arm-4 report,
+  and the night counted its 8 survivors as `@crm/web`.
+- A green sweep with a package's report missing is `incomplete`, not green. A
+  `packages` dispatch input that runs fewer than four packages therefore reads red:
+  it is a debug tool, not a night.
+- A mutant with zero tests on the first pass and on the retry (or with no retry
+  report) is **not verified**: red, counted on its own in `detail`, never a
+  survivor.
+- The retry mutates whole lines, so it also re-runs the tool failure's
+  neighbours. A neighbour the first pass killed that survives the retry counts as
+  a survivor, as the gate counts it, and leaves its first-pass status. One that
+  survived both passes is counted once.
+- A report that parses but holds no mutant (`{}`, `{"files":{}}`) is unreadable,
+  and the night is `incomplete`.
+- The tally prints `survivors=<n>`, `not_verified=<n>` and `unreadable=<n>`. The
+  night summary stores them with `missing`. The Monday digest prints one line per
+  night:
+  - a `survivors` night: `<slice>: <n> survivors`, plus `, <n> not verified`
+    when that count is above 0;
+  - an `incomplete` night: `<slice>: incomplete, ` and the first cause that holds,
+    in this order: `not verified: <packages>`,
+    `<n> report(s) unreadable or empty`, `<n> mutant(s) not verified`,
+    `a sweep leg failed`. Then
+    `; <n> survivors in the rest` when survivors are above 0. A summary written
+    before these fields existed reads `a sweep leg failed`.
+- A `cancelled` sweep alerts. A leg that hits `timeout-minutes` ends as
+  `cancelled` (no run of this repo has timed out yet, so this is the documented
+  behaviour, not an observed one). With `cancel-in-progress: false`, nothing else
+  cancels a running sweep, so a manual cancel alerts too. Only a `skipped` sweep is
+  a no-op.
+- The concurrency group is per ref (`mutation-nightly-<ref>`), so a branch
+  dispatch never takes the pending slot of a queued nightly on `main`.
+
+**Dispatching the nightly on a branch.** No job pins `ref: main`. The checkout
+follows the triggering ref: `main` for the schedule, the chosen branch for a
+`workflow_dispatch`. A fix to the sweep can therefore be proven before merge:
+`gh workflow run mutation-nightly.yml --ref <branch> -f rotation=1/100`. Off
+`main`:
+
+- both alerts run with `DRY_RUN=1` and print their `gh` calls, and a title that
+  says "on main" names the branch instead;
+- `TELEMETRY_ISSUES_PAT` is replaced by an empty string, and `GH_TOKEN` cannot
+  pick it;
+- the night summary is not written;
+- the Monday digest lists `--branch main` runs only.
+
+**Step summaries stay under GitHub's 1024k limit.** Vitest's `github-actions`
+reporter appends a job summary on every vitest run, and Stryker runs vitest once
+per mutant. A whole-package sweep therefore wrote 1-2 MB, and GitHub dropped the
+step summary (shared 1949k, inference 1041k). The gate empties
+`GITHUB_STEP_SUMMARY` for the Stryker child only. Its own summary is unchanged,
+and the full report stays in the `mutation-report-<package>` artifact.
 
 ## Nightly rotation (`MUTATION_ROTATION`, backlog 150)
 

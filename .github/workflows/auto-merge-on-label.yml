@@ -106,8 +106,8 @@ jobs:
       # `actionlint`'s known-scope list — this is a GitHub-enforced wall, the
       # same class as the `workflows` restriction documented below, not an
       # oversight in this file). `ADMIN_PAT` already exists in this repo's
-      # secrets for exactly this class of admin-only operation (see
-      # e2e-watchdog.yml) — used HERE for exactly one READ call, nothing else
+      # secrets for exactly this class of admin-only operation (reading
+      # branch protection) — used HERE for exactly one READ call, nothing else
       # in this job touches it; the merge itself still runs on the ordinary
       # GITHUB_TOKEN below.
       #

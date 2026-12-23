@@ -83,7 +83,8 @@
 #                   of them read as "mutants survived", not "the check is down".
 #   MUTATION_MISSING_PACKAGES  KIND=mutation + MUTATION_REASON=incomplete only.
 #                   Comma-joined package names (check-mutation-tally.mjs's
-#                   `missing_packages` output) that produced NO report at all —
+#                   `missing_packages` output) that produced NO report at all, or
+#                   whose leg failed before its sweep step (PR #1769) —
 #                   named in the body so "which leg" does not require opening
 #                   the run first. May be empty (e.g. reports parsed but were
 #                   corrupt, or the whole matrix job errored before any leg
@@ -478,6 +479,8 @@ if [ "$RESULT" = "failure" ]; then
       *) TITLE="🚨 CI красный на main ($SHORT_SHA)" ;;
     esac
   fi
+  # A dry run from a branch dispatch names that branch, not main (PR #1769).
+  [ "$DRY_RUN" = "1" ] && [ "${GITHUB_REF_NAME:-main}" != main ] && TITLE="${TITLE/ main / $GITHUB_REF_NAME }"
 
   if [ -z "$OPEN" ]; then
     run_gh issue create --repo "$ALERT_REPO" \

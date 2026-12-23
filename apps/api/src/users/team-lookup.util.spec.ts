@@ -98,7 +98,7 @@ describe('seniorEditTeamId', () => {
 })
 
 describe('dropTeamIdOf', () => {
-  it('his DROP-type team, live before archived, then by id', async () => {
+  it('his DROP-type team, live before archived, the last archived first, then by id', async () => {
     const { db, seen } = recordingDb([{ teamId: 'd1' }])
     expect(await dropTeamIdOf(db, 'u1')).toBe('d1')
     expect(seen).toEqual({
@@ -106,7 +106,7 @@ describe('dropTeamIdOf', () => {
       from: 'team_members',
       join: JOIN,
       where: { sql: `(${ACTIVE} and "teams"."type" = $2)`, params: ['u1', 'DROP'] },
-      order: [LIVE_FIRST, BY_ID],
+      order: [{ sql: '"teams"."archived_at" desc', params: [] }, BY_ID],
       limit: 1,
     })
   })

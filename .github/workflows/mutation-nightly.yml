@@ -36,10 +36,12 @@ on:
         required: false
         default: ''
 
-# Never two sweeps at once; a running one is not cancelled, because a sweep that
-# is 80% done is worth more than a fresh one that starts over.
+# Never two sweeps of one ref at once; a running one is not cancelled, because a
+# sweep that is 80% done is worth more than a fresh one that starts over. Per ref,
+# so a branch dispatch cannot take the single pending slot of the group and
+# replace a queued nightly on main (PR #1769, SR-L-2).
 concurrency:
-  group: mutation-nightly
+  group: mutation-nightly-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -86,9 +88,12 @@ jobs:
       # Full history: mutation-gate-vacuum-proof.sh (run in the web leg below)
       # derives its diff base from the commit that ADDED the component under
       # test, which a shallow clone cannot see.
+      # No `ref:` in any job here: the checkout follows the triggering ref, i.e.
+      # `main` for the schedule and the chosen branch for a `workflow_dispatch`.
+      # The old `ref: main` ran a branch's YAML against main's scripts and
+      # specs, so a fix to this sweep could not be proven before merge.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main
           fetch-depth: 0
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -180,8 +185,11 @@ jobs:
           MUTATION_ROTATION: ${{ matrix.package.rotate && steps.rotation.outputs.value || '' }}
         run: node scripts/devops/mutation-gate.mjs --full
 
+      # Only a leg that reached its sweep uploads: an earlier step's leftovers are not the
+      # package's report (the self-check's fixture report was counted as @crm/web, PR #1769
+      # CR-H-1). A sweep that failed or timed out still uploads what it wrote.
       - name: Upload mutation report
-        if: always()
+        if: always() && steps.sweep.outcome != 'skipped'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-report-${{ matrix.package.slug }}
@@ -230,8 +238,6 @@ jobs:
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: main
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
@@ -272,13 +278,15 @@ jobs:
       - name: Resolve alert channel
         id: channel
         env:
-          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          # The PAT only on main: a branch dispatch runs the branch's scripts, so it gets
+          # an empty PAT and the probe falls back to github.token (alerts are DRY_RUN there).
+          PAT: ${{ github.ref == 'refs/heads/main' && secrets.TELEMETRY_ISSUES_PAT || '' }}
           PUBLIC_REPO: ${{ github.repository }}
         run: ./scripts/devops/resolve-alert-channel.sh
 
       - name: Open / update / close the alert issue
         env:
-          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          GH_TOKEN: ${{ github.ref == 'refs/heads/main' && steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
           ALERT_REPO: ${{ steps.channel.outputs.repo }}
           RESULT: ${{ steps.perf.outcome == 'success' && 'success' || 'failure' }}
           FAILED_LEGS: 'resume-text-extraction.service.spec.ts > "refuses the amplified bomb without a visible stall" (RESUME_PERF=1, no Stryker)'
@@ -286,6 +294,9 @@ jobs:
           COMMIT_SUBJECT: ${{ steps.commit.outputs.subject }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           KIND: resume-perf
+          # Only `main` owns the alert issue: a branch dispatch prints the gh
+          # calls (title and body included) instead of opening or closing it.
+          DRY_RUN: ${{ github.ref == 'refs/heads/main' && '0' || '1' }}
         run: ./scripts/devops/post-merge-alert.sh
 
       - name: Fail the job when the perf guard failed
@@ -299,7 +310,9 @@ jobs:
     needs: sweep
     if: always()
     permissions:
+      contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
+      actions: read # the jobs API: which leg failed, at which step
     env:
       # Private repo — the same channel telemetry-digest.yml and ci.yml's
       # post-merge alert use, i.e. the one that is actually read. The body
@@ -310,7 +323,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main
           fetch-depth: 1
 
       # Missing artifacts are NOT fatal here — a sweep that died before uploading
@@ -323,21 +335,45 @@ jobs:
           path: downloaded-reports
 
       # One verdict out of every leg.
-      #   cancelled / skipped   → `cancelled`, which post-merge-alert.sh treats as
-      #                           a no-op. A sweep the next one superseded is not
-      #                           a finding.
-      #   any leg failed        → failure ("the sweep could not run"): nothing was
-      #                           verified, which is the loudest state.
+      #   skipped               → `cancelled`, which post-merge-alert.sh treats as
+      #                           a no-op: the sweep never started.
+      #   any leg failed or     → failure. A leg that hits `timeout-minutes` ends as
+      #   cancelled               `cancelled`, and with `cancel-in-progress: false`
+      #                           only a hand cancels a running sweep, so it alerts.
+      #                           A package with no report, or whose leg failed before
+      #                           its sweep step, reads "nothing was verified for
+      #                           <package> (first failing step: ...)", the loudest
+      #                           state; if every package was verified, the survivors
+      #                           decide the wording and the failed step is named.
       #   survivors > 0         → failure ("tests that cannot fail exist")
-      #   green with 0 reports  → failure too. "Everything passed and produced no
-      #                           evidence" is the shape of every bug this repo
+      #   green, a package with → failure too. "Everything passed and produced no
+      #   no report, or 0 reports evidence" is the shape of every bug this repo
       #                           has been chasing all week; it must never read as
       #                           a clean night.
+      #   not verified > 0      → failure (zero tests on both passes; never a survivor)
       #   all green, 0 survivors→ success, and any open issue is closed
+      # Which package broke, and at which step, for the alert text. Read-only; an API
+      # error leaves the list empty and the tally keeps its generic wording.
+      - name: Find the first failing step of each sweep leg
+        id: legs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          steps=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[]
+              | select(.name | startswith("Sweep ("))
+              | select(.conclusion == "failure" or .conclusion == "cancelled")
+              | "\(.name | ltrimstr("Sweep (") | rtrimstr(")")): \(([.steps[] | select(.conclusion == "failure" or .conclusion == "cancelled")][0].name) // "no step failed (job-level)")"')
+          printf '%s\n' "$steps"
+          { echo 'failed_steps<<EOF_FAILED_STEPS'; printf '%s\n' "$steps"; echo 'EOF_FAILED_STEPS'; } >> "$GITHUB_OUTPUT"
+
       - name: Tally survivors
         id: tally
         env:
           SWEEP_RESULT: ${{ needs.sweep.result }}
+          FAILED_STEPS: ${{ steps.legs.outputs.failed_steps }}
         run: |
           node scripts/devops/check-mutation-tally.mjs downloaded-reports >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
@@ -404,13 +440,15 @@ jobs:
       - name: Resolve alert channel
         id: channel
         env:
-          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          # The PAT only on main: a branch dispatch runs the branch's scripts, so it gets
+          # an empty PAT and the probe falls back to github.token (alerts are DRY_RUN there).
+          PAT: ${{ github.ref == 'refs/heads/main' && secrets.TELEMETRY_ISSUES_PAT || '' }}
           PUBLIC_REPO: ${{ github.repository }}
         run: ./scripts/devops/resolve-alert-channel.sh
 
       - name: Open / update / close the alert issue
         env:
-          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          GH_TOKEN: ${{ github.ref == 'refs/heads/main' && steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
           ALERT_REPO: ${{ steps.channel.outputs.repo }}
           RESULT: ${{ steps.tally.outputs.result }}
           FAILED_LEGS: ${{ steps.tally.outputs.detail }}
@@ -421,28 +459,36 @@ jobs:
           COMMIT_SUBJECT: ${{ steps.commit.outputs.subject }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           KIND: mutation
+          # Same as the perf guard's alert: a branch dispatch only prints it.
+          DRY_RUN: ${{ github.ref == 'refs/heads/main' && '0' || '1' }}
         run: ./scripts/devops/post-merge-alert.sh
 
-      # One small JSON per night for the Monday `mutation-weekly` digest
+      # One small JSON per night for the Monday `mutation-weekly` digest (main only:
+      # a branch dispatch is not a night).
       # (telemetry-digest.yml, backlog 137): slice label + verdict, counts only.
       - name: Write night summary
-        if: always()
+        if: always() && github.ref == 'refs/heads/main'
         env:
           LABEL: ${{ steps.coverage.outputs.label }}
           RESULT: ${{ steps.tally.outputs.result }}
           REASON: ${{ steps.tally.outputs.reason }}
-          DETAIL: ${{ steps.tally.outputs.detail }}
+          # Numbers and names from the tally, not parsed out of its prose (PR #1769, SO-1).
+          SURVIVORS: ${{ steps.tally.outputs.survivors }}
+          NOT_VERIFIED: ${{ steps.tally.outputs.not_verified }}
+          MISSING: ${{ steps.tally.outputs.missing_packages }}
+          UNREADABLE: ${{ steps.tally.outputs.unreadable }}
         run: |
           mkdir -p night-summary
-          survivors=$(printf '%s' "$DETAIL" | sed -n 's/^\([0-9][0-9]*\) surviving mutant.*/\1/p')
           jq -n --arg label "${LABEL:-unknown}" --arg result "$RESULT" --arg reason "$REASON" \
-            --arg survivors "${survivors:-0}" \
-            '{label: $label, result: $result, reason: $reason, survivors: ($survivors | tonumber)}' \
+            --arg survivors "${SURVIVORS:-0}" --arg not_verified "${NOT_VERIFIED:-0}" --arg missing "$MISSING" \
+            --arg unreadable "${UNREADABLE:-0}" \
+            '{label: $label, result: $result, reason: $reason, survivors: ($survivors | tonumber),
+              not_verified: ($not_verified | tonumber), missing: $missing, unreadable: ($unreadable | tonumber)}' \
             > night-summary/night-summary.json
           cat night-summary/night-summary.json
 
       - name: Upload night summary
-        if: always()
+        if: always() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-night-summary

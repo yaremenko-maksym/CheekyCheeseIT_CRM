@@ -351,6 +351,55 @@ describe('LinkRecordingDialog — choosing and linking', () => {
     expect(screen.getByRole('button', { name: 'opener' })).not.toHaveFocus()
   })
 
+  it('a dialog cancelled the first time gives the focus back to its opener', async () => {
+    const user = userEvent.setup()
+    const page = (open: boolean) => (
+      <>
+        <button type="button">opener</button>
+        {dialog({ open, onLinked: vi.fn() })}
+      </>
+    )
+    const { rerender } = render(page(false), { wrapper: I18nTestProvider })
+    const opener = screen.getByRole('button', { name: 'opener' })
+    await user.click(opener)
+    rerender(page(true))
+    expect(opener).not.toHaveFocus()
+    rerender(page(false))
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it('a cancelled dialog gives the focus back to its opener, also after an earlier link', async () => {
+    const onLinked = vi.fn()
+    const user = userEvent.setup()
+    const page = (open: boolean) => (
+      <>
+        <button type="button">opener</button>
+        {dialog({ open, onLinked })}
+      </>
+    )
+    const { rerender } = render(page(false), { wrapper: I18nTestProvider })
+    const opener = screen.getByRole('button', { name: 'opener' })
+    await user.click(opener)
+    rerender(page(true))
+    await user.selectOptions(senior(), 'senior-1')
+    await user.click(screen.getByRole('radio', { name: /Acme Ltd/ }))
+    await user.click(submit())
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1))
+    const [, options] = mutate.mock.calls[0] as [unknown, { onSuccess: () => void }]
+    act(() => options.onSuccess())
+    rerender(page(false))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(opener).not.toHaveFocus()
+
+    await user.click(opener)
+    rerender(page(true))
+    expect(opener).not.toHaveFocus()
+    rerender(page(false))
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
   it('a link without `onLinked` still closes the dialog', async () => {
     const onOpenChange = vi.fn()
     const user = userEvent.setup()

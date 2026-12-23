@@ -622,7 +622,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation-nightly.yml --limit 7 \
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation-nightly.yml --branch main --limit 7 \
             --json databaseId,conclusion,createdAt,url,headSha > /tmp/mutation-runs.json
           echo "==> $(jq length /tmp/mutation-runs.json) run(s) listed"
           # Per night: the slice and its verdict, from the `mutation-night-summary`
@@ -641,8 +641,18 @@ jobs:
               | (if $s.result == null then
                    (if ($run.conclusion // "") == "" then "in progress" else "no night summary (\($run.conclusion))" end)
                  elif $s.result == "success" then "\($what) clean"
-                 elif $s.reason == "survivors" then "\($what): \($s.survivors) survivors"
-                 elif $s.reason == "incomplete" then "\($what): incomplete, nothing verified"
+                 elif $s.reason == "survivors" then
+                   "\($what): \($s.survivors) survivors"
+                   + (if ($s.not_verified // 0) > 0 then ", \($s.not_verified) not verified" else "" end)
+                 elif $s.reason == "incomplete" then
+                   # Name what was not verified; the other packages may still have survivors (PR #1769).
+                   # A summary without the newer fields falls through to "a sweep leg failed", as before.
+                   "\($what): incomplete, "
+                   + (if ($s.missing // "") != "" then "not verified: \($s.missing)"
+                      elif ($s.unreadable // 0) > 0 then "\($s.unreadable) report(s) unreadable or empty"
+                      elif ($s.not_verified // 0) > 0 then "\($s.not_verified) mutant(s) not verified"
+                      else "a sweep leg failed" end)
+                   + (if ($s.survivors // 0) > 0 then "; \($s.survivors) survivors in the rest" else "" end)
                  else "\($what): \($s.result)" end) as $night
               | "| \($run.createdAt[0:10]) | \($night) | \($run.url) |"' >> /tmp/mutation-rows.md
           done
