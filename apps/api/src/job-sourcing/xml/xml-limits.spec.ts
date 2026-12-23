@@ -22,7 +22,11 @@
 
 import { describe, expect, it } from 'vitest'
 import { utf8 } from '../../test/xml-corpus'
-import { cpuMs } from '../structuring/__test-helpers__/scaling'
+import {
+  cpuMs,
+  expectScaling,
+  SCALING_TEST_TIMEOUT_MS,
+} from '../structuring/__test-helpers__/scaling'
 import { MAX_FEED_BYTES } from '../rss'
 import { BoundedXmlPort } from './bounded-xml-port'
 import {
@@ -254,7 +258,14 @@ describe('R-2: the wall-clock bound is real, and the throughput constant cannot 
     // decoration — the first version of the constant was derived from `parseXml` alone rather than
     // the whole port, and this exact assertion failed at 1 013 ms, which is how that was found. A
     // TIGHT bound is still deliberately not attempted: on a shared CI runner it is a flake.
-    expect(elapsedMs).toBeLessThan(MAX_XML_WALL_CLOCK_MS * 4)
+    // Off inside a Stryker worker only (the same switch as `contact-scan.timing.spec.ts`):
+    // instrumentation multiplies parse cost, so there it measures Stryker, not the parser. The plain
+    // unit run keeps the bound.
+    const budgetMs =
+      process.env['STRYKER_MUTATOR_WORKER'] === undefined
+        ? MAX_XML_WALL_CLOCK_MS * 4
+        : Number.POSITIVE_INFINITY
+    expect(elapsedMs).toBeLessThan(budgetMs)
   })
 })
 
@@ -270,20 +281,26 @@ describe('R-2: the wall-clock bound is real, and the throughput constant cannot 
  * testable rather than a disclaimer: each shape is built at EXACTLY the byte cap, which is the
  * worst input `maxBytes` admits, and must still complete.
  *
- * The multiple is loose for the usual reason (a timing assertion on a shared runner; it counts CPU
- * time, so a descheduled process does not read as a slow parse), so what this
- * gates is a change that made any of these super-linear — which is the failure mode that would
- * make the byte cap stop being a bound. The ADR's R-2 estimate of "near or over 250 ms at 2 MiB"
+ * The gate is a CPU-time RATIO, not an absolute bound: one parse of the cap against four parses of
+ * a quarter of it. Both sides read the same number of bytes, so a linear parser reads ~1x, a
+ * quadratic one ~4x, and the ceiling is 2x. A super-linear parse is the failure mode that would
+ * make the byte cap stop being a bound, and a ratio catches it on any machine and under Stryker's
+ * instrumentation, where an absolute multiple measured the instrumentation instead (PI shape:
+ * 1 007 ms against a 1 000 ms bound). Four quarters rather than one: a single quarter-cap comment
+ * run read 0 ms of CPU on Windows, whose CPU clock ticks every ~16 ms, so the small side must be
+ * large enough to register. The helper's 50 ms slack only forgives a cost that is harmless at the
+ * largest input the byte cap admits. The ADR's R-2 estimate of "near or over 250 ms at 2 MiB"
  * for the PI and `&amp;` shapes does not reproduce: measured on an M3 at the cap, PI 75 ms,
  * `&amp;` 57 ms, comment 37 ms, CDATA 26 ms, plain text 5 ms.
  */
 describe('R-2: per-byte-dominated shapes are bounded by the byte cap alone, and that suffices', () => {
+  const open = '<r>'
+  const close = '</r>'
+  const room = MAX_XML_BYTES - open.length - close.length
+  const run = (unit: string, bytes: number): Uint8Array =>
+    utf8(`${open}${unit.repeat(Math.floor(bytes / unit.length))}${close}`)
   const atCap = (unit: string): Uint8Array => {
-    const open = '<r>'
-    const close = '</r>'
-    const room = MAX_XML_BYTES - open.length - close.length
-    const body = unit.repeat(Math.floor(room / unit.length))
-    const bytes = utf8(`${open}${body}${close}`)
+    const bytes = run(unit, room)
     // Within one unit of the cap, and never over it — otherwise the test would be measuring
     // `TOO_MANY_BYTES` rather than the parse.
     expect(bytes.byteLength).toBeLessThanOrEqual(MAX_XML_BYTES)
@@ -297,16 +314,25 @@ describe('R-2: per-byte-dominated shapes are bounded by the byte cap alone, and 
     ['comments', '<!--xx-->'],
     ['CDATA sections', '<![CDATA[xx]]>'],
     ['plain text', 'x'],
-  ])('a 2 MiB run of %s carries one element and parses inside a loose multiple', (_case, unit) => {
-    const bytes = atCap(unit)
-    let document: ReturnType<typeof port.parseDocument> | undefined
-    const elapsedMs = cpuMs(() => (document = port.parseDocument(bytes)))
+  ])(
+    'a 2 MiB run of %s carries one element and parses in time linear in its bytes',
+    (_case, unit) => {
+      const bytes = atCap(unit)
+      const quarter = run(unit, Math.floor(room / 4))
 
-    // One element, zero attributes: this is WHY the item ceiling cannot bound these shapes, and
-    // asserting it is what keeps the narrowed claim honest rather than merely written down.
-    expect(document?.elementCount).toBe(1)
-    expect(elapsedMs).toBeLessThan(MAX_XML_WALL_CLOCK_MS * 4)
-  })
+      // One element, zero attributes: this is WHY the item ceiling cannot bound these shapes, and
+      // asserting it is what keeps the narrowed claim honest rather than merely written down.
+      expect(port.parseDocument(bytes).elementCount).toBe(1)
+      expectScaling(
+        () => {
+          for (let i = 0; i < 4; i += 1) port.parseDocument(quarter)
+        },
+        () => port.parseDocument(bytes),
+        2,
+      )
+    },
+    SCALING_TEST_TIMEOUT_MS,
+  )
 
   it('one byte past the cap, the same shapes are refused on bytes', () => {
     // The bound that IS doing the work here, asserted rather than assumed.
