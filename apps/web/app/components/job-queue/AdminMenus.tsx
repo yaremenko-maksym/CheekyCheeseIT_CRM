@@ -406,8 +406,7 @@ function TriageGrantForm({
   // the server grants triage to any live team, SENIOR or DROP (owner decision 2026-11-24); the
   // picker offers only teams with an active senior, since a grant to a senior-less team acts for no one
   const offered = teams.data?.filter(
-    (team) =>
-      !team.archivedAt && (team.members ?? []).some((m) => m.role === 'SENIOR' && !m.leftAt),
+    (team) => !team.archivedAt && team.members?.some((m) => m.role === 'SENIOR' && !m.leftAt),
   )
   // a picked team that leaves the list (archived meanwhile) is no longer a valid choice
   const chosen = offered?.find((team) => team.id === teamId)
