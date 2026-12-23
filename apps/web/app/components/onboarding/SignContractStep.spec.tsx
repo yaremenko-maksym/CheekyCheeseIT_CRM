@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
@@ -244,6 +244,17 @@ describe('SignContractStep', () => {
       render(<SignContractStep />, { wrapper })
 
       expect(screen.queryByTestId('sign-contract-impersonating-banner')).not.toBeInTheDocument()
+    })
+
+    it('a form sent without a user signs nothing', () => {
+      userIsNull = true
+      const pageError = vi.fn((event: ErrorEvent) => event.preventDefault())
+      window.addEventListener('error', pageError)
+      render(<SignContractStep />, { wrapper })
+      fireEvent.submit(screen.getByTestId('sign-contract-form'))
+      window.removeEventListener('error', pageError)
+      expect(pageError).not.toHaveBeenCalled()
+      expect(api.post).not.toHaveBeenCalled()
     })
 
     it('handles a null user without throwing (optional-chaining safety, backlog 212)', () => {

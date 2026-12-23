@@ -163,6 +163,30 @@ describe('AcceptTosStep', () => {
       expect(invalidate).not.toHaveBeenCalled()
     })
 
+    it('confirms the step for the account it was opened for, not for the one signed in by now', async () => {
+      vi.mocked(api.post).mockResolvedValue({ data: {} })
+      const queryClient = new QueryClient()
+      queryClient.setQueryData(['auth', 'me'], { id: 'second-user-id' })
+      queryClient.setQueryData(['onboarding-status'], { requiresTos: true })
+      const step = () => (
+        <I18nProvider i18n={i18n}>
+          <QueryClientProvider client={queryClient}>
+            <AcceptTosStep />
+          </QueryClientProvider>
+        </I18nProvider>
+      )
+      const { rerender } = render(step())
+      await screen.findByTestId('accept-tos-checkbox')
+      mockUser.id = 'second-user-id'
+      rerender(step())
+
+      await accept()
+      await waitFor(() =>
+        expect(queryClient.getQueryState(['onboarding-status'])?.isInvalidated).toBe(true),
+      )
+      expect(queryClient.getQueryData(['onboarding-status'])).toEqual({ requiresTos: true })
+    })
+
     it.each([
       ['TOS_ACCEPT_ACCOUNT_CHANGED', 409, 1],
       ['TOS_ACCEPT_IMPERSONATION', 403, 0],

@@ -83,7 +83,7 @@ export function SignContractStep() {
     }
   }, [user, pdfRequest])
 
-  const signMutation = useMutation<SignedContractDto, Error, string | undefined>({
+  const signMutation = useMutation<SignedContractDto, Error, string>({
     mutationFn: async () => {
       const res = await api.post<SignedContractDto>('/contracts/sign', { textHash })
       return res.data
@@ -126,7 +126,8 @@ export function SignContractStep() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    signMutation.mutate(user?.id)
+    if (!user) return
+    signMutation.mutate(user.id)
   }
 
   const isSignDisabled =

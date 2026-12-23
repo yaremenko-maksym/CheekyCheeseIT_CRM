@@ -65,13 +65,15 @@ export async function fetchOnboardingStatus(): Promise<OnboardingStatusDto> {
  *
  * `userId` is the account the step was sent for. Another one can be signed in from another tab before
  * the answer arrives, and the cached status is then theirs: it is not touched (PR #1730 SR-L-2).
+ * Nor is it when either side is unknown.
  */
 export async function confirmOnboardingStep(
   queryClient: QueryClient,
   userId: string | undefined,
   done: Partial<Pick<OnboardingStatusDto, 'requiresContract' | 'requiresTos'>>,
 ): Promise<void> {
-  if (queryClient.getQueryData<SessionUser | null>(['auth', 'me'])?.id === userId) {
+  const signedIn = queryClient.getQueryData<SessionUser | null>(['auth', 'me'])
+  if (signedIn && signedIn.id === userId) {
     queryClient.setQueryData<OnboardingStatusDto>(
       ['onboarding-status'],
       (status) => status && { ...status, ...done },
