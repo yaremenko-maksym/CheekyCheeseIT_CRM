@@ -1,0 +1,169 @@
+# Task: close the blind spots found by the 2026-12-22 process audit
+
+Owner decision 2026-12-22 (chat): fix every finding, apply the recommendations, merge each PR when it
+is green and reviewed. Not covered by that decision: `--admin`, `--no-verify`, repository visibility,
+writes to production data, new money or RBAC rules. Those stay A3.
+
+Each section below is one PR. A PR cites its section: `Task: .claude/tasks/task-audit-hardening.md §<id>`.
+Out of scope for every section: files that another open PR changes (check `gh pr list` and each PR's
+file list first; when an overlap cannot be avoided, report it).
+
+`routing_decision: { track: "wave-fanout", reason: "independent sections with disjoint files; at most 4 agents at once" }`
+
+## A. The nightly mutation sweep verifies code again
+
+Goal: `.github/workflows/mutation-nightly.yml` reaches its sweep on all four packages.
+
+- A1. `@crm/web`: the self-check `scripts/devops/mutation-gate-vacuum-proof.sh` fails with
+  `arm 4 — every defence mutant survives it — expected 8, got 6`: 2 mutants timed out in the vacuum run.
+  Find why they time out, then make the check tell "timed out" apart from "survived". A vacuum test that
+  really kills a mutant must still turn the check red (keep a negative control for that).
+- A2. `@crm/api`: the dry run is red because a wall-clock assertion in
+  `apps/api/src/job-sourcing/xml/xml-limits.spec.ts` (block `R-2: per-byte-dominated shapes`) measured
+  1007 ms against 1000 ms. Keep the property (bounded, not super-linear work) without a tight absolute
+  wall-clock limit. Search the sibling xml specs for the same class and fix them the same way.
+- A3. The step summaries of `@crm/shared` and `@crm/inference` exceed the 1024k GitHub limit. Write a
+  bounded summary; the full report goes to an artifact.
+- A4. The alert: one "nothing verified" night and one "survivors" night must read differently, and the
+  message names the package and the first failing step.
+
+Done when: a `workflow_dispatch` run on the branch passes the self-check for web and the dry run for api
+(the artifact exists and names a non-zero mutant count per package). Existing survivors are not in scope.
+
+## B. Open production errors of the web app
+
+Goal: the root cause of telemetry issues #241 and #200 is found and fixed: `Cannot read properties of
+undefined (reading 'component')` and `undefined is not an object (evaluating 'u[e]')`, both at the same
+position of `vendor-tanstack` (`:1:79161`), on `/` and `/team`. The frame is the router's lazy component
+loader reading an export of a dynamically imported route chunk. Hypothesis, unproven: the import resolved
+to a module without that export after a deploy (stale chunk, or a preload-error handler that returns
+instead of throwing). Prove or refute it with a red test before the fix.
+
+- B1. Fix the root cause for every lazy route, not for the two routes in the reports.
+- B2. `showPicker` failures (#140, #91, #67): find every caller, handle the documented rejections
+  (`NotAllowedError`, `InvalidStateError`, `NotSupportedError`, missing method) in one shared helper.
+- B3. #54 (wallet extension rejection): confirm from the code whether the app itself calls the wallet. If
+  it does not, drop errors whose stack is only extension code from reporting, with a test that an
+  application error is still reported.
+
+Done when: a regression test is red on the old code and green on the new code for B1 and B2.
+
+## C. A PR builds and boots the production image, and proves its DDL
+
+Goal: two failure classes stop before merge instead of during deploy.
+
+- C1. In PR CI, build the two images production deploys, `apps/api/Dockerfile` and `nginx/Dockerfile` (the
+  CRM SPA and the landing), with no push and the layer cache, when the diff can affect them (apps,
+  packages, lockfile, Dockerfiles, workflow). Precedent: `@crm/inference` missing from the API image failed
+  16 deploys. (Corrected from `apps/web/Dockerfile`: see Assumptions.)
+- C2. Start the built API image against a disposable Postgres with a `db:push` schema and non-secret dummy
+  configuration. Wait with a deadline for the health endpoint, then request one public and one protected
+  route (the protected one must answer 401).
+- C3. Schema parity. Database 1: `db:push` from the PR base commit, then the roles file, then every file
+  under `apps/api/drizzle/manual/` that `deploy.yml` applies, in deploy order (production re-applies them
+  all on every deploy). A manual file the diff adds but `deploy.yml` does not apply is reported, and the
+  wiring guard fails on it. Database 2: `db:push` from the PR head. `pg_dump --schema-only` of both,
+  normalised. Every item database 2 holds must exist in database 1; a missing item fails the check and
+  prints the statement. Manual files create objects Drizzle does not model (triggers, partial indexes):
+  list those in one explicit allowlist with a reason each, or compare only what Drizzle models; decide
+  from the real data and record it (decided: see Assumptions). The reverse direction: an item the base push
+  declared, the head push no longer declares, and database 1 still holds after the manual DDL is a removal
+  without a DROP. It fails only when it is a constraint (CHECK, UNIQUE, PRIMARY KEY, FOREIGN KEY) or a
+  unique index on a table the head still declares, because production would keep rejecting rows the app
+  now allows. A removed NOT NULL column with no default fails through the manual-only column rule. Every
+  other removal (a nullable column, a column with a default, a plain index, a whole table, an enum label)
+  only warns (decision by Master, fix round 2).
+- C4. Negative controls: a schema column without a manual file fails C3; a package missing from the image
+  fails C1 or C2.
+
+Constraints: no new required check name; a skipped job must not read as a pass; pin actions by sha.
+
+## D. Every API endpoint has a role or a written exception
+
+Goal: `RolesGuard` allows a request when a handler has no `@Roles` metadata, and about 110 handlers have
+none. A new handler without a decision must fail a test.
+
+- D1. One spec enumerates the controllers of the real application module by reflection (precedent:
+  `apps/api/src/config/throttle-decorators.spec.ts`). Each handler has `@Roles`, or `@Public`, or an entry
+  in one typed exception map: `Controller.method` → the reason and the service check that enforces access.
+- D2. The spec fails on an entry whose handler no longer exists or now has a decorator, and it asserts a
+  non-zero handler count.
+- D3. Read the service check behind every exception. A handler with no check at all is a security finding:
+  do not change its access rule, list it in the report with the roles that reach it (A3).
+- D4. A role matrix on the real application with a scratch database: for every handler with `@Roles`, a
+  role outside the list gets 403. Generated from the metadata, not written by hand.
+
+The guard's runtime behaviour does not change in this PR.
+
+## E. E2E mocks are checked against the API contract
+
+Goal: a mock that the real API could not return fails the test.
+
+- E1. The mock helpers in `apps/e2e/tests/fixtures/` take the `@crm/shared` response schema and parse the
+  body with it (precedent: `apps/e2e/fixtures/job-queue.ts`). Migrate the shared route files.
+- E2. A ratchet counts the unvalidated JSON mocks that remain; the count can only go down.
+- E3. A wrong mock found on the way is corrected to what the API returns. If the page then breaks, that is
+  a product bug: report it.
+
+## F. Signals after the merge
+
+- F1. Remove the workflows that never run: `e2e.yml` (manual only, unused since 2026-06-21) and
+  `e2e-watchdog.yml` (`if: false`), with every reference to them.
+- F2. A daily canary calls each external provider the product depends on (USDT explorer, AI models, job
+  sources) through the production client code with a read-only request, and validates the answer with the
+  production schema. One provider down never hides another. Secrets only from GitHub Actions secrets that
+  already exist; a missing one is reported as "not checked", never as a pass.
+- F3. Post-deploy smoke: public pages, the health endpoint, a protected route answering 401, and the served
+  `index.html` whose every referenced asset loads. No production credentials.
+- F4. Restore drill, monthly: restore the newest backup into a disposable Postgres, compare table count and
+  non-empty core tables, destroy it. Dump content and row data never reach logs or artifacts.
+- F5. Any scheduled workflow red for more than 2 days opens one issue in the telemetry repository, updated
+  in place, naming the workflow and the first red run.
+
+## G. Money writes: replay and concurrency
+
+- G1. `POST /transactions/manager-payout` takes an idempotency key like its siblings (backlog 529): replay
+  returns the first row, the same key with another body answers `FINANCE_CREATE_IDEMPOTENCY_CONFLICT`.
+- G2. One table-driven integration spec covers every endpoint that creates a money row: the same request
+  twice in sequence, and in parallel, gives one row. An endpoint missing from the table fails the spec.
+
+### Concurrency design
+
+To be written by Master before G starts.
+
+## H. Finance invariants under generated input
+
+Property tests (`fast-check`, dev dependency) on the split and payout calculation: the parts sum to the
+whole to the cent, no part is negative, both payout paths give the same result for the same input, an edit
+followed by its reversal restores the original state. A nightly read-only check of the same invariants on
+production needs an owner decision on access and is not part of this PR.
+
+## I. New kinds of UI tests
+
+- I1. `axe` on the main CRM pages by role; new violations fail, existing ones go to a ratchet.
+- I2. Screenshot comparison for a small set of stable pages in the pinned CI browser.
+- I3. The `webkit-iphone` project covers the main flows of each role, not three specs.
+
+## J. Process rules
+
+- J1. A red scheduled signal older than 2 days becomes a task with one owner.
+- J2. A fix for an escaped bug names its class and says which check now catches the class.
+- J3. Merge skew: `strict: false` allows a PR tested on an old base to break `main`, and a merge queue does
+  not exist for a user-owned repository. Before the squash, compare the PR base with `main`; when both
+  changed the same package since the last green run, update the branch and wait for the checks.
+- J4. Backlog: verify every item without a closing mark against the code and close what is already done.
+
+## Assumptions
+
+- A1 (C1): the images built are the two production deploys: `apps/api/Dockerfile` and `nginx/Dockerfile`
+  (which builds the CRM SPA and the landing). `apps/web/Dockerfile` is not built: nothing in `deploy.yml`
+  or `docker-compose.prod.yml` builds it. It is kept, not deleted; removing it is a separate decision.
+- A1 (C3): "compare only what Drizzle models", chosen from the real data rather than an allowlist. With
+  every wired manual file applied to the base push, 49 items exist only on the manual side (13 functions,
+  11 triggers, 13 ALTER TABLE statements, 2 tables, 8 column or CHECK items, 2 comments). An allowlist
+  would need one entry per object and would go stale with every new trigger. Every item the head push
+  declares must exist after the manual DDL; removals with no DROP are judged as C3 states. Of the
+  manual-only items, three kinds are judged across the whole schema: a NOT NULL column with no default
+  (identity and generated columns count as having one) on a table Drizzle declares fails; a UNIQUE or
+  PRIMARY KEY index or constraint on a declared table is a visible warning; everything else is a listed
+  notice.
