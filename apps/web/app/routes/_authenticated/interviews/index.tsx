@@ -113,11 +113,12 @@ function InterviewsPage() {
   const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
   const unmatchedQuery = useUnmatchedInterviewRecordings(isAdmin)
 
-  // Write rights come from the seniors list: wait for it too, or a MANAGER's cards would show no move first.
+  // A MANAGER's write rights come from the seniors list: his board waits for it too, or his cards would
+  // show no move first. ADMIN and HR write everywhere, so their board does not wait for the selector's list.
   // `isPending`, not `isLoading`: an offline request is paused, not in flight, and has no answer either.
-  const seniorsPending = asksSeniors && seniorsQuery.isPending
+  const seniorsPending = isManager && seniorsQuery.isPending
   const boardPending = (asksInterviews && interviewsQuery.isPending) || seniorsPending
-  const boardError = interviewsQuery.isLoadingError || (asksSeniors && seniorsQuery.isLoadingError)
+  const boardError = interviewsQuery.isLoadingError || (isManager && seniorsQuery.isLoadingError)
   // The API refuses a SENIOR without a team, who has his own screen below: wait for the team first.
   const maybeTeamless = isSenior && isTeamLoading && interviewsQuery.isLoadingError
   const { pending: routePending, showSkeleton } = useRoutePending(boardPending || maybeTeamless)
