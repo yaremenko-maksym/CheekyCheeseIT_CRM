@@ -5,8 +5,8 @@ name: Owner Verdict Merge
 #
 # WHY workflow_run and not pull_request_review: a review event from a PR branch runs with a
 # read-only token and no secrets; workflow_run runs THIS (default-branch) copy with them. The
-# owner's review starts Flow Gate Relay (a real user event); its completion starts this run. CI /
-# E2E Tests / Flow Gate completions start it too, so "checks still pending at verdict time" is
+# owner's review starts Flow Gate Relay (a real user event); its completion starts this run. CI
+# (which carries the required E2E Tests job) / Flow Gate completions start it too, so "checks still pending at verdict time" is
 # finished by the completion of the last pending one — GITHUB_TOKEN events start no workflow, so
 # nothing else would.
 #
@@ -21,7 +21,7 @@ name: Owner Verdict Merge
 
 on:
   workflow_run:
-    workflows: [Flow Gate Relay, Flow Gate, CI, E2E Tests]
+    workflows: [Flow Gate Relay, Flow Gate, CI]
     types: [completed]
 
 # One evaluation per head at a time; never cancel a run that may be merging.
