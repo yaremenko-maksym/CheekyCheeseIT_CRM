@@ -2,7 +2,8 @@ import { AlertTriangle } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
 
-export function LoadFailed({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
+/** A new try of a page without data is a first load again, so this gives way to the loading state. */
+export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <div
       role="alert"
@@ -16,13 +17,7 @@ export function LoadFailed({ onRetry, retrying }: { onRetry: () => void; retryin
       <p className="text-sm text-muted-foreground">
         <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
       </p>
-      <Button
-        variant="secondary"
-        className="h-11 lg:pointer-fine:h-9"
-        aria-busy={retrying || undefined}
-        disabled={retrying}
-        onClick={onRetry}
-      >
+      <Button variant="secondary" className="h-11 lg:pointer-fine:h-9" onClick={onRetry}>
         <Trans>Спробувати ще</Trans>
       </Button>
     </div>

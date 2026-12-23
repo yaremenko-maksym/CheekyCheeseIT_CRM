@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, FileText } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { contractTargetRoleSchema, formatDate } from '@crm/shared'
-import type { ContractTargetRole, ContractTemplateRow } from '@crm/shared'
+import type { ContractTargetRole, ContractTemplateRow, Locale } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -33,6 +33,7 @@ function ContractsListPage() {
     staleTime: 30_000,
   })
   const active: ActiveByRole = {}
+  // Stryker disable next-line ArrayDeclaration: without data the rows are not drawn
   for (const template of query.data ?? [])
     if (template.isActive) active[template.targetRole] = template
 
@@ -47,7 +48,7 @@ function ContractsListPage() {
     )
   } else if (query.isError && !query.data) {
     // Without this every role would read «Не налаштовано».
-    body = <LoadFailed onRetry={() => void query.refetch()} retrying={query.isFetching} />
+    body = <LoadFailed onRetry={() => void query.refetch()} />
   } else {
     body = <ByDevice mobile={<PhoneList active={active} />} desktop={<Table active={active} />} />
   }
@@ -68,21 +69,20 @@ function ContractsListPage() {
 }
 
 function Status({ active }: { active: boolean }) {
-  return (
-    <span
-      className={
-        active
-          ? 'inline-flex rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-xs whitespace-nowrap text-emerald-400'
-          : 'inline-flex rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs whitespace-nowrap text-amber-400'
-      }
-    >
-      {active ? <Trans>Активний</Trans> : <Trans>Не налаштовано</Trans>}
+  return active ? (
+    <span className="inline-flex rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-xs whitespace-nowrap text-emerald-400">
+      <Trans>Активний</Trans>
+    </span>
+  ) : (
+    <span className="inline-flex rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs whitespace-nowrap text-amber-400">
+      <Trans>Не налаштовано</Trans>
     </span>
   )
 }
 
-const HEAD = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground'
-const CELL = 'px-3 py-1 tabular-nums text-muted-foreground'
+const updated = (template: ContractTemplateRow, locale: Locale) =>
+  // Stryker disable next-line StringLiteral: a name the formatter does not know prints the same
+  formatDate(template.createdAt, locale, 'shortYYYY')
 
 function Table({ active }: { active: ActiveByRole }) {
   const { i18n } = useLingui()
@@ -91,20 +91,20 @@ function Table({ active }: { active: ActiveByRole }) {
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-border">
-            <th scope="col" className={HEAD}>
+          <tr className="border-b border-border text-left text-xs text-muted-foreground [&>th]:px-3 [&>th]:py-2 [&>th]:font-medium">
+            <th scope="col">
               <Trans>Роль</Trans>
             </th>
-            <th scope="col" className={`${HEAD} w-20`}>
+            <th scope="col" className="w-20">
               <Trans>Версія</Trans>
             </th>
-            <th scope="col" className={`${HEAD} w-28`}>
+            <th scope="col" className="w-28">
               <Trans>Оновлено</Trans>
             </th>
-            <th scope="col" className={`${HEAD} w-36`}>
+            <th scope="col" className="w-36">
               <Trans>Статус</Trans>
             </th>
-            <th scope="col" className={`${HEAD} w-[152px]`}>
+            <th scope="col" className="w-[152px]">
               <span className="sr-only">
                 <Trans>Дії</Trans>
               </span>
@@ -120,9 +120,11 @@ function Table({ active }: { active: ActiveByRole }) {
                 <th scope="row" className="px-3 py-1 text-left font-medium">
                   {name}
                 </th>
-                <td className={CELL}>{template?.version}</td>
-                <td className={CELL}>
-                  {template ? formatDate(template.createdAt, locale, 'shortYYYY') : null}
+                <td className="px-3 py-1 tabular-nums text-muted-foreground">
+                  {template?.version}
+                </td>
+                <td className="px-3 py-1 tabular-nums text-muted-foreground">
+                  {template ? updated(template, locale) : null}
                 </td>
                 <td className="px-3 py-1">
                   <Status active={template !== undefined} />
@@ -174,8 +176,7 @@ function PhoneList({ active }: { active: ActiveByRole }) {
                 <span className="text-[13px] leading-[18px] tabular-nums text-muted-foreground">
                   {template ? (
                     <Trans>
-                      Версія {template.version},{' '}
-                      {formatDate(template.createdAt, locale, 'shortYYYY')}
+                      Версія {template.version}, {updated(template, locale)}
                     </Trans>
                   ) : (
                     <Trans>Налаштувати</Trans>

@@ -33,12 +33,14 @@ export function useTemplatePublish(role: ContractTargetRole) {
   /** Sent, and no answer came. */
   const [unanswered, setUnanswered] = useState<TemplateDraft | null>(null)
 
+  // Stryker disable next-line BooleanLiteral: the effect sets it before anything reads it
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
     }
+    // Stryker disable next-line ArrayDeclaration: any constant list runs once
   }, [])
 
   const query = useQuery<ContractTemplateRow | null>({

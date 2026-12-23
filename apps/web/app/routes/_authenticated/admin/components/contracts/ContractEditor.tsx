@@ -17,7 +17,6 @@ import { useCompanyDetails } from '@/hooks/use-company-details'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { cn } from '@/lib/utils'
 import { LoadFailed } from './LoadFailed'
 import { VariablesSheet } from './VariablesSheet'
 import { PreviewDialog } from './PreviewDialog'
@@ -56,10 +55,10 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
   }
   // An empty editor here would offer to publish over a template that only failed to load.
   if (query.isError && query.data === undefined)
-    return <LoadFailed onRetry={() => void query.refetch()} retrying={query.isFetching} />
+    return <LoadFailed onRetry={() => void query.refetch()} />
 
   return (
-    <div className={cn('flex flex-col gap-3', phone ? 'min-h-full' : 'h-full min-h-[560px]')}>
+    <div className="flex min-h-full flex-col gap-3 sm:h-full sm:min-h-[560px]">
       {phone ? null : (
         <Link
           to="/admin/contracts"
@@ -194,7 +193,7 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
 
       <PreviewDialog
         open={open === 'preview'}
-        onOpenChange={close}
+        onClose={close}
         body={content.body}
         role={role}
         roleLabel={roleLabel}
@@ -268,6 +267,7 @@ function SourceEditor({
   const { content } = page
   const { data: companyDetails } = useCompanyDetails()
   const view = useRef<EditorView | null>(null)
+  // Stryker disable next-line ArrayDeclaration: any constant list runs once
   useEffect(injectTokenHighlightStyles, [])
   const tokens = useMemo(() => buildTokenHighlightExtension(content.variables), [content.variables])
 
@@ -296,10 +296,7 @@ function SourceEditor({
     <div className="flex min-h-0 flex-1 gap-4">
       <div
         data-testid="contract-editor-wrapper"
-        className={cn(
-          'min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card focus-within:border-ring',
-          '[&_.cm-editor]:h-full [&_.cm-editor]:bg-card! [&_.cm-focused]:outline-none! [&_.cm-gutters]:bg-card!',
-        )}
+        className="min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card focus-within:border-ring [&_.cm-editor]:h-full [&_.cm-editor]:bg-card! [&_.cm-focused]:outline-none! [&_.cm-gutters]:bg-card!"
       >
         <Suspense fallback={<Skeleton className="h-full rounded-none" />}>
           <CodeEditor

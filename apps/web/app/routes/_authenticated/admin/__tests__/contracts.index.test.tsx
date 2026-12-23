@@ -1,5 +1,5 @@
 /** /admin/contracts: one row per contract target role, in schema order. ADMIN never signs one. */
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ContractTemplateRow } from '@crm/shared'
@@ -16,12 +16,14 @@ const show = (width: number) =>
     list: Route.options.component!,
     editor: () => <p>editor</p>,
   })
+const IDS = ['hr', 'senior', 'junior', 'drop', 'manager']
 const rows = () => screen.getAllByTestId(/^contract-template-row-/)
 
 const TEMPLATES: ContractTemplateRow[] = [
   row({ id: 'old', version: 2, isActive: false }),
   row({ version: 4 }),
   row({ id: 'hr', targetRole: 'HR', version: 2, createdAt: '2026-10-03T10:00:00.000Z' }),
+  row({ id: 'hr-old', targetRole: 'HR', version: 1, isActive: false }),
 ]
 
 beforeEach(async () => {
@@ -54,7 +56,13 @@ describe('/admin/contracts', () => {
       ['Дроп', '', '', 'Не налаштовано', 'НалаштуватиДроп'],
       ['Менеджер', '', '', 'Не налаштовано', 'НалаштуватиМенеджер'],
     ])
-    expect(within(rows()[1]!).getByRole('link')).toHaveAttribute('href', '/admin/contracts/senior')
+    IDS.forEach((id, index) => {
+      expect(rows()[index]).toHaveAttribute('data-testid', `contract-template-row-${id}`)
+      expect(within(rows()[index]!).getByTestId(`contract-template-edit-${id}`)).toHaveAttribute(
+        'href',
+        `/admin/contracts/${id}`,
+      )
+    })
     expect(api.get).toHaveBeenCalledExactlyOnceWith('/contracts/templates')
   })
 
@@ -70,6 +78,9 @@ describe('/admin/contracts', () => {
       'ДропНалаштуватиНе налаштовано',
       'МенеджерНалаштуватиНе налаштовано',
     ])
+    expect(rows().map((item) => item.getAttribute('data-testid'))).toEqual(
+      IDS.map((id) => `contract-template-row-${id}`),
+    )
     await userEvent.setup().click(screen.getByTestId('contract-template-edit-manager'))
     expect(await screen.findByText('editor')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/admin/contracts/manager')
@@ -92,5 +103,15 @@ describe('/admin/contracts', () => {
     expect(screen.queryByText('Не налаштовано')).not.toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Спробувати ще' }))
     expect(await screen.findByRole('table')).toBeInTheDocument()
+  })
+
+  it('a failed refresh keeps the rows that are already there', async () => {
+    const { client } = await show(1024)
+    await screen.findByRole('table')
+    api.get.mockRejectedValue(refused(500))
+    await act(() => client.refetchQueries({ queryKey: ['contract-templates-all'] }))
+    expect(client.getQueryState(['contract-templates-all'])?.status).toBe('error')
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

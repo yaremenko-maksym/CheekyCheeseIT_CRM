@@ -36,12 +36,14 @@ function TemplatePdf({ body, role }: { body: string; role: ContractTargetRole })
         setPdf({ url, failed: false })
       })
       .catch(() => {
+        // Stryker disable next-line ConditionalExpression: seen only when development mounts twice
         if (!request.signal.aborted) setPdf({ url: null, failed: true })
       })
     return () => {
       request.abort()
       if (url) URL.revokeObjectURL(url)
     }
+    // Stryker disable next-line ArrayDeclaration: neither changes while this is on the page
   }, [sent, role])
   return (
     <PdfPreview
@@ -57,20 +59,20 @@ function TemplatePdf({ body, role }: { body: string; role: ContractTargetRole })
 
 export function PreviewDialog({
   open,
-  onOpenChange,
+  onClose,
   body,
   role,
   roleLabel,
 }: {
   open: boolean
-  onOpenChange: (open: boolean) => void
+  onClose: () => void
   body: string
   role: ContractTargetRole
   roleLabel: string
 }) {
   const [attempt, setAttempt] = useState(0)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onClose}>
       <DialogContent
         className="flex max-h-[calc(var(--modal-height)-1rem)] w-full max-w-4xl flex-col"
         data-testid="preview-dialog"
@@ -94,7 +96,7 @@ export function PreviewDialog({
           <Button
             variant="outline"
             className="h-11 lg:pointer-fine:h-9"
-            onClick={() => onOpenChange(false)}
+            onClick={onClose}
             data-testid="preview-dialog-close"
           >
             <Trans>Закрити</Trans>
@@ -102,6 +104,7 @@ export function PreviewDialog({
           <Button
             variant="outline"
             className="h-11 lg:pointer-fine:h-9"
+            // Stryker disable next-line ArithmeticOperator: each try needs a new number, up or down
             onClick={() => setAttempt((n) => n + 1)}
             data-testid="preview-dialog-refresh"
           >

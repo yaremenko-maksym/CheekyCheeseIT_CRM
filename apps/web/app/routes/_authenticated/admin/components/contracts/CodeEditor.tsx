@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import type { RefObject } from 'react'
 import CodeMirror, { EditorView, type Extension } from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
 import { oneDark } from '@codemirror/theme-one-dark'
@@ -16,7 +16,7 @@ export default function CodeEditor({
   value: string
   onChange: (value: string) => void
   label: string
-  viewRef: Ref<EditorView | null>
+  viewRef: RefObject<EditorView | null>
   tokens: Extension
 }) {
   return (
@@ -31,7 +31,7 @@ export default function CodeEditor({
         EditorView.contentAttributes.of({ 'aria-label': label }),
       ]}
       onCreateEditor={(view) => {
-        if (viewRef && typeof viewRef === 'object') viewRef.current = view
+        viewRef.current = view
       }}
       basicSetup={{
         lineNumbers: true,

@@ -21,8 +21,6 @@ const ADDED = msg`{n, plural, one {+# рядок} few {+# рядки} many {+# �
 const REMOVED = msg`{n, plural, one {−# рядок} few {−# рядки} many {−# рядків} other {−# рядка}}`
 const VARIABLES = msg`{n, plural, one {# змінна} few {# змінні} many {# змінних} other {# змінної}}`
 
-const BUTTON = 'h-11 lg:pointer-fine:h-9'
-
 const describe = (variable: CustomVariable) =>
   variable.defaultValue ? `${variable.label}: ${variable.defaultValue}` : variable.label
 
@@ -129,7 +127,7 @@ export function PublishConfirm({
           <Button
             type="button"
             variant="ghost"
-            className={`${BUTTON} text-primary max-sm:order-2 sm:mr-auto`}
+            className="h-11 text-primary max-sm:order-2 sm:mr-auto lg:pointer-fine:h-9"
             aria-expanded={showChanges}
             aria-controls={showChanges ? 'publish-changes' : undefined}
             onClick={() => setShowChanges(!showChanges)}
@@ -137,7 +135,7 @@ export function PublishConfirm({
             {showChanges ? <Trans>Сховати зміни</Trans> : <Trans>Показати зміни</Trans>}
           </Button>
           <AlertDialogCancel
-            className={`${BUTTON} mt-0 max-sm:order-3`}
+            className="mt-0 h-11 max-sm:order-3 lg:pointer-fine:h-9"
             disabled={pending}
             data-testid="cancel-button"
           >
@@ -146,7 +144,7 @@ export function PublishConfirm({
           {unknown ? (
             <Button
               type="button"
-              className={`${BUTTON} max-sm:order-1`}
+              className="h-11 max-sm:order-1 lg:pointer-fine:h-9"
               aria-busy={checking || undefined}
               disabled={checking}
               onClick={() => void run(page.check)}
@@ -157,7 +155,7 @@ export function PublishConfirm({
           ) : (
             <Button
               type="button"
-              className={`${BUTTON} max-sm:order-1`}
+              className="h-11 max-sm:order-1 lg:pointer-fine:h-9"
               aria-busy={pending || undefined}
               disabled={pending}
               onClick={() => void run(page.publish)}

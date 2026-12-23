@@ -13274,7 +13274,7 @@ msgid "Дата підписання"
 msgstr "Дата підписання"
 
 #. placeholder {0}: template.version
-#. placeholder {1}: formatDate(template.createdAt, locale, 'shortYYYY')
+#. placeholder {1}: updated(template, locale)
 #: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
 msgid "Версія {0}, {1}"
 msgstr "Версія {0}, {1}"

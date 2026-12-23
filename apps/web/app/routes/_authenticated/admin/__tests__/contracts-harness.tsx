@@ -65,6 +65,7 @@ export function resetServer(): void {
   })
   api.post.mockReset().mockImplementation(async (url: string, body: Record<string, unknown>) => {
     if (url === '/contracts/templates/preview-pdf') return { data: new Blob(['%PDF-1.4']) }
+    if (url !== '/contracts/templates') throw new Error(`unexpected POST ${url}`)
     server.posts.push(body)
     return { data: await server.answer(body) }
   })
