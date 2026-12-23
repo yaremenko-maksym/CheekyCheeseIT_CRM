@@ -14,7 +14,7 @@
  * so there is exactly one copy of each and spies on the facade keep working.
  */
 import { Logger } from '@nestjs/common'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { ContractTargetRole } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
@@ -154,6 +154,7 @@ export class InvoiceCreationService {
           inArray(nonDeletedTransactions.type, ['SENIOR_INCOME', 'DROP_INCOME']),
         ),
       )
+      .orderBy(asc(nonDeletedTransactions.createdAt), asc(nonDeletedTransactions.id))
     if (linkedIncomes.length === 0) {
       this.logger.warn(
         `autoCreateForPayout: PAYOUT ${payoutTxId} has no linked SENIOR_INCOME/DROP_INCOME — skip`,

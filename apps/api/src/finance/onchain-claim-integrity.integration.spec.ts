@@ -511,7 +511,9 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       await paidSalary(hash)
       expect(refusalOf(await decide(id, 'validate'))).toEqual(CONSUMED)
       expect((await rowOf(id)).status).toBe('PENDING')
-      expect(await q(`SELECT 1 FROM transaction_audit_log WHERE target_id = $1`, [id])).toEqual([])
+      expect(
+        await q(`SELECT action FROM transaction_audit_log WHERE target_id = $1`, [id]),
+      ).toEqual([{ action: 'CREATE' }])
       okay(await decide(id, 'reject'))
     })
 
