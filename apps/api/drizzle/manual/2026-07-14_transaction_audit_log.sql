@@ -37,6 +37,9 @@
 -- Idempotent: CREATE TABLE / INDEX IF NOT EXISTS — safe to re-run.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 CREATE TABLE IF NOT EXISTS transaction_audit_log (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id uuid REFERENCES users(id) ON DELETE SET NULL,

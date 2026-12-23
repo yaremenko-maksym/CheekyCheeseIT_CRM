@@ -81,8 +81,19 @@
 -- genuinely predate the snapshot).
 -- =============================================================================
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS company_name_snapshot varchar(255);
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = current_schema() AND table_name = 'transactions'
+                    AND column_name = 'company_name_snapshot') THEN
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS company_name_snapshot varchar(255);
+  END IF;
+END $$;
 
 DO $$
 BEGIN

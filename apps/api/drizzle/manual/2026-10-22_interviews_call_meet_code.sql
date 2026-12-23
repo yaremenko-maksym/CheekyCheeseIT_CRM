@@ -30,6 +30,9 @@
 -- Locking: adding a STORED generated column rewrites `interviews` under ACCESS
 -- EXCLUSIVE. The table is small (one row per kanban card), so the rewrite is short.
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 BEGIN;
 
 ALTER TABLE interviews ADD COLUMN IF NOT EXISTS scheduled_at timestamptz;
