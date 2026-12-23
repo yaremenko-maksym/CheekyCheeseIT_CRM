@@ -10,7 +10,8 @@ const holdReload = vi.hoisted(() => vi.fn((_reason: string) => release))
 const dropReceiptUpload = vi.hoisted(() => vi.fn())
 vi.mock('../api', () => ({ financeApi: { getTransaction } }))
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: user.current }) }))
-vi.mock('@/lib/session-check', () => ({ knownUserId: () => known.current }))
+const confirmUserId = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/session-check', () => ({ knownUserId: () => known.current, confirmUserId }))
 vi.mock('@/lib/reload-guard', () => ({ holdReload }))
 vi.mock('../components/dialogs/create-transaction/receipt-upload', () => ({ dropReceiptUpload }))
 
@@ -31,7 +32,7 @@ import {
   useShownEdit,
   type EditContent,
 } from '../edit-writes'
-import { SERVER_LIMIT_MS, getRowWrite, resetRowWrites } from '../row-writes'
+import { SERVER_LIMIT_MS, SessionUncheckedError, getRowWrite, resetRowWrites } from '../row-writes'
 
 const T0 = new Date('2026-11-11T12:00:00.000Z').getTime()
 const row = (over: Partial<TransactionDto> = {}) =>
@@ -74,6 +75,7 @@ beforeEach(() => {
   resetEdits()
   resetRowWrites()
   getTransaction.mockResolvedValue(row())
+  confirmUserId.mockReset().mockResolvedValue('u1')
 })
 afterEach(() => vi.useRealTimers())
 
@@ -138,6 +140,71 @@ describe('a send', () => {
     await settle()
     expect(getEdit('a')).toBeUndefined()
     expect(getEdit('b')).toMatchObject({ phase: 'failed' })
+  })
+})
+
+describe('a later send asks the server first who is signed in', () => {
+  const refuse = () => sendEdit('u1', content({ run: () => Promise.reject(refused) }))
+
+  it('the first send of a form asks nothing', async () => {
+    await refuse()
+    expect(confirmUserId).not.toHaveBeenCalled()
+  })
+
+  it('holds the row meanwhile, so a second press sends nothing', async () => {
+    await refuse()
+    let answer = (_: string) => {}
+    confirmUserId.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const again = content()
+    const result = sendEdit('u1', again)
+    expect(getEdit('a')?.phase).toBe('saving')
+    expect(await sendEdit('u1', content())).toBe('held')
+    expect(again.run).not.toHaveBeenCalled()
+    answer('u1')
+    expect(await result).toBe('saved')
+    expect(again.run).toHaveBeenCalledTimes(1)
+    expect(confirmUserId).toHaveBeenCalledTimes(1)
+  })
+
+  it('no answer: nothing is sent and the new values stay', async () => {
+    await refuse()
+    release.mockClear()
+    confirmUserId.mockResolvedValue(undefined)
+    const again = content({ request: { notes: 'newer' } })
+    expect(await sendEdit('u1', again)).toBe('failed')
+    expect(again.run).not.toHaveBeenCalled()
+    expect(getEdit('a')).toMatchObject({ phase: 'failed', request: { notes: 'newer' } })
+    expect(getEdit('a')?.error).toBeInstanceOf(SessionUncheckedError)
+    expect(getRowWrite('a')).toBeUndefined()
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['u2', null])('signed in is %s: nothing is sent', async (viewer) => {
+    await refuse()
+    confirmUserId.mockResolvedValue(viewer)
+    const again = content()
+    expect(await sendEdit('u1', again)).toBe('failed')
+    expect(again.run).not.toHaveBeenCalled()
+    expect(getEdit('a')).toMatchObject({ phase: 'failed', error: null })
+  })
+
+  it('an edit let go of while the server is asked is neither sent nor brought back', async () => {
+    await refuse()
+    confirmUserId.mockImplementation(() => {
+      forgetForeignEdits('u2')
+      return Promise.resolve('u1')
+    })
+    const again = content()
+    expect(await sendEdit('u1', again)).toBe('failed')
+    expect(again.run).not.toHaveBeenCalled()
+    expect(getEdit('a')).toBeUndefined()
+  })
+
+  it('an undo is a later send, though nothing is left of the save it takes back', async () => {
+    confirmUserId.mockResolvedValue('u2')
+    const undo = content({ isLater: true })
+    expect(await sendEdit('u1', undo)).toBe('failed')
+    expect(undo.run).not.toHaveBeenCalled()
   })
 })
 

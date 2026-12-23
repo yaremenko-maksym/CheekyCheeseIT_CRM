@@ -3,12 +3,13 @@ import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { holdReload } from '@/lib/reload-guard'
-import { knownUserId } from '@/lib/session-check'
+import { confirmUserId, knownUserId } from '@/lib/session-check'
 import { financeApi } from './api'
 import { dropReceiptUpload } from './components/dialogs/create-transaction/receipt-upload'
 import { editOutcome, type EditForm, type EditKind, type EditRequest } from './edit-request'
 import {
   SERVER_LIMIT_MS,
+  SessionUncheckedError,
   endRowWrite,
   getRowWrite,
   isUnknownOutcome,
@@ -39,6 +40,8 @@ export interface EditContent {
   request: EditRequest
   form: EditForm
   run: () => Promise<TransactionDto>
+  /** Sent some time after its form, such as an undo: who is signed in may have changed. */
+  isLater?: boolean
   /** Takes the row as the server has it now into the lists and refreshes them. */
   refresh: (now: TransactionDto | null) => void
   /** Called once, when the save is known to have landed. */
@@ -176,6 +179,16 @@ export async function sendEdit(userId: string, content: EditContent): Promise<Ed
   }
   put(write)
   holds.set(tx.id, holdReload('mutation'))
+  if (last || content.isLater) {
+    // A sign-in in another tab changes the cookie under this page (see `resend` in create-drafts).
+    const viewer = await confirmUserId()
+    if (!isCurrent(write)) return 'failed'
+    if (viewer !== userId) {
+      const error = viewer === undefined ? new SessionUncheckedError() : null
+      put({ ...write, phase: 'failed', error })
+      return 'failed'
+    }
+  }
   try {
     const saved = await trackRowWrite(tx, content.run, { isEdit: true })
     if (!isCurrent(write)) return 'saved'
