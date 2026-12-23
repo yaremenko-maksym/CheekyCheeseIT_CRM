@@ -157,13 +157,16 @@ export async function inspectPdfContent(
 
   for (;;) {
     const start = buf.indexOf('stream', cursor, 'latin1')
+    // Stryker disable next-line ConditionalExpression: at -1 the next search begins on the last byte, finds no `endstream`, and breaks too.
     if (start < 0) break
     // Skip the `endstream` keyword, which also contains "stream".
+    // Stryker disable next-line ConditionalExpression: without `start >= 3` a negative begin counts from the end of the file, so the slice is empty and never 'end'.
     if (start >= 3 && buf.subarray(start - 3, start).toString('latin1') === 'end') {
       cursor = start + 6
       continue
     }
     const end = buf.indexOf('endstream', start, 'latin1')
+    // Stryker disable next-line EqualityOperator: `end` is never 0, the byte at `start` is the `s` of `stream`.
     if (end < 0) break
 
     // The stream dictionary sits immediately before the keyword.
@@ -172,6 +175,7 @@ export async function inspectPdfContent(
     if (buf[dataStart] === 0x0d) dataStart += 1
     if (buf[dataStart] === 0x0a) dataStart += 1
 
+    // Stryker disable next-line StringLiteral: a cursor left on `endstream` is moved past it by the check above.
     cursor = end + 'endstream'.length
     streams += 1
 
@@ -186,6 +190,7 @@ export async function inspectPdfContent(
       try {
         decodedBuf = await inflateAsync(raw, { maxOutputLength: remaining })
       } catch (err: unknown) {
+        // Stryker disable next-line OptionalChaining: zlib rejects with an Error, never with null.
         const code = (err as { code?: string } | null)?.code
         if (code === 'ERR_BUFFER_TOO_LARGE')
           throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
@@ -202,6 +207,7 @@ export async function inspectPdfContent(
 
     const ops = countTextOperators(decodedBuf, maxTextOperators)
     textOperators += ops
+    // Stryker disable next-line EqualityOperator: an equal count assigns the same number.
     if (ops > largestStreamOperators) largestStreamOperators = ops
     if (textOperators > maxTextOperators)
       throw new ResumeSourceRefusal(pdfTooBusy(maxTextOperators))
@@ -281,6 +287,7 @@ export async function inspectPdfContent(
 export function countTextOperators(decoded: Buffer, limit: number): number {
   let count = 0
 
+  // Stryker disable next-line EqualityOperator: one step past the end reads undefined, which is no operator byte.
   for (let i = 0; i < decoded.length; i += 1) {
     const byte = decoded[i] as number
 
