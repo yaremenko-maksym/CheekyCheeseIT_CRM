@@ -69,9 +69,8 @@ function AdminSections() {
     const from = focusedFor.current
     focusedFor.current = shownPath
     if (from === shownPath || !from?.startsWith('/admin')) return
-    const heading = (content.current?.querySelector('h1, h2') ??
-      root.current?.querySelector('h1')) as HTMLElement | null
-    if (!heading) return
+    const heading = (content.current!.querySelector('h1, h2') ??
+      root.current!.querySelector('h1')) as HTMLElement
     heading.tabIndex = -1
     heading.focus({ preventScroll: true })
   }, [shownPath])

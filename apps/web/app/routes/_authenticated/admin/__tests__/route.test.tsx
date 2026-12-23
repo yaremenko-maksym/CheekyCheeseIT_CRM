@@ -66,7 +66,11 @@ async function open(path: string, width: number, ready = 'admin-content') {
     })
   const router = createRouter({
     routeTree: root.addChildren([
-      createRoute({ getParentRoute: () => root, path: '/', component: () => 'home' }),
+      createRoute({
+        getParentRoute: () => root,
+        path: '/',
+        component: () => <p data-testid="home" />,
+      }),
       admin.addChildren([
         createRoute({
           getParentRoute: () => admin,
@@ -88,6 +92,8 @@ async function open(path: string, width: number, ready = 'admin-content') {
   return { router, user: userEvent.setup() }
 }
 
+/** Long enough for a late focus. */
+const settle = () => act(() => new Promise((done) => setTimeout(done, 20)))
 const strip = () => screen.getByRole('navigation', { name: 'Розділи адміністратора' })
 const active = () =>
   within(strip())
@@ -96,6 +102,7 @@ const active = () =>
     .map((link) => link.textContent)
 
 beforeEach(async () => {
+  vi.restoreAllMocks()
   vi.clearAllMocks()
   auth.value = { user: { id: 'admin-1', role: 'ADMIN' }, isLoading: false }
   Element.prototype.scrollIntoView = scrollIntoView
@@ -145,14 +152,21 @@ describe('the strip, from 640 px', () => {
 
   it('a link opens its section and moves the focus to its heading', async () => {
     const { router, user } = await open('/admin/contracts', 1024)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
 
     await user.click(screen.getByTestId('admin-templates-tab-login-as'))
     expect(await screen.findByText('/login-as')).toBeInTheDocument()
 
     expect(router.state.location.pathname).toBe('/admin/login-as')
     expect(active()).toEqual(['Увійти як'])
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 2, name: 'Увійти як' })).toHaveFocus(),
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Увійти як' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(heading).toHaveAttribute('tabindex', '-1')
+    // The page must not jump to the heading.
+    expect(focus.mock.contexts.at(-1)).toBe(heading)
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(
+      screen.getByTestId('admin-templates-tab-login-as'),
     )
   })
 
@@ -170,6 +184,15 @@ describe('the strip, from 640 px', () => {
     expect(document.body).toHaveFocus()
   })
 
+  it('leaves the focus alone when the person comes from another page', async () => {
+    const { router } = await open('/', 1024, 'home')
+
+    await act(() => router.navigate({ to: '/admin/company' }))
+    await screen.findByText('own heading')
+    await settle()
+    expect(document.body).toHaveFocus()
+  })
+
   it.each([
     ['login-as', 'Увійти як'],
     ['integrations', 'Інтеграції'],
@@ -181,16 +204,19 @@ describe('the strip, from 640 px', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Адмін' })).toHaveClass('sr-only')
   })
 
-  it.each(['/admin/contracts', '/admin/company', '/admin/tos/new', '/admin/contracts/hr'])(
-    '%s keeps its own heading only',
-    async (path) => {
-      await open(path, 1024)
+  it.each([
+    '/admin/contracts',
+    '/admin/company',
+    '/admin/tos',
+    '/admin/tos/new',
+    '/admin/contracts/hr',
+  ])('%s keeps its own heading only', async (path) => {
+    await open(path, 1024)
 
-      expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-        'own heading',
-      ])
-    },
-  )
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'own heading',
+    ])
+  })
 
   it('/admin opens the contracts, and has no list of sections', async () => {
     const { router } = await open('/admin', 640)
@@ -198,6 +224,10 @@ describe('the strip, from 640 px', () => {
     expect(router.state.location.pathname).toBe('/admin/contracts')
     expect(screen.queryByTestId('admin-hub')).not.toBeInTheDocument()
     expect(screen.queryByTestId('admin-back')).not.toBeInTheDocument()
+    expect(screen.getByTestId('admin-content')).toHaveClass('overflow-y-auto', 'px-4')
+    // Redirected before anything is drawn, so this is a first load and not a change of section.
+    await settle()
+    expect(document.body).toHaveFocus()
   })
 })
 
@@ -225,6 +255,8 @@ describe('the list of sections, on the phone', () => {
     expect(screen.queryByTestId('admin-tabs-nav')).not.toBeInTheDocument()
     expect(screen.queryByTestId('admin-back')).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    // The rows go from edge to edge.
+    expect(screen.getByTestId('admin-content')).not.toHaveClass('px-4')
   })
 
   it('a row opens its section, the way back returns to the list; the focus follows', async () => {
@@ -247,6 +279,7 @@ describe('the list of sections, on the phone', () => {
     await open(`/admin/${value}`, 375)
 
     expect(screen.getByTestId('admin-back')).toHaveAttribute('href', '/admin')
+    expect(screen.getByTestId('admin-content')).toHaveClass('px-4')
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   })
 
@@ -279,11 +312,14 @@ describe('crossing 640 px', () => {
 
   it('the list has no place on a wide screen: the contracts open instead', async () => {
     const { router } = await open('/admin', 375)
+    const error = vi.spyOn(console, 'error')
 
     act(() => setViewport(1024))
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin/contracts'))
     // Replaced, so «back» does not land on the list and bounce forward again.
     expect(router.history.length).toBe(1)
+    // The strip is there for a moment with no open section.
+    expect(error).not.toHaveBeenCalled()
   })
 })
 

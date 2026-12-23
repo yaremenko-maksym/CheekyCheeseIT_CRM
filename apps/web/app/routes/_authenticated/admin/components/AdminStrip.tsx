@@ -11,8 +11,8 @@ export function AdminStrip() {
 
   // The row scrolls inside itself when the names do not fit; the open section stays in view.
   useEffect(() => {
-    nav.current
-      ?.querySelector('[aria-current="page"]')
+    nav
+      .current!.querySelector('[aria-current="page"]')
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [pathname])
 
