@@ -322,9 +322,10 @@ test('a long list: pages on a desktop, «show more» on a phone', async ({ page 
   await expect(pager.getByRole('status')).toHaveText('З 51 до 100 із 120')
   await page.setViewportSize({ width: 375, height: 800 })
   await expect(rowsOf(page)).toHaveCount(50)
-  await page.getByRole('button', { name: 'Показати ще 50' }).click()
+  // A pointer click scrolls to the button first, and the end of the list in view loads by itself.
+  await page.getByRole('button', { name: 'Показати ще 50' }).dispatchEvent('click')
   await expect(rowsOf(page)).toHaveCount(100)
-  await page.getByRole('button', { name: 'Показати ще 20' }).click()
+  await page.getByRole('button', { name: 'Показати ще 20' }).dispatchEvent('click')
   await expect(rowsOf(page)).toHaveCount(120)
 })
 
@@ -409,7 +410,7 @@ for (const width of [375, 1024, 1440]) {
 test('«Відкрити» with a link that has run out opens a tab with a new one', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockAuthAs(page, USERS.admin)
-  await mockDocumentsList(page, ALL_DOCS)
+  await mockDocumentsList(page, [{ ...DOC_SCAN, mimeType: 'image/jpeg' }])
   const picture = 'https://files.example.test/scan'
   let links = 0
   await page.route(new RegExp(`${API_RE}/documents/${SCAN_X}/preview$`), (r) =>
