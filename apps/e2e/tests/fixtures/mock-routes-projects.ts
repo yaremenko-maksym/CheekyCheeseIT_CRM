@@ -1,6 +1,17 @@
 import type { Page } from '@playwright/test'
 import { USERS, ALL_USERS, PROJECTS, INTERVIEWS, type MockUser } from './mock-data'
-import { API_RE, jsonOk, noContent } from './route-helpers'
+import { API_RE, jsonOk, jsonValid, noContent } from './route-helpers'
+import {
+  boardSeniorSchema,
+  hrSummarySchema,
+} from '../../../../packages/shared/src/schemas/interviews'
+import { legendResponseSchema, legendSchema } from '../../../../packages/shared/src/schemas/legends'
+import {
+  meetingRecorderConnectionSchema,
+  meetingRecorderRecordingSummarySchema,
+  meetingRecorderUnmatchedRecordingSchema,
+} from '../../../../packages/shared/src/schemas/meeting-recorder'
+import { hrContactSchema } from '../../../../packages/shared/src/schemas/projects'
 
 export async function mockProjectRoutes(page: Page, user: MockUser) {
   // Projects
@@ -8,7 +19,13 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   // Must be registered BEFORE the generic /projects/:id$ route (LIFO: later wins).
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/hr-contact$`), (r) => {
     if (r.request().method() !== 'GET') return r.fallback()
-    return jsonOk(r, { displayName: null, telegram: null, phone: null })
+    // projects.service getHrContact always sends avatarUrl (null when no HR is assigned).
+    return jsonValid(r, hrContactSchema, {
+      displayName: null,
+      telegram: null,
+      phone: null,
+      avatarUrl: null,
+    })
   })
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/members`), (r) =>
     r.request().method() === 'DELETE' ? noContent(r) : jsonOk(r, PROJECTS[0], 201),
@@ -101,18 +118,12 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
       : r.fallback(),
   )
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/legend$`), (r) => {
-    // GET (page load): default 404 "no legend" → section shows its empty state
-    // (useLegend retry:false handles 403/404). Specs needing a real legend
+    // GET (page load): no legend yet. legends.service getLegend answers 200 with null (the
+    // former 404 was replaced, see legendResponseSchema). Specs needing a real legend
     // register their own handler AFTER mockAuthAs (LIFO). PUT: echo.
-    if (r.request().method() === 'GET') {
-      return r.fulfill({
-        status: 404,
-        contentType: 'application/json',
-        body: JSON.stringify({ message: 'Легенда не найдена' }),
-      })
-    }
+    if (r.request().method() === 'GET') return jsonValid(r, legendResponseSchema, null)
     if (r.request().method() === 'PUT') {
-      return jsonOk(r, {
+      return jsonValid(r, legendSchema, {
         id: 'legend-1-id',
         projectId: r.request().url().split('/').slice(-2, -1)[0],
         fullName: 'Alexander Petrenko',
@@ -153,15 +164,19 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   // the whole test to /login. Specs that exercise recordings register their
   // own handler after mockAuthAs(), so Playwright's LIFO matching lets those
   // richer fixtures override this empty default.
-  await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)/recordings$`), (r) => jsonOk(r, []))
+  await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)/recordings$`), (r) =>
+    jsonValid(r, meetingRecorderRecordingSummarySchema.array(), []),
+  )
 
   // These two collection queries are likewise mounted by authenticated
   // Meeting Recorder pages. Keep safe empty defaults here so ordinary auth
   // fixtures never fall through to the live API; dedicated integration specs
   // override them after mockAuthAs().
-  await page.route(new RegExp(`${API_RE}/interview-recordings/unmatched$`), (r) => jsonOk(r, []))
+  await page.route(new RegExp(`${API_RE}/interview-recordings/unmatched$`), (r) =>
+    jsonValid(r, meetingRecorderUnmatchedRecordingSchema.array(), []),
+  )
   await page.route(new RegExp(`${API_RE}/integrations/meeting-recorder/connections$`), (r) =>
-    jsonOk(r, []),
+    jsonValid(r, meetingRecorderConnectionSchema.array(), []),
   )
   // HR dashboard summary — registered AFTER the `/interviews/:id` route so it
   // wins under Playwright's LIFO route matching (last-registered handler runs
@@ -173,7 +188,7 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
     // activeProjects }) — the hook .parse()s the response, so a drifting shape
     // (e.g. the obsolete `mySalaryStatus` field + missing `activeProjects`) makes
     // HRDashboard render its error state and the RU KPI tokens never appear.
-    jsonOk(r, {
+    jsonValid(r, hrSummarySchema, {
       openInterviews: 3,
       hiredThisMonth: 1,
       activeProjects: 2,
@@ -206,15 +221,16 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
       avatarDocumentId: u.avatarDocumentId,
       canWrite: true,
     })
+    const send = (body: unknown) => jsonValid(r, boardSeniorSchema.array(), body)
     if (user.role === 'ADMIN') {
-      return jsonOk(r, ALL_USERS.filter((u) => u.role === 'SENIOR').map(toBoardSenior))
+      return send(ALL_USERS.filter((u) => u.role === 'SENIOR').map(toBoardSenior))
     }
     if (user.role === 'HR') {
-      return jsonOk(r, [toBoardSenior(USERS.senior)])
+      return send([toBoardSenior(USERS.senior)])
     }
     if (user.role === 'SENIOR') {
-      return jsonOk(r, [toBoardSenior(user)])
+      return send([toBoardSenior(user)])
     }
-    return jsonOk(r, [])
+    return send([])
   })
 }

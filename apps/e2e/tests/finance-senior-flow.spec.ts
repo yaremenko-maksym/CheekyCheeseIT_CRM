@@ -11,7 +11,16 @@
  * 5.  SENIOR оплачивает выплату с TX hash (payout-request → PAID)
  */
 
-import { test, expect, USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import {
+  test,
+  expect,
+  USERS,
+  PROJECTS,
+  mockAuthAs,
+  API_GLOB,
+  API_RE,
+  assertMockContract,
+} from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 // Origin-agnostic patterns — Playwright intercepts at the browser layer
@@ -1085,6 +1094,9 @@ test.describe('SENIOR INCOME — полный сквозной флоу', () => 
     await detailDialog.getByTestId('payout-detail-submit').click()
     await expect(detailDialog).not.toBeVisible()
 
+    // These pages come from browser.newContext(), outside the `page` fixture teardown.
+    assertMockContract(seniorPage)
+    assertMockContract(adminPage)
     await seniorCtx.close()
     await adminCtx.close()
   })

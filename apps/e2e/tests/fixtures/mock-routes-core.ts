@@ -27,9 +27,11 @@ import { teamSchema } from '../../../../packages/shared/src/schemas/teams'
 export async function mockCoreRoutes(page: Page, user: MockUser) {
   // Auth — the API answers with `sessionUserSchema.parse(...)` (auth.controller), so the
   // fixture user's profile-only fields (telegram, techStack, ...) never reach the browser.
-  await page.route(`${API_GLOB}/auth/me`, (r) =>
-    jsonValid(r, sessionUserSchema, sessionUserSchema.parse(user)),
-  )
+  // A fixture user the API could not send goes to jsonValid raw, so the failure names the route.
+  await page.route(`${API_GLOB}/auth/me`, (r) => {
+    const parsed = sessionUserSchema.safeParse(user)
+    return jsonValid(r, sessionUserSchema, parsed.success ? parsed.data : user)
+  })
   await page.route(`${API_GLOB}/auth/logout`, (r) => noContent(r))
 
   // Notifications (Round 4 — Invoice Signing Epic) — NotificationsBell mounts

@@ -1,5 +1,5 @@
 {
-  "total": 549,
+  "total": 523,
   "files": {
     "fixtures/job-queue.ts": 1,
     "tests/admin-actions.spec.ts": 3,
@@ -36,9 +36,9 @@
     "tests/finance-senior-payment-flow.spec.ts": 10,
     "tests/finance.spec.ts": 11,
     "tests/fixtures/mock-routes-core.ts": 14,
-    "tests/fixtures/mock-routes-finance.ts": 35,
-    "tests/fixtures/mock-routes-misc.ts": 17,
-    "tests/fixtures/mock-routes-projects.ts": 25,
+    "tests/fixtures/mock-routes-finance.ts": 30,
+    "tests/fixtures/mock-routes-misc.ts": 7,
+    "tests/fixtures/mock-routes-projects.ts": 14,
     "tests/fixtures/senior-resume-mocks.ts": 1,
     "tests/hr-create-senior.spec.ts": 3,
     "tests/infra-network-log.spec.ts": 1,

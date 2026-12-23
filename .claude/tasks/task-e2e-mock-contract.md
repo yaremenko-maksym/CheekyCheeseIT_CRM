@@ -43,8 +43,10 @@ Owner: autotest. Branch: `test/audit-e-mock-contract`. Zone: `apps/e2e/**` + thi
 - A1: a throw inside a route handler can only hang the request, so the helper also records the error
   per page and the `page` fixture override in `mock-auth.ts` fails the test in teardown. That covers
   every spec using `mockAuthAs` / the `as*` role fixtures.
-- A1: only the shared core route file (`mock-routes-core.ts`) is migrated: it is installed for every
-  mocked spec. `mock-routes-projects/finance/misc.ts` stay raw and are held by the ratchet (numbers in the PR).
+- A1: all four shared route files (`mock-routes-core/projects/finance/misc.ts`) are migrated where a
+  schema exists; they are installed for every mocked spec. Mutation echoes and routes without a
+  response schema in `@crm/shared` stay raw and are held by the ratchet (numbers in the PR).
+  Single-spec inline mocks stay raw too (task boundary).
 - A1: a route is migrated only when `@crm/shared` has its response schema; no schema is written. The
   rest stay raw, listed in the PR.
 - A1: the ratchet is syntactic: it counts `jsonOk(` calls and `.fulfill(` calls whose argument
@@ -56,5 +58,12 @@ Owner: autotest. Branch: `test/audit-e-mock-contract`. Zone: `apps/e2e/**` + thi
   so there is no new workflow and no `ci.yml` edit.
 - A1: team fixture ids became UUIDs, because `teamSchema` requires them and the API sends UUIDs; two
   specs that hard-coded the old ids now read them from `TEAMS` / `DROP_TEAM`.
-- A1: the shared core routes return no 4xx/5xx bodies, so `apiErrorEnvelopeSchema` is not used yet;
-  `jsonValid(route, apiErrorEnvelopeSchema, body, status)` is the path for one.
+- A1: error bodies go through `jsonValid(route, apiErrorEnvelopeSchema, body, status)`; the default
+  `GET /users/:id/contract` 404 is the first one. A mock 404 for a route whose controller returns
+  `null` or a list was replaced with that real 200 body, not wrapped in an envelope.
+- A1: a schema that documents a shape the API does not send is not used for that route (`contractMeDtoSchema`
+  describes `GET /contracts/me`, but the controller returns signed-contract rows, so the mock is checked
+  against `signedContractSchema.array()`).
+- A1: the extra browser contexts of `finance-senior-flow.spec.ts` bypass the `page` fixture, so that test
+  calls `assertMockContract` on both pages itself. The `beforeAll` warm-up page of
+  `invoices-signing-flow.spec.ts` is left unchecked: it asserts nothing about the app.

@@ -1,6 +1,13 @@
 import type { Page } from '@playwright/test'
 import { type MockUser } from './mock-data'
-import { API_RE, jsonOk } from './route-helpers'
+import { API_RE, jsonOk, jsonValid } from './route-helpers'
+import { adminSummarySchema } from '../../../../packages/shared/src/schemas/admin'
+import { cashPartiesResponseSchema } from '../../../../packages/shared/src/schemas/finance/cash-parties'
+import { salaryPartsResponseSchema } from '../../../../packages/shared/src/schemas/finance/income'
+import {
+  financeSummarySchema,
+  seniorSummarySchema,
+} from '../../../../packages/shared/src/schemas/finance/reports'
 import { MAKSYM_ID } from './api-helpers/common'
 
 export async function mockFinanceRoutes(page: Page, _user: MockUser) {
@@ -47,20 +54,18 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   )
 
   // Finance — summary, transactions, expenses, payouts, junior-payments, invoices, exchange rates
+  // The ADMIN shape of summary.service getSummary (numbers, not strings); the API refuses the
+  // other roles except MANAGER, which gets its own shape.
   await page.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
-    jsonOk(r, {
-      totalIncome: '50000.00',
-      totalExpenses: '12000.00',
-      netProfit: '38000.00',
-      totalIncomeUsd: '50000.00',
-      totalExpensesUsd: '12000.00',
-      netProfitUsd: '38000.00',
-      partnerBalance: {
-        maksymSpentUsd: '6000.00',
-        kostyaSpentUsd: '6000.00',
-        debtUsd: '0.00',
-        debtDirection: 'SETTLED',
-      },
+    jsonValid(r, financeSummarySchema, {
+      totalIncome: 50000,
+      totalExpenses: 12000,
+      totalSalaries: 0,
+      netBalance: 38000,
+      stale: false,
+      adminBalances: [],
+      dropBalances: [],
+      monthly: [],
     }),
   )
   // ADMIN dashboard «центр действий» — KPI snapshot + active-transactions feed
@@ -70,7 +75,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // `adminSummarySchema`; default non-zero values так дашборд в loaded-состоянии.
   // Тесты, которым нужны иные данные, регистрируют свой handler ПОСЛЕ mockAuthAs.
   await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), (r) =>
-    jsonOk(r, {
+    jsonValid(r, adminSummarySchema, {
       kpis: {
         activeProjects: 8,
         employees: 21,
@@ -126,7 +131,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // non-zero значения, чтобы дашборд рендерил loaded-состояние. Тесты, которым
   // нужны иные цифры, регистрируют свой handler ПОСЛЕ mockAuthAs (LIFO).
   await page.route(new RegExp(`${API_RE}/finance/senior-summary(\\?.*)?$`), (r) =>
-    jsonOk(r, {
+    jsonValid(r, seniorSummarySchema, {
       activeProjects: {
         count: 2,
         items: [
@@ -200,7 +205,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // Empty list = the common case (a month with no parts), and the panel renders
   // nothing, so no existing spec's layout moves.
   await page.route(new RegExp(`${API_RE}/finance/salary-parts(\\?.*)?$`), (r) =>
-    jsonOk(r, {
+    jsonValid(r, salaryPartsResponseSchema, {
       receiverId: '00000000-0000-4000-8000-000000000000',
       month: '2026-01',
       parts: [],
@@ -239,7 +244,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // the active ADMINs from `/finance/cash-parties` (id + displayName). Default: the sole seed ADMIN
   // (company account removal S2: one active ADMIN, as on prod after #1640).
   await page.route(new RegExp(`${API_RE}/finance/cash-parties$`), (r) =>
-    jsonOk(r, [{ id: MAKSYM_ID, displayName: 'Maksym Yaremenko' }]),
+    jsonValid(r, cashPartiesResponseSchema, [{ id: MAKSYM_ID, displayName: 'Maksym Yaremenko' }]),
   )
   // Owner 2026-12-20: whom a MANAGER may pay a salary (id + displayName + role). Default: nobody.
   await page.route(new RegExp(`${API_RE}/finance/salary-recipients$`), (r) => jsonOk(r, []))
