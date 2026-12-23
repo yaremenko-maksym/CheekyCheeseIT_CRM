@@ -88,7 +88,7 @@ export function positionsUpdate(columns: readonly (readonly string[])[]): SQL {
               WHERE i.id = v.id`
 }
 
-/** `GET /interviews?seniorId=all`: every board the caller may open one by one, in one answer. */
+/** `GET /interviews?seniorId=all`: every board the caller's board selector offers, in one answer. */
 export const ALL_SENIOR_BOARDS = 'all'
 
 const notInYourTeams = () => apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)

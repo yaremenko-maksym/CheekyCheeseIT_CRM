@@ -109,7 +109,7 @@ export class InterviewsController {
   @Roles('ADMIN', 'SENIOR', 'HR', 'MANAGER')
   findBySenior(@Query('seniorId') seniorId: string | undefined, @CurrentUser() user: SessionUser) {
     this.assertNotDrop(user)
-    // `all` (exactly, lowercase) = every board the caller may open one by one; see the service.
+    // `all` (exactly, lowercase) = every board the caller's board selector offers; see the service.
     if (
       seniorId !== undefined &&
       seniorId !== ALL_SENIOR_BOARDS &&
