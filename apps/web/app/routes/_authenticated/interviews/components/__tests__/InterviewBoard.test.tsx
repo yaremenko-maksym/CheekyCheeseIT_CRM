@@ -265,6 +265,15 @@ describe('InterviewBoard — the columns', () => {
     expect(columns).toHaveLength(ALL_STAGES.length)
     expect(screen.getAllByTestId('interview-card-skeleton')).toHaveLength(ALL_STAGES.length * 3)
   })
+
+  it('is a tab stop only while it holds no card', () => {
+    // catches: an empty board the keyboard cannot scroll, or a useless extra stop before the cards
+    const { rerender } = renderBoard({ byStage: board([]) })
+    const list = screen.getByRole('list', { name: 'Стадії' })
+    expect(list).toHaveAttribute('tabindex', '0')
+    rerender({ byStage: board(TWO_CARDS) })
+    expect(list).not.toHaveAttribute('tabindex')
+  })
 })
 
 // ── The keyboard: ArrowLeft / ArrowRight move a lifted card column by column ──────────────

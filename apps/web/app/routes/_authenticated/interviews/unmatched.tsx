@@ -30,7 +30,7 @@ function UnmatchedInterviewRecordingsPage() {
   const [selectedRecording, setSelectedRecording] =
     useState<MeetingRecorderUnmatchedRecordingDto | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const linkButtonRefs = useRef(new Map<string, HTMLButtonElement>())
+  const linkButtonRefs = useRef(new Map<string, HTMLButtonElement | null>())
 
   const orderedIds = useMemo(
     () => recordingsQuery.data?.map((recording) => recording.id) ?? [],
@@ -115,9 +115,7 @@ function UnmatchedInterviewRecordingsPage() {
                 key={recording.id}
                 recording={recording}
                 buttonRef={(node) => {
-                  // Stryker disable next-line ConditionalExpression: a null entry and a missing one both read falsy at the only lookup, get(nextId) behind &&, and React sets the node again right after a re-render's null call
-                  if (node) linkButtonRefs.current.set(recording.id, node)
-                  else linkButtonRefs.current.delete(recording.id)
+                  linkButtonRefs.current.set(recording.id, node)
                 }}
                 onLink={() => setSelectedRecording(recording)}
               />

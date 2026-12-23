@@ -142,7 +142,7 @@ export function InterviewBoard({
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveId(null)}
     >
-      <KanbanBoard>
+      <KanbanBoard isEmpty={byId.size === 0}>
         {ALL_STAGES.map((stage) => (
           <KanbanColumn
             key={stage}

@@ -360,14 +360,14 @@ export function KanbanColumn({
 // ── Board region ──────────────────────────────────────────────────────────
 
 /** The row of stage columns; it scrolls sideways inside its own region, never the page. */
-export function KanbanBoard({ children }: { children: ReactNode }) {
+export function KanbanBoard({ isEmpty, children }: { isEmpty: boolean; children: ReactNode }) {
   const { t } = useLingui()
   return (
     <div
       role="list"
       aria-label={t`Стадії`}
       // An empty board has nothing else to focus, so without this the keyboard cannot scroll it.
-      tabIndex={0}
+      tabIndex={isEmpty ? 0 : undefined}
       className="flex items-start gap-3 overflow-x-auto pb-2"
     >
       {children}

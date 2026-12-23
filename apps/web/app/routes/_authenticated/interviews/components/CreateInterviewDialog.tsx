@@ -48,7 +48,7 @@ type CreateVars = { body: CreateInterviewDto; stage: InterviewStage }
 function FieldError({ id, error }: { id: string; error: unknown }) {
   if (!error) return null
   return (
-    <p id={id} className="text-xs text-destructive">
+    <p id={id} role="alert" className="text-xs text-destructive">
       {String(error)}
     </p>
   )

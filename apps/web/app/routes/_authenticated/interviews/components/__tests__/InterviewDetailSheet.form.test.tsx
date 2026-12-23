@@ -189,6 +189,8 @@ describe('InterviewDetailSheet form — a field error', () => {
     expect(link).toHaveClass('border-destructive')
     expect(link).toHaveAttribute('aria-invalid', 'true')
     expect(link).toHaveAccessibleDescription(/\S/)
+    // the focus has left the field, so the error itself must announce
+    expect(screen.getByRole('alert')).toHaveTextContent(/\S/)
   })
 
   it('general notes over 1000 characters mark the textarea', async () => {

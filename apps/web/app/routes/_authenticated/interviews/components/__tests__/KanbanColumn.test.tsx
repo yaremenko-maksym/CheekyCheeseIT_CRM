@@ -319,14 +319,15 @@ describe('the board column and region (spec §7, §9)', () => {
     // catches: the board structure screen readers navigate by (spec §9) lost
     await loadCatalog('uk')
     render(
-      <KanbanBoard>
+      <KanbanBoard isEmpty={false}>
         <KanbanColumn stage="HR_SCREEN" interviews={[card(null, null)]} onCardClick={() => {}} />
         <KanbanColumn stage="TECH_INTERVIEW" interviews={[]} onCardClick={() => {}} />
       </KanbanBoard>,
       { wrapper: I18nTestProvider },
     )
     const board = screen.getByRole('list', { name: 'Стадії' })
-    expect(board).toHaveAttribute('tabindex', '0')
+    // its cards are the tab stops
+    expect(board).not.toHaveAttribute('tabindex')
     const columns = within(board).getAllByRole('listitem', { name: /HR-скринінг|Технічна/ })
     expect(columns).toHaveLength(2)
     const stack = within(columns[0]!).getByRole('list')

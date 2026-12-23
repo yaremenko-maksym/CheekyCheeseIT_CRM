@@ -220,7 +220,8 @@ describe('CreateInterviewDialog — submit without a company', () => {
     // catches: the footer submit (form=) bypassing validation when the field was never blurred
     const { onClose } = renderDialog()
     fireEvent.click(screen.getByRole('button', { name: 'Створити' }))
-    expect(await screen.findByText('Вкажіть назву компанії')).toBeInTheDocument()
+    // the focus stays on the button, so the error itself must announce
+    expect(await screen.findByRole('alert')).toHaveTextContent('Вкажіть назву компанії')
     const company = screen.getByLabelText('Назва компанії')
     expect(company).toHaveAttribute('aria-invalid', 'true')
     expect(describedText(company)).toBe('Вкажіть назву компанії')
@@ -260,6 +261,7 @@ describe('CreateInterviewDialog — pending state', () => {
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(onClose).not.toHaveBeenCalled()
     resolve(created)
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 
   it('closes on Escape while idle', async () => {
