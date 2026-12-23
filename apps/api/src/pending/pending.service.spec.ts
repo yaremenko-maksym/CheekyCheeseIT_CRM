@@ -92,6 +92,7 @@ function makeFakeApprovals(mine: Approval[], proposedByMe: Approval[] = []): App
 const SENIOR_USER_ROW = {
   id: SENIOR_ID,
   displayName: 'Senior One',
+  role: 'SENIOR',
   seniorSharePercent: 26,
   pendingSeniorSharePercent: null as number | null,
   dropSharePercent: null as number | null,
@@ -99,6 +100,7 @@ const SENIOR_USER_ROW = {
 const ADMIN_USER_ROW = {
   id: ADMIN_ID,
   displayName: 'Admin Adminovich',
+  role: 'ADMIN',
   seniorSharePercent: 26,
   pendingSeniorSharePercent: null as number | null,
   dropSharePercent: null as number | null,
@@ -106,6 +108,7 @@ const ADMIN_USER_ROW = {
 const DROP_USER_ROW = {
   id: DROP_ID,
   displayName: 'Drop One',
+  role: 'DROP',
   seniorSharePercent: 26,
   pendingSeniorSharePercent: null as number | null,
   dropSharePercent: 7 as number | null,
@@ -118,6 +121,7 @@ const ACTIVE_PROJECT_ROW = {
   seniorSharePercentOverride: null as number | null,
   pendingSeniorSharePercentOverride: null as number | null,
   seniorId: SENIOR_ID,
+  managerId: null as string | null,
   dropId: DROP_ID as string | null,
   dropSharePercentOverride: null as number | null,
 }
@@ -905,6 +909,55 @@ function leafValues(value: unknown): unknown[] {
   }
   return [value]
 }
+
+// CR-L-1 of #1799: a project that owes its senior no cut shows 0 here, as the project page does.
+describe('PendingService.getPending — a project without a senior cut', () => {
+  const NO_CUT = [
+    ['an ADMIN senior', 'ADMIN', null],
+    ['a manager-owned project', 'MANAGER', SENIOR_ID],
+  ] as const
+  const load = (subjectType: string, role: string, managerId: string | null) => {
+    const project = {
+      ...ACTIVE_PROJECT_ROW,
+      managerId,
+      seniorSharePercentOverride: 30,
+      pendingSeniorSharePercentOverride: 40,
+    }
+    const db = makeFakeDb({
+      projects: [project],
+      users: [ADMIN_USER_ROW, { ...SENIOR_USER_ROW, role }],
+    })
+    const approval = makeApproval({
+      subjectType,
+      subjectId: PROJECT_ID,
+      approverUserId: SENIOR_ID,
+    })
+    return { db, service: new PendingService(db, makeFakeApprovals([approval])) }
+  }
+  const senior = (role: string) => ({ id: SENIOR_ID, role }) as never
+
+  it.each(NO_CUT)('a share proposal on %s goes from 0 to 0', async (_case, role, managerId) => {
+    const { service } = load('PROJECT_SENIOR_SHARE', role, managerId)
+    const result = await service.getPending(senior(role))
+    expect(result.mine[0]).toMatchObject({ currentPercent: 0, pendingPercent: 0 })
+  })
+
+  it.each(NO_CUT)('the senior of %s sees 0 as his own share', async (_case, role, managerId) => {
+    const { service } = load('PROJECT', role, managerId)
+    const result = await service.getPending(senior(role))
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: 0 })
+  })
+
+  it('that 0 does not wait for the team overrides, an owed share does', async () => {
+    const withoutTeams = async (role: string) => {
+      const { db, service } = load('PROJECT', role, null)
+      vi.mocked(db.db.query.teamMembers.findMany).mockRejectedValue(new Error('down'))
+      return (await service.getPending(senior(role))).mine[0]
+    }
+    expect(await withoutTeams('ADMIN')).toMatchObject({ viewerSharePercent: 0 })
+    expect(await withoutTeams('SENIOR')).toMatchObject({ viewerSharePercent: null })
+  })
+})
 
 describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 2)', () => {
   const PROJECT_WITH_BOTH_OVERRIDES = {

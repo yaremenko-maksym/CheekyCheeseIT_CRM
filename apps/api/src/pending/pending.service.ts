@@ -5,7 +5,8 @@ import { pendingResponseSchema } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { employeeContracts, projects, teamMembers, users } from '../database/schema'
-import { resolveSeniorShare, type ResolverTeam } from '../finance/senior-share-resolver'
+import { owesSeniorCut, resolveSeniorCut } from '../finance/income-share-snapshot.util'
+import type { ResolverTeam } from '../finance/senior-share-resolver'
 import { resolveDropShare } from '../finance/drop-share-resolver'
 
 /**
@@ -50,6 +51,8 @@ type ProjectLite = {
   /** Who the two sides of a PROJECT_APPROVAL row are — read ONLY to decide
    * which side the VIEWER is on (integration decision 2), never emitted. */
   seniorId: string
+  /** Read only with `seniorId`, to tell a manager-owned project (no senior cut). Never emitted. */
+  managerId: string | null
   dropId: string | null
   /** The project-level drop override `resolveDropShare` reads first. */
   dropSharePercentOverride: number | null
@@ -58,6 +61,8 @@ type ProjectLite = {
 type UserLite = {
   id: string
   displayName: string
+  /** An ADMIN senior is owed no cut. Never emitted. */
+  role: string
   seniorSharePercent: number
   pendingSeniorSharePercent: number | null
   /** The per-user drop default `resolveDropShare` falls back to. Only ever
@@ -493,14 +498,10 @@ export class PendingService {
       // (with UI copy) to report "share unavailable" here too.
       // Stryker disable next-line ArrayDeclaration: see comment above.
       const teams = ctx.teamOverridesBySenior?.get(ctx.seniorId) ?? []
-      const currentPercent = resolveSeniorShare(
-        { seniorSharePercentOverride: project.seniorSharePercentOverride },
-        { seniorSharePercent: senior.seniorSharePercent },
-        teams,
-      ).value
-      const pendingPercent = resolveSeniorShare(
-        { seniorSharePercentOverride: project.pendingSeniorSharePercentOverride },
-        { seniorSharePercent: senior.seniorSharePercent },
+      const currentPercent = resolveSeniorCut(project, senior, teams).value
+      const pendingPercent = resolveSeniorCut(
+        { ...project, seniorSharePercentOverride: project.pendingSeniorSharePercentOverride },
+        senior,
         teams,
       ).value
       return {
@@ -616,20 +617,20 @@ export class PendingService {
     if (project.seniorId === viewerId) {
       const senior = ctx.usersById.get(viewerId)
       if (!senior) return { viewerSharePercent: null, seniorName: null }
-      // Backlog 187: overrides load failed — the team step is unknown, so no number.
-      if (ctx.teamOverridesBySenior === null) return { viewerSharePercent: null, seniorName: null }
-      // Same three-level hierarchy (project override → team → user default)
+      // Backlog 187: overrides load failed — the team step is unknown, so no number, unless no cut
+      // is owed at all: that 0 does not depend on the teams (the project page does the same).
+      if (ctx.teamOverridesBySenior === null && owesSeniorCut(project, senior))
+        return { viewerSharePercent: null, seniorName: null }
+      // Same rule (no cut → 0, else project override → team → user default)
       // `ProjectsService` resolves `effectiveSeniorSharePercent` with, via
-      // the same shared pure resolver, so the number here and the number on
+      // the same shared pure functions, so the number here and the number on
       // the project page can never disagree.
       // Stryker disable next-line ArrayDeclaration: a non-empty malformed fallback is filtered out by `resolveSeniorShare`'s own `seniorSharePercentOverride != null` guard — same unobservability the `buildItemForSubject` PROJECT_SENIOR_SHARE branch documents for this identical expression.
-      const teams = ctx.teamOverridesBySenior.get(viewerId) ?? []
-      const value = resolveSeniorShare(
-        { seniorSharePercentOverride: project.seniorSharePercentOverride },
-        { seniorSharePercent: senior.seniorSharePercent },
-        teams,
-      ).value
-      return { viewerSharePercent: value, seniorName: null }
+      const teams = ctx.teamOverridesBySenior?.get(viewerId) ?? []
+      return {
+        viewerSharePercent: resolveSeniorCut(project, senior, teams).value,
+        seniorName: null,
+      }
     }
 
     if (project.dropId === viewerId) {
@@ -671,6 +672,7 @@ export class PendingService {
       seniorSharePercentOverride: projects.seniorSharePercentOverride,
       pendingSeniorSharePercentOverride: projects.pendingSeniorSharePercentOverride,
       seniorId: projects.seniorId,
+      managerId: projects.managerId,
       dropId: projects.dropId,
       dropSharePercentOverride: projects.dropSharePercentOverride,
     }
@@ -692,6 +694,7 @@ export class PendingService {
     const USER_LITE_COLUMNS = {
       id: users.id,
       displayName: users.displayName,
+      role: users.role,
       seniorSharePercent: users.seniorSharePercent,
       pendingSeniorSharePercent: users.pendingSeniorSharePercent,
       dropSharePercent: users.dropSharePercent,

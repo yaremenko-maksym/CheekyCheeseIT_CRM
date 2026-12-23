@@ -213,6 +213,42 @@ describe('ProjectsService.update — MANAGER drop change (design §5 "Set a proj
   })
 })
 
+// CR-L-1 of #1799: the notification of a cleared override names the percent that will apply.
+describe('ProjectsService.update — the share a cleared override leaves', () => {
+  async function proposed(
+    project: { managerId: string | null; seniorId: string; role: string },
+    patch: Record<string, unknown> = {},
+  ) {
+    const h = harness(project.managerId, project.seniorId)
+    h.db.db.query.projects.findFirst.mockResolvedValue({
+      ...stored(project.managerId, project.seniorId),
+      senior: { id: project.seniorId, role: project.role, seniorSharePercent: 33 },
+    } as never)
+    h.locked['seniorSharePercentOverride'] = 45
+    await h.svc.update(
+      'p-1',
+      { seniorSharePercentOverride: null, ...patch },
+      who('admin-1', 'ADMIN'),
+    )
+    return h.shareChange.proposeSeniorShareChange.mock.calls[0]?.[5]
+  }
+  const DEFAULT = { value: 33, source: 'USER_DEFAULT' }
+
+  it.each([
+    ['a senior with a cut: his default', 'sen-1', 'SENIOR', DEFAULT],
+    ['an ADMIN senior: 0', 'sen-1', 'ADMIN', { value: 0, source: null }],
+    ['a manager-owned project: 0', MGR, 'MANAGER', { value: 0, source: null }],
+  ])('%s', async (_case, seniorId, role, expected) => {
+    expect(await proposed({ managerId: MGR, seniorId, role })).toEqual(expected)
+  })
+
+  it('counts the manager this PATCH sets, not the one before it', async () => {
+    const owned = { managerId: MGR, seniorId: MGR, role: 'MANAGER' }
+    expect(await proposed(owned, { managerId: NEW_MGR })).toEqual(DEFAULT)
+    expect(await proposed(owned, { managerId: null })).toEqual(DEFAULT)
+  })
+})
+
 // QA-M-1 of #1693. The real-DB proof is `draft-drop-replaced.rbac.integration.spec.ts`.
 // Round 17 of S5 (SR-H-2 of #1719): the project read before the write may be stale; the locked row says
 // what changed.
