@@ -4,10 +4,11 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { normalizeCompanyName, type SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { DatabaseService } from '../database/database.service'
 import {
+  jobExclusionFilters,
   jobPostings,
   jobSources,
   jobSuggestions,
@@ -119,8 +120,10 @@ const FEED_XML = readFileSync(join(__dirname, '__fixtures__', 'dou-feed.golden.x
 class FixtureDouProvider extends DouRssProvider {
   feedXml = FEED_XML
   fetchCalls = 0
-  protected override fetchFeed(): Promise<string> {
+  fetchedUrl = ''
+  protected override fetchFeed(url: string): Promise<string> {
     this.fetchCalls += 1
+    this.fetchedUrl = url
     return Promise.resolve(this.feedXml)
   }
 }
@@ -172,6 +175,7 @@ describe.skipIf(!hasDatabaseUrl()).each(BRIDGE_FLAG_VALUES)(
       const db = dbSvc.db
       await db.delete(jobSuggestions).where(inArray(jobSuggestions.seniorId, SENIOR_IDS))
       await db.delete(jobPostings).where(eq(jobPostings.sourceId, SOURCE_ID))
+      await db.delete(jobExclusionFilters).where(inArray(jobExclusionFilters.seniorId, SENIOR_IDS))
       // Flag-on artifacts, deleted children-first (bridge rows RESTRICT the run they cite; runs
       // RESTRICT the source). The run delete cascades its page-membership rows.
       await pool.query(`DELETE FROM job_bridge_deliveries WHERE source_id = $1`, [SOURCE_ID])
@@ -627,6 +631,41 @@ describe.skipIf(!hasDatabaseUrl()).each(BRIDGE_FLAG_VALUES)(
         expect(snapshots.get(true)).toEqual(off)
       },
     )
+
+    it('asks the provider for the feed the config of the source names', async () => {
+      await service.collectSource({ ...source, config: { category: 'Python' } })
+      expect(provider.fetchedUrl).toContain('category=Python')
+    })
+
+    it('an exclusion of one senior keeps the posting from that senior only; without it both are offered it', async () => {
+      // Without the exclusion: the control, on the same feed.
+      await service.collectSource(source)
+      const offered = await postingIdByUrl('/ciklum/vacancies/9360003')
+      expect(await suggestionOf(S_DECIDER.id, offered)).toMatchObject({ status: 'NEW' })
+      expect(await suggestionOf(S_BYSTANDER.id, offered)).toMatchObject({ status: 'NEW' })
+
+      await clean()
+      await dbSvc.db.insert(jobExclusionFilters).values({
+        seniorId: S_DECIDER.id,
+        kind: 'COMPANY',
+        value: 'Ciklum',
+        normalizedValue: normalizeCompanyName('Ciklum'),
+      })
+      const result = await service.collectSource(source)
+
+      const excluded = await postingIdByUrl('/ciklum/vacancies/9360003')
+      const other = await postingIdByUrl('/wetelo/vacancies/9360001')
+      expect(await suggestionOf(S_DECIDER.id, excluded)).toBeUndefined()
+      expect(await suggestionOf(S_BYSTANDER.id, excluded)).toMatchObject({ status: 'NEW' })
+      expect(await suggestionOf(S_DECIDER.id, other)).toMatchObject({ status: 'NEW' })
+      // The reported count is the number of offers stored, for every eligible senior in the database.
+      const stored = await dbSvc.db
+        .select({ id: jobSuggestions.id })
+        .from(jobSuggestions)
+        .innerJoin(jobPostings, eq(jobSuggestions.postingId, jobPostings.id))
+        .where(eq(jobPostings.sourceId, SOURCE_ID))
+      expect(result.suggestionsCreated).toBe(stored.length)
+    })
 
     if (!flagOn) {
       it('flag OFF: two concurrent collections of one source BOTH proceed -- two fetches, two units, one set of postings', async () => {
