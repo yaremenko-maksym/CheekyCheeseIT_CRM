@@ -103,6 +103,7 @@ export interface DropInsertInput extends PaymentRequisitesInput {
   dropSharePercent?: number
   legalFullName?: string | null
   registrationAddress?: string | null
+  locale?: Locale
 }
 
 /** Insert payload for `createDrop` (role is always `DROP`). */
@@ -119,6 +120,7 @@ export function buildDropInsertValues(data: DropInsertInput): UserInsert {
     dropSharePercent: data.dropSharePercent ?? 5,
     // No seniorSharePercent: a DROP is never a senior, so the DB default 26 is never read for it.
   }
+  if (data.locale) insertValues.locale = data.locale
   // Contract data — persist the legal ФИО / registration address so the
   // drop's MSA contract renders them. Trim + only set when non-blank.
   if (data.legalFullName?.trim()) insertValues.legalFullName = data.legalFullName.trim()
