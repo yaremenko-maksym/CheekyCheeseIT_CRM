@@ -105,7 +105,7 @@ function CardButtons({
 }: {
   card: StubCard
   onOpen: (c: StubCard) => void
-  onMove?: (c: StubCard) => void
+  onMove?: ((c: StubCard) => void) | undefined
   canMove: boolean
 }) {
   return (
