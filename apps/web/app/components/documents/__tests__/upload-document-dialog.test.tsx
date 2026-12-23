@@ -107,6 +107,24 @@ describe('UploadDocumentDialog', () => {
     expect(screen.getByTestId('upload-submit')).not.toBeDisabled()
   })
 
+  it.each(['{Enter}', ' '])(
+    'key "%s" on «Прибрати файл» removes the file and does not open the file picker',
+    async (key) => {
+      renderDialog()
+      const input = screen.getByTestId('upload-file-input') as HTMLInputElement
+      await userEvent.upload(input, new File(['%PDF-1.4'], 'doc.pdf', { type: 'application/pdf' }))
+      const openPicker = vi.spyOn(input, 'click')
+      screen.getByRole('button', { name: 'Прибрати файл' }).focus()
+      await userEvent.keyboard(key)
+      expect(screen.queryByText('doc.pdf')).not.toBeInTheDocument()
+      expect(openPicker).not.toHaveBeenCalled()
+
+      screen.getByRole('button', { name: 'Зона перетягування файлу' }).focus()
+      await userEvent.keyboard(key)
+      expect(openPicker).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it('rejects an oversized file (> 10 MB) without enabling submit, and names both sizes in the toast', async () => {
     renderDialog()
     const input = screen.getByTestId('upload-file-input') as HTMLInputElement

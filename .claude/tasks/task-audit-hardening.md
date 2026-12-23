@@ -163,9 +163,13 @@ production needs an owner decision on access and is not part of this PR.
   One update per PR: `main` moves faster than the checks run, so repeating it would never end.
 - J4. Backlog: verify every item without a closing mark against the code and close what is already done.
 - J5. A red signal is true: the post-merge alert does not fire for a run that the next merge cancelled.
+- J6. The `Verdict: APPROVE` line of a security review does not satisfy the Flow Gate `Review` step and does
+  not lift a code-reviewer's `Verdict: BLOCK` (seen on PR #1820); its `Verdict: BLOCK` still counts.
 
 ## Assumptions
 
+- A1 (J6): the gate knows a security review by its `Security Review:` line and ignores only the positive
+  `Verdict:` in it. After a security BLOCK the code reviewer posts a verdict again; that is the safe side.
 - A1 (C1): the images built are the two production deploys: `apps/api/Dockerfile` and `nginx/Dockerfile`
   (which builds the CRM SPA and the landing). `apps/web/Dockerfile` is not built: nothing in `deploy.yml`
   or `docker-compose.prod.yml` builds it. It is kept, not deleted; removing it is a separate decision.
