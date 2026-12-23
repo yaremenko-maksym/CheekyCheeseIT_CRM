@@ -213,6 +213,9 @@ describe('taking a details edit back', () => {
   ] as const)('not for %s', (_name, sent, over) => {
     expect(undoRequest(row(over as Partial<TransactionDto>), sent)).toBeNull()
   })
+  it.each(['2026-03', '2026-12'])('the month %s can be put back', (salaryMonth) => {
+    expect(undoRequest(row({ salaryMonth }), { salaryMonth: '2026-11' })).toEqual({ salaryMonth })
+  })
   it('the last day of the window can be put back', () => {
     const tx = row({ txDate: '2026-10-11T00:00:00.000Z' })
     expect(undoRequest(tx, { txDate: '2026-11-10' })).toEqual({ txDate: '2026-10-11' })

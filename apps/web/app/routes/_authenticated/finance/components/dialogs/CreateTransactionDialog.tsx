@@ -612,6 +612,7 @@ function CreateTransactionForm({
   useEffect(() => {
     endUnclosed.current = () => (draft ? leave(() => {}) : dropReceiptUpload(receipt))
   })
+  // Stryker disable next-line ArrayDeclaration: any constant list runs it once.
   useEffect(() => () => endUnclosed.current(), [])
   useImperativeHandle(leaveRef, () => leave)
   const requestClose = () => leave(onClose)
@@ -942,8 +943,8 @@ function CreateTransactionForm({
         amount={typedAmount}
         hasReceipt={hasReceipt}
         onStay={() => {
-          setLeaving(null)
           blocker.reset?.()
+          setLeaving(null)
         }}
         onLeave={() => {
           // Nothing was sent, so its file is not uploaded either.

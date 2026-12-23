@@ -16,6 +16,7 @@ import {
   clearSheetRequest,
   discardDraft,
   forgetForeignFiles,
+  useForgetForeignFiles,
   getCreateDraft,
   isUnresolved,
   keepDraftEdits,
@@ -477,6 +478,23 @@ describe('the file of a receipt stays with the session that picked it', () => {
   })
   const receiptOf = (id: string) => getCreateDraft(id)!.form.receipt
   const nameOnly = { ...emptyReceiptState(), fileName: 'IMG_0001.jpg' }
+
+  it('the page forgets the files when another person signs in, not at a sign-out', async () => {
+    const server = answers()
+    const mine = sendCreate('adm', content({ send: server.send, form: withFile() }))
+    await server.fail(http(400))
+    const { rerender } = renderHook(() => useForgetForeignFiles())
+    try {
+      auth.user = null
+      rerender()
+      expect(receiptOf(mine).file).toBe(file)
+      auth.user = { id: 'sen' }
+      rerender()
+      expect(receiptOf(mine)).toEqual(nameOnly)
+    } finally {
+      auth.user = { id: 'adm' }
+    }
+  })
 
   it('another person signs in: the file is gone, the draft and a link stay', async () => {
     const server = answers()

@@ -50,6 +50,8 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const reload = () => {
   const event = new Event('beforeunload', { cancelable: true })
   window.dispatchEvent(event)
+  // An empty text: a browser that still shows the text of the page would show nonsense.
+  if (event.defaultPrevented) expect(event).toHaveProperty('returnValue', '')
   return event.defaultPrevented
 }
 

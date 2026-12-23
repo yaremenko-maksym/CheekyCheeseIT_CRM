@@ -234,7 +234,8 @@ export async function trackRowWrite<T>(
 
 /** «Зрозуміло» (A-3). It does not end an edit: the server may still carry it out. */
 export function acknowledgeRowWrite(id: string): void {
-  if (writes.has(id) && !writes.get(id)?.isEdit) set(id, undefined)
+  const write = writes.get(id)
+  if (write && !write.isEdit) set(id, undefined)
 }
 
 /** An edit is settled by its values. */

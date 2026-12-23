@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
 
 const getTransaction = vi.hoisted(() => vi.fn())
-const user = vi.hoisted(() => ({ current: { id: 'u1' } }))
+const user = vi.hoisted(() => ({ current: { id: 'u1' } as { id: string } | undefined }))
 const known = vi.hoisted(() => ({ current: undefined as string | null | undefined }))
 const release = vi.hoisted(() => vi.fn())
 const holdReload = vi.hoisted(() => vi.fn((_reason: string) => release))
@@ -25,6 +25,7 @@ import {
   isUnresolvedEdit,
   openEdit,
   resetEdits,
+  useForgetForeignEdits,
   sendEdit,
   useEdit,
   useEditRequest,
@@ -32,6 +33,7 @@ import {
   useShownEdit,
   type EditContent,
 } from '../edit-writes'
+import { listenersOf } from './draft-fixtures'
 import { SERVER_LIMIT_MS, SessionUncheckedError, getRowWrite, resetRowWrites } from '../row-writes'
 
 const T0 = new Date('2026-11-11T12:00:00.000Z').getTime()
@@ -354,7 +356,48 @@ describe('letting the values go', () => {
   })
 })
 
+describe('the state of one send', () => {
+  it('a save of the same millisecond is another send: the check of the first never settles it', async () => {
+    await sendEdit('u1', content({ run: () => Promise.reject(refused) }))
+    const first = getEdit('a')!.sentAt
+    await sendEdit('u1', content({ run: () => Promise.reject(refused) }))
+    expect(getEdit('a')!.sentAt).toBeGreaterThan(first)
+  })
+  it('a check that got through clears the failed one before it', async () => {
+    getTransaction.mockRejectedValueOnce(lost)
+    await sendEdit('u1', losing())
+    await settle()
+    expect(getEdit('a')).toMatchObject({ phase: 'unknown', isCheckFailed: true })
+    vi.setSystemTime(T0 + SERVER_LIMIT_MS + 1)
+    await checkEdit('a')
+    expect(getEdit('a')).toMatchObject({ phase: 'unchanged', isCheckFailed: false })
+  })
+  it('a consumer that is gone listens no more', () => {
+    let view = { unmount: () => {} }
+    const left = listenersOf(() => (view = renderHook(() => useEdit('a'))))
+    expect(left()).toBeGreaterThan(0)
+    view.unmount()
+    expect(left()).toBe(0)
+  })
+})
+
 describe('another person', () => {
+  it('signs in on the page: the edits of the last one leave, a sign-out alone keeps them', async () => {
+    await sendEdit('u1', content({ run: () => Promise.reject(refused) }))
+    const { rerender } = renderHook(() => useForgetForeignEdits())
+    expect(getEdit('a')).toBeDefined()
+    user.current = undefined
+    rerender()
+    expect(getEdit('a')).toBeDefined()
+    user.current = { id: 'u2' }
+    rerender()
+    expect(getEdit('a')).toBeUndefined()
+  })
+  it('a save still on its way keeps its own marker on the row', () => {
+    void sendEdit('u1', content({ run: () => new Promise(() => {}) }))
+    forgetForeignEdits('u2')
+    expect(getRowWrite('a')?.phase).toBe('pending')
+  })
   it('finds nothing of the last one, and a late answer is not told to them', async () => {
     let answer = (_: TransactionDto) => {}
     const form = { ...editFormOf(row()), receipt: { ...emptyReceiptState(), uploadId: 'job' } }

@@ -155,6 +155,17 @@ describe('the upload of a receipt whose form is left', () => {
     expect(getCreateDraft(id)).toMatchObject({ amount: 77, form: { receipt: { file: photo } } })
   })
 
+  it('another kind with a receipt keeps the file', async () => {
+    show()
+    fireEvent.click(await screen.findByTestId('create-transaction-kind-trigger'))
+    fireEvent.click(await screen.findByTestId('create-transaction-type-expense'))
+    await pick()
+    fireEvent.click(screen.getByTestId('create-transaction-kind-trigger'))
+    fireEvent.click(await screen.findByTestId('create-transaction-type-admin_income'))
+    expect(screen.getByTestId('receipt-file')).toHaveTextContent('IMG_0001.jpg')
+    expect(signal().aborted).toBe(false)
+  })
+
   it.each([
     ['before it is done', false],
     ['once it is done', true],

@@ -120,6 +120,12 @@ describe('hero amount', () => {
     expect(screen.getByTestId('amount-currency-lock')).toBeInTheDocument()
   })
 
+  it('disabled closes the amount and the currency', () => {
+    hero({ disabled: true })
+    expect(field()).toBeDisabled()
+    expect(screen.getByRole('combobox')).toBeDisabled()
+  })
+
   it('an open currency has no lock', () => {
     hero()
     expect(screen.queryByTestId('amount-currency-lock')).not.toBeInTheDocument()

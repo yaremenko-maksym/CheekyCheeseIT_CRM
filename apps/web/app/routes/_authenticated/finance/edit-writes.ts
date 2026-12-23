@@ -65,6 +65,7 @@ export type EditResult = 'saved' | 'failed' | 'unknown' | 'held'
 
 let writes: readonly EditWrite[] = []
 /** The transactions whose form is on screen: it says itself what became of the save. */
+// Stryker disable next-line ArrayDeclaration: an id that no transaction has hides nothing.
 let shown: readonly string[] = []
 /** What the pill asked Фінанси to open. */
 let request: string | null = null
@@ -200,8 +201,10 @@ export async function sendEdit(userId: string, content: EditContent): Promise<Ed
     const isUnknown = isUnknownOutcome(error)
     if (isCurrent(write)) {
       put({ ...write, phase: isUnknown ? 'unknown' : 'failed', error })
-      if (isUnknown) void checkEdit(tx.id)
-    } else if (isUnknown) loseRowWrite(tx.id)
+      // Asks only about an edit without an answer.
+      void checkEdit(tx.id)
+      // A refused one has left no marker.
+    } else loseRowWrite(tx.id)
     return isUnknown ? 'unknown' : 'failed'
   }
 }
@@ -236,6 +239,7 @@ export function useForgetForeignEdits(): void {
 /** Marks the form of a transaction as on screen for as long as it is. */
 export function useShownEdit(txId: string | undefined): void {
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: a missing id on the list hides nothing.
     if (!txId) return undefined
     shown = [...shown, txId]
     emit()
@@ -256,6 +260,7 @@ export function openEdit(txId: string | null): void {
 export function resetEdits(): void {
   for (const { tx } of writes) release(tx.id)
   writes = []
+  // Stryker disable next-line ArrayDeclaration: an id that no transaction has hides nothing.
   shown = []
   request = null
   emit()

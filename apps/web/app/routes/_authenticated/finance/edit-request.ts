@@ -109,7 +109,8 @@ const daysAgo = (day: string): number =>
 
 /** The server asks for the reason of a date moved further back than its window. */
 export const isDateReasonRequired = (tx: TransactionDto, txDate: string): boolean =>
-  txDate !== '' && txDate !== storedTxDate(tx) && daysAgo(txDate) > BACKDATE_LIMIT_DAYS
+  // An empty date is no number of days ago, so it asks for nothing.
+  txDate !== storedTxDate(tx) && daysAgo(txDate) > BACKDATE_LIMIT_DAYS
 
 /**
  * The request that takes a saved details edit back, or `null` when there is no way: money and
@@ -125,6 +126,7 @@ export function undoRequest(
   for (const field of fields) {
     if (field === 'notes') undo.notes = before.notes
     else if (field === 'category' && before.receiverLabel) undo.category = before.receiverLabel
+    // Stryker disable next-line StringLiteral: the fallback only has to be no month.
     else if (field === 'salaryMonth' && /^\d{4}-(0[1-9]|1[0-2])$/.test(before.salaryMonth ?? ''))
       undo.salaryMonth = before.salaryMonth!
     else if (field === 'txDate' && daysAgo(storedTxDate(before)) <= BACKDATE_LIMIT_DAYS)
@@ -136,7 +138,7 @@ export function undoRequest(
 
 /** One form for what a request sends and what the row holds for the same field. */
 function plain(field: string, value: unknown): string {
-  if (value === null || value === undefined) return ''
+  if (value == null) return ''
   return field === 'amount' ? Number(value).toFixed(6) : String(value)
 }
 
