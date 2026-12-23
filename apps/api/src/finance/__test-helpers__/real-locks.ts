@@ -12,20 +12,34 @@ export const outcomeOf = (running: Promise<unknown>): Promise<unknown> =>
     (err: unknown) => err,
   )
 
-/** Returns once some backend is blocked by `client`'s transaction: a fact, not a sleep. */
-export async function waitUntilBlockedBy(pool: Pool, client: PoolClient): Promise<void> {
+/**
+ * Returns once at least `backends` backends wait in a lock chain rooted at `client`'s transaction:
+ * a fact, not a sleep. The chain is transitive because Postgres queues a second waiter for the same
+ * row behind the first waiter's tuple lock, so only the first names `client` as its blocker. A race
+ * between N contenders passes N, so every one of them is queued behind the rival.
+ */
+export async function waitUntilBlockedBy(
+  pool: Pool,
+  client: PoolClient,
+  backends = 1,
+): Promise<void> {
   const { rows } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
   await expect
     .poll(
       async () =>
         (
-          await pool.query('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [
-            rows[0]!.pid,
-          ])
+          await pool.query(
+            `WITH RECURSIVE chain(pid) AS (
+               SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+               UNION
+               SELECT a.pid FROM pg_stat_activity a JOIN chain c ON c.pid = ANY(pg_blocking_pids(a.pid))
+             ) SELECT pid FROM chain`,
+            [rows[0]!.pid],
+          )
         ).rowCount,
       { timeout: 5_000, interval: 25 },
     )
-    .toBeGreaterThan(0)
+    .toBeGreaterThanOrEqual(backends)
 }
 
 type LockedRow = { table: 'transactions' | 'payout_requests'; id: string }
