@@ -645,6 +645,15 @@ test('the `Verdict: APPROVE` of a security review is not the code review (PR #18
   }
   const securityBlock = rv('Verdict: BLOCK\n\nSecurity Review: BLOCK', at(12))
   assert.equal(review(rv('Verdict: APPROVE', at(11)), securityBlock), 'rejected')
+  // after a security BLOCK the code review is given again; the security APPROVE alone is not enough
+  const securityPass = rv('Verdict: APPROVE\n\nSecurity Review: APPROVE', at(13))
+  assert.equal(review(rv('Verdict: APPROVE', at(11)), securityBlock, securityPass), 'rejected')
+  const recheck = rv('Verdict: APPROVE', at(14))
+  assert.equal(review(securityBlock, securityPass, recheck), 'satisfied')
+  // a security BLOCK that says `Verdict: APPROVE` is still not a code review
+  assert.equal(review(rv('Verdict: APPROVE\n\nSecurity Review: BLOCK', at(12))), 'missing')
+  // a code review may quote the security verdict
+  assert.equal(review(rv('Verdict: APPROVE\n\n> Security Review: APPROVE', at(12))), 'satisfied')
 })
 
 test('a security BLOCK on a diff outside every zone fails the gate until a later APPROVE', () => {

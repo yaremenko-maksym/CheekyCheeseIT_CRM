@@ -168,6 +168,8 @@ production needs an owner decision on access and is not part of this PR.
 
 ## Assumptions
 
+- A1 (J6): the gate knows a security review by its `Security Review:` line and ignores only the positive
+  `Verdict:` in it. After a security BLOCK the code reviewer posts a verdict again; that is the safe side.
 - A1 (C1): the images built are the two production deploys: `apps/api/Dockerfile` and `nginx/Dockerfile`
   (which builds the CRM SPA and the landing). `apps/web/Dockerfile` is not built: nothing in `deploy.yml`
   or `docker-compose.prod.yml` builds it. It is kept, not deleted; removing it is a separate decision.
