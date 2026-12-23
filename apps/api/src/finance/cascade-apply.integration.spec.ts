@@ -1747,7 +1747,8 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
           ),
         )
         const settle = outcomeOf(settleSvc.settleByAdmin(obligation.id, ADMIN))
-        await waitUntilBlockedBy(_pool!, rival)
+        // Both contenders queued behind the rival's row lock, so they really race for it.
+        await waitUntilBlockedBy(_pool!, rival, 2)
         await rival.query('ROLLBACK')
         outcomes = await Promise.all([edit, settle])
       } finally {

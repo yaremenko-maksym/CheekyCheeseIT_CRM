@@ -160,8 +160,11 @@ inside the cascade transaction that already reopens a paid share.
   `lockCascadeRows`: a plain id-discovery read of the derivative rows (no row locks), then
   `pending_obligations` of the source and every derivative `FOR UPDATE ORDER BY id`, then the company
   advisory lock (`lockCompanyAccount`), then `transactions` (source and derivatives) `FOR UPDATE ORDER BY
-  id`. A payout settle (`settleByAdmin`) takes the same relative order: the conditional claim on the
-  obligation row, then the advisory lock, then the transaction rows. No order inversion, so no deadlock cycle.
+  id`. A payout settle (`settleByAdmin` → `settleObligationInTx`) takes no advisory lock (company-account
+  removal S2: every settle is ADMIN_PERSONAL); it locks the obligation row with its conditional claim, then
+  the transaction row with the in-place flip. Its two row locks come in the cascade's relative order
+  (obligation before transaction) and it never waits on the advisory lock, so there is no order inversion
+  and no deadlock cycle.
 - **Re-read under the lock.** The whole snapshot is read after the locks, and `computeCascadeVersion` is
   compared with the version the preview showed; any difference answers `FINANCE_CASCADE_PREVIEW_STALE`
   (409) before a write. The plan (`closesObligation`) is computed from that locked snapshot. The close
@@ -171,8 +174,8 @@ inside the cascade transaction that already reopens a paid share.
   snapshot whose version moved and gets 409 STALE. Nothing is closed twice.
 - **An edit racing a payout settle.** Whichever takes the obligation row first wins. Settle first: the edit
   sees a changed snapshot and gets 409 STALE. Edit first: the settle's conditional claim (`status =
-  'PENDING'`, unchanged `settled_amount`) finds the row PAID and answers `FINANCE_OBLIGATION_ALREADY_CLOSED`
-  (400). Either way the share is paid once and `settled_amount` never moves. Proved by a real-lock
+  'PENDING'`, after which it compares the claimed `amount` with the one it read before its transaction)
+  finds the row PAID and answers `FINANCE_OBLIGATION_ALREADY_CLOSED` (400). Either way the share is paid once and `settled_amount` never moves. Proved by a real-lock
   integration test (both sides start while a rival holds the obligation lock; exactly one succeeds).
 - **F2** adds no lock: the share check runs before any write, after the idempotency lookup, so a replay of a
   committed row is answered by the existing replay path.
@@ -284,5 +287,5 @@ inside the cascade transaction that already reopens a paid share.
 - A1 (H): the audit entry is `CASCADE_CLOSE` with the acting user, plus the existing `CASCADE_OVERPAYMENT` entry when the recomputed share fell below what was paid. `transaction_audit_log.action` is text, so no migration.
 - A1 (H): a close that finds the row no longer PENDING under the lock reuses `FINANCE_SHARE_LEFT_PENDING_DURING_SAVE` (400) rather than adding an error code.
 - A1 (H): a direct edit of the reopened derivative row itself (not through the income cascade) is out of scope and unchanged; a manual settle with nothing owed still closes it.
-- A1 (H): no new web text. The existing overpayment text in the cascade preview stays true (the overpaid part is not paid back); a "will close" badge in the preview is not added.
+- A1 (H): no new web text. The preview's amounts and remainder match the save; the existing overpayment text in the cascade preview stays true (the overpaid part is not paid back); no "will close" marker is added to the preview in this PR; confirmed by Master 2026-12-23; the marker is a J4 backlog candidate.
 - A1 (H): the currency-mismatch integration test sets the mismatched pair directly in the scratch DB, because no API path produces it on a PENDING reopened row.
