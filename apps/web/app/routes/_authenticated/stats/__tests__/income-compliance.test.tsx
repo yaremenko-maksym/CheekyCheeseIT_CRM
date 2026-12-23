@@ -260,8 +260,10 @@ describe('IncomeComplianceSection — states', () => {
   it('loading: the labels and bars, no figures, no month', () => {
     renderWith({ isFetching: true })
     expect(screen.getByText('Зараховано доходів')).toBeInTheDocument()
-    expect(screen.queryByText(/ з /)).not.toBeInTheDocument()
-    expect(screen.queryByText(/покриття/)).not.toBeInTheDocument()
+    // Nothing but the labels: no figure, no unit without its number.
+    expect(screen.getByTestId('compliance-kpis').textContent.replace(/\s/g, '')).toBe(
+      'ЗарахованодоходівЗакритіповністюВідстаютьНавалідації',
+    )
     expect(screen.getByTestId('compliance-skeleton')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByTestId('compliance-skeleton')).not.toBeEmptyDOMElement()
     expect(screen.queryByTestId('income-compliance-error')).not.toBeInTheDocument()
@@ -300,7 +302,7 @@ describe('IncomeComplianceSection — states', () => {
     expect(stale).toHaveTextContent('Не оновлено')
     // The note still holds its lines, so the figures do not move.
     expect(screen.getByText(/^Зараховується дохід/)).toHaveClass('invisible')
-    await userEvent.click(within(stale).getByRole('button', { name: 'Повторити' }))
+    await userEvent.click(within(stale).getByTestId('income-compliance-stale-retry'))
     expect(refetch).toHaveBeenCalledTimes(1)
 
     useQueryMock.mockReturnValue({ data: { ...data }, errorUpdateCount: 1, isRefetchError: false })

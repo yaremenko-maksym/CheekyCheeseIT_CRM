@@ -35,8 +35,7 @@ export function chartScale(values: readonly number[]): ChartScale {
   return {
     // A tenth of the range under the lowest loss holds its value label.
     domain: [min < 0 ? min - range / 10 : 0, Math.max(max, last * step)],
-    // `+ 0` turns a `-0` into `0`.
-    ticks: Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step + 0),
+    ticks: Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step),
     unit,
   }
 }
