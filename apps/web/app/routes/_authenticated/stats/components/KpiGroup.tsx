@@ -16,6 +16,7 @@ export interface Kpi {
   longSub?: boolean
   /** Shown in the loss colour. */
   negative?: boolean
+  testId?: string
 }
 
 /** One heading of the page with an optional value at the trailing edge. */
@@ -37,8 +38,8 @@ export function StatsHeading({
 }
 
 /**
- * KPIs of /stats: key / value rows in one box on the phone, tiles 2 x 2 from 640 px, one row of
- * four from 1024 px. One DOM for all of them.
+ * Key / value rows in one box on the phone, tiles from 640 px: four stand 2 x 2 and in one row from
+ * 1024 px, three always in one row. One DOM for all of them.
  */
 export function KpiGroup({ items, testId }: { items: Kpi[]; testId: string }) {
   // Over 15 characters (a 7-digit amount) the whole group steps its size up later.
@@ -46,12 +47,17 @@ export function KpiGroup({ items, testId }: { items: Kpi[]; testId: string }) {
   return (
     <dl
       data-testid={testId}
-      className="overflow-hidden rounded-xl border border-border bg-card sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent lg:grid-cols-4"
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+        'overflow-hidden rounded-xl border border-border bg-card sm:grid sm:gap-3 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent',
+        items.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-4',
+      )}
     >
       {items.map((item) => (
         <div
           key={item.label}
           data-slot="kpi"
+          data-testid={item.testId}
           className="@container ml-4 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t lg:max-xl:px-3"
         >
           {/* With a third line the label takes the slack: beside wrapped labels a one-line label still

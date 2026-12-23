@@ -1,0 +1,75 @@
+/* eslint-disable testing-library/no-node-access -- an icon has no role or label to query by */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Wallet } from 'lucide-react'
+import type { TransactionDto } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import type { DeviceClass } from '@/hooks/use-device-class'
+
+const device = vi.hoisted(() => ({ value: 'desktop' as DeviceClass }))
+vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.value }))
+
+import { MoneyRow } from '../MoneyRow'
+
+const run = vi.fn()
+const row = (over: Partial<TransactionDto> = {}, withAction = true) =>
+  render(
+    <ul>
+      <MoneyRow
+        tx={{ type: 'SALARY', status: 'PENDING', amount: '1200', currency: 'USD', ...over }}
+        title="Ігор Сидоренко"
+        name="Ігор Сидоренко"
+        project="Альфа"
+        date="2026-06-01T00:00:00.000Z"
+        action={withAction ? { label: 'Оплатити', icon: Wallet, testId: 'pay', run } : undefined}
+        testId="row"
+        statusTestId="status"
+      />
+    </ul>,
+    { wrapper: I18nTestProvider },
+  )
+const text = (testId: string) => screen.getByTestId(testId).textContent.replace(/\s/g, ' ')
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  device.value = 'desktop'
+  run.mockReset()
+})
+
+describe('MoneyRow', () => {
+  it('says who, how much, which kind, project, date and status', () => {
+    row()
+    expect(text('row')).toBe(
+      'Ігор Сидоренко1 200,00 USDЗарплатаАльфа01.06.26Очікує валідаціїОплатити',
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('Очікує валідації')
+  })
+
+  it.each<TransactionDto['type']>(['SALARY', 'PAYOUT', 'EXPENSE'])('%s has an icon', (type) => {
+    row({ type })
+    expect(screen.getByRole('listitem').querySelectorAll('svg')).toHaveLength(2)
+  })
+
+  it.each<DeviceClass>(['tablet', 'desktop'])('%s: the action is a button', async (value) => {
+    device.value = value
+    row()
+    await userEvent.click(screen.getByRole('button', { name: 'Оплатити' }))
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('phone: the same action in a menu that names the row', async () => {
+    device.value = 'mobile'
+    row()
+    expect(screen.queryByRole('button', { name: 'Оплатити' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Дії: Ігор Сидоренко' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Оплатити' }))
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<DeviceClass>(['mobile', 'desktop'])('%s: no action, no control', (value) => {
+    device.value = value
+    row({}, false)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+})

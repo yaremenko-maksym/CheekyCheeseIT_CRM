@@ -1,0 +1,409 @@
+/**
+ * The Home dashboards against a fake network: figures, lists, the dialogs they open, and every state
+ * of a load. Which role gets which block is pinned in `../../../__tests__/index.role-blocks.test.tsx`.
+ */
+import type { ComponentType, ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { TransactionDto } from '@crm/shared'
+
+import { api } from '@/lib/axios'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<typeof import('@tanstack/react-router')>()),
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+}))
+vi.mock('@/context/onboarding', () => ({
+  useOnboardingGate: () => ({ isComplete: true, isError: false, refetch: vi.fn() }),
+}))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'me', role: 'SENIOR', seniorSharePercent: 80 } }),
+}))
+
+// The finance dialogs have their own tests: here only that they open, and with what.
+const dialogs = vi.hoisted(() => ({ close: () => {} }))
+vi.mock('@/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog', () => ({
+  CreateTransactionDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) => {
+    if (open) dialogs.close = onClose
+    return open ? <div data-testid="create-dialog" /> : null
+  },
+}))
+vi.mock('@/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal', () => ({
+  CompanySharePayoutModal: (props: {
+    open: boolean
+    onClose: () => void
+    preselectedTxIds: string[]
+    validatedTxs: TransactionDto[]
+  }) => {
+    if (props.open) dialogs.close = props.onClose
+    return props.open ? (
+      <div data-testid="payout-dialog">
+        {JSON.stringify([props.preselectedTxIds, props.validatedTxs.map((tx) => tx.id)])}
+      </div>
+    ) : null
+  },
+}))
+vi.mock('@/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog', () => ({
+  PayoutDetailDialog: (props: { open: boolean; onClose: () => void; payoutId: string | null }) => {
+    if (props.open) dialogs.close = props.onClose
+    return props.open ? <div data-testid="payout-detail-dialog">{props.payoutId}</div> : null
+  },
+}))
+
+import { DropDashboard } from '../DropDashboard'
+import { HRDashboard } from '../HRDashboard'
+import { SeniorDashboard } from '../SeniorDashboard'
+
+const tx = (id: string, type: string, status: string, extra: Partial<TransactionDto> = {}) => ({
+  id,
+  type,
+  status,
+  amount: '1000',
+  currency: 'USD',
+  receiverId: 'me',
+  projectId: 'p1',
+  projectName: 'Альфа',
+  payoutRequestId: null,
+  seniorSharePercent: 40,
+  createdAt: '2026-06-01T00:00:00.000Z',
+  txDate: '2026-06-01T00:00:00.000Z',
+  ...extra,
+})
+
+const UUID = '00000000-0000-4000-a000-000000000000'
+const SENIOR = {
+  activeProjects: {
+    count: 2,
+    items: [
+      { id: UUID, name: 'Альфа', companyName: 'Схід', sharePercent: 40 },
+      { id: UUID.replace(/0$/, '1'), name: 'Бета', companyName: 'Захід', sharePercent: 26 },
+    ],
+  },
+  seniorShareIncome: { total: 5500, thisMonth: 1200, currency: 'USD' },
+  pendingPayouts: { count: 3, amount: 2400 },
+  mySalaryStatus: { amount: 50000, currency: 'UAH', status: 'PENDING' },
+  mySalaryState: { state: 'EXISTS', amount: 50000, currency: 'UAH', status: 'PENDING' },
+  mySalaryAggregateState: { state: 'NOT_CONFIGURED' },
+  earningsStats: {
+    lastMonthIncome: 900,
+    monthlyHistory: [
+      { month: '2026-05', amount: 900 },
+      { month: '2026-06', amount: 1200 },
+    ],
+    companyIncomeProgress: { received: 1, total: 2 },
+  },
+}
+const DROP_PROJECT = {
+  id: UUID,
+  companyName: 'Схід',
+  seniorDisplayName: 'Олексій',
+  incomesCount: 1,
+  status: 'active',
+}
+const DROP = {
+  balance: 3200,
+  dropSharePercent: 30,
+  pendingIncomesCount: 8,
+  debtToCompany: 0,
+  pendingObligationAmount: 800.48,
+  pendingObligationCount: 2,
+}
+
+let answers: Record<string, unknown> = {}
+let requests: string[] = []
+const FAIL = Symbol('fail')
+const HANG = Symbol('hang')
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  requests = []
+  answers = {
+    '/finance/senior-summary': SENIOR,
+    '/finance/drop/me/summary': DROP,
+    '/projects/drop/me': [DROP_PROJECT, DROP_PROJECT, DROP_PROJECT],
+    '/interviews/hr-summary': { openInterviews: 5, hiredThisMonth: 2, activeProjects: 9 },
+    '/pending': { mine: [], proposedByMe: [] },
+    '/transactions': [],
+  }
+  api.defaults.adapter = (config) => {
+    const url = config.url!
+    requests.push(url)
+    const data = answers[url]
+    if (data === HANG) return new Promise(() => {})
+    if (data === FAIL) return Promise.reject(new Error('down'))
+    return Promise.resolve({ data, status: 200, statusText: 'OK', headers: {}, config })
+  }
+})
+afterEach(() => act(() => onlineManager.setOnline(true)))
+
+function show(Dashboard: ComponentType) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })
+  render(
+    <QueryClientProvider client={client}>
+      <I18nTestProvider>
+        <Dashboard />
+      </I18nTestProvider>
+    </QueryClientProvider>,
+  )
+  return client
+}
+const plain = (el: HTMLElement) => el.textContent.replace(/\s/g, ' ')
+const tile = async (testId: string) => {
+  await screen.findByTestId(/^\w+-kpi-grid$/)
+  return plain(screen.getByTestId(testId))
+}
+
+const ROLES = [
+  ['SENIOR', SeniorDashboard, 'senior', '/finance/senior-summary'],
+  ['DROP', DropDashboard, 'drop', '/finance/drop/me/summary'],
+  ['HR', HRDashboard, 'hr', '/interviews/hr-summary'],
+] as const
+
+describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, prefix, summary) => {
+  it('nothing at first, then the blocks with placeholders', async () => {
+    answers[summary] = HANG
+    show(Dashboard)
+    // A fast load must not flash the skeleton.
+    expect(screen.queryByTestId(`${prefix}-kpi-loading`)).not.toBeInTheDocument()
+    const grid = await screen.findByTestId(`${prefix}-kpi-loading`)
+    expect(within(grid).getAllByRole('term')).toHaveLength(prefix === 'drop' ? 4 : 3)
+    expect(plain(grid)).not.toMatch(/\d/)
+    expect(screen.queryByTestId(`${prefix}-kpi-grid`)).not.toBeInTheDocument()
+  })
+
+  it('error: one card in place of the figures; the retry brings them', async () => {
+    answers[summary] = FAIL
+    show(Dashboard)
+    const card = await screen.findByTestId(`${prefix}-kpi-error`)
+    expect(card).toHaveAttribute('role', 'alert')
+    expect(card).toHaveTextContent('Не вдалося завантажити зведення')
+    expect(screen.queryByTestId(`${prefix}-kpi-grid`)).not.toBeInTheDocument()
+
+    answers[summary] = {
+      SENIOR,
+      DROP,
+      HR: { openInterviews: 5, hiredThisMonth: 2, activeProjects: 9 },
+    }[_role]
+    await userEvent.click(within(card).getByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
+    expect(card).not.toBeInTheDocument()
+  })
+
+  it('a failed refresh keeps the figures and says so, with a retry', async () => {
+    const client = show(Dashboard)
+    const grid = await screen.findByTestId(`${prefix}-kpi-grid`)
+    const before = plain(grid)
+    expect(screen.queryByTestId(`${prefix}-stale`)).not.toBeInTheDocument()
+
+    const good = answers[summary]
+    answers[summary] = FAIL
+    await act(() => client.refetchQueries())
+    const stale = await screen.findByTestId(`${prefix}-stale`)
+    expect(stale).toHaveTextContent('Не оновлено')
+    expect(plain(grid)).toBe(before)
+
+    answers[summary] = good
+    await userEvent.click(within(stale).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(stale).not.toBeInTheDocument())
+  })
+
+  it('offline: a notice above the figures already loaded', async () => {
+    show(Dashboard)
+    await screen.findByTestId(`${prefix}-kpi-grid`)
+    expect(screen.queryByTestId('home-offline')).not.toBeInTheDocument()
+    act(() => onlineManager.setOnline(false))
+    expect(screen.getByTestId('home-offline')).toHaveTextContent('Немає з’єднання')
+    expect(screen.getByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
+  })
+})
+
+describe('Home of SENIOR', () => {
+  it('the figures', async () => {
+    show(SeniorDashboard)
+    expect(await tile('kpi-active-projects')).toBe('Активні проєкти2Проєкти, де ви сеньйор')
+    expect(await tile('kpi-senior-income')).toBe('Дохід за місяць1 200,00 USDУсього 5 500,00 USD')
+    expect(await tile('kpi-pending-payouts')).toBe('Очікують виплати32 400,00 USD')
+  })
+
+  it('no salary block, whatever the summary says about the salary', async () => {
+    show(SeniorDashboard)
+    await screen.findByTestId('senior-kpi-grid')
+    expect(document.body).not.toHaveTextContent(/50.000|зарплат/i)
+  })
+
+  it('the share strip opens the payout window with every payable income', async () => {
+    answers['/transactions'] = [
+      tx('a', 'SENIOR_INCOME', 'VALIDATED'),
+      tx('b', 'SENIOR_INCOME', 'VALIDATED', { payoutRequestId: 'pr' }),
+      tx('c', 'SENIOR_INCOME', 'VALIDATED'),
+    ]
+    show(SeniorDashboard)
+    await userEvent.click(await screen.findByTestId('company-share-cta-button'))
+    expect(screen.getByTestId('payout-dialog')).toHaveTextContent('[[],["a","c"]]')
+  })
+
+  it('without the summary the transactions still show, and the strip with them', async () => {
+    answers['/finance/senior-summary'] = FAIL
+    answers['/transactions'] = [tx('a', 'SENIOR_INCOME', 'VALIDATED')]
+    show(SeniorDashboard)
+    expect(await screen.findByTestId('senior-kpi-error')).toBeInTheDocument()
+    expect(screen.getByTestId('company-share-cta-strip')).toBeInTheDocument()
+    expect(screen.queryByTestId('earnings-stats-grid')).not.toBeInTheDocument()
+  })
+})
+
+it('Home of HR: the figures', async () => {
+  show(HRDashboard)
+  expect(await tile('kpi-open-interviews')).toBe('Відкриті співбесіди5В активних стадіях')
+  expect(await tile('kpi-hired-month')).toBe('Найнято за місяць2Перейшли в «Найнято»')
+  expect(await tile('kpi-active-projects')).toBe('Активні проєкти9Проєкти сеньйорів команд')
+  // The salary figure and the link to the board were removed on purpose.
+  expect(screen.getAllByRole('term')).toHaveLength(3)
+  expect(screen.queryAllByRole('link')).toHaveLength(0)
+})
+
+describe('Home of DROP', () => {
+  it('the figures; what the company owes is never added to the balance', async () => {
+    show(DropDashboard)
+    expect(await tile('drop-kpi-active-projects')).toBe('Активні проєкти3Проєкти, де ви дроп')
+    expect(await tile('drop-kpi-balance')).toBe('Мій баланс (частка)3 200,00 USDЧастка 30 %')
+    expect(await tile('drop-kpi-pending-obligation')).toBe('Очікує виплати800,48 USD2 зобов’язання')
+    expect(await tile('drop-kpi-pending')).toBe('Доходи в роботі8Очікують валідації')
+  })
+
+  it.each([
+    [0, 'Немає зобов’язань'],
+    [1, '1 зобов’язання'],
+    [5, '5 зобов’язань'],
+    [11, '11 зобов’язань'],
+  ])('%d obligations: «%s»', async (count, text) => {
+    answers['/finance/drop/me/summary'] = { ...DROP, pendingObligationCount: count }
+    show(DropDashboard)
+    expect(await tile('drop-kpi-pending-obligation')).toBe(`Очікує виплати800,48 USD${text}`)
+  })
+
+  it('an unknown count of projects is not a zero, and the retry asks for both', async () => {
+    answers['/projects/drop/me'] = FAIL
+    show(DropDashboard)
+    expect(await tile('drop-kpi-active-projects')).toContain('Невідомо')
+    answers['/projects/drop/me'] = []
+    requests = []
+    await userEvent.click(screen.getByTestId('drop-stale-retry'))
+    await waitFor(async () => expect(await tile('drop-kpi-active-projects')).toContain('проєкти0'))
+    expect(requests.sort()).toEqual(['/finance/drop/me/summary', '/projects/drop/me'])
+    expect(screen.queryByTestId('drop-stale')).not.toBeInTheDocument()
+  })
+})
+
+describe.each([
+  ['SENIOR', SeniorDashboard, 'senior', 'SENIOR_INCOME'],
+  ['DROP', DropDashboard, 'drop', 'DROP_INCOME'],
+] as const)('Home of %s: transactions in progress', (_role, Dashboard, prefix, income) => {
+  const list = () => screen.findByTestId(`${prefix}-in-progress-list`)
+
+  it('nothing in progress: a sentence and the one way to start', async () => {
+    answers['/transactions'] = [
+      tx('paid', income, 'PAID'),
+      tx('done', 'PAYOUT', 'PAID', { payoutRequestId: 'pr' }),
+      tx('other', 'ADMIN_INCOME', 'PENDING'),
+    ]
+    show(Dashboard)
+    expect(await screen.findByTestId(`${prefix}-in-progress-empty`)).toHaveTextContent(
+      'Немає транзакцій у роботі. Додайте дохід, щоб почати.',
+    )
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    await userEvent.click(screen.getByTestId(`${prefix}-add-income`))
+    expect(screen.getByTestId('create-dialog')).toBeInTheDocument()
+  })
+
+  it('newest first, with the project or a word for none, and the date', async () => {
+    answers['/transactions'] = [
+      tx('old', income, 'PENDING', { createdAt: '2026-05-01T00:00:00.000Z', projectName: null }),
+      tx('new', income, 'VALIDATED'),
+      tx('payout', 'PAYOUT', 'PENDING_PAYMENT', {
+        payoutRequestId: 'pr',
+        createdAt: '2026-05-20T00:00:00.000Z',
+      }),
+    ]
+    show(Dashboard)
+    const rows = within(await list())
+      .getAllByRole('listitem')
+      .map(plain)
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toMatch(/^Альфа.*1 000,00 USD.*01\.06\.26/)
+    expect(rows[1]).toMatch(/^Виплата \(USDT\).*20\.05\.26/)
+    expect(rows[2]).toMatch(/^Без проєкту.*01\.05\.26/)
+  })
+
+  it('only a validated income without a payout may start one; the footer takes them all', async () => {
+    answers['/transactions'] = [
+      tx('a', income, 'VALIDATED'),
+      tx('b', income, 'VALIDATED', { payoutRequestId: 'pr' }),
+      tx('c', income, 'PENDING'),
+    ]
+    show(Dashboard)
+    await list()
+    expect(screen.getAllByTestId(new RegExp(`^${prefix}-in-progress-payout-`))).toHaveLength(1)
+    await userEvent.click(screen.getByTestId(`${prefix}-in-progress-payout-a`))
+    expect(screen.getByTestId('payout-dialog')).toHaveTextContent('[["a"],["a"]]')
+    act(() => dialogs.close())
+    expect(screen.queryByTestId('payout-dialog')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByTestId(`${prefix}-create-payout-batch`))
+    expect(screen.getByTestId('payout-dialog')).toHaveTextContent('[[],["a"]]')
+  })
+
+  it('no footer when nothing may be paid out', async () => {
+    answers['/transactions'] = [tx('c', income, 'PENDING')]
+    show(Dashboard)
+    await list()
+    expect(screen.queryByTestId(`${prefix}-create-payout-batch`)).not.toBeInTheDocument()
+  })
+
+  it('an unpaid payout opens its request; without a request there is nothing to press', async () => {
+    answers['/transactions'] = [
+      tx('p1', 'PAYOUT', 'PENDING_PAYMENT', { payoutRequestId: 'request-1' }),
+      tx('p2', 'PAYOUT', 'PENDING_PAYMENT'),
+    ]
+    show(Dashboard)
+    await list()
+    expect(screen.queryByTestId(`${prefix}-pay-payout-p2`)).not.toBeInTheDocument()
+    const pay = screen.getByTestId(`${prefix}-pay-payout-p1`)
+    expect(pay).toHaveTextContent('Оплатити')
+    await userEvent.click(pay)
+    expect(screen.getByTestId('payout-detail-dialog')).toHaveTextContent('request-1')
+  })
+
+  it.each([
+    ['the income form', `${prefix}-add-income`, 'create-dialog'],
+    ['a payout', `${prefix}-pay-payout-p1`, 'payout-detail-dialog'],
+    ['the payout window', `${prefix}-create-payout-batch`, 'payout-dialog'],
+  ])('closing %s loads the list and the figures again', async (_name, opener, dialog) => {
+    answers['/transactions'] = [
+      tx('a', income, 'VALIDATED'),
+      tx('p1', 'PAYOUT', 'PENDING_PAYMENT', { payoutRequestId: 'request-1' }),
+    ]
+    show(Dashboard)
+    await list()
+    await userEvent.click(screen.getByTestId(opener))
+    requests = []
+    act(() => dialogs.close())
+    expect(screen.queryByTestId(dialog)).not.toBeInTheDocument()
+    const summary = prefix === 'drop' ? '/finance/drop/me/summary' : '/finance/senior-summary'
+    await waitFor(() => expect(requests.sort()).toEqual([summary, '/transactions']))
+  })
+
+  it('a list that could not be loaded is not called empty', async () => {
+    answers['/transactions'] = FAIL
+    show(Dashboard)
+    const error = await screen.findByTestId(`${prefix}-in-progress-error`)
+    expect(error).toHaveTextContent('Не вдалося завантажити транзакції')
+    expect(screen.queryByTestId(`${prefix}-in-progress-empty`)).not.toBeInTheDocument()
+    expect(screen.getByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
+    answers['/transactions'] = [tx('a', income, 'PENDING')]
+    await userEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
+    expect(within(await list()).getAllByRole('listitem')).toHaveLength(1)
+  })
+})

@@ -1,234 +1,127 @@
-import { useRoutePending } from '@/hooks/use-route-pending'
-import { useMemo, useState } from 'react'
-import { m } from 'motion/react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Briefcase, Clock, TrendingUp } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatMoney } from '@crm/shared'
-import type { TransactionDto } from '@crm/shared'
+
 import { useAuth } from '@/context/auth'
+import { usePendingItems } from '@/hooks/use-pending-items'
+import { useRoutePending } from '@/hooks/use-route-pending'
+import { SENIOR_SUMMARY_QUERY_KEY, useSeniorSummary } from '@/hooks/use-senior-summary'
 import { useLocale } from '@/lib/i18n'
-import { Card, CardContent } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
-import { KpiCard } from '@/routes/_authenticated/finance/components/KpiCards'
-import { financeApi } from '@/routes/_authenticated/finance/api'
 import { CompanySharePayoutStrip } from '@/routes/_authenticated/finance/components/CompanySharePayoutStrip'
 import { CompanySharePayoutModal } from '@/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal'
-import { SENIOR_SUMMARY_QUERY_KEY, useSeniorSummary } from '@/hooks/use-senior-summary'
+import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
+import { hasFailed } from '@/routes/_authenticated/stats/components/StatsStates'
 import { EarningsStatsBlock } from './EarningsStatsBlock'
+import { HomeSection } from './HomeSection'
+import { HomeError, HomePage, HomeStale } from './HomeStates'
 import { InProgressPanel } from './InProgressPanel'
 import { PendingProjectApprovalsPanel } from './PendingProjectApprovalsPanel'
+import { useInProgress } from './use-in-progress'
 
-/**
- * SeniorDashboard — ролевой дашборд для роли SENIOR (и ADMIN, который видит ТУ
- * ЖЕ self-scoped картину, что и синьор: эндпоинт строго привязан к currentUser.id).
- *
- * Визуально консистентен с HRDashboard: stagger-grid
- * карточек, переиспользует KpiCard-примитив из finance/components/KpiCards. KPI:
- * активные проекты, senior-доход за период, ожидают выплаты. Плюс блоки:
- *   1. EarningsStatsBlock — hero «Всего заработано» + sparkline + список проектов
- *      + «Этот месяц» с progress bar приходов от компаний.
- *   2. InProgressPanel — «Транзакции в работе»: SENIOR_INCOME (PENDING/VALIDATED)
- *      + PAYOUT (PENDING_PAYMENT) с кнопками «Создать выплату» / «Оплатить».
- *      Общий компонент, переиспользуется DropDashboard'ом.
- *
- * §3 refactor: убраны шапка «Дашборд», панель «Статус моих выплат» и дублирующая
- * панель «Мои проекты» — список проектов теперь внутри EarningsStatsBlock.
- *
- * Сам компонент роль НЕ проверяет — родитель (crm/index.tsx) отвечает за
- * dispatch, backend дополнительно отдаёт 403 для не-SENIOR/ADMIN на data-вызове.
- */
-
-const container = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.06 } },
-}
-
-const card = {
-  hidden: { opacity: 0, y: 12 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: [0.25, 0.1, 0.25, 1] as const } },
-}
-
-// Income in-progress statuses: PENDING (awaiting validation) + VALIDATED
-// (validated, awaiting payout). PAID is terminal and intentionally excluded.
-const IN_PROGRESS_INCOME_STATUSES = new Set<TransactionDto['status']>(['PENDING', 'VALIDATED'])
-
+/** Home of a SENIOR: what waits for them first (share to pay, decisions), then the figures and lists. */
 export function SeniorDashboard() {
-  const qc = useQueryClient()
   const { user } = useAuth()
-  const { data: summary, isLoading, isError } = useSeniorSummary()
-  const { pending, showSkeleton } = useRoutePending(isLoading)
   const { t } = useLingui()
   const locale = useLocale()
-  const fmtUsd = (value: number) => formatMoney(value, 'USD', locale)
+  const usd = (value: number) => formatMoney(value, 'USD', locale)
 
-  // Self-scoped transactions feed — reuses the SAME query key the finance page
-  // uses (['transactions']). The backend `findAll` restricts a SENIOR to rows
-  // where they are sender/receiver, so this can never surface another senior's
-  // transactions. NOT in the persist allow-list → never written to disk.
-  const { data: transactions = [], isLoading: txLoading } = useQuery({
-    queryKey: ['transactions'],
-    queryFn: () => financeApi.getTransactions(),
-    staleTime: 30_000,
-  })
+  const summaryQuery = useSeniorSummary()
+  const { data: summary } = summaryQuery
+  const pendingItems = usePendingItems()
+  const work = useInProgress('SENIOR_INCOME', SENIOR_SUMMARY_QUERY_KEY)
 
-  // task-company-share-cta. Owned here (not inside InProgressPanel) so the
-  // SAME modal instance serves BOTH the CTA strip and InProgressPanel's
-  // toolbar/row triggers — see design spec §5 "one mounted Dialog".
-  const [payoutModalOpen, setPayoutModalOpen] = useState(false)
-  const [payoutPreselect, setPayoutPreselect] = useState<string[]>([])
+  // One skeleton until every block knows its size: the first two blocks may be absent, and a late one
+  // would push the figures down.
+  const loading = summaryQuery.isLoading || pendingItems.isLoading || work.query.isLoading
+  const { showSkeleton } = useRoutePending(loading)
+  const failed = hasFailed(summaryQuery)
+  const retry = () => void summaryQuery.refetch()
 
-  function openPayout(ids: string[]) {
-    setPayoutPreselect(ids)
-    setPayoutModalOpen(true)
-  }
-
-  // Income rows in the pipeline: own SENIOR_INCOME with PENDING or VALIDATED.
-  // PAID is terminal («зелёные») and intentionally excluded. Newest first.
-  const incomeTxs = useMemo(
-    () =>
-      transactions
-        .filter((t) => t.type === 'SENIOR_INCOME' && IN_PROGRESS_INCOME_STATUSES.has(t.status))
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    [transactions],
+  const figures = (
+    <HomeSection
+      title={<Trans>Зведення</Trans>}
+      trailing={
+        summaryQuery.isRefetchError && (
+          <HomeStale testId="senior-stale" onRetry={retry} busy={summaryQuery.isFetching} />
+        )
+      }
+    >
+      <KpiGroup
+        testId={loading ? 'senior-kpi-loading' : 'senior-kpi-grid'}
+        items={[
+          {
+            label: t`Активні проєкти`,
+            value: loading || !summary ? undefined : String(summary.activeProjects.count),
+            sub: t`Проєкти, де ви сеньйор`,
+            testId: 'kpi-active-projects',
+          },
+          {
+            label: t`Дохід за місяць`,
+            value: loading || !summary ? undefined : usd(summary.seniorShareIncome.thisMonth),
+            sub: loading || !summary ? null : t`Усього ${usd(summary.seniorShareIncome.total)}`,
+            testId: 'kpi-senior-income',
+          },
+          {
+            label: t`Очікують виплати`,
+            value: loading || !summary ? undefined : String(summary.pendingPayouts.count),
+            sub: loading || !summary ? null : usd(summary.pendingPayouts.amount),
+            testId: 'kpi-pending-payouts',
+          },
+        ]}
+      />
+    </HomeSection>
   )
-
-  // AC1: PAYOUT rows in PENDING_PAYMENT — senior needs to submit txHash.
-  // Backend self-scopes: returns only rows where senderId === currentUser.id for SENIOR.
-  const payoutTxs = useMemo(
-    () =>
-      transactions
-        .filter((t) => t.type === 'PAYOUT' && t.status === 'PENDING_PAYMENT')
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    [transactions],
+  const list = (
+    <InProgressPanel
+      rows={work.rows}
+      hasPayable={work.validated.length > 0}
+      loading={loading}
+      failed={hasFailed(work.query)}
+      retrying={work.query.isFetching}
+      onRetry={() => void work.query.refetch()}
+      onRefresh={work.refresh}
+      testIdPrefix="senior"
+      onOpenPayout={work.openPayout}
+    />
   )
-
-  // VALIDATED rows (not already attached to a payout) are the ones eligible to
-  // be batched into a new payout request — same gate as the finance page.
-  const validatedSeniorIncomes = useMemo(
-    () => incomeTxs.filter((t) => t.status === 'VALIDATED' && !t.payoutRequestId),
-    [incomeTxs],
-  )
-
-  function handleRefresh() {
-    void qc.invalidateQueries({ queryKey: ['transactions'] })
-    void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-    void qc.invalidateQueries({ queryKey: SENIOR_SUMMARY_QUERY_KEY })
-  }
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
-      <div data-testid="senior-dashboard-hub" className="space-y-6">
-        {/* task-company-share-cta. Самый верх — перед KPI-гридом (design spec
-            §4.2): «заметный призыв» первым делом видит синьор с непогашенным
-            долгом. Не зависит от summary isLoading/isError — своя проверка. */}
-        <CompanySharePayoutStrip
-          transactions={transactions}
-          isLoading={txLoading}
-          currentUserId={user?.id ?? ''}
-          userSeniorSharePercent={user?.seniorSharePercent}
-          onOpen={() => openPayout([])}
-        />
-        {pending && !showSkeleton ? null : pending ? (
-          <div
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-            data-testid="senior-kpi-loading"
-          >
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-28 w-full rounded-lg" />
-            ))}
-          </div>
-        ) : isError || !summary ? (
-          <Card data-testid="senior-kpi-error">
-            <CardContent className="flex flex-col items-center justify-center gap-2 py-10">
-              <p className="text-sm text-destructive">
-                <Trans>Не вдалося завантажити зведення</Trans>
-              </p>
-              <p className="text-xs text-muted-foreground">
-                <Trans>Оновіть сторінку або спробуйте пізніше</Trans>
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
+    <HomePage testId="senior-dashboard-hub">
+      {loading ? (
+        showSkeleton && (
           <>
-            {/* KPI grid — 3 cards, consistent with HR/Accountant card style. */}
-            <m.div
-              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-              variants={container}
-              initial={false}
-              animate="show"
-              data-testid="senior-kpi-grid"
-            >
-              <m.div variants={card} data-testid="kpi-active-projects">
-                <KpiCard
-                  title={t`Активні проєкти`}
-                  value={String(summary.activeProjects.count)}
-                  sub={t`Проєкти, де ви сеньйор`}
-                  icon={<Briefcase className="h-5 w-5" />}
-                  color="blue"
-                />
-              </m.div>
-
-              <m.div variants={card} data-testid="kpi-senior-income">
-                <KpiCard
-                  title={t`Дохід за місяць`}
-                  value={fmtUsd(summary.seniorShareIncome.thisMonth)}
-                  sub={t`Всього: ${fmtUsd(summary.seniorShareIncome.total)}`}
-                  icon={<TrendingUp className="h-5 w-5" />}
-                  color="green"
-                />
-              </m.div>
-
-              <m.div variants={card} data-testid="kpi-pending-payouts">
-                <KpiCard
-                  title={t`Очікують виплати`}
-                  value={String(summary.pendingPayouts.count)}
-                  sub={fmtUsd(summary.pendingPayouts.amount)}
-                  icon={<Clock className="h-5 w-5" />}
-                  color="yellow"
-                />
-              </m.div>
-            </m.div>
-
-            {/* task-project-status-filter-ui, §Что сделать item 3. SENIOR
-                already has the ProjectRow card on /projects — mounted here
-                too for symmetry with DropDashboard ("кнопка в записи
-                согласования — для всех"). Self-hides when nothing pending. */}
-            <PendingProjectApprovalsPanel />
-
-            {/* Earnings stats: hero «Всего» + sparkline + список проектов +
-                «Этот месяц» progress bar. «Прошлый месяц» убран (§3). */}
-            <EarningsStatsBlock
-              stats={summary.earningsStats}
-              totalEarned={summary.seniorShareIncome.total}
-              thisMonthEarned={summary.seniorShareIncome.thisMonth}
-              activeProjects={summary.activeProjects.items}
-            />
-
-            {/* «Транзакции в работе» — SENIOR_INCOME (PENDING/VALIDATED) + PAYOUT
-                (PENDING_PAYMENT). Shared InProgressPanel component (also used by
-                DropDashboard). «Оплатить» → PayoutDetailDialog. */}
-            <InProgressPanel
-              incomeTxs={incomeTxs}
-              payoutTxs={payoutTxs}
-              validatedIncomes={validatedSeniorIncomes}
-              onRefresh={handleRefresh}
-              testIdPrefix="senior"
-              onOpenPayout={openPayout}
-            />
+            {figures}
+            {list}
           </>
-        )}
-      </div>
-
-      <CompanySharePayoutModal
-        open={payoutModalOpen}
-        onClose={() => {
-          setPayoutModalOpen(false)
-          handleRefresh()
-        }}
-        validatedTxs={validatedSeniorIncomes}
-        preselectedTxIds={payoutPreselect}
-      />
-    </div>
+        )
+      ) : (
+        <>
+          <CompanySharePayoutStrip
+            transactions={work.query.data ?? []}
+            isLoading={false}
+            currentUserId={user?.id ?? ''}
+            userSeniorSharePercent={user?.seniorSharePercent}
+            onOpen={() => work.openPayout([])}
+          />
+          {failed || !summary ? (
+            <HomeError testId="senior-kpi-error" onRetry={retry} busy={summaryQuery.isFetching} />
+          ) : (
+            <>
+              <PendingProjectApprovalsPanel items={pendingItems} columns={3} />
+              {figures}
+              <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_25rem] xl:gap-4">
+                {list}
+                <EarningsStatsBlock
+                  stats={summary.earningsStats}
+                  totalEarned={summary.seniorShareIncome.total}
+                  thisMonthEarned={summary.seniorShareIncome.thisMonth}
+                  activeProjects={summary.activeProjects.items}
+                />
+              </div>
+            </>
+          )}
+        </>
+      )}
+      <CompanySharePayoutModal {...work.payoutModal} />
+    </HomePage>
   )
 }

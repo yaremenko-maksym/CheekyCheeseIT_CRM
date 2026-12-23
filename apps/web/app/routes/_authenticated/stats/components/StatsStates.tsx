@@ -98,7 +98,7 @@ export function NoteLine({ children, warning }: { children: ReactNode; warning: 
   )
 }
 
-function StateCard({
+export function StateCard({
   icon: Icon,
   iconClass,
   title,
@@ -152,11 +152,11 @@ export function StatsEmpty() {
   )
 }
 
-export function OfflineNotice() {
+export function OfflineNotice({ testId = 'stats-offline' }: { testId?: string }) {
   return (
     <div
       role="status"
-      data-testid="stats-offline"
+      data-testid={testId}
       className="flex items-start gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-[13px] leading-5"
     >
       <WifiOff className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />

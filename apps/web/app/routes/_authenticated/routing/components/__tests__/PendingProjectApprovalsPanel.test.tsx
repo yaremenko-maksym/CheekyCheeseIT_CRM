@@ -1,3 +1,4 @@
+/* eslint-disable testing-library/no-node-access -- a fact is a label and the value beside it */
 /**
  * task-pending-screen (SR-L-6, #646 security review round 4). Was mocking
  * `usePendingProjectApprovals` (full `ProjectDto[]` from `GET /projects`,
@@ -17,7 +18,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PendingItem, PendingTitleKind, PendingTitleParams } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { PendingProjectApprovalsPanel, card } from '../PendingProjectApprovalsPanel'
+import type { usePendingItems } from '@/hooks/use-pending-items'
+import { PendingProjectApprovalsPanel } from '../PendingProjectApprovalsPanel'
 
 // task-i18n-stage3a (Task 1) blast-radius: `PendingProjectApprovalsPanel`
 // now calls `Trans`, which needs an `I18nProvider` ancestor. Shadowing
@@ -35,14 +37,6 @@ let mockState: {
 
 const mockApprove = vi.fn()
 const mockReject = vi.fn()
-
-vi.mock('@/hooks/use-pending-items', async (orig) => {
-  const real = await orig<typeof import('@/hooks/use-pending-items')>()
-  return {
-    ...real,
-    usePendingItems: () => mockState,
-  }
-})
 
 vi.mock('@/hooks/use-project-approvals', async (orig) => {
   const real = await orig<typeof import('@/hooks/use-project-approvals')>()
@@ -106,11 +100,19 @@ function pendingItem(overrides: PendingItemOverrides): PendingItem {
   } as unknown as PendingItem
 }
 
+// The dashboard asks and hands the answer over.
+const Panel = () => (
+  <PendingProjectApprovalsPanel
+    items={mockState as unknown as ReturnType<typeof usePendingItems>}
+    columns={4}
+  />
+)
+
 function renderPanel() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <PendingProjectApprovalsPanel />
+      <Panel />
     </QueryClientProvider>,
   )
 }
@@ -122,23 +124,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
 })
 
-describe('PendingProjectApprovalsPanel — card animation variants', () => {
-  it('hidden/show carry the exact fade-up values (mutation gate: ObjectLiteral)', () => {
-    expect(card).toEqual({
-      hidden: { opacity: 0, y: 12 },
-      show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: [0.25, 0.1, 0.25, 1] } },
-    })
-  })
-})
-
 describe('PendingProjectApprovalsPanel', () => {
-  it('loading: renders the skeleton, nothing else', () => {
-    mockState = { ...mockState, isLoading: true }
-    renderPanel()
-    expect(screen.getByTestId('pending-project-approvals-loading')).toBeInTheDocument()
-    expect(screen.queryByTestId('pending-project-approvals-panel')).not.toBeInTheDocument()
-  })
-
   it('error: shows a one-line message instead of silently rendering nothing — a DROP who can never see /projects had no other way to learn the check failed', () => {
     mockState = { ...mockState, isError: true }
     renderPanel()
@@ -177,14 +163,12 @@ describe('PendingProjectApprovalsPanel', () => {
     renderPanel()
 
     expect(screen.getByTestId('pending-project-approvals-panel')).toBeInTheDocument()
-    // No entrance fade: the panel paints at full opacity.
-    expect(screen.getByTestId('pending-project-approvals-panel').parentElement?.style.opacity).toBe(
-      '1',
-    )
-    expect(screen.getByText('Acme Corp')).toBeInTheDocument()
-    expect(screen.getByText('TechFlow Solutions')).toBeInTheDocument()
+    expect(screen.getByText('Проєкт «Acme Corp»')).toBeInTheDocument()
+    expect(screen.getByText('Проєкт «TechFlow Solutions»')).toBeInTheDocument()
     // COPY-H-1 (fix-round 3): present tense — a displayName carries no gender.
-    expect(screen.getByText('Пропонує Ірина Савенко')).toBeInTheDocument()
+    expect(screen.getByTestId('pending-project-approval-p2')).toHaveTextContent(
+      /Пропонує\s*Ірина Савенко/,
+    )
     expect(screen.getByTestId('project-approval-approve-p1')).toBeInTheDocument()
     expect(screen.getByTestId('project-approval-reject-p1')).toBeInTheDocument()
     // Row container carries its OWN testid (keyed on subjectId), independent
@@ -206,18 +190,8 @@ describe('PendingProjectApprovalsPanel', () => {
   it('an unresolvable proposer (proposedBy: null) renders the localized «Невідомо», not the old Russian placeholder', () => {
     mockState = { ...mockState, mine: [pendingItem({ proposedBy: null })] }
     renderPanel()
-    expect(screen.getByText('Пропонує Невідомо')).toBeInTheDocument()
+    expect(screen.getByText('Пропонує').nextElementSibling).toHaveTextContent(/^Невідомо$/)
     expect(screen.queryByText(/Неизвестно/)).not.toBeInTheDocument()
-  })
-
-  it('the widget mount never hides the Confirm/Reject labels — no `compact` prop, at any width', () => {
-    mockState = { ...mockState, mine: [pendingItem({})] }
-    renderPanel()
-    // ProjectApprovalActions' `compact` prop hides the text label at `lg:`
-    // via `lg:hidden xl:inline` — asserting the plain, unconditional class
-    // (no responsive hide) proves this mount point never passes `compact`.
-    const approveLabel = screen.getByText('Підтвердити')
-    expect(approveLabel.className).not.toMatch(/lg:hidden/)
   })
 })
 
@@ -242,8 +216,8 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     const [, options] = mockApprove.mock.calls[0] as [string, { onSuccess?: (d: unknown) => void }]
     act(() => options.onSuccess?.({ status: 'ACTIVE', dropApprovalPending: false }))
 
-    expect(screen.queryByText('Acme Corp')).not.toBeInTheDocument()
-    expect(screen.getByText('TechFlow')).toBeInTheDocument()
+    expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
+    expect(screen.getByText('Проєкт «TechFlow»')).toBeInTheDocument()
   })
 
   it('dismissing the LAST visible item removes the whole card — same "nothing pending" contract as an empty fetch', async () => {
@@ -266,7 +240,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <PendingProjectApprovalsPanel />
+        <Panel />
       </QueryClientProvider>,
     )
     // Simulate: item was dismissed, then vanished from a fresh fetch, then
@@ -277,7 +251,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     rerender(
       <QueryClientProvider client={qc}>
-        <PendingProjectApprovalsPanel />
+        <Panel />
       </QueryClientProvider>,
     )
     mockState = {
@@ -287,10 +261,10 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     }
     rerender(
       <QueryClientProvider client={qc}>
-        <PendingProjectApprovalsPanel />
+        <Panel />
       </QueryClientProvider>,
     )
-    expect(screen.getByText('Acme Corp')).toBeInTheDocument()
+    expect(screen.getByText('Проєкт «Acme Corp»')).toBeInTheDocument()
   })
 
   it('does NOT prune a dismissal for an item that is STILL in `mine` on a fresh fetch — only a VANISHED id should be pruned', async () => {
@@ -307,7 +281,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { rerender } = render(
       <QueryClientProvider client={qc}>
-        <PendingProjectApprovalsPanel />
+        <Panel />
       </QueryClientProvider>,
     )
 
@@ -316,7 +290,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     })
     const [, options] = mockApprove.mock.calls[0] as [string, { onSuccess?: (d: unknown) => void }]
     act(() => options.onSuccess?.({ status: 'ACTIVE' }))
-    expect(screen.queryByText('Acme Corp')).not.toBeInTheDocument()
+    expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
 
     // A fresh fetch lands (dataUpdatedAt changes) — p1 is STILL in `mine`
     // (e.g. waiting on the OTHER invited approver). The dismissal must
@@ -326,12 +300,12 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     mockState = { ...mockState, dataUpdatedAt: 2 }
     rerender(
       <QueryClientProvider client={qc}>
-        <PendingProjectApprovalsPanel />
+        <Panel />
       </QueryClientProvider>,
     )
 
-    expect(screen.queryByText('Acme Corp')).not.toBeInTheDocument()
-    expect(screen.getByText('TechFlow Solutions')).toBeInTheDocument()
+    expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
+    expect(screen.getByText('Проєкт «TechFlow Solutions»')).toBeInTheDocument()
   })
 })
 
@@ -351,7 +325,8 @@ describe('PendingProjectApprovalsPanel — viewer share line', () => {
       dataUpdatedAt: 1,
     }
     renderPanel()
-    expect(screen.getByText('Ваша частка: 9% · сеньйор: Олексій Коваленко')).toBeInTheDocument()
+    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^9 %$/)
+    expect(screen.getByText('Сеньйор').nextElementSibling).toHaveTextContent('Олексій Коваленко')
   })
 
   it("renders a SENIOR viewer's own share with no senior name appended (they are the senior)", () => {
@@ -362,8 +337,8 @@ describe('PendingProjectApprovalsPanel — viewer share line', () => {
       dataUpdatedAt: 1,
     }
     renderPanel()
-    expect(screen.getByText('Ваша частка: 26%')).toBeInTheDocument()
-    expect(screen.queryByText(/сеньйор:/)).not.toBeInTheDocument()
+    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^26 %$/)
+    expect(screen.queryByText('Сеньйор')).not.toBeInTheDocument()
   })
 
   it('falls back to the whole "Доля неизвестна" sentence when the server sent no figure', () => {

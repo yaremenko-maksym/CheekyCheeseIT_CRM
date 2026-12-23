@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import type { ProjectDto } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorCode } from '@/lib/axios-utils'
@@ -49,7 +50,7 @@ export function useApproveProjectDraft() {
     // self-correct on the very next render instead of continuing to show a
     // resolved item as still awaiting a decision.
     onSettled: (_data, error) => {
-      if (!error || isAlreadyRespondedError(error)) {
+      if (!error || isAlreadyRespondedError(error) || isUnansweredError(error)) {
         void qc.invalidateQueries({ queryKey: ['projects'] })
         void qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
       }
@@ -63,7 +64,7 @@ export function useRejectProjectDraft() {
     mutationFn: ({ projectId, reason }: { projectId: string; reason: string }) =>
       api.post<ProjectDto>(`/projects/${projectId}/reject`, { reason }).then((r) => r.data),
     onSettled: (_data, error) => {
-      if (!error || isAlreadyRespondedError(error)) {
+      if (!error || isAlreadyRespondedError(error) || isUnansweredError(error)) {
         void qc.invalidateQueries({ queryKey: ['projects'] })
         void qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
       }
@@ -99,4 +100,9 @@ export function useRejectProjectDraft() {
  */
 export function isAlreadyRespondedError(err: unknown): boolean {
   return getApiErrorCode(err) === 'APPROVAL_ALREADY_DECIDED'
+}
+
+/** The request got no HTTP answer (network, timeout): the decision may or may not be saved. */
+export function isUnansweredError(err: unknown): boolean {
+  return isAxiosError(err) && err.response === undefined
 }
