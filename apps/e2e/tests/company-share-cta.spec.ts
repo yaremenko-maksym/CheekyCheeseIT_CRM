@@ -21,6 +21,7 @@
 import { test, expect } from './fixtures'
 import { USERS, PROJECTS, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { settled } from '../fixtures/settled'
 
 const PROJECT = PROJECTS[0]!
 
@@ -356,20 +357,22 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
   // step 2 for several seconds with NO interaction must NOT auto-close.
   // `CONFIRMED_AUTOCLOSE_MS` (1.5s) is gated behind an actual `payMutation`
   // success, not a bare timer — this test proves that gate holds under idle.
+  // The close after a confirmed payment is not reached here: PayoutDetailDialog.payment.test.tsx has it.
   test('step 2 does not auto-close while idle (no payMutation triggered) — regression for fidelity finding #3', async ({
     asSenior,
   }) => {
     await mockTransactions(asSenior, [OUTSTANDING_INCOME])
     await mockPayoutRequests(asSenior)
 
+    await asSenior.clock.install()
     await asSenior.goto('/finance')
     await asSenior.getByTestId('company-share-cta-strip').click()
     await asSenior.getByTestId('company-share-create-payout').click()
     await expect(asSenior.getByTestId('payout-detail-payable')).toBeVisible()
 
-    // CONFIRMED_AUTOCLOSE_MS is 1.5s — wait comfortably past it, doing
-    // nothing, and confirm the modal is still there.
-    await asSenior.waitForTimeout(3000)
+    // CONFIRMED_AUTOCLOSE_MS is 1.5s — move the page's clock comfortably past
+    // it, doing nothing, and confirm the modal is still there.
+    await asSenior.clock.runFor(3000)
     await expect(asSenior.getByTestId('company-share-payout-modal')).toBeVisible()
     await expect(asSenior.getByTestId('payout-detail-payable')).toBeVisible()
   })
@@ -495,7 +498,7 @@ test.describe('Company-share payout modal — responsive (AC7)', () => {
       // bounding boxes below — mid-transition `getBoundingClientRect()`
       // reports the scaled-down transient rect, which is a false positive
       // for an overflow check, not a real layout issue.
-      await asSenior.waitForTimeout(300)
+      await settled(asSenior)
 
       // Both project rows' checkboxes are present...
       const longCheckbox = asSenior.getByTestId(

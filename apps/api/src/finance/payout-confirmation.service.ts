@@ -9,7 +9,7 @@ import { payoutRequests, transactionAuditLog, transactions, users } from '../dat
 import type { DrizzleTx } from '../database/types'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { consumeTxHash, findConsumedTxHash } from './onchain-tx'
+import { consumeTxHash, findConsumedTxHash, normalizeOnChainTxHash } from './onchain-tx'
 import {
   CLAIMED_REQUEST_COLUMNS,
   bookPayoutCredit,
@@ -113,9 +113,16 @@ export class PayoutConfirmationService {
             updatedAt: now,
           })
           .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
-          .returning({ id: transactions.id })
-        if (updated.length === 0) {
+          .returning({ receiptExternalUrl: transactions.receiptExternalUrl })
+        const [validated] = updated
+        if (!validated) {
           throw apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
+        }
+        // Issue #1721: another record may have claimed the transfer after this income was entered.
+        // Read from the row just locked, so a receipt change that committed first is seen.
+        const txHash = normalizeOnChainTxHash(validated.receiptExternalUrl)
+        if (txHash && (await findConsumedTxHash(dbtx, txHash))) {
+          throw await this.onChainClaim.consumedRefusal(txHash, currentUser, dbtx)
         }
 
         await dbtx.insert(transactionAuditLog).values({

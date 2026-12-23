@@ -306,9 +306,11 @@ export type CreateAdminTransferDto = z.infer<typeof createAdminTransferSchema>
 
 // Manager-role plan PR 7b part 3: MANAGER_PAYOUT, an ADMIN paying a MANAGER from his own pocket
 // (design §4.5: an ordinary transfer, not a dividend). No senderId: the caller is the payer.
-// Receipt mandatory and currency-aware, as on ADMIN_TRANSFER.
+// Receipt mandatory and currency-aware, as on ADMIN_TRANSFER. Backlog 529: the key is required,
+// as on the sibling creates, so a stale client cannot book a payout twice.
 export const createManagerPayoutSchema = z
   .object({
+    idempotencyKey: z.string().uuid(),
     receiverId: z.string().uuid(),
     amount: withMoneyFloor(z.number().positive().max(MAX_TRANSACTION_AMOUNT)),
     currency: z.enum(['USDT', 'USD', 'EUR', 'UAH']).default('USDT'),

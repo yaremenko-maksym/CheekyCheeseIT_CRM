@@ -47,6 +47,7 @@ import { loginViaApi, SEED_ADMIN_EMAIL, SEED_EMAILS, REAL_API_BASE } from './fix
 // admin-actions.spec.ts).
 import { buildMinimalPdf } from '../fixtures/minimal-pdf'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { settled } from '../fixtures/settled'
 
 /** Seed DROP user (apps/api/src/database/seed.ts) — used by the RBAC smoke. */
 const DROP_EMAIL = 'viktor.drop@cheekycheese.dev'
@@ -535,9 +536,9 @@ test.describe.serial('Резюме кандидата — превью, моби
       await page.goto(`/vacancies/${vacancyId}?tab=applications`)
       const card = page.getByTestId(`candidate-card-${applicationId}`)
       await expect(card).toBeVisible()
-      // Let the card's own entrance motion settle before the reference
-      // screenshot — otherwise it's captured mid-fade/translate.
-      await page.waitForTimeout(300)
+      // The card has no entrance motion; this lets the page's last re-render
+      // reach the screen before the measurement and the screenshot.
+      await settled(page)
 
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -570,7 +571,7 @@ test.describe.serial('Резюме кандидата — превью, моби
       // real fetchable presigned URL.
       await expect(page.getByTestId('candidate-resume-preview')).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'Завантаження PDF…'))).not.toBeVisible()
-      await page.waitForTimeout(300)
+      await settled(page)
       const dialogOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       )

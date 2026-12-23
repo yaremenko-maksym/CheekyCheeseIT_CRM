@@ -35,6 +35,7 @@ import {
   approveProjectViaAPI,
   findUserByEmailViaApi,
 } from './fixtures'
+import { settled } from '../fixtures/settled'
 
 const REAL_API = `${REAL_API_BASE}/api`
 
@@ -460,7 +461,6 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       // the band the row differs in, it does not hide the row's label
       // permanently.
       await page.setViewportSize({ width: 1280, height: 900 })
-      await page.waitForTimeout(50)
       await expect(row.getByText('Підтвердити')).toBeVisible()
       await expect(row.getByText('Відхилити')).toBeVisible()
 
@@ -499,7 +499,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
         // Re-settle layout after resize.
-        await page.waitForTimeout(100)
+        await settled(page)
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
         )
@@ -599,7 +599,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
 
       for (const width of [320, 375, 768]) {
         await page.setViewportSize({ width, height: 900 })
-        await page.waitForTimeout(100)
+        await settled(page)
 
         const statusBox = await contentUnionBox(`project-row-${projectId}-status-column`)
         const rateBox = await contentUnionBox(`project-row-${projectId}-rate-column`)
@@ -703,7 +703,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
 
       for (const width of [320, 375]) {
         await page.setViewportSize({ width, height: 900 })
-        await page.waitForTimeout(50)
+        await settled(page)
         // COPY-M-11 (PR #646 fix-round 4, MED). `sr-only` (not `hidden`)
         // keeps this label reachable to a mobile screen reader at this
         // width — but Playwright's OWN `toBeVisible()`/`toBeHidden()`
@@ -728,7 +728,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
       }
 
       await page.setViewportSize({ width: 1024, height: 900 })
-      await page.waitForTimeout(50)
+      await settled(page)
       await expect(seniorLabel, 'Синьор label visible again at 1024px').toBeVisible()
       await expect(juniorLabel, 'Джун label visible again at 1024px').toBeVisible()
 
@@ -815,7 +815,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
 
       for (const width of [1024, 1100, 1249]) {
         await page.setViewportSize({ width, height: 900 })
-        await page.waitForTimeout(100)
+        await settled(page)
 
         const clipped = await page.evaluate(() => {
           const container = document.querySelector('main')
@@ -949,7 +949,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
     async function assertNoOverlapAdmin() {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
-        await page.waitForTimeout(50)
+        await settled(page)
         for (const id of projectIds) {
           const { row } = await assertBadgeNoOverlap(id, 'ADMIN', width)
           await expect(
@@ -970,7 +970,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
     async function assertNoOverlapSenior() {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
-        await page.waitForTimeout(50)
+        await settled(page)
         for (const id of projectIds) {
           const { row, rateBox } = await assertBadgeNoOverlap(id, 'SENIOR', width)
           const actions = row.getByTestId(`project-approval-actions-${id}`)
@@ -1051,7 +1051,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
       await expect(page.getByTestId(`project-row-${projectId}`)).toBeVisible()
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
-        await page.waitForTimeout(50)
+        await settled(page)
         await assertNoOwnOverflow(`project-row-${projectId}-status-pending`, 'ADMIN badge', width)
       }
 
@@ -1061,7 +1061,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
       await expect(page.getByTestId(`project-row-${projectId}`)).toBeVisible()
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
-        await page.waitForTimeout(50)
+        await settled(page)
         await assertNoOwnOverflow(`project-row-${projectId}-status-pending`, 'SENIOR badge', width)
         await assertNoOwnOverflow(
           `project-approval-approve-${projectId}`,
@@ -1145,7 +1145,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
 
       for (const width of [1024, 1056, 1100, 1176, 1249, 1280]) {
         await page.setViewportSize({ width, height: 900 })
-        await page.waitForTimeout(50)
+        await settled(page)
         const text = await caption.innerText()
         expect(text, `caption at ${width}px names the drop`).toContain(drop.displayName)
         expect(text, `caption at ${width}px names the senior`).toContain(senior.displayName)
@@ -1296,7 +1296,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
     const WIDTHS_UNDER_TEST = [768, 780, 795, 810, 834, 1024]
     for (const width of WIDTHS_UNDER_TEST) {
       await page.setViewportSize({ width, height: 900 })
-      await page.waitForTimeout(50)
+      await settled(page)
 
       const expectShort = SHORT_LABEL_WIDTHS.has(width)
       const visibleTabs = expectShort ? shortTabs : fullTabs
@@ -1376,7 +1376,7 @@ test.describe('Project status filter — AC5 (responsive)', () => {
 
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
-      await page.waitForTimeout(100)
+      await settled(page)
       await page.screenshot({
         path: `test-results/project-status-filter-active-${width}.png`,
         fullPage: false,

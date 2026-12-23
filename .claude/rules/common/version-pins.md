@@ -94,6 +94,9 @@ in `package.json`):
   the `vite` specifiers of `apps/web` and `apps/landing` reach the override's floor. Bumping those two
   specifiers is the preferred end state; the override stays because PR #1066 unblocked the advisory gate
   for every open PR without changing what two apps resolve (detail: rationale file).
+- **`es-toolkit`:** GHSA-mc5p-3gj7-h877 (high, `compat` `template`). In the `apps/web` bundle through
+  `recharts` only. Drop it when `npm view recharts@<locked version> dependencies.es-toolkit` shows a floor
+  at or above the override's floor.
 
 ### Infra
 

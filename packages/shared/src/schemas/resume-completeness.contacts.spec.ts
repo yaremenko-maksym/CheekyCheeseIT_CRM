@@ -442,3 +442,19 @@ describe('checkResumeCompleteness — NFC, as the API redacts (SR7-L-1)', () => 
     expect(checkResumeCompleteness(makeFacts({ headline: 'x@y.é' }), CTX)).toEqual([])
   })
 })
+
+describe('a long run of `@` (backlog 458)', () => {
+  const RUN = '@'.repeat(64_000)
+  const issuesOf = (headline: string) =>
+    checkResumeCompleteness(makeFacts({ headline }), { ...CTX, telegram: 'ivan_dev' })
+
+  it('is checked in linear time: with `@*` in front of the handle this took seconds', () => {
+    const start = performance.now()
+    expect(issuesOf(RUN)).toEqual([])
+    expect(performance.now() - start).toBeLessThan(1500)
+  })
+
+  it.each([RUN, '@@', 'x@'])('still flags the handle behind it', (before) => {
+    expect(issuesOf(`${before}ivan_dev`)).toEqual([{ path: 'headline', code: 'CONTACT_IN_TEXT' }])
+  })
+})

@@ -336,6 +336,12 @@ describe('ContactService.submit()', () => {
       h.telemetry.recordError.mockRejectedValue(new Error('db down'))
       await expect(h.svc.submit(VALID_FIELDS, '1.2.3.4')).resolves.toEqual({ ok: true })
     })
+
+    it('every letter fails and so does every telemetry write → still the coded 502', async () => {
+      h = refusing('uk@cheekycheese.tech', 'en@cheekycheese.tech')
+      h.telemetry.recordError.mockRejectedValue(new Error('db down'))
+      expect(await rejection(h)).toEqual(SEND_FAILED)
+    })
   })
 
   it('subject without a company has no trailing separator; braces in a name stay as typed', async () => {

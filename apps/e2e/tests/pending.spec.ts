@@ -32,6 +32,7 @@ import {
   cleanupDropViaAPI,
   onboardDropViaAPI,
 } from './fixtures'
+import { settled } from '../fixtures/settled'
 
 const REAL_API = `${REAL_API_BASE}/api`
 
@@ -319,7 +320,7 @@ test.describe('/pending — AC7: responsive', () => {
 
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
-        await page.waitForTimeout(100)
+        await settled(page)
 
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
@@ -395,7 +396,13 @@ test.describe('/pending — SR-L-6: dashboard widget reads GET /pending, never G
         if (url.includes('/api/pending') || url.includes('/api/projects')) requestedUrls.push(url)
       })
 
+      // Both dashboard blocks have mounted and asked for their data.
+      const answers = [/\/api\/pending/, /\/api\/projects\/drop\/me/].map((url) =>
+        page.waitForResponse(url),
+      )
       await page.goto('/')
+      await Promise.all(answers)
+      // Proves an absence: no event marks "a third block will not ask later".
       await page.waitForTimeout(500)
 
       expect(requestedUrls.some((u) => u.includes('/api/pending'))).toBe(true)

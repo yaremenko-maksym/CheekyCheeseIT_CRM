@@ -75,7 +75,7 @@ const DMYTRO: SessionUser = {
 // ── Namespaced fixtures ──────────────────────────────────────────────────────
 
 const TAG = 'receipt-attach-integration'
-const EXPLORER_URL = 'https://etherscan.io/tx/0xreceiptattach01'
+const EXPLORER_URL = `https://etherscan.io/tx/0x${'a77ac401'.repeat(8)}`
 const EXPLORER_URL_2 = 'https://tronscan.org/#/transaction/receiptattach02'
 const ANY_URL = 'https://drive.google.com/file/receipt-attach'
 

@@ -24,6 +24,8 @@
  * `runRender` writes on each branch.
  */
 import { Logger } from '@nestjs/common'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_RESUME_LAYOUT, EMPTY_RESUME_CONTENT } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
@@ -32,7 +34,11 @@ import type { ResumeAiService } from './resume-ai.service'
 import type { ResumeTextExtractionService } from './resume-text-extraction.service'
 import type { ResumeTypstService } from './resume-typst.service'
 import type { ResumeVerificationService } from './verification/resume-verification.service'
-import { SeniorResumesService } from './resumes.service'
+import {
+  SeniorResumesService,
+  STUCK_RENDER_CLAIM_TIMEOUT_MS,
+  STUCK_RENDER_TIMEOUT_MS,
+} from './resumes.service'
 
 const RESUME_ID = 'resume-1'
 const USER_ID = 'user-1'
@@ -254,5 +260,52 @@ describe('SeniorResumesService.runRender — failure branches (bug-44)', () => {
         expect.any(Function),
       )
     }
+  })
+})
+
+/** The integration spec runs these conditions on Postgres; this is the double the mutation gate can see. */
+describe('SeniorResumesService.sweepStuckRenders — what counts as stuck', () => {
+  it('a started render ages from its start, a claimed one from its claim with the longer limit', async () => {
+    const wheres: SQL[] = []
+    const written: unknown[] = []
+    const db = {
+      update: () => ({
+        set: (values: unknown) => {
+          written.push(values)
+          return {
+            where: (where: SQL) => {
+              wheres.push(where)
+              return { returning: async () => [{ id: RESUME_ID }] }
+            },
+          }
+        },
+      }),
+      select: () => ({
+        from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }),
+      }),
+    }
+    const service = buildService(
+      db,
+      { upload: vi.fn(), delete: vi.fn() },
+      { fingerprint: vi.fn(), render: vi.fn() },
+    )
+    const now = new Date('2026-12-23T12:00:00Z')
+
+    expect(await service.sweepStuckRenders(now)).toBe(1)
+
+    expect(written).toEqual([
+      { pdfRenderStatus: 'QUEUED', pdfRenderStartedAt: null, pdfRenderRunId: null },
+    ])
+    const { sql, params } = new PgDialect().sqlToQuery(wheres[0]!)
+    expect(sql.replaceAll('"senior_resumes".', '').replaceAll('"', '')).toBe(
+      '(pdf_render_status = $1 and (pdf_render_started_at < $2 or ' +
+        '(pdf_render_started_at is null and coalesce(pdf_render_claimed_at, updated_at) < $3)))',
+    )
+    expect(params.map((p) => (p instanceof Date ? p.toISOString() : p))).toEqual([
+      'RUNNING',
+      '2026-12-23T11:58:00.000Z',
+      '2026-12-23T11:50:00.000Z',
+    ])
+    expect([STUCK_RENDER_TIMEOUT_MS, STUCK_RENDER_CLAIM_TIMEOUT_MS]).toEqual([120_000, 600_000])
   })
 })

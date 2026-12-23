@@ -1,4 +1,4 @@
-import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
+import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { receiptMandatoryError } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
@@ -8,6 +8,7 @@ import { DatabaseService } from '../database/database.service'
 import { uniqueViolationConstraint } from '../database/pg-errors'
 import { projects, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
+import { OnChainClaimService } from './onchain-claim.service'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { resolveSeniorShare } from './senior-share-resolver'
 import { resolveDropShare } from './drop-share-resolver'
@@ -30,18 +31,24 @@ import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 
 /**
  * Self-declared income creation: `createSeniorIncome` (SENIOR_INCOME) and
- * `createDropIncome` (DROP_INCOME). Depends on the database and the lifecycle
- * (created-notification) collaborator; never on TransactionsService. Each method
- * resolves with the `{ id }` of the created (or idempotently replayed) row; the
+ * `createDropIncome` (DROP_INCOME). Depends on the database, the lifecycle
+ * (created-notification) collaborator and the on-chain claim registry; never on
+ * TransactionsService. Each method resolves with the `{ id }` of the created (or idempotently replayed) row; the
  * viewer-scoped read-back (`findOne`) stays on the facade, which runs it on that id
  * exactly where the former in-place `return this.findOne(...)` sat.
  */
 @Injectable()
 export class SeniorDropIncomeService {
+  private readonly onChainClaim: OnChainClaimService
+
   constructor(
     private readonly db: DatabaseService,
     private readonly lifecycle: TransactionLifecycleService,
-  ) {}
+    // Optional so the specs' hand-built instances keep working.
+    @Optional() onChainClaim?: OnChainClaimService,
+  ) {
+    this.onChainClaim = onChainClaim ?? new OnChainClaimService(db)
+  }
 
   // ── Create SENIOR_INCOME ─────────────────────────────────────────────────
 
@@ -163,6 +170,7 @@ export class SeniorDropIncomeService {
       data.currency,
     )
     if (seniorIncomeReceiptErr) throw zodErrorBadRequest(seniorIncomeReceiptErr)
+    await this.onChainClaim.assertIncomeLinkFree(data.receiptExternalUrl, currentUser)
 
     // HIGH-1: validate receipt ownership + category before writing FK
     if (data.receiptDocumentId) {
@@ -335,6 +343,7 @@ export class SeniorDropIncomeService {
       data.currency,
     )
     if (dropIncomeReceiptErr) throw zodErrorBadRequest(dropIncomeReceiptErr)
+    await this.onChainClaim.assertIncomeLinkFree(data.receiptExternalUrl, currentUser)
 
     // HIGH-1: validate receipt ownership + category before writing FK
     if (data.receiptDocumentId) {

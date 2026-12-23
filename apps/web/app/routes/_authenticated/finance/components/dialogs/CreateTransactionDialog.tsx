@@ -127,6 +127,7 @@ export function CreateTransactionDialog({
   const createKeys = useRef<CreateKeys>({
     EXPENSE: newCreateKey(),
     ADMIN_INCOME: newCreateKey(),
+    MANAGER_PAYOUT: newCreateKey(),
   })
   // MED-1 (security-review PR #367): one UUID per dialog open for the admin
   // USDT-income declaration (Surface C). Generated at mount, refreshed on reset —

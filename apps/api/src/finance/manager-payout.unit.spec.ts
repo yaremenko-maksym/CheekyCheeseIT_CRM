@@ -32,7 +32,14 @@ const ADMIN: SessionUser = {
 }
 const MANAGER_ID = 'manager-1'
 const RECEIPT = { receiptExternalUrl: 'https://etherscan.io/tx/0xabc' }
-const BODY = { receiverId: MANAGER_ID, amount: 250, txDate: '2026-12-05', ...RECEIPT }
+const KEY = 'a0000000-0000-4000-8000-000000000529'
+const BODY = {
+  idempotencyKey: KEY,
+  receiverId: MANAGER_ID,
+  amount: 250,
+  txDate: '2026-12-05',
+  ...RECEIPT,
+}
 const NOT_FOUND = { response: { code: 'USER_NOT_FOUND' }, status: 404 }
 const NOT_MANAGER = {
   response: { code: 'FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER' },
@@ -65,7 +72,8 @@ function make(recipient: unknown = { role: 'MANAGER', archivedAt: null }) {
     }),
   }
   const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx))
-  const db = { db: { transaction } }
+  // No row under the key: every create here goes on to the write.
+  const db = { db: { transaction, query: { transactions: { findFirst: async () => undefined } } } }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
   const svc = new TransactionEntryService(db as never, lifecycle as never)
   return { svc, inserted, lockModes, projections, transaction, lifecycle, db }
@@ -92,6 +100,7 @@ describe('TransactionEntryService.createManagerPayout (PR 7b part 3, item 3)', (
     expect(inserted).toEqual([
       {
         type: 'MANAGER_PAYOUT',
+        idempotencyKey: KEY,
         status: 'PAID',
         amount: '250',
         currency: 'USDT',
@@ -138,7 +147,10 @@ describe('TransactionEntryService.createManagerPayout (PR 7b part 3, item 3)', (
   it('re-checks the mandatory receipt in the service body (a bare USDT payout is refused)', async () => {
     const { svc, transaction } = make()
     await expect(
-      svc.createManagerPayout({ receiverId: MANAGER_ID, amount: 5, txDate: '2026-12-05' }, ADMIN),
+      svc.createManagerPayout(
+        { idempotencyKey: KEY, receiverId: MANAGER_ID, amount: 5, txDate: '2026-12-05' },
+        ADMIN,
+      ),
     ).rejects.toMatchObject({ status: 400 })
     expect(transaction).not.toHaveBeenCalled()
   })

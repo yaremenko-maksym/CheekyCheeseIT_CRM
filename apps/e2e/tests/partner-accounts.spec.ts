@@ -583,6 +583,10 @@ test.describe('Partner accounts — MANAGER_PAYOUT warning', () => {
       ),
       dialog.getByTestId('create-transaction-submit').click(),
     ])
-    expect(payout.postDataJSON()).toMatchObject({ receiverId: OLHA })
+    // Backlog 529: the payout carries its idempotency key.
+    expect(payout.postDataJSON()).toMatchObject({
+      receiverId: OLHA,
+      idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    })
   })
 })

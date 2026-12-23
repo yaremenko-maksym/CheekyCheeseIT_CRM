@@ -71,12 +71,13 @@ function make(lookups: unknown[], writeError?: Error, runTransaction = false) {
     insert: () => ({ values: () => ({ returning: write }) }),
   }
   const service = { db } as never
-  const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) } as never
+  const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
   return {
     write,
     lookup,
-    entry: new TransactionEntryService(service, lifecycle),
-    income: new AdminIncomeService(service, lifecycle),
+    lifecycle,
+    entry: new TransactionEntryService(service, lifecycle as never),
+    income: new AdminIncomeService(service, lifecycle as never),
   }
 }
 
@@ -176,6 +177,25 @@ const ROUTES = [
       txDate: '2026-12-08',
     },
   },
+  {
+    route: 'manager payout',
+    type: 'MANAGER_PAYOUT',
+    noWinner: { message: 'duplicate key' },
+    constraint: 'uq_transactions_manager_payout_idempotency_key',
+    beforeWrite: [undefined],
+    otherWinner: { amount: '15.000000' },
+    create: (h: Make, d: Data) => h.entry.createManagerPayout(d as never, ADMIN),
+    sent: { ...SENT, receiverId: 'manager-1' },
+    stored: { ...STORED, receiverId: 'manager-1' },
+    other: {
+      amount: 10.01,
+      currency: 'EUR',
+      receiverId: 'manager-2',
+      notes: 'other',
+      receiptExternalUrl: 'https://example.com/receipt/2',
+      txDate: '2026-12-08',
+    },
+  },
 ]
 
 async function expectMismatch(run: () => Promise<unknown>) {
@@ -199,6 +219,7 @@ describe.each(ROUTES)('$route: a key that comes back', (r) => {
     const h = make([r.stored, undefined])
     expect(await r.create(h, r.sent)).toMatchObject({ id: 'tx-1' })
     expect(h.write).not.toHaveBeenCalled()
+    expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     expect(h.lookup).toHaveBeenCalledTimes(1)
     expect(paramsOf(h.lookup.mock.calls[0]![0].where)).toEqual([r.type, KEY])
   })
@@ -228,6 +249,7 @@ describe.each(ROUTES)('$route: a key that comes back', (r) => {
   it('the loser of a race replays the winner only for the same data', async () => {
     const same = make([...r.beforeWrite, r.stored, undefined], uniqueViolation())
     expect(await r.create(same, r.sent)).toMatchObject({ id: 'tx-1' })
+    expect(same.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
 
     const other = make([...r.beforeWrite, { ...r.stored, ...r.otherWinner }], uniqueViolation())
     await expectMismatch(() => r.create(other, r.sent))
@@ -235,7 +257,7 @@ describe.each(ROUTES)('$route: a key that comes back', (r) => {
   })
 })
 
-describe.each(ROUTES.slice(0, 3))('$route: which unique index refused the insert', (r) => {
+describe.each(ROUTES)('$route: which unique index refused the insert', (r) => {
   const violation = (constraint: string) =>
     Object.assign(new Error('duplicate key'), { code: '23505', constraint })
 
@@ -317,7 +339,7 @@ describe('null against a stored value', () => {
     await expectMismatch(() => r.create(h, r.sent))
   })
 
-  it.each(ROUTES.slice(0, 3))('$route: another uploaded receipt is refused', async (r) => {
+  it.each(ROUTES)('$route: another uploaded receipt is refused', async (r) => {
     const byFile = { receiptExternalUrl: null, receiptDocumentId: 'doc' }
     const same = make([{ ...r.stored, ...byFile }])
     expect(await r.create(same, { ...r.sent, ...byFile })).toMatchObject({ id: 'tx-1' })
