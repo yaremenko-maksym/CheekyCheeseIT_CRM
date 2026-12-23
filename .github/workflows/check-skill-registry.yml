@@ -23,7 +23,9 @@ on:
 jobs:
   check:
     name: Skill registry matches disk
-    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 

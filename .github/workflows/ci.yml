@@ -1691,7 +1691,9 @@ jobs:
   # Aggregates the shard legs into the single required check; post_merge_alert needs this job id.
   integration:
     name: Integration Tests (Postgres)
-    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
     needs: integration_shard
     # !cancelled(), not always(): a cancelled run must reach post_merge_alert as cancelled, not as an integration failure.
     if: ${{ !cancelled() && needs.integration_shard.result != 'skipped' }}
@@ -2031,7 +2033,9 @@ jobs:
   # whole rather than naming its legs.
   mutation_summary:
     name: Mutation Gate
-    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
     needs: mutation
     if: always() && needs.mutation.result != 'skipped'
     steps:
@@ -2129,7 +2133,9 @@ jobs:
   e2e:
     name: E2E (${{ matrix.shard.name }})
     # Pinned: Playwright 1.59 cannot install chromium on ubuntu-26.04 (now ubuntu-latest). Unpin after a Playwright bump passes there.
-    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
     # 22 for every shard (round 4 review, items 1/16). Addendum 3 set it back to
     # 15 and that number did not survive its own arithmetic: the step budgets
     # under `Install Playwright system deps` plus the four steps this PR adds
@@ -3000,7 +3006,9 @@ jobs:
   # on the separate matrix-instance checks.
   e2e_summary:
     name: E2E Tests
-    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
     needs: e2e
     if: always() && needs.e2e.result != 'skipped'
     steps:

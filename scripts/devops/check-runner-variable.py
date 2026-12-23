@@ -18,27 +18,30 @@ The guard fails (exit 1) when:
   - a job's `runs-on:` is neither form and the job is not allow-listed (a multi-line
     `runs-on:`, a label list or a runner group counts as neither form), or a job has no
     `runs-on:` line or more than one;
-  - a job on CI_RUNNER uses a secret or has effective write permissions;
+  - a job on CI_RUNNER uses a secret or has effective write permissions, or has no
+    `permissions:` block at job or workflow level;
   - an ALLOW_LIST entry names a job that does not exist, a job that already uses one of
     the two forms, or a pin file that no longer holds the job's literal `runs-on:` line
     (the entry is no longer needed);
-  - a job calls a reusable workflow outside this repository (its jobs cannot be read), or a
-    workflow file yields no job.
+  - a job calls a reusable workflow (`uses:` on the job), or a workflow file yields no job;
+  - a workflow file holds YAML this guard does not read: an anchor or alias, or a
+    `runs-on`, `permissions`, `uses` or `secrets` key that is quoted or has a space before
+    its colon. Block scalar text (`run: |`) is not YAML structure and is not checked.
 
 "Uses a secret": a `${{ }}` expression naming `secrets` in the job, or at the workflow
 level (any key outside `jobs:`), in any form (`secrets.X`, `secrets['X']`,
-`toJSON(secrets)`), or a `secrets: inherit` line; `secrets.GITHUB_TOKEN` alone does not
-count. A local reusable workflow called with a secret counts as using one in every job.
+`toJSON(secrets)`); `secrets.GITHUB_TOKEN` alone does not count.
 "Effective write permissions": the job's `permissions:` block, else the workflow's, grants
 `write` on any scope (`write-all` included). A job with no block at either level runs with
 the repository default, which a settings change can raise without a pull request, so it
 counts as write (listed on every run).
 
-DISCOVERY FAILS CLOSED: a scan that finds zero jobs exits 2.
+DISCOVERY FAILS CLOSED: a scan that finds zero jobs exits 2, after printing every
+structure problem it met.
 
 Line-based, no PyYAML (same approach as check-actions-pinned-sha.py and the
 tests/lib/job-wiring.py split): a job is a key indented two spaces under `jobs:`;
-comment lines are dropped first. Flow-style jobs are not used in this repo.
+comment lines never open or close a job. Flow-style jobs fail as unreadable.
 
 Tests: scripts/devops/tests/test-check-runner-variable.sh
 Run:   python3 scripts/devops/check-runner-variable.py
@@ -64,18 +67,26 @@ ALLOW_LIST = {
     ),
 }
 
-DEFAULTS = r"(?:ubuntu-latest|ubuntu-24\.04)"
+DEFAULT_NAMES = ("ubuntu-latest", "ubuntu-24.04")
+DEFAULTS = "(?:" + "|".join(re.escape(d) for d in DEFAULT_NAMES) + ")"
 FORM_RE = re.compile(r"^\$\{\{ vars\.(?P<var>CI_RUNNER|CI_RUNNER_TRUSTED) \|\| '" + DEFAULTS + r"' \}\}$")
 JOBS_RE = re.compile(r"^jobs:\s*(?:#.*)?$")
 JOB_RE = re.compile(r"^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$")
 RUNS_ON_RE = re.compile(r"^    runs-on:(?P<v>.*)$")
-CALL_RE = re.compile(r"""^    uses:\s*['"]?(?P<ref>[^'"\s#]*)""")
-LOCAL_CALL_RE = re.compile(r"^\./\.github/workflows/(?P<file>[^/@]+)$")
+TRAILING_COMMENT_RE = re.compile(r"\s+#.*$")
+CALL_RE = re.compile(r"^    uses:")
 EXPR_RE = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 # Expression context names are case-insensitive (`SECRETS.X` works), so the scan is too.
 SECRETS_RE = re.compile(r"\bsecrets\b", re.IGNORECASE)
 GITHUB_TOKEN_RE = re.compile(r"\bsecrets\s*\.\s*GITHUB_TOKEN\b", re.IGNORECASE)
-INHERIT_RE = re.compile(r"^\s+secrets:\s*inherit\s*(?:#.*)?$", re.MULTILINE)
+# YAML spellings the line reader would misread, so they fail instead (see unreadable()).
+SEQ_RE = re.compile(r"^(?:-\s+)+")
+KEY_RE = re.compile(r"""^(?P<key>'[^']*'|"[^"]*"|[^\s'"#{\[][^#]*?)\s*:(?:\s+(?P<rest>.*))?$""")
+WATCHED = ("runs-on", "permissions", "uses", "secrets")
+_W = "(?:" + "|".join(WATCHED) + ")"
+ODD_KEY_RE = re.compile(r"""^(?:(['"])""" + _W + r"""\1\s*|""" + _W + r"""\s+):(?:\s|$)""")
+NODE_PROP_RE = re.compile(r"^[&*][A-Za-z0-9_-]+(?:[\s,\]}]|$)")
+BLOCK_SCALAR_RE = re.compile(r"^[|>][0-9+-]*\s*(?:#.*)?$")
 SCOPE_RE = re.compile(r"""^\s*['"]?[A-Za-z-]+['"]?\s*:\s*(?P<q>['"]?)(?P<v>[A-Za-z]+)(?P=q)\s*(?:#.*)?$""")
 READ_ONLY = ("read", "none")
 
@@ -88,9 +99,45 @@ def uses_secret(lines):
     """Scans every line, comment-looking ones too: inside a `run: |` block a `#` line is
     shell text, and the runner still expands a `${{ secrets.X }}` written there."""
     text = "\n".join(lines)
-    if INHERIT_RE.search(text):
-        return True
     return any(SECRETS_RE.search(GITHUB_TOKEN_RE.sub("", e)) for e in EXPR_RE.findall(text))
+
+
+def node_props(value):
+    """True when a YAML value starts with an anchor (`&x`) or alias (`*x`), also inside a
+    flow collection. Only a value start counts, so `&&`, a cron `*` or a glob does not."""
+    v = value.lstrip()
+    if v[:1] in ("[", "{"):
+        return any(NODE_PROP_RE.match(p.lstrip()) for p in re.split(r"[\[{,:]", v))
+    return bool(NODE_PROP_RE.match(v))
+
+
+def unreadable(text):
+    """Structure problems this line reader cannot handle, so the file fails closed: YAML
+    anchors and aliases, and a quoted or spaced `runs-on` / `permissions` / `uses` /
+    `secrets` key. The text of a block scalar (`run: |`) is skipped: it is not YAML."""
+    reasons, scalar_col = [], None
+    for n, line in enumerate(text.splitlines(), 1):
+        indent = len(line) - len(line.lstrip())
+        if scalar_col is not None:
+            if not line.strip() or indent > scalar_col:
+                continue
+            scalar_col = None
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        seq = SEQ_RE.match(s)
+        col = indent + (seq.end() if seq else 0)
+        s = s[seq.end():] if seq else s
+        if ODD_KEY_RE.match(s):
+            reasons.append("line {}: key in {!r} is quoted or has a space before its colon; this guard "
+                           "reads only the plain `key:` spelling".format(n, s[:60]))
+        m = KEY_RE.match(s)
+        values = [m.group("key"), m.group("rest") or ""] if m else [s]
+        if any(node_props(v) for v in values):
+            reasons.append("line {}: YAML anchor or alias in {!r}; this guard does not read them".format(n, s[:60]))
+        if BLOCK_SCALAR_RE.match(values[-1]):
+            scalar_col = col if m else indent
+    return reasons
 
 
 def scopes_write(entries):
@@ -163,36 +210,24 @@ def main():
     parsed, fails = {}, []
     for name in files:
         with open(os.path.join(WORKFLOWS_DIR, name), encoding="utf-8") as f:
-            top, jobs, errors = split(f.read())
+            text = f.read()
+        top, jobs, errors = split(text)
         parsed[name] = (top, jobs)
-        fails += ["{}: {}".format(name, e) for e in errors]
+        fails += ["{}: {}".format(name, e) for e in errors + unreadable(text)]
         if not jobs:
             fails.append("{}: no job found under `jobs:`".format(name))
 
-    # Pass 1: reusable-workflow calls. A local callee handed a secret uses one everywhere.
-    called_with_secret = set()
-    for name, (top, jobs) in parsed.items():
-        for job, body in jobs.items():
-            call = next((CALL_RE.match(l).group("ref") for l in body if CALL_RE.match(l)), None)
-            if call is None:
-                continue
-            local = LOCAL_CALL_RE.match(call)
-            if not local:
-                fails.append("{}:{}: calls {!r}, a workflow outside this repository whose jobs "
-                             "this guard cannot read".format(name, job, call))
-            elif uses_secret(top) or uses_secret(body):
-                called_with_secret.add(local.group("file"))
-
-    # Pass 2: every job that runs on a runner.
     seen, rows, default_perms = {}, [], []
     for name, (top, jobs) in parsed.items():
-        wf_secret = uses_secret(top) or name in called_with_secret
+        wf_secret = uses_secret(top)
         wf_write = perms_write(top, 0)
         for job, body in jobs.items():
             ref = "{}:{}".format(name, job)
-            ros = [RUNS_ON_RE.match(l).group("v").strip() for l in body if RUNS_ON_RE.match(l)]
-            if not ros and any(CALL_RE.match(l) for l in body):
-                continue  # a reusable-workflow call: its jobs are checked in their own file
+            if any(CALL_RE.match(l) for l in body):
+                fails.append("{}: reusable workflow calls are not supported by this guard".format(ref))
+                continue
+            ros = [TRAILING_COMMENT_RE.sub("", RUNS_ON_RE.match(l).group("v")).strip()
+                   for l in body if RUNS_ON_RE.match(l)]
             if len(ros) != 1:
                 fails.append("{}: {} `runs-on:` lines, expected exactly one".format(ref, len(ros)))
                 continue
@@ -201,7 +236,8 @@ def main():
             seen[ref] = (m.group("var") if m else "literal", ro)
             secret = wf_secret or uses_secret(body)
             jw = perms_write(body, 4)
-            if jw is None and wf_write is None:
+            no_block = jw is None and wf_write is None
+            if no_block:
                 default_perms.append(ref)
             write = jw if jw is not None else (wf_write if wf_write is not None else True)
             needs = "CI_RUNNER_TRUSTED" if secret or write else "CI_RUNNER"
@@ -210,10 +246,18 @@ def main():
                 continue
             if not m:
                 fails.append("{}: runs-on {!r} is neither `${{{{ vars.CI_RUNNER || '<default>' }}}}` nor "
-                             "`${{{{ vars.CI_RUNNER_TRUSTED || '<default>' }}}}`".format(ref, ro))
+                             "`${{{{ vars.CI_RUNNER_TRUSTED || '<default>' }}}}`, where <default> is {}"
+                             .format(ref, ro, " or ".join("'{}'".format(d) for d in DEFAULT_NAMES)))
             elif m.group("var") == "CI_RUNNER" and needs == "CI_RUNNER_TRUSTED":
-                why = " and ".join(w for w, on in (("uses a secret", secret), ("has write permissions", write)) if on)
-                fails.append("{}: {} but runs on vars.CI_RUNNER; use vars.CI_RUNNER_TRUSTED".format(ref, why))
+                explicit_write = write and not no_block
+                why = " and ".join(w for w, on in (
+                    ("uses a secret", secret),
+                    ("has write permissions", explicit_write),
+                    ("has no `permissions:` block at job or workflow level (the token takes the "
+                     "repository default scope)", no_block)) if on)
+                fix = ("use vars.CI_RUNNER_TRUSTED" if secret or explicit_write
+                       else "add `permissions: contents: read` to the job")
+                fails.append("{}: {} but runs on vars.CI_RUNNER; {}".format(ref, why, fix))
 
     for ref, (pin_file, _reason) in sorted(ALLOW_LIST.items()):
         if ref not in seen:
@@ -243,6 +287,8 @@ def main():
     for ref, (pin_file, reason) in sorted(ALLOW_LIST.items()):
         print("  allow-listed {}: {} ({})".format(ref, reason, pin_file))
     if not rows:
+        for f in fails:
+            print("  " + f)
         print("\nERROR: read 0 jobs under {}: a scan that reads nothing is a broken scan".format(WORKFLOWS_DIR))
         return 2
     if fails:

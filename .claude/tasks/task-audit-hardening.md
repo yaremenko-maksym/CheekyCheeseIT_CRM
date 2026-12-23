@@ -139,7 +139,7 @@ Goal: a mock that the real API could not return fails the test.
 - F9. Follow-up (round 4 reviews of #1806): the restore drill and its wiring guard harden. The guard matches
   the final step of `restore-drill.yml` whole by its name, the smoke job of `deploy.yml` allows no
   step-level `if:`, and the guard tests read their pin lists without `mapfile`. The drill script's
-  interpreter needs exactly one verdict line, the env reader does not hold the lock, the backup credentials
+  interpreter needs one distinct verdict line, the env reader does not hold the lock, the backup credentials
   reach only the two `aws` calls (through their `budget` wrapper), and the exit path always cleans up and prints its one verdict line.
 
 ## G. Money writes: replay and concurrency
@@ -231,6 +231,10 @@ the variables unset every job runs where it runs today.
    each rule has a red case, there is a green case, and the test proves the guard read a non-zero number
    of jobs. It runs in `quality_core` and its test in `guard_tests`.
 5. No change to ports, Postgres, Docker names or browser installs.
+
+Before either variable is set: runners of the trusted pool are single-use; a job whose cache or
+artifact a trusted job consumes is trusted too, or the trusted job uses its own cache scope; the
+trusted jobs that check out a pull request are reviewed one by one.
 
 ## Assumptions
 
@@ -361,7 +365,7 @@ the variables unset every job runs where it runs today.
 - A1 (H): a direct edit of the reopened derivative row itself (not through the income cascade) is out of scope and unchanged; a manual settle with nothing owed still closes it.
 - A1 (H): no new web text. The preview's amounts and remainder match the save; the existing overpayment text in the cascade preview stays true (the overpaid part is not paid back); no "will close" marker is added to the preview in this PR; confirmed by Master 2026-12-23; the marker is a J4 backlog candidate.
 - A1 (H): the currency-mismatch integration test sets the mismatched pair directly in the scratch DB, because no API path produces it on a PENDING reopened row.
-- A1 (M1): a job with no `permissions:` block at job or workflow level counts as write-scoped in the guard, because the repository default token scope is a setting outside the repository. Five jobs have no block today (`ci.yml` `integration`, `e2e`, `e2e_summary`, `mutation_summary`; `check-skill-registry.yml` `check`); they use `CI_RUNNER_TRUSTED`, and the guard lists them on every run. Adding blocks to them would change their token scope, which this section does not do.
+- A1 (M1): a job with no `permissions:` block at job or workflow level counts as write-scoped in the guard, because the repository default token scope is a setting outside the repository; on `CI_RUNNER` the guard names the fix, `permissions: contents: read`. The five jobs that had no block (`ci.yml` `integration`, `e2e`, `e2e_summary`, `mutation_summary`; `check-skill-registry.yml` `check`) now have job-level `permissions: contents: read` and use `CI_RUNNER`. The repository default is `read`, so their token scope does not grow; no step in them calls the API with the token beyond reading the repository (checkout, the paths filter that `quality_core` runs with the same scope; the cache and artifact actions do not use `GITHUB_TOKEN`), and the three summary jobs only read `needs` results.
 - A1 (M1): the Flow Gate jobs (`flow-gate.yml` `gate` and `owner_verdict`, `flow-gate-relay.yml` `relay`) use `CI_RUNNER_TRUSTED` although they hold no secret and no write scope, because they decide whether a PR can merge. The guard allows `CI_RUNNER_TRUSTED` for any job and does not enforce this choice.
 - A1 (M1): a guard-test pin counts for the allow-list when the pin file has the job's literal `runs-on:` line; the guard checks the line, not which test case reads it.
-- A1 (M1): the guard reads workflows line by line (no YAML parser, like the neighbouring guards). A `permissions:` value it cannot read counts as write, a line under `jobs:` that is not a job fails, and a call to a reusable workflow outside the repository fails.
+- A1 (M1): the guard reads workflows line by line (no YAML parser, like the neighbouring guards). A `permissions:` value it cannot read counts as write, a line under `jobs:` that is not a job fails, any reusable-workflow call fails, and so do a YAML anchor or alias and a quoted or spaced `runs-on`, `permissions`, `uses` or `secrets` key; block scalar text (`run: |`) is not checked for those.

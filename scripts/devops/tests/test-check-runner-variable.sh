@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # test-check-runner-variable.sh — proves scripts/devops/check-runner-variable.py goes RED on
 # a job whose runs-on is not one of the two runner-variable forms, on a CI_RUNNER job that
-# uses a secret (step, job, workflow level, `secrets: inherit`) or has write permissions,
-# and on a stale allow-list entry; GREEN on correct workflows; exit 2 when it read no job;
+# uses a secret (step, job, workflow level) or has write permissions or no permissions
+# block, on a reusable-workflow call, on YAML it does not read (anchors, aliases, quoted or
+# spaced keys), and on a stale allow-list entry; GREEN on correct workflows; exit 2 when it
+# read no job;
 # and GREEN on the real repository with a non-zero job count (task-audit-hardening §M1).
 set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -74,14 +76,25 @@ echo
 
 # ── green ──────────────────────────────────────────────────────────────────────
 GOOD="name: CI
-on: [push]
+on:
+  push:
+    paths: ['**/*.md', docs/**]
+  schedule:
+    - cron: '*/5 * * * *'
 jobs:
   test:
-    runs-on: $V
+    runs-on: $V # a trailing comment is allowed
     permissions:
       contents: read
     steps:
-      - run: echo \${{ secrets.GITHUB_TOKEN }} \${{ github.token }}
+      - run: test -n x && echo \${{ secrets.GITHUB_TOKEN }} \${{ github.token }}
+      - run: |
+          echo *star &amp && true
+          - *not-an-alias
+          \"uses\": shell text
+          runs-on : shell text
+        env:
+          A: b
   build24:
     runs-on: \${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     permissions: { contents: read, actions: none }
@@ -98,20 +111,25 @@ jobs:
     permissions: read-all
     steps:
       - run: echo ok
-  call:
-    uses: ./.github/workflows/reuse.yml
 "
-case_good="$(make_case good "$GOOD")"
-printf 'name: R\non: [workflow_call]\njobs:\n  inner:\n    runs-on: %s\n%s' "$V" "$READ" >"$case_good/.github/workflows/reuse.yml"
-assert_green "both forms, GITHUB_TOKEN, ubuntu-24.04, a read-only flow mapping, a local call -> green" \
-  --contains "Jobs read:              7" --contains "runs-on CI_RUNNER:         3" \
+assert_green "both forms, GITHUB_TOKEN, ubuntu-24.04, a read-only flow mapping, &&, cron, globs, block text -> green" \
+  --contains "Jobs read:              6" --contains "runs-on CI_RUNNER:         2" \
   --contains "runs-on CI_RUNNER_TRUSTED: 2" --contains "runs-on literal:           2" \
-  -- run_guard "$case_good"
+  -- run_guard "$(make_case good "$GOOD")"
+# The job block replaces the workflow block, in both directions.
+assert_green "CI_RUNNER: workflow write-all, job read-all -> green (the job block wins)" \
+  --contains "OK: every job" \
+  -- run_guard "$(make_case job-beats-wf "$(one_job "$V" "    permissions: read-all
+    steps:
+      - run: echo ok
+" "permissions: write-all
+")")"
 
 # ── red: runs-on form ──────────────────────────────────────────────────────────
 assert_red "literal runs-on, not allow-listed -> red" --contains "ci.yml:build: runs-on 'ubuntu-latest' is neither" \
   -- run_guard "$(make_case literal "$(one_job ubuntu-latest "$READ")")"
 assert_red "variable form with another default -> red" --contains "is neither" \
+  --contains "where <default> is 'ubuntu-latest' or 'ubuntu-24.04'" \
   -- run_guard "$(make_case other-default "$(one_job "\${{ vars.CI_RUNNER || 'ubuntu-22.04' }}" "$READ")")"
 assert_red "another variable -> red" --contains "is neither" \
   -- run_guard "$(make_case other-var "$(one_job "\${{ vars.RUNNER || 'ubuntu-latest' }}" "$READ")")"
@@ -167,26 +185,22 @@ assert_red "CI_RUNNER + workflow-level env secret before jobs: -> red" --contain
   -- run_guard "$(make_case wf-secret "$(one_job "$V" "$READ" "env:
   K: \${{ secrets.API_KEY }}
 ")")"
-assert_red "CI_RUNNER + workflow-level env secret after jobs: -> red" --contains "uses a secret" \
-  -- run_guard "$(make_case wf-secret-after "$(one_job "$V" "$READ")env:
+# $(...) strips the trailing newline of one_job, so the newline before `env:` is explicit:
+# the env block must sit at the top level, after `jobs:`, not inside the job.
+case_after="$(make_case wf-secret-after "$(one_job "$V" "$READ")"$'\n'"env:
   K: \${{ secrets.API_KEY }}
 ")"
-case_inherit="$(make_case inherit "name: CI
+assert_red "CI_RUNNER + workflow-level env secret after jobs: -> red" \
+  --contains "ci.yml:build: uses a secret but runs on vars.CI_RUNNER" -- run_guard "$case_after"
+assert_green "fixture: the env block after jobs: is at the top level" \
+  -- grep -n '^env:$' "$case_after/.github/workflows/ci.yml"
+assert_red "a job that calls a reusable workflow -> red" \
+  --contains "ci.yml:call: reusable workflow calls are not supported by this guard" \
+  -- run_guard "$(make_case call "name: CI
 on: [push]
 jobs:
   call:
     uses: ./.github/workflows/reuse.yml
-    secrets: inherit
-")"
-printf 'name: R\non: [workflow_call]\njobs:\n  inner:\n    runs-on: %s\n%s' "$V" "$READ" >"$case_inherit/.github/workflows/reuse.yml"
-assert_red "secrets: inherit into a callee job on CI_RUNNER -> red" \
-  --contains "reuse.yml:inner: uses a secret but runs on vars.CI_RUNNER" -- run_guard "$case_inherit"
-assert_red "a reusable workflow from another repository -> red" --contains "a workflow outside this repository" \
-  -- run_guard "$(make_case remote-call "name: CI
-on: [push]
-jobs:
-  call:
-    uses: someone/else/.github/workflows/x.yml@0123456789abcdef0123456789abcdef01234567
 ")"
 
 # ── red: CI_RUNNER with write permissions ──────────────────────────────────────
@@ -213,11 +227,38 @@ assert_red "CI_RUNNER + an unreadable permission value (fails closed) -> red" --
     steps:
       - run: echo ok
 ")")"
-assert_red "CI_RUNNER + no permissions block anywhere (repository default) -> red" \
-  --contains "has write permissions" --contains "no permissions block, counted as write (repository default): ci.yml:build" \
+assert_red "CI_RUNNER + workflow read-all, job block with contents: write -> red (the job block wins)" \
+  --contains "ci.yml:build: has write permissions but runs on vars.CI_RUNNER" \
+  -- run_guard "$(make_case wf-read-job-write "$(one_job "$V" "    permissions:
+      contents: write
+    steps:
+      - run: echo ok
+" "permissions: read-all
+")")"
+assert_red "CI_RUNNER + no permissions block anywhere (repository default) -> red, names the fix" \
+  --contains "ci.yml:build: has no \`permissions:\` block at job or workflow level" \
+  --contains "add \`permissions: contents: read\` to the job" \
+  --contains "no permissions block, counted as write (repository default): ci.yml:build" \
   -- run_guard "$(make_case default-perms "$(one_job "$V" "    steps:
       - run: echo ok
 ")")"
+
+# ── red: YAML this guard does not read ─────────────────────────────────────────
+assert_red "a YAML anchor -> red" --contains "YAML anchor or alias" \
+  -- run_guard "$(make_case anchor "$(one_job "$V" "    env: &common
+      A: b
+$READ")")"
+assert_red "a YAML alias -> red" --contains "YAML anchor or alias" \
+  -- run_guard "$(make_case alias "$(one_job "$V" "    env: *common
+$READ")")"
+for key in runs-on permissions uses secrets; do
+  assert_red "a quoted \`$key\` key -> red" --contains "is quoted or has a space before its colon" \
+    -- run_guard "$(make_case "quoted-$key" "$(one_job "$V" "    \"$key\": x
+$READ")")"
+  assert_red "a \`$key\` key with a space before its colon -> red" --contains "is quoted or has a space before its colon" \
+    -- run_guard "$(make_case "spaced-$key" "$(one_job "$V" "    $key : x
+$READ")")"
+done
 
 # ── red: stale allow-list ──────────────────────────────────────────────────────
 case_gone="$(make_case allow-gone "$(one_job "$V" "$READ")")"
@@ -238,6 +279,12 @@ case_empty="$WS/empty"
 guard_test_fake_repo "$case_empty" "$GUARD"
 assert_red "no workflow file -> exit 2 (reading nothing is not a pass)" \
   --contains "EXIT=2" --contains "read 0 jobs" -- run_guard_status "$case_empty"
+case_unread="$WS/unread"
+guard_test_fake_repo "$case_unread" "$GUARD"
+printf 'name: CI\non: [push]\njobs:\n  build: { runs-on: ubuntu-latest }\n' >"$case_unread/.github/workflows/ci.yml"
+assert_red "no job read -> exit 2, and the structure problems are printed" \
+  --contains "EXIT=2" --contains "ci.yml: line 'build: { runs-on: ubuntu-latest }' under \`jobs:\` is not a job" \
+  --contains "read 0 jobs" -- run_guard_status "$case_unread"
 
 # ── the real repository ────────────────────────────────────────────────────────
 real_jobs() {
