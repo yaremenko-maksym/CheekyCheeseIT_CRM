@@ -282,15 +282,17 @@ export class UserArchiveService {
    * Restore an archived user. A SENIOR or a DROP comes back together with his team —
    * projects remain archived; HR/Acc team_members.leftAt is NOT restored.
    * For HR/Acc/Junior/Admin — only the user row is restored, memberships stay closed.
+   * `expectedTeamId`: the team a team-side restore names; see `unarchivePairTx`.
    */
   async unarchive(
     id: string,
     actorId: string | null = null,
     actor: WriteActor | null = null,
+    expectedTeamId?: string,
   ): Promise<User> {
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        await this.unarchivePairTx(tx, id, actorId, actor)
+        await this.unarchivePairTx(tx, id, actorId, actor, expectedTeamId)
         // R9-M-1 / SPEC-R8-L-1: the dirty mark after every row write of the pair-unarchive (rows, then
         // the advisory lock). `unarchivePairTx` does not mark: its project-cascade caller writes more rows.
         await markSeniorDirty(tx, id, 'senior.unarchive')
@@ -302,11 +304,12 @@ export class UserArchiveService {
         // Stryker disable next-line ConditionalExpression: task-i18n-stage4-task1
         // mutation-gate finding — provably unreachable, not merely untested.
         // `unarchivePairTx` just above already confirmed this row exists (its
-        // own `if (!user) throw ...`) and issued a `tx.update(users)...` write
-        // to it within this SAME still-open transaction — an implicit row lock
-        // that holds until commit. No peer transaction can delete a row this
+        // own `if (!user) throw ...`) and read it `FOR UPDATE` within this SAME
+        // still-open transaction, a lock that holds until commit (the lock is
+        // the reason, not a write: a live DROP whose team is archived gets no
+        // update of his own row). No peer transaction can delete a row this
         // one holds locked, and neither this method nor `unarchivePairTx`
-        // issues a DELETE, so between that write and this re-read the row
+        // issues a DELETE, so between that read and this re-read the row
         // cannot have vanished — a unit mock could only "kill" this mutant by
         // asserting a scenario Postgres itself rules out.
         if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -327,12 +330,16 @@ export class UserArchiveService {
    * `this.db.db` — so rollback discards everything together. Caller is
    * responsible for opening the transaction. It does NOT mark the senior dirty: each caller does, after
    * its last row write (R9-M-1), so the advisory lock is never taken before a project row.
+   *
+   * With `expectedTeamId`, a pair whose team is another one is refused (PR #1798, CR-L-3): a restore
+   * of an older archived team must not answer success and bring a different team back.
    */
   async unarchivePairTx(
     tx: DrizzleTx,
     id: string,
     actorId: string | null = null,
     actor: WriteActor | null = null,
+    expectedTeamId?: string,
   ): Promise<void> {
     // Review round 3 on PR #1559 (SO-R3-1): the row lock `archive()` takes, so two concurrent
     // unarchives of one user serialise and the second meets `archivedAt` already cleared.
@@ -369,6 +376,9 @@ export class UserArchiveService {
     // answers TEAM_ALREADY_ARCHIVED. For him the restore completes the pair.
     if (!userArchivedAt && !(user.role === 'DROP' && teamArchivedAt)) {
       throw apiError('USER_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
+    if (expectedTeamId !== undefined && teamId !== expectedTeamId) {
+      throw apiError('TEAM_RESTORES_ANOTHER_TEAM', HttpStatus.CONFLICT)
     }
 
     const now = new Date()
@@ -536,12 +546,26 @@ export class UserArchiveService {
       const dropTeamId = await dropTeamIdOf(this.db.db, id)
       let teamName: string | null = null
       let hrAccountantsOnTeam = 0
+      let detachedSeniorName: string | null = null
       if (dropTeamId) {
         const team = await this.db.db.query.teams.findFirst({
           where: eq(teams.id, dropTeamId),
         })
         teamName = team?.name ?? null
         hrAccountantsOnTeam = await this.activeHrCount(dropTeamId)
+        // PR #1798, CR-L-2: the senior the cascade detaches, as the team-side preview names them.
+        const seniorRows = await this.db.db
+          .select({ displayName: users.displayName })
+          .from(teamMembers)
+          .innerJoin(users, eq(users.id, teamMembers.userId))
+          .where(
+            and(
+              eq(teamMembers.teamId, dropTeamId),
+              eq(users.role, 'SENIOR'),
+              isNull(teamMembers.leftAt),
+            ),
+          )
+        detachedSeniorName = seniorRows[0]?.displayName ?? null
       }
       const dropProjects = await this.db.db
         .select({ id: projects.id, name: projects.name })
@@ -567,6 +591,7 @@ export class UserArchiveService {
         projectNames: dropProjects.map((p) => p.name),
         juniorsAffected,
         hrAccountantsOnTeam,
+        detachedSeniorName,
         pendingTransactions,
       }
     }

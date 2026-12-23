@@ -230,7 +230,7 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     // MUT-1 (fix-round 2): the `</Trans>{' '}<Trans>` boundary itself,
     // right after block1's closing ").").
     expect(text).toContain(
-      '). Команду дропа відновити не можна — після відновлення профілю створіть нову. 1 HR у команді залишається активним учасником',
+      '). Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо. 1 HR у команді залишається активним учасником',
     )
     expect(text).toContain('архівація його не стосується')
   })

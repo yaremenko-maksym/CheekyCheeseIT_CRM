@@ -77,7 +77,7 @@ function renderImpactText(
             />
             {projectNamesSuffix}).
           </Trans>{' '}
-          <Trans>Команду дропа відновити не можна — після відновлення профілю створіть нову.</Trans>{' '}
+          <Trans>Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.</Trans>{' '}
           <Trans>
             <Plural
               value={impact.membersAffected}

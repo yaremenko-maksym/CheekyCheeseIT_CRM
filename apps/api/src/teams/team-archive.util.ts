@@ -83,6 +83,8 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
 /**
  * Pair-unarchive: restore SENIOR + team, on a drop team DROP + team. Projects remain archived, and
  * the senior a drop archive detached stays off the team (re-added via the Teams page).
+ * The pair brings back ONE team, so a restore of another archived team of the same person is refused
+ * (TEAM_RESTORES_ANOTHER_TEAM); `unarchivePairTx` checks that under the user row lock.
  */
 export async function unarchiveTeam(
   deps: TeamArchiveDeps,
@@ -105,7 +107,7 @@ export async function unarchiveTeam(
   if (!pairedId) {
     throw apiError(onDropTeam ? 'DROP_NOT_FOUND' : 'SENIOR_NOT_FOUND', HttpStatus.NOT_FOUND)
   }
-  await deps.usersService.unarchive(pairedId, currentUser.id, currentUser)
+  await deps.usersService.unarchive(pairedId, currentUser.id, currentUser, team.id)
   return deps.findOne(teamId, currentUser)
 }
 

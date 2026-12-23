@@ -85,6 +85,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'ARCHIVED_USER_CANNOT_JOIN_TEAM',
   'TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE',
   'TEAM_NOT_ARCHIVED',
+  'TEAM_RESTORES_ANOTHER_TEAM',
   'TEAM_ADMIN_CANNOT_BE_MEMBER',
   'TEAM_ROLE_CANNOT_BE_MEMBER',
   'TEAM_ADD_SENIOR_ADMIN_ONLY',
@@ -175,6 +176,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   ARCHIVED_USER_CANNOT_JOIN_TEAM: [],
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: [],
   TEAM_NOT_ARCHIVED: [],
+  TEAM_RESTORES_ANOTHER_TEAM: [],
   TEAM_ADMIN_CANNOT_BE_MEMBER: [],
   TEAM_ROLE_CANNOT_BE_MEMBER: [],
   TEAM_ADD_SENIOR_ADMIN_ONLY: [],
@@ -417,6 +419,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.TEAM_NOT_ARCHIVED',
     message: 'Команду не заархівовано',
   },
+  TEAM_RESTORES_ANOTHER_TEAM: /* i18n */ {
+    id: 'api-error.TEAM_RESTORES_ANOTHER_TEAM',
+    message:
+      'Цю команду відновити не можна: її дроп або сеньйор повертається з архіву з іншою командою',
+  },
   TEAM_ADMIN_CANNOT_BE_MEMBER: /* i18n */ {
     id: 'api-error.TEAM_ADMIN_CANNOT_BE_MEMBER',
     message: 'Адміністратор не може бути учасником команди',
@@ -619,6 +626,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   ARCHIVED_USER_CANNOT_JOIN_TEAM: "The user is archived — they can't be added to the team",
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: "The team has no active senior, so it can't be archived",
   TEAM_NOT_ARCHIVED: "The team isn't archived",
+  TEAM_RESTORES_ANOTHER_TEAM:
+    "This team can't be restored: its drop or senior comes back from the archive with another team",
   TEAM_ADMIN_CANNOT_BE_MEMBER: "An administrator can't be a team member",
   TEAM_ROLE_CANNOT_BE_MEMBER: "A user with this role can't be a team member",
   TEAM_ADD_SENIOR_ADMIN_ONLY: 'Only an administrator can add a senior to a team',

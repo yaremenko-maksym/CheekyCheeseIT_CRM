@@ -202,9 +202,10 @@ describe('unarchiveTeam', () => {
   })
 
   it('looks up the ACTIVE senior (leftAt IS NULL, role SENIOR) and unarchives them', async () => {
-    const { deps, usersService, calls, findOne } = makeDeps({ archivedAt: new Date() }, [
-      [{ id: 'cur-senior' }],
-    ])
+    const { deps, usersService, calls, findOne } = makeDeps(
+      { id: 'team-X', archivedAt: new Date() },
+      [[{ id: 'cur-senior' }]],
+    )
     const res = await unarchiveTeam(deps, 'team-X', admin)
     expect(calls).toHaveLength(1)
     expect(calls[0]!.projection).toEqual({ id: users.id })
@@ -215,7 +216,7 @@ describe('unarchiveTeam', () => {
       '("team_members"."team_id" = $1 and "users"."role" = $2 and "team_members"."left_at" is null)',
     )
     expect(q.params).toEqual(['team-X', 'SENIOR'])
-    expect(usersService.unarchive).toHaveBeenCalledWith('cur-senior', 'admin-1', admin)
+    expect(usersService.unarchive).toHaveBeenCalledWith('cur-senior', 'admin-1', admin, 'team-X')
     expect(findOne).toHaveBeenCalledWith('team-X', admin)
     expect(res).toEqual({ id: 'found' })
   })
@@ -231,13 +232,13 @@ describe('unarchiveTeam', () => {
 })
 
 describe('unarchiveTeam of a DROP team', () => {
-  const dropTeam = { type: 'DROP', archivedAt: new Date() }
+  const dropTeam = { id: 'team-D', type: 'DROP', archivedAt: new Date() }
 
   it('unarchives its active drop (#1733 QA r1)', async () => {
     const { deps, usersService, calls } = makeDeps(dropTeam, [[{ id: 'cur-drop' }]])
     await unarchiveTeam(deps, 'team-D', admin)
     expect(render(calls[0]!.where as SQL).params).toEqual(['team-D', 'DROP'])
-    expect(usersService.unarchive).toHaveBeenCalledWith('cur-drop', 'admin-1', admin)
+    expect(usersService.unarchive).toHaveBeenCalledWith('cur-drop', 'admin-1', admin, 'team-D')
   })
 
   it('404 DROP_NOT_FOUND when no drop is active on it', async () => {

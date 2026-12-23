@@ -930,6 +930,10 @@ msgstr "Publish"
 msgid "Немає збережених паролів"
 msgstr "No saved passwords"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Активний сеньйор {detachedSeniorName} від’єднається від команди без архівації."
+msgstr "The active senior {detachedSeniorName} will be unassigned from the team without being archived."
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 msgid "Оберіть, кого додати до команди."
 msgstr "Choose who to add to the team."
@@ -4667,6 +4671,11 @@ msgstr "Only an administrator can remove a manager from a team"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_RESTORES_ANOTHER_TEAM"
+msgstr "This team can't be restored: its drop or senior comes back from the archive with another team"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ROLE_CANNOT_BE_MEMBER"
 msgstr "A user with this role can't be a team member"
 
@@ -6428,11 +6437,6 @@ msgstr "Use Latin letters only — the resume is in English"
 #: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "USDT payout (confirmed manually)"
-
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Команду дропа відновити не можна — після відновлення профілю створіть нову."
-msgstr "The drop's team can't be restored — create a new one after you restore the profile."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
@@ -14158,10 +14162,6 @@ msgstr "Check that the link or QR code is correct. If the document exists, it ma
 msgid "Сплачено {0}"
 msgstr "Paid {0}"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Профіль можна відновити з архіву, а проєкти відновлюються окремо."
-msgstr "The profile can be restored from the archive; projects are restored separately."
-
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Керування — з налаштувань проєктів."
 msgstr "Managed from project settings."
@@ -14231,6 +14231,7 @@ msgstr "Terms of Service not found — contact an admin"
 msgid "Суму «{text}» можна прочитати по-різному. Напишіть {decimal} або суму до {limit}."
 msgstr "“{text}” can be read two ways. Write {decimal}, or an amount up to {limit}."
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо."
 msgstr "The profile and the team can be restored from the archive; projects are restored separately."
