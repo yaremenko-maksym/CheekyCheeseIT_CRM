@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { normalizeUnicode } from '@crm/shared'
 import type { ObservedDate } from './date-policy'
 import { canonicalParams, encodeIdentityTuple } from './identity-key'
 import { type SalaryObservation, salaryHashPart } from './salary'
@@ -89,7 +90,7 @@ export function stripVolatileText(text: string): string {
 
 /** Composed and decomposed spellings of the same text must hash alike. */
 function nfc<T>(value: T): T {
-  if (typeof value === 'string') return value.normalize('NFC') as T
+  if (typeof value === 'string') return normalizeUnicode(value, 'NFC') as T
   if (Array.isArray(value)) return value.map((v) => nfc(v)) as T
   return value
 }
