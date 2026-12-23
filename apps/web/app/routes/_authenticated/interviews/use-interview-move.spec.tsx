@@ -168,6 +168,8 @@ describe('useInterviewMove — move', () => {
     })
     const options = toastMock.custom.mock.calls[0]![1] as Record<string, unknown>
     expect(options).toMatchObject({ position: 'bottom-center', duration: Infinity })
+    // above the phone tab bar, which publishes its height as --modal-bottom
+    expect(options.style).toEqual({ bottom: expect.stringContaining('--modal-bottom') })
     renderLastSnackbar()
     expect(screen.getByRole('status')).toHaveTextContent('Перенесено на стадію «Технічна»')
   })
@@ -295,6 +297,8 @@ describe('useInterviewMove — undo', () => {
       })
     })
     await flush()
+    // sonner's dismiss with no id closes every toast, an error toast included
+    expect(toastMock.dismiss).not.toHaveBeenCalled()
     act(() => {
       hook.result.current.move({
         interview: card('b', S1, 'HR_SCREEN', 0),
@@ -503,5 +507,168 @@ describe('useInterviewMove — hire', () => {
     expect(refreshMock).toHaveBeenCalledWith(qc, error)
     expect(toastMock.error).not.toHaveBeenCalled()
     expect(toastMock.custom).not.toHaveBeenCalled()
+  })
+})
+
+describe('useInterviewMove — stale requests and shared state', () => {
+  it('reads the card from the board, not the request, so a stale request to its current place is unchanged', () => {
+    // catches: trusting the caller's copy of the card, which re-sends a move the board already shows
+    const { hook } = setup()
+
+    let result
+    act(() => {
+      result = hook.result.current.move({
+        interview: card('a', S1, 'TECH_INTERVIEW', 0),
+        stage: 'HR_SCREEN',
+        position: 0,
+      })
+    })
+
+    expect(result).toEqual({ status: 'unchanged' })
+    expect(patchMock).not.toHaveBeenCalled()
+  })
+
+  it('writes an empty board when there was no board cache yet', () => {
+    // catches: a placeholder entry written into a board that had no data
+    patchMock.mockReturnValue(new Promise(() => {}))
+    const { qc, hook } = setup()
+    qc.removeQueries({ queryKey: KEY })
+
+    act(() => {
+      hook.result.current.move({
+        interview: card('a', S1, 'HR_SCREEN', 0),
+        stage: 'TECH_INTERVIEW',
+      })
+    })
+
+    expect(qc.getQueryData(KEY)).toEqual([])
+  })
+
+  it('cancels only its own board fetch, leaving other queries in flight', async () => {
+    // catches: a move that cancels every query of the app, not just the board it writes
+    patchMock.mockReturnValue(new Promise(() => {}))
+    const { qc, hook } = setup()
+    qc.fetchQuery({ queryKey: ['other'], queryFn: () => new Promise(() => {}) }).catch(() => {})
+
+    act(() => {
+      hook.result.current.move({
+        interview: card('a', S1, 'HR_SCREEN', 0),
+        stage: 'TECH_INTERVIEW',
+      })
+    })
+    await flush()
+
+    expect(qc.getQueryState(['other'])?.fetchStatus).toBe('fetching')
+  })
+
+  it('a hire between two moves still makes the first move older than the second', async () => {
+    // catches: a move or a hire stepping the sequence the other way, so the first and last moves share a number
+    const first = deferred<{ data: InterviewDto }>()
+    patchMock
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockReturnValueOnce(new Promise(() => {}))
+    const { qc, invalidate, hook } = setup()
+
+    act(() => {
+      hook.result.current.move({
+        interview: card('a', S1, 'HR_SCREEN', 0),
+        stage: 'TECH_INTERVIEW',
+      })
+    })
+    act(() => {
+      void hook.result.current.hire({
+        interview: card('x', S2, 'TECH_INTERVIEW', 0),
+        stage: 'HIRED',
+      })
+    })
+    act(() => {
+      hook.result.current.move({
+        interview: card('b', S1, 'HR_SCREEN', 0),
+        stage: 'TECH_INTERVIEW',
+      })
+    })
+    const afterSecond = qc.getQueryData(KEY)
+    invalidate.mockClear()
+
+    first.reject(new Error('late'))
+    await flush()
+
+    expect(qc.getQueryData(KEY)).toBe(afterSecond)
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
+  it('undo checks the project on the board’s copy of the card, not on the move response', async () => {
+    // catches: an undo that sends a card back into HIRED although its project is gone from the board
+    const hired = card('h', S1, 'HIRED', 0, PROJECT)
+    patchMock.mockResolvedValueOnce({ data: card('h', S1, 'REJECTED', 0, PROJECT) })
+    const { qc, hook } = setup([hired])
+
+    act(() => {
+      hook.result.current.move({ interview: hired, stage: 'REJECTED' })
+    })
+    await flush()
+    act(() => {
+      qc.setQueryData<InterviewDto[]>(KEY, [card('h', S1, 'REJECTED', 0)])
+    })
+
+    renderLastSnackbar()
+    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await flush()
+
+    expect(patchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('hire places the card last in HIRED of the senior the board shows, not the stale request’s senior', async () => {
+    // catches: the HIRED index counted in the wrong senior's column (or in no column at all)
+    patchMock.mockReturnValue(new Promise(() => {}))
+    const { hook } = setup([
+      card('a', S1, 'HR_SCREEN', 0),
+      card('h1', S1, 'HIRED', 0, PROJECT),
+      card('h2', S1, 'HIRED', 1, PROJECT),
+    ])
+
+    act(() => {
+      void hook.result.current.hire({ interview: card('a', S2, 'HR_SCREEN', 0), stage: 'HIRED' })
+    })
+    await flush()
+
+    expect(patchMock).toHaveBeenCalledWith('/interviews/a/move', { stage: 'HIRED', position: 2 })
+  })
+
+  it('hire writes only the hired card and leaves every other card as it was', async () => {
+    // catches: the response written over every card of the board, or over all but the hired one
+    const hired = card('a', S1, 'HIRED', 0, PROJECT)
+    patchMock.mockResolvedValue({ data: hired })
+    const { qc, hook } = setup()
+
+    await act(async () => {
+      await hook.result.current.hire({ interview: card('a', S1, 'HR_SCREEN', 0), stage: 'HIRED' })
+    })
+
+    expect(qc.getQueryData(KEY)).toEqual(board().map((c) => (c.id === 'a' ? hired : c)))
+  })
+
+  it('hire still resolves when the board cache was dropped while the request was in flight', async () => {
+    // catches: a crash writing the response into a board that no longer exists
+    const hired = card('a', S1, 'HIRED', 0, PROJECT)
+    const pending = deferred<{ data: InterviewDto }>()
+    patchMock.mockReturnValue(pending.promise)
+    const { qc, hook } = setup()
+
+    let result: Promise<InterviewDto> | undefined
+    act(() => {
+      result = hook.result.current.hire({
+        interview: card('a', S1, 'HR_SCREEN', 0),
+        stage: 'HIRED',
+      })
+    })
+    qc.removeQueries({ queryKey: KEY })
+    pending.resolve({ data: hired })
+
+    await act(async () => {
+      await expect(result).resolves.toEqual(hired)
+    })
+    expect(qc.getQueryData(KEY)).toBeUndefined()
   })
 })

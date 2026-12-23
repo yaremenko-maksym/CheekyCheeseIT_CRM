@@ -56,6 +56,7 @@ const SNACKBAR_TOAST: ExternalToast = {
   // [&&] doubles the selector so it beats that equally !important class.
   // sonner sets `width: var(--width)` only on styled toasts; a custom one would shrink and sit left
   // above 600 px (below it sonner's own phone rule sets the width)
+  // Stryker disable next-line ObjectLiteral,StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
   classNames: { toast: 'max-sm:[&&]:pl-0! w-(--width)' },
 }
 
@@ -90,7 +91,8 @@ function applyMove(
   index: number,
 ) {
   const source = columnOf(cards, card.seniorId, card.stage, card.id)
-  const target = stage === card.stage ? source : columnOf(cards, card.seniorId, stage, card.id)
+  // for the same stage this rebuilds the column source already holds
+  const target = columnOf(cards, card.seniorId, stage, card.id)
   const placed = [...target.slice(0, index), { ...card, stage }, ...target.slice(index)]
   const next = new Map(placed.map((c, i) => [c.id, { ...c, position: i }]))
   if (stage !== card.stage) source.forEach((c, i) => next.set(c.id, { ...c, position: i }))
