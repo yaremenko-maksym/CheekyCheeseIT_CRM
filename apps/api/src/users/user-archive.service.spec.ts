@@ -134,7 +134,7 @@ const SENIOR_TEAM_READ = (id: string, state: 'is null' | 'is not null'): Read =>
   join: TEAM_JOIN,
   where: `(${ACTIVE} and ("teams"."type" <> $2 and "teams"."archived_at" ${state}))`,
   params: [id, 'DROP'],
-  order: [BY_ID],
+  order: ['"teams"."archived_at" desc', BY_ID],
   limit: 1,
 })
 const DROP_TEAM_READ = (id: string): Read => ({
@@ -769,7 +769,7 @@ describe('UserArchiveService.getArchiveImpact', () => {
           PENDING,
           [{ teamId: 't1' }],
           [{ userId: 'h1' }, { userId: 'h2' }],
-          ...(role === 'DROP' ? [[{ displayName: 'Ihor' }]] : []),
+          ...(role === 'DROP' ? [[{ displayName: 'Ihor' }, { displayName: 'Olha' }]] : []),
           [
             { id: 'p1', name: 'Alpha' },
             { id: 'p2', name: 'Beta' },
@@ -810,7 +810,7 @@ describe('UserArchiveService.getArchiveImpact', () => {
         projectNames: ['Alpha', 'Beta'],
         juniorsAffected: 3,
         hrAccountantsOnTeam: 2,
-        ...(role === 'DROP' ? { detachedSeniorName: 'Ihor' } : {}),
+        ...(role === 'DROP' ? { detachedSeniorName: 'Ihor, Olha' } : {}),
         pendingTransactions: PENDING,
       })
     })

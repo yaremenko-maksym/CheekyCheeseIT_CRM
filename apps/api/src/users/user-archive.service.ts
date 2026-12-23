@@ -554,6 +554,7 @@ export class UserArchiveService {
         teamName = team?.name ?? null
         hrAccountantsOnTeam = await this.activeHrCount(dropTeamId)
         // PR #1798, CR-L-2: the senior the cascade detaches, as the team-side preview names them.
+        // All of them: an HR of the team made a SENIOR by a role change is a second one.
         const seniorRows = await this.db.db
           .select({ displayName: users.displayName })
           .from(teamMembers)
@@ -565,7 +566,7 @@ export class UserArchiveService {
               isNull(teamMembers.leftAt),
             ),
           )
-        detachedSeniorName = seniorRows[0]?.displayName ?? null
+        detachedSeniorName = seniorRows.map((row) => row.displayName).join(', ') || null
       }
       const dropProjects = await this.db.db
         .select({ id: projects.id, name: projects.name })

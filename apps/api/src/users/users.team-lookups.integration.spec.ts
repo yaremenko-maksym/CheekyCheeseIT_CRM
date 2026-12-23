@@ -306,6 +306,27 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     expect(alone.body).toMatchObject({ teamName: 'Lookups drop U', detachedSeniorName: null })
   })
 
+  // PR #1807, CR-L-1: an add refuses a second senior, a role change of an HR on the team does not.
+  it('archive impact: both seniors of a drop team are named, by the drop and by the team', async () => {
+    await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [DTEAM_S, HR_2])
+    try {
+      const promoted = await app.call(app.admin, 'PATCH', `/api/users/${HR_2}`, {
+        role: 'SENIOR',
+        technicalRoles: SENIOR_TECHNICAL_ROLES,
+      })
+      expect(promoted.status, JSON.stringify(promoted.body)).toBe(200)
+      const names = (value: unknown) => String(value).split(', ').sort()
+      const both = ['Lookups HR', 'Lookups SENIOR']
+      const drop = await app.call(app.admin, 'GET', `/api/users/${DROP_S}/archive-impact`)
+      expect(names((drop.body as { detachedSeniorName: string }).detachedSeniorName)).toEqual(both)
+      const team = await app.call(app.admin, 'GET', `/api/teams/${DTEAM_S}/archive-impact`)
+      expect(names((team.body as { seniorName: string }).seniorName)).toEqual(both)
+    } finally {
+      await q(`DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`, [DTEAM_S, HR_2])
+      await q(`UPDATE users SET role = 'HR', technical_roles = '{}' WHERE id = $1`, [HR_2])
+    }
+  })
+
   it('archive / unarchive a senior: only his regular team follows, never his drop team (SO-R2-3)', async () => {
     const archived = await app.call(app.admin, 'DELETE', `/api/users/${SENIOR_S}`)
     expect(archived.status, JSON.stringify(archived.body)).toBe(200)
@@ -426,21 +447,30 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
   })
 
   it.each([
-    ['drop', DROP_R, DTEAM_OLD, DTEAM_LAST],
-    ['senior', SENIOR_R, TEAM_OLD, TEAM_LAST],
-  ])('restore of the older archived %s team is refused, of the last one works', async (...row) => {
-    const [, user, old, last] = row
-    const refused = await app.call(app.admin, 'POST', `/api/teams/${old}/unarchive`)
-    expect(refused.status, JSON.stringify(refused.body)).toBe(409)
-    expect(codeOf(refused.body)).toBe('TEAM_RESTORES_ANOTHER_TEAM')
-    expect(await userArchivedAt(user)).not.toBeNull()
-    expect((await team(old)).archived_at).not.toBeNull()
-    expect((await team(last)).archived_at).not.toBeNull()
+    ['drop', 'smaller', DROP_R, DTEAM_OLD, DTEAM_LAST],
+    ['drop', 'larger', DROP_R, DTEAM_LAST, DTEAM_OLD],
+    ['senior', 'smaller', SENIOR_R, TEAM_OLD, TEAM_LAST],
+    ['senior', 'larger', SENIOR_R, TEAM_LAST, TEAM_OLD],
+  ])(
+    'restore of the older archived %s team (%s id) is refused, of the last one works',
+    async (...row) => {
+      const [, , user, old, last] = row
+      await q(`UPDATE users SET archived_at = now() WHERE id = $1`, [user])
+      await q(`UPDATE teams SET archived_at = now() - interval '2 days' WHERE id = $1`, [old])
+      await q(`UPDATE teams SET archived_at = now() - interval '1 day' WHERE id = $1`, [last])
 
-    const back = await app.call(app.admin, 'POST', `/api/teams/${last}/unarchive`)
-    expect(back.status, JSON.stringify(back.body)).toBe(201)
-    expect(await userArchivedAt(user)).toBeNull()
-    expect((await team(old)).archived_at).not.toBeNull()
-    expect((await team(last)).archived_at).toBeNull()
-  })
+      const refused = await app.call(app.admin, 'POST', `/api/teams/${old}/unarchive`)
+      expect(refused.status, JSON.stringify(refused.body)).toBe(409)
+      expect(codeOf(refused.body)).toBe('TEAM_RESTORES_ANOTHER_TEAM')
+      expect(await userArchivedAt(user)).not.toBeNull()
+      expect((await team(old)).archived_at).not.toBeNull()
+      expect((await team(last)).archived_at).not.toBeNull()
+
+      const back = await app.call(app.admin, 'POST', `/api/teams/${last}/unarchive`)
+      expect(back.status, JSON.stringify(back.body)).toBe(201)
+      expect(await userArchivedAt(user)).toBeNull()
+      expect((await team(old)).archived_at).not.toBeNull()
+      expect((await team(last)).archived_at).toBeNull()
+    },
+  )
 })

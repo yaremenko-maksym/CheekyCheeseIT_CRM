@@ -930,10 +930,6 @@ msgstr "Publish"
 msgid "Немає збережених паролів"
 msgstr "No saved passwords"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Активний сеньйор {detachedSeniorName} від’єднається від команди без архівації."
-msgstr "The active senior {detachedSeniorName} will be unassigned from the team without being archived."
-
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 msgid "Оберіть, кого додати до команди."
 msgstr "Choose who to add to the team."
@@ -1617,11 +1613,6 @@ msgstr "New variable"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Новий сеньйор"
 msgstr "New senior"
-
-#. placeholder {0}: impact.seniorName ? ` ${impact.seniorName}` : ''
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активний сеньйор{0} від’єднається від команди без архівації"
-msgstr "The active senior{0} will be unassigned from the team without being archived"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Налаштування з’явиться після оновлення застосунку"
@@ -4672,7 +4663,7 @@ msgstr "Only an administrator can remove a manager from a team"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_RESTORES_ANOTHER_TEAM"
-msgstr "This team can't be restored: its drop or senior comes back from the archive with another team"
+msgstr "This team can't be restored: its drop or senior comes back from the archive with another team. Restore their most recently archived team instead"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -6203,6 +6194,10 @@ msgstr "Employment contract {contractNumber}"
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Employment contract (awaiting signature)"
+
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
+msgstr "Active seniors will be unassigned from the team without being archived: {detachedSeniorName}."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -12385,6 +12380,11 @@ msgstr "Recorder note"
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося позначити готовим"
 msgstr "Could not mark as ready"
+
+#. placeholder {0}: impact.seniorName || '—'
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
+msgstr "Active seniors will be unassigned from the team without being archived: {0}."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"

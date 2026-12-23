@@ -45,6 +45,7 @@ const APP_NAME = 'user-emails-uniqueness'
 const RACED_BY_CREATION = 'uniq-race-creation@test.spec'
 const RACED_BY_DROP = 'uniq-race-drop@test.spec'
 const RACED_BY_EDIT = 'uniq-race-edit@test.spec'
+const RACED_BY_EQUAL = 'uniq-race-equal@test.spec'
 
 /** Alternates the case of every letter — same address, different case, every time. */
 function mixedCase(email: string): string {
@@ -141,6 +142,7 @@ describe.skipIf(!hasDatabaseUrl())(
               RACED_BY_CREATION,
               RACED_BY_DROP,
               RACED_BY_EDIT,
+              RACED_BY_EQUAL,
             ]),
           )
         const ids = rows.map((r) => r.id)
@@ -401,8 +403,9 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(stillLoginable?.id).toBe(EXISTING_USER_ID)
     })
 
-    // PR #1799 review, CR-L-2: both writers pass their checks before either commits, so the second
-    // one meets the unique index of `users.email`. It must answer a 409, not the database error.
+    // PR #1799 review, CR-L-2: the second writer passes its checks while the first one has not
+    // committed, then meets the unique index of `users.email`. It must answer a 409, not the
+    // database error. The first writer is a raw session, so which of the two wins is never chance.
     const createJunior = (email: string) =>
       usersService.createUser({
         email,
@@ -431,23 +434,52 @@ describe.skipIf(!hasDatabaseUrl())(
           usersService.adminUpdateUser(EXISTING_USER_ID, { email }, null, ADMIN_ACTOR),
       },
     ])('one new email written twice at once: $second gets a 409', async ({ email, write }) => {
+      const { untilQueued } = lockRace(raw, APP_NAME)
+      const first = await raw.connect()
+      try {
+        await first.query('BEGIN')
+        await first.query(
+          `INSERT INTO users (email, display_name, role) VALUES ($1, 'Race Winner', 'JUNIOR')`,
+          [email],
+        )
+        const loser = Promise.allSettled([write(email)])
+        await untilQueued(1)
+        await first.query('COMMIT')
+        expect(await loser).toMatchObject([
+          { status: 'rejected', reason: { response: { code: 'EMAIL_ALREADY_IN_USE' } } },
+        ])
+      } finally {
+        await first.query('ROLLBACK')
+        first.release()
+      }
+      const rows = await dbSvc.db.select({ id: users.id }).from(users).where(eq(users.email, email))
+      expect(rows).toHaveLength(1)
+    })
+
+    it('two equal creations at once: one works, the other gets a 409', async () => {
       const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
       await whileHolding(
         `INSERT INTO users (email, display_name, role) VALUES ($1, 'Race Holder', 'JUNIOR')`,
-        [email],
+        [RACED_BY_EQUAL],
         async (release) => {
-          const winner = Promise.allSettled([createJunior(email)])
-          await untilQueued(1)
-          const loser = Promise.allSettled([write(email)])
+          const both = Promise.allSettled([
+            createJunior(RACED_BY_EQUAL),
+            createJunior(RACED_BY_EQUAL),
+          ])
           await untilQueued(2)
           await release()
-          expect(outcomes(await winner)).toEqual(['ok'])
-          expect(await loser).toMatchObject([
-            { status: 'rejected', reason: { response: { code: 'EMAIL_ALREADY_IN_USE' } } },
+          // Both wake at once, so which of them wins is not fixed.
+          const settled = await both
+          expect(outcomes(settled).filter((outcome) => outcome === 'ok')).toHaveLength(1)
+          expect(settled.filter((result) => result.status === 'rejected')).toMatchObject([
+            { reason: { response: { code: 'EMAIL_ALREADY_IN_USE' } } },
           ])
         },
       )
-      const rows = await dbSvc.db.select({ id: users.id }).from(users).where(eq(users.email, email))
+      const rows = await dbSvc.db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, RACED_BY_EQUAL))
       expect(rows).toHaveLength(1)
     })
   },

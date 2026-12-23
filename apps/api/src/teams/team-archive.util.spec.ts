@@ -283,7 +283,7 @@ describe('getTeamArchiveImpact', () => {
         dropTeam,
         [
           [idName('drop-1', 'Drop Owner')],
-          [idName('sen-1', 'Sen Name')],
+          [idName('sen-1', 'Sen Name'), idName('sen-2', 'Second Sen')],
           [{ userId: 'h1' }, { userId: 'h2' }],
           [
             { id: 'p1', name: 'Proj One' },
@@ -304,7 +304,7 @@ describe('getTeamArchiveImpact', () => {
         type: 'team',
         isPaired: true,
         teamName: 'Drop-X',
-        seniorName: 'Sen Name',
+        seniorName: 'Sen Name, Second Sen',
         projectsCount: 2,
         projectNames: ['Proj One', 'Proj Two'],
         membersAffected: 2,

@@ -112,7 +112,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
         {detachedSeniorName ? (
           <>
             <Trans>
-              Активний сеньйор {detachedSeniorName} від’єднається від команди без архівації.
+              Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}.
             </Trans>{' '}
           </>
         ) : null}

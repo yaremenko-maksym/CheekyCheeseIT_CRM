@@ -89,8 +89,8 @@ function renderImpactText(
           </Trans>{' '}
           {impact.seniorWillBeDetached ? (
             <Trans>
-              Активний сеньйор{impact.seniorName ? ` ${impact.seniorName}` : ''} від’єднається від
-              команди без архівації
+              Активних сеньйорів буде від’єднано від команди без архівації:{' '}
+              {impact.seniorName || '—'}.
             </Trans>
           ) : (
             <Trans>Активного сеньйора в команді немає.</Trans>

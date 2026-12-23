@@ -930,10 +930,6 @@ msgstr "Опублікувати"
 msgid "Немає збережених паролів"
 msgstr "Немає збережених паролів"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Активний сеньйор {detachedSeniorName} від’єднається від команди без архівації."
-msgstr "Активний сеньйор {detachedSeniorName} від’єднається від команди без архівації."
-
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 msgid "Оберіть, кого додати до команди."
 msgstr "Оберіть, кого додати до команди."
@@ -1617,11 +1613,6 @@ msgstr "Нова змінна"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Новий сеньйор"
 msgstr "Новий сеньйор"
-
-#. placeholder {0}: impact.seniorName ? ` ${impact.seniorName}` : ''
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активний сеньйор{0} від’єднається від команди без архівації"
-msgstr "Активний сеньйор{0} від’єднається від команди без архівації"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Налаштування з’явиться після оновлення застосунку"
@@ -4672,7 +4663,7 @@ msgstr "Прибрати менеджера з команди може лише 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_RESTORES_ANOTHER_TEAM"
-msgstr "Цю команду відновити не можна: її дроп або сеньйор повертається з архіву з іншою командою"
+msgstr "Цю команду відновити не можна: її дроп або сеньйор повертається з архіву з іншою командою. Натомість відновіть ту його команду, яку архівували останньою"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -6203,6 +6194,10 @@ msgstr "Трудовий договір {contractNumber}"
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Трудовий договір (очікує підпису)"
+
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
+msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -12385,6 +12380,11 @@ msgstr "Нотатка рекордера"
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося позначити готовим"
 msgstr "Не вдалося позначити готовим"
+
+#. placeholder {0}: impact.seniorName || '—'
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
+msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"

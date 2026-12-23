@@ -1,12 +1,11 @@
-import type { AxiosError } from 'axios'
 import { ArchiveRestore } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
 import { CascadeUnarchiveModal } from '@/components/archive/CascadeUnarchiveModal'
 import {
+  cascadeEntitiesOf,
   useUnarchiveEntity,
   type UnarchiveCascadeEntity,
-  type UnarchiveError,
 } from '@/hooks/use-archive'
 
 /**
@@ -23,21 +22,21 @@ export function ProjectUnarchiveHeaderButton({
   onCascadeRequired: (entities: UnarchiveCascadeEntity[]) => void
 }) {
   const unarchive = useUnarchiveEntity('project', projectId)
-  const handleClick = async () => {
-    try {
-      await unarchive.mutateAsync({})
-    } catch (err) {
-      const ax = err as AxiosError<UnarchiveError>
-      if (ax.response?.status === 409 && ax.response.data?.requiresCascade) {
-        onCascadeRequired(ax.response.data.entities)
-      }
-    }
-  }
+  const handleClick = () =>
+    unarchive.mutate(
+      {},
+      {
+        onError: (err) => {
+          const entities = cascadeEntitiesOf(err)
+          if (entities) onCascadeRequired(entities)
+        },
+      },
+    )
   return (
     <Button
       size="sm"
       variant="outline"
-      onClick={() => void handleClick()}
+      onClick={handleClick}
       disabled={unarchive.isPending}
       className="gap-1.5"
       data-testid="project-unarchive-button"
@@ -65,10 +64,7 @@ export function ProjectCascadeUnarchiveModal({
       projectName={projectName}
       entities={entities}
       isPending={unarchive.isPending}
-      onConfirm={async () => {
-        await unarchive.mutateAsync({ cascade: true })
-        onClose()
-      }}
+      onConfirm={() => unarchive.mutate({ cascade: true }, { onSuccess: onClose })}
       onCancel={onClose}
     />
   )

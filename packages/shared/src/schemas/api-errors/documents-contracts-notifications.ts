@@ -422,7 +422,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   TEAM_RESTORES_ANOTHER_TEAM: /* i18n */ {
     id: 'api-error.TEAM_RESTORES_ANOTHER_TEAM',
     message:
-      'Цю команду відновити не можна: її дроп або сеньйор повертається з архіву з іншою командою',
+      'Цю команду відновити не можна: її дроп або сеньйор повертається з архіву з іншою командою. Натомість відновіть ту його команду, яку архівували останньою',
   },
   TEAM_ADMIN_CANNOT_BE_MEMBER: /* i18n */ {
     id: 'api-error.TEAM_ADMIN_CANNOT_BE_MEMBER',
@@ -627,7 +627,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: "The team has no active senior, so it can't be archived",
   TEAM_NOT_ARCHIVED: "The team isn't archived",
   TEAM_RESTORES_ANOTHER_TEAM:
-    "This team can't be restored: its drop or senior comes back from the archive with another team",
+    "This team can't be restored: its drop or senior comes back from the archive with another team. Restore their most recently archived team instead",
   TEAM_ADMIN_CANNOT_BE_MEMBER: "An administrator can't be a team member",
   TEAM_ROLE_CANNOT_BE_MEMBER: "A user with this role can't be a team member",
   TEAM_ADD_SENIOR_ADMIN_ONLY: 'Only an administrator can add a senior to a team',
