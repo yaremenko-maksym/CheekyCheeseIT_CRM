@@ -26,7 +26,7 @@
  * finance-senior-payment-flow.spec.ts + invoices-signing-flow.spec.ts
  * (PR #60) — deliberately NOT duplicated here.
  */
-import { test, expect, USERS, PROJECTS, API_GLOB, API_RE } from './fixtures'
+import { test, expect, USERS, PROJECTS, TEAMS, API_GLOB, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { Page, ConsoleMessage } from '@playwright/test'
 import { settled } from '../fixtures/settled'
@@ -258,7 +258,7 @@ test.describe('AC3 — console clean: forwardRef / nested-a / 403', () => {
   test('/team/:id: no validateDOMNesting «<a> in <a>» warning', async ({ asAdmin }) => {
     const uk = await loadMessages('uk')
     const console_ = collectConsole(asAdmin)
-    const teamId = 'team-1-id'
+    const teamId = TEAMS[0]!.id
     await asAdmin.goto(`/team/${teamId}`)
     // The member cards are what nest the anchors — wait until they render.
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Учасники команди'))).toBeVisible()

@@ -47,6 +47,7 @@ beforeEach(async () => {
   globalThis.URL.createObjectURL = vi.fn(() => 'blob:mock-url')
   globalThis.URL.revokeObjectURL = vi.fn()
   queryClient.clear()
+  queryClient.setQueryData(['auth', 'me'], { id: 'u1' })
   apiPost.mockReset().mockResolvedValue({ status: 201, data: { contractNumber: 'CHK-1-2026' } })
   apiGet.mockReset().mockImplementation((url: string) => {
     if (url === '/onboarding/status') return status()
@@ -196,4 +197,26 @@ describe('onboarding wizard', () => {
     await waitFor(() => expect(statusCalls()).toBeGreaterThan(before))
     expect(queryClient.getQueryState(['other'])?.isInvalidated).toBe(false)
   })
+
+  it.each([
+    ['the contract', contractOnly, signContract],
+    ['the ToS', tosOnly, acceptTos],
+  ])(
+    '%s accepted by one account does not count for the account signed in meanwhile (SR-L-2)',
+    async (_step, owed, press) => {
+      await openWizard(owed)
+      let answer = (_: unknown) => {}
+      apiPost.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      await press()
+      await waitFor(() => expect(apiPost).toHaveBeenCalled())
+
+      // another tab: the second account still owes the same step, and its status cannot be read
+      queryClient.setQueryData(['auth', 'me'], { id: 'u2' })
+      status = fails
+      const before = statusCalls()
+      answer({ status: 201, data: { contractNumber: 'CHK-1-2026' } })
+      await waitFor(() => expect(statusCalls()).toBeGreaterThan(before))
+      expect(queryClient.getQueryData(['onboarding-status'])).toEqual(owed)
+    },
+  )
 })

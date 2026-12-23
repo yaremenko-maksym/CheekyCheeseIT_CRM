@@ -1,4 +1,4 @@
-import type { Route } from '@playwright/test'
+import { expect, type Route } from '@playwright/test'
 
 // ---------------------------------------------------------------------------
 // API route matching — origin-agnostic
@@ -50,10 +50,73 @@ export const API_RE = '\\/api'
 // Route helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * Raw JSON mock: nothing checks the body against the API contract. Counted by the mock-contract
+ * ratchet (`scripts/check-mock-contract.mjs`); new mocks use `jsonValid` below.
+ */
 export function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
-export function noContent(route: Route) {
-  return route.fulfill({ status: 204, body: '' })
+// Structural, not `z.ZodType`: zod is not a dependency of apps/e2e (schemas are imported by path).
+type ZodLike = {
+  safeParse(
+    value: unknown,
+  ):
+    | { success: true; data: unknown }
+    | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } }
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Keys the schema stripped (unknown to the contract) or added (a default the mock left out). */
+function keyDrift(sent: unknown, parsed: unknown, at: string, out: string[]): string[] {
+  if (Array.isArray(sent) && Array.isArray(parsed)) {
+    sent.forEach((item, i) => keyDrift(item, parsed[i], `${at}[${i}]`, out))
+  } else if (isPlainObject(sent) && isPlainObject(parsed)) {
+    for (const k of Object.keys(sent)) {
+      if (sent[k] === undefined) continue // JSON.stringify drops it; the browser never sees it
+      if (!(k in parsed))
+        out.push(`${at}.${k}: not in the response schema (the API never sends it)`)
+      else keyDrift(sent[k], parsed[k], `${at}.${k}`, out)
+    }
+    for (const k of Object.keys(parsed)) {
+      if (!(k in sent) && parsed[k] !== undefined)
+        out.push(`${at}.${k}: missing (the schema filled a default the API sends)`)
+    }
+  }
+  return out
+}
+
+/**
+ * Validated JSON mock: the body must be what the real API could return. It is parsed with the
+ * same `@crm/shared` schema the API/web use; a missing field, a wrong enum value, a wrong type or a
+ * key the schema does not know is a soft failure of the running test, naming the route and the
+ * field. Soft, not a throw: a throw in a route handler is not a test failure (the request just
+ * hangs), while `expect.soft` fails the current test from any page (a `browser.newPage()` one too)
+ * and in any spec, whichever `test` it imports. The ORIGINAL body is still sent, never the parsed
+ * one, so a schema default or strip cannot silently repair a wrong mock, and the request never hangs.
+ * 4xx/5xx bodies go through `apiErrorEnvelopeSchema`.
+ */
+export function jsonValid(route: Route, schema: ZodLike, body: unknown, status = 200) {
+  const result = schema.safeParse(body)
+  const problems = result.success
+    ? keyDrift(body, result.data, '$', [])
+    : result.error.issues.map(
+        (i) =>
+          `$${i.path.map((p) => (typeof p === 'number' ? `[${p}]` : `.${String(p)}`)).join('')}: ${i.message}`,
+      )
+  const req = route.request()
+  expect
+    .soft(
+      problems,
+      `E2E mock contract broken for ${req.method()} ${new URL(req.url()).pathname} (status ${status})`,
+    )
+    .toEqual([])
+  return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+}
+
+export function noContent(route: Route, status = 204) {
+  return route.fulfill({ status, body: '' })
 }

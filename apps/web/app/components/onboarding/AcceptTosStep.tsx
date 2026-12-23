@@ -8,7 +8,7 @@ import { API_ERROR_MESSAGES, type TosVersionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { confirmOnboardingStep } from '@/context/onboarding'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
@@ -22,7 +22,12 @@ const IMPERSONATION_EXPLANATION_ID = 'accept-tos-explain-impersonating'
 /** The wizard moves on by the status, see `confirmOnboardingStep`. */
 export function AcceptTosStep() {
   const { t, i18n } = useLingui()
-  const { user } = useAuth()
+  const { user, invalidate } = useAuth()
+  /**
+   * The account that reads this text and ticks the box. All tabs share the cookie, so another account
+   * can be signed in by the time the button is pressed: the API then refuses (PR #1730 QA-L-4).
+   */
+  const [openedByUserId] = useState(user?.id)
   const [accepted, setAccepted] = useState(false)
   const queryClient = useQueryClient()
   /** Бэклог 212 — под «войти как» принятие ToS должен сделать сам сотрудник. */
@@ -38,14 +43,16 @@ export function AcceptTosStep() {
 
   const acceptMutation = useMutation<void, Error, void>({
     mutationFn: async () => {
-      await api.post('/tos/accept')
+      await api.post('/tos/accept', { userId: openedByUserId })
     },
     onSuccess: async () => {
       toast.success(t`Умови використання прийнято`)
-      await confirmOnboardingStep(queryClient, { requiresTos: false })
+      await confirmOnboardingStep(queryClient, openedByUserId, { requiresTos: false })
     },
     onError: (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося прийняти Умови використання`))
+      // The page still names the old account: ask who is signed in now.
+      if (getApiErrorCode(err) === 'TOS_ACCEPT_ACCOUNT_CHANGED') invalidate()
     },
   })
 
