@@ -59,3 +59,44 @@ it('a phone cut down to its prefix is saved as no phone', async () => {
   await type('+380')
   expect(mutate).toHaveBeenCalledExactlyOnceWith({ phone: null })
 })
+
+it('an incomplete phone is not saved and the field says so after leaving it', async () => {
+  await open('+380671234567')
+  await type('+38050')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  fireEvent.blur(phoneInput())
+  expect(screen.getByRole('alert')).toHaveTextContent('Не збережено: введіть повний номер телефону')
+  expect(phoneInput()).toBeInvalid()
+  expect(phoneInput()).toHaveAccessibleDescription('Не збережено: введіть повний номер телефону')
+  expect(mutate).not.toHaveBeenCalled()
+
+  await type('+380501234567')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(phoneInput()).toBeValid()
+  expect(mutate).toHaveBeenCalledExactlyOnceWith({ phone: '+380501234567' })
+})
+
+it('the message goes when the phone is emptied, and that is saved as no phone', async () => {
+  await open('+380671234567')
+  await type('+38050')
+  fireEvent.blur(phoneInput())
+  await type('+380')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(mutate).toHaveBeenCalledExactlyOnceWith({ phone: null })
+})
+
+it('a full phone that became incomplete before the save is not sent', async () => {
+  await open(null)
+  fireEvent.change(phoneInput(), { target: { value: '+380671234567' } })
+  await type('+38067123')
+  expect(mutate).not.toHaveBeenCalled()
+})
+
+it.each([null, '+380671234567', '+38050'])(
+  'leaving the untouched phone %s shows no message',
+  async (phone) => {
+    await open(phone)
+    fireEvent.blur(phoneInput())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  },
+)

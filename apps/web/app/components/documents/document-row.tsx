@@ -81,12 +81,16 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
   const isDeleted = doc.deletedAt !== null
   const isReceipt = doc.category === 'RECEIPT'
   const isInvoice = doc.category === 'INVOICE'
+  // An employee contract is listed under the contract's own id, which /documents/:id does not
+  // know: archive, restore and permanent delete would always answer 404.
+  const isContractVirtual = doc.source === 'employee_contract'
   const isOwner = viewer.id === doc.ownerId
   const isAdmin = viewer.role === 'ADMIN'
 
-  const canSoftDelete = !isDeleted && !isReceipt && !isInvoice && (isOwner || isAdmin)
-  const canRestore = isDeleted && isAdmin
-  const canHardDelete = isDeleted && isAdmin
+  const canSoftDelete =
+    !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
+  const canRestore = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = isDeleted && isAdmin && !isContractVirtual
 
   const uploaderLabel = doc.uploadedByDisplayName ?? t`Видалений користувач`
   const displayName = getDocumentDisplayName(i18n, doc)

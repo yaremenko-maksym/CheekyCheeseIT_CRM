@@ -264,7 +264,8 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
  * The vacancy card (spec §5): a modal labelled by its `h2`, full-screen below 640 px. A 403/404 on
  * the card or on one of its continuations closes it with one neutral toast for both, so the text
  * never says whether access changed; the hooks have already hidden the data and refreshed the
- * scope's lists. The per-senior and vacancy-level actions are `JobQueueActions` / `DismissMenu`.
+ * scope's lists. The per-senior actions are `JobQueueActions` / `DismissMenu`, the vacancy-level
+ * ones are in `AdminMenus.tsx`.
  */
 export function JobQueueCard({
   scope,

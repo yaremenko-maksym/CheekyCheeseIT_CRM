@@ -217,9 +217,10 @@ export function DocumentDetailDialog({
   const isOwner = doc != null && viewer.id === doc.ownerId
   const isAdmin = viewer.role === 'ADMIN'
 
-  const canSoftDelete = !isDeleted && !isReceipt && (isOwner || isAdmin)
-  const canRestore = isDeleted && isAdmin
-  const canHardDelete = isDeleted && isAdmin
+  // /documents/:id does not know the id of a virtual contract: these three would answer 404.
+  const canSoftDelete = !isDeleted && !isReceipt && !isContractVirtual && (isOwner || isAdmin)
+  const canRestore = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = isDeleted && isAdmin && !isContractVirtual
 
   // Uploader display name is part of the document DTO (LEFT JOIN
   // performed server-side). Fall back to a neutral «deleted user» label when the field is
