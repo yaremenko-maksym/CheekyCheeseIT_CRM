@@ -34,4 +34,27 @@ Owner: autotest. Branch: `test/audit-e-mock-contract`. Zone: `apps/e2e/**` + thi
 
 ## Assumptions
 
-(kept up to date during the work)
+- A1: `jsonValid` sends the ORIGINAL body, never the parsed one. Sending the parsed body would let a
+  schema default or strip quietly repair a wrong mock, which is the defect this task exists to catch.
+- A1: unknown keys fail, at any depth. A key the schema strips fails as "not in the response schema";
+  a key the schema fills with a default fails as "missing". Reason: web types are `z.infer` of these
+  schemas, so typed client code cannot read a key outside the schema, and a mock that carries one
+  documents a response the API does not send. Keys whose value is `undefined` are ignored (JSON drops them).
+- A1: a throw inside a route handler can only hang the request, so the helper also records the error
+  per page and the `page` fixture override in `mock-auth.ts` fails the test in teardown. That covers
+  every spec using `mockAuthAs` / the `as*` role fixtures.
+- A1: only the shared core route file (`mock-routes-core.ts`) is migrated: it is installed for every
+  mocked spec. `mock-routes-projects/finance/misc.ts` stay raw and are held by the ratchet (numbers in the PR).
+- A1: a route is migrated only when `@crm/shared` has its response schema; no schema is written. The
+  rest stay raw, listed in the PR.
+- A1: the ratchet is syntactic: it counts `jsonOk(` calls and `.fulfill(` calls whose argument
+  mentions JSON, per file. It over-counts mocks built through another validating path (for example
+  `fixtures/job-queue.ts`), which is conservative. Pins are per file, so moving a raw mock to another
+  file also fails. `--update` can raise a pin; that is visible in the diff of
+  `apps/e2e/scripts/mock-contract-baseline.json`.
+- A1: the ratchet runs inside `@crm/e2e`'s `lint` script (CI "Typecheck·Lint·Unit" runs `pnpm lint`),
+  so there is no new workflow and no `ci.yml` edit.
+- A1: team fixture ids became UUIDs, because `teamSchema` requires them and the API sends UUIDs; two
+  specs that hard-coded the old ids now read them from `TEAMS` / `DROP_TEAM`.
+- A1: the shared core routes return no 4xx/5xx bodies, so `apiErrorEnvelopeSchema` is not used yet;
+  `jsonValid(route, apiErrorEnvelopeSchema, body, status)` is the path for one.
