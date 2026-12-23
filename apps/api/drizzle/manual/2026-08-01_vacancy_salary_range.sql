@@ -47,6 +47,9 @@
 -- `ADD COLUMN IF NOT EXISTS` — safe to re-run.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- -----------------------------------------------------------------------------
 -- 1. New enum (guarded CREATE for idempotency). `currency` already exists —
 --    reused as-is, no CREATE TYPE needed for it.

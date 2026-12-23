@@ -51,6 +51,9 @@
 -- every row backfills to 'uk' via the column default at ADD COLUMN time.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 DO $$
 BEGIN
   IF to_regtype('user_locale') IS NULL THEN
