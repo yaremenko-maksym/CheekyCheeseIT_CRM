@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { normalizeUnicode } from './normalize-unicode'
+import { describe, expect, it, vi } from 'vitest'
+import { normalizeUnicode, unicodeNormalizer } from './normalize-unicode'
 
 const FORMS = ['NFC', 'NFD', 'NFKC', 'NFKD'] as const
 
@@ -63,5 +63,53 @@ describe('normalizeUnicode', () => {
         !/[\p{M}\uFF9E\uFF9F]/u.test(ch) && !`\u0345${ch}`.normalize('NFKD').startsWith('\u0345'),
     )
     expect(missed).toEqual([])
+  })
+
+  it('answers the same for a short text with and without the search for a long run', () => {
+    // one character can give up to three marks, so 30 of them can give a run of up to 90
+    const several = marks.filter((ch) => [...ch.normalize('NFKD')].length > 1)
+    expect(several).toContain('\u0344')
+    const below = random(344)
+    // '.' composes with no mark; with 31 of them in front the same text takes the long way
+    const front = '.'.repeat(31)
+    for (let i = 0; i < 4000; i++) {
+      const pool = [several, marks, ['a', '\u0344', '\u0323', '\u0301', '\u0345', 'ﾞ']][i % 3] ?? []
+      const length = i % 2 === 0 ? 28 + below(6) : 1 + below(30)
+      let text = ''
+      while (text.length < length) text += pool[below(pool.length)] ?? ''
+      const differs = FORMS.filter((form) => {
+        const short = normalizeUnicode(text, form)
+        return (
+          short !== text.normalize(form) || front + short !== normalizeUnicode(front + text, form)
+        )
+      })
+      expect(differs, `round ${i}`).toEqual([])
+    }
+  })
+
+  it('searches for a long run only in a text that can hold one', () => {
+    const replace = vi.spyOn(String.prototype, 'replace')
+    normalizeUnicode('\u0301'.repeat(30), 'NFC')
+    const short = replace.mock.calls.length
+    normalizeUnicode('\u0301'.repeat(31), 'NFC')
+    const long = replace.mock.calls.length
+    replace.mockRestore()
+    expect([short, long]).toEqual([0, 1])
+  })
+
+  it('gives the parts of one text as the native call gives them', () => {
+    const below = random(31)
+    for (let i = 0; i < 300; i++) {
+      const parts = Array.from({ length: 4 }, () => {
+        let part = 'a'
+        for (let k = below(80); k > 0; k--) part += marks[below(marks.length)] ?? ''
+        return part
+      })
+      const differs = FORMS.filter((form) => {
+        const normalize = unicodeNormalizer(parts.join(''), form)
+        return parts.some((part) => normalize(part) !== part.normalize(form))
+      })
+      expect(differs, `round ${i}`).toEqual([])
+    }
   })
 })
