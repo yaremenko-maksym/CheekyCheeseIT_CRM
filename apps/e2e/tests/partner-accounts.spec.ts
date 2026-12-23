@@ -150,7 +150,7 @@ async function mockPartnerList(page: Page, accounts: unknown[]) {
  *
  * Size rule (StatCard container query, SO-R9-M-1), by the card's content box and the figure's
  * length: up to 15 chars 24px from 13rem (208px), 20px from 11rem (176px), 18px below; over 15
- * chars (stale `≈ ` prefix) 24px from 16rem (256px), 20px from 13rem, 18px below. Always a 32px
+ * chars (7 digits and more) 24px from 18rem (288px), 20px from 15rem (240px), 18px below. Always a 32px
  * line (the skeleton reserves that height at every width). The expected size is derived from the
  * card's own fractional content width, as the container query sees it, never from the viewport.
  */
@@ -190,7 +190,7 @@ async function statValueProblems(page: Page, root: Locator) {
         parseFloat(pad.paddingRight) -
         parseFloat(pad.borderLeftWidth) -
         parseFloat(pad.borderRightWidth)
-      const [big, mid] = label.length > 15 ? [256, 208] : [208, 176]
+      const [big, mid] = label.length > 15 ? [288, 240] : [208, 176]
       const want = contentWidth >= big ? '24px' : contentWidth >= mid ? '20px' : '18px'
       if (style.fontSize !== want)
         out.push(`${label}: font ${style.fontSize}, want ${want} at content width ${contentWidth}`)
@@ -215,10 +215,10 @@ test.describe('Partner accounts — ADMIN /stats', () => {
     const section = asAdmin.getByTestId('stats-partner-accounts')
     await expect(section.getByTestId(`partner-account-row-${KOSTYA}`)).toBeVisible()
     await expect(section.getByTestId(`partner-account-balance-${KOSTYA}`)).toContainText(
-      /\$120[.,]00/,
+      /120[.,]00\sUSD/,
     )
     await expect(section.getByTestId(`partner-account-balance-${OLHA}`)).toContainText(
-      /−\$40[.,]00/,
+      /−40[.,]00\sUSD/,
     )
 
     await section.getByTestId(`partner-account-details-${KOSTYA}`).click()
@@ -240,7 +240,7 @@ test.describe('Partner accounts — ADMIN /stats', () => {
 
     const section = asAdmin.getByTestId('stats-partner-accounts')
     await expect(section.getByTestId(`partner-account-balance-${KOSTYA}`)).toContainText(
-      /≈ \$120[.,]00/,
+      /≈ 120[.,]00\sUSD/,
     )
     await expect(section.getByTestId(`partner-account-stale-${KOSTYA}`)).toBeVisible()
   })
@@ -377,6 +377,15 @@ async function openStats(
   return view
 }
 
+/** Every query of the screen again: the network comes back after the data went stale (one minute). */
+async function refetchStats(page: Page) {
+  await page.clock.fastForward('02:00')
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+  })
+}
+
 /** Every scroll box wider than itself, the page included. */
 function sidewaysScrollers(view: Locator) {
   return view.evaluate((root) =>
@@ -410,9 +419,9 @@ test.describe('Statistics — ADMIN /stats screen', () => {
           },
         ],
       })
-      // The minus stands before the dollar sign, as in the partner accounts.
-      await expect(view.getByText('−$67,979,724.00', { exact: true })).toBeVisible()
-      await expect(view).not.toContainText('$-')
+      // The shared money format everywhere: no dollar sign, a U+2212 minus.
+      await expect(view.getByText('−67 979 724,00 USD', { exact: true })).toBeVisible()
+      await expect(view).not.toContainText('$')
 
       const figures = await view.evaluate((root) =>
         [...root.querySelectorAll('[data-slot="kpi-value"]')].map((value) => {
@@ -440,13 +449,14 @@ test.describe('Statistics — ADMIN /stats screen', () => {
       const cutLabels = () =>
         plot.evaluate((el) => {
           const left = el.getBoundingClientRect().left
-          const labels = [...el.querySelectorAll('tspan')].filter((t) => /\$/.test(t.textContent!))
+          const labels = [...el.querySelectorAll('.recharts-yAxis-tick-labels tspan')]
           return {
             count: labels.length,
             cut: labels.filter((t) => t.getBoundingClientRect().left < left).length,
           }
         })
-      await expect(plot.getByText(/^−\$[\d.]+M$/).first()).toBeVisible()
+      await expect(plot.getByText('−60', { exact: true })).toBeVisible()
+      await expect(view.getByTestId('finance-chart-legend')).toContainText('млн USD')
       for (const metric of ['income', 'profit']) {
         await view.getByTestId(`finance-chart-metric-${metric}`).click()
         const axis = await cutLabels()
@@ -458,7 +468,7 @@ test.describe('Statistics — ADMIN /stats screen', () => {
       await plot.focus()
       await asAdmin.keyboard.press('ArrowLeft')
       const slot = view.getByTestId('finance-chart-slot')
-      await expect(slot).toContainText('−$67,896,724.00')
+      await expect(slot).toContainText('−67 896 724,00 USD')
       const spill = await slot.evaluate(
         (el) =>
           [el, ...el.querySelectorAll('dl > div')].filter((r) => r.scrollWidth > r.clientWidth + 1)
@@ -522,11 +532,11 @@ test.describe('Statistics — ADMIN /stats screen', () => {
 
       await plot.focus()
       await asAdmin.keyboard.press('ArrowLeft')
-      await expect(view.getByTestId('finance-chart-slot')).toContainText('$19,600.00')
+      await expect(view.getByTestId('finance-chart-slot')).toContainText('19 600,00 USD')
       expect(await blocks()).toEqual(loading)
 
       await view.getByTestId('finance-chart-metric-expenses').click()
-      await expect(view.getByTestId('finance-chart-total')).toHaveText('$66,900.00')
+      await expect(view.getByTestId('finance-chart-total')).toHaveText('66 900,00 USD')
       expect(await blocks()).toEqual(loading)
     })
   }
@@ -539,19 +549,19 @@ test.describe('Statistics — ADMIN /stats screen', () => {
     const bar = view.getByTestId('finance-chart-plot').locator('.recharts-bar-rectangle').nth(10)
     // The eleventh of twelve bars: October 2026.
     await bar.click()
-    await expect(slot).toContainText('$21,300.00')
-    await expect(slot).toContainText('$7,800.00')
+    await expect(slot).toContainText('21 300,00 USD')
+    await expect(slot).toContainText('+7 800,00 USD')
     await view.getByRole('button', { name: 'Наступний місяць' }).click()
-    await expect(slot).toContainText('$19,600.00')
+    await expect(slot).toContainText('19 600,00 USD')
     await view.getByRole('button', { name: 'Попередній місяць' }).click()
-    await expect(slot).toContainText('$21,300.00')
+    await expect(slot).toContainText('21 300,00 USD')
     await bar.click()
-    await expect(slot).not.toContainText('$')
+    await expect(slot).not.toContainText('USD')
     await bar.click()
-    await expect(slot).toContainText('$21,300.00')
+    await expect(slot).toContainText('21 300,00 USD')
     await view.getByTestId('finance-chart-plot').focus()
     await asAdmin.keyboard.press('Escape')
-    await expect(slot).not.toContainText('$')
+    await expect(slot).not.toContainText('USD')
   })
 
   for (const width of [320, 375, 768]) {
@@ -574,11 +584,71 @@ test.describe('Statistics — ADMIN /stats screen', () => {
     })
   }
 
+  test('on a phone the steppers stand at rest: the first press opens the newest month in place', async ({
+    asAdmin,
+  }) => {
+    const view = await openStats(asAdmin, 375)
+    const next = view.getByRole('button', { name: 'Наступний місяць' })
+    const prev = view.getByRole('button', { name: 'Попередній місяць' })
+    const places = async () => [await prev.boundingBox(), await next.boundingBox()]
+    await expect(view.getByTestId('finance-chart-slot')).not.toContainText('USD')
+    const rest = await places()
+    for (const box of rest) expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
+    await prev.click()
+    await expect(view.getByTestId('finance-chart-slot')).toContainText('19 600,00 USD')
+    expect(await places()).toEqual(rest)
+    // Two thirds of a wide screen give a bar more than 44 px: the bars are the way in there.
+    await asAdmin.keyboard.press('Escape')
+    await asAdmin.setViewportSize({ width: 1440, height: 900 })
+    await view.getByTestId('finance-chart-period-6').click()
+    await view.getByTestId('finance-chart-plot').focus()
+    await asAdmin.keyboard.press('Escape')
+    await expect(next).toHaveCount(0)
+  })
+
+  for (const width of [320, 1440]) {
+    test(`${width}px: a failed refresh keeps every figure in its place and offers a retry`, async ({
+      asAdmin,
+    }) => {
+      await asAdmin.clock.install()
+      const view = await openStats(asAdmin, width)
+      let broken = true
+      await asAdmin.route(
+        new RegExp(`${API_RE}/finance/(summary|partner-accounts|income-compliance)$`),
+        (r) => (broken ? jsonOk(r, {}, 500) : r.fallback()),
+      )
+      const places = () =>
+        view.evaluate((root) =>
+          [
+            ...root.querySelectorAll(
+              '[data-slot="kpi-value"], [data-testid^="partner-account-row"], [data-testid^="compliance-row"]',
+            ),
+          ].map((el) => {
+            const { top, left, height } = el.getBoundingClientRect()
+            return [el.textContent, Math.round(top), Math.round(left), Math.round(height)]
+          }),
+        )
+      const before = await places()
+      expect(before.length).toBeGreaterThan(12)
+      await refetchStats(asAdmin)
+      const ids = ['stats-stale', 'partner-accounts-stale', 'income-compliance-stale']
+      for (const id of ids) await expect(view.getByTestId(id)).toBeVisible({ timeout: 15_000 })
+      expect(await places()).toEqual(before)
+      expect(await sidewaysScrollers(view)).toEqual([])
+      broken = false
+      for (const id of ids) {
+        await view.getByTestId(`${id}-retry`).click()
+        await expect(view.getByTestId(id)).toHaveCount(0)
+      }
+      expect(await places()).toEqual(before)
+    })
+  }
+
   test('no duplicate requests on load and primary action', async ({ asAdmin }) => {
     const log = recordNetwork(asAdmin)
     const view = await openStats(asAdmin, 1440)
     await view.getByTestId('finance-chart-period-all').click()
-    await expect(view.getByTestId('finance-chart-total')).toHaveText('$70,700.00')
+    await expect(view.getByTestId('finance-chart-total')).toHaveText('+70 700,00 USD')
     await view.getByTestId('finance-chart-metric-income').click()
     await view.getByTestId(`compliance-toggle-${RECEIVER}`).click()
     await asAdmin.waitForLoadState('networkidle')
@@ -618,7 +688,7 @@ test.describe('Statistics — ADMIN /stats screen', () => {
     await expect(view.getByTestId('stats-kpis-all-time')).toHaveCount(0)
     broken = false
     await view.getByTestId('stats-retry').click()
-    await expect(view.getByTestId('stats-kpis-all-time')).toContainText('$10,000.00')
+    await expect(view.getByTestId('stats-kpis-all-time')).toContainText('10 000,00 USD')
     await expect(view.getByTestId('stats-error')).toHaveCount(0)
   })
 })
@@ -664,7 +734,7 @@ test.describe('Partner accounts — MANAGER /stats', () => {
     await page.goto('/stats')
 
     await expect(page.getByTestId('stats-page-manager')).toBeVisible()
-    await expect(page.getByTestId('manager-partner-balance')).toContainText(/\$120[.,]00/)
+    await expect(page.getByTestId('manager-partner-balance')).toContainText(/120[.,]00\sUSD/)
     await expect(page.getByTestId('stats-page-admin')).toHaveCount(0)
     await expect(page.getByTestId('partner-account-late-rows')).toHaveCount(0)
     await page.waitForLoadState('networkidle')
@@ -702,7 +772,7 @@ test.describe('Partner accounts — MANAGER /stats', () => {
 
       const view = page.getByTestId('stats-page-manager')
       await expect(page.getByTestId('manager-partner-balance')).toContainText(
-        /12[\s,]?345[\s,]?678[.,]90/,
+        /12[\s,]?345[\s,]?678[.,]90\sUSD/,
       )
       const { count, problems } = await statValueProblems(page, view)
       // An empty selector result would make the checks below vacuous.

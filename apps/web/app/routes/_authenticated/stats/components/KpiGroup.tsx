@@ -24,7 +24,7 @@ export function StatsHeading({
   trailing,
 }: {
   children: ReactNode
-  trailing?: string | undefined
+  trailing?: ReactNode
 }) {
   return (
     <div className="flex min-h-5 items-center justify-between gap-3">
@@ -41,6 +41,8 @@ export function StatsHeading({
  * four from 1024 px. One DOM for all of them.
  */
 export function KpiGroup({ items, testId }: { items: Kpi[]; testId: string }) {
+  // Over 15 characters (a 7-digit amount) the whole group steps its size up later.
+  const long = items.some((item) => (item.value ?? '').length > 15)
   return (
     <dl
       data-testid={testId}
@@ -59,12 +61,16 @@ export function KpiGroup({ items, testId }: { items: Kpi[]; testId: string }) {
               {item.label}
             </dt>
             {/* One line at any size: a money figure never wraps or truncates. The size follows the
-                tile, not the screen: a signed 8-digit amount needs ~137 px at 16 px. */}
+                tile, not the screen: `+241 600,00 USD` needs ~197 px at 24 px, a signed 8-digit
+                amount ~139 px at 14 px. */}
             <dd
               data-slot="kpi-value"
               className={cn(
                 // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-                'text-right text-base leading-[22px] font-semibold whitespace-nowrap tabular-nums sm:text-left sm:leading-8 sm:font-bold sm:@min-[10rem]:text-lg sm:@min-[11rem]:text-xl sm:@min-[13.5rem]:text-2xl',
+                'text-right leading-[22px] font-semibold whitespace-nowrap tabular-nums sm:text-left sm:leading-8 sm:font-bold',
+                long
+                  ? 'text-sm tracking-tight sm:@min-[10.5rem]:text-base sm:@min-[11.75rem]:text-lg sm:@min-[13.25rem]:text-xl sm:@min-[15.75rem]:text-2xl'
+                  : 'text-base sm:@min-[9.5rem]:text-lg sm:@min-[10.75rem]:text-xl sm:@min-[13rem]:text-2xl',
                 item.negative ? 'text-red-400' : 'text-foreground',
               )}
             >

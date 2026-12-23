@@ -1,4 +1,5 @@
 import type { FinanceSummaryDto } from '@crm/shared'
+import { averageMoney } from '@/components/stats/sum-money'
 
 // ── Computed stats helpers ─────────────────────────────────────────────────────
 
@@ -16,8 +17,8 @@ export function computeExtraStats(summary: Pick<FinanceSummaryDto, 'monthly'>) {
 
   const profitMargin = lastMonth.income > 0 ? (lastMonth.profit / lastMonth.income) * 100 : null
 
-  const avgMonthlyIncome = months.reduce((s, m) => s + m.income, 0) / months.length
-  const avgMonthlyProfit = months.reduce((s, m) => s + m.profit, 0) / months.length
+  const avgMonthlyIncome = averageMoney(months.map((m) => m.income))
+  const avgMonthlyProfit = averageMoney(months.map((m) => m.profit))
 
   const bestMonth = [...months].sort((a, b) => b.income - a.income)[0]!
 

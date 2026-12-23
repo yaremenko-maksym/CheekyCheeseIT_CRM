@@ -1,11 +1,13 @@
 import type { FinanceSummaryDto, Locale } from '@crm/shared'
 
+import { sumMoney } from './sum-money'
+
 export type SummaryMonth = FinanceSummaryDto['monthly'][number]
 export type ChartMetric = 'income' | 'profit' | 'expenses' | 'salaries'
 export type ChartPeriod = '6' | '12' | 'all'
 
 /** Plot insets in px, shared by the drawing and the hit test. */
-export const PLOT_LEFT = 56
+export const PLOT_LEFT = 40
 export const PLOT_RIGHT = 12
 
 /** The newest months of the period, oldest first (the order the API returns). */
@@ -18,23 +20,17 @@ export function monthsInPeriod(
 }
 
 export function metricTotal(months: readonly SummaryMonth[], metric: ChartMetric): number {
-  return months.reduce((sum, m) => sum + m[metric], 0)
+  return sumMoney(months.map((m) => m[metric]))
 }
 
-export function yDomain(values: readonly number[]): [number, number] {
-  const min = values.length ? Math.min(...values) : 0
-  const max = values.length ? Math.max(...values) : 0
-  const pad = (max - min) * 0.1 || Math.abs(min) * 0.1 || 10
-  // Zero stays on the axis when every month is a loss: ticks around a narrow band share a label.
-  return min < 0
-    ? [Math.floor(min - pad), Math.max(0, Math.ceil(max + pad))]
-    : [0, Math.ceil(max + pad)]
+/** Width in px of one month's press area. */
+export function bandWidth(width: number, count: number): number {
+  return (width - PLOT_LEFT - PLOT_RIGHT) / count
 }
 
 /** The month whose band holds this x offset inside the plot; null on the axis or past the edge. */
 export function monthIndexAt(offsetX: number, width: number, count: number): number | null {
-  const band = (width - PLOT_LEFT - PLOT_RIGHT) / count
-  const index = Math.floor((offsetX - PLOT_LEFT) / band)
+  const index = Math.floor((offsetX - PLOT_LEFT) / bandWidth(width, count))
   return index >= 0 && index < count ? index : null
 }
 

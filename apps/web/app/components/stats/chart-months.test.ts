@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bandWidth,
   indexForKey,
   metricTotal,
   monthIndexAt,
   monthsInPeriod,
   shortMonth,
   strongestMonths,
-  yDomain,
   type SummaryMonth,
 } from './chart-months'
 
@@ -45,36 +45,35 @@ describe('metricTotal', () => {
     expect(metricTotal(months, 'income')).toBe(300)
     expect(metricTotal([], 'income')).toBe(0)
   })
-})
 
-// The same inputs and results `FinanceChart` had before the redesign (#1762).
-describe('yDomain', () => {
-  it.each<[string, number[], [number, number]]>([
-    ['income', [100, 200], [0, 210]],
-    ['profit', [30, 90], [0, 96]],
-    ['expenses', [40, 50], [0, 51]],
-    ['every month a loss: zero stays on the axis', [-1000000, -1005000, -1010000], [-1011000, 0]],
-    ['a loss and a profit', [-100, 200], [-130, 230]],
-    ['one month', [50], [0, 55]],
-    ['one loss month', [-50], [-55, 0]],
-    ['all zero', [0, 0], [0, 10]],
-    ['no months', [], [0, 10]],
-  ])('%s', (_name, values, domain) => {
-    expect(yDomain(values)).toEqual(domain)
+  // In floating point 0.70 + 0.105 is 0.8049999999999999: it printed 0.80 beside the server's 0.81.
+  it('sums money exactly', () => {
+    const months = [
+      month(1, { income: 0.7, profit: -0.1 }),
+      month(2, { income: 0.105, profit: -0.2 }),
+    ]
+    expect(metricTotal(months, 'income')).toBe(0.805)
+    expect(metricTotal(months, 'profit')).toBe(-0.3)
   })
 })
 
 describe('monthIndexAt', () => {
-  // Axis 56 px on the left, 12 px on the right: 300 px of plot for 3 months.
+  // Axis 40 px on the left, 12 px on the right: 300 px of plot for 3 months.
   it.each([
-    [55, null],
-    [56, 0],
-    [155, 0],
-    [156, 1],
-    [355, 2],
-    [356, null],
+    [39, null],
+    [40, 0],
+    [139, 0],
+    [140, 1],
+    [339, 2],
+    [340, null],
   ])('offset %d -> %s', (offset, index) => {
-    expect(monthIndexAt(offset, 368, 3)).toBe(index)
+    expect(monthIndexAt(offset, 352, 3)).toBe(index)
+  })
+})
+
+describe('bandWidth', () => {
+  it('shares the plot between the months', () => {
+    expect(bandWidth(352, 3)).toBe(100)
   })
 })
 

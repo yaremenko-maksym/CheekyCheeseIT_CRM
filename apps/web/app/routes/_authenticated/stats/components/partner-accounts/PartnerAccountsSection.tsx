@@ -27,7 +27,7 @@ import {
 } from '@/components/ui/tooltip'
 import { useMediaQuery } from '@/hooks/use-device-class'
 import { PARTNER_ACCOUNTS_QUERY_KEY, partnerAccountsApi } from '../../../finance/api'
-import { hasFailed, RetryButton } from '../StatsStates'
+import { hasFailed, NoteLine, RefreshFailed, RetryButton } from '../StatsStates'
 import { LegacyErrorText, PartnerAccountDetail } from './PartnerAccountDetail'
 import { OwnerHoldings } from './OwnerHoldings'
 import { PartnerAccountMarkers } from './PartnerAccountMarkers'
@@ -117,7 +117,7 @@ function DebtSentence({
   approximate: boolean
 }) {
   if (balance === null) return null
-  // Same cent rounding as the figure: a balance that prints as $0.00 reads «Розраховано».
+  // Same cent rounding as the figure: a balance that prints as 0.00 USD reads «Розраховано».
   const cents = Math.round(balance * 100)
   const amount = formatPartnerAmount(Math.abs(balance), { approximate })
   return (
@@ -488,12 +488,22 @@ export function PartnerAccountsSection() {
         <CardTitle className="text-sm font-semibold">
           <Trans>Партнерські рахунки</Trans>
         </CardTitle>
-        <p className="text-xs text-muted-foreground">
+        <NoteLine
+          warning={
+            query.isRefetchError && (
+              <RefreshFailed
+                onRetry={() => void query.refetch()}
+                busy={query.isFetching}
+                testId="partner-accounts-stale"
+              />
+            )
+          }
+        >
           <Trans>
             Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне
             значення означає, що ви винні менеджеру.
           </Trans>
-        </p>
+        </NoteLine>
       </CardHeader>
       <CardContent className="space-y-4 px-4 pb-4">{body}</CardContent>
     </Card>

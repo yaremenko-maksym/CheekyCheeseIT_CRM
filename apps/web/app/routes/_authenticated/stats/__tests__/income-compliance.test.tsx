@@ -95,7 +95,7 @@ describe('IncomeComplianceSection — figures', () => {
       within(kpis)
         .getAllByRole('definition')
         .map((e) => e.textContent),
-    ).toEqual(['8 з 13', 'покриття 62%', '2', '4', '1'])
+    ).toEqual(['8 з 13', 'покриття 62%', '2', 'отримувачі', '4', 'отримувачі', '1', 'дохід'])
     expect(screen.getByText('листопад 2026 р.')).toBeInTheDocument()
   })
 
@@ -108,6 +108,32 @@ describe('IncomeComplianceSection — figures', () => {
     renderWith({ data: overview([receiver('a')], { submittedProjects, expectedProjects }) })
     expect(screen.getByText(`${submittedProjects} з ${expectedProjects}`)).toBeInTheDocument()
     expect(screen.getByText(`покриття ${coverage}`)).toBeInTheDocument()
+  })
+
+  it.each([
+    [1, 'отримувач', 'дохід'],
+    [2, 'отримувачі', 'доходи'],
+    [5, 'отримувачів', 'доходів'],
+  ])('%d: every counter names its unit', (count, people, incomes) => {
+    renderWith({
+      data: overview([receiver('a')], {
+        completeReceivers: count,
+        laggingReceivers: count,
+        pendingProjects: count,
+      }),
+    })
+    expect(screen.getAllByText(people)).toHaveLength(2)
+    expect(screen.getByText(incomes)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['uk', 'Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць.'],
+    ['en', 'An income entry counts once it is “Validated” or “Paid” for the current month.'],
+  ] as const)('says which income counts (%s)', async (locale, note) => {
+    await loadCatalog(locale)
+    renderWith({ data: overview([receiver('a')]) })
+    expect(screen.getByText(note)).toBeVisible()
+    expect(screen.queryByTestId('income-compliance-stale')).not.toBeInTheDocument()
   })
 
   it('asks for the overview once a minute at most', () => {
@@ -265,9 +291,29 @@ describe('IncomeComplianceSection — states', () => {
     expect(refetch).not.toHaveBeenCalled()
   })
 
-  it('a failed refresh keeps the figures', () => {
-    renderWith({ data: overview([receiver('a')]), errorUpdateCount: 1 })
+  it('a failed refresh keeps the figures and says so, in the place of the note', async () => {
+    const data = overview([receiver('a')])
+    const { rerender } = renderWith({ data, errorUpdateCount: 1, isRefetchError: true })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(row('a')).toBeInTheDocument()
+    const stale = screen.getByTestId('income-compliance-stale')
+    expect(stale).toHaveTextContent('Не оновлено')
+    // The note still holds its lines, so the figures do not move.
+    expect(screen.getByText(/^Зараховується дохід/)).toHaveClass('invisible')
+    await userEvent.click(within(stale).getByRole('button', { name: 'Повторити' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+
+    useQueryMock.mockReturnValue({ data: { ...data }, errorUpdateCount: 1, isRefetchError: false })
+    rerender(section())
+    expect(screen.queryByTestId('income-compliance-stale')).not.toBeInTheDocument()
+    expect(screen.getByText(/^Зараховується дохід/)).not.toHaveClass('invisible')
+  })
+
+  it('the retry of a failed refresh ignores presses while it runs', async () => {
+    renderWith({ data: overview([receiver('a')]), isRefetchError: true, isFetching: true })
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    expect(retry).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(retry)
+    expect(refetch).not.toHaveBeenCalled()
   })
 })

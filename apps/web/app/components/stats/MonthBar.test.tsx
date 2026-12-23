@@ -14,6 +14,7 @@ function draw(over: Partial<Props> = {}) {
         width={30}
         height={60}
         value={1500}
+        label="+1,5"
         lossFill="url(#h)"
         state={undefined}
         {...over}
@@ -32,7 +33,7 @@ describe('MonthBar', () => {
     expect(rect).toHaveAttribute('stroke', 'none')
     expect(rect).toHaveAttribute('stroke-width', '1')
     expect(rect).toHaveAttribute('opacity', '1')
-    const label = screen.getByText('$1.5K')
+    const label = screen.getByText('+1,5')
     expect(label).toHaveAttribute('x', '25')
     expect(label).toHaveAttribute('y', '34')
   })
@@ -41,12 +42,12 @@ describe('MonthBar', () => {
     ['a negative height from the zero line', { y: 100, height: -40 }],
     ['a positive one', { y: 60, height: 40 }],
   ])('a loss (%s): hatched, outlined, its label below', (_name, box) => {
-    const rect = draw({ value: -1500, ...box })
+    const rect = draw({ value: -1500, label: '−1,5', ...box })
     expect(rect).toHaveAttribute('y', '60')
     expect(rect).toHaveAttribute('height', '40')
     expect(rect).toHaveAttribute('fill', 'url(#h)')
     expect(rect).toHaveAttribute('stroke', 'var(--chart-1)')
-    expect(screen.getByText('−$1.5K')).toHaveAttribute('y', '114')
+    expect(screen.getByText('−1,5')).toHaveAttribute('y', '114')
   })
 
   it('zero is not a loss', () => {
@@ -62,9 +63,18 @@ describe('MonthBar', () => {
   })
 
   it('a narrow bar has a label only while it is selected', () => {
-    draw({ width: 29 })
-    expect(screen.queryByText('$1.5K')).not.toBeInTheDocument()
-    draw({ width: 29, state: 'selected' })
-    expect(screen.getByText('$1.5K')).toBeInTheDocument()
+    draw({ width: 23 })
+    expect(screen.queryByText('+1,5')).not.toBeInTheDocument()
+    draw({ width: 23, state: 'selected' })
+    expect(screen.getByText('+1,5')).toBeInTheDocument()
+  })
+
+  it('a bar needs 6 px per character of its label', () => {
+    draw({ width: 24 })
+    expect(screen.getByText('+1,5')).toBeInTheDocument()
+    draw({ width: 29, label: '+12,5' })
+    expect(screen.queryByText('+12,5')).not.toBeInTheDocument()
+    draw({ width: 30, label: '+12,5' })
+    expect(screen.getByText('+12,5')).toBeInTheDocument()
   })
 })

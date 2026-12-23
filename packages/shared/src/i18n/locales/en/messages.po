@@ -122,6 +122,10 @@ msgstr "Last with data"
 msgid "Дата початку"
 msgstr "Start date"
 
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "{count, plural, one {отримувач} few {отримувачі} many {отримувачів} other {отримувача}}"
+msgstr "{count, plural, one {recipient} other {recipients}}"
+
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Змінна з таким ключем уже існує"
 msgstr "A variable with this key already exists"
@@ -359,6 +363,10 @@ msgstr "Open"
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Паролі проєкту"
 msgstr "Project passwords"
+
+#: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
+msgid "Не оновлено"
+msgstr "Not updated"
 
 #: apps/web/app/lib/documents-filter-sort.ts
 msgid "Спочатку менші"
@@ -1919,10 +1927,6 @@ msgstr "Cannot enable: {reason}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Перевірка в блокчейні…"
 msgstr "Checking on the blockchain…"
-
-#: apps/web/app/components/stats/FinanceChart.tsx
-msgid "{title} {periodLabel}. Найбільше: {bestMonth}, {bestValue}. Найменше: {worstMonth}, {worstValue}."
-msgstr "{title} {periodLabel}. Highest: {bestMonth}, {bestValue}. Lowest: {worstMonth}, {worstValue}."
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Діє до"
@@ -7437,6 +7441,10 @@ msgstr "Add personal email"
 msgid "Нарахування"
 msgstr "Accrual"
 
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "{count, plural, one {дохід} few {доходи} many {доходів} other {доходу}}"
+msgstr "{count, plural, one {income entry} other {income entries}}"
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Вакансію не вдалося перевірити"
 msgstr "This vacancy could not be verified"
@@ -8252,6 +8260,10 @@ msgstr "10 digits"
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "Збір запускається за розкладом"
 msgstr "Collection runs on a schedule"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
+msgid "Невідома особа"
+msgstr "Unknown person"
 
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося зберегти контракт"
@@ -9092,6 +9104,10 @@ msgstr "Keys without ⌘ or Ctrl. They never fire in a text field. The setting i
 msgid "Повернеться в очікування розрахунку"
 msgstr "Will revert to awaiting settlement"
 
+#: apps/web/app/components/stats/FinanceChart.tsx
+msgid "млн USD"
+msgstr "M USD"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid " · Сеньйор: "
 msgstr " · Senior: "
@@ -9857,6 +9873,10 @@ msgstr "Invalid value"
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Подачу «{who}» буде скасовано. Записати її можна буде знову."
 msgstr "The submission for “{who}” will be cancelled. You can log it again later."
+
+#: apps/web/app/components/stats/period-label.ts
+msgid "за {count, plural, one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}} з даними"
+msgstr "over the last {count, plural, one {# month} other {# months}} with data"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Резюме лишається перевіреним, поки триває перевірка."
@@ -11628,6 +11648,10 @@ msgstr "Part of the text cannot be read from the PDF. Shorten the fields in the 
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Завантажити ще раз"
 msgstr "Upload again"
+
+#: apps/web/app/components/stats/FinanceChart.tsx
+msgid "USD"
+msgstr "USD"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Рівень, рядок {position}"
@@ -13783,11 +13807,6 @@ msgstr "Label"
 msgid "Не вдалося скопіювати. Скопіюйте вручну."
 msgstr "Could not copy. Copy it manually."
 
-#: apps/web/app/components/stats/FinanceChart.tsx
-#: apps/web/app/routes/_authenticated/stats.tsx
-msgid "за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}"
-msgstr "over {count, plural, one {# month} other {# months}}"
-
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Подано"
@@ -13910,6 +13929,10 @@ msgstr "Start year"
 msgid "Що ще потрібно"
 msgstr "What is still missing"
 
+#: apps/web/app/components/stats/period-label.ts
+msgid "{count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}} з даними"
+msgstr "{count, plural, one {# month} other {# months}} with data"
+
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "Підтвердження архівації. Введіть ім’я для підтвердження дії."
 msgstr "Archive confirmation. Enter the name to confirm the action."
@@ -13971,6 +13994,10 @@ msgstr "Remove file"
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Попередній перегляд PDF"
 msgstr "PDF preview"
+
+#: apps/web/app/components/stats/FinanceChart.tsx
+msgid "тис. USD"
+msgstr "k USD"
 
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Команда «{teamHeading}»"
@@ -14198,6 +14225,10 @@ msgstr "No notifications"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
 msgid "Пізні записи за {month} і раніше ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
 msgstr "Late entries for {month} and earlier ({count, plural, one {# entry} other {# entries}})"
+
+#: apps/web/app/components/stats/FinanceChart.tsx
+msgid "{title} {caption}. Найбільше: {bestMonth}, {bestValue}. Найменше: {worstMonth}, {worstValue}."
+msgstr "{title} {caption}. Highest: {bestMonth}, {bestValue}. Lowest: {worstMonth}, {worstValue}."
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Не вдалося завантажити змінні контракту"
@@ -14604,6 +14635,10 @@ msgstr "Can’t delete: a receipt is deleted together with its transaction"
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Розширена інформація доступна в таблиці доходів нижче"
 msgstr "Full detail is available in the income table below"
+
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць."
+msgstr "An income entry counts once it is “Validated” or “Paid” for the current month."
 
 #: apps/web/app/routes/_authenticated/finance/components/Pagination.tsx
 msgid "Перша сторінка"
@@ -15780,6 +15815,10 @@ msgstr "Confirm ({remainingCount})"
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Завантажуємо Умови використання…"
 msgstr "Loading the Terms of Service…"
+
+#: apps/web/app/components/stats/period-label.ts
+msgid "за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}} з даними"
+msgstr "over {count, plural, one {# month} other {# months}} with data"
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Найкращий місяць"

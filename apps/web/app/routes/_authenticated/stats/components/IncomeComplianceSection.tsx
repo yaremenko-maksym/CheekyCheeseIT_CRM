@@ -18,8 +18,8 @@ import { cn } from '@/lib/utils'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { financeApi } from '../../finance/api'
-import { KpiGroup, StatsHeading } from './KpiGroup'
-import { hasFailed, RetryButton } from './StatsStates'
+import { KpiGroup, StatsHeading, type Kpi } from './KpiGroup'
+import { hasFailed, NoteLine, RefreshFailed, RetryButton } from './StatsStates'
 
 // ── Income compliance «Контроль приходов» (task-income-compliance) ────────────
 //
@@ -46,6 +46,10 @@ const ROLE_LABEL_MESSAGES = {
   ADMIN_SENIOR: msg`Адмін-сеньйор`, // en: Admin-senior
   DROP: msg`Дроп`, // en: Drop
 } satisfies Record<IncomeComplianceReceiverDto['role'], MessageDescriptor>
+
+// ICU strings, not `<Plural>`: a KPI's third line is a plain string.
+const RECEIVERS: MessageDescriptor = msg`{count, plural, one {отримувач} few {отримувачі} many {отримувачів} other {отримувача}}`
+const INCOMES: MessageDescriptor = msg`{count, plural, one {дохід} few {доходи} many {доходів} other {доходу}}`
 
 export function receiverInitials(name: string): string {
   const parts = name.split(/\s/).filter(Boolean)
@@ -489,10 +493,32 @@ export function IncomeComplianceSection() {
       <StatsHeading trailing={monthLabel}>
         <Trans>Контроль доходів</Trans>
       </StatsHeading>
+      <NoteLine
+        warning={
+          query.isRefetchError && (
+            <RefreshFailed
+              onRetry={() => void query.refetch()}
+              busy={query.isFetching}
+              testId="income-compliance-stale"
+            />
+          )
+        }
+      >
+        <Trans>
+          Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць.
+        </Trans>
+      </NoteLine>
       {body}
     </section>
   )
 }
+
+/** A counter with its unit; without a number both are placeholders. */
+const count = (label: string, n: number | undefined, unit: MessageDescriptor): Kpi => ({
+  label,
+  value: n === undefined ? undefined : String(n),
+  sub: n === undefined ? null : i18n._(unit.id, { count: n }),
+})
 
 /** The figures and the receivers; without data the same blocks with placeholders. */
 function ComplianceBody({ data }: { data: IncomeComplianceOverviewDto | undefined }) {
@@ -522,9 +548,9 @@ function ComplianceBody({ data }: { data: IncomeComplianceOverviewDto | undefine
             value: totals && t`${counted} з ${expected}`,
             sub: totals ? t`покриття ${coverage}%` : null,
           },
-          { label: t`Закриті повністю`, value: totals && String(totals.completeReceivers) },
-          { label: t`Відстають`, value: totals && String(totals.laggingReceivers) },
-          { label: t`На валідації`, value: totals && String(totals.pendingProjects) },
+          count(t`Закриті повністю`, totals?.completeReceivers, RECEIVERS),
+          count(t`Відстають`, totals?.laggingReceivers, RECEIVERS),
+          count(t`На валідації`, totals?.pendingProjects, INCOMES),
         ]}
       />
       <Card className="overflow-hidden">

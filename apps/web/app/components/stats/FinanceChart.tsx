@@ -1,16 +1,18 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { formatMonthLabel } from '@crm/shared'
+import { formatMonthLabel, type Locale } from '@crm/shared'
 
 import { Card } from '@/components/ui/card'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-device-class'
 import { useLocale } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import {
+  bandWidth,
   indexForKey,
   metricTotal,
   monthIndexAt,
@@ -19,8 +21,10 @@ import {
   type ChartPeriod,
   type SummaryMonth,
 } from './chart-months'
+import { chartScale, type ChartUnit } from './chart-scale'
 import { CHART_THEME } from './chart-theme'
 import { formatUsd } from './format-usd'
+import { periodLabel } from './period-label'
 
 const MonthlyPlot = lazy(() => import('./MonthlyPlot'))
 
@@ -39,7 +43,18 @@ const MONTH_ROWS: { metric: ChartMetric; label: MessageDescriptor }[] = [
   { metric: 'salaries', label: msg`Зарплати` },
 ]
 
-const PERIOD_MONTHS_MESSAGE: MessageDescriptor = msg`за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}`
+const UNIT_LABELS: Record<ChartUnit, MessageDescriptor> = {
+  1: msg`USD`,
+  1_000: msg`тис. USD`,
+  1_000_000: msg`млн USD`,
+}
+
+/** The narrowest band a finger can hit; below it the steppers are the touch path to a month. */
+const TOUCH_TARGET = 44
+
+/** A profit carries its sign, a turnover does not. */
+const formatMetric = (value: number, metric: ChartMetric, locale: Locale) =>
+  formatUsd(value, locale, { signed: metric === 'profit' })
 
 function Stepper({
   label,
@@ -66,13 +81,26 @@ function Stepper({
   )
 }
 
-function Legend({ label, withLoss }: { label: string; withLoss: boolean }) {
+function Legend({
+  unit,
+  label,
+  withLoss,
+}: {
+  /** Undefined while the months load: the item holds its place unseen. */
+  unit: ChartUnit | undefined
+  label: string
+  withLoss: boolean
+}) {
+  const { i18n } = useLingui()
   const yellow = CHART_THEME.palette[0]
   return (
     <ul
       className="flex h-5 items-center gap-4 text-[13px] text-foreground"
       data-testid="finance-chart-legend"
     >
+      <li className={cn('text-muted-foreground', !unit && 'invisible')}>
+        {i18n._(UNIT_LABELS[unit ?? 1_000])}
+      </li>
       <li className="flex items-center gap-1.5">
         <span
           className="size-2.5 rounded-xs"
@@ -128,7 +156,7 @@ function MonthsTable({ months }: { months: SummaryMonth[] }) {
             <tr key={m.month}>
               <th scope="row">{formatMonthLabel(m.month, locale)}</th>
               {MONTH_ROWS.map((row) => (
-                <td key={row.metric}>{formatUsd(m[row.metric])}</td>
+                <td key={row.metric}>{formatMetric(m[row.metric], row.metric, locale)}</td>
               ))}
             </tr>
           ))}
@@ -157,8 +185,23 @@ export function FinanceChart({
   const locale = useLocale()
   const finePointer = useMediaQuery(FINE_POINTER_QUERY)
   const cardRef = useRef<HTMLDivElement>(null)
+  const plotRef = useRef<HTMLDivElement>(null)
+  const [plotWidth, setPlotWidth] = useState(0)
   const [metric, setMetric] = useState<ChartMetric>('profit')
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
+
+  useLayoutEffect(
+    () => {
+      const plot = plotRef.current!
+      const measure = () => setPlotWidth(plot.clientWidth)
+      measure()
+      const observer = new ResizeObserver(measure)
+      observer.observe(plot)
+      return () => observer.disconnect()
+    },
+    // Stryker disable next-line ArrayDeclaration: a constant dependency list also runs the effect once per mount.
+    [],
+  )
 
   // A press anywhere outside the card clears the month; the controls inside keep it.
   useEffect(() => {
@@ -176,20 +219,30 @@ export function FinanceChart({
   // A month outside a shorter period is simply not selected.
   const selectedIndex = shown.findIndex((m) => m.month === selectedMonth)
   const selected = shown[selectedIndex]
-  const select = (index: number | null) => setSelectedMonth(shown[index ?? -1]?.month ?? null)
+  const select = (index: number | null | undefined) =>
+    setSelectedMonth(shown[index ?? -1]?.month ?? null)
+  const step = (key: 'ArrowLeft' | 'ArrowRight') =>
+    select(indexForKey(key, selectedIndex, shown.length))
+
+  // While the months load the period tells how many bands to expect, so the steppers do not pop in.
+  const bands = months?.length ?? (period === '6' ? 6 : 12)
+  // 0 = not laid out yet.
+  const narrowBands = plotWidth > 0 && bandWidth(plotWidth, bands) < TOUCH_TARGET
+  const withSteppers = selected !== undefined || narrowBands
 
   const series = METRICS.find((m) => m.value === metric) ?? METRICS[0]!
   const title = i18n._(series.title)
-  const periodLabel = i18n._(PERIOD_MONTHS_MESSAGE.id, { count: shown.length })
+  const caption = periodLabel(i18n, period, shown.length)
+  const scale = chartScale(shown.map((m) => m[metric]))
 
   let plotLabel = title
   if (shown.length > 0) {
     const { best, worst } = strongestMonths(shown, metric)
     const bestMonth = formatMonthLabel(best.month, locale)
-    const bestValue = formatUsd(best[metric])
+    const bestValue = formatMetric(best[metric], metric, locale)
     const worstMonth = formatMonthLabel(worst.month, locale)
-    const worstValue = formatUsd(worst[metric])
-    plotLabel = t`${title} ${periodLabel}. Найбільше: ${bestMonth}, ${bestValue}. Найменше: ${worstMonth}, ${worstValue}.`
+    const worstValue = formatMetric(worst[metric], metric, locale)
+    plotLabel = t`${title} ${caption}. Найбільше: ${bestMonth}, ${bestValue}. Найменше: ${worstMonth}, ${worstValue}.`
   }
 
   return (
@@ -225,17 +278,17 @@ export function FinanceChart({
             <h2 className="text-[13px] leading-[18px] font-medium text-muted-foreground">
               {title}
             </h2>
-            {/* The caption drops under the total on the narrowest phones; the row is two lines there. */}
-            <p className="flex min-h-[52px] flex-wrap content-start items-baseline gap-x-2 min-[360px]:min-h-[30px]">
+            {/* The caption drops under the total on a phone; the row is two lines there. */}
+            <p className="flex min-h-[52px] flex-wrap content-start items-baseline gap-x-2 sm:min-h-[30px]">
               {months ? (
                 <>
                   <span
                     className="text-2xl leading-[30px] font-bold tracking-tight whitespace-nowrap tabular-nums"
                     data-testid="finance-chart-total"
                   >
-                    {formatUsd(metricTotal(shown, metric))}
+                    {formatMetric(metricTotal(shown, metric), metric, locale)}
                   </span>
-                  <span className="text-[13px] text-muted-foreground">{periodLabel}</span>
+                  <span className="text-[13px] text-muted-foreground">{caption}</span>
                 </>
               ) : (
                 <Skeleton className="h-[30px] w-44" data-slot="value-skeleton" />
@@ -247,11 +300,11 @@ export function FinanceChart({
 
       {/* Fixed height (five 20 px lines): the plot below never moves. */}
       <div className="mt-2 flex h-[100px] items-center gap-1 min-[360px]:gap-2">
-        {selected && (
+        {withSteppers && (
           <Stepper
             label={t`Попередній місяць`}
-            disabled={selectedIndex === 0}
-            onClick={() => select(Math.max(0, selectedIndex - 1))}
+            disabled={!months || selectedIndex === 0}
+            onClick={() => step('ArrowLeft')}
           >
             <ChevronLeft className="size-4" aria-hidden="true" />
           </Stepper>
@@ -274,7 +327,7 @@ export function FinanceChart({
                   >
                     <dt>{i18n._(row.label)}</dt>
                     <dd className="whitespace-nowrap text-foreground tabular-nums">
-                      {formatUsd(selected[row.metric])}
+                      {formatMetric(selected[row.metric], row.metric, locale)}
                     </dd>
                   </div>
                 ))}
@@ -286,11 +339,11 @@ export function FinanceChart({
             <Trans>Торкніться стовпця, щоб побачити місяць</Trans>
           )}
         </div>
-        {selected && (
+        {withSteppers && (
           <Stepper
             label={t`Наступний місяць`}
-            disabled={selectedIndex === shown.length - 1}
-            onClick={() => select(Math.min(shown.length - 1, selectedIndex + 1))}
+            disabled={!months || selectedIndex === shown.length - 1}
+            onClick={() => step('ArrowRight')}
           >
             <ChevronRight className="size-4" aria-hidden="true" />
           </Stepper>
@@ -298,6 +351,7 @@ export function FinanceChart({
       </div>
 
       <div
+        ref={plotRef}
         role="img"
         aria-label={plotLabel}
         tabIndex={0}
@@ -322,12 +376,17 @@ export function FinanceChart({
             <MonthlyPlot
               data={shown.map((m) => ({ month: m.month, value: m[metric] }))}
               selectedIndex={selectedIndex}
+              scale={scale}
             />
           </Suspense>
         )}
       </div>
       <div className="mt-2">
-        <Legend label={i18n._(series.label)} withLoss={metric === 'profit'} />
+        <Legend
+          unit={months && scale.unit}
+          label={i18n._(series.label)}
+          withLoss={metric === 'profit'}
+        />
       </div>
       {months && <MonthsTable months={shown} />}
     </Card>

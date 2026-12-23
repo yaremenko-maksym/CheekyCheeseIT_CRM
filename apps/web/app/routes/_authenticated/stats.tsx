@@ -3,14 +3,12 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { i18n } from '@lingui/core'
-import { msg } from '@lingui/core/macro'
-import type { MessageDescriptor } from '@lingui/core'
 
 import { formatMonthLabel } from '@crm/shared'
 import { monthsInPeriod, type ChartPeriod } from '@/components/stats/chart-months'
 import { FinanceChart } from '@/components/stats/FinanceChart'
 import { formatUsd, isNegativeAmount } from '@/components/stats/format-usd'
+import { monthCountLabel, periodLabel } from '@/components/stats/period-label'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -22,6 +20,7 @@ import { PartnerAccountsSection } from './stats/components/partner-accounts/Part
 import {
   hasFailed,
   OfflineNotice,
+  RefreshFailed,
   StatsEmpty,
   StatsError,
   useOnline,
@@ -30,14 +29,6 @@ import { computeExtraStats } from './stats/utils/computeExtraStats'
 
 // Re-exported so existing importers (unit tests) keep resolving from the route module.
 export { receiverStatus } from './stats/components/IncomeComplianceSection'
-
-/**
- * task-i18n-stage3d-pr4 (template J-fin). «за {N} мес.» — a KPI `sub` is a plain string (not
- * JSX), so the JSX-only `<Plural>` component cannot be used here (урок #700) — an ICU string +
- * `i18n._(msg, {count})` instead. `satisfies` without `as const` — see the module-level
- * doc comment on `TYPE_LABEL_MESSAGES` in `finance/constants.ts` for why.
- */
-const AVG_MONTHS_SUFFIX_MESSAGE: MessageDescriptor = msg`за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}`
 
 export const Route = createFileRoute('/_authenticated/stats')({
   component: StatsPage,
@@ -54,7 +45,7 @@ function trendLabel(trend: number | null | undefined, suffix: string): string | 
 // Exported for the role-split unit test (stats.test.tsx). The route still binds
 // it via `Route.component = StatsPage` below.
 export function StatsPage() {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const locale = useLocale()
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -93,6 +84,8 @@ export function StatsPage() {
   const months = summary && monthsInPeriod(summary.monthly, period)
   const extra = (months && computeExtraStats({ monthly: months })) ?? undefined
   const isEmpty = months?.length === 0
+  const usd = (value: number | undefined, signed = false) =>
+    value === undefined ? undefined : formatUsd(value, locale, { signed })
 
   return (
     <div className="flex flex-col h-full" data-testid="stats-page-admin">
@@ -118,7 +111,17 @@ export function StatsPage() {
             )}
 
             <section className="space-y-3" data-testid="stats-finance-section">
-              <StatsHeading>
+              <StatsHeading
+                trailing={
+                  query.isRefetchError && (
+                    <RefreshFailed
+                      onRetry={() => void query.refetch()}
+                      busy={query.isFetching}
+                      testId="stats-stale"
+                    />
+                  )
+                }
+              >
                 <Trans>За весь час</Trans>
               </StatsHeading>
               <KpiGroup
@@ -126,16 +129,16 @@ export function StatsPage() {
                 items={[
                   {
                     label: t`Загальний дохід`,
-                    value: summary && formatUsd(summary.totalIncome),
+                    value: usd(summary?.totalIncome),
                     sub: trendLabel(extra?.incomeTrend, t`проти попер. місяця`),
                     // Stryker disable next-line BooleanLiteral: reserves a line at 1024 px; measured by the E2E «nothing moves».
                     longSub: true,
                   },
-                  { label: t`Витрати`, value: summary && formatUsd(summary.totalExpenses) },
-                  { label: t`Зарплати`, value: summary && formatUsd(summary.totalSalaries) },
+                  { label: t`Витрати`, value: usd(summary?.totalExpenses) },
+                  { label: t`Зарплати`, value: usd(summary?.totalSalaries) },
                   {
                     label: t`Чистий баланс`,
-                    value: summary && formatUsd(summary.netBalance),
+                    value: usd(summary?.netBalance),
                     negative: summary !== undefined && isNegativeAmount(summary.netBalance),
                   },
                 ]}
@@ -156,7 +159,8 @@ export function StatsPage() {
 
             {!isEmpty && (
               <section className="space-y-3" data-testid="stats-months-section">
-                <StatsHeading>
+                {/* The period belongs to the average and the best month. */}
+                <StatsHeading trailing={months && periodLabel(i18n, period, months.length)}>
                   <Trans>Місяці</Trans>
                 </StatsHeading>
                 <KpiGroup
@@ -164,12 +168,12 @@ export function StatsPage() {
                   items={[
                     {
                       label: t`Дохід за останній місяць`,
-                      value: extra && formatUsd(extra.lastMonth.income),
+                      value: usd(extra?.lastMonth.income),
                       sub: extra ? formatMonthLabel(extra.lastMonth.month, locale) : null,
                     },
                     {
                       label: t`Прибуток за останній місяць`,
-                      value: extra && formatUsd(extra.lastMonth.profit),
+                      value: usd(extra?.lastMonth.profit, true),
                       sub:
                         typeof extra?.profitMargin === 'number'
                           ? t`Маржа: ${extra.profitMargin.toFixed(1)}%`
@@ -178,14 +182,12 @@ export function StatsPage() {
                     },
                     {
                       label: t`Середній дохід на місяць`,
-                      value: extra && formatUsd(extra.avgMonthlyIncome),
-                      sub: months
-                        ? i18n._(AVG_MONTHS_SUFFIX_MESSAGE.id, { count: months.length })
-                        : null,
+                      value: usd(extra?.avgMonthlyIncome),
+                      sub: months ? monthCountLabel(i18n, months.length) : null,
                     },
                     {
                       label: t`Найкращий місяць`,
-                      value: extra && formatUsd(extra.bestMonth.income),
+                      value: usd(extra?.bestMonth.income),
                       sub: extra ? formatMonthLabel(extra.bestMonth.month, locale) : null,
                     },
                   ]}

@@ -57,12 +57,12 @@ describe('LegacyBreakdownCard (en)', () => {
       'Earlier period (to 30 Nov)',
     )
     expect(card).toHaveTextContent('In the owner’s hands')
-    expect(screen.getByTestId('manager-legacy-owner-holding')).toHaveTextContent('$105,502.22')
+    expect(screen.getByTestId('manager-legacy-owner-holding')).toHaveTextContent('105,502.22 USD')
     expect(card).toHaveTextContent('In your hands')
-    expect(screen.getByTestId('manager-legacy-partner-holding')).toHaveTextContent('$100,809.70')
+    expect(screen.getByTestId('manager-legacy-partner-holding')).toHaveTextContent('100,809.70 USD')
     expect(card).toHaveTextContent('Earlier balance (half the difference)')
-    expect(screen.getByTestId('manager-legacy-figure')).toHaveTextContent('$2,346.26')
-    expect(card).toHaveTextContent('CheekyCheeseIT owes you $2,346.26')
+    expect(screen.getByTestId('manager-legacy-figure')).toHaveTextContent('2,346.26 USD')
+    expect(card).toHaveTextContent('CheekyCheeseIT owes you 2,346.26 USD')
     expect(screen.getByTestId('manager-legacy-late-note')).toHaveTextContent(
       'Includes 3 entries booked on or after 1 December',
     )
@@ -96,10 +96,10 @@ describe('LegacyBreakdownCard (en)', () => {
   it('a negative legacy is destructive and reads as the manager owing', () => {
     renderCard(account({ legacy: -120.5, balance: -100 }))
     const figure = screen.getByTestId('manager-legacy-figure')
-    expect(figure).toHaveTextContent(/[−-]\$120\.50/)
+    expect(figure).toHaveTextContent(/[−-]120\.50 USD/)
     expect(figure).toHaveClass('text-destructive')
     expect(screen.getByTestId('manager-legacy-breakdown')).toHaveTextContent(
-      'You owe CheekyCheeseIT $120.50',
+      'You owe CheekyCheeseIT 120.50 USD',
     )
   })
 

@@ -13,9 +13,9 @@ import {
 import type { BarShapeProps } from 'recharts'
 
 import { useLocale } from '@/lib/i18n'
-import { PLOT_LEFT, PLOT_RIGHT, shortMonth, yDomain } from './chart-months'
+import { PLOT_LEFT, PLOT_RIGHT, shortMonth } from './chart-months'
+import { formatBarValue, formatTick, type ChartScale } from './chart-scale'
 import { CHART_THEME } from './chart-theme'
-import { formatUsdTick } from './format-usd'
 import { MonthBar } from './MonthBar'
 
 const TICK = { fontSize: 11, fill: CHART_THEME.axis }
@@ -24,12 +24,14 @@ export interface MonthlyPlotProps {
   data: { month: string; value: number }[]
   /** -1: no month is selected. */
   selectedIndex: number
+  scale: ChartScale
 }
 
 /** The drawing only: selection, keyboard and the readable values live in `FinanceChart`. */
-export function MonthlyPlot({ data, selectedIndex }: MonthlyPlotProps) {
+export function MonthlyPlot({ data, selectedIndex, scale }: MonthlyPlotProps) {
   const locale = useLocale()
   const hatchId = useId()
+  const labels = data.map((d) => formatBarValue(d.value, scale.unit, locale))
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
@@ -61,11 +63,13 @@ export function MonthlyPlot({ data, selectedIndex }: MonthlyPlotProps) {
         />
         <YAxis
           tick={TICK}
-          tickFormatter={formatUsdTick}
+          ticks={scale.ticks}
+          interval={0}
+          tickFormatter={(value: number) => formatTick(value, scale.unit, locale)}
           tickLine={false}
           axisLine={false}
           width={PLOT_LEFT}
-          domain={yDomain(data.map((d) => d.value))}
+          domain={scale.domain}
         />
         <ReferenceLine y={0} stroke={CHART_THEME.grid} strokeWidth={1.5} />
         <Bar
@@ -80,6 +84,7 @@ export function MonthlyPlot({ data, selectedIndex }: MonthlyPlotProps) {
               height={height}
               // After a switch to a shorter period recharts draws the old bars once more: no month there.
               value={data[index]?.value ?? 0}
+              label={labels[index] ?? ''}
               lossFill={`url(#${hatchId})`}
               state={
                 selectedIndex < 0 ? undefined : index === selectedIndex ? 'selected' : 'dimmed'

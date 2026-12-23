@@ -149,7 +149,7 @@ function kpis(testId: string): (string | undefined)[][] {
       label.textContent ?? '',
       ...within(row)
         .getAllByRole('definition')
-        .map((dd) => dd.textContent?.replace('\u00a0', ' ').trim()),
+        .map((dd) => dd.textContent?.replace(/\s/g, ' ').trim()),
     ]
   })
 }
@@ -165,19 +165,20 @@ beforeEach(() => {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 /**
- * Money parity. The values below were printed by the previous /stats screen (origin/main at
+ * Money parity. The amounts below were printed by the previous /stats screen (origin/main at
  * 5ea6f6c8a) for `FOURTEEN_MONTHS_SUMMARY`; the redesigned one must print the same for the whole
- * history. Two deliberate differences: the minus of the trend is U+2212 (was "-8.0%") and the
- * average is labelled «Середній дохід на місяць» (was «Середній дохід / міс.»).
+ * history. Deliberate differences: the shared money format (was "$252,601.64"), a plus on a profit,
+ * the minus of the trend is U+2212 (was "-8.0%") and the average is labelled «Середній дохід на
+ * місяць» (was «Середній дохід / міс.»).
  */
 describe('StatsPage — the same figures as before the redesign', () => {
   it('all time', () => {
     setup('ADMIN', FOURTEEN_MONTHS_SUMMARY)
     expect(kpis('stats-kpis-all-time')).toEqual([
-      ['Загальний дохід', '$252,601.64', '−8.0% проти попер. місяця'],
-      ['Витрати', '$77,201.34'],
-      ['Зарплати', '$95,900.20'],
-      ['Чистий баланс', '$79,500.10'],
+      ['Загальний дохід', '252 601,64 USD', '−8.0% проти попер. місяця'],
+      ['Витрати', '77 201,34 USD'],
+      ['Зарплати', '95 900,20 USD'],
+      ['Чистий баланс', '79 500,10 USD'],
     ])
   })
 
@@ -185,10 +186,10 @@ describe('StatsPage — the same figures as before the redesign', () => {
     setup('ADMIN', FOURTEEN_MONTHS_SUMMARY)
     await userEvent.click(screen.getByRole('button', { name: 'all' }))
     expect(kpis('stats-kpis-months')).toEqual([
-      ['Дохід за останній місяць', '$19,600.40', 'листопад 2026 р.'],
-      ['Прибуток за останній місяць', '$6,500.10', 'Маржа: 33.2%'],
-      ['Середній дохід на місяць', '$18,042.97', 'за 14 місяців'],
-      ['Найкращий місяць', '$24,123.45', 'жовтень 2025 р.'],
+      ['Дохід за останній місяць', '19 600,40 USD', 'листопад 2026 р.'],
+      ['Прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33.2%'],
+      ['Середній дохід на місяць', '18 042,97 USD', '14 місяців з даними'],
+      ['Найкращий місяць', '24 123,45 USD', 'жовтень 2025 р.'],
     ])
   })
 })
@@ -196,24 +197,29 @@ describe('StatsPage — the same figures as before the redesign', () => {
 describe('StatsPage — the chart period', () => {
   // Counted by hand: 212601.64 / 12 and 110200.40 / 6. October 2025 is outside both periods.
   it.each([
-    ['12', '$17,716.80', 'за 12 місяців'],
-    ['6', '$18,366.73', 'за 6 місяців'],
-  ])('%s months: scopes the average and the best month only', async (period, avg, caption) => {
-    setup('ADMIN', FOURTEEN_MONTHS_SUMMARY)
-    await userEvent.click(screen.getByRole('button', { name: period }))
-    expect(screen.getByTestId('chart-stub')).toHaveAttribute('data-months', period)
-    expect(kpis('stats-kpis-months')).toEqual([
-      ['Дохід за останній місяць', '$19,600.40', 'листопад 2026 р.'],
-      ['Прибуток за останній місяць', '$6,500.10', 'Маржа: 33.2%'],
-      ['Середній дохід на місяць', avg, caption],
-      ['Найкращий місяць', '$21,300.00', 'жовтень 2026 р.'],
-    ])
-    expect(kpis('stats-kpis-all-time')[0]).toEqual([
-      'Загальний дохід',
-      '$252,601.64',
-      '−8.0% проти попер. місяця',
-    ])
-  })
+    ['12', '17 716,80 USD', '12 місяців з даними', 'за останні 12 місяців з даними'],
+    ['6', '18 366,73 USD', '6 місяців з даними', 'за останні 6 місяців з даними'],
+  ])(
+    '%s months: scopes the average and the best month only',
+    async (period, avg, caption, scope) => {
+      setup('ADMIN', FOURTEEN_MONTHS_SUMMARY)
+      await userEvent.click(screen.getByRole('button', { name: period }))
+      expect(screen.getByTestId('chart-stub')).toHaveAttribute('data-months', period)
+      expect(kpis('stats-kpis-months')).toEqual([
+        ['Дохід за останній місяць', '19 600,40 USD', 'листопад 2026 р.'],
+        ['Прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33.2%'],
+        ['Середній дохід на місяць', avg, caption],
+        ['Найкращий місяць', '21 300,00 USD', 'жовтень 2026 р.'],
+      ])
+      expect(screen.getByTestId('stats-months-section')).toHaveTextContent(scope)
+      expect(kpis('stats-kpis-all-time')).toEqual([
+        ['Загальний дохід', '252 601,64 USD', '−8.0% проти попер. місяця'],
+        ['Витрати', '77 201,34 USD'],
+        ['Зарплати', '95 900,20 USD'],
+        ['Чистий баланс', '79 500,10 USD'],
+      ])
+    },
+  )
 
   it('opens on 12 months', () => {
     setup('ADMIN', FOURTEEN_MONTHS_SUMMARY)
@@ -224,7 +230,7 @@ describe('StatsPage — the chart period', () => {
 
 describe('StatsPage — signs and missing captions', () => {
   it.each(['uk', 'en'] as const)(
-    'a negative total reads minus, then the dollar sign, on every KPI (%s)',
+    'a negative total has one minus before its digits on every KPI (%s)',
     async (locale) => {
       await loadCatalog(locale)
       try {
@@ -235,10 +241,11 @@ describe('StatsPage — signs and missing captions', () => {
           netBalance: -67985724,
           monthly: [{ month: '2026-06', income: -4, expenses: 0, salaries: 0, profit: -5 }],
         })
-        const text = screen.getByTestId('stats-page-admin').textContent ?? ''
-        for (const amount of ['1.00', '2.00', '3.00', '67,985,724.00', '4.00', '5.00'])
-          expect(text).toContain(`−$${amount}`)
-        expect(text).not.toContain('$-')
+        const figures = [...kpis('stats-kpis-all-time'), ...kpis('stats-kpis-months')]
+        const [big, dot] = locale === 'uk' ? ['67 985 724', ','] : ['67,985,724', '.']
+        expect(figures.map((k) => k[1])).toEqual(
+          ['1', '2', '3', big, '4', '5', '4', '4'].map((n) => `−${n}${dot}00 USD`),
+        )
       } finally {
         await loadCatalog('uk')
       }
@@ -251,17 +258,28 @@ describe('StatsPage — signs and missing captions', () => {
       netBalance: -5,
       monthly: [{ month: '2026-06', income: 4, expenses: 0, salaries: 0, profit: -0.004 }],
     })
-    expect(screen.getByText('−$5.00')).toHaveClass('text-red-400')
-    expect(screen.getByText('−$2.00')).toHaveClass('text-foreground')
-    expect(screen.getByText('$0.00')).toHaveClass('text-foreground')
+    expect(screen.getByText('−5,00 USD')).toHaveClass('text-red-400')
+    expect(screen.getByText('−2,00 USD')).toHaveClass('text-foreground')
+    expect(screen.getByText('0,00 USD')).toHaveClass('text-foreground')
   })
 
   it('a loss last month takes the loss colour, a positive balance does not', () => {
     setup('ADMIN', {
       monthly: [{ month: '2026-06', income: 4, expenses: 0, salaries: 0, profit: -7 }],
     })
-    expect(screen.getByText('−$7.00')).toHaveClass('text-red-400')
-    expect(screen.getByText('$5,000.00')).toHaveClass('text-foreground')
+    expect(screen.getByText('−7,00 USD')).toHaveClass('text-red-400')
+    expect(screen.getByText('5 000,00 USD')).toHaveClass('text-foreground')
+  })
+
+  it('a profit has a plus, a zero one and a positive balance have no sign', () => {
+    const { unmount } = setup('ADMIN')
+    expect(kpis('stats-kpis-months')[1]![1]).toBe('+3 000,00 USD')
+    expect(kpis('stats-kpis-all-time')[3]![1]).toBe('5 000,00 USD')
+    unmount()
+    setup('ADMIN', {
+      monthly: [{ month: '2026-06', income: 4, expenses: 4, salaries: 0, profit: 0 }],
+    })
+    expect(kpis('stats-kpis-months')[1]![1]).toBe('0,00 USD')
   })
 
   it('growth has a plus; no previous month and no income leave the line empty, not missing', () => {
@@ -272,8 +290,8 @@ describe('StatsPage — signs and missing captions', () => {
     setup('ADMIN', {
       monthly: [{ month: '2026-06', income: 0, expenses: 5, salaries: 0, profit: -5 }],
     })
-    expect(kpis('stats-kpis-all-time')[0]).toEqual(['Загальний дохід', '$10,000.00', ''])
-    expect(kpis('stats-kpis-months')[1]).toEqual(['Прибуток за останній місяць', '−$5.00', ''])
+    expect(kpis('stats-kpis-all-time')[0]).toEqual(['Загальний дохід', '10 000,00 USD', ''])
+    expect(kpis('stats-kpis-months')[1]).toEqual(['Прибуток за останній місяць', '−5,00 USD', ''])
   })
 
   it('an unchanged income counts as growth (+0.0%)', () => {
@@ -366,7 +384,7 @@ describe('StatsPage — empty, error, offline', () => {
       netBalance: 0,
       monthly: [],
     })
-    expect(kpis('stats-kpis-all-time').map((k) => k[1])).toEqual(Array(4).fill('$0.00'))
+    expect(kpis('stats-kpis-all-time').map((k) => k[1])).toEqual(Array(4).fill('0,00 USD'))
     expect(screen.getByTestId('stats-empty')).toHaveTextContent(
       'Ще немає данихГрафік і підсумки з’являться після першого оплаченого доходу.',
     )
@@ -394,10 +412,19 @@ describe('StatsPage — empty, error, offline', () => {
     expect(refetch).not.toHaveBeenCalled()
   })
 
-  it('a failed refresh keeps the figures that are already there', () => {
-    setupQuery('ADMIN', { data: makeSummary(), errorUpdateCount: 1 })
+  it('a failed refresh keeps the figures and says so beside the heading, with a retry', async () => {
+    setupQuery('ADMIN', { data: makeSummary(), errorUpdateCount: 1, isRefetchError: true })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByText('$10,000.00')).toBeInTheDocument()
+    expect(screen.getByText('10 000,00 USD')).toBeInTheDocument()
+    const stale = screen.getByTestId('stats-stale')
+    expect(stale).toHaveTextContent('Не оновлено')
+    await userEvent.click(within(stale).getByRole('button', { name: 'Повторити' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('no such warning while the figures are fresh', () => {
+    setup('ADMIN')
+    expect(screen.queryByTestId('stats-stale')).not.toBeInTheDocument()
   })
 
   it('offline with data: a banner over the last figures, gone when the network is back', () => {
@@ -406,7 +433,7 @@ describe('StatsPage — empty, error, offline', () => {
     expect(screen.getByTestId('stats-offline')).toHaveTextContent(
       'Немає з’єднання. Показано останні завантажені дані.',
     )
-    expect(screen.getByText('$10,000.00')).toBeInTheDocument()
+    expect(screen.getByText('10 000,00 USD')).toBeInTheDocument()
     network.online = true
     act(() => network.listeners.forEach((cb) => cb()))
     expect(screen.queryByTestId('stats-offline')).not.toBeInTheDocument()

@@ -1,0 +1,60 @@
+import { formatNumber, type Locale } from '@crm/shared'
+
+import { MINUS } from './format-usd'
+
+/** What one step of the axis labels stands for; the legend names it. */
+export type ChartUnit = 1 | 1_000 | 1_000_000
+
+export interface ChartScale {
+  domain: [number, number]
+  /** Round numbers, lowest first; zero is always one of them. */
+  ticks: number[]
+  unit: ChartUnit
+}
+
+/** The smallest round number (one digit, then zeros) that is not below `raw`. */
+function roundStep(raw: number): number {
+  const power = 10 ** Math.floor(Math.log10(raw))
+  return ([1, 2, 4, 5, 8].find((n) => n * power >= raw) ?? 10) * power
+}
+
+/** Axis of the monthly bars (USD): at most four steps across the range, zero included. */
+export function chartScale(values: readonly number[]): ChartScale {
+  const min = Math.min(0, ...values)
+  const max = Math.max(0, ...values)
+  const range = max - min
+  if (range === 0) return { domain: [0, 1], ticks: [0], unit: 1 }
+
+  const size = Math.max(max, -min)
+  const unit = size >= 1_000_000 ? 1_000_000 : size >= 1_000 ? 1_000 : 1
+  // Not finer than a cent, the smallest amount a label can show.
+  const step = Math.max(roundStep(range / 4), 0.01)
+  // The larger side gets a tick at or past its bar, the smaller one only the ticks it reaches.
+  const last = -min > max ? Math.floor(max / step) : Math.ceil(max / step)
+  const ticks: number[] = []
+  // `+ 0` turns a `-0` into `0`.
+  for (let i = Math.ceil(min / step); i <= last; i++) ticks.push(i * step + 0)
+  return {
+    // A tenth of the range under the lowest loss holds its value label.
+    domain: [min < 0 ? min - range / 10 : 0, Math.max(max, last * step)],
+    ticks,
+    unit,
+  }
+}
+
+/** Axis label in the unit: `8`, `−0,4`. */
+export function formatTick(value: number, unit: ChartUnit, locale: Locale): string {
+  return formatNumber(value / unit, locale, { maximumFractionDigits: 2 }).replace('-', MINUS)
+}
+
+/** Value label of a bar in the unit: `+7,8`; a value too small for the unit prints as a bare zero. */
+export function formatBarValue(value: number, unit: ChartUnit, locale: Locale): string {
+  const digits =
+    unit === 1
+      ? { maximumFractionDigits: 2 }
+      : { minimumFractionDigits: 1, maximumFractionDigits: 1 }
+  return formatNumber(value / unit, locale, { ...digits, signDisplay: 'exceptZero' }).replace(
+    '-',
+    MINUS,
+  )
+}

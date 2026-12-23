@@ -43,18 +43,17 @@ export function StatCard({
               data-slot="stat-value"
               // One line: a money figure never wraps or truncates. Sized by the card, not the viewport,
               // in three steps so the figure is as large as fits. Room needed (Inter, bold, tabular):
-              // a signed 8-digit amount (15 chars) ~205px at text-2xl, ~171px at text-xl; the same
-              // with the stale `≈ ` prefix (17 chars) ~235px and ~196px. So a figure over 15 chars
-              // steps up later. leading-8 at every size: the card is as tall at text-lg as at
-              // text-2xl, so one skeleton height fits every width.
-              // shortcut: fit verified up to signed 8-digit amounts (`-$12,345,678.90`, and with the
-              // stale `≈ ` prefix); a 9-10 digit one runs past the card padding at text-lg on the
-              // narrowest cards (no wrap, no ellipsis). Switch to a compact format ($123.4M) when
-              // totals reach 9 digits.
+              // up to 15 chars (`−234 567,90 USD`) ~205px at text-2xl, ~171px at text-xl; a signed
+              // 8-digit amount with the stale `≈ ` prefix (20 chars) ~277px and ~231px. So a figure
+              // over 15 chars steps up later. leading-8 at every size: the card is as tall at text-lg
+              // as at text-2xl, so one skeleton height fits every width.
+              // shortcut: fit verified up to `≈ −12 345 678,90 USD`; a longer one runs past the card
+              // padding at text-lg on the narrowest cards (no wrap, no ellipsis). Switch to a compact
+              // format when totals reach 9 digits.
               className={cn(
                 'text-lg leading-8 font-bold tabular-nums whitespace-nowrap',
                 value.length > 15
-                  ? '@min-[13rem]:text-xl @min-[16rem]:text-2xl'
+                  ? '@min-[15rem]:text-xl @min-[18rem]:text-2xl'
                   : '@min-[11rem]:text-xl @min-[13rem]:text-2xl',
                 colorMap[color],
               )}

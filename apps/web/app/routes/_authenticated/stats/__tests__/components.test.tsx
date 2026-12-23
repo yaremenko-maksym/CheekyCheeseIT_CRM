@@ -87,6 +87,15 @@ describe('computeExtraStats', () => {
     expect(r.bestMonth).toBe(a)
   })
 
+  // The float sums are 0.8049999999999999 and 0.30000000000000004.
+  it('averages money exactly', () => {
+    const b = { month: '2026-05', income: 0.7, expenses: 0, salaries: 0, profit: 0.1 }
+    const c = { month: '2026-06', income: 0.105, expenses: 0, salaries: 0, profit: 0.2 }
+    const r = computeExtraStats(summaryWith([b, c]))!
+    expect(r.avgMonthlyIncome).toBe(0.4025)
+    expect(r.avgMonthlyProfit).toBe(0.15)
+  })
+
   it('negative trend when income dropped', () => {
     const b = { month: '2026-05', income: 200, expenses: 0, salaries: 0, profit: 0 }
     const c = { month: '2026-06', income: 100, expenses: 0, salaries: 0, profit: 0 }
@@ -113,11 +122,11 @@ describe('computeExtraStats', () => {
 // ── StatCard (the MANAGER balance card) ───────────────────────────────────────
 
 describe('StatCard', () => {
-  const base = { title: 'Title', value: '$1.00', icon: <i data-testid="ico" /> }
+  const base = { title: 'Title', value: '1.00 USD', icon: <i data-testid="ico" /> }
 
   it('renders the title, the value and the testid', () => {
     render(<StatCard {...base} color="blue" testId="kpi-x" />)
-    expect(screen.getByTestId('kpi-x')).toHaveTextContent('Title$1.00')
+    expect(screen.getByTestId('kpi-x')).toHaveTextContent('Title1.00 USD')
   })
 
   it('omits the testid attribute when not provided', () => {
@@ -130,7 +139,7 @@ describe('StatCard', () => {
     ['blue', 'text-blue-500', 'bg-blue-500/10'],
   ] as const)('color %s -> value %s / icon box %s', (color, text, bg) => {
     render(<StatCard {...base} color={color} />)
-    expect(screen.getByText('$1.00')).toHaveClass(
+    expect(screen.getByText('1.00 USD')).toHaveClass(
       'text-lg',
       'leading-8',
       '@min-[11rem]:text-xl',
@@ -149,16 +158,16 @@ describe('StatCard', () => {
     )
   })
 
-  // SO-R9-M-1: a figure over 15 chars (a stale `≈ ` prefix on a signed 8-digit amount, ~235px at
+  // SO-R9-M-1: a figure over 15 chars (a stale `≈ ` prefix on a signed 8-digit amount, ~277px at
   // 24px) steps up later than a short one, so it still fits one line on the narrowest cards.
   it('steps a long value up later than a short one', () => {
-    render(<StatCard {...base} color="blue" value={'≈ −$12 345 678,90'} />)
-    const value = screen.getByText('≈ −$12 345 678,90')
-    expect(value).toHaveClass('@min-[13rem]:text-xl', '@min-[16rem]:text-2xl')
+    render(<StatCard {...base} color="blue" value={'≈ −12 345 678,90 USD'} />)
+    const value = screen.getByText('≈ −12 345 678,90 USD')
+    expect(value).toHaveClass('@min-[15rem]:text-xl', '@min-[18rem]:text-2xl')
     expect(value).not.toHaveClass('@min-[11rem]:text-xl', '@min-[13rem]:text-2xl')
     // 15 chars is still the short rule.
-    render(<StatCard {...base} color="blue" value={'-$12,345,678.90'} />)
-    expect(screen.getByText('-$12,345,678.90')).toHaveClass('@min-[13rem]:text-2xl')
+    render(<StatCard {...base} color="blue" value={'−234 567,90 USD'} />)
+    expect(screen.getByText('−234 567,90 USD')).toHaveClass('@min-[13rem]:text-2xl')
   })
 
   // QA-R7-HIGH-1: the icon shares the title row, never the value's row, so the value gets the full width.
@@ -166,8 +175,8 @@ describe('StatCard', () => {
     render(<StatCard {...base} color="blue" />)
     const titleRow = screen.getByTestId('ico').parentElement!.parentElement!
     expect(titleRow).toContainElement(screen.getByText('Title'))
-    expect(titleRow).not.toContainElement(screen.getByText('$1.00'))
-    expect(screen.getByText('$1.00').closest('.\\@container')).not.toBeNull()
+    expect(titleRow).not.toContainElement(screen.getByText('1.00 USD'))
+    expect(screen.getByText('1.00 USD').closest('.\\@container')).not.toBeNull()
   })
 
   // QA-R8-LOW-1 / SO-R8-L-5: with no value yet, a bar of the value's 32px line stands in for it,
@@ -177,7 +186,7 @@ describe('StatCard', () => {
     expect(container.querySelector('[data-slot="stat-value-skeleton"]')).toHaveClass('h-8', 'w-32')
     expect(container.querySelector('[data-slot="stat-value"]')).toBeNull()
     rerender(<StatCard {...base} color="blue" />)
-    expect(container.querySelector('[data-slot="stat-value"]')).toHaveTextContent('$1.00')
+    expect(container.querySelector('[data-slot="stat-value"]')).toHaveTextContent('1.00 USD')
     expect(container.querySelector('[data-slot="stat-value-skeleton"]')).toBeNull()
   })
 })
@@ -186,9 +195,9 @@ describe('StatCard', () => {
 
 describe('KpiGroup and StatsHeading', () => {
   it('a KPI without a caption yet holds its line with a no-break space', () => {
-    render(<KpiGroup testId="k" items={[{ label: 'Дохід', value: '$1.00', sub: null }]} />)
+    render(<KpiGroup testId="k" items={[{ label: 'Дохід', value: '1.00 USD', sub: null }]} />)
     const [value, caption] = screen.getAllByRole('definition')
-    expect(value).toHaveTextContent('$1.00')
+    expect(value).toHaveTextContent('1.00 USD')
     expect(caption!.textContent).toBe('\u00a0')
   })
 

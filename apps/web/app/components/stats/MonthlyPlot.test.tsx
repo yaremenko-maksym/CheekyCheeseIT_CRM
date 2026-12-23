@@ -5,6 +5,7 @@ import { cloneElement, type ReactElement } from 'react'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { chartScale } from './chart-scale'
 import { MonthlyPlot } from './MonthlyPlot'
 
 vi.mock('recharts', async (original) => ({
@@ -13,15 +14,19 @@ vi.mock('recharts', async (original) => ({
     children,
   }: {
     children: ReactElement<{ width: number; height: number }>
-  }) => cloneElement(children, { width: 668, height: 240 }),
+  }) => cloneElement(children, { width: 652, height: 240 }),
 }))
 
 const months = (values: number[]) =>
   values.map((value, i) => ({ month: `2026-${String(i + 1).padStart(2, '0')}`, value }))
+const plot = (values: number[], selectedIndex = -1) => (
+  <MonthlyPlot data={months(values)} selectedIndex={selectedIndex} scale={chartScale(values)} />
+)
 const draw = (values: number[], selectedIndex = -1) =>
-  render(<MonthlyPlot data={months(values)} selectedIndex={selectedIndex} />, {
-    wrapper: I18nTestProvider,
-  })
+  render(plot(values, selectedIndex), { wrapper: I18nTestProvider })
+const axis = (root: HTMLElement) =>
+  // `tspan` skips the hidden span recharts measures text with.
+  [...root.querySelectorAll('.recharts-yAxis-tick-labels tspan')].map((t) => t.textContent)
 const bars = (root: HTMLElement) => [...root.querySelectorAll('.recharts-bar-rectangle rect')]
 
 beforeEach(async () => {
@@ -30,16 +35,16 @@ beforeEach(async () => {
 
 describe('MonthlyPlot', () => {
   it('gives every tick its own label when all months are a loss of nearly the same size', () => {
-    draw([-1000000, -1005000, -1010000])
-    // `tspan` skips the hidden span recharts measures text with.
-    const ticks = screen.getAllByText(/^−?\$/, { selector: 'tspan' })
-    expect(ticks.map((tick) => tick.textContent)).toEqual([
-      '−$1.01M',
-      '−$711K',
-      '−$411K',
-      '−$111K',
-      '$0',
-    ])
+    const { container } = draw([-1000000, -1005000, -1010000])
+    expect(axis(container)).toEqual(['−0,8', '−0,4', '0'])
+  })
+
+  it('round ticks from zero, in the unit of the legend, with the decimal sign of the language', async () => {
+    const { container, unmount } = draw([7800, -1100])
+    expect(axis(container)).toEqual(['0', '4', '8'])
+    unmount()
+    await loadCatalog('en')
+    expect(axis(draw([-1000000]).container)).toEqual(['−0.8', '−0.4', '0'])
   })
 
   it('names the months in the locale, short', () => {
@@ -59,18 +64,18 @@ describe('MonthlyPlot', () => {
 
   it('labels every bar when there is room', () => {
     draw([7800, -1100])
-    expect(screen.getByText('$7.8K', { selector: 'text' })).toBeInTheDocument()
-    expect(screen.getByText('−$1.1K', { selector: 'text' })).toBeInTheDocument()
+    expect(screen.getByText('+7,8', { selector: 'text' })).toBeInTheDocument()
+    expect(screen.getByText('−1,1', { selector: 'text' })).toBeInTheDocument()
   })
 
   it('the selected month keeps full ink with a ring, the others dim; none dims at rest', () => {
     const { container, rerender } = draw([100, 200, 300], 1)
     expect(bars(container).map((b) => b.getAttribute('opacity'))).toEqual(['0.45', '1', '0.45'])
     expect(bars(container)[1]).toHaveAttribute('stroke', 'var(--foreground)')
-    rerender(<MonthlyPlot data={months([100, 200, 300])} selectedIndex={-1} />)
+    rerender(plot([100, 200, 300]))
     expect(bars(container).map((b) => b.getAttribute('opacity'))).toEqual(['1', '1', '1'])
     expect(bars(container)[1]).toHaveAttribute('stroke', 'none')
-    rerender(<MonthlyPlot data={months([100, 200, 300])} selectedIndex={0} />)
+    rerender(plot([100, 200, 300], 0))
     expect(bars(container).map((b) => b.getAttribute('opacity'))).toEqual(['1', '0.45', '0.45'])
   })
 
@@ -90,16 +95,16 @@ describe('MonthlyPlot', () => {
   it('a shorter period does not break on the bars recharts still draws from the longer one', () => {
     const { container, rerender } = draw(Array.from({ length: 12 }, (_, i) => (i + 1) * 100))
     expect(bars(container)).toHaveLength(12)
-    rerender(<MonthlyPlot data={months([100, 200, 300, 400, 500, 600])} selectedIndex={-1} />)
+    rerender(plot([100, 200, 300, 400, 500, 600]))
     expect(bars(container)).toHaveLength(6)
   })
 
   it('each band is where the press handler looks for it', () => {
     const { container } = draw([100, 200, 300])
-    // 668 px: 56 px axis, 12 px right inset, three bands of 200 px, bars centred in them.
+    // 652 px: 40 px axis, 12 px right inset, three bands of 200 px, bars centred in them.
     const centres = bars(container).map(
       (b) => Number(b.getAttribute('x')) + Number(b.getAttribute('width')) / 2,
     )
-    expect(centres).toEqual([156, 356, 556])
+    expect(centres).toEqual([140, 340, 540])
   })
 })

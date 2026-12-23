@@ -5,6 +5,7 @@ import { Trans } from '@lingui/react/macro'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 
 const subscribeOnline = (onChange: () => void) => onlineManager.subscribe(onChange)
 const isOnline = () => onlineManager.isOnline()
@@ -23,25 +24,73 @@ export function RetryButton({
   onRetry,
   busy,
   testId,
+  variant = 'secondary',
+  className,
+}: {
+  onRetry: () => void
+  busy: boolean
+  testId: string
+  variant?: 'secondary' | 'link'
+  className?: string
+}) {
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      aria-disabled={busy || undefined}
+      onClick={() => {
+        if (!busy) onRetry()
+      }}
+      className={cn('h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9', className)}
+      data-testid={testId}
+    >
+      <RotateCw className="motion-safe:in-aria-disabled:animate-spin" aria-hidden="true" />
+      <Trans>Повторити</Trans>
+    </Button>
+  )
+}
+
+/**
+ * The figures on screen are from the last good load. One text line high (the button's 44 px reach over
+ * the gaps around it), so it can stand in a reserved line and nothing moves.
+ */
+export function RefreshFailed({
+  onRetry,
+  busy,
+  testId,
 }: {
   onRetry: () => void
   busy: boolean
   testId: string
 }) {
   return (
-    <Button
-      type="button"
-      variant="secondary"
-      aria-disabled={busy || undefined}
-      onClick={() => {
-        if (!busy) onRetry()
-      }}
-      className="h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
+    <div
+      role="status"
       data-testid={testId}
+      className="flex h-[18px] items-center gap-1.5 text-[13px] whitespace-nowrap text-foreground"
     >
-      <RotateCw className="motion-safe:in-aria-disabled:animate-spin" aria-hidden="true" />
-      <Trans>Повторити</Trans>
-    </Button>
+      <CloudAlert className="size-4 shrink-0 text-amber-500" aria-hidden="true" />
+      <Trans>Не оновлено</Trans>
+      <RetryButton
+        onRetry={onRetry}
+        busy={busy}
+        testId={`${testId}-retry`}
+        variant="link"
+        className="-my-4 px-2 text-[13px]"
+      />
+    </div>
+  )
+}
+
+/** A block's standing note; a warning takes its place, over the same reserved lines. */
+export function NoteLine({ children, warning }: { children: ReactNode; warning: ReactNode }) {
+  return (
+    <div className="grid *:col-start-1 *:row-start-1">
+      <p className={cn('text-[13px] leading-[18px] text-muted-foreground', warning && 'invisible')}>
+        {children}
+      </p>
+      {warning}
+    </div>
   )
 }
 

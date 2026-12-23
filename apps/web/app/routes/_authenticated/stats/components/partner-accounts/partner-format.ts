@@ -2,6 +2,7 @@ import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
 import { DEFAULT_LOCALE, formatMonthLabel, type Locale, type PartnerAccountDto } from '@crm/shared'
 import { formatUsd, isNegativeAmount } from '@/components/stats/format-usd'
+import { sumMoney } from '@/components/stats/sum-money'
 
 export { isNegativeAmount }
 
@@ -34,8 +35,8 @@ export function activeLocale(): Locale {
 }
 
 /**
- * The one string form of a partner-account figure (§3.4): `$` + locale grouping + two decimals,
- * U+2212 minus before the `$`, never `−$0.00`, `≈ ` when approximate, the Unknown label for null.
+ * The one string form of a partner-account figure (§3.4, in the shared money format): U+2212 minus,
+ * never `−0.00 USD`, `≈ ` when approximate, the Unknown label for null.
  */
 export function formatPartnerAmount(
   value: number | null,
@@ -53,7 +54,7 @@ export interface PartnerStatus {
 
 /**
  * §3.2: unknown wins over negative — an unknown balance is never shown as "not negative".
- * `negative` follows the displayed cents, not the server flag, so a `-0.004` balance (`$0.00`)
+ * `negative` follows the displayed cents, not the server flag, so a `-0.004` balance (`0.00 USD`)
  * never gets a red badge next to a non-negative figure.
  */
 export function partnerStatus(account: PartnerAccountDto): PartnerStatus {
@@ -90,7 +91,7 @@ export function groupDrilldown(
         ? (row.projectName ?? i18n._(msg`Без проєкту`))
         : formatMonthLabel(row.periodMonth, activeLocale())
     const prev = groups.get(key)
-    groups.set(key, { key, label, earned: (prev?.earned ?? 0) + row.earned })
+    groups.set(key, { key, label, earned: sumMoney([prev?.earned ?? 0, row.earned]) })
   }
   const list = [...groups.values()]
   return by === 'project'
