@@ -271,14 +271,14 @@ export function normaliseContactText(
 } {
   // Most text has nothing to cluster and is NFKC already: every code point is then its own cluster
   // and maps to itself, so the per-cluster loop below would return the text unchanged.
-  // Stryker disable next-line ConditionalExpression,BlockStatement: `false` and `{}` are equivalent (the loop returns the same); the `true` forms are killed when unsuppressed
-  if (
+  const unchanged =
     // Stryker disable next-line ConditionalExpression: equivalent — `false` only skips the fast path, and the loop returns the same
     !CLUSTERED_CHAR.test(text) &&
     // Stryker disable next-line LogicalOperator: equivalent — `&&` only narrows the fast path; the loop returns the same text for any text the fast path takes, so skipping it is never wrong
     (!digits || !NON_ASCII_DIGIT.test(text)) &&
     text.normalize('NFKC') === text
-  ) {
+  // Stryker disable next-line ConditionalExpression,BlockStatement: `false` and `{}` are equivalent (the loop returns the same); the `true` forms are killed when unsuppressed
+  if (unchanged) {
     return { text, ...identityMaps(text), gaps: new Set() }
   }
   let normalised = ''
