@@ -169,6 +169,40 @@ describe('unmatched recordings page', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Завантаження…')
   })
 
+  it('draws three placeholder rows while loading', async () => {
+    // catches: a loading state with no placeholder rows, only the spoken status line
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    renderPage()
+    const status = await screen.findByRole('status')
+    // placeholder rows carry no role or text; their count is the contract
+    // eslint-disable-next-line testing-library/no-node-access -- see above
+    const placeholders = status.nextElementSibling
+    expect(placeholders).toHaveAttribute('aria-hidden')
+    // eslint-disable-next-line testing-library/no-node-access -- see above
+    expect(placeholders?.children).toHaveLength(3)
+  })
+
+  it('says the transcript is still processing while it is pending', async () => {
+    // catches: a pending transcript shown as ready, which sends the admin to an empty transcript
+    vi.mocked(api.get).mockResolvedValue({
+      data: [
+        recording({ readiness: { complete: false, release: 'timeout', pending: ['transcript'] } }),
+      ],
+    })
+    renderPage()
+    const item = await screen.findByRole('listitem')
+    expect(within(item).getByText('Транскрипт обробляється')).toBeInTheDocument()
+    expect(within(item).getByText('Аналіз готовий')).toBeInTheDocument()
+  })
+
+  it('shows no duration for a recording that has none', async () => {
+    // catches: a made-up «1 хв» on a recording whose length is unknown
+    vi.mocked(api.get).mockResolvedValue({ data: [recording()] })
+    renderPage()
+    const item = await screen.findByRole('listitem')
+    expect(within(item).queryByText(/хв/)).not.toBeInTheDocument()
+  })
+
   it('puts «Прив’язати» after the row content, never before the title or states', async () => {
     // catches: the button moving back onto the title's line (A1-5) or ahead of the content in reading order
     vi.mocked(api.get).mockResolvedValue({ data: [recording()] })

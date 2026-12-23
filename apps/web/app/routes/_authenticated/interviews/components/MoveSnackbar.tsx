@@ -27,6 +27,7 @@ export function MoveSnackbar({ toastId, message, actionLabel, onAction }: MoveSn
     const onVisibility = () => setHidden(document.hidden)
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
+    // Stryker disable next-line ArrayDeclaration: a constant string in the deps never changes between renders, so the effect still runs once, exactly as with []
   }, [])
 
   const paused = hovered || focused || hidden

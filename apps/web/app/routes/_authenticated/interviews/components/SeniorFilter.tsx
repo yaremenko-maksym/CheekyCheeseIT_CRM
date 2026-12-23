@@ -7,6 +7,7 @@ export const ALL_SENIORS = 'all'
 
 /** The toolbar's look for the filter and its links: a 44 px pill on touch, a bordered rectangle on desktop. */
 export const TOOLBAR_CHIP =
+  // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
   'inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3.5 text-sm font-medium lg:h-9 lg:rounded-lg lg:bg-transparent lg:px-3'
 
 export interface SeniorFilterProps {
@@ -35,7 +36,11 @@ export function SeniorFilter({
 
   return (
     <div className="relative inline-flex max-w-full shrink-0 [&:has(select:focus-visible)>span]:ring-2 [&:has(select:focus-visible)>span]:ring-inset [&:has(select:focus-visible)>span]:ring-ring">
-      <span aria-hidden="true" className={cn(TOOLBAR_CHIP, 'max-w-full lg:text-muted-foreground')}>
+      <span
+        aria-hidden="true"
+        // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+        className={cn(TOOLBAR_CHIP, 'max-w-full lg:text-muted-foreground')}
+      >
         <User className="size-4 shrink-0" />
         <span className="truncate">{label}</span>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground" />

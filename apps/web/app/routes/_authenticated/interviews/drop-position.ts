@@ -15,7 +15,8 @@ export function dropPosition(
   overId: string | null,
 ): number {
   const rest = column.filter((c) => c.id !== dragged.id)
-  const overIndex = overId === null ? -1 : column.findIndex((c) => c.id === overId)
+  // no card id is null, so a null overId finds -1 like a stage id
+  const overIndex = column.findIndex((c) => c.id === overId)
   // the slot in the final order: the over card's index, or the end of the column
   const at = overIndex === -1 ? rest.length : overIndex
   return rest.slice(0, at).filter((c) => c.seniorId === dragged.seniorId).length

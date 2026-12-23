@@ -19,6 +19,7 @@ export const Route = createFileRoute('/_authenticated/interviews/unmatched')({
 })
 
 const TILE_CLASS =
+  // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
   'flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground'
 
 function UnmatchedInterviewRecordingsPage() {
@@ -114,6 +115,7 @@ function UnmatchedInterviewRecordingsPage() {
                 key={recording.id}
                 recording={recording}
                 buttonRef={(node) => {
+                  // Stryker disable next-line ConditionalExpression: a null entry and a missing one both read falsy at the only lookup, get(nextId) behind &&, and React sets the node again right after a re-render's null call
                   if (node) linkButtonRefs.current.set(recording.id, node)
                   else linkButtonRefs.current.delete(recording.id)
                 }}
@@ -140,6 +142,7 @@ function UnmatchedInterviewRecordingsPage() {
 }
 
 /** Desktop frames frame the list in a card; phone and tablet rows sit on the page. */
+// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
 const LIST_CLASS = 'flex flex-col lg:rounded-xl lg:border lg:border-border lg:bg-card/40 lg:p-4'
 
 function RecordingRow({
@@ -174,6 +177,7 @@ function RecordingRow({
               <RecordingDuration durationMs={recording.durationMs} />
             </span>
           )}
+          {/* Stryker disable next-line LogicalOperator: a set provider prints the same text either way (a bare text run in this flex line is an anonymous flex item like the span), and a missing one only adds an empty span with no text */}
           {recording.provider && <span>{recording.provider}</span>}
         </p>
         <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">

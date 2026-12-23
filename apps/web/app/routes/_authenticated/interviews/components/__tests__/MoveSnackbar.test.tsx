@@ -125,4 +125,57 @@ describe('MoveSnackbar', () => {
     expect(dismissMock).toHaveBeenCalledWith('t1')
     hidden.mockRestore()
   })
+
+  it('does not start the window when the page is already hidden at mount', () => {
+    // catches: a move confirmed in a background tab spending its undo window before the user returns
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    render(<MoveSnackbar toastId="t1" message="Перенесено" />)
+
+    advance(MOVE_SNACKBAR_MS * 2)
+    expect(dismissMock).not.toHaveBeenCalled()
+
+    hidden.mockReturnValue(false)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    advance(MOVE_SNACKBAR_MS)
+    expect(dismissMock).toHaveBeenCalledWith('t1')
+    hidden.mockRestore()
+  })
+
+  it('stops listening for page visibility once it is gone', () => {
+    // catches: every dismissed snackbar leaving a visibilitychange listener on the document
+    const add = vi.spyOn(document, 'addEventListener')
+    const remove = vi.spyOn(document, 'removeEventListener')
+    const { unmount } = render(<MoveSnackbar toastId="t1" message="Перенесено" />)
+    const added = add.mock.calls.find(([type]) => type === 'visibilitychange')
+
+    unmount()
+
+    expect(added).toBeDefined()
+    expect(remove).toHaveBeenCalledWith('visibilitychange', added![1])
+    add.mockRestore()
+    remove.mockRestore()
+  })
+
+  it('stays paused while focus moves between its own elements', () => {
+    // catches: the window restarting (and running out) when focus only moves inside the snackbar
+    render(
+      <MoveSnackbar toastId="t1" message="Перенесено" actionLabel="Скасувати" onAction={vi.fn()} />,
+    )
+    const button = screen.getByRole('button', { name: 'Скасувати' })
+
+    fireEvent.focus(button)
+    fireEvent.blur(button, { relatedTarget: screen.getByText('Перенесено') })
+    advance(MOVE_SNACKBAR_MS * 2)
+
+    expect(dismissMock).not.toHaveBeenCalled()
+  })
+
+  it('renders no button for a label without an action', () => {
+    // catches: an undo button that does nothing when the caller passes no handler
+    render(<MoveSnackbar toastId="t1" message="Перенесено" actionLabel="Скасувати" />)
+
+    expect(screen.queryByRole('button')).toBeNull()
+  })
 })

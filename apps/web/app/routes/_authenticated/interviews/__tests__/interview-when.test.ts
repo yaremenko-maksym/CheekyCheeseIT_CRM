@@ -13,6 +13,13 @@ describe('formatInterviewWhen', () => {
     )
   })
 
+  // Catches: an English reader getting the US month-first order (11/18) or no text at all.
+  it('shows the scheduled call day first for an English reader', () => {
+    expect(formatInterviewWhen({ scheduledAt: scheduled, createdAt: created }, 'en')).toBe(
+      '18/11, 14:00',
+    )
+  })
+
   // Catches: an empty date track (or "Invalid Date") on a card with no scheduled call.
   it('falls back to the creation day with a four-digit year', () => {
     expect(formatInterviewWhen({ scheduledAt: null, createdAt: created }, 'uk')).toBe('14.11.2026')
