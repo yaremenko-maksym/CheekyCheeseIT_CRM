@@ -340,7 +340,13 @@ export function KanbanColumn({
 export function KanbanBoard({ children }: { children: ReactNode }) {
   const { t } = useLingui()
   return (
-    <div role="list" aria-label={t`Стадії`} className="flex items-start gap-3 overflow-x-auto pb-2">
+    <div
+      role="list"
+      aria-label={t`Стадії`}
+      // An empty board has nothing else to focus, so without this the keyboard cannot scroll it.
+      tabIndex={0}
+      className="flex items-start gap-3 overflow-x-auto pb-2"
+    >
       {children}
     </div>
   )

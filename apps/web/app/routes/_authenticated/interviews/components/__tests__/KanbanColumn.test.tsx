@@ -326,6 +326,7 @@ describe('the board column and region (spec §7, §9)', () => {
       { wrapper: I18nTestProvider },
     )
     const board = screen.getByRole('list', { name: 'Стадії' })
+    expect(board).toHaveAttribute('tabindex', '0')
     const columns = within(board).getAllByRole('listitem', { name: /HR-скринінг|Технічна/ })
     expect(columns).toHaveLength(2)
     const stack = within(columns[0]!).getByRole('list')
