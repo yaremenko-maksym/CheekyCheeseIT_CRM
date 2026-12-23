@@ -309,7 +309,7 @@ function InterviewsPage() {
     )
   }
 
-  const showSenior = allMode
+  const showSenior = !isSenior
   const showSelector = (isAdmin && seniors.length > 0) || isHR || isManager
   const unmatchedCount = unmatchedQuery.data?.length ?? 0
 
@@ -441,7 +441,8 @@ function InterviewsPage() {
                 aria-label={t`Нова співбесіда`}
                 onClick={() => setCreateOpen(true)}
                 style={{ bottom: 'calc(var(--modal-bottom, 0px) + 16px)' }}
-                className="fixed right-4 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                // The FAB steps above the move snackbar, which shares its corner (frame `move-undo`).
+                className="fixed right-4 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg motion-safe:transition-transform [body:has([data-move-snackbar])_&]:-translate-y-16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <Plus aria-hidden="true" className="size-6" />
               </button>

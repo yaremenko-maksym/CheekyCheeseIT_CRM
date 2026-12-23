@@ -9636,3 +9636,14 @@ under the 44 px touch target that `responsive-design.md` requires below 1024.
 **Verify:** at 375 and 768 the button measures at least 44 px tall; at 1024 it keeps the desktop height.
 
 Source: manual QA finding QA-LOW-2 on PR #1737 (pre-existing, outside that diff).
+
+## 550. The all-boards interviews read has no limit (2026-12-24)
+
+**Open (low, Coder).** `GET /interviews?seniorId=all` (`InterviewsService.findAllBoards`, `readBoards`) returns every
+card of every board the caller may open, closed stages included, and each move, create or delete on that board reads it
+again. One senior's board had the same shape, but its size was bounded by one person. Act when the `all` answer for
+ADMIN passes 1000 cards or 1 MB: load the closed stages (HIRED, REJECTED, ARCHIVED) on demand, or limit them by date.
+**Verify:** on a scratch database with 2000 interviews, the first `all` read returns only the active stages plus the
+closed-stage counts, and the board and the phone list still show the right count on every stage.
+
+Source: code review CR-M-1 and security review SR-L-1 on PR #1840.

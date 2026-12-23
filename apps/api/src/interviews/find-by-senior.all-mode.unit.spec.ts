@@ -150,7 +150,9 @@ describe('InterviewsService.findBySenior(`all`) — per role', () => {
     await svc.findBySenior('all', viewer('HR'))
     const call = interviewsFindMany.mock.calls[0]?.[0]
     expect(call.with).toEqual({ senior: true, hr: true })
-    expect(call.orderBy).toHaveLength(4)
+    expect(call.orderBy.map((o: never) => compileWhere(o).sql)).toEqual(
+      ['stage', 'position', 'created_at', 'id'].map((column) => `"interviews"."${column}" asc`),
+    )
   })
 
   it('SENIOR gets only his own board', async () => {

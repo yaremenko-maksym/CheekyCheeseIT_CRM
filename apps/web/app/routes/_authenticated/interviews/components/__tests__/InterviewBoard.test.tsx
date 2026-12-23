@@ -7,7 +7,7 @@
  * components are not mocked.
  */
 import type { ReactNode } from 'react'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -207,11 +207,12 @@ describe('InterviewBoard — the card that follows a drag', () => {
     expect(overlay()).toBeEmptyDOMElement()
   })
 
-  it('a pointer lifts a card only after it travels more than 8 px, so a click still opens it', () => {
+  it('a pointer lifts a card only after it travels more than 8 px, so a click still opens it', async () => {
     // catches: a click that starts a drag (no threshold), or a card that never lifts
-    renderBoard()
+    const { onOpen } = renderBoard()
+    const acme = screen.getByRole('button', { name: /^Acme/ })
     // the press bubbles from the card's button to the card surface, which holds the pointer listener
-    fireEvent.pointerDown(screen.getByRole('button', { name: /^Acme/ }), {
+    fireEvent.pointerDown(acme, {
       isPrimary: true,
       button: 0,
       clientX: 0,
@@ -222,6 +223,12 @@ describe('InterviewBoard — the card that follows a drag', () => {
     fireEvent.pointerMove(document, { clientX: 9, clientY: 0 })
     expect(within(overlay()).getByText('Acme')).toBeInTheDocument()
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' })
+    // dnd-kit swallows every click on the document for 50 ms after a drag. Wait until a click opens
+    // the card again, or the next test loses its first click.
+    await waitFor(() => {
+      fireEvent.click(acme)
+      expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: ACME }))
+    })
   })
 })
 

@@ -43,15 +43,16 @@ export function MoveSnackbar({ toastId, message, actionLabel, onAction }: MoveSn
   return (
     <div
       role="status"
+      data-move-snackbar
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
       }}
-      className="bg-card text-foreground border-border flex min-h-12 w-full items-center gap-3 lg:min-h-10 rounded-[14px] border py-1 pr-1 pl-4 shadow-lg"
+      className="bg-card text-foreground border-border relative flex min-h-12 w-full items-center gap-3 lg:min-h-10 overflow-hidden rounded-[14px] border py-1 pr-1 pl-4 shadow-lg"
     >
-      <span className="min-w-0 flex-1 truncate text-sm">{message}</span>
+      <span className="min-w-0 flex-1 text-sm">{message}</span>
       {actionLabel && onAction ? (
         <button
           type="button"
@@ -63,6 +64,14 @@ export function MoveSnackbar({ toastId, message, actionLabel, onAction }: MoveSn
         >
           {actionLabel}
         </button>
+      ) : null}
+      {!paused ? (
+        <span
+          aria-hidden="true"
+          data-testid="move-snackbar-time"
+          className="snackbar-drain absolute inset-x-0 bottom-0 h-0.5 bg-primary"
+          style={{ animationDuration: `${MOVE_SNACKBAR_MS}ms` }}
+        />
       ) : null}
     </div>
   )

@@ -5,7 +5,6 @@ import { ChevronLeft, CloudAlert, Mic, MicOff, RefreshCw } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MeetingRecorderUnmatchedRecordingDto } from '@crm/shared'
 import { SafeHttpLink } from '@/components/SafeHttpLink'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useRoleGuard } from '@/hooks/use-role-guard'
@@ -189,12 +188,8 @@ function RecordingRow({
             </span>
           )}
         </p>
-        {/* shortcut: the unmatched DTO carries no match candidate, so the «Можливий збіг» pill
-            with «company, senior» from the frames has nothing to show; add it when the API
-            returns a candidate. */}
-        <Badge variant="outline" className="px-1.5 py-0.5 font-medium">
-          <Trans>Збіг не знайдено</Trans>
-        </Badge>
+        {/* shortcut: the unmatched DTO does not say whether a match was searched for or found, so
+            the match line of the frames is left out; add it when the API returns that. */}
         {recording.meetingUrl && (
           <SafeHttpLink
             url={recording.meetingUrl}

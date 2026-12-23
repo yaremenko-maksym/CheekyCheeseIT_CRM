@@ -2463,7 +2463,7 @@ jobs:
           # tests/legacy-in-shell.spec.ts (redesign v2, Task 0.13): the same
           # mobile-shell surface, matched by the `webkit-iphone` project.
           - name: webkit-iphone
-            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/interviews-v2-phone.spec.ts
+            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/interviews-v2.spec.ts tests/interviews-v2-phone.spec.ts
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16-alpine

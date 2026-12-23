@@ -210,18 +210,17 @@ describe('unmatched recordings page', () => {
     const button = await screen.findByRole('button', { name: 'Прив’язати' })
     const title = screen.getByText('Northwind Pay, технічна співбесіда')
     const states = screen.getByText('Аналіз готовий')
-    const match = screen.getByText('Збіг не знайдено')
-    for (const node of [title, states, match]) {
+    for (const node of [title, states]) {
       expect(node.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
   })
 
-  it('shows «Збіг не знайдено» without the contradictory «Можливий збіг» label', async () => {
-    // catches: today's bug where every row printed «Можливий збіг» above «Збіг не знайдено»
+  it('claims no match result, because the API sends none', async () => {
+    // catches: a row that says a match was found, or searched for and not found
     vi.mocked(api.get).mockResolvedValue({ data: [recording()] })
     renderPage()
-    expect(await screen.findByText('Збіг не знайдено')).toBeInTheDocument()
-    expect(screen.queryByText('Можливий збіг')).not.toBeInTheDocument()
+    expect(await screen.findByText('Аналіз готовий')).toBeInTheDocument()
+    expect(screen.queryByText(/збіг/i)).not.toBeInTheDocument()
   })
 
   it('shows the empty state title and text when there are no recordings', async () => {

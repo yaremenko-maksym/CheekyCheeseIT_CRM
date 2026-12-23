@@ -21,6 +21,7 @@ import {
  * - TEAM_H: HR_H, SEN_H and SEN_ARCH (archived; archiving leaves the team row active).
  * - TEAM_F: SEN_FOREIGN only — a foreign board for HR_H and the MANAGER.
  * - TEAM_M: managed by `app.manager`, holds SEN_M and SEN_ARCH_M (archived).
+ * - SEN_SHARED: in TEAM_M and TEAM_F, so the MANAGER reads the board but may not write to it.
  * - SEN_TEAMLESS: in no team (the teamless SENIOR refusal).
  * - HR_EMPTY and `app.otherManager`: no accessible senior at all.
  */
@@ -32,7 +33,8 @@ const SEN_FOREIGN = nsId(NS, 12)
 const SEN_M = nsId(NS, 13)
 const SEN_TEAMLESS = nsId(NS, 14)
 const SEN_ARCH_M = nsId(NS, 15)
-const SENIORS = [SEN_H, SEN_ARCH, SEN_FOREIGN, SEN_M, SEN_TEAMLESS, SEN_ARCH_M]
+const SEN_SHARED = nsId(NS, 16)
+const SENIORS = [SEN_H, SEN_ARCH, SEN_FOREIGN, SEN_M, SEN_TEAMLESS, SEN_ARCH_M, SEN_SHARED]
 const HR_H = nsId(NS, 20)
 const HR_EMPTY = nsId(NS, 21)
 const JUNIOR = nsId(NS, 22)
@@ -49,6 +51,7 @@ const INT_FOREIGN = nsId(NS, 43)
 const INT_M = nsId(NS, 44)
 const INT_TEAMLESS = nsId(NS, 45)
 const INT_ARCH_M = nsId(NS, 46)
+const INT_SHARED = nsId(NS, 47)
 const DOMAIN = '@allmode.spec'
 
 const session = (id: string, role: Session['role']): Session => ({
@@ -113,6 +116,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
       [SEN_FOREIGN, 'SENIOR'],
       [SEN_M, 'SENIOR'],
       [SEN_TEAMLESS, 'SENIOR'],
+      [SEN_SHARED, 'SENIOR'],
       [HR_H, 'HR'],
       [HR_EMPTY, 'HR'],
       [JUNIOR, 'JUNIOR'],
@@ -152,6 +156,8 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
       [TEAM_F, SEN_FOREIGN],
       [TEAM_M, SEN_M],
       [TEAM_M, SEN_ARCH_M],
+      [TEAM_M, SEN_SHARED],
+      [TEAM_F, SEN_SHARED],
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [teamId, userId])
     }
@@ -163,6 +169,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
       [INT_M, SEN_M, 'HR_SCREEN'],
       [INT_TEAMLESS, SEN_TEAMLESS, 'HR_SCREEN'],
       [INT_ARCH_M, SEN_ARCH_M, 'HR_SCREEN'],
+      [INT_SHARED, SEN_SHARED, 'HR_SCREEN'],
     ]) {
       await q(
         `INSERT INTO interviews (id, senior_id, company_name, stage) VALUES ($1, $2, 'All mode Co', $3)`,
@@ -217,9 +224,24 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
     expect(selector).not.toContain(SEN_ARCH_M)
     const all = await allIds(app.manager)
     expect(all).toEqual(await unionIds(app.manager, selector))
-    expect(all).toEqual([INT_M])
+    expect(all).toEqual([INT_M, INT_SHARED].sort())
     expect(await unionIds(app.manager, [SEN_ARCH_M])).toEqual([INT_ARCH_M])
     expect(all).not.toContain(INT_ARCH_M)
+  })
+
+  it('MANAGER: `all` holds a shared senior’s card, and his write to it is still refused', async () => {
+    const seniors = (await app.call(app.manager, 'GET', '/api/interviews/seniors')).body as {
+      id: string
+      canWrite: boolean
+    }[]
+    expect(seniors.find((s) => s.id === SEN_SHARED)?.canWrite).toBe(false)
+    expect(seniors.find((s) => s.id === SEN_M)?.canWrite).toBe(true)
+    expect(await allIds(app.manager)).toContain(INT_SHARED)
+    const move = await app.call(app.manager, 'PATCH', `/api/interviews/${INT_SHARED}/move`, {
+      stage: 'TECH_INTERVIEW',
+      position: 0,
+    })
+    expect(move.status, JSON.stringify(move.body)).toBe(403)
   })
 
   it('HR and MANAGER with no accessible senior get [] (the filter is never dropped)', async () => {

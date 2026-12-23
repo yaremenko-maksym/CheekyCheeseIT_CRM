@@ -1532,10 +1532,6 @@ msgstr "файл більший за 1 МБ"
 msgid "Скасувати пропозицію {pendingPercent}%?"
 msgstr "Скасувати пропозицію {pendingPercent}%?"
 
-#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
-msgid "Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
-msgstr "Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
-
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Вставте сюди текст резюме цілком"
 msgstr "Вставте сюди текст резюме цілком"
@@ -9372,10 +9368,6 @@ msgstr "Підтверджений розрахунок"
 msgid "Як це працює"
 msgstr "Як це працює"
 
-#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
-msgid "Збіг не знайдено"
-msgstr "Збіг не знайдено"
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Початок не може бути в майбутньому"
 msgstr "Початок не може бути в майбутньому"
@@ -10245,6 +10237,10 @@ msgstr "Попередній перегляд"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
 msgid "Не вдалося завантажити список платників."
 msgstr "Не вдалося завантажити список платників."
+
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
+msgstr "Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
 
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Мітка гаманця (необов’язково)"

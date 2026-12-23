@@ -106,6 +106,19 @@ describe('MoveSnackbar', () => {
     expect(dismissMock).toHaveBeenCalledWith('t1')
   })
 
+  it('draws the time left over the full window, and no line while paused', () => {
+    // catches: a line that runs out while the undo is still there, or lasts longer than the undo
+    render(<MoveSnackbar toastId="t1" message="Перенесено" />)
+    const region = screen.getByRole('status')
+    expect(screen.getByTestId('move-snackbar-time')).toHaveStyle({ animationDuration: '6000ms' })
+
+    fireEvent.mouseEnter(region)
+    expect(screen.queryByTestId('move-snackbar-time')).toBeNull()
+
+    fireEvent.mouseLeave(region)
+    expect(screen.getByTestId('move-snackbar-time')).toBeInTheDocument()
+  })
+
   it('does not time out while the page is hidden', () => {
     // catches: the undo window running out in a background tab
     render(<MoveSnackbar toastId="t1" message="Перенесено" />)

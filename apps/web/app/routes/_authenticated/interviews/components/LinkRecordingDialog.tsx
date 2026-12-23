@@ -91,7 +91,7 @@ export function LinkRecordingDialog({
   const interviewsQuery = useQuery({
     queryKey: ['interviews', seniorId],
     queryFn: async () => {
-      const response = await api.get(`/interviews?seniorId=${seniorId}`)
+      const response = await api.get(`/interviews?seniorId=${encodeURIComponent(seniorId)}`)
       return interviewSchema.array().parse(response.data)
     },
     enabled: open && !!seniorId,

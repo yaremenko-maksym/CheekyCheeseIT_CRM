@@ -1532,10 +1532,6 @@ msgstr "file larger than 1 MB"
 msgid "Скасувати пропозицію {pendingPercent}%?"
 msgstr "Cancel the {pendingPercent}% proposal?"
 
-#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
-msgid "Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
-msgstr "The candidate moved to “Hired”, but no project was created. Create it on the “Projects” page."
-
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Вставте сюди текст резюме цілком"
 msgstr "Paste the whole resume text here"
@@ -2250,7 +2246,7 @@ msgstr "Source limit"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Транскрипт обробляється"
-msgstr "Processing transcript"
+msgstr "Transcript in progress"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 msgid "Деталі проєкту"
@@ -6918,7 +6914,7 @@ msgstr "Contact an administrator."
 
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 msgid "Доступ до співбесід відкриється, щойно ви створите або оберете команду."
-msgstr "Access to interviews will open as soon as you create or choose a team."
+msgstr "Interviews open once you create or choose a team."
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Не вдалося зберегти — перевірте з’єднання"
@@ -8158,7 +8154,7 @@ msgstr "The manager owes you <0>{amount}</0>"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Не вдалося відтворити медіа. Спробуйте оновити доступ."
-msgstr "Could not play media. Try refreshing access."
+msgstr "Couldn't play media. Try refreshing access."
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "злиті літери (лігатури)"
@@ -9372,10 +9368,6 @@ msgstr "Confirmed settlement"
 msgid "Як це працює"
 msgstr "How it works"
 
-#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
-msgid "Збіг не знайдено"
-msgstr "No match found"
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Початок не може бути в майбутньому"
 msgstr "The start cannot be in the future"
@@ -10245,6 +10237,10 @@ msgstr "Preview"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
 msgid "Не вдалося завантажити список платників."
 msgstr "Could not load the list of payers."
+
+#: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
+msgid "Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
+msgstr "The interview moved to “Hired”, but no project was created. Create it on the “Projects” page."
 
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Мітка гаманця (необов’язково)"
@@ -11674,7 +11670,7 @@ msgstr "The list may be incomplete: only the most relevant vacancies are shown. 
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Не вдалося завантажити медіа."
-msgstr "Could not load media."
+msgstr "Couldn't load media."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Не вдалося підтвердити оплату."
@@ -14761,7 +14757,7 @@ msgstr "Location, job {position}"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Аналіз обробляється"
-msgstr "Processing analysis"
+msgstr "Analysis in progress"
 
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Проєкти без зарахованого доходу"
@@ -15700,7 +15696,7 @@ msgstr "{name}'s balance uses an approximate NBU rate. The payout is not blocked
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Оффер"
-msgstr "Offer received"
+msgstr "Offer"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 msgid "Не вдалося прибрати зі складу — спробуйте ще раз"

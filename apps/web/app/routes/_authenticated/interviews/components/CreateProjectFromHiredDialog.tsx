@@ -181,7 +181,7 @@ export function CreateProjectFromHiredDialog({
         const projectId = hired.createdProjectId ?? null
         if (projectId === null) {
           toast.error(
-            t`Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».`,
+            t`Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».`,
           )
           onClose()
           return

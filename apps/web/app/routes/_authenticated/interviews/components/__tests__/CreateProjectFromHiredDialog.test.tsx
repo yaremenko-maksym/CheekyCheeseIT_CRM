@@ -306,7 +306,7 @@ describe('CreateProjectFromHiredDialog — logo and refusals', () => {
     submit()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(toast.error).toHaveBeenCalledWith(
-      'Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».',
+      'Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».',
     )
     expect(api.post).not.toHaveBeenCalled()
   })

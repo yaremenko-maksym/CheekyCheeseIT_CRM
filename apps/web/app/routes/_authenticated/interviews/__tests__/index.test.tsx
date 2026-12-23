@@ -83,6 +83,7 @@ const seen = vi.hoisted(() => ({
   columns: {} as Record<string, string[]>,
   rights: {} as Record<string, Rights>,
   list: undefined as string[] | undefined,
+  showSenior: undefined as boolean | undefined,
   detail: undefined as undefined | Record<string, unknown>,
   create: undefined as undefined | { defaultSeniorId: string; seniors: { id: string }[] },
   picker: undefined as undefined | { open: boolean; onPick: (stage: string) => void },
@@ -128,9 +129,11 @@ vi.mock('../components/KanbanColumn', () => ({
     canDrag?: boolean | ((i: StubCard) => boolean)
     canMove?: (i: StubCard) => boolean
     isLoading?: boolean
+    showSenior: boolean
   }) => {
     // the real column draws the skeleton while the board loads
     if (props.isLoading) return <div className="animate-pulse" />
+    seen.showSenior = props.showSenior
     seen.columns[props.stage] = props.interviews.map((i) => i.id)
     for (const i of props.interviews) {
       const drag = typeof props.canDrag === 'function' ? props.canDrag(i) : !!props.canDrag
@@ -160,8 +163,10 @@ vi.mock('../components/InterviewList', () => ({
     onMove: (i: StubCard) => void
     canMove: boolean | ((i: StubCard) => boolean)
     isLoading: boolean
+    showSenior: boolean
   }) => {
     if (props.isLoading) return <div className="animate-pulse" />
+    seen.showSenior = props.showSenior
     seen.list = props.interviews.map((i) => i.id)
     return (
       <div data-testid="interview-list-stub">
@@ -330,6 +335,7 @@ beforeEach(async () => {
   seen.columns = {}
   seen.rights = {}
   seen.list = undefined
+  seen.showSenior = undefined
   seen.detail = undefined
   seen.create = undefined
   seen.picker = undefined
@@ -383,6 +389,25 @@ describe('/interviews — the toolbar per role', () => {
     expect(await screen.findByText('Сеньйор: усі')).toBeInTheDocument()
     expect(boardCalls()).toEqual(['/interviews?seniorId=all'])
   })
+
+  it.each([
+    ['ADMIN', 'desktop', true],
+    ['HR', 'mobile', true],
+    ['SENIOR', 'desktop', false],
+    ['SENIOR', 'mobile', false],
+  ] as const)(
+    '%s on %s: a card on one senior’s board names the senior: %s (A1-4)',
+    async (role, device, named) => {
+      // catches: the name shown on «усі» only
+      asRole(role)
+      layout.device = device
+      route.search = { seniorId: 's-1' }
+      serve([card('i-1')])
+      renderPage()
+      await screen.findByTestId('open-i-1')
+      expect(seen.showSenior).toBe(named)
+    },
+  )
 
   it('ADMIN gets the unmatched-recordings link with their count', async () => {
     unmatched.list = [{}, {}, {}]

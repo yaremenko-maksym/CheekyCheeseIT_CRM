@@ -40,7 +40,7 @@ export const STAGE_LABEL_MESSAGES: Record<InterviewStage, MessageDescriptor> = {
   // to "ОФФЕР ОТРИМА…" in the fixed w-44 (176px) Kanban column at every width
   // — the column is not fluid. Anglicism kept per owner decision; only the
   // length changed. en unaffected, already fits.
-  OFFER_RECEIVED: msg`Оффер`, // en: Offer received
+  OFFER_RECEIVED: msg`Оффер`, // en: Offer
   HIRED: msg`Найнято`, // en: Hired
   REJECTED: msg`Відмова`, // en: Rejected
   ARCHIVED: msg`Архів`, // en: Archived
