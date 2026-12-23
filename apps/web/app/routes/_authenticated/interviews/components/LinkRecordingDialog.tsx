@@ -22,6 +22,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLinkInterviewRecording } from '@/lib/meeting-recorder-api'
 import { STAGE_LABEL_MESSAGES } from '../constants'
+import { SheetInitialFocus } from './SheetInitialFocus'
 import { useBoardSeniors } from '../use-board-seniors'
 import { getUserFacingErrorMessage } from '@/lib/axios-utils'
 
@@ -50,6 +51,7 @@ export function LinkRecordingDialog({
   const side = useDeviceClass() === 'mobile' ? 'bottom' : 'right'
   // A link takes the opener's row away, so a parent with `onLinked` moves the focus itself.
   const parentMovesFocus = useRef(false)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   const form = useForm({
     defaultValues: {
@@ -145,7 +147,13 @@ export function LinkRecordingDialog({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-4">
+        <SheetInitialFocus targetRef={contentRef} />
+        <div
+          ref={contentRef}
+          tabIndex={-1}
+          data-testid="link-recording-content"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-4 outline-none"
+        >
           {mutationError && (
             <Alert variant="destructive">
               {/* COPY-M-2: the reason is often a status-level line that never mentions linking,
@@ -166,7 +174,7 @@ export function LinkRecordingDialog({
             ) : (
               <select
                 id="recording-link-senior"
-                className="h-9 min-h-11 w-full rounded-md border border-input bg-background lg:min-h-9 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-9 min-h-11 w-full rounded-md border border-border bg-input lg:min-h-9 px-3 text-base md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={seniorId}
                 onChange={(event) => {
                   form.setFieldValue('seniorId', event.target.value)

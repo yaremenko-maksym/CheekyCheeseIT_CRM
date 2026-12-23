@@ -236,6 +236,11 @@ describe('LinkRecordingDialog — choosing and linking', () => {
     expect(within(sheet).getByTestId('cancel-button')).toBeInTheDocument()
   })
 
+  it('opens with the focus on its content, not on the close button', async () => {
+    render(dialog(), { wrapper: I18nTestProvider })
+    await waitFor(() => expect(screen.getByTestId('link-recording-content')).toHaveFocus())
+  })
+
   it('offers the search only after a senior, and the button only after an interview', async () => {
     const user = userEvent.setup()
     render(dialog(), { wrapper: I18nTestProvider })
