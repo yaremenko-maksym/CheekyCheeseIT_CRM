@@ -17,7 +17,7 @@
 
 import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_RE } from '../fixtures'
-import { onEveryWidth } from '../fixtures/screen-check'
+import { WIDTHS, lowContrast } from '../fixtures/screen-check'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
 import { recordNetwork, expectNoDuplicates } from '../../fixtures/network-log'
 
@@ -345,16 +345,21 @@ test('geometry, touch size and contrast on every width', async ({ page }) => {
   const root = page.getByTestId('documents-page')
   const row = rowsOf(page).first()
   await expect(row).toBeVisible()
-  await onEveryWidth(page, 'documents-list', root, async (width) => {
+  for (const width of [...WIDTHS, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(row).toBeVisible()
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    expect(wide, `page overflow at ${width}`).toBeLessThanOrEqual(0)
+    expect(await lowContrast(root), `contrast at ${width}`).toEqual([])
     // The header, the section and the rows share one right edge: no empty column.
-    if (width >= 1024) {
-      const [table, menu] = await Promise.all([
-        page.getByTestId('documents-list-view').boundingBox(),
-        row.getByTestId('document-row-menu').boundingBox(),
-      ])
-      expect(table!.x + table!.width - menu!.x - menu!.width).toBeLessThanOrEqual(12)
-      return
-    }
+    const [list, menu] = await Promise.all([
+      page.getByTestId('documents-list-view').boundingBox(),
+      row.getByTestId('document-row-menu').boundingBox(),
+    ])
+    expect(list!.x + list!.width - menu!.x - menu!.width).toBeLessThanOrEqual(12)
+    if (width >= 1024) continue
     // The name button covers its whole row, so the row is measured instead of it.
     expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const small = await root.evaluate((el) =>
@@ -371,5 +376,5 @@ test('geometry, touch size and contrast on every width', async ({ page }) => {
         ),
     )
     expect(small, `touch size at ${width}`).toEqual([])
-  })
+  }
 })
