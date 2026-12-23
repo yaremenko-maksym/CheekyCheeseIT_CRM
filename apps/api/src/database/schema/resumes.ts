@@ -111,6 +111,12 @@ export const seniorResumes = pgTable(
     /** Set while a render is RUNNING; drives the stuck-render sweep. */
     pdfRenderStartedAt: timestamp('pdf_render_started_at', { withTimezone: true }),
     /**
+     * When a worker last claimed the render; it may then wait for a slot before it starts
+     * (backlog 459). Means something only while RUNNING, so nothing clears it.
+     * Staged DDL: `apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql`.
+     */
+    pdfRenderClaimedAt: timestamp('pdf_render_claimed_at', { withTimezone: true }),
+    /**
      * Which render attempt owns the row, exactly as `extraction_run_id` does
      * for extraction: a slow render that has been superseded by a newer save
      * must discard its result instead of overwriting fresher bytes.

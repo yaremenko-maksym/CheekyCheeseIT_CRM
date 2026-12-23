@@ -32,17 +32,6 @@ export interface HtmlLimits {
   retryAfterMs: number
 }
 
-export const DEFAULT_HTML_LIMITS: HtmlLimits = {
-  maxPages: 5,
-  maxItemsPerPage: 100,
-  maxListingBytes: 2 * 1024 * 1024,
-  maxDetails: 15,
-  maxDetailBytes: 1024 * 1024,
-  maxTotalBytes: 8 * 1024 * 1024,
-  revisitAfterMs: 72 * 60 * 60 * 1000,
-  retryAfterMs: 6 * 60 * 60 * 1000,
-}
-
 export type StageStatus = 'COMPLETE' | 'PARTIAL' | 'FAILED' | 'POLICY_BLOCKED' | 'SKIPPED'
 
 export interface HtmlDiscoveryReport {

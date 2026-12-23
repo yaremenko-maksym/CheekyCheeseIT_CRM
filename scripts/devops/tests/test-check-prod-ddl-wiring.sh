@@ -49,6 +49,7 @@ make_mirror_case() {
   mkdir -p "$root/apps/api/drizzle/manual" "$root/docs/runbooks"
   printf 'ALTER TABLE t ADD COLUMN IF NOT EXISTS c text;\n' >"$root/apps/api/drizzle/manual/$DDL"
   printf '%s' "$deploy_yml" >"$root/.github/workflows/deploy.yml"
+  : >"$root/docker-compose.prod.yml"
   if [ "$runbook_md" != "absent" ]; then
     printf '%s' "$runbook_md" >"$root/docs/runbooks/deployment.md"
   fi
@@ -1640,6 +1641,8 @@ copy_list_yml() {
           OPTIONAL=(
             $2
           )
+          for f in \"\${${3:-REQUIRED}[@]}\"; do PRESENT+=(\"\$f\"); done
+          for f in \"\${OPTIONAL[@]}\"; do PRESENT+=(\"\$f\"); done
           echo \"source_list=x\" >> \"\$GITHUB_OUTPUT\"
       - name: Copy DDL via SCP
         uses: appleboy/scp-action@v0.1.7
@@ -1656,7 +1659,7 @@ copy_list_yml() {
 assert_green "copy list: every REQUIRED file is in the preflight, an OPTIONAL one is not -> green, the DDL counts as copied" \
   --contains "Copied AND applied:      1" \
   --contains "Preflight missing unconditional scp files: 0" \
-  -- run_guard "$(make_mirror_case copylist-ok "$(copy_list_yml "" scripts/devops/optional.sh)" "$MIRROR_MATCH_MD")"
+  -- run_guard "$(make_mirror_case copylist-ok "$(copy_list_yml "" "scripts/devops/$GUARD")" "$MIRROR_MATCH_MD")"
 
 assert_red "copy list: a REQUIRED file the preflight does not require -> red, names the file" \
   --contains "Preflight missing unconditional scp files: 1" \
@@ -1715,5 +1718,90 @@ assert_green "copy step: one OPTIONAL file missing -> notice, the other $((TOTAL
   --contains "::notice::Optional file is not in this checkout, not copied: $FIRST_OPTIONAL" \
   --contains "handed to scp: $((TOTAL - 1))" \
   -- run_copy_list optional-missing "$FIRST_OPTIONAL"
+
+# The guard against a copy of this repo whose deploy.yml went through one awk edit.
+# $1 = case name, $2 = the path the edit is about, $3 = awk rules; in them `list` is
+# the array the current line belongs to.
+real_case() {
+  local root="$WS/real-$1" repo="$SELF_DIR/../../.."
+  mkdir -p "$root/.github" "$root/docs/runbooks" "$root/scripts" "$root/apps/api/drizzle"
+  cp -R "$repo/.github/workflows" "$root/.github/"
+  cp -R "$repo/scripts/devops" "$root/scripts/"
+  cp -R "$repo/apps/api/drizzle/manual" "$repo/apps/api/drizzle/manual-private" "$root/apps/api/drizzle/"
+  cp "$repo/docs/runbooks/deployment.md" "$root/docs/runbooks/"
+  cp "$repo"/docker-compose.*.yml "$root/"
+  awk -v path="$2" '
+    /^          (REQUIRED|OPTIONAL)=\($/ { list = substr($1, 1, 8) }
+    /^          \)$/ { list = "" }
+    '"$3"'
+    { print }
+  ' "$REAL_DEPLOY_YML" >"$root/.github/workflows/deploy.yml"
+  printf '%s' "$root"
+}
+
+assert_green "real deploy.yml, no edit -> green" \
+  --contains "Copy list problems: 0" \
+  -- run_guard "$(real_case unchanged "" "")"
+
+NON_SQL="$(array_files REQUIRED | grep -v '\.sql$')"
+non_sql_count() { grep -c . <<<"$NON_SQL"; }
+assert_green "the REQUIRED list names six files that are not SQL" --contains "6" -- non_sql_count
+while IFS= read -r f; do
+  assert_red "copy list: $f leaves REQUIRED, the preflight still names it -> red" \
+    --contains "in the rollback preflight but not in REQUIRED: $f" \
+    -- run_guard "$(real_case "left-$(basename "$f")" "$f" 'list == "REQUIRED" && $1 == path { next }')"
+done <<<"$NON_SQL"
+
+assert_red "copy list: a REQUIRED path twice -> red" \
+  --contains "listed 2 times: $FIRST_REQUIRED" \
+  -- run_guard "$(real_case duplicate "$FIRST_REQUIRED" 'list == "REQUIRED" && $1 == path { print }')"
+
+for list_name in REQUIRED OPTIONAL; do
+  assert_red "copy list: a path in $list_name that is not in the repository -> red" \
+    --contains "$list_name path is not in the repository: scripts/devops/no-such-file.sh" \
+    -- run_guard "$(real_case "unknown-$list_name" scripts/devops/no-such-file.sh \
+      "/^          $list_name=/ { print; print \"            \" path; next }")"
+done
+
+assert_red "copy list: a DDL file only in an array that no loop reads -> not copied" \
+  --contains "APPLIED BUT NEVER COPIED" \
+  --contains "$(basename "$FIRST_OPTIONAL")" \
+  -- run_guard "$(real_case unused-array "$FIRST_OPTIONAL" '
+    list == "OPTIONAL" && $1 == path { next }
+    /^          PRESENT=/ { print "          SPARE=("; print "            " path; print "          )" }')"
+
+assert_red "copy list: the loop over OPTIONAL is gone -> its files are not copied" \
+  --contains "APPLIED BUT NEVER COPIED" \
+  --contains "$(basename "$FIRST_OPTIONAL")" \
+  -- run_guard "$(real_case optional-no-loop "" '/for f in .*OPTIONAL/ { sub(/OPTIONAL/, "REQUIRED") }')"
+
+# $1 = case name, $2 = a line that changes a list after it is written.
+changed_list_case() {
+  assert_red "copy list: \`$2\` after the lists is refused" \
+    --contains "changes a list, which this guard does not read: $2" \
+    -- run_guard "$(real_case "$1" "$2" '/^          PRESENT=/ { print "          " path }')"
+}
+changed_list_case append "REQUIRED+=(scripts/devops/$GUARD)"
+changed_list_case reset-required "REQUIRED=()"
+changed_list_case reset-optional "OPTIONAL=()"
+changed_list_case set-element "OPTIONAL[0]=x"
+changed_list_case unset-element "unset 'OPTIONAL[0]'"
+changed_list_case unset-list "unset -v REQUIRED"
+
+UNREADABLE="the OPTIONAL list could not be read"
+assert_red "copy list: the OPTIONAL loop adds nothing to the copy list -> red, says so" \
+  --contains "$UNREADABLE" \
+  -- run_guard "$(real_case optional-loop-idle "" '
+    /for f in .*OPTIONAL/ { loop = 1 }
+    loop && /PRESENT\+=/ { sub(/PRESENT.*/, "true"); loop = 0 }')"
+assert_red "copy list: the last OPTIONAL line also closes the list -> red, says so" \
+  --contains "$UNREADABLE" \
+  -- run_guard "$(real_case optional-paren "" '
+    list == "OPTIONAL" { held = held $0 "\n"; next }
+    held && /^          \)$/ { sub(/\n$/, ")", held); print held; held = ""; next }')"
+assert_red "copy list: one loop over two lists -> red, says so" \
+  --contains "$UNREADABLE" \
+  -- run_guard "$(real_case optional-two-lists "" \
+    '/for f in .*OPTIONAL/ { sub(/in /, "in \"${EXTRA[@]}\" ") }')"
 
 guard_test_summary "test-check-prod-ddl-wiring.sh"

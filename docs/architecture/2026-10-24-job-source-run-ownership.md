@@ -71,7 +71,7 @@ reporting adapter.**
 
 ### F2 — No production code builds a `CollectionContext`
 
-`CollectionContext` (in `providers/reporting-provider.ts`) carries these ports: `run`
+`CollectionContext` (in `providers/reporting-context.ts`) carries these ports: `run`
 (`{ sourceId, cycleId, attemptId, fencingEpoch }`), `policyVersion`, `signal`, `deadline`, `now`,
 `secrets`, `fetchText`, `meter` (`reserve`, `markSent`, `reconcile`), `checkpoints`
 (`load`, `savePage`) and `cache`.

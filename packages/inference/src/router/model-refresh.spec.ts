@@ -28,7 +28,6 @@ import {
   type Reply,
 } from './__test-helpers__/router-harness'
 import { MANAGED_LIST_TARGET } from './managed-models'
-import { MIN_MANAGED_CONTEXT } from './model-picks'
 import { runDailyModelRefresh, runProviderRefresh, runStartupModelRefresh } from './model-refresh'
 import {
   EMPTY_ROUTE_STATE,
@@ -96,17 +95,17 @@ describe('selection order (SR-H-1)', () => {
     ])
   })
 
-  it('caps a reported context at the route window before filtering and ranking', async () => {
+  it('caps a reported context at the route window before ranking', async () => {
     const A = 'gemini-4.0-flash'
     const B = 'gemini-5.0-flash'
     const C = 'gemini-6.0-flash'
     const w = refreshWorld({
       routes: GEMINI_ONLY,
-      // A and B tie once capped at 32 000: listing order holds, whatever B claims.
+      // All three tie once capped at 32 000: listing order holds, whatever B claims.
       listing: {
         gemini: geminiListing([
           [G1, BIG],
-          [C, 20_000],
+          [C, 32_000],
           [A, 64_000],
           [B, 10_000_000],
         ]),
@@ -115,42 +114,31 @@ describe('selection order (SR-H-1)', () => {
     })
     // The rotation of three candidates starts at the first one on this day.
     await runOn(w, [DAYS[2]!])
-    expect(w.chatModels()).toEqual([G1, A, B, C])
-    expect(w.fileList('gemini')).toEqual([G1, A, B, C])
+    expect(w.chatModels()).toEqual([G1, C, A, B])
+    expect(w.fileList('gemini')).toEqual([G1, C, A, B])
   })
 
-  it('a route window under the floor makes every model too small, whatever is reported', async () => {
-    const w = refreshWorld({
-      routes: [{ ...GEMINI, contextTokens: 15_999 }],
-      listing: { gemini: WITH_NEW },
-    })
-    const r = await runDailyModelRefresh(w.deps)
-    expect(w.chatModels()).toEqual([G1, G2])
-    expect(r.providers[0]).toEqual({
-      provider: 'gemini',
-      outcome: 'failed',
-      reason: 'NOTHING_SURVIVED',
-    })
-  })
+  it.each([8_000, 15_999, 16_000])(
+    'a route window of %i takes every model that fills it',
+    async (contextTokens) => {
+      const w = refreshWorld({
+        routes: [{ ...GEMINI, contextTokens }],
+        listing: { gemini: WITH_NEW },
+      })
+      await runDailyModelRefresh(w.deps)
+      expect(w.fileList('gemini')).toEqual([G1, G2, NEW])
+    },
+  )
 
-  it('a route window exactly at the floor still fits', async () => {
-    const w = refreshWorld({
-      routes: [{ ...GEMINI, contextTokens: 16_000 }],
-      listing: { gemini: WITH_NEW },
-    })
-    await runDailyModelRefresh(w.deps)
-    expect(w.fileList('gemini')).toEqual([G1, G2, NEW])
-  })
-
-  it('takes a candidate reported exactly at the floor and leaves one just under it', async () => {
+  it('takes a candidate reported exactly at the route window and leaves one just under it', async () => {
     const UNDER = 'gemini-4.0-flash'
     const w = refreshWorld({
       routes: GEMINI_ONLY,
       listing: {
         gemini: geminiListing([
           [G1, BIG],
-          [UNDER, 15_999],
-          [NEW, 16_000],
+          [UNDER, GEMINI.contextTokens - 1],
+          [NEW, GEMINI.contextTokens],
         ]),
       },
       managed: managedDoc({ gemini: [G1] }),
@@ -160,13 +148,13 @@ describe('selection order (SR-H-1)', () => {
     expect(w.fileList('gemini')).toEqual([G1, NEW])
   })
 
-  it('removes a current model reported under the floor', async () => {
+  it('removes a current model reported under the route window', async () => {
     const w = refreshWorld({
       routes: GEMINI_ONLY,
       listing: {
         gemini: geminiListing([
           [G1, BIG],
-          [G2, 15_999],
+          [G2, GEMINI.contextTokens - 1],
         ]),
       },
     })
@@ -256,7 +244,7 @@ describe('promotion only after N consecutive alive days (SR-M-9)', () => {
       listing: {
         gemini: geminiListing([
           [G1, BIG],
-          [NEW, MIN_MANAGED_CONTEXT - 1],
+          [NEW, GEMINI.contextTokens - 1],
         ]),
       },
       managed: managedDoc({ gemini: [G1, NEW] }),
@@ -612,7 +600,7 @@ describe('promotion only after N consecutive alive days (SR-M-9)', () => {
           gemini: geminiListing([
             [G1, BIG],
             [G2, BIG],
-            [NEW, MIN_MANAGED_CONTEXT - 1],
+            [NEW, GEMINI.contextTokens - 1],
           ]),
         },
       })
@@ -656,9 +644,32 @@ describe('Groq additions', () => {
     expect(w.fileList('groq')).toEqual([Q2])
   })
 
-  it('applies the route window to a Groq entry too', async () => {
+  it('refreshes the list at the 8 000 window of the deploy, without a model smaller than it', async () => {
     const w = refreshWorld({
-      routes: [{ ...GROQ, contextTokens: 15_999 }],
+      routes: [{ ...GROQ, contextTokens: 8_000 }],
+      listing: {
+        groq: groqListing([
+          [Q1, 7_999],
+          [Q2, 8_000],
+        ]),
+      },
+    })
+    const r = await runDailyModelRefresh(w.deps)
+    expect(r.providers[1]).toEqual({ provider: 'groq', outcome: 'done' })
+    expect(w.fileList('groq')).toEqual([Q2])
+  })
+
+  it('still fails when no listed model fills the route window', async () => {
+    const managed = managedDoc({ groq: [Q1, Q2] })
+    const w = refreshWorld({
+      routes: [{ ...GROQ, contextTokens: 8_000 }],
+      managed,
+      listing: {
+        groq: groqListing([
+          [Q1, 7_999],
+          [Q2, 4_096],
+        ]),
+      },
     })
     const r = await runDailyModelRefresh(w.deps)
     expect(r.providers[1]).toEqual({
@@ -666,6 +677,7 @@ describe('Groq additions', () => {
       outcome: 'failed',
       reason: 'NOTHING_SURVIVED',
     })
+    expect(w.fileText()).toBe(managed)
   })
 })
 
@@ -1881,6 +1893,31 @@ describe('every candidate gets a probe slot over time (backlog 355)', () => {
       expect(next).toHaveLength(6)
     })
 
+    it('goes ahead of a started streak', async () => {
+      const [S1, S2] = ids(10, 2) as [string, string]
+      const list = FIVE.slice(0, 4)
+      const record = (model: string, aliveStreak: number) => ({
+        provider: 'gemini' as const,
+        model,
+        aliveStreak,
+        lastProbeDay: '2026-11-03',
+      })
+      const w = refreshWorld({
+        routes: GEMINI_ONLY,
+        managed: managedDoc({ gemini: list }),
+        listing: { gemini: geminiListing([S1, S2, X, ...list].map((id) => [id, BIG])) },
+        state: {
+          ...EMPTY_ROUTE_STATE,
+          probation: [record(S1, 1), record(S2, 1), record(X, 0)],
+          busyDead: [{ provider: 'gemini', model: X, day: '2026-10-28' }],
+        },
+      })
+      // Four listed models leave two of the six slots.
+      const [day] = await probesByDay(w, NINE.slice(0, 1))
+      expect(day).toHaveLength(6)
+      expect(day?.[4]).toBe(X)
+    })
+
     it('a pinned entry comes back with no probation record', async () => {
       const w = refreshWorld({
         routes: GEMINI_ONLY,
@@ -1926,7 +1963,7 @@ describe('held entries and a failing disk at the edges (backlog 356)', () => {
       routes: GEMINI_ONLY,
       managed: managedDoc({ gemini: [G1] }),
       listing: {
-        gemini: geminiListing([[G1, BIG], [G2], [SMALL, MIN_MANAGED_CONTEXT - 1], [FRESH]]),
+        gemini: geminiListing([[G1, BIG], [G2], [SMALL, GEMINI.contextTokens - 1], [FRESH]]),
       },
       state: {
         ...EMPTY_ROUTE_STATE,

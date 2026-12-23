@@ -16,7 +16,6 @@ import {
   applyProbeDay,
   classifyModelStatus,
   effectiveContext,
-  MIN_MANAGED_CONTEXT,
   pickListedModels,
   pickLiveModels,
   restNonAlive,
@@ -268,9 +267,9 @@ export async function probeAll(
 }
 
 /**
- * Off-list Gemini ids over the context floor in probe order: a due retry of an entry that just left
- * the list, then a started streak, then the others from a start that moves one place a UTC day, then
- * the due re-probes of held ids, so a held id cannot take another candidate's slot.
+ * Off-list Gemini ids that fill the route's window, in probe order: a due retry of an entry that just
+ * left the list, then a started streak, then the others from a start that moves one place a UTC day,
+ * then the due re-probes of held ids, so a held id cannot take another candidate's slot.
  */
 function geminiCandidates(
   listed: readonly ListedModel[],
@@ -279,14 +278,10 @@ function geminiCandidates(
   s: RouteState,
   today: string,
 ): string[] {
-  const context = (m: ListedModel): number => effectiveContext(m.context ?? 0, routeWindow)
   const ids = listed
     .filter((m) => !current.includes(m.id))
     // A held id with no reported context still comes due, or it would stay held for ever.
-    .filter((m) =>
-      m.context === undefined ? isBusyDead(s, m.id) : context(m) >= MIN_MANAGED_CONTEXT,
-    )
-    .sort((a, b) => context(b) - context(a))
+    .filter((m) => (m.context === undefined ? isBusyDead(s, m.id) : m.context >= routeWindow))
     .map((m) => m.id)
   // Rotated before the split, held ids included: a hold then never shifts another id's turn.
   const start = (Date.parse(today) / DAY_MS) % ids.length
@@ -401,7 +396,6 @@ async function refreshProvider(
         current: current.filter((m) => !rejected.includes(m)),
         listing: listing.models.filter((m) => !out(m.id)),
         routeWindow: route.contextTokens,
-        minContext: MIN_MANAGED_CONTEXT,
       })
     }
     const facts = new Map<string, ModelFacts>(
@@ -422,7 +416,7 @@ async function refreshProvider(
       candidates,
       facts,
       promotedNow: day.promotedNow,
-      minContext: MIN_MANAGED_CONTEXT,
+      minContext: route.contextTokens,
     })
   }
   const next = stopped === null ? pick() : current

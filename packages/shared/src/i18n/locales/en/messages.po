@@ -2561,6 +2561,16 @@ msgid "api-error.COMPANY_DETAILS_STALE"
 msgstr "Another administrator has just changed the company details. Load the new values and make your changes again."
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/applications.ts
+msgid "api-error.CONTACT_FORM_UNAVAILABLE"
+msgstr "The form is temporarily unavailable. Email us at {email}"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/applications.ts
+msgid "api-error.CONTACT_SEND_FAILED"
+msgstr "Your request was not sent. Email us at {email}"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_ADMIN_NOT_ALLOWED"
 msgstr "An administrator can't have an employee contract"
@@ -4269,6 +4279,11 @@ msgstr "This resume template cannot be checked. Choose a template from the catal
 #: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_DELETE_BUSY"
 msgstr "The resume is being changed right now. Try deleting it again in a few seconds."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/resume.ts
+msgid "api-error.RESUME_DELETE_STORAGE_FAILED"
+msgstr "File storage is not responding, so the resume was not deleted. Try again in a minute."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
@@ -6518,6 +6533,31 @@ msgstr "Configured"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/ActiveProjectsCard.tsx
 msgid "Джуніора не призначено"
 msgstr "No junior assigned"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.label.company"
+msgstr "Company"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.label.message"
+msgstr "Message"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.label.name"
+msgstr "Name"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.subject"
+msgstr "Website request — {name}"
+
+#. js-lingui-explicit-id
+#: apps/api/src/contact/contact-email-messages.ts
+msgid "email.contact.subject.with-company"
+msgstr "Website request — {name}, {company}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/invite-email-registry.ts

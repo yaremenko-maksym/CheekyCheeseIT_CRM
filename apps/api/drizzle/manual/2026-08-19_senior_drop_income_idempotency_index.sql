@@ -51,26 +51,68 @@
 -- scripts/devops/check-prod-ddl-wiring.py's guarded-vs-unconditional
 -- distinction) carries both together, same as #367.
 --
--- Idempotent: ADD COLUMN IF NOT EXISTS + CREATE UNIQUE INDEX IF NOT EXISTS —
--- safe to re-run.
+-- Idempotent: safe to re-run.
+--
+-- LOCKS (backlog 535)
+--   The deploy replays this file every time, and Postgres locks the table before it looks at an
+--   existing column or index name. So each statement runs only when its object is missing: a replay
+--   takes no lock that writers wait for. The check compares names only, not definitions. When a lock
+--   is needed, one wait is 2s and is tried ten times, so queued writers go on in between. Then the
+--   file fails.
 -- =============================================================================
 
--- 1. idempotency_key column (shared across all four idempotent flows; no-op if
---    already added by an earlier migration).
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS idempotency_key uuid;
-
+-- 1. idempotency_key column (shared across all four idempotent flows; the indexes need it, so
+--    an existing index means an existing column).
 -- 2. Partial unique index scoped to SENIOR_INCOME — the DB backstop that turns
 --    a concurrent duplicate submit into a 23505 (caught + re-read by the
 --    service) instead of a second income row.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_senior_income_idempotency_key
-  ON transactions (idempotency_key)
-  WHERE type = 'SENIOR_INCOME' AND idempotency_key IS NOT NULL;
-
 -- 3. Same backstop, scoped to DROP_INCOME.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_drop_income_idempotency_key
-  ON transactions (idempotency_key)
-  WHERE type = 'DROP_INCOME' AND idempotency_key IS NOT NULL;
+DO $$
+DECLARE
+  v_attempt integer := 0;
+  v_invalid text;
+BEGIN
+  PERFORM set_config('lock_timeout', '2s', true);
+
+  LOOP
+    v_attempt := v_attempt + 1;
+    BEGIN
+      IF to_regclass(current_schema() || '.uq_transactions_senior_income_idempotency_key') IS NULL THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS idempotency_key uuid;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_senior_income_idempotency_key
+          ON transactions (idempotency_key)
+          WHERE type = 'SENIOR_INCOME' AND idempotency_key IS NOT NULL;
+      END IF;
+      IF to_regclass(current_schema() || '.uq_transactions_drop_income_idempotency_key') IS NULL THEN
+        ALTER TABLE transactions
+          ADD COLUMN IF NOT EXISTS idempotency_key uuid;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_drop_income_idempotency_key
+          ON transactions (idempotency_key)
+          WHERE type = 'DROP_INCOME' AND idempotency_key IS NOT NULL;
+      END IF;
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF v_attempt >= 10 THEN
+        RAISE;
+      END IF;
+      RAISE NOTICE 'senior and drop income idempotency indexes: lock attempt % timed out, trying again', v_attempt;
+    END;
+    PERFORM pg_sleep(1);
+  END LOOP;
+
+  SELECT string_agg(indexrelid::regclass::text, ', ') INTO v_invalid
+    FROM pg_index
+   WHERE NOT indisvalid
+     AND indexrelid IN (
+       to_regclass(current_schema() || '.uq_transactions_senior_income_idempotency_key'),
+       to_regclass(current_schema() || '.uq_transactions_drop_income_idempotency_key')
+     );
+  IF v_invalid IS NOT NULL THEN
+    RAISE WARNING 'index exists but is not valid, rebuild it by hand: %', v_invalid;
+  END IF;
+END
+$$;
 
 -- =============================================================================
 -- VERIFY (after applying):

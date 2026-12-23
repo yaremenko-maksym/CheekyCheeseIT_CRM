@@ -27,6 +27,7 @@ export const RESUME_ERROR_CODES = [
   'RESUME_FILE_TOO_LARGE',
   'RESUME_FILE_UNSUPPORTED',
   'RESUME_DELETE_BUSY',
+  'RESUME_DELETE_STORAGE_FAILED',
   'RESUME_CREATE_FAILED',
   'RESUME_PDF_PREPARING',
   'RESUME_AI_NOT_CONFIGURED',
@@ -89,6 +90,7 @@ export const RESUME_ERROR_PARAMS = {
   RESUME_FILE_TOO_LARGE: ['mb'],
   RESUME_FILE_UNSUPPORTED: [],
   RESUME_DELETE_BUSY: [],
+  RESUME_DELETE_STORAGE_FAILED: [],
   RESUME_CREATE_FAILED: [],
   RESUME_PDF_PREPARING: [],
   RESUME_AI_NOT_CONFIGURED: [],
@@ -205,6 +207,10 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   RESUME_DELETE_BUSY: /* i18n */ {
     id: 'api-error.RESUME_DELETE_BUSY',
     message: 'Резюме саме зараз змінюється. Повторіть видалення за кілька секунд.',
+  },
+  RESUME_DELETE_STORAGE_FAILED: /* i18n */ {
+    id: 'api-error.RESUME_DELETE_STORAGE_FAILED',
+    message: 'Сховище файлів не відповідає, тому резюме не видалено. Спробуйте ще раз за хвилину.',
   },
   RESUME_CREATE_FAILED: /* i18n */ {
     id: 'api-error.RESUME_CREATE_FAILED',
@@ -385,6 +391,8 @@ export const RESUME_ERROR_FALLBACK_EN: Record<ResumeErrorCode, string> = {
     'Only PDF and DOCX are supported. The file content matches neither format.',
   RESUME_DELETE_BUSY:
     'The resume is being changed right now. Try deleting it again in a few seconds.',
+  RESUME_DELETE_STORAGE_FAILED:
+    'File storage is not responding, so the resume was not deleted. Try again in a minute.',
   RESUME_CREATE_FAILED: 'The resume could not be created. Try again.',
   RESUME_PDF_PREPARING:
     'The PDF is being built from the resume template. Refresh the page in a few seconds.',

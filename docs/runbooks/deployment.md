@@ -696,6 +696,7 @@ rather than trust the numbers, they shift whenever a file is added above):
 | 62d      | `2026-12-15_membership_indexes.sql`                    | `team_members` / `project_members` indexes (backlog 16, 369b). The partial unique active-pair index is created only when no duplicate active pair exists, else a WARNING and the deploy continues (audit SELECT in the file). One transaction, ten lock attempts of 2s; creates no relation. Idempotent (`IF NOT EXISTS`). Rollback: `DROP INDEX IF EXISTS` all four                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 62e      | `2026-12-15_interviews_senior_index_archived_by.sql`   | `interviews(senior_id)` index and the nullable `interviews.archived_by` column, FK to `users` `ON DELETE SET NULL` (backlog 476, 468). Before the swap (the new API names the column in every `interviews` select). One transaction, `lock_timeout` 10s; creates no relation. Idempotent (`IF NOT EXISTS`, the FK behind a `pg_constraint` check). Rollback: the file's ROLLBACK header                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 62f      | `2026-12-19_interviews_resubmitted_at.sql`             | The nullable `interviews.resubmitted_at` column (backlog 468). Before the swap (the new API names the column in every `interviews` select). One transaction, `lock_timeout` 10s; creates no relation. Idempotent (a catalog check). Rollback: the file's ROLLBACK header                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 62g      | `2026-12-22_senior_resumes_pdf_render_claimed_at.sql`  | The nullable `senior_resumes.pdf_render_claimed_at` column (backlog 459). Before the swap (the new API names the column in every `senior_resumes` select). One transaction, `lock_timeout` 10s; creates no relation. Idempotent (a catalog check). Rollback: the file's ROLLBACK header                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 65       | `2026-10-18_db_privileges_check.sql`                   | First run: before the container swap, so a drift fails while the old API serves                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 66       | `2026-10-04_multiple_salary_transactions_activate.sql` | Breaking half, must follow the swap and the health gate; creates no relation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | 66a      | `2026-12-06_retained_iou_close.sql`                    | ONE-TIME data-fix (owner decision 2026-12-05, after #1594): closes the open company IOUs booked before #1594 for a share the payer kept (tx PAID + `RETAINED`, obligation CANCELLED). After the swap and the health gate (the #1594 API is live); creates no relation. One transaction, fail-loud counts; the backup table comment is the run marker, so later deploys print `already applied`. Skipped on a rollback deploy (no marker set). Details: §5.2. Data rollback SQL: the file header. De-wire with 60td into `KNOWN_NOT_WIRED` after the prod run                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -1224,11 +1225,9 @@ What happens inside the `build` job on this run (in order of steps):
    `UNCONDITIONAL` there). Before this check the same thing was discovered only
    DEEP inside the `deploy` job, ALREADY AFTER `write-env` (an adjacent,
    not the next job — both carry only `needs: build`, run
-   IN PARALLEL) had overwritten `.env.production` on the VPS, and already after
-   `copy-compose` had copied to the VPS everything that EXISTS at this
-   commit (only the 4 newest unconditional files at the end of the
-   ~25-step job actually check their presence — by the failure of the
-   `scp` itself, not by an explicit check). Fails here — means `write-env` and
+   IN PARALLEL) had overwritten `.env.production` on the VPS. (`copy-compose`
+   also checks its `REQUIRED` list before its one `scp` step, so it copies nothing
+   when a file is absent, but that is too late for `write-env`.) Fails here — means `write-env` and
    `copy-compose` do not start at all (both `needs: build`), and nothing truly goes
    to the VPS. See the next subsection on how to find out IN ADVANCE
    how far back you can roll today with this step, without waiting for
@@ -1374,6 +1373,7 @@ CORRESPONDS to the requested image tag. The practical consequence:
     apps/api/drizzle/manual/2026-12-15_interviews_senior_index_archived_by.sql \
     apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql \
     apps/api/drizzle/manual/2026-12-21_company_details.sql \
+    apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql \
     scripts/devops/check-security-headers.sh \
     scripts/devops/check-nginx-perimeter.sh \
     scripts/devops/pg-backup.sh \
@@ -1405,10 +1405,9 @@ CORRESPONDS to the requested image tag. The practical consequence:
   lists in this same round). `check-prod-ddl-wiring.py` now also compares the
   preflight list against the actual set of paths that `copy-compose` always
   copies (its `REQUIRED` list, and any literal `source:` of an `scp` step without
-  `if:`) — the preflight list must
-  COVER them (a superset, not exact equality: the list itself may name a file
-  that is not in any `scp`, if it is unconditionally present by
-  some other path). The syntactic fact "REQUIRED or OPTIONAL list, is there an `if:`" is all
+  `if:`): a file in the preflight list but not in `REQUIRED`, or in `REQUIRED` but not in the
+  preflight list, is red. So are a path listed twice, an `OPTIONAL` path that is not in the
+  repository, and an append such as `REQUIRED+=(`. The syntactic fact "REQUIRED or OPTIONAL list, is there an `if:`" is all
   that is checked here; the gate does not infer the semantics of "conditional in essence".
 
 - **The schema, meanwhile, is NOT rolled back — and in the general case cannot be.**
@@ -1653,14 +1652,23 @@ queues behind it, so a long `lock_timeout` stops all writes to the table for tha
 takes the lock before it looks at the index name, so `IF NOT EXISTS` alone waits again on every deploy.
 Copy the block from `2026-12-07_finance_create_idempotency.sql`:
 
-1. Return first when every index of the file exists. The replay then takes no lock.
+1. Return first when every index of the file exists. The replay then takes no lock. The check compares
+   names only: an index with the right name and another definition counts as present. Add a `WARNING`
+   for an index that exists but is not valid (a failed `CONCURRENTLY` build leaves one). The deploy goes
+   on; rebuild that index by hand.
 2. `SET LOCAL lock_timeout = '2s'`, then `LOCK TABLE … IN SHARE MODE` in a loop of ten attempts, each
    in its own `BEGIN … EXCEPTION` block, with a pause of 1s. A timed-out attempt leaves the queue, and
    the writers behind it go on. List all tables of the file in one `LOCK TABLE`.
 3. Build the indexes after the loop. If all ten attempts fail, the file fails and the deploy stops.
 
-A file that also changes the table (`ALTER TABLE`) must ask for `ACCESS EXCLUSIVE` in the loop. Add the
-file to the cases of `manual-index-lock-wait.integration.spec.ts`.
+`2026-12-15_membership_indexes.sql` still asks for its lock on every deploy while duplicate active pairs
+exist, because it cannot create its unique index until they are resolved.
+
+A file that also changes the table (`ALTER TABLE`) runs its statements inside the attempt instead, each
+one only when its column or index is missing. Copy `2026-07-14_usdt_income_idempotency_index.sql`. Its
+timeout is set inside the block, because a file applied without `--single-transaction` has no
+transaction for `SET LOCAL` to bind to. Add every new file to the cases of
+`manual-index-lock-wait.integration.spec.ts`.
 
 ### Dropping `tailored_resumes`: delete the `tailored-resumes/` S3 prefix in the same step
 

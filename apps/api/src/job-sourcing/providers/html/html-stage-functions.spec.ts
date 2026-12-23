@@ -62,7 +62,7 @@ describe('settleModelPending', () => {
       modelPending: true,
       modelAttempts,
     }
-    const enrichment = { id: key, fields: {} as never, methods: {}, evidence: [] }
+    const enrichment = { id: key, fields: {}, methods: {}, evidence: [] }
     return { url: record.url, text: '', aiInput: 'yes', enrichment, key, record }
   }
 

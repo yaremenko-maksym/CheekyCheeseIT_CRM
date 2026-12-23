@@ -161,23 +161,38 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
     expect(setCalls[1]).toEqual({ table: 'projects', values: { seniorSharePercentOverride: 20 } })
   })
 
-  it('omitted fields null the settings columns and skip the projects mirror', async () => {
+  it('SO-1: omitted fields change nothing: the share is the projects row value, the junior salary is untouched', async () => {
     const { db, setCalls, insertCalls } = makeDb({
-      project: { status: 'ACTIVE' },
+      project: { status: 'ACTIVE', seniorSharePercentOverride: 30 },
+      existing: { projectId: 'p1' },
+    })
+    const svc = new ProjectFinanceSettingsService(db as never)
+    await svc.upsertProjectFinanceSettings('p1', {}, user('ADMIN'))
+    expect(insertCalls).toHaveLength(0)
+    expect(setCalls).toHaveLength(1)
+    expect(setCalls[0]!.table).toBe('project_finance_settings')
+    expect(setCalls[0]!.values).toMatchObject({ seniorSharePercentOverride: 30 })
+    expect(setCalls[0]!.values).not.toHaveProperty('juniorSalaryOverride')
+  })
+
+  it('SO-1: a first row with omitted fields copies the projects share and leaves the salary to its default', async () => {
+    const { db, setCalls, insertCalls } = makeDb({
+      project: { status: 'ACTIVE', seniorSharePercentOverride: 25 },
       existing: undefined,
     })
     const svc = new ProjectFinanceSettingsService(db as never)
     await svc.upsertProjectFinanceSettings('p1', {}, user('ADMIN'))
     expect(insertCalls[0]!.values).toMatchObject({
-      seniorSharePercentOverride: null,
-      juniorSalaryOverride: null,
+      projectId: 'p1',
+      seniorSharePercentOverride: 25,
     })
+    expect(insertCalls[0]!.values).not.toHaveProperty('juniorSalaryOverride')
     expect(setCalls).toHaveLength(0)
   })
 
   it('explicit null clears the override and IS mirrored into projects as null', async () => {
     const { db, setCalls } = makeDb({
-      project: { status: 'ACTIVE' },
+      project: { status: 'ACTIVE', seniorSharePercentOverride: 30 },
       existing: { projectId: 'p1' },
     })
     const svc = new ProjectFinanceSettingsService(db as never)
@@ -281,20 +296,32 @@ describe('upsertProjectFinanceSettings — manager-owned project (owner decision
     }
   })
 
-  it('with a stored override, omitting it would write null: refused like any change (CR-M-2)', async () => {
+  it('with a stored override, omitting it keeps it (SO-1) and saves the salary; clearing it is a change, refused', async () => {
     const stored = { ...OWNED, seniorSharePercentOverride: 30 }
     const omitted = makeDb({ project: stored })
+    await new ProjectFinanceSettingsService(omitted.db as never).upsertProjectFinanceSettings(
+      'p1',
+      { juniorSalaryOverride: 500 },
+      user('ADMIN'),
+    )
+    expect(omitted.insertCalls[0]!.values).toMatchObject({
+      seniorSharePercentOverride: 30,
+      juniorSalaryOverride: '500',
+    })
+    expect(omitted.setCalls).toHaveLength(0)
+
+    const cleared = makeDb({ project: stored })
     await expect(
-      new ProjectFinanceSettingsService(omitted.db as never).upsertProjectFinanceSettings(
+      new ProjectFinanceSettingsService(cleared.db as never).upsertProjectFinanceSettings(
         'p1',
-        { juniorSalaryOverride: 500 },
+        { seniorSharePercentOverride: null },
         user('ADMIN'),
       ),
     ).rejects.toMatchObject({
       status: 400,
       response: { code: 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN' },
     })
-    expect(omitted.steps).toEqual(LOCKS_ONLY)
+    expect(cleared.steps).toEqual(LOCKS_ONLY)
 
     const resent = makeDb({ project: stored })
     await new ProjectFinanceSettingsService(resent.db as never).upsertProjectFinanceSettings(

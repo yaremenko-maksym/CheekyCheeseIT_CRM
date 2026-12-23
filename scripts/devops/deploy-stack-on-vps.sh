@@ -3565,6 +3565,27 @@ docker compose \
   < "$INTERVIEWS_RESUBMITTED_AT_FILE"
 echo "==> interviews resubmitted_at applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql
+# senior_resumes.pdf_render_claimed_at (backlog 459). Nullable, idempotent; MUST precede the container
+# swap: the new API names the column in every senior_resumes select, the old API ignores it.
+SENIOR_RESUMES_RENDER_CLAIMED_AT_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql"
+
+if [ ! -f "$SENIOR_RESUMES_RENDER_CLAIMED_AT_FILE" ]; then
+  echo "ERROR: DDL file not found at $SENIOR_RESUMES_RENDER_CLAIMED_AT_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying senior_resumes pdf_render_claimed_at (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$SENIOR_RESUMES_RENDER_CLAIMED_AT_FILE"
+echo "==> senior_resumes pdf_render_claimed_at applied successfully"
+
 # ── job queue append-only triggers (r5 Task 1.3b, PR #1026) ──
 # Attach to the job_queue_* tables created by the store DDL above, so they MUST
 # run after it. They also MUST run after the roles file (db_roles, applied earlier

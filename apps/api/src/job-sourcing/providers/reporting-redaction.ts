@@ -60,8 +60,8 @@ export const REPORTABLE_QUERY_KEYS: ReadonlySet<string> = new Set([
  * item's JSON — so its input length is chosen by the provider, not by us. The byte cap and the
  * page cap do not help: redaction happens after the bytes are already in hand.
  *
- * Every consumer in this module then truncates to `MAX_SAMPLE_CHARS` (200) or 500, so text beyond
- * this bound can never reach a report. Bounding the INPUT is therefore free, and it is the layer
+ * Every consumer in `reporting-provider.ts` then truncates to `MAX_SAMPLE_CHARS` (200) or 500, so text
+ * beyond this bound can never reach a report. Bounding the INPUT is therefore free, and it is the layer
  * that holds even if a future regex here is accidentally superlinear again.
  */
 /**
