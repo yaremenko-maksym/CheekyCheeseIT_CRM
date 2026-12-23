@@ -14,7 +14,7 @@
  * and `DEADLINE_NEAR` are live in production, not dead. A provider with no freshness/deadline fact
  * declared simply does not fire those two — conservative, and widened by a one-line table edit.
  */
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common'
+import { HttpException, HttpStatus, Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, desc, eq, gte, inArray } from 'drizzle-orm'
 import { DatabaseService } from '../../database/database.service'
 import { withDeadlockRetry } from '../../database/pg-errors'
@@ -232,19 +232,17 @@ export class JobSourceHealthService {
           alerts !== undefined &&
           (repeat === 'FAILING' || (repeat === 'DEGRADED' && streak.reason === 'PAYLOAD_GROWTH'))
         ) {
-          await withDeadlockRetry(() =>
-            db.transaction((tx) =>
-              alerts.alertOnTransition(tx, {
-                eventId: prev.eventId,
-                // The daily email budget is the day this alert is sent, not the day of the event it
-                // is keyed on (possibly days earlier); the dedupe key stays the event id.
-                at: now,
-                sourceId: source.id,
-                sourceName: source.manifestId ?? source.type,
-                to: streak,
-                since: null,
-              }),
-            ),
+          await this.writeForSource(source.id, (tx) =>
+            alerts.alertOnTransition(tx, {
+              eventId: prev.eventId,
+              // The daily email budget is the day this alert is sent, not the day of the event it
+              // is keyed on (possibly days earlier); the dedupe key stays the event id.
+              at: now,
+              sourceId: source.id,
+              sourceName: source.manifestId ?? source.type,
+              to: streak,
+              since: null,
+            }),
           )
         }
         continue
@@ -301,11 +299,31 @@ export class JobSourceHealthService {
           since: runs.find((r) => r.runId === firstBad)?.startedAt ?? null,
         })
       }
-      await withDeadlockRetry(() => db.transaction(recordEvent))
-      eventsWritten++
+      if (await this.writeForSource(source.id, recordEvent)) eventsWritten++
     }
     this.logger.log(`health detector pass: ${sources.length} sources, ${eventsWritten} event(s)`)
     return { sources: sources.length, eventsWritten }
+  }
+
+  /**
+   * One source's write. A deadlock on every try (the retry's 409) skips this source, not the ones
+   * after it: nothing was written, so the next pass finds the same change again. Any other error
+   * stops the pass.
+   */
+  private async writeForSource(
+    sourceId: string,
+    write: (tx: DrizzleTx) => Promise<void>,
+  ): Promise<boolean> {
+    try {
+      await withDeadlockRetry(() => this.database.db.transaction(write))
+      return true
+    } catch (err: unknown) {
+      if (!(err instanceof HttpException) || err.getStatus() !== HttpStatus.CONFLICT) throw err
+      this.logger.error(
+        `health detector pass: source ${sourceId} skipped until the next pass, a deadlock every try`,
+      )
+      return false
+    }
   }
 
   /**
