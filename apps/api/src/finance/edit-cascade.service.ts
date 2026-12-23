@@ -54,7 +54,9 @@ export class EditCascadeService {
   /**
    * task-cascade-apply (task 3, AC3 / addendum §1.9) — take every row lock the
    * cascade will need, in the ONE order that does not invert
-   * `settleByAdmin`'s:
+   * `settleByAdmin`'s (its conditional claim on `pending_obligations`, then
+   * its in-place flip of `transactions`; since company-account removal S2 it
+   * takes no advisory lock):
    *
    *   1. `pending_obligations`  FOR UPDATE, ORDER BY id
    *   2. `lockCompanyAccount`   (the company-account advisory lock)
@@ -152,10 +154,13 @@ export class EditCascadeService {
     // факт" cannot drift into two query shapes (ADR AC4).
     //
     // ORDER IS THE WHOLE POINT: `settleByAdmin` takes
-    // `pending_obligations` (its conditional claim) → `lockCompanyAccount` →
-    // `transactions`. Any other order here is an ABBA inversion against it,
-    // and Postgres resolves that by killing one side with 40P01 — a genuine
-    // 500 on the money path the moment an edit and a settle race.
+    // `pending_obligations` (its conditional claim) → `transactions` (its
+    // in-place flip), and no advisory lock (company-account removal S2). Taking
+    // `transactions` before `pending_obligations` here would be an ABBA
+    // inversion against it, and Postgres resolves that by killing one side with
+    // 40P01 — a genuine 500 on the money path the moment an edit and a settle
+    // race. The advisory lock in between cannot join a cycle with the settle,
+    // which never waits on it.
     if (opts.forUpdate) {
       await this.lockCascadeRows(db, sourceId)
     }

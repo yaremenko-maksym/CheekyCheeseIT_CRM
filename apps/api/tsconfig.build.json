@@ -8,6 +8,7 @@
     "**/__test-helpers__/**",
     "src/database/privileges/cluster-acl-snapshot.ts",
     "src/job-sourcing/providers/manifest*.ts",
+    "src/test/provider-canary/**",
     "src/test/host-pause-aging.ts",
     "src/test/run-aging.ts",
     "src/test/ledger-fixtures.ts",

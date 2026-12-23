@@ -205,10 +205,12 @@ action. Split recovery exists only inside the resolver (`revokedPairs`); reopen 
   (Himalayas, Jobicy), else `NONE_RECORDED`; `checkAttribution` checks fixtures. Whether the UI renders the
   attribution is **not verified** — check before a `LINK_BACK_REQUIRED` source is enabled.
 - **Credentials** (human-only item 9): `JOOBLE_API_KEY`, `RAPIDAPI_KEY` (JSearch), `THEIRSTACK_API_KEY`,
-  `REED_API_KEY`; read only by `quota-credentials.ts`; not written by `deploy.yml`. One real request per key with
-  `scripts/devops/check-job-source-credentials.sh <jooble|adzuna|careerjet|rapidapi>` — it covers only those four;
-  `THEIRSTACK_API_KEY`, `REED_API_KEY` and the worker's model keys have **no** check script yet. RapidAPI has a hard
-  cap of 200 requests a month: run the check once per rotation, never in a loop.
+  `REED_API_KEY`; read only by `quota-credentials.ts`; not written by `deploy.yml`. Checked by the provider canary
+  through the production adapters (`docs/runbooks/provider-canary.md`): daily for the 50/day sources, weekly for
+  JSearch (hard cap of 200 requests a month) and TheirStack (billed per record). After a rotation, run the matching
+  workflow once through `workflow_dispatch`, never in a loop. `scripts/devops/check-job-source-credentials.sh` stays
+  only as the local fixture-capture tool (`CAPTURE_DIR`, read by `__fixtures__/trim-keyed-captures.mjs`).
+  The worker's `GEMINI_API_KEY` and `GROQ_API_KEY` have **no** check.
 - **Dice:** `DICE_HTML` is blocked like every HTML type; its denied route stays off — no adapter will be written for it.
 - **HTML listings use conditional GET** (U6b, same as JSON): a fresh one-page listing stores the validators of its
   first request; the next run sends `If-None-Match` / `If-Modified-Since`, and a `304` ends it `SUCCEEDED` with nothing
