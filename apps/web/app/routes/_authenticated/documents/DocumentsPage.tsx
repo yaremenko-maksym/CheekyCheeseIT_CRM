@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, WifiOff } from 'lucide-react'
+import { toast } from 'sonner'
 import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { Document, DocumentCategory, SessionUser, UserProfileDto } from '@crm/shared'
@@ -8,7 +9,10 @@ import { InvoiceDetailDialog } from '@/components/invoices/invoice-detail-dialog
 import { Button } from '@/components/ui/button'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import {
+  documentsQueryKey,
+  isDocumentWriting,
   useDeleteDocument,
+  useDocumentWrites,
   useDocuments,
   useHardDeleteDocument,
   useRestoreDocument,
@@ -53,7 +57,7 @@ import {
 } from './documents-list'
 import { useDebounce } from './hooks/useDebounce'
 import { useDocumentDownload } from './hooks/useDocumentDownload'
-import { useUploadTarget } from './hooks/useUploadTarget'
+import { useUploadTarget, type UploadTarget } from './hooks/useUploadTarget'
 import type { DocumentsSearch } from './types'
 
 const NO_OWNERS: ReadonlyMap<string, string> = new Map()
@@ -64,6 +68,10 @@ const DELETED = msg`Документ видалено`
 /** Roles that see documents of other people read whose each one is. */
 function seesOtherOwners(role: SessionUser['role']): boolean {
   return role !== 'JUNIOR' && role !== 'DROP'
+}
+
+function focusSearch(): void {
+  document.querySelector<HTMLElement>('[data-testid="documents-search"]')!.focus()
 }
 
 /** Virtual contracts have an id that is not a UUID, and the search schema refuses it. */
@@ -114,15 +122,13 @@ export function DocumentsPage({
   })
   // One request holds every category of the screen; only avatars and logos are asked for by name,
   // because the plain list leaves them out. Every other filter works on the rows in memory.
-  const documents = useDocuments(
-    {
-      ...(active.category === 'AVATAR' || active.category === 'LOGO'
-        ? { category: active.category }
-        : {}),
-      includeDeleted: active.archive,
-    },
-    { enabled: !invoiceFeed },
-  )
+  const asked = {
+    ...(active.category === 'AVATAR' || active.category === 'LOGO'
+      ? { category: active.category }
+      : {}),
+    includeDeleted: active.archive,
+  }
+  const documents = useDocuments(asked, { enabled: !invoiceFeed })
   const invoicesQuery = useInvoiceList({}, { enabled: invoiceFeed })
   const list = invoiceFeed ? invoicesQuery : documents
   // Another try after a failed first load keeps the failure on the screen, with its button busy.
@@ -178,10 +184,15 @@ export function DocumentsPage({
   // The last invoice stays drawn while its dialog closes.
   const [invoiceTx, setInvoiceTx] = useState(search.openTx)
   if (search.openTx && search.openTx !== invoiceTx) setInvoiceTx(search.openTx)
-  const [file, setFile] = useState<File | null>(null)
+  // What is being added. The target is the one of the moment the file was picked: a filter changed
+  // beside the open form must not change what the file is and whose. A new `session` per upload
+  // gives the form empty fields.
+  const [draft, setDraft] = useState<{
+    session: number
+    file: File | null
+    target: UploadTarget
+  } | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
-  // A new number per upload gives the form empty fields.
-  const [uploadSession, setUploadSession] = useState(0)
   const [archiving, setArchiving] = useState<Document | null>(null)
   const [erasing, setErasing] = useState<Document | null>(null)
 
@@ -213,7 +224,37 @@ export function DocumentsPage({
     if (linked) openLinked(linked)
   }, [search.openDocId, documents.data])
 
+  // The row as the list has it now, so the actions never belong to an earlier state of it.
+  const listed = preview ? documents.data?.find((d) => d.id === preview.id) : undefined
+  const shownDoc = listed ?? preview
+  // The answer in which the open document was last seen. Only a later answer to the same question
+  // can say that it is gone: another filter asks another one, which may never have had it.
+  const lastSeen = useRef('')
+  const removed = useRef(false)
+  const closeRemoved = useEffectEvent(() => {
+    const seen = JSON.stringify([preview?.id, documentsQueryKey(asked)])
+    if (listed) lastSeen.current = seen
+    else if (previewOpen && lastSeen.current === seen) {
+      removed.current = true
+      closePreview()
+      toast.info(t`Цей документ уже недоступний. Перегляд закрито`)
+    }
+  })
+  useEffect(() => closeRemoved(), [documents.data, preview?.id])
+  // The row that opened it is gone too, so nothing else takes the focus back.
+  const afterPreview = () => {
+    if (!removed.current) return
+    removed.current = false
+    // One tick later: the dialog gives the focus back first, if it can.
+    setTimeout(() => {
+      if (document.activeElement === document.body) focusSearch()
+    })
+  }
+
   // ── actions ────────────────────────────────────────────────────────────────────────────────
+  const client = useQueryClient()
+  const writes = useDocumentWrites()
+  const isBusy = (doc: Document | null) => doc !== null && writes.includes(doc.id)
   const download = useDocumentDownload()
   const restore = useRestoreDocument()
   const erase = useHardDeleteDocument()
@@ -224,7 +265,7 @@ export function DocumentsPage({
           undoToast({
             message: DELETED,
             undo: async () => {
-              await restore.mutateAsync(id)
+              if (!isDocumentWriting(client, id)) await restore.mutateAsync(id)
             },
           })
       : undefined,
@@ -235,10 +276,11 @@ export function DocumentsPage({
     if (!leaving.current) return
     leaving.current = false
     if (document.activeElement !== document.body) return
-    document.querySelector<HTMLElement>('[data-testid="documents-search"]')!.focus()
+    focusSearch()
   }, [documents.data])
 
   const act = (run: (id: string) => void, doc: Document) => {
+    if (isDocumentWriting(client, doc.id)) return
     leaving.current = true
     closePreview()
     run(doc.id)
@@ -249,16 +291,21 @@ export function DocumentsPage({
     onDelete: (doc) => (isAdmin ? act(remove.mutate, doc) : setArchiving(doc)),
     onRestore: (doc) => act(restore.mutate, doc),
     onHardDelete: setErasing,
+    isBusy,
   }
 
   // ── upload ─────────────────────────────────────────────────────────────────────────────────
   const target = useUploadTarget(viewer, users, active.category)
   const pickFile = () => fileInput.current!.click()
-  const takeFile = (next: File) => {
+  const takeFile = (next: File | null) => {
+    if (uploadOpen && draft) {
+      setDraft({ ...draft, file: next })
+      return
+    }
+    if (!target) return
     closePreview()
     // Stryker disable next-line ArithmeticOperator: any number that was not used before will do
-    if (!uploadOpen) setUploadSession(uploadSession + 1)
-    setFile(next)
+    setDraft({ session: (draft?.session ?? 0) + 1, file: next, target })
     setUploadOpen(true)
   }
 
@@ -470,29 +517,33 @@ export function DocumentsPage({
       ) : null}
 
       <DocumentPreview
-        doc={preview}
+        doc={shownDoc}
         open={previewOpen}
         onClose={closePreview}
+        onGone={afterPreview}
         viewer={viewer}
-        owner={preview ? owners.get(preview.ownerId) : undefined}
+        owner={shownDoc ? owners.get(shownDoc.ownerId) : undefined}
         handlers={handlers}
       />
       <UploadForm
-        key={uploadSession}
+        key={draft?.session}
         inputRef={fileInput}
-        file={file}
+        file={draft?.file ?? null}
         open={uploadOpen}
-        target={target}
+        // People who load after the file was picked can still be chosen.
+        target={draft && { ...draft.target, owners: draft.target.owners ?? users }}
         onFile={takeFile}
         onClose={() => setUploadOpen(false)}
       />
       <MoveToArchiveConfirm
         doc={archiving}
+        busy={isBusy(archiving)}
         onClose={() => setArchiving(null)}
         onConfirm={(doc) => act(remove.mutate, doc)}
       />
       <HardDeleteConfirm
         doc={erasing}
+        busy={isBusy(erasing)}
         owner={erasing ? owners.get(erasing.ownerId) : undefined}
         onClose={() => setErasing(null)}
         onConfirm={(doc) => act(erase.mutate, doc)}

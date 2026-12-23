@@ -61,10 +61,12 @@ export function UploadForm({
 }: {
   /** The page's button presses this input. */
   inputRef: RefObject<HTMLInputElement | null>
+  /** `null` after a replacement that cannot be sent: the form stays, with the reason. */
   file: File | null
   open: boolean
+  /** Fixed by the page when the file was picked; `null` before that. */
   target: UploadTarget | null
-  onFile: (file: File) => void
+  onFile: (file: File | null) => void
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
@@ -73,10 +75,11 @@ export function UploadForm({
   const projectField = useId()
   const ownerField = useId()
   const upload = useUploadDocument()
-  // `undefined` = not touched: the target's default, which may still change with the filter.
+  // `undefined` = not touched: the target's own value.
   const [picked, setPicked] = useState<DocumentCategory>()
   const [pickedOwner, setPickedOwner] = useState<string>()
   const [projectId, setProjectId] = useState<string>()
+  const [problem, setProblem] = useState<string>()
   const category = picked ?? target?.category
   const ownerId = pickedOwner ?? target?.ownerId
   const isContract = category === 'CONTRACT'
@@ -90,18 +93,28 @@ export function UploadForm({
     staleTime: 5 * 60 * 1000,
   })
 
+  const refuse = (reason: string) => {
+    if (!open) {
+      toast.error(reason)
+      return
+    }
+    // The file it had to replace must not stay ready to send.
+    setProblem(reason)
+    onFile(null)
+  }
   const take = (candidate: File | undefined) => {
     if (!candidate) return
     if (candidate.size > DOCUMENT_MAX_BYTES) {
       const size = formatBytes(candidate.size, locale)
       const maxSize = formatBytes(DOCUMENT_MAX_BYTES, locale)
-      toast.error(t`Файл завеликий (${size}). Оберіть файл до ${maxSize}`)
+      refuse(t`Файл завеликий (${size}). Оберіть файл до ${maxSize}`)
       return
     }
     if (!(DOCUMENT_MIME_WHITELIST as readonly string[]).includes(candidate.type)) {
-      toast.error(t`Цей формат не підтримується. Оберіть PDF, JPG, PNG, WebP або HEIC`)
+      refuse(t`Цей формат не підтримується. Оберіть PDF, JPG, PNG, WebP або HEIC`)
       return
     }
+    setProblem(undefined)
     onFile(candidate)
   }
 
@@ -125,7 +138,7 @@ export function UploadForm({
       type="button"
       data-testid="upload-submit"
       className={BUTTON}
-      disabled={isContract && !projectId}
+      disabled={!file || (isContract && !projectId)}
       onClick={submit}
     >
       <Trans>Додати</Trans>
@@ -151,7 +164,7 @@ export function UploadForm({
           e.target.value = ''
         }}
       />
-      {file && target && category ? (
+      {target && category ? (
         <DocumentsPanel
           open={open}
           onClose={onClose}
@@ -172,25 +185,36 @@ export function UploadForm({
         >
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3 rounded-xl border border-border py-1.5 pl-3 pr-1">
-              <FileTypeIcon
-                mimeType={file.type}
-                className="h-4 w-4 shrink-0 text-muted-foreground"
-              />
-              <span className="min-w-0 flex-1 py-1">
-                <span className="block text-[15px] leading-5 [overflow-wrap:anywhere]">
-                  {file.name}
+              {file ? (
+                <>
+                  <FileTypeIcon
+                    mimeType={file.type}
+                    className="h-4 w-4 shrink-0 text-muted-foreground"
+                  />
+                  <span className="min-w-0 flex-1 py-1">
+                    <span className="block text-[15px] leading-5 [overflow-wrap:anywhere]">
+                      {file.name}
+                    </span>
+                    <span className="block text-xs leading-4 text-muted-foreground">
+                      {formatBytes(file.size, locale)}
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <span
+                  role="alert"
+                  className="min-w-0 flex-1 py-1 text-[13px] leading-[18px] text-destructive"
+                >
+                  {problem}
                 </span>
-                <span className="block text-xs leading-4 text-muted-foreground">
-                  {formatBytes(file.size, locale)}
-                </span>
-              </span>
+              )}
               <Button
                 type="button"
                 variant="ghost"
                 className="h-11 shrink-0 px-3 font-semibold text-primary hover:text-primary"
                 onClick={() => inputRef.current!.click()}
               >
-                <Trans>Замінити</Trans>
+                {file ? <Trans>Замінити</Trans> : <Trans>Обрати файл</Trans>}
               </Button>
             </div>
 

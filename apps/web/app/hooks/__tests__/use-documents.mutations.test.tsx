@@ -16,7 +16,7 @@ vi.mock('@/lib/axios', () => ({
 }))
 
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 
 import { api } from '@/lib/axios'
@@ -56,6 +56,9 @@ function renderProbe<TVariables>(
     </I18nTestProvider>,
   )
 }
+
+/** A refusal is an answer; without a status nobody knows what the server did. */
+const refused = { response: { status: 403 } }
 
 beforeEach(async () => {
   await loadCatalog('uk')
@@ -129,7 +132,7 @@ describe('useDeleteDocument', () => {
   })
 
   it('error toast', async () => {
-    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({})
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(refused)
     renderProbe(() => useDeleteDocument(), 'doc-1')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
@@ -147,7 +150,7 @@ describe('useRestoreDocument', () => {
   })
 
   it('error toast', async () => {
-    ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({})
+    ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue(refused)
     renderProbe(() => useRestoreDocument(), 'doc-1')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
@@ -167,11 +170,29 @@ describe('useHardDeleteDocument', () => {
   })
 
   it('error toast', async () => {
-    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({})
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(refused)
     renderProbe(() => useHardDeleteDocument(), 'doc-1')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося видалити документ. Спробуйте ще раз'),
     )
+  })
+})
+
+describe('a write without an answer', () => {
+  it.each([
+    ['delete', () => useDeleteDocument(), 'delete'],
+    ['restore', () => useRestoreDocument(), 'post'],
+    ['hard delete', () => useHardDeleteDocument(), 'delete'],
+  ] as const)('%s is reported as unknown', async (_name, hook, method) => {
+    ;(api[method] as ReturnType<typeof vi.fn>).mockRejectedValue({})
+    renderProbe<string>(hook, 'doc-1')
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        'Невідомо, чи зміну збережено. Перевірте документ у списку',
+      ),
+    )
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })

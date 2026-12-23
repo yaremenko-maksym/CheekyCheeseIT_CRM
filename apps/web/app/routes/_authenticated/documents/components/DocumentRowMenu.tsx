@@ -18,6 +18,8 @@ export interface DocumentHandlers {
   onDelete: (doc: Document) => void
   onRestore: (doc: Document) => void
   onHardDelete: (doc: Document) => void
+  /** Its delete, restore or hard delete has no answer yet: no other one may start. */
+  isBusy: (doc: Document) => boolean
 }
 
 // Stryker disable next-line StringLiteral: item height only; happy-dom computes no layout
@@ -36,6 +38,7 @@ export function DocumentRowMenu({
 }) {
   const { t, i18n } = useLingui()
   const name = getDocumentDisplayName(i18n, doc)
+  const busy = handlers.isBusy(doc)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -77,6 +80,7 @@ export function DocumentRowMenu({
             data-testid="document-row-delete"
             // Stryker disable next-line StringLiteral: colour only
             className={cn(ITEM, 'text-destructive focus:text-destructive')}
+            disabled={busy}
             onSelect={() => handlers.onDelete(doc)}
           >
             <Trash2 aria-hidden />
@@ -87,6 +91,7 @@ export function DocumentRowMenu({
           <DropdownMenuItem
             data-testid="document-row-restore"
             className={ITEM}
+            disabled={busy}
             onSelect={() => handlers.onRestore(doc)}
           >
             <RotateCcw aria-hidden />
@@ -98,6 +103,7 @@ export function DocumentRowMenu({
             data-testid="document-row-hard-delete"
             // Stryker disable next-line StringLiteral: colour only
             className={cn(ITEM, 'text-destructive focus:text-destructive')}
+            disabled={busy}
             onSelect={() => handlers.onHardDelete(doc)}
           >
             <Trash2 aria-hidden />

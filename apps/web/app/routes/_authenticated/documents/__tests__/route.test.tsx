@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DocumentsSearch } from '../types'
 import { viewer } from './page-harness'
@@ -17,11 +18,17 @@ vi.mock('../DocumentsPage', () => ({
   DocumentsPage: (props: {
     search: DocumentsSearch
     onSearchChange: (patch: DocumentsSearch) => void
-  }) => (
-    <button type="button" onClick={() => props.onSearchChange({ openDocId: 'd1' })}>
-      {props.search.category}
-    </button>
-  ),
+  }) => {
+    const [draft, setDraft] = useState('')
+    return (
+      <>
+        <button type="button" onClick={() => props.onSearchChange({ openDocId: 'd1' })}>
+          {props.search.category}
+        </button>
+        <input aria-label="draft" value={draft} onChange={(e) => setDraft(e.target.value)} />
+      </>
+    )
+  },
 }))
 
 import { Route } from '../../documents'
@@ -45,4 +52,16 @@ it('keeps the other search params and adds no history entry', () => {
   const [{ search, replace }] = state.navigate.mock.calls[0]!
   expect(search({ category: 'SCAN' })).toEqual({ category: 'SCAN', openDocId: 'd1' })
   expect(replace).toBe(true)
+})
+
+it('starts over for another account, and keeps its state for the same one', () => {
+  state.user = viewer('ADMIN')
+  const { rerender } = render(<Screen />)
+  fireEvent.change(screen.getByLabelText('draft'), { target: { value: 'left open' } })
+  state.user = { ...viewer('ADMIN'), displayName: 'Нове Ім’я' }
+  rerender(<Screen />)
+  expect(screen.getByLabelText('draft')).toHaveValue('left open')
+  state.user = { ...viewer('ADMIN'), id: 'someone-else' }
+  rerender(<Screen />)
+  expect(screen.getByLabelText('draft')).toHaveValue('')
 })

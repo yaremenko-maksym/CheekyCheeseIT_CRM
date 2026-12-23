@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
-import { render, waitFor } from '@testing-library/react'
+import { act, render, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { persistQueryClientSubscribe } from '@tanstack/react-query-persist-client'
 
@@ -21,6 +21,9 @@ vi.mock('idb-keyval', () => ({ del: idbDel, get: idbGet, set: idbSet }))
 
 import { AuthProvider, createSessionRevalidator } from '../auth'
 import { PERSIST_KEY, persister } from '../../lib/persister'
+import { isReloadHeld } from '../../lib/reload-guard'
+import { clearSnackbars, undoToast, useVisibleFeedback } from '../../lib/undo-toast'
+import { enqueueUpload, useUploads } from '../../lib/upload-queue'
 
 const anna = { id: 'user-anna', role: 'HR' }
 const kateryna = { id: 'user-kateryna', role: 'HR' }
@@ -388,6 +391,64 @@ describe('session owner watch (CR-H-1): a changed auth/me user purges, whoever w
     qc.setQueryData(['auth', 'me'], anna)
 
     expect(qc.getQueryData(QUEUE_KEY)).toBeUndefined()
+  })
+})
+
+describe('what one account left in the tab never reaches the next one', () => {
+  /** One upload that failed and one still running, both started by Anna. */
+  async function uploads() {
+    const run = vi.fn(() => Promise.reject(new Error('dropped')))
+    const failed = enqueueUpload('failed.pdf', run)
+    await failed.result.catch(() => {})
+    enqueueUpload('running.pdf', () => new Promise(() => {}))
+    const view = renderHook(() => useUploads())
+    const stale = view.result.current.find((job) => job.id === failed.id)!
+    expect(stale.state).toBe('error')
+    return { run, stale, jobs: () => view.result.current }
+  }
+
+  it.each([
+    ['another user', kateryna],
+    ['a sign-out', null],
+  ])('%s drops its uploads, their reload holds and any later try', async (_name, next) => {
+    const qc = seeded()
+    createSessionRevalidator(qc)
+    const { run, stale, jobs } = await uploads()
+    expect(isReloadHeld()).toBe(true)
+
+    act(() => void qc.setQueryData(['auth', 'me'], next))
+
+    expect(jobs()).toEqual([])
+    expect(isReloadHeld()).toBe(false)
+    act(() => stale.retry())
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(jobs()).toEqual([])
+  })
+
+  it('an answer as the same user keeps them, and a retry still works', async () => {
+    const qc = seeded()
+    createSessionRevalidator(qc)
+    const { run, stale, jobs } = await uploads()
+
+    act(() => void qc.setQueryData(['auth', 'me'], { ...anna }))
+
+    expect(jobs()).toHaveLength(2)
+    act(() => stale.retry())
+    expect(run).toHaveBeenCalledTimes(2)
+    act(() => void qc.setQueryData(['auth', 'me'], null))
+  })
+
+  it('another user gets no undo for what the previous one did', () => {
+    const qc = seeded()
+    createSessionRevalidator(qc)
+    const view = renderHook(() => useVisibleFeedback())
+    act(() => undoToast({ message: { id: 'deleted' }, undo: () => Promise.resolve() }))
+    expect(view.result.current).toHaveLength(1)
+
+    act(() => void qc.setQueryData(['auth', 'me'], kateryna))
+
+    expect(view.result.current).toEqual([])
+    act(() => clearSnackbars())
   })
 })
 

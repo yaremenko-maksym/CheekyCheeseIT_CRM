@@ -32,6 +32,8 @@ function DocumentsRoute() {
   if (!user) return null
   return (
     <DocumentsPage
+      // Another account in the same tab starts over: no preview, question or picked file stays.
+      key={user.id}
       viewer={user}
       search={search}
       onSearchChange={(patch) =>

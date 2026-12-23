@@ -178,6 +178,10 @@ export function DocumentsEmpty({
             <Line>
               <Trans>Тут з’являться ваші договори й рахунки, щойно їх додасть адміністратор.</Trans>
             </Line>
+          ) : role === 'HR' ? (
+            <Line>
+              <Trans>Тут з’являться резюме й скани, які ви додасте.</Trans>
+            </Line>
           ) : role === 'MANAGER' ? null : (
             <Line>
               <Trans>Тут з’являться резюме, скани й договори, які ви додасте.</Trans>

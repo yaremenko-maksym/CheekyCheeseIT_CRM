@@ -146,7 +146,8 @@ export function useDocumentBlob(
   return {
     blobUrl,
     isLoading: isLoading || (open && Boolean(docId) && urlQuery.isLoading),
-    hasError,
+    // A failed request for the link never reaches the fetch above.
+    hasError: hasError || urlQuery.isError,
     filename: originalName,
   }
 }

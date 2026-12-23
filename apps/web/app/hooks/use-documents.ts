@@ -20,10 +20,13 @@
  * to know the category at all.
  */
 import {
+  queryOptions,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
   type Query,
+  type QueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query'
@@ -37,7 +40,7 @@ import type {
   PresignedDownload,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 
 // ---------------------------------------------------------------------------
 // Caching constants — exported for tests / docs assertions
@@ -72,6 +75,11 @@ export function presignStaleTime<TData extends PresignedDownload | null>(
   if (!data?.expiresAt) return 0
   const remaining = new Date(data.expiresAt).getTime() - Date.now() - PRESIGN_STALE_SAFETY_MARGIN_MS
   return Math.max(0, remaining)
+}
+
+/** The link can still be opened, with the same margin as `presignStaleTime`. */
+export function isPresignFresh(expiresAt: string): boolean {
+  return new Date(expiresAt).getTime() - Date.now() > PRESIGN_STALE_SAFETY_MARGIN_MS
 }
 
 // ---------------------------------------------------------------------------
@@ -154,6 +162,18 @@ export function documentPreviewUrlQueryKey(docId: string) {
   return ['document-preview-url', docId] as const
 }
 
+/** For the hook below and for a caller that needs a valid link at the moment of a press. */
+export function documentPreviewUrlOptions(docId: string) {
+  return queryOptions<PresignedDownload, Error>({
+    queryKey: documentPreviewUrlQueryKey(docId),
+    queryFn: async () => {
+      const res = await api.get<PresignedDownload>(`/documents/${docId}/preview`)
+      return res.data
+    },
+    staleTime: presignStaleTime,
+  })
+}
+
 /**
  * Returns a presigned URL with `Content-Disposition: inline` so the browser
  * renders the document inside an <iframe> instead of opening a Save dialog.
@@ -166,12 +186,7 @@ export function useDocumentPreviewUrl(
   options?: { enabled?: boolean },
 ): UseQueryResult<PresignedDownload, Error> {
   return useQuery<PresignedDownload, Error>({
-    queryKey: documentPreviewUrlQueryKey(docId ?? ''),
-    queryFn: async () => {
-      const res = await api.get<PresignedDownload>(`/documents/${docId}/preview`)
-      return res.data
-    },
-    staleTime: presignStaleTime,
+    ...documentPreviewUrlOptions(docId ?? ''),
     gcTime: DOCUMENT_URL_GC_MS,
     enabled: Boolean(docId) && (options?.enabled ?? true),
     retry: 1,
@@ -265,6 +280,44 @@ export function useUploadDocument(): UseMutationResult<
 }
 
 // ---------------------------------------------------------------------------
+// Delete, restore, hard delete: one write at a time per document
+// ---------------------------------------------------------------------------
+
+const DOCUMENT_WRITE_KEY = ['document-write'] as const
+
+/** Ids of the documents whose delete, restore or hard delete has no answer yet. */
+export function useDocumentWrites(): string[] {
+  return useMutationState({
+    filters: { mutationKey: DOCUMENT_WRITE_KEY, status: 'pending' },
+    select: (mutation) => mutation.state.variables as string,
+  })
+}
+
+/** The same, read at the moment of a press: a second press may come before the next render. */
+export function isDocumentWriting(client: QueryClient, id: string): boolean {
+  return (
+    client.isMutating({
+      mutationKey: DOCUMENT_WRITE_KEY,
+      predicate: (mutation) => mutation.state.variables === id,
+    }) > 0
+  )
+}
+
+/** A refusal is told as it is; a write without an answer sends the person to the list. */
+function useWriteFailure(): (error: Error, refused: string) => void {
+  const qc = useQueryClient()
+  const { t } = useLingui()
+  return (error, refused) => {
+    if (!hasNoAnswer(error)) {
+      toast.error(getApiErrorMessage(error, refused))
+      return
+    }
+    void qc.invalidateQueries({ queryKey: ['documents'] })
+    toast.warning(t`Невідомо, чи зміну збережено. Перевірте документ у списку`)
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Mutation: soft delete
 // ---------------------------------------------------------------------------
 
@@ -274,7 +327,9 @@ export function useDeleteDocument(
 ): UseMutationResult<void, Error, string> {
   const qc = useQueryClient()
   const { t } = useLingui()
+  const onFailure = useWriteFailure()
   return useMutation<void, Error, string>({
+    mutationKey: DOCUMENT_WRITE_KEY,
     mutationFn: async (id: string) => {
       await api.delete(`/documents/${id}`)
     },
@@ -283,8 +338,7 @@ export function useDeleteDocument(
       if (onDeleted) onDeleted(id)
       else toast.success(t`Документ перенесено в архів`)
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося видалити документ. Спробуйте ще раз`)),
+    onError: (e: Error) => onFailure(e, t`Не вдалося видалити документ. Спробуйте ще раз`),
   })
 }
 
@@ -295,7 +349,9 @@ export function useDeleteDocument(
 export function useRestoreDocument(): UseMutationResult<Document, Error, string> {
   const qc = useQueryClient()
   const { t } = useLingui()
+  const onFailure = useWriteFailure()
   return useMutation<Document, Error, string>({
+    mutationKey: DOCUMENT_WRITE_KEY,
     mutationFn: async (id: string) => {
       const res = await api.post<Document>(`/documents/${id}/restore`)
       return res.data
@@ -304,8 +360,7 @@ export function useRestoreDocument(): UseMutationResult<Document, Error, string>
       void qc.invalidateQueries({ queryKey: ['documents'] })
       toast.success(t`Документ відновлено`)
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося відновити документ. Спробуйте ще раз`)),
+    onError: (e: Error) => onFailure(e, t`Не вдалося відновити документ. Спробуйте ще раз`),
   })
 }
 
@@ -316,7 +371,9 @@ export function useRestoreDocument(): UseMutationResult<Document, Error, string>
 export function useHardDeleteDocument(): UseMutationResult<void, Error, string> {
   const qc = useQueryClient()
   const { t } = useLingui()
+  const onFailure = useWriteFailure()
   return useMutation<void, Error, string>({
+    mutationKey: DOCUMENT_WRITE_KEY,
     mutationFn: async (id: string) => {
       await api.delete(`/documents/${id}/hard`)
     },
@@ -329,7 +386,6 @@ export function useHardDeleteDocument(): UseMutationResult<void, Error, string> 
       qc.removeQueries({ queryKey: documentThumbnailUrlQueryKey(id) })
       toast.success(t`Документ видалено остаточно`)
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося видалити документ. Спробуйте ще раз`)),
+    onError: (e: Error) => onFailure(e, t`Не вдалося видалити документ. Спробуйте ще раз`),
   })
 }

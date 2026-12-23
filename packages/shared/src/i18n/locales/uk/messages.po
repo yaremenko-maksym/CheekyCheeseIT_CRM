@@ -552,6 +552,10 @@ msgstr "Призначити вакансію команді"
 msgid "Заробітку за останні місяці ще немає"
 msgstr "Заробітку за останні місяці ще немає"
 
+#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
+msgid "Не вдалося відкрити файл. Спробуйте ще раз"
+msgstr "Не вдалося відкрити файл. Спробуйте ще раз"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Підтвердження HR"
 msgstr "Підтвердження HR"
@@ -2134,6 +2138,10 @@ msgstr "Редагувати — {0}"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Пн"
 msgstr "Пн"
+
+#: apps/web/app/hooks/use-documents.ts
+msgid "Невідомо, чи зміну збережено. Перевірте документ у списку"
+msgstr "Невідомо, чи зміну збережено. Перевірте документ у списку"
 
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Немає активного шаблону договору для цієї ролі"
@@ -5435,6 +5443,7 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
 #: apps/web/app/routes/_authenticated/documents/DocumentsPage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
@@ -9003,6 +9012,10 @@ msgstr "Нотатки за часом"
 msgid "Завантаження документів"
 msgstr "Завантаження документів"
 
+#: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
+msgid "Обрати файл"
+msgstr "Обрати файл"
+
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
@@ -10758,6 +10771,10 @@ msgstr "Вкажіть причину у разі відмови…"
 msgid "В USD"
 msgstr "В USD"
 
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
+msgid "Тут з’являться резюме й скани, які ви додасте."
+msgstr "Тут з’являться резюме й скани, які ви додасте."
+
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Документ верифіковано"
 msgstr "Документ верифіковано"
@@ -11477,6 +11494,7 @@ msgstr "Вакансія"
 
 #: apps/web/app/components/ui/image-upload-field.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 msgid "Не вдалося завантажити файл"
 msgstr "Не вдалося завантажити файл"
 
@@ -12355,6 +12373,10 @@ msgstr "Адміністратор"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Компанія (лише власник)"
 msgstr "Компанія (лише власник)"
+
+#: apps/web/app/routes/_authenticated/documents/DocumentsPage.tsx
+msgid "Цей документ уже недоступний. Перегляд закрито"
+msgstr "Цей документ уже недоступний. Перегляд закрито"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Пишемо текст · Звіряємо з фактами · Збираємо PDF · ATS-перевірка · Візуальна перевірка"
@@ -15962,6 +15984,10 @@ msgstr "Новий файл"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Справний"
 msgstr "Справний"
+
+#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
+msgid "Браузер заблокував нову вкладку. Натисніть «Відкрити» ще раз"
+msgstr "Браузер заблокував нову вкладку. Натисніть «Відкрити» ще раз"
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "HR-скринінг"

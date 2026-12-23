@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
-import { Download, ExternalLink, FileText, RotateCcw, Trash2 } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, Download, ExternalLink, FileText, RotateCcw, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate, type Document, type ProjectDetailDto, type SessionUser } from '@crm/shared'
 import { useContractBlob } from '@/components/documents/document-detail-dialog'
@@ -13,7 +14,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ProfileNameLink } from '@/components/users/ProfileNameLink'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useDocumentBlob } from '@/hooks/use-document-blob'
-import { useDocumentPreviewUrl } from '@/hooks/use-documents'
+import {
+  documentPreviewUrlOptions,
+  documentPreviewUrlQueryKey,
+  documentUrlQueryKey,
+  isPresignFresh,
+  useDocumentPreviewUrl,
+} from '@/hooks/use-documents'
 import { api } from '@/lib/axios'
 import { formatBytes } from '@/lib/format-bytes'
 import { useLocale } from '@/lib/i18n'
@@ -29,6 +36,8 @@ interface PreviewFile {
   id: string
   /** What the preview draws and «Відкрити» opens. */
   url: string | null
+  /** When a signed link stops working; absent for bytes that are already here. */
+  expiresAt: string | undefined
   /** The bytes are already here, so «Скачати» saves them without another request. */
   local: boolean
   loading: boolean
@@ -36,14 +45,15 @@ interface PreviewFile {
 }
 
 // Stryker disable next-line ObjectLiteral,BooleanLiteral: lives for one commit, until the loader's first effect reports
-const LOADING = { url: null, local: false, loading: true, failed: false }
+const LOADING = { url: null, expiresAt: undefined, local: false, loading: true, failed: false }
 
 const isPdfLike = (doc: Document) =>
   doc.mimeType === 'application/pdf' || doc.source === 'employee_contract'
 
 /**
- * Reads the file of one document and reports it. Mounted with the document's id as its key: a new
- * row gets a new loader, so the file of the previous row can never stand under the new name.
+ * Reads the file of one document and reports it. Its key is the document's id and the number of the
+ * try: a new row gets a new loader, so the file of the previous row can never stand under the new
+ * name, and another try starts from nothing.
  */
 function FileLoader({ doc, onFile }: { doc: Document; onFile: (file: PreviewFile) => void }) {
   const virtual = doc.source === 'employee_contract'
@@ -54,9 +64,17 @@ function FileLoader({ doc, onFile }: { doc: Document; onFile: (file: PreviewFile
   const blob = virtual ? contract : stored
   const url = pdf ? blob.blobUrl : (view.data?.url ?? null)
   const failed = pdf ? blob.hasError : view.isError
+  const expiresAt = view.data?.expiresAt
   useEffect(() => {
-    onFile({ id: doc.id, url, local: pdf, loading: url === null && !failed, failed })
-  }, [onFile, doc.id, url, pdf, failed])
+    onFile({ id: doc.id, url, expiresAt, local: pdf, loading: url === null && !failed, failed })
+  }, [onFile, doc.id, url, expiresAt, pdf, failed])
+  return null
+}
+
+/** Runs when the panel's content has left the page, after its closing animation. */
+function OnGone({ run }: { run: () => void }) {
+  const latest = useEffectEvent(run)
+  useEffect(() => () => latest(), [])
   return null
 }
 
@@ -86,6 +104,7 @@ export function DocumentPreview({
   doc,
   open,
   onClose,
+  onGone,
   viewer,
   owner,
   handlers,
@@ -94,6 +113,7 @@ export function DocumentPreview({
   doc: Document | null
   open: boolean
   onClose: () => void
+  onGone: () => void
   viewer: SessionUser
   owner: string | undefined
   handlers: DocumentHandlers
@@ -101,13 +121,47 @@ export function DocumentPreview({
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const mobile = useDeviceClass() === 'mobile'
+  const client = useQueryClient()
   const [loaded, setLoaded] = useState<PreviewFile | null>(null)
+  /** The last retry: whose file, and a new number for each. */
+  const [retry, setRetry] = useState({ id: '', attempt: 0 })
   if (!doc) return null
 
   const name = getDocumentDisplayName(i18n, doc)
   const category = i18n._(CATEGORY_LABEL_MESSAGES[doc.category])
   const actions = getDocumentRowActions(doc, viewer)
   const file = loaded?.id === doc.id ? loaded : LOADING
+  const busy = handlers.isBusy(doc)
+  // The failure stays on the screen while another try runs, so nothing jumps under the finger.
+  const retrying = retry.id === doc.id && file.loading
+  const readAgain = () => {
+    if (retrying) return
+    // The signed link itself may be what failed.
+    client.removeQueries({ queryKey: documentUrlQueryKey(doc.id) })
+    client.removeQueries({ queryKey: documentPreviewUrlQueryKey(doc.id) })
+    setLoaded(null)
+    setRetry({ id: doc.id, attempt: retry.attempt + 1 })
+  }
+
+  const openSigned = async (url: string) => {
+    if (file.expiresAt && isPresignFresh(file.expiresAt)) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+      return
+    }
+    // The tab opens inside the press: after an answer a popup blocker would stop it. `noopener`
+    // would hide the tab from us, so the link back is cut by hand.
+    const tab = window.open('', '_blank')
+    try {
+      const fresh = await client.fetchQuery(documentPreviewUrlOptions(doc.id))
+      if (tab) {
+        tab.opener = null
+        tab.location.replace(fresh.url)
+      } else toast.error(t`Браузер заблокував нову вкладку. Натисніть «Відкрити» ще раз`)
+    } catch {
+      tab?.close()
+      toast.error(t`Не вдалося відкрити файл. Спробуйте ще раз`)
+    }
+  }
 
   const footer = (
     <div className="flex w-full flex-col gap-2">
@@ -130,13 +184,15 @@ export function DocumentPreview({
             type="button"
             data-testid="document-detail-restore"
             className={ACTION}
+            disabled={busy}
+            aria-busy={busy || undefined}
             onClick={() => handlers.onRestore(doc)}
           >
             <RotateCcw aria-hidden className="mr-2 h-4 w-4" />
             <Trans>Відновити</Trans>
           </Button>
         )}
-        {file.url ? (
+        {file.local && file.url ? (
           <Button asChild variant="secondary" className={ACTION}>
             <a href={file.url} target="_blank" rel="noopener noreferrer">
               <ExternalLink aria-hidden className="mr-2 h-4 w-4" />
@@ -144,7 +200,13 @@ export function DocumentPreview({
             </a>
           </Button>
         ) : (
-          <Button type="button" variant="secondary" className={ACTION} disabled>
+          <Button
+            type="button"
+            variant="secondary"
+            className={ACTION}
+            disabled={!file.url}
+            onClick={() => void openSigned(file.url!)}
+          >
             <ExternalLink aria-hidden className="mr-2 h-4 w-4" />
             <Trans>Відкрити</Trans>
           </Button>
@@ -157,6 +219,8 @@ export function DocumentPreview({
           data-testid={actions.remove ? 'document-detail-delete' : 'document-detail-hard-delete'}
           // Stryker disable next-line StringLiteral: colour and size only
           className={cn(ACTION, 'flex-none text-destructive hover:text-destructive')}
+          disabled={busy}
+          aria-busy={busy || undefined}
           onClick={() => (actions.remove ? handlers.onDelete(doc) : handlers.onHardDelete(doc))}
         >
           <Trash2 aria-hidden className="mr-2 h-4 w-4" />
@@ -168,7 +232,8 @@ export function DocumentPreview({
 
   return (
     <DocumentsPanel open={open} onClose={onClose} title={mobile ? category : name} footer={footer}>
-      {open ? <FileLoader key={doc.id} doc={doc} onFile={setLoaded} /> : null}
+      {open ? <FileLoader key={`${doc.id} ${retry.attempt}`} doc={doc} onFile={setLoaded} /> : null}
+      <OnGone run={onGone} />
       <div data-testid="document-detail" className="flex flex-col gap-3">
         {mobile ? (
           <h3 className="text-[17px] font-semibold leading-6 [overflow-wrap:anywhere]">{name}</h3>
@@ -177,11 +242,29 @@ export function DocumentPreview({
           data-testid="document-detail-preview"
           className="h-[200px] w-full shrink-0 overflow-hidden rounded-xl border border-border bg-muted min-[360px]:h-[260px] sm:h-[300px]"
         >
-          {isPdfLike(doc) ? (
+          {file.failed || retrying ? (
+            <div
+              role="alert"
+              data-testid="document-preview-failed"
+              className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-[13px] text-muted-foreground"
+            >
+              <AlertTriangle aria-hidden className="h-8 w-8 text-destructive" />
+              <Trans>Не вдалося завантажити файл</Trans>
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-11 px-4 lg:pointer-fine:h-9"
+                aria-busy={retrying || undefined}
+                onClick={readAgain}
+              >
+                <Trans>Повторити</Trans>
+              </Button>
+            </div>
+          ) : isPdfLike(doc) ? (
             <PdfPreview
               blobUrl={file.url}
               isLoading={file.loading}
-              hasError={file.failed}
+              hasError={false}
               filename={name}
             />
           ) : file.url && doc.mimeType.startsWith('image/') ? (

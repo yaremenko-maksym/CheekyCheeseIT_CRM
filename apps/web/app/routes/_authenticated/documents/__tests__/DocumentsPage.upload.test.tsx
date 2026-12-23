@@ -301,6 +301,148 @@ describe('upload', () => {
     expect(screen.getByRole('radio', { name: 'Скан' })).toBeChecked()
   })
 
+  describe('the target is fixed when the file is picked', () => {
+    beforeEach(() => {
+      screenState.wide = true
+      api.post.mockResolvedValue({ data: {} })
+    })
+
+    it('a filter changed beside the open form changes neither the category nor the owner', async () => {
+      renderPage(DocumentsPage, 'ADMIN', { category: 'SCAN' })
+      await add()
+      pick(pdf())
+      await form()
+      await choose('documents-category-filter', 'Договори')
+      expect(screen.getByRole('radio', { name: 'Скан' })).toBeChecked()
+      fireEvent.click(submit())
+      expect(await sent()).toMatchObject({ category: 'SCAN', ownerId: 'viewer' })
+    })
+
+    it('a filter with no add button leaves the form and its reload hold as they are', async () => {
+      renderPage(DocumentsPage, 'ADMIN')
+      await add()
+      pick(pdf())
+      await form()
+      await choose('documents-category-filter', 'Чеки')
+      expect(screen.queryByRole('button', { name: 'Додати файл' })).toBeNull()
+      expect(await form()).toHaveTextContent('Резюме, Ірина Тест.pdf')
+      expect(isReloadHeld()).toBe(true)
+      pick(pdf('Інший.pdf'))
+      expect(await form()).toHaveTextContent('Інший.pdf')
+      fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(isReloadHeld()).toBe(false)
+    })
+
+    it('a choice of the person outlives a filter change', async () => {
+      renderPage(DocumentsPage, 'ADMIN')
+      await add()
+      pick(pdf())
+      await form()
+      fireEvent.click(screen.getByRole('radio', { name: 'Скан' }))
+      await choose('upload-owner', 'Ірина Тест (iryna@example.com)')
+      await choose('documents-category-filter', 'Договори')
+      fireEvent.click(submit())
+      expect(await sent()).toMatchObject({ category: 'SCAN', ownerId: 'u1' })
+    })
+
+    it('the next file takes the filter of its own moment', async () => {
+      renderPage(DocumentsPage, 'ADMIN')
+      await add()
+      pick(pdf())
+      await form()
+      fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await choose('documents-category-filter', 'Скани')
+      pick(pdf())
+      await form()
+      expect(screen.getByRole('radio', { name: 'Скан' })).toBeChecked()
+    })
+
+    it('a MANAGER keeps the person of the moment when the list of people changes', async () => {
+      const person = (id: string, displayName: string) => ({
+        id,
+        displayName,
+        email: `${id}@example.com`,
+      })
+      let writable = [person('mine', 'Ігор Сидоренко')]
+      server.get['/users'] = (config) => (config?.params?.['writable'] ? writable : PEOPLE)
+      const { client } = renderPage(DocumentsPage, 'MANAGER')
+      await add()
+      pick(pdf())
+      await form()
+      writable = [person('new', 'Нова Людина'), ...writable]
+      await act(() => client.refetchQueries({ queryKey: ['users', { writable: true }] }))
+      expect(screen.getByTestId('upload-owner')).toHaveTextContent('Ігор Сидоренко')
+      fireEvent.click(submit())
+      expect(await sent()).toMatchObject({ ownerId: 'mine' })
+    })
+
+    it('people who load after the file was picked can still be chosen', async () => {
+      let answer: (people: unknown) => void = () => {}
+      server.get['/users'] = () => new Promise((resolve) => (answer = resolve))
+      renderPage(DocumentsPage, 'ADMIN')
+      await add()
+      pick(pdf())
+      await form()
+      expect(screen.queryByTestId('upload-owner')).toBeNull()
+      answer(PEOPLE)
+      await screen.findByTestId('upload-owner')
+      await choose('upload-owner', 'Ірина Тест (iryna@example.com)')
+      fireEvent.click(submit())
+      expect(await sent()).toMatchObject({ ownerId: 'u1' })
+    })
+  })
+
+  it('ignores a file picked under a filter that adds nothing', async () => {
+    renderPage(DocumentsPage, 'ADMIN', { category: 'RECEIPT' })
+    await screen.findByTestId('documents-empty-receipts')
+    pick(pdf())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(isReloadHeld()).toBe(false)
+  })
+
+  it.each([
+    [
+      'an unsupported file',
+      () => new File(['x'], 'a.docx', { type: 'application/msword' }),
+      'Цей формат не підтримується. Оберіть PDF, JPG, PNG, WebP або HEIC',
+    ],
+    [
+      'a too large file',
+      () => {
+        const big = pdf('big.pdf')
+        Object.defineProperty(big, 'size', { value: DOCUMENT_MAX_BYTES + 1 })
+        return big
+      },
+      /^Файл завеликий \(10,0.МБ\)\. Оберіть файл до 10,0.МБ$/,
+    ],
+  ])('replacing with %s leaves nothing to send and says why in the form', async (_n, bad, why) => {
+    api.post.mockResolvedValue({ data: {} })
+    renderPage(DocumentsPage, 'JUNIOR')
+    await add()
+    pick(pdf())
+    const dialog = await form()
+    fireEvent.click(screen.getByRole('radio', { name: 'Скан' }))
+    pick(bad())
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(why)
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(dialog).not.toHaveTextContent('Резюме, Ірина Тест.pdf')
+    expect(submit()).toBeDisabled()
+    fireEvent.click(submit())
+    expect(jobs).toEqual([])
+
+    const click = vi.spyOn(screen.getByTestId('upload-file-input'), 'click')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Обрати файл' }))
+    expect(click).toHaveBeenCalledTimes(1)
+    pick(pdf('Добрий.pdf'))
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    expect(dialog).toHaveTextContent('Добрий.pdf')
+    expect(screen.getByRole('radio', { name: 'Скан' })).toBeChecked()
+    fireEvent.click(submit())
+    expect(await sent()).toMatchObject({ category: 'SCAN' })
+  })
+
   it('forgets the fields after it was cancelled', async () => {
     renderPage(DocumentsPage, 'JUNIOR')
     await add()

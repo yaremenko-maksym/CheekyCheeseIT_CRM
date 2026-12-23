@@ -19,6 +19,8 @@ import { Fact, Facts } from './Facts'
 interface ConfirmProps {
   /** Open while set. */
   doc: Document | null
+  /** Another action on this document has no answer yet. */
+  busy: boolean
   onClose: () => void
   onConfirm: (doc: Document) => void
 }
@@ -29,6 +31,7 @@ interface ConfirmProps {
  */
 function Confirm({
   doc,
+  busy,
   onClose,
   onConfirm,
   title,
@@ -50,6 +53,8 @@ function Confirm({
           </AlertDialogCancel>
           <AlertDialogAction
             className="h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90 lg:pointer-fine:h-9"
+            disabled={busy}
+            aria-busy={busy || undefined}
             onClick={() => onConfirm(doc!)}
           >
             {submit}
