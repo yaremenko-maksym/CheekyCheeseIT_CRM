@@ -164,8 +164,7 @@ export function UploadForm({
           e.target.value = ''
         }}
       />
-      {/* Stryker disable next-line LogicalOperator: a target always has a category, the second half is for the types */}
-      {target && category ? (
+      {target ? (
         <DocumentsPanel
           open={open}
           onClose={onClose}
@@ -221,7 +220,7 @@ export function UploadForm({
 
             <Field label={t`Категорія`}>
               <SegmentedToggle<DocumentCategory>
-                value={category}
+                value={category!}
                 onChange={setPicked}
                 ariaLabel={t`Категорія`}
                 testId="upload-category"
