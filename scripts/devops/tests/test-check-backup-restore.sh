@@ -17,23 +17,30 @@ trap 'rm -rf "$WS"' EXIT
 SHIMS="$WS/shims"
 LOG="$WS/docker.log"
 mkdir -p "$WS/tmp" "$WS/dockerroot"
+# The real timeout, resolved before any shim is on PATH.
+REAL_TIMEOUT="$(command -v timeout)"
+[ -n "$REAL_TIMEOUT" ] || { echo "FAIL  no timeout on PATH"; exit 1; }
 
 guard_test_shim "$SHIMS" docker '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG"
 [ -n "${POSTGRES_PASSWORD:-}" ] && echo "docker $1" >>"$FAKE_LEAK_LOG"
 [ -n "${AWS_ACCESS_KEY_ID:-}${AWS_SECRET_ACCESS_KEY:-}" ] && echo "docker $1" >>"$FAKE_KEY_LOG"
-# FAKE_TERM_ON_RM=1: the first `docker rm` sends TERM to the drill (found by
-# walking up the parent chain), i.e. a second signal arrives during cleanup.
+# FAKE_TERM_ON_RM=1: each `docker rm` sends TERM to the drill (found by walking
+# up the parent chain), i.e. a second signal arrives during cleanup. Each TERM
+# really sent is recorded in $FAKE_DOCKER_LOG.term.
 if [ "$1" = rm ] && [ "${FAKE_TERM_ON_RM:-}" = 1 ]; then
   p=$PPID
   for _ in 1 2 3 4; do
     case "$(tr "\0" " " <"/proc/$p/cmdline" 2>/dev/null)" in
-      *check-backup-restore.sh*) kill -TERM "$p"; break ;;
+      *check-backup-restore.sh*) kill -TERM "$p" && echo "TERM $p" >>"$FAKE_DOCKER_LOG.term"; break ;;
     esac
     p="$(awk "{print \$4}" "/proc/$p/stat" 2>/dev/null)"
     [ -n "$p" ] || break
   done
 fi
+# FAKE_RM_RC / FAKE_VOLRM_RC: the container / volume removal fails.
+[ "$1" = rm ] && [ -n "${FAKE_RM_RC:-}" ] && exit "$FAKE_RM_RC"
+[ "$1 $2" = "volume rm" ] && [ -n "${FAKE_VOLRM_RC:-}" ] && exit "$FAKE_VOLRM_RC"
 case "$1" in
   info)
     [ "${FAKE_DOCKER_DOWN:-}" = 1 ] && exit 1
@@ -98,12 +105,13 @@ guard_test_shim "$SHIMS" setsid '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_SETSID_LOG"
 [ -n "${AWS_ACCESS_KEY_ID:-}${AWS_SECRET_ACCESS_KEY:-}" ] && echo "setsid" >>"$FAKE_KEY_LOG"
 if { : >&9; } 2>/dev/null; then echo "fd 9 open" >>"$FAKE_SETSID_LOG.fd9"; fi
+echo "$$" >"$FAKE_SETSID_LOG.pid"
 exec "$@"'
 
 # Records every timeout call, then runs the real one.
-guard_test_shim "$SHIMS" timeout '#!/usr/bin/env bash
-printf "%s\n" "$*" >>"$FAKE_TIMEOUT_LOG"
-exec /usr/bin/timeout "$@"'
+guard_test_shim "$SHIMS" timeout "#!/usr/bin/env bash
+printf '%s\n' \"\$*\" >>\"\$FAKE_TIMEOUT_LOG\"
+exec '$REAL_TIMEOUT' \"\$@\""
 
 # flock is util-linux too: the shim answers busy when FAKE_FLOCK_RC says so.
 guard_test_shim "$SHIMS" flock '#!/usr/bin/env bash
@@ -144,7 +152,7 @@ drill() {
   : >"$WS/key.log"
   : >"$WS/key.log.aws"
   : >"$WS/timeout.log"
-  rm -f "$WS/verify.sql" "$WS/setsid.log.fd9" "$WS/env-fd9"
+  rm -f "$WS/verify.sql" "$WS/setsid.log.fd9" "$WS/env-fd9" "$WS/setsid.log.pid" "$LOG.term"
   env PATH="$SHIMS/bin:$PATH" \
     FAKE_KEY_LOG="$WS/key.log" FAKE_TIMEOUT_LOG="$WS/timeout.log" \
     FAKE_LEAK_LOG="$WS/leak.log" FAKE_SETSID_LOG="$WS/setsid.log" FAKE_VERIFY_SQL="$WS/verify.sql" \
@@ -270,26 +278,77 @@ cat "$WS/backup.env" >"$WS/fd9.env"
 printf '{ : >&9; } 2>/dev/null && echo open >"%s"\n' "$WS/env-fd9" >>"$WS/fd9.env"
 drill CRM_BACKUP_ENV_FILE="$WS/fd9.env" >/dev/null 2>&1
 assert_green "ok run: the env reader does not hold the lock fd" -- test ! -e "$WS/env-fd9"
-# Cleanup is bounded: each docker cleanup call runs under timeout 60.
+# Cleanup is bounded: each docker removal runs under timeout -k 5 30.
 drill >/dev/null 2>&1
-assert_green "ok run: both docker cleanup calls run under timeout 60" \
-  -- bash -c "[ \"\$(grep -cE '^60 docker (rm -f -v|volume rm) crm-restore-drill-' '$WS/timeout.log')\" = 2 ]"
+assert_green "ok run: both docker cleanup calls run under timeout -k 5 30" \
+  -- bash -c "[ \"\$(grep -cE '^-k 5 30 docker (rm -f -v|volume rm) crm-restore-drill-' '$WS/timeout.log')\" = 2 ]"
 docker_cleanup_bounded() {
   python3 - "$1" <<'PY2'
 import re, sys
 calls = [m for l in open(sys.argv[1], encoding="utf-8") if not l.lstrip().startswith("#")
-         for m in re.finditer(r"(timeout 60 )?docker (?:rm|volume rm)\b", l)]
+         for m in re.finditer(r"(timeout -k [0-9]+ [0-9]+ )?docker (?:rm|volume rm)\b", l)]
 bad = [m.group(0) for m in calls if not m.group(1)]
-print(f"{len(calls)} docker cleanup calls, {len(bad)} without timeout 60")
+print(f"{len(calls)} docker cleanup calls, {len(bad)} without timeout -k")
 sys.exit(1 if bad or not calls else 0)
 PY2
 }
-assert_green "every docker cleanup call in the drill (trap, sweep, watchdog) runs under timeout 60" \
+assert_green "every docker cleanup call in the drill (trap, sweep, watchdog) runs under timeout -k" \
   -- docker_cleanup_bounded "$DRILL"
-python3 -c 'import sys; s=open(sys.argv[1],encoding="utf-8").read(); assert "timeout 60 docker volume rm" in s; open(sys.argv[2],"w",encoding="utf-8").write(s.replace("timeout 60 docker volume rm","docker volume rm",1))' "$DRILL" "$WS/drill-no-timeout.sh" ||
+python3 -c 'import sys; s=open(sys.argv[1],encoding="utf-8").read(); assert "timeout -k 5 30 docker volume rm" in s; open(sys.argv[2],"w",encoding="utf-8").write(s.replace("timeout -k 5 30 docker volume rm","docker volume rm",1))' "$DRILL" "$WS/drill-no-timeout.sh" ||
   echo "could not build the copy" >"$WS/drill-no-timeout.sh"
-assert_red "a docker cleanup call without timeout 60 is red" --contains "1 without timeout 60" \
+assert_red "a docker cleanup call without timeout -k is red" --contains "1 without timeout -k" \
   -- docker_cleanup_bounded "$WS/drill-no-timeout.sh"
+# The exit trap's removals, summed, stay 30 s inside the grace the workflow's
+# outer `timeout -k` gives before its SIGKILL (the 30 s cover the work dir, the
+# watchdog and the verdict line), so a hung daemon still gets a STATUS line.
+cleanup_bound() {
+  python3 - "$1" "$REPO_ROOT/.github/workflows/restore-drill.yml" <<'PY2'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r"(?ms)^cleanup\(\) \{\n(.*?)^\}", s)
+calls = re.findall(r"timeout -k ([0-9]+) ([0-9]+) docker", m.group(1) if m else "")
+total = sum(int(k) + int(d) for k, d in calls)
+w = re.search(r"timeout -k ([0-9]+) [0-9]+ bash /opt/crm/scripts/devops/check-backup-restore\.sh",
+              open(sys.argv[2], encoding="utf-8").read())
+grace = int(w.group(1)) if w else 0
+print(f"cleanup: {len(calls)} docker calls, {total}s at most; outer kill grace {grace}s")
+sys.exit(0 if len(calls) == 2 and grace and total + 30 <= grace else 1)
+PY2
+}
+assert_green "the exit trap's docker removals end 30 s inside the outer kill grace" \
+  --contains "2 docker calls, 70s at most; outer kill grace 120s" -- cleanup_bound "$DRILL"
+python3 -c 'import sys; s=open(sys.argv[1],encoding="utf-8").read(); assert "timeout -k 5 30 docker rm" in s; open(sys.argv[2],"w",encoding="utf-8").write(s.replace("timeout -k 5 30 docker rm","timeout -k 5 60 docker rm",1))' "$DRILL" "$WS/drill-slow-cleanup.sh" ||
+  echo "could not build the copy" >"$WS/drill-slow-cleanup.sh"
+assert_red "an exit-trap removal bound of 60 s is red (100 s + 30 s > 120 s)" --contains "100s at most" \
+  -- cleanup_bound "$WS/drill-slow-cleanup.sh"
+# The watchdog is stopped only when every removal that ran succeeded.
+watchdog_pid() { cat "$WS/setsid.log.pid" 2>/dev/null || true; }
+watchdog_gone() {
+  local pid
+  pid="$(watchdog_pid)"
+  [ -n "$pid" ] || { echo "no watchdog pid recorded"; return 1; }
+  for _ in 1 2 3 4 5 6; do kill -0 "$pid" 2>/dev/null || return 0; sleep 0.5; done
+  echo "watchdog $pid still running"
+  return 1
+}
+# Checks the drill left its watchdog running, then stops it by PID after
+# confirming it is this test's own (its command line names this workspace):
+# first its sh, so the sleep ending cannot start its removals, then the sleep.
+watchdog_kept() {
+  local pid c kids=()
+  pid="$(watchdog_pid)"
+  if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then echo "watchdog not running"; return 1; fi
+  tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q -- "$WS/tmp/crm-restore-drill" ||
+    { echo "pid $pid is not this test's watchdog"; return 1; }
+  for c in /proc/[0-9]*/stat; do
+    [ "$(awk '{print $4}' "$c" 2>/dev/null)" = "$pid" ] && kids+=("$(awk '{print $1}' "$c")")
+  done
+  kill "$pid"
+  [ "${#kids[@]}" = 0 ] || kill "${kids[@]}" 2>/dev/null || true
+  echo "watchdog kept; stopped by the test"
+}
+drill >/dev/null 2>&1
+assert_green "ok run: the drill stops its watchdog after every removal succeeded" -- watchdog_gone
 # finish: a failing cleanup command or a second signal skips neither the
 # cleanup nor the one verdict line.
 guard_test_shim "$WS/rmfail" rm '#!/usr/bin/env bash
@@ -300,11 +359,19 @@ one_verdict() {
   printf '%s\n' "$out"
   [ "$(printf '%s\n' "$out" | grep -c '^STATUS=')" = 1 ]
 }
+assert_green "a failing container removal still prints the one verdict line" \
+  --contains "STATUS=ok" -- one_verdict drill FAKE_RM_RC=1
+assert_green "a failing container removal leaves the watchdog running" -- watchdog_kept
+assert_green "a failing volume removal still prints the one verdict line" \
+  --contains "STATUS=ok" -- one_verdict drill FAKE_VOLRM_RC=1
+assert_green "a failing volume removal leaves the watchdog running" -- watchdog_kept
 assert_green "a failing command in the cleanup still prints the one verdict line" \
   --contains "STATUS=ok" -- one_verdict drill PATH="$WS/rmfail/bin:$SHIMS/bin:$PATH"
+assert_green "a work dir that cannot be removed leaves the watchdog running" -- watchdog_kept
 rm -rf "$WS/tmp" && mkdir -p "$WS/tmp"
 assert_green "a second signal during the cleanup still prints the one verdict line" \
-  --contains "STATUS=ok" -- drill FAKE_TERM_ON_RM=1
+  --contains "STATUS=ok" -- one_verdict drill FAKE_TERM_ON_RM=1
+assert_green "a second signal during the cleanup: the TERM was really sent" -- test -s "$LOG.term"
 assert_green "a second signal during the cleanup still removes everything" -- cleaned
 rm -rf "$WS/tmp" && mkdir -p "$WS/tmp"
 
@@ -536,6 +603,10 @@ assert_green "interpret: no STATUS line (ssh died) -> verdict=not_run, never ok"
   -- interp SSH_OUTCOME=failure PREP_OUTCOME=success SSH_STDOUT=
 assert_green "interpret: STATUS=ok but the ssh step failed -> not ok" \
   --not-contains "verdict=ok" -- interp SSH_OUTCOME=failure PREP_OUTCOME=success SSH_STDOUT=STATUS=ok
+assert_green "interpret: STATUS=ok but the ssh step failed -> the detail names the ssh step" \
+  --contains "verdict=not_run" --contains "detail=ssh step failure after STATUS=ok" \
+  --not-contains "unexpected STATUS" \
+  -- interp SSH_OUTCOME=failure PREP_OUTCOME=success $'SSH_STDOUT=STATUS=ok\nREASON=none'
 assert_green "interpret: prep (deployed schema) failed -> verdict=not_run prep_failed" \
   --contains "verdict=not_run" --contains "prep_failed" \
   -- interp SSH_OUTCOME=skipped PREP_OUTCOME=failure SSH_STDOUT=
@@ -782,6 +853,20 @@ assert_red "wiring: a command after the final fi is red" \
 assert_red "wiring: a third fingerprint line is red" \
   -- add_drill "- name: Interpret the drill result" 0 \
   "        fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo"
+# Each forbid proven outside the final step (that step has its own whole-step
+# rule), red with the forbid's own message.
+INTERPRET_RUN="run: bash scripts/devops/check-backup-restore.sh --interpret"
+assert_red "wiring: environment: added to the drill job is red" \
+  --contains 'must not contain /^    environment:/' \
+  -- add_drill "timeout-minutes: 70" 0 "    environment: production"
+assert_red "wiring: shell: added to the interpret step is red" --contains 'must not contain /^\s+shell:/' \
+  -- add_drill "- name: Interpret the drill result" 0 "        shell: bash {0}"
+assert_red "wiring: set +e added to the interpret step is red" --contains 'must not contain /^\s*set \+e/' \
+  -- add_drill "$INTERPRET_RUN" replace $'        run: |\n          set +e\n          bash scripts/devops/check-backup-restore.sh --interpret'
+assert_red "wiring: exit 0 added to the interpret step is red" --contains 'must not contain /\bexit 0\b/' \
+  -- add_drill "$INTERPRET_RUN" replace $'        run: |\n          bash scripts/devops/check-backup-restore.sh --interpret\n          exit 0'
+assert_red "wiring: || true added to the interpret step is red" --contains 'must not contain /\|\|\s*true\b/' \
+  -- add_drill "$INTERPRET_RUN" replace "        $INTERPRET_RUN || true"
 # The final step is matched whole by one rule keyed on its name: any change
 # inside it is red with that rule's message. Pairs OLD NEW, `\n` = newline.
 FINAL_RULE="step /name: Fail the run unless the drill verdict is ok/"

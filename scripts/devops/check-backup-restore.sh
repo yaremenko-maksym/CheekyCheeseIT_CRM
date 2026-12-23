@@ -201,7 +201,11 @@ if [ "${1:-}" = "--interpret" ]; then
     verdict=bad
   else
     verdict=not_run
-    [ -n "$status" ] && [ "$status" != "not_run" ] && detail="unexpected STATUS ${detail}"
+    if [ "$status" = "ok" ]; then
+      detail="ssh step ${SSH_OUTCOME:-unknown} after STATUS=ok ${detail}"
+    elif [ -n "$status" ] && [ "$status" != "not_run" ]; then
+      detail="unexpected STATUS ${detail}"
+    fi
     [ -z "$status" ] && detail="no STATUS line (ssh step ${SSH_OUTCOME:-unknown})"
     [ "$status_lines" -gt 1 ] && detail="more than one STATUS line (ssh step ${SSH_OUTCOME:-unknown})"
   fi
@@ -264,11 +268,16 @@ emit() {
     "$DISK_FREE_MB" "$DISK_NEED_MB" "$MEM_AVAILABLE_MB" "$IO_PRIORITY"
 }
 
+# Each removal is bounded to 35 s (30 s, then KILL after 5 more), so both docker
+# calls end well inside the outer timeout's 120 s grace before its SIGKILL.
+# The watchdog is stopped only when every removal that ran succeeded; otherwise
+# it stays and repeats them later.
 cleanup() {
-  if [ "$CONTAINER_MADE" = 1 ]; then timeout 60 docker rm -f -v "$NAME" >/dev/null 2>&1 || true; fi
-  if [ "$VOLUME_MADE" = 1 ]; then timeout 60 docker volume rm "$NAME" >/dev/null 2>&1 || true; fi
-  if [ -n "$WORK" ] && [ -d "$WORK" ]; then rm -rf "$WORK"; fi
-  if [ -n "$WATCHDOG_PID" ]; then kill "$WATCHDOG_PID" >/dev/null 2>&1 || true; fi
+  local removed=1
+  if [ "$CONTAINER_MADE" = 1 ]; then timeout -k 5 30 docker rm -f -v "$NAME" >/dev/null 2>&1 || removed=0; fi
+  if [ "$VOLUME_MADE" = 1 ]; then timeout -k 5 30 docker volume rm "$NAME" >/dev/null 2>&1 || removed=0; fi
+  if [ -n "$WORK" ] && [ -d "$WORK" ]; then rm -rf "$WORK" || removed=0; fi
+  if [ -n "$WATCHDOG_PID" ] && [ "$removed" = 1 ]; then kill "$WATCHDOG_PID" >/dev/null 2>&1 || true; fi
 }
 
 finish() {
@@ -277,7 +286,6 @@ finish() {
   # verdict line below.
   set +e
   trap '' TERM INT HUP
-  trap - EXIT
   cleanup
   if [ -z "$STATUS" ]; then
     STATUS=not_run
@@ -358,7 +366,8 @@ if [ "$ENV_END" != end ] || [ -n "$ENV_REST" ]; then
 fi
 set -e
 unset ENV_OUT ENV_END ENV_REST
-# The key pair stays unexported: only the two aws calls below are given it.
+# The key pair stays unexported: only the two aws calls below are given it, as
+# a prefix on `budget`, so the `date` and `timeout` inside budget see it too.
 if [ "$ENV_BAD" = 2 ]; then
   echo "check-backup-restore: a value in ${CRM_BACKUP_ENV_FILE} spans more than one line" >&2
   result not_run not_configured
@@ -399,12 +408,12 @@ find "$DRILL_TMP_ROOT" -maxdepth 1 -type d -name 'crm-restore-drill.*' -user "$(
 LEFT_RE='^crm-restore-drill-([0-9]+)-[0-9]+$'
 for n in $(docker ps -a --filter 'name=^crm-restore-drill-' --format '{{.Names}}' 2>/dev/null || true); do
   if [[ "$n" =~ $LEFT_RE ]] && [ $((START - 10#${BASH_REMATCH[1]})) -gt "$WATCHDOG_AFTER" ]; then
-    timeout 60 docker rm -f -v "$n" >/dev/null 2>&1 || true
+    timeout -k 5 30 docker rm -f -v "$n" >/dev/null 2>&1 || true
   fi
 done
 for n in $(docker volume ls -q --filter 'name=^crm-restore-drill-' 2>/dev/null || true); do
   if [[ "$n" =~ $LEFT_RE ]] && [ $((START - 10#${BASH_REMATCH[1]})) -gt "$WATCHDOG_AFTER" ]; then
-    timeout 60 docker volume rm "$n" >/dev/null 2>&1 || true
+    timeout -k 5 30 docker volume rm "$n" >/dev/null 2>&1 || true
   fi
 done
 
@@ -462,7 +471,7 @@ chmod 700 "$WORK"
 # fd 9 (the drill lock) is closed for it, so its sleep never holds the lock.
 # setsid puts it in its own session, out of reach of the outer timeout's kill.
 # shellcheck disable=SC2016
-WATCHDOG_BODY='sleep "$1"; timeout 60 docker rm -f -v "$2"; timeout 60 docker volume rm "$2"; rm -rf -- "$3"'
+WATCHDOG_BODY='sleep "$1"; timeout -k 5 30 docker rm -f -v "$2"; timeout -k 5 30 docker volume rm "$2"; rm -rf -- "$3"'
 setsid env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" 9>&- >/dev/null 2>&1 </dev/null &
 WATCHDOG_PID=$!
 DUMP="$WORK/dump.sql.gz"
