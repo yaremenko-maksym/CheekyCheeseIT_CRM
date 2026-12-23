@@ -9,9 +9,11 @@ import type { DocumentFilters } from '../documents-list'
 import { SECTION_MESSAGES } from '../messages'
 import type { Role } from '../types'
 
+// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
 const FINANCE_LINK =
   'mt-4 inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 const BUTTON = 'mt-4 h-11 px-5 lg:pointer-fine:h-9'
+// Stryker restore StringLiteral
 
 function StateBlock({
   icon: Icon,
@@ -32,6 +34,7 @@ function StateBlock({
       <span className="flex size-11 items-center justify-center rounded-xl border border-border bg-card">
         <Icon
           aria-hidden
+          // Stryker disable next-line StringLiteral: colour and size only
           className={cn('h-5 w-5', tone ? 'text-destructive' : 'text-muted-foreground')}
         />
       </span>
@@ -74,6 +77,7 @@ export function DocumentsLoadFailure({
       >
         <RefreshCw
           aria-hidden
+          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
           className={cn('mr-2 h-4 w-4 motion-reduce:animate-none', busy && 'animate-spin')}
         />
         <Trans>Повторити</Trans>
@@ -184,6 +188,7 @@ export function DocumentsEmpty({
     }
   }
 
+  // Stryker disable next-line ConditionalExpression,StringLiteral: for the types; the table has no name for `ALL`, and Lingui answers a missing message with nothing
   const categoryName = category === 'ALL' ? null : i18n._(SECTION_MESSAGES[category])
   return (
     <StateBlock

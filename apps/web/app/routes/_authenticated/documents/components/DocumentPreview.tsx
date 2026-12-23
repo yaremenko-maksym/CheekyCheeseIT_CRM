@@ -35,6 +35,9 @@ interface PreviewFile {
   failed: boolean
 }
 
+// Stryker disable next-line ObjectLiteral,BooleanLiteral: lives for one commit, until the loader's first effect reports
+const LOADING = { url: null, local: false, loading: true, failed: false }
+
 const isPdfLike = (doc: Document) =>
   doc.mimeType === 'application/pdf' || doc.source === 'employee_contract'
 
@@ -104,10 +107,7 @@ export function DocumentPreview({
   const name = getDocumentDisplayName(i18n, doc)
   const category = i18n._(CATEGORY_LABEL_MESSAGES[doc.category])
   const actions = getDocumentRowActions(doc, viewer)
-  const file: PreviewFile =
-    loaded?.id === doc.id
-      ? loaded
-      : { id: doc.id, url: null, local: false, loading: true, failed: false }
+  const file = loaded?.id === doc.id ? loaded : LOADING
 
   const footer = (
     <div className="flex w-full flex-col gap-2">
@@ -155,6 +155,7 @@ export function DocumentPreview({
           type="button"
           variant="ghost"
           data-testid={actions.remove ? 'document-detail-delete' : 'document-detail-hard-delete'}
+          // Stryker disable next-line StringLiteral: colour and size only
           className={cn(ACTION, 'flex-none text-destructive hover:text-destructive')}
           onClick={() => (actions.remove ? handlers.onDelete(doc) : handlers.onHardDelete(doc))}
         >

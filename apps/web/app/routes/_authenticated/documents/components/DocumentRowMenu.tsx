@@ -44,6 +44,7 @@ export function DocumentRowMenu({
           data-testid="document-row-menu"
           aria-label={t`Дії: ${name}`}
           className={cn(
+            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
             'relative z-[1] flex items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent',
             className,
           )}
@@ -74,6 +75,7 @@ export function DocumentRowMenu({
         {actions.remove ? (
           <DropdownMenuItem
             data-testid="document-row-delete"
+            // Stryker disable next-line StringLiteral: colour only
             className={cn(ITEM, 'text-destructive focus:text-destructive')}
             onSelect={() => handlers.onDelete(doc)}
           >
@@ -94,6 +96,7 @@ export function DocumentRowMenu({
         {actions.hardDelete ? (
           <DropdownMenuItem
             data-testid="document-row-hard-delete"
+            // Stryker disable next-line StringLiteral: colour only
             className={cn(ITEM, 'text-destructive focus:text-destructive')}
             onSelect={() => handlers.onHardDelete(doc)}
           >

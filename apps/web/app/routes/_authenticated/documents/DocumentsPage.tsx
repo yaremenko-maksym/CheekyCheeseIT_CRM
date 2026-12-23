@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, WifiOff } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
@@ -57,6 +57,8 @@ import { useUploadTarget } from './hooks/useUploadTarget'
 import type { DocumentsSearch } from './types'
 
 const NO_OWNERS: ReadonlyMap<string, string> = new Map()
+// Stryker disable next-line ArrayDeclaration: stands in only while nothing has loaded, when no row is drawn
+const NO_DOCUMENTS: Document[] = []
 const DELETED = msg`Документ видалено`
 
 /** Roles that see documents of other people read whose each one is. */
@@ -87,6 +89,7 @@ export function DocumentsPage({
 
   const [filters, setFilters] = useState<DocumentFilters>({
     archive: false,
+    // Stryker disable next-line StringLiteral: an unknown category is read as `ALL` below
     category: search.category ?? 'ALL',
     ownerId: 'ALL',
   })
@@ -98,10 +101,9 @@ export function DocumentsPage({
     ? [...TAB_VISIBILITY.ADMIN, 'AVATAR', 'LOGO']
     : TAB_VISIBILITY[viewer.role]
   // A deep link may name a category this role does not have.
-  const active: DocumentFilters =
-    filters.category === 'ALL' || availableCategories.includes(filters.category)
-      ? filters
-      : { ...filters, category: 'ALL' }
+  const active: DocumentFilters = availableCategories.includes(filters.category as DocumentCategory)
+    ? filters
+    : { ...filters, category: 'ALL' }
   const invoiceFeed = isManagerInvoiceFeed(viewer.role, active.category)
 
   const { data: users } = useQuery<UserProfileDto[]>({
@@ -123,13 +125,14 @@ export function DocumentsPage({
   )
   const invoicesQuery = useInvoiceList({}, { enabled: invoiceFeed })
   const list = invoiceFeed ? invoicesQuery : documents
-  const { pending, showSkeleton } = useRoutePending(list.isLoading)
+  // Another try after a failed first load keeps the failure on the screen, with its button busy.
+  const { pending, showSkeleton } = useRoutePending(list.isLoading && list.errorUpdateCount === 0)
 
   const sections = useMemo(
     () =>
       groupByCategory(
         sortDocuments(
-          filterDocuments(narrowDocuments(documents.data ?? [], active), query, i18n),
+          filterDocuments(narrowDocuments(documents.data ?? NO_DOCUMENTS, active), query, i18n),
           sortKey,
           locale,
           i18n,
@@ -156,15 +159,15 @@ export function DocumentsPage({
   const total = invoiceFeed ? invoices.length : sections.reduce((sum, s) => sum + s.total, 0)
   const showOwner = seesOtherOwners(viewer.role)
   const owners = useMemo(
-    () => (showOwner ? ownerNames(documents.data ?? [], users, viewer) : NO_OWNERS),
+    () => (showOwner ? ownerNames(documents.data ?? NO_DOCUMENTS, users, viewer) : NO_OWNERS),
     [showOwner, documents.data, users, viewer],
   )
 
   // How far the list is drawn. It belongs to one result, so a new filter starts from the top.
   const resultKey = JSON.stringify([active, query, sortKey])
-  const [drawn, setDrawn] = useState({ key: resultKey, shown: PAGE_SIZE, page: 1 })
+  const [drawn, setDrawn] = useState<{ key: string; shown: number; page: number } | null>(null)
   const { shown, page: wantedPage } =
-    drawn.key === resultKey ? drawn : { shown: PAGE_SIZE, page: 1 }
+    drawn?.key === resultKey ? drawn : { shown: PAGE_SIZE, page: 1 }
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const page = Math.min(wantedPage, pages)
   const showMore = () => setDrawn({ key: resultKey, shown: shown + PAGE_SIZE, page })
@@ -175,7 +178,10 @@ export function DocumentsPage({
   // The last invoice stays drawn while its dialog closes.
   const [invoiceTx, setInvoiceTx] = useState(search.openTx)
   if (search.openTx && search.openTx !== invoiceTx) setInvoiceTx(search.openTx)
-  const [upload, setUpload] = useState<{ session: number; file: File; open: boolean } | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [uploadOpen, setUploadOpen] = useState(false)
+  // A new number per upload gives the form empty fields.
+  const [uploadSession, setUploadSession] = useState(0)
   const [archiving, setArchiving] = useState<Document | null>(null)
   const [erasing, setErasing] = useState<Document | null>(null)
 
@@ -184,11 +190,12 @@ export function DocumentsPage({
     onSearchChange({ openTx: transactionId, openDocId: undefined })
   }
   const open = (doc: Document) => {
-    if (doc.category === 'INVOICE' && doc.invoiceTransactionId) {
+    // Only an invoice carries it.
+    if (doc.invoiceTransactionId) {
       openInvoice(doc.invoiceTransactionId)
       return
     }
-    setUpload((prev) => prev && { ...prev, open: false })
+    setUploadOpen(false)
     setPreview(doc)
     setPreviewOpen(true)
     onSearchChange({ openDocId: isLinkable(doc) ? doc.id : undefined })
@@ -199,14 +206,11 @@ export function DocumentsPage({
     onSearchChange({ openDocId: undefined })
   }
   // `?openDocId=`: opens once the list has the document.
-  const openRef = useRef(open)
+  const openLinked = useEffectEvent(open)
   useEffect(() => {
-    openRef.current = open
-  })
-  useEffect(() => {
-    if (!search.openDocId) return
-    const target = documents.data?.find((d) => d.id === search.openDocId)
-    if (target) openRef.current(target)
+    const linked = documents.data?.find((d) => d.id === search.openDocId)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address names a document that is known only after the list is read
+    if (linked) openLinked(linked)
   }, [search.openDocId, documents.data])
 
   // ── actions ────────────────────────────────────────────────────────────────────────────────
@@ -231,7 +235,7 @@ export function DocumentsPage({
     if (!leaving.current) return
     leaving.current = false
     if (document.activeElement !== document.body) return
-    document.querySelector<HTMLElement>('[data-testid="documents-search"]')?.focus()
+    document.querySelector<HTMLElement>('[data-testid="documents-search"]')!.focus()
   }, [documents.data])
 
   const act = (run: (id: string) => void, doc: Document) => {
@@ -250,11 +254,12 @@ export function DocumentsPage({
   // ── upload ─────────────────────────────────────────────────────────────────────────────────
   const target = useUploadTarget(viewer, users, active.category)
   const pickFile = () => fileInput.current!.click()
-  const takeFile = (file: File) => {
+  const takeFile = (next: File) => {
     closePreview()
-    setUpload((prev) =>
-      prev?.open ? { ...prev, file } : { session: (prev?.session ?? 0) + 1, file, open: true },
-    )
+    // Stryker disable next-line ArithmeticOperator: any number that was not used before will do
+    if (!uploadOpen) setUploadSession(uploadSession + 1)
+    setFile(next)
+    setUploadOpen(true)
   }
 
   const changeFilters = (patch: Partial<DocumentFilters>) => setFilters({ ...active, ...patch })
@@ -265,7 +270,7 @@ export function DocumentsPage({
 
   // ── what stands under the toolbar ──────────────────────────────────────────────────────────
   const failed = !list.data && !pending
-  const empty = Boolean(list.data) && !pending && total === 0
+  const empty = !pending && total === 0
   const body = failed ? (
     <DocumentsLoadFailure
       online={online}
@@ -395,9 +400,11 @@ export function DocumentsPage({
       {desk ? (
         <div
           className={cn(
+            // Stryker disable StringLiteral,ConditionalExpression,LogicalOperator: happy-dom computes no layout; the E2E measures it
             'flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4',
             // Room for the panel beside the list: its 480 px and the 4 px gutter of this width.
-            (previewOpen || upload?.open) && 'min-[90rem]:pr-[484px]',
+            (previewOpen || uploadOpen) && 'min-[90rem]:pr-[484px]',
+            // Stryker restore StringLiteral,ConditionalExpression,LogicalOperator
           )}
         >
           <h1 className="sr-only">
@@ -433,6 +440,7 @@ export function DocumentsPage({
           <div className="max-w-[640px] pb-22 sm:pb-4">
             <h1
               className={cn(
+                // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: happy-dom computes no layout; the E2E measures it
                 device === 'mobile' ? 'px-4 pt-1 text-[28px] font-bold leading-9' : 'sr-only',
               )}
             >
@@ -466,13 +474,13 @@ export function DocumentsPage({
         handlers={handlers}
       />
       <UploadForm
-        key={upload?.session}
+        key={uploadSession}
         inputRef={fileInput}
-        file={upload?.file ?? null}
-        open={upload?.open ?? false}
+        file={file}
+        open={uploadOpen}
         target={target}
         onFile={takeFile}
-        onClose={() => setUpload((prev) => prev && { ...prev, open: false })}
+        onClose={() => setUploadOpen(false)}
       />
       <MoveToArchiveConfirm
         doc={archiving}

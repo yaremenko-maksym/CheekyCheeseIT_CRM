@@ -33,6 +33,7 @@ export function useUploadTarget(
 
   const categories = UPLOADABLE_PER_ROLE[viewer.role]
   const [first] = categories
+  // Stryker disable next-line ConditionalExpression: narrows the type; every role may add something
   if (!first) return null
   // Receipts and invoices come from Finance, avatars from profiles, logos from projects.
   if (filter === 'RECEIPT' || filter === 'INVOICE' || filter === 'AVATAR' || filter === 'LOGO') {
@@ -40,7 +41,7 @@ export function useUploadTarget(
   }
   const target = {
     categories,
-    category: filter !== 'ALL' && categories.includes(filter) ? filter : first,
+    category: categories.find((c) => c === filter) ?? first,
   }
   if (isManager) {
     // The API refuses a MANAGER's own files, so the first person is the default.

@@ -4,13 +4,17 @@ import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOCUMENT_MAX_BYTES, DOCUMENT_MIME_WHITELIST } from '@crm/shared'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
+import { isReloadHeld } from '@/lib/reload-guard'
 import { loadCatalog } from '@/test/i18n'
 import { api, doc, renderPage, requests, screenState, server } from './page-harness'
 
 vi.mock('@/lib/axios', async () => ({ api: (await import('./page-harness')).api }))
 vi.mock('@/hooks/use-device-class', async () => {
   const { screenState: state } = await import('./page-harness')
-  return { useDeviceClass: () => state.device, useMediaQuery: () => state.wide }
+  return {
+    useDeviceClass: () => state.device,
+    useMediaQuery: (q: string) => q === '(min-width: 90rem)' && state.wide,
+  }
 })
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children?: React.ReactNode }) => <a href="/">{children}</a>,
@@ -97,6 +101,15 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('upload on %s', (device)
     pick(pdf())
     const dialog = await form()
     expect(dialog).toHaveTextContent('Резюме, Ірина Тест.pdf')
+    // The main button comes first on a phone and last beside «Скасувати» elsewhere.
+    expect(
+      within(dialog)
+        .getAllByRole('button')
+        .map((el) => el.textContent)
+        .filter((text) => text === 'Додати' || text === 'Скасувати'),
+    ).toEqual(device === 'mobile' ? ['Додати', 'Скасувати'] : ['Скасувати', 'Додати'])
+    expect(within(dialog).getByText('Категорія')).toBeInTheDocument()
+    expect(within(dialog).getByRole('radiogroup', { name: 'Категорія' })).toBeInTheDocument()
     expect(within(dialog).getByRole('radio', { name: 'Резюме' })).toBeChecked()
     fireEvent.click(submit())
     // The form goes at once; the queue carries the job.
@@ -119,6 +132,55 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('upload on %s', (device)
 })
 
 describe('upload', () => {
+  it('holds a reload only while the form is open', async () => {
+    renderPage(DocumentsPage, 'ADMIN')
+    await add()
+    expect(isReloadHeld()).toBe(false)
+    pick(pdf())
+    await form()
+    expect(isReloadHeld()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await waitFor(() => expect(isReloadHeld()).toBe(false))
+  })
+
+  it('leaves the address alone when no preview is open', async () => {
+    const { seen } = renderPage(DocumentsPage, 'ADMIN')
+    await add()
+    pick(pdf())
+    await form()
+    expect(seen.changes).toBe(0)
+  })
+
+  it('empties the picker after each choice, so the same file can be picked again', async () => {
+    renderPage(DocumentsPage, 'ADMIN')
+    await add()
+    const input = screen.getByTestId('upload-file-input')
+    const values: string[] = []
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get: () => '',
+      set: (value: string) => void values.push(value),
+    })
+    fireEvent.change(input, { target: { files: [] } })
+    expect(values).toEqual([''])
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    pick(pdf())
+    await form()
+    expect(values).toEqual(['', ''])
+  })
+
+  it('closes beside the list when a row is opened', async () => {
+    screenState.wide = true
+    renderPage(DocumentsPage, 'ADMIN')
+    await add()
+    pick(pdf())
+    await form()
+    fireEvent.click(screen.getByRole('button', { name: 'Старе.pdf' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новий файл' })).toBeNull())
+    expect(await screen.findByRole('dialog', { name: 'Старе.pdf' })).toBeInTheDocument()
+  })
+
   it('reports progress to the queue', async () => {
     let progress: (e: { loaded: number; total: number }) => void = () => {}
     api.post.mockImplementation((_url, _body, config) => {
@@ -176,7 +238,7 @@ describe('upload', () => {
 
   it('asks for a project for a contract, and reads the projects only then', async () => {
     api.post.mockResolvedValue({ data: {} })
-    renderPage(DocumentsPage, 'ADMIN')
+    const { client } = renderPage(DocumentsPage, 'ADMIN')
     await add()
     pick(pdf())
     const dialog = await form()
@@ -187,7 +249,14 @@ describe('upload', () => {
     expect(dialog).not.toHaveTextContent('Резюме і скан можна додати іншій людині.')
     expect(submit()).toBeDisabled()
     await waitFor(() => expect(requests('/projects')).toHaveLength(1))
+    const projects = client.getQueryCache().find({ queryKey: ['projects', { archived: 'active' }] })
+    expect(projects?.observers[0]?.options.staleTime).toBe(300_000)
+    const project = within(dialog).getByLabelText('Проєкт')
+    expect(project).toHaveTextContent('Оберіть проєкт')
+    expect(dialog).not.toHaveTextContent('Немає доступних проєктів')
     await choose('upload-project', 'Платформа курсів (courses.example)')
+    expect(project).toHaveTextContent('Платформа курсів (courses.example)')
+    expect(within(dialog).getByLabelText('Власник')).toHaveTextContent('Олексій Коваленко')
     await choose('upload-owner', 'Ірина Тест (iryna@example.com)')
     fireEvent.click(submit())
     expect(await sent()).toMatchObject({ category: 'CONTRACT', projectId: 'p1', ownerId: 'u1' })
@@ -263,14 +332,24 @@ describe('who may add what', () => {
     expect(screen.queryAllByTestId('upload-owner')).toHaveLength(owner ? 1 : 0)
   })
 
+  it('starts with the first category when the filter names one the role cannot add', async () => {
+    renderPage(DocumentsPage, 'JUNIOR', { category: 'CONTRACT' })
+    await add()
+    pick(pdf())
+    await form()
+    expect(screen.getByRole('radio', { name: 'Резюме' })).toBeChecked()
+  })
+
   it('a MANAGER adds only for the people exclusively theirs, starting with the first', async () => {
     api.post.mockResolvedValue({ data: {} })
     server.get['/users'] = (config) =>
       config?.params?.['writable']
         ? [{ id: 'mine', displayName: 'Ігор Сидоренко', email: 'ihor@example.com' }]
         : PEOPLE
-    renderPage(DocumentsPage, 'MANAGER')
+    const { client } = renderPage(DocumentsPage, 'MANAGER')
     await add()
+    const writable = client.getQueryCache().find({ queryKey: ['users', { writable: true }] })
+    expect(writable?.observers[0]?.options.staleTime).toBe(300_000)
     pick(pdf())
     await form()
     expect(screen.getByTestId('upload-owner')).toHaveTextContent('Ігор Сидоренко')

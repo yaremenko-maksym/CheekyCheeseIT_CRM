@@ -8,7 +8,10 @@ import { api, doc, renderPage, requests, screenState, server } from './page-harn
 vi.mock('@/lib/axios', async () => ({ api: (await import('./page-harness')).api }))
 vi.mock('@/hooks/use-device-class', async () => {
   const { screenState: state } = await import('./page-harness')
-  return { useDeviceClass: () => state.device, useMediaQuery: () => state.wide }
+  return {
+    useDeviceClass: () => state.device,
+    useMediaQuery: (q: string) => q === '(min-width: 90rem)' && state.wide,
+  }
 })
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
@@ -133,9 +136,13 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('preview on %s', (device
     expect(rowOf(body, 'Категорія')).toHaveTextContent('Резюме')
     expect(rowOf(body, 'Власник')).toHaveTextContent('Олексій Коваленко')
     expect(rowOf(body, 'Додав')).toHaveTextContent('Олексій Коваленко')
-    expect(rowOf(body, 'Дата')).toHaveTextContent(`17.01.${year}`)
+    expect(rowOf(body, 'Дата')!.textContent).toBe(`17.01.${year}`)
     expect(rowOf(body, 'Розмір')).toHaveTextContent('2,0')
     await waitFor(() => expect(rowOf(body, 'Проєкт')).toHaveTextContent('Платформа курсів'))
+    expect(within(body).getByRole('link', { name: 'Платформа курсів' })).toHaveAttribute(
+      'href',
+      '/projects/$projectId?{"projectId":"p1"}',
+    )
     expect(within(body).queryByText('Статус')).toBeNull()
     expect(within(body).queryByText('Підписант')).toBeNull()
     expect(seen.search.openDocId).toBe(CV)
@@ -189,7 +196,7 @@ describe('preview', () => {
     const body = await panel()
     expect(rowOf(body, 'Статус')).toHaveTextContent('Підписано')
     expect(rowOf(body, 'Підписант')).toHaveTextContent('Ірина Тест')
-    expect(rowOf(body, 'Дата підписання')).toHaveTextContent('12.11.2026')
+    expect(rowOf(body, 'Дата підписання')!.textContent).toBe('12.11.2026')
     expect(within(body).queryByText('Розмір')).toBeNull()
     expect(await screen.findByRole('link', { name: 'Відкрити' })).toHaveAttribute(
       'href',
@@ -197,7 +204,75 @@ describe('preview', () => {
     )
     expect(requests('/users/viewer/contract/pdf')).toHaveLength(1)
     expect(screen.queryByTestId('document-detail-delete')).toBeNull()
+    expect(screen.queryByTestId('document-detail-hard-delete')).toBeNull()
     expect(seen.search.openDocId).toBeUndefined()
+  })
+
+  it('titles the sheet of a phone with the category and puts the long name under it', async () => {
+    screenState.device = 'mobile'
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    await panel()
+    expect(screen.getByRole('dialog', { name: 'Резюме' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Резюме.pdf' })).toBeInTheDocument()
+  })
+
+  it('titles the side panel with the name alone', async () => {
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    await panel()
+    expect(screen.getByRole('dialog', { name: 'Резюме.pdf' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+  })
+
+  it('reads the project once and never asks for a view link of a PDF', async () => {
+    server.get['/projects/p1'] = () => {
+      throw new Error('404')
+    }
+    const { client } = renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    const link = await screen.findByRole('link', { name: 'Відкрити проєкт' })
+    expect(link).toBeInTheDocument()
+    await screen.findByRole('link', { name: 'Відкрити' })
+    const project = client.getQueryCache().find({ queryKey: ['projects', 'p1'] })
+    expect(project?.options.retry).toBe(false)
+    expect(requests(`/documents/${CV}/preview`)).toHaveLength(0)
+  })
+
+  it('reads a virtual contract as a PDF whatever its type says', async () => {
+    server.get['/documents'] = () => [
+      doc('contract-viewer', 'CONTRACT', 'Договір', {
+        source: 'employee_contract',
+        mimeType: 'application/octet-stream',
+      }),
+    ]
+    renderPage(DocumentsPage, 'ADMIN')
+    fireEvent.click(await screen.findByTestId('document-row-title'))
+    expect(await screen.findByRole('link', { name: 'Відкрити' })).toHaveAttribute(
+      'href',
+      'blob:test/1',
+    )
+    expect(screen.queryByText('Попередній перегляд недоступний')).toBeNull()
+  })
+
+  it('says so when a type has no preview, and when the person who added it is gone', async () => {
+    server.get['/documents'] = () => [
+      doc(SCAN, 'SCAN', 'Архів.zip', {
+        mimeType: 'application/zip',
+        uploadedByDisplayName: null,
+      }),
+    ]
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Архів.zip')
+    expect(await screen.findByText('Попередній перегляд недоступний')).toBeInTheDocument()
+    expect(rowOf(await panel(), 'Додав')).toHaveTextContent('Видалений користувач')
+  })
+
+  it('opens an invoice without a transaction as an ordinary file', async () => {
+    server.get['/documents'] = () => [doc(CV, 'INVOICE', 'Рахунок.pdf')]
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Рахунок.pdf')
+    expect(await panel()).toBeInTheDocument()
   })
 
   it('leaves the owner out when nobody can name them', async () => {
@@ -239,6 +314,28 @@ describe('preview', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
+  it('beside the list, it closes with its button and not with a press on the page', async () => {
+    screenState.wide = true
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    await panel()
+    // The dialog starts to watch the page one tick after it opens.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
+    await user.click(screen.getByTestId('documents-search'))
+    expect(screen.getByTestId('document-detail')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Закрити' }))
+    await waitFor(() => expect(screen.queryByTestId('document-detail')).toBeNull())
+    expect(screen.getByRole('button', { name: 'Резюме.pdf' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('over the list, it hides the list from a screen reader', async () => {
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    await panel()
+    expect(screen.queryByRole('button', { name: 'Паспорт.jpg' })).toBeNull()
+  })
+
   it('never hands out the file of the previous row', async () => {
     screenState.wide = true
     renderPage(DocumentsPage, 'ADMIN')
@@ -251,7 +348,28 @@ describe('preview', () => {
   })
 })
 
+describe('a desktop row', () => {
+  it('opens from any cell, and once from its name', async () => {
+    const { seen } = renderPage(DocumentsPage, 'ADMIN')
+    const cell = (await screen.findByText('17.01', { selector: '[data-doc-id^="1111"] td' }))!
+    fireEvent.click(cell)
+    expect(await screen.findByRole('dialog', { name: 'Резюме.pdf' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const before = seen.changes
+    await openRow('Резюме.pdf')
+    await panel()
+    expect(seen.changes).toBe(before + 2)
+  })
+})
+
 describe('row menu', () => {
+  it('opens the preview', async () => {
+    renderPage(DocumentsPage, 'ADMIN')
+    await menu('Резюме.pdf', 'Переглянути')
+    expect(await panel()).toBeInTheDocument()
+  })
+
   it('downloads a stored file by its link', async () => {
     renderPage(DocumentsPage, 'ADMIN')
     await menu('Резюме.pdf', 'Скачати')
@@ -299,7 +417,9 @@ describe('delete', () => {
 
   it('ADMIN deletes at once, can undo it, and the focus stays on the page', async () => {
     withoutCv()
-    renderPage(DocumentsPage, 'ADMIN')
+    const { client } = renderPage(DocumentsPage, 'ADMIN')
+    await screen.findByRole('button', { name: 'Резюме.pdf' })
+    expect(document.body).toHaveFocus()
     await menu('Резюме.pdf', 'Видалити')
     expect(api.delete).toHaveBeenCalledWith(`/documents/${CV}`)
     const note = await screen.findByTestId('undo-toast')
@@ -307,8 +427,30 @@ describe('delete', () => {
     expect(toast.success).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Резюме.pdf' })).toBeNull())
     await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
+    // Once: the next read of the list leaves the focus where it is.
+    act(() => screen.getByTestId('documents-search').blur())
+    await act(() => client.refetchQueries({ queryKey: ['documents'] }))
+    expect(document.body).toHaveFocus()
     fireEvent.click(within(note).getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/documents/${CV}/restore`))
+  })
+
+  it('does not take the focus from the place the person went to', async () => {
+    let done = () => {}
+    withoutCv()
+    const remove = api.delete.getMockImplementation()!
+    api.delete.mockImplementation(async (path) => {
+      await new Promise<void>((resolve) => (done = resolve))
+      return remove(path)
+    })
+    renderPage(DocumentsPage, 'ADMIN')
+    await menu('Резюме.pdf', 'Видалити')
+    const archive = screen.getByTestId('documents-archive')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    act(() => archive.focus())
+    await act(async () => done())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Резюме.pdf' })).toBeNull())
+    expect(archive).toHaveFocus()
   })
 
   it('closes the preview it was started from', async () => {
@@ -379,7 +521,7 @@ describe('archive', () => {
     expect(confirm).toHaveTextContent('Файл зникне зі сховища. Відновити його не вийде.')
     expect(rowOf(confirm, 'Файл')).toHaveTextContent('Скан.jpg')
     expect(rowOf(confirm, 'Власник')).toHaveTextContent('Марта Демо')
-    expect(rowOf(confirm, 'Видалено')).toHaveTextContent(`18.01.${year}`)
+    expect(rowOf(confirm, 'Видалено')!.textContent).toBe(`18.01.${year}`)
     await waitFor(() =>
       expect(within(confirm).getByRole('button', { name: 'Скасувати' })).toHaveFocus(),
     )
@@ -397,6 +539,7 @@ describe('archive', () => {
     fireEvent.click(screen.getByTestId('document-detail-hard-delete'))
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     fireEvent.click(await screen.findByTestId('document-detail-restore'))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/documents/${SCAN}/restore`))
   })

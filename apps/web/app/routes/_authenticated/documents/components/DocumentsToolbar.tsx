@@ -17,10 +17,13 @@ import type { DocumentFilters } from '../documents-list'
 import { CATEGORY_FILTER_MESSAGES, SECTION_MESSAGES } from '../messages'
 import type { CategoryFilter } from '../types'
 
+// Stryker disable StringLiteral: the ring is drawn, not computed, in happy-dom
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0'
+// Stryker restore StringLiteral
 
 /** One filter control: a 44 px pill on touch layouts, a 32 px box on desktop (44 px under a finger). */
+// Stryker disable next-line BlockStatement,BooleanLiteral: classes only, see below
 function controlClass(desk: boolean, active = false): string {
   // Stryker disable StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the state itself is read from `aria-pressed` and the label
   return cn(
@@ -140,6 +143,7 @@ export function DocumentsToolbar({
       >
         <SelectTrigger
           data-testid="documents-category-filter"
+          // Stryker disable next-line EqualityOperator,StringLiteral: colour only; the label names the filter
           className={controlClass(desk, filters.category !== 'ALL')}
         >
           <SelectValue>{i18n._(CATEGORY_FILTER_MESSAGES[filters.category])}</SelectValue>
@@ -160,6 +164,7 @@ export function DocumentsToolbar({
         <Select value={filters.ownerId} onValueChange={(ownerId) => onFiltersChange({ ownerId })}>
           <SelectTrigger
             data-testid="documents-owner-filter"
+            // Stryker disable next-line EqualityOperator,StringLiteral: colour only; the label names the filter
             className={controlClass(desk, filters.ownerId !== 'ALL')}
           >
             <SelectValue>{owner ? t`Власник: ${owner}` : t`Власник: усі`}</SelectValue>
@@ -168,7 +173,7 @@ export function DocumentsToolbar({
             <SelectItem value="ALL" className={OPTION_CLASS}>
               <Trans>Усі власники</Trans>
             </SelectItem>
-            {(users ?? []).map((u) => (
+            {users?.map((u) => (
               <SelectItem key={u.id} value={u.id} className={OPTION_CLASS}>
                 {u.displayName} ({u.email})
               </SelectItem>

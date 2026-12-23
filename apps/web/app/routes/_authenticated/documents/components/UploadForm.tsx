@@ -80,6 +80,7 @@ export function UploadForm({
   const category = picked ?? target?.category
   const ownerId = pickedOwner ?? target?.ownerId
   const isContract = category === 'CONTRACT'
+  // Stryker disable next-line StringLiteral: the reason is a label for a person who debugs a held reload
   useReloadGuard(open, 'dirty-form')
 
   const { data: projects } = useQuery<ProjectDto[]>({
@@ -145,7 +146,7 @@ export function UploadForm({
         className="hidden"
         data-testid="upload-file-input"
         onChange={(e) => {
-          take(e.target.files?.[0])
+          take(e.target.files![0])
           // The same file may be picked again after a cancel.
           e.target.value = ''
         }}
@@ -219,7 +220,7 @@ export function UploadForm({
                     <SelectValue placeholder={t`Оберіть проєкт`} />
                   </SelectTrigger>
                   <SelectContent>
-                    {(projects ?? []).map((project) => (
+                    {projects?.map((project) => (
                       <SelectItem key={project.id} value={project.id} className={OPTION}>
                         {project.domain
                           ? `${project.companyName} (${project.domain})`
@@ -238,9 +239,9 @@ export function UploadForm({
 
             {target.owners ? (
               <Field label={t`Власник`} id={ownerField}>
-                <Select value={ownerId ?? ''} onValueChange={setPickedOwner}>
+                <Select value={ownerId!} onValueChange={setPickedOwner}>
                   <SelectTrigger id={ownerField} data-testid="upload-owner" className={SELECT}>
-                    <SelectValue placeholder={t`Оберіть власника`} />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {target.owners.map((person) => (

@@ -49,8 +49,10 @@ function DeskRow({
         if (e.currentTarget.contains(target) && !target.closest('button')) handlers.onOpen(doc)
       }}
       className={cn(
+        // Stryker disable StringLiteral,ConditionalExpression,LogicalOperator: colour only; `aria-current` carries the open row
         'cursor-pointer border-t border-border/80 hover:bg-accent/50',
         selected && 'bg-accent shadow-[inset_2px_0_0_var(--primary)] hover:bg-accent',
+        // Stryker restore StringLiteral,ConditionalExpression,LogicalOperator
       )}
     >
       <td className={TD}>
@@ -65,7 +67,9 @@ function DeskRow({
             aria-current={selected || undefined}
             onClick={() => handlers.onOpen(doc)}
             className={cn(
+              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
               'min-w-0 rounded-sm text-left leading-5 [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11',
+              // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,EqualityOperator: colour only; the badge carries the state
               doc.deletedAt !== null && 'text-muted-foreground',
             )}
           >
@@ -74,14 +78,17 @@ function DeskRow({
         </div>
       </td>
       {showOwner ? (
+        // Stryker disable next-line StringLiteral: colour and wrapping only
         <td className={cn(TD, 'text-muted-foreground [overflow-wrap:anywhere]')}>{owner}</td>
       ) : null}
+      {/* Stryker disable StringLiteral: colour and wrapping only */}
       <td className={cn(TD, 'whitespace-nowrap tabular-nums text-muted-foreground')}>
         {listDate(doc.createdAt, locale)}
       </td>
       <td className={cn(TD, SIZE_CELL, 'whitespace-nowrap tabular-nums text-muted-foreground')}>
         {doc.sizeBytes > 0 ? formatBytes(doc.sizeBytes, locale) : null}
       </td>
+      {/* Stryker restore StringLiteral */}
       <td className={TD}>
         <span className="flex h-5 items-center">
           <DocumentPill doc={doc} />

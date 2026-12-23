@@ -16,10 +16,12 @@ import { DocumentRowMenu, type DocumentHandlers } from './DocumentRowMenu'
 import { FileTypeIcon } from './FileTypeIcon'
 
 /** The row's grid, shared with its skeleton: tile, text, the 44 px menu. */
+// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
 const ROW_CLASS =
   'relative grid min-h-16 grid-cols-[36px_minmax(0,1fr)_44px] gap-x-3 py-3 pl-4 pr-1 min-[360px]:grid-cols-[40px_minmax(0,1fr)_44px] before:absolute before:bottom-0 before:left-16 before:right-0 before:h-px before:bg-border/60 min-[360px]:before:left-17'
 const TILE_CLASS =
   'flex size-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground min-[360px]:size-10'
+// Stryker restore StringLiteral
 
 export function TouchSkeletonRow() {
   return (
@@ -59,7 +61,9 @@ function TouchRow({
             onClick={() => handlers.onOpen(doc)}
             // The whole row is this button's target; the menu stands above it.
             className={cn(
+              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
               'min-w-0 flex-1 text-left text-base leading-[22px] [overflow-wrap:anywhere] after:absolute after:inset-0 active:after:bg-accent/50 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring',
+              // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,EqualityOperator: colour only; the badge carries the state
               doc.deletedAt !== null && 'text-muted-foreground',
             )}
           >
@@ -114,7 +118,8 @@ export function DocumentsTouchList({
   const [mounting, startTransition] = useTransition()
   const root = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
-  const focusRow = useRef<number | null>(null)
+  /** The row that takes the focus with the next batch; -1 is none. */
+  const focusRow = useRef(-1)
   const rest = total - shown
   const next = Math.min(PAGE_SIZE, rest)
 
@@ -126,7 +131,7 @@ export function DocumentsTouchList({
     if (!end.current) return
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting) startTransition(() => showMore.current())
+        if (entry!.isIntersecting) startTransition(() => showMore.current())
       },
       // One more screen under the visible one.
       { root: scroller.current, rootMargin: '0px 0px 100% 0px' },
@@ -138,11 +143,10 @@ export function DocumentsTouchList({
 
   // The button moves down or goes away with its batch, so the first new row takes the focus.
   useEffect(() => {
-    if (focusRow.current === null) return
-    root.current
-      ?.querySelectorAll<HTMLElement>('[data-testid="document-row-title"]')
+    root
+      .current!.querySelectorAll<HTMLElement>('[data-testid="document-row-title"]')
       [focusRow.current]?.focus()
-    focusRow.current = null
+    focusRow.current = -1
   }, [shown])
 
   return (
@@ -171,6 +175,7 @@ export function DocumentsTouchList({
         <>
           <div ref={end} aria-hidden />
           {mounting ? (
+            // Stryker disable next-line StringLiteral: drawn only while a transition is pending, which `act` never leaves on the screen
             <div role="status" aria-label={t`Завантаження ще документів`}>
               <TouchSkeletonRow />
               <TouchSkeletonRow />

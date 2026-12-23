@@ -14076,10 +14076,6 @@ msgstr "Вилка зарплати"
 msgid "Не вдалося зберегти налаштування — {reason}"
 msgstr "Не вдалося зберегти налаштування — {reason}"
 
-#: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
-msgid "Оберіть власника"
-msgstr "Оберіть власника"
-
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Створити проєкт"

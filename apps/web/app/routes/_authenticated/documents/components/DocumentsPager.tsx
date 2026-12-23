@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { PAGE_SIZE, pageSlots } from '../documents-list'
 
-// Stryker disable next-line StringLiteral: size only; happy-dom computes no layout
+// Stryker disable StringLiteral: size only; happy-dom computes no layout
 const BUTTON =
   'h-8 min-w-8 px-2 text-[13px] tabular-nums pointer-coarse:h-11 pointer-coarse:min-w-11'
+// Stryker restore StringLiteral
 
 /** Desktop pages of 50 (spec §4, 3a): the range, then the pages, right-aligned. */
 export function DocumentsPager({
@@ -45,6 +46,7 @@ export function DocumentsPager({
           <Button
             key={slot}
             type="button"
+            // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: colour only; `aria-current` below carries the state
             variant={slot === page ? 'default' : 'secondary'}
             className={BUTTON}
             aria-current={slot === page ? 'page' : undefined}
@@ -54,6 +56,7 @@ export function DocumentsPager({
             {slot}
           </Button>
         ) : (
+          // Stryker disable next-line StringLiteral: size only
           <span key={slot} aria-hidden className={cn(BUTTON, 'pointer-coarse:min-w-8')} />
         ),
       )}

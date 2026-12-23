@@ -14076,10 +14076,6 @@ msgstr "Salary range"
 msgid "Не вдалося зберегти налаштування — {reason}"
 msgstr "Couldn’t save the setting — {reason}"
 
-#: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
-msgid "Оберіть власника"
-msgstr "Choose an owner"
-
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Створити проєкт"

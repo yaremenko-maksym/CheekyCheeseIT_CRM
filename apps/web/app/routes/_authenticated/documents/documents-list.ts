@@ -92,7 +92,8 @@ export function ownerNames(
       names.set(d.ownerId, d.uploadedByDisplayName)
     }
   }
-  for (const u of [...(users ?? []), viewer]) names.set(u.id, u.displayName)
+  users?.forEach((u) => names.set(u.id, u.displayName))
+  names.set(viewer.id, viewer.displayName)
   return names
 }
 

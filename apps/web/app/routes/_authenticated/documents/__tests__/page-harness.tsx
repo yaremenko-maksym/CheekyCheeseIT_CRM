@@ -86,7 +86,7 @@ export function renderPage(
   search: DocumentsSearch = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const seen: { search: DocumentsSearch } = { search }
+  const seen: { search: DocumentsSearch; changes: number } = { search, changes: 0 }
   // The search params of the route, held here the way the router holds them.
   function Host() {
     const [current, setCurrent] = useState(search)
@@ -95,7 +95,10 @@ export function renderPage(
       <Page
         viewer={viewer(role)}
         search={current}
-        onSearchChange={(patch) => setCurrent((prev) => ({ ...prev, ...patch }))}
+        onSearchChange={(patch) => {
+          seen.changes += 1
+          setCurrent((prev) => ({ ...prev, ...patch }))
+        }}
       />
     )
   }

@@ -13,6 +13,7 @@ export function DocumentPill({ doc }: { doc: Document }) {
     return (
       <Badge
         data-testid="document-deleted-badge"
+        // Stryker disable next-line StringLiteral: colour only; the word carries the state
         className={`${SIZE} border-destructive/40 bg-destructive/15 text-red-300`}
       >
         {t`Видалено`}
