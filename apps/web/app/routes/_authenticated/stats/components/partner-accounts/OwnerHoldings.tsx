@@ -12,7 +12,7 @@ export function OwnerHoldings({ owners }: { owners: PartnerAccountsListDto['owne
   return (
     <div className="space-y-2 border-t border-border pt-4" data-testid="stats-owner-holdings">
       <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        <Trans>Власник — на руках з {month}</Trans>
+        <Trans>На руках у власника з {month}</Trans>
       </h4>
       <p className="text-xs text-muted-foreground">
         <Trans>

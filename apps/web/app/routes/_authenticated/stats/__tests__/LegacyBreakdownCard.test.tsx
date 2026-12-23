@@ -56,9 +56,9 @@ describe('LegacyBreakdownCard (en)', () => {
     expect(within(card).getByRole('heading', { level: 3 })).toHaveTextContent(
       'Earlier period (to 30 Nov)',
     )
-    expect(card).toHaveTextContent('Owner — in hand')
+    expect(card).toHaveTextContent('In the owner’s hands')
     expect(screen.getByTestId('manager-legacy-owner-holding')).toHaveTextContent('$105,502.22')
-    expect(card).toHaveTextContent('You — in hand')
+    expect(card).toHaveTextContent('In your hands')
     expect(screen.getByTestId('manager-legacy-partner-holding')).toHaveTextContent('$100,809.70')
     expect(card).toHaveTextContent('Earlier balance (half the difference)')
     expect(screen.getByTestId('manager-legacy-figure')).toHaveTextContent('$2,346.26')
@@ -124,8 +124,8 @@ describe('LegacyBreakdownCard (uk)', () => {
     renderCard(account({ legacyBreakdown: { ...BREAKDOWN, lateRowCount: 3 } }))
     const card = screen.getByTestId('manager-legacy-breakdown')
     expect(card).toHaveTextContent('Попередній період (по 30.11)')
-    expect(card).toHaveTextContent('Власник — на руках')
-    expect(card).toHaveTextContent('Ви — на руках')
+    expect(card).toHaveTextContent('На руках у власника')
+    expect(card).toHaveTextContent('На руках у вас')
     expect(card).toHaveTextContent('Попередній баланс (половина різниці)')
     expect(screen.getByTestId('manager-legacy-late-note')).toHaveTextContent(
       'Враховано 3 записи, внесені з 1 грудня',

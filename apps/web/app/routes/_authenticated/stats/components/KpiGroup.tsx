@@ -1,0 +1,92 @@
+import type { ReactNode } from 'react'
+
+import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
+
+/** Holds the third line of a tile while it has no text, so the tile keeps its height. */
+const BLANK = '\u00a0'
+
+export interface Kpi {
+  label: string
+  /** Undefined while it loads: a bar of the same height stands in. */
+  value: string | undefined
+  /** Third line; null keeps the line empty (a loading or missing caption). Omit it for a KPI without one. */
+  sub?: string | null
+  /** The third line wraps at 1024 to 1279 px: keep two lines there from the start. */
+  longSub?: boolean
+  /** Shown in the loss colour. */
+  negative?: boolean
+}
+
+/** One heading of the page with an optional value at the trailing edge. */
+export function StatsHeading({
+  children,
+  trailing,
+}: {
+  children: ReactNode
+  trailing?: string | undefined
+}) {
+  return (
+    <div className="flex min-h-5 items-center justify-between gap-3">
+      <h2 className="text-xs leading-4 font-medium tracking-wide text-muted-foreground uppercase">
+        {children}
+      </h2>
+      {trailing && <span className="text-[13px] text-muted-foreground">{trailing}</span>}
+    </div>
+  )
+}
+
+/**
+ * KPIs of /stats: key / value rows in one box on the phone, tiles 2 x 2 from 640 px, one row of
+ * four from 1024 px. One DOM for all of them.
+ */
+export function KpiGroup({ items, testId }: { items: Kpi[]; testId: string }) {
+  return (
+    <dl
+      data-testid={testId}
+      className="overflow-hidden rounded-xl border border-border bg-card sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent lg:grid-cols-4"
+    >
+      {items.map((item) => (
+        <div
+          key={item.label}
+          data-slot="kpi"
+          className="@container ml-4 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t lg:max-xl:px-3"
+        >
+          {/* With a third line the label takes the slack: beside wrapped labels a one-line label still
+              leaves the figures of the row on one line. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(150px,max-content)] gap-x-3 sm:grid-cols-1 sm:gap-1 sm:has-data-[slot=kpi-sub]:h-full sm:has-data-[slot=kpi-sub]:grid-rows-[1fr_auto_auto]">
+            <dt className="text-[15px] leading-[22px] text-foreground sm:text-[13px] sm:leading-5 sm:text-muted-foreground">
+              {item.label}
+            </dt>
+            {/* One line at any size: a money figure never wraps or truncates. The size follows the
+                tile, not the screen: a signed 8-digit amount needs ~137 px at 16 px. */}
+            <dd
+              data-slot="kpi-value"
+              className={cn(
+                // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+                'text-right text-base leading-[22px] font-semibold whitespace-nowrap tabular-nums sm:text-left sm:leading-8 sm:font-bold sm:@min-[10rem]:text-lg sm:@min-[11rem]:text-xl sm:@min-[13.5rem]:text-2xl',
+                item.negative ? 'text-red-400' : 'text-foreground',
+              )}
+            >
+              {item.value ?? (
+                <Skeleton
+                  data-slot="value-skeleton"
+                  className="ml-auto h-[22px] w-full max-w-[150px] sm:ml-0 sm:h-8 sm:max-w-none"
+                />
+              )}
+            </dd>
+            {item.sub !== undefined && (
+              <dd
+                data-slot="kpi-sub"
+                data-long={item.longSub}
+                className="col-span-2 text-[13px] leading-[18px] text-muted-foreground sm:col-span-1 lg:max-xl:data-long:min-h-9"
+              >
+                {item.sub ?? BLANK}
+              </dd>
+            )}
+          </div>
+        </div>
+      ))}
+    </dl>
+  )
+}

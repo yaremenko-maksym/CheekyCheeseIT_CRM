@@ -2,7 +2,7 @@ import type { FinanceSummaryDto } from '@crm/shared'
 
 // ── Computed stats helpers ─────────────────────────────────────────────────────
 
-export function computeExtraStats(summary: FinanceSummaryDto) {
+export function computeExtraStats(summary: Pick<FinanceSummaryDto, 'monthly'>) {
   const months = summary.monthly
   if (!months.length) return null
 

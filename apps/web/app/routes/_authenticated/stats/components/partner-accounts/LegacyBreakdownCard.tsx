@@ -41,10 +41,10 @@ export function LegacyBreakdownCard({ account }: { account: PartnerAccountDto })
       </CardHeader>
       <CardContent className="px-4 pb-4">
         <dl className="divide-y divide-border">
-          <Row label={<Trans>Власник — на руках</Trans>}>
+          <Row label={<Trans>На руках у власника</Trans>}>
             <PartnerBalanceFigure value={b.ownerHoldingUsd} testId="manager-legacy-owner-holding" />
           </Row>
-          <Row label={<Trans>Ви — на руках</Trans>}>
+          <Row label={<Trans>На руках у вас</Trans>}>
             <PartnerBalanceFigure
               value={b.partnerHoldingUsd}
               testId="manager-legacy-partner-holding"

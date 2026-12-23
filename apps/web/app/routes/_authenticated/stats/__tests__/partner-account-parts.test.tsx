@@ -197,7 +197,7 @@ describe('OwnerHoldings (§3.3)', () => {
     )
     const block = screen.getByTestId('stats-owner-holdings')
     expect(within(block).getByRole('heading')).toHaveTextContent(
-      'Owner — in hand since December 2026',
+      'In the owner’s hands since December 2026',
     )
     expect(block).toHaveTextContent('Not a partner account: money the owner holds')
     const max = screen.getByTestId(`owner-holding-${ID}`)

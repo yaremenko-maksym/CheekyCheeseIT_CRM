@@ -7,6 +7,8 @@
  *    `/finance/summary` plus the listed auth/nav calls may appear: the company-wide list and the
  *    company account are never requested.
  *  - A stale balance carries the approximate marker and the footnote.
+ *  - ADMIN /stats as a screen (redesign v2, `docs/design/screens/stats/stats.md`): figures on one line
+ *    at every width, nothing moves when data or a selection arrives, one request per dataset.
  *  - MANAGER_PAYOUT in the create dialog warns about a negative balance; submit still posts the
  *    payout with the picked receiver.
  *
@@ -16,6 +18,13 @@
 import { test, expect, USERS, API_GLOB, API_RE, mockAuthAs } from './fixtures'
 import type { MockUser } from './fixtures/mock-data'
 import type { Locator, Page, Route } from '@playwright/test'
+import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
+import { jsonValid } from './fixtures/route-helpers'
+import { partnerAccountsListSchema } from '../../../packages/shared/src/schemas/finance/partner-accounts'
+import {
+  financeSummarySchema,
+  incomeComplianceOverviewSchema,
+} from '../../../packages/shared/src/schemas/finance/reports'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -88,27 +97,33 @@ const NEGATIVE_OLHA = account({
   lateLegacyRows: [],
 })
 
+const NO_COMPLIANCE = {
+  month: '2026-12',
+  totals: {
+    expectedProjects: 0,
+    submittedProjects: 0,
+    laggingReceivers: 0,
+    completeReceivers: 0,
+    pendingProjects: 0,
+    accruedProjects: 0,
+  },
+  receivers: [] as unknown[],
+}
+
 /** Everything /stats (ADMIN) reads besides the partner list; unmocked it 401s to /login. */
-async function mockAdminStats(page: Page, summary: Record<string, unknown> = {}) {
+async function mockAdminStats(
+  page: Page,
+  summary: Record<string, unknown> = {},
+  compliance: Record<string, unknown> = NO_COMPLIANCE,
+) {
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => jsonOk(r, []))
   await page.route(new RegExp(`${API_RE}/payout-requests(\\?.*)?$`), (r) => jsonOk(r, []))
   await page.route(`${API_GLOB}/users`, (r) => jsonOk(r, []))
   await page.route(new RegExp(`${API_RE}/finance/income-compliance(\\?.*)?$`), (r) =>
-    jsonOk(r, {
-      month: '2026-12',
-      totals: {
-        expectedProjects: 0,
-        submittedProjects: 0,
-        laggingReceivers: 0,
-        completeReceivers: 0,
-        pendingProjects: 0,
-        accruedProjects: 0,
-      },
-      receivers: [],
-    }),
+    jsonValid(r, incomeComplianceOverviewSchema, compliance),
   )
   await page.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
-    jsonOk(r, {
+    jsonValid(r, financeSummarySchema, {
       totalIncome: 10000,
       totalExpenses: 2000,
       totalSalaries: 3000,
@@ -123,7 +138,7 @@ async function mockAdminStats(page: Page, summary: Record<string, unknown> = {})
 
 async function mockPartnerList(page: Page, accounts: unknown[]) {
   await page.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
-    jsonOk(r, { accounts, owners: [] }),
+    jsonValid(r, partnerAccountsListSchema, { accounts, owners: [] }),
   )
 }
 
@@ -274,20 +289,112 @@ test.describe('Partner accounts — ADMIN /stats', () => {
       expect(pageScroll).toBeLessThanOrEqual(0)
     })
   }
+})
 
-  // QA-R7-HIGH-1 / MED-2 / LOW-3, SO-R7-L-2: 8-digit company totals ran past the card at 320/375,
-  // over the icon at 375 and 1440, with ~6px to spare in the 2-column grid at 640. The icon now
-  // sits in the title row, so each value has the card's full width: one line, inside the card,
-  // clear of the icon, no sideways page scroll.
-  // SO-R8-L-1 / SO-R9-L-1: 1279 and 1280 straddle the switch to four columns. The value size
-  // follows the card, not the viewport, so the expected size is derived per card in
-  // `statValueProblems` and no per-viewport size is written down here.
-  for (const width of [320, 375, 640, 768, 1024, 1279, 1280, 1440, 1920]) {
-    test(`${width}px: 8-digit company totals stay on one line inside their stat cards`, async ({
-      asAdmin,
-    }) => {
-      await asAdmin.setViewportSize({ width, height: 900 })
-      await mockAdminStats(asAdmin, {
+/** Fourteen months; June 2026 is a loss. Invented figures. */
+const MONTHLY = [
+  [14000, 4800, 6000],
+  [15900, 5200, 6800],
+  [14000, 4800, 6000],
+  [16500, 5200, 6500],
+  [17200, 4900, 6600],
+  [18900, 5100, 6700],
+  [16300, 5100, 6700],
+  [19500, 5700, 6800],
+  [12900, 7100, 6900],
+  [17700, 5500, 6900],
+  [20200, 6000, 7100],
+  [18500, 5700, 7100],
+  [21300, 6100, 7400],
+  [19600, 5700, 7400],
+].map(([income, expenses, salaries], i) => ({
+  month: new Date(Date.UTC(2025, 9 + i, 1)).toISOString().slice(0, 7),
+  income: income!,
+  expenses: expenses!,
+  salaries: salaries!,
+  profit: income! - expenses! - salaries!,
+}))
+
+const RECEIVER = 'a0000000-0000-4000-8000-0000000000f1'
+const COMPLIANCE = {
+  month: '2026-11',
+  totals: {
+    ...NO_COMPLIANCE.totals,
+    expectedProjects: 4,
+    submittedProjects: 2,
+    laggingReceivers: 1,
+  },
+  receivers: [
+    {
+      userId: RECEIVER,
+      displayName: 'Олександра Довгоімененко-Приклад',
+      role: 'ADMIN_SENIOR',
+      expected: 2,
+      submitted: 0,
+      pendingCount: 1,
+      accruedCount: 1,
+      missingProjects: [
+        {
+          projectId: PROJECT,
+          name: 'Альфа Сервіс',
+          companyName: 'Приклад ТОВ',
+          submitted: false,
+          pendingValidation: false,
+          accrued: true,
+        },
+      ],
+    },
+    {
+      userId: 'a0000000-0000-4000-8000-0000000000f2',
+      displayName: 'Марта Демо',
+      role: 'SENIOR',
+      expected: 2,
+      submitted: 2,
+      pendingCount: 0,
+      accruedCount: 0,
+      missingProjects: [],
+    },
+  ],
+}
+
+const WIDTHS = [320, 375, 640, 768, 1024, 1279, 1280, 1440, 1920]
+
+async function openStats(
+  page: Page,
+  width: number,
+  summary: Record<string, unknown> = { monthly: MONTHLY },
+) {
+  await page.setViewportSize({ width, height: 900 })
+  await mockAdminStats(page, summary, COMPLIANCE)
+  await mockPartnerList(page, [account()])
+  await page.goto('/stats')
+  const view = page.getByTestId('stats-page-admin')
+  await expect(view.getByTestId('finance-chart-plot').locator('svg.recharts-surface')).toBeVisible()
+  await expect(view.getByTestId(`compliance-row-${RECEIVER}`)).toBeVisible()
+  await expect(view.getByTestId(`partner-account-row-${KOSTYA}`)).toBeVisible()
+  // The fallback font is narrower: an early read passed while Inter wrapped.
+  await page.evaluate(() => document.fonts.ready)
+  return view
+}
+
+/** Every scroll box wider than itself, the page included. */
+function sidewaysScrollers(view: Locator) {
+  return view.evaluate((root) =>
+    [document.documentElement, root, ...root.querySelectorAll('*')]
+      .filter(
+        (el) =>
+          el === document.documentElement ||
+          ['auto', 'scroll'].includes(getComputedStyle(el).overflowX),
+      )
+      .filter((el) => el.scrollWidth > el.clientWidth + 1)
+      .map((el) => `${el.tagName} ${el.scrollWidth}>${el.clientWidth}`),
+  )
+}
+
+test.describe('Statistics — ADMIN /stats screen', () => {
+  for (const width of WIDTHS) {
+    test(`${width}px: 8-digit figures stay on one line inside their boxes`, async ({ asAdmin }) => {
+      const view = await openStats(asAdmin, width, {
         totalIncome: 67985733,
         totalExpenses: 1509,
         totalSalaries: 4500,
@@ -303,152 +410,217 @@ test.describe('Partner accounts — ADMIN /stats', () => {
           },
         ],
       })
-      await mockPartnerList(asAdmin, [])
-
-      await asAdmin.goto('/stats')
-
-      const view = asAdmin.getByTestId('stats-page-admin')
-      await expect(view.locator('[data-slot="stat-value"]').first()).toContainText(/67,985,733\.00/)
-      const { count, problems, sizes } = await statValueProblems(asAdmin, view)
-      expect(count).toBe(8)
-      expect(problems).toEqual([])
-      // One size for the four equal cards (the card width is the same), never a mix.
-      expect(sizes).toHaveLength(1)
-      // The chart holds its height (no second header line), and no scroll box of the page is
-      // wider than itself: at 320-375 the chart once widened the one-column grid track. The
-      // chart's own plot (300px floor) scrolls inside the chart on purpose, so it is left out.
-      await expect(asAdmin.getByTestId('finance-chart')).toBeVisible()
-      const chart = await asAdmin.getByTestId('finance-chart').boundingBox()
-      // 354px is the height its skeleton reserves. From lg the chart stretches to the company card
-      // beside it (same grid row), so it may be taller there, never shorter.
-      expect(chart?.height).toBeGreaterThanOrEqual(354)
-      expect(chart?.height).toBeLessThanOrEqual(width < 1024 ? 354 : Number.POSITIVE_INFINITY)
-      const header = await asAdmin.getByTestId('finance-chart-header').boundingBox()
-      expect(header?.height).toBe(28)
-      const scrollers = await view.evaluate((root) =>
-        [root, ...root.querySelectorAll('*')]
-          .filter((el) => !el.closest('[data-testid="finance-chart"]'))
-          .filter((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX))
-          .map((el) => ({ el: el.tagName, sw: el.scrollWidth, cw: el.clientWidth })),
-      )
-      // The page's own scroll box is one of them, so the list is never vacuously empty.
-      expect(scrollers.length).toBeGreaterThan(0)
-      expect(scrollers.filter((b) => b.sw > b.cw + 1)).toEqual([])
-      const pageScroll = await asAdmin.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      )
-      expect(pageScroll).toBeLessThanOrEqual(0)
-
-      // 521: the minus stands before the dollar sign, as in the partner accounts below.
+      // The minus stands before the dollar sign, as in the partner accounts.
       await expect(view.getByText('−$67,979,724.00', { exact: true })).toBeVisible()
       await expect(view).not.toContainText('$-')
 
-      // 522: every y-axis label is drawn inside its fixed-width axis, for income and for a
-      // negative profit; an SVG text that starts left of the axis is cut, not scrolled.
-      const axis = asAdmin.getByTestId('finance-chart').locator('svg.recharts-surface').first()
+      const figures = await view.evaluate((root) =>
+        [...root.querySelectorAll('[data-slot="kpi-value"]')].map((value) => {
+          const tile = value.closest('[data-slot="kpi"]')!.getBoundingClientRect()
+          const label = value.previousElementSibling!.getBoundingClientRect()
+          const range = document.createRange()
+          range.selectNodeContents(value)
+          const text = range.getBoundingClientRect()
+          const line = parseFloat(getComputedStyle(value).lineHeight)
+          return {
+            text: value.textContent,
+            oneLine: text.height <= line * 1.5,
+            inside: text.left >= tile.left && text.right <= tile.right,
+            clearOfLabel: text.left >= label.right || text.top >= label.top + 10,
+          }
+        }),
+      )
+      expect(figures).toHaveLength(12)
+      for (const f of figures)
+        expect(f).toEqual({ text: f.text, oneLine: true, inside: true, clearOfLabel: true })
+
+      // Every y-axis label is drawn inside its fixed-width axis; an SVG text that starts left of
+      // the axis is cut, not scrolled.
+      const plot = view.getByTestId('finance-chart-plot')
       const cutLabels = () =>
-        axis.evaluate((svg) => {
-          const box = svg.getBoundingClientRect()
-          const labels = [...svg.querySelectorAll('text')].map((el) => ({
-            text: el.textContent ?? '',
-            left: el.getBoundingClientRect().left - box.left,
-          }))
-          return { count: labels.length, cut: labels.filter((l) => l.left < 0) }
+        plot.evaluate((el) => {
+          const left = el.getBoundingClientRect().left
+          const labels = [...el.querySelectorAll('tspan')].filter((t) => /\$/.test(t.textContent!))
+          return {
+            count: labels.length,
+            cut: labels.filter((t) => t.getBoundingClientRect().left < left).length,
+          }
         })
-      await expect(axis.locator('text').last()).toHaveText(/^\$[\d.]+M$/)
-      const income = await cutLabels()
-      expect(income.count).toBeGreaterThan(2)
-      expect(income.cut).toEqual([])
-      await asAdmin.getByTestId('finance-chart').getByRole('combobox').click()
-      await asAdmin.getByRole('option', { name: /^(Прибуток|Profit)$/ }).click()
-      await expect(axis.locator('text').first()).toHaveText(/^−\$[\d.]+M$/)
-      const profit = await cutLabels()
-      expect(profit.count).toBeGreaterThan(2)
-      expect(profit.cut).toEqual([])
+      await expect(plot.getByText(/^−\$[\d.]+M$/).first()).toBeVisible()
+      for (const metric of ['income', 'profit']) {
+        await view.getByTestId(`finance-chart-metric-${metric}`).click()
+        const axis = await cutLabels()
+        expect(axis.count).toBeGreaterThan(2)
+        expect(axis.cut).toBe(0)
+      }
+
+      // The month grid keeps an 8-digit loss beside its label, between the steppers.
+      await plot.focus()
+      await asAdmin.keyboard.press('ArrowLeft')
+      const slot = view.getByTestId('finance-chart-slot')
+      await expect(slot).toContainText('−$67,896,724.00')
+      const spill = await slot.evaluate(
+        (el) =>
+          [el, ...el.querySelectorAll('dl > div')].filter((r) => r.scrollWidth > r.clientWidth + 1)
+            .length,
+      )
+      expect(spill).toBe(0)
+      expect(await sidewaysScrollers(view)).toEqual([])
     })
   }
 
-  // SO-R9-L-1: the size really comes from the container query. One card is resized across the
-  // three steps; if the query stopped applying, the smallest and largest steps would not both show.
-  test('the value size steps 18px / 20px / 24px with the card width', async ({ asAdmin }) => {
-    await asAdmin.setViewportSize({ width: 1440, height: 900 })
-    await mockAdminStats(asAdmin, { totalIncome: 67985733, netBalance: -67979724 })
-    await mockPartnerList(asAdmin, [])
-    await asAdmin.goto('/stats')
-    const view = asAdmin.getByTestId('stats-page-admin')
-    await expect(view.locator('[data-slot="stat-value"]').first()).toContainText(/67,985,733\.00/)
-    await asAdmin.evaluate(() => document.fonts.ready)
-    const seen: string[] = []
-    for (const [rem, size] of [
-      [10, '18px'],
-      [15, '20px'],
-      [20, '24px'],
-    ] as const) {
-      const got = await view.evaluate((el, width) => {
-        const card = el.querySelector<HTMLElement>('[data-slot="stat-card"]')!
-        card.style.width = `${width}rem`
-        const value = card.querySelector('[data-slot="stat-value"]')!
-        return { text: value.textContent ?? '', size: getComputedStyle(value).fontSize }
-      }, rem)
-      // A short figure (15 chars or fewer), so the short thresholds apply.
-      expect(got.text.length).toBeLessThanOrEqual(15)
-      seen.push(got.size)
-      expect(got.size).toBe(size)
-    }
-    expect(seen).toEqual(['18px', '20px', '24px'])
+  for (const width of [320, 768, 1024, 1440]) {
+    test(`${width}px: nothing moves when the figures, the month or the metric arrive`, async ({
+      asAdmin,
+    }) => {
+      const blocks = () =>
+        asAdmin.getByTestId('stats-page-admin').evaluate((root) =>
+          [
+            'stats-kpis-all-time',
+            'finance-chart',
+            'finance-chart-plot',
+            'stats-kpis-months',
+            'compliance-kpis',
+          ].map((id) => {
+            const box = root.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
+            // Against the page body: the focus on the chart may scroll it into view.
+            const from = root.querySelector('[data-testid="stats-body"]')!.getBoundingClientRect()
+            // From 1440 px the partner accounts stand beside the chart, so nothing under the
+            // chart depends on them; below, they push what follows and are measured by themselves.
+            return { id, top: Math.round(box.top - from.top), height: Math.round(box.height) }
+          }),
+        )
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await asAdmin.setViewportSize({ width, height: 900 })
+      await mockAdminStats(asAdmin, {}, COMPLIANCE)
+      await mockPartnerList(asAdmin, [account()])
+      await asAdmin.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), async (r) => {
+        await held
+        await jsonValid(r, financeSummarySchema, {
+          totalIncome: 241600,
+          totalExpenses: 73900,
+          totalSalaries: 95200,
+          netBalance: 72500,
+          adminBalances: [],
+          dropBalances: [],
+          monthly: MONTHLY,
+        })
+      })
+      await asAdmin.goto('/stats')
+      const view = asAdmin.getByTestId('stats-page-admin')
+      await expect(view.getByTestId(`partner-account-row-${KOSTYA}`)).toBeVisible()
+      await expect(view.getByTestId(`compliance-row-${RECEIVER}`)).toBeVisible()
+      await expect(view.locator('[data-slot="value-skeleton"]').first()).toBeVisible()
+      await asAdmin.evaluate(() => document.fonts.ready)
+      const loading = await blocks()
+
+      release()
+      const plot = view.getByTestId('finance-chart-plot')
+      await expect(plot.locator('svg.recharts-surface')).toBeVisible()
+      expect(await blocks()).toEqual(loading)
+
+      await plot.focus()
+      await asAdmin.keyboard.press('ArrowLeft')
+      await expect(view.getByTestId('finance-chart-slot')).toContainText('$19,600.00')
+      expect(await blocks()).toEqual(loading)
+
+      await view.getByTestId('finance-chart-metric-expenses').click()
+      await expect(view.getByTestId('finance-chart-total')).toHaveText('$66,900.00')
+      expect(await blocks()).toEqual(loading)
+    })
+  }
+
+  test('a press on a bar opens its month; the steppers, the second press and Escape work', async ({
+    asAdmin,
+  }) => {
+    const view = await openStats(asAdmin, 1440)
+    const slot = view.getByTestId('finance-chart-slot')
+    const bar = view.getByTestId('finance-chart-plot').locator('.recharts-bar-rectangle').nth(10)
+    // The eleventh of twelve bars: October 2026.
+    await bar.click()
+    await expect(slot).toContainText('$21,300.00')
+    await expect(slot).toContainText('$7,800.00')
+    await view.getByRole('button', { name: 'Наступний місяць' }).click()
+    await expect(slot).toContainText('$19,600.00')
+    await view.getByRole('button', { name: 'Попередній місяць' }).click()
+    await expect(slot).toContainText('$21,300.00')
+    await bar.click()
+    await expect(slot).not.toContainText('$')
+    await bar.click()
+    await expect(slot).toContainText('$21,300.00')
+    await view.getByTestId('finance-chart-plot').focus()
+    await asAdmin.keyboard.press('Escape')
+    await expect(slot).not.toContainText('$')
   })
 
-  // SO-R8-M-1: at 320 the chart title was cut to an ellipsis. It now wraps to at most two 14px
-  // lines beside a narrower select, so the whole title is on screen and the header stays 28px
-  // (the card keeps the 354px its skeleton reserves).
-  for (const [locale, title] of [
-    ['uk', 'Динаміка за місяцями'],
-    ['en', 'Monthly trend'],
-  ] as const) {
-    test(`320px ${locale}: the chart title is shown in full and the chart keeps its height`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: 320, height: 900 })
-      await mockAuthAs(page, { ...USERS.admin, locale } as unknown as MockUser)
-      await mockAdminStats(page)
-      await mockPartnerList(page, [])
-
-      await page.goto('/stats')
-
-      const titleEl = page.getByTestId('finance-chart-title')
-      await expect(titleEl).toHaveText(title)
-      await page.evaluate(() => document.fonts.ready)
-      const geo = await page.getByTestId('finance-chart').evaluate((card) => {
-        const header = card.querySelector('[data-testid="finance-chart-header"]')!
-        const span = card.querySelector('[data-testid="finance-chart-title"]')!
-        const range = document.createRange()
-        range.selectNodeContents(span)
-        const text = range.getBoundingClientRect()
-        const h = header.getBoundingClientRect()
-        const c = card.getBoundingClientRect()
-        const select = header.querySelector('[role="combobox"]')!.getBoundingClientRect()
-        return {
-          card: c.height,
-          header: h.height,
-          title: span.getBoundingClientRect().height,
-          clipped:
-            span.scrollWidth > span.clientWidth ||
-            getComputedStyle(span).textOverflow === 'ellipsis',
-          // Inside the card and clear of the select. (Vertically the glyph boxes of a 14px
-          // leading-none line overhang the 28px row by a pixel; the header height is the check.)
-          textInside: text.left >= c.left && text.right <= select.left && select.right <= c.right,
-        }
-      })
-      expect(geo).toEqual({
-        card: 354,
-        header: 28,
-        title: geo.title,
-        clipped: false,
-        textInside: true,
-      })
-      expect(geo.title).toBeLessThanOrEqual(28)
+  for (const width of [320, 375, 768]) {
+    test(`${width}px: every control is at least 44 px`, async ({ asAdmin }) => {
+      const view = await openStats(asAdmin, width)
+      await view.getByTestId('finance-chart-plot').focus()
+      await asAdmin.keyboard.press('ArrowLeft')
+      await view.getByTestId(`compliance-toggle-${RECEIVER}`).click()
+      await expect(view.getByTestId(`compliance-detail-${RECEIVER}`)).toBeVisible()
+      const small = await view.evaluate((root) =>
+        [...root.querySelectorAll('button')]
+          // The drill-down name button and the balance hint belong to the partner accounts table.
+          .filter((el) => !el.closest('[data-testid="stats-partner-accounts"]'))
+          .map((el) => ({ el, box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.width < 44 || box.height < 44)
+          .map(({ el, box }) => `${el.getAttribute('aria-label')} ${box.width}x${box.height}`),
+      )
+      expect(small).toEqual([])
+      expect(await sidewaysScrollers(view)).toEqual([])
     })
   }
+
+  test('no duplicate requests on load and primary action', async ({ asAdmin }) => {
+    const log = recordNetwork(asAdmin)
+    const view = await openStats(asAdmin, 1440)
+    await view.getByTestId('finance-chart-period-all').click()
+    await expect(view.getByTestId('finance-chart-total')).toHaveText('$70,700.00')
+    await view.getByTestId('finance-chart-metric-income').click()
+    await view.getByTestId(`compliance-toggle-${RECEIVER}`).click()
+    await asAdmin.waitForLoadState('networkidle')
+    const summary = await log.stop()
+    expect(summary.requests).toBeGreaterThan(0)
+    expectNoDuplicates(summary)
+  })
+
+  test('breakpoint change does not refetch and keeps the state', async ({ asAdmin }) => {
+    const view = await openStats(asAdmin, 375)
+    await view.getByTestId('finance-chart-period-6').click()
+    await view.getByTestId(`compliance-toggle-${RECEIVER}`).click()
+    await asAdmin.waitForLoadState('networkidle')
+    const requested: string[] = []
+    asAdmin.on('request', (req) => {
+      if (new URL(req.url()).pathname.startsWith('/api/')) requested.push(req.url())
+    })
+    for (const width of [768, 1440, 375]) {
+      await asAdmin.setViewportSize({ width, height: 900 })
+      await expect(view.getByTestId(`compliance-detail-${RECEIVER}`)).toBeVisible()
+      await expect(view.getByTestId('finance-chart-period-6')).toBeChecked()
+    }
+    await asAdmin.waitForLoadState('networkidle')
+    expect(requested).toEqual([])
+  })
+
+  test('a failed summary is one alert; the retry brings the page', async ({ asAdmin }) => {
+    await mockAdminStats(asAdmin, { monthly: MONTHLY }, COMPLIANCE)
+    await mockPartnerList(asAdmin, [account()])
+    let broken = true
+    await asAdmin.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
+      broken ? jsonOk(r, {}, 500) : r.fallback(),
+    )
+    await asAdmin.goto('/stats')
+    const view = asAdmin.getByTestId('stats-page-admin')
+    await expect(view.getByTestId('stats-error')).toBeVisible()
+    await expect(view.getByTestId('stats-kpis-all-time')).toHaveCount(0)
+    broken = false
+    await view.getByTestId('stats-retry').click()
+    await expect(view.getByTestId('stats-kpis-all-time')).toContainText('$10,000.00')
+    await expect(view.getByTestId('stats-error')).toHaveCount(0)
+  })
 })
 
 /**

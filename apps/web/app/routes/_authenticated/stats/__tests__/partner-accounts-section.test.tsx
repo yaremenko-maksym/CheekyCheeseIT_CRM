@@ -38,13 +38,18 @@ beforeAll(async () => {
 })
 
 const realMatchMedia = window.matchMedia
-/** `wide` = the 80rem query the Status column waits for (a 1280+ screen); a 1024 laptop is not wide. */
-function setDevice(device: DeviceClass, wide = device === 'desktop') {
+/**
+ * `wide` = the 80rem query the Status column waits for (a 1280+ screen); a 1024 laptop is not wide.
+ * `column` = the 90rem query from which the section is the narrow column beside the chart.
+ */
+function setDevice(device: DeviceClass, wide = device === 'desktop', column = false) {
   window.matchMedia = ((query: string) => ({
     matches:
-      query === '(min-width: 80rem)'
-        ? wide
-        : device === 'desktop' || (device === 'tablet' && query === DEVICE_QUERIES.tablet),
+      query === '(max-width: 47.99rem), (min-width: 90rem)'
+        ? column || device === 'mobile'
+        : query === '(min-width: 80rem)'
+          ? wide
+          : device === 'desktop' || (device === 'tablet' && query === DEVICE_QUERIES.tablet),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -111,7 +116,7 @@ describe('PartnerAccountsSection — states (§3.3)', () => {
     const alert = await screen.findByTestId('partner-accounts-error')
     expect(alert).toHaveTextContent("Couldn't load partner accounts")
     listMock.mockResolvedValueOnce(list([account()]))
-    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
     expect(await screen.findByTestId(`partner-account-row-${A}`)).toBeInTheDocument()
     expect(listMock).toHaveBeenCalledTimes(2)
   })
@@ -361,6 +366,7 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     const removed: [string, () => void][] = []
     window.matchMedia = ((query: string) => ({
       get matches() {
+        if (query === '(max-width: 47.99rem), (min-width: 90rem)') return false
         return query === '(min-width: 80rem)' ? wide : true
       },
       media: query,
@@ -381,6 +387,29 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     const listener = listeners.get('(min-width: 80rem)')
     unmount()
     expect(removed).toContainEqual(['change', listener])
+  })
+
+  // Redesign v2: from 1440 px the section stands beside the chart in one third of the width.
+  it('1440+: cards, not the table', async () => {
+    setDevice('desktop', true, true)
+    listMock.mockResolvedValue(list([account()]))
+    renderSection()
+    expect(await screen.findByTestId(`partner-account-details-${A}`)).toHaveTextContent('Details')
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('a retry keeps the error in place, with the button busy, until the answer comes', async () => {
+    listMock.mockRejectedValueOnce(new Error('boom'))
+    renderSection()
+    const retry = await screen.findByTestId('partner-accounts-retry')
+    expect(retry).not.toHaveAttribute('aria-disabled')
+    listMock.mockReturnValue(new Promise(() => {}))
+    await userEvent.click(retry)
+    expect(screen.getByTestId('partner-accounts-retry')).toBe(retry)
+    expect(retry).toHaveAttribute('aria-disabled', 'true')
+    expect(retry).toHaveTextContent('Retry')
+    await userEvent.click(retry)
+    expect(listMock).toHaveBeenCalledTimes(2)
   })
 
   it('mobile: a card per manager with a full-width Details button', async () => {

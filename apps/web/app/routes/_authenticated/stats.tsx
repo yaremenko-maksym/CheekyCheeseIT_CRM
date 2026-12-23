@@ -1,61 +1,53 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import {
-  ArrowDownLeft,
-  BarChart3,
-  Clock,
-  DollarSign,
-  HelpCircle,
-  TrendingUp,
-  Users,
-  Wallet,
-} from 'lucide-react'
-import { lazy, Suspense, useEffect, useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 
 import { formatMonthLabel } from '@crm/shared'
+import { monthsInPeriod, type ChartPeriod } from '@/components/stats/chart-months'
+import { FinanceChart } from '@/components/stats/FinanceChart'
+import { formatUsd, isNegativeAmount } from '@/components/stats/format-usd'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
-import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { financeApi } from './finance/api'
-import { StatCard } from './stats/components/StatCard'
-import { formatUsd } from '@/components/stats/format-usd'
-import { FINANCE_CHART_HEIGHT } from '@/components/stats/finance-chart-height'
+import { IncomeComplianceSection } from './stats/components/IncomeComplianceSection'
+import { KpiGroup, StatsHeading } from './stats/components/KpiGroup'
 import { ManagerStatsView } from './stats/components/partner-accounts/ManagerStatsView'
 import { PartnerAccountsSection } from './stats/components/partner-accounts/PartnerAccountsSection'
-import { IncomeComplianceSection } from './stats/components/IncomeComplianceSection'
+import {
+  hasFailed,
+  OfflineNotice,
+  StatsEmpty,
+  StatsError,
+  useOnline,
+} from './stats/components/StatsStates'
 import { computeExtraStats } from './stats/utils/computeExtraStats'
 
 // Re-exported so existing importers (unit tests) keep resolving from the route module.
 export { receiverStatus } from './stats/components/IncomeComplianceSection'
 
 /**
- * task-i18n-stage3d-pr4 (template J-fin). «за {N} мес.» — a `StatCard`
- * `sub` is a plain string prop (not JSX), so the JSX-only `<Plural>`
- * component cannot be used here (урок #700) — an ICU string + `i18n._(msg,
- * {count})` instead. `satisfies` without `as const` — see the module-level
+ * task-i18n-stage3d-pr4 (template J-fin). «за {N} мес.» — a KPI `sub` is a plain string (not
+ * JSX), so the JSX-only `<Plural>` component cannot be used here (урок #700) — an ICU string +
+ * `i18n._(msg, {count})` instead. `satisfies` without `as const` — see the module-level
  * doc comment on `TYPE_LABEL_MESSAGES` in `finance/constants.ts` for why.
  */
 const AVG_MONTHS_SUFFIX_MESSAGE: MessageDescriptor = msg`за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}`
 
-/** Card heights of the primary and secondary KPI grids, in card order (mobile, sm, xl). */
-const STATS_SKELETON_GRIDS = [
-  ['h-[138px]', 'h-[118px] sm:h-[138px]', 'h-[118px] xl:h-[138px]', 'h-[118px] xl:h-[138px]'],
-  ['h-[138px]', 'h-[138px]', 'h-[138px]', 'h-[138px]'],
-]
-
-const FinanceChart = lazy(() =>
-  import('@/components/stats/FinanceChart').then((m) => ({ default: m.FinanceChart })),
-)
-
 export const Route = createFileRoute('/_authenticated/stats')({
   component: StatsPage,
 })
+
+/** «+50.0% проти попер. місяця»; null when there is no previous month to compare with. */
+function trendLabel(trend: number | null | undefined, suffix: string): string | null {
+  if (typeof trend !== 'number') return null
+  return `${trend >= 0 ? '+' : '−'}${Math.abs(trend).toFixed(1)}% ${suffix}`
+}
 
 // ── Main page ──────────────────────────────────────────────────────────────────
 
@@ -67,8 +59,8 @@ export function StatsPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
 
-  // /stats: ADMIN sees the economic part (P&L + charts + monthly breakdown), the company
-  // account and every partner account. Manager-role plan PR 9: a MANAGER sees only the manager's own
+  // /stats: ADMIN sees the economic part (P&L + charts + monthly breakdown) and every partner
+  // account. Manager-role plan PR 9: a MANAGER sees only the manager's own
   // partner account (`ManagerStatsView`, no company-wide query). The server backs both
   // (`getSummary` is role-shaped; `/finance/partner-accounts` is ADMIN-only). Other roles are
   // bounced to the dashboard at / (defense-in-depth over the route-access guard).
@@ -81,192 +73,132 @@ export function StatsPage() {
     }
   }, [user, isAdmin, isManager, navigate])
 
-  const { data: summary, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: ['finance-summary'],
     queryFn: financeApi.getSummary,
     enabled: isAdmin,
   })
+  const online = useOnline()
+  // The chart period also scopes the average and the best month (owner 2026-12-05).
+  const [period, setPeriod] = useState<ChartPeriod>('12')
 
-  // Every hook must run on every render regardless of the early return below
-  // (Rules of Hooks) — `summary` is still `undefined` pre-fetch or for a
-  // non-privileged viewer, which `computeExtraStats`'s ternary already covers.
-  const extra = useMemo(() => (summary ? computeExtraStats(summary) : null), [summary])
-
-  const { pending, showSkeleton } = useRoutePending(isLoading)
+  // Every hook must run on every render regardless of the early returns below (Rules of Hooks).
+  const { pending, showSkeleton } = useRoutePending(query.isLoading)
   if (user && isManager) return <ManagerStatsView />
   if (!user || !isAdmin) return null
 
+  const summary = pending ? undefined : query.data
+  const failed = hasFailed(query) || (!online && query.data === undefined)
+  // The API returns every month; the period slices them here, so changing it sends no request.
+  const months = summary && monthsInPeriod(summary.monthly, period)
+  const extra = (months && computeExtraStats({ monthly: months })) ?? undefined
+  const isEmpty = months?.length === 0
+
   return (
     <div className="flex flex-col h-full" data-testid="stats-page-admin">
-      <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
-        <div className="space-y-8">
-          {/* ── Finance section (economic — ADMIN) ── */}
-          <section className="space-y-4" data-testid="stats-finance-section">
-            <div className="flex items-center gap-2">
-              <DollarSign className="h-4 w-4 text-muted-foreground" />
-              <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-                <Trans>Фінанси</Trans>
-              </h2>
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-6 sm:px-6 lg:pt-6">
+        {failed ? (
+          <StatsError onRetry={() => void query.refetch()} busy={query.isFetching} />
+        ) : (
+          <div
+            // The placeholders keep their place from the first frame and shimmer only on a slow load.
+            className={cn(
+              // Stryker disable next-line StringLiteral: spacing only, no test can tell it from none.
+              'space-y-6',
+              pending && !showSkeleton && '**:data-[slot=value-skeleton]:invisible',
+            )}
+            aria-busy={pending || undefined}
+            data-testid="stats-body"
+          >
+            {!online && <OfflineNotice />}
+            {pending && (
+              <p role="status" className="sr-only">
+                <Trans>Завантаження статистики</Trans>
+              </p>
+            )}
+
+            <section className="space-y-3" data-testid="stats-finance-section">
+              <StatsHeading>
+                <Trans>За весь час</Trans>
+              </StatsHeading>
+              <KpiGroup
+                testId="stats-kpis-all-time"
+                items={[
+                  {
+                    label: t`Загальний дохід`,
+                    value: summary && formatUsd(summary.totalIncome),
+                    sub: trendLabel(extra?.incomeTrend, t`проти попер. місяця`),
+                    // Stryker disable next-line BooleanLiteral: reserves a line at 1024 px; measured by the E2E «nothing moves».
+                    longSub: true,
+                  },
+                  { label: t`Витрати`, value: summary && formatUsd(summary.totalExpenses) },
+                  { label: t`Зарплати`, value: summary && formatUsd(summary.totalSalaries) },
+                  {
+                    label: t`Чистий баланс`,
+                    value: summary && formatUsd(summary.netBalance),
+                    negative: summary !== undefined && isNegativeAmount(summary.netBalance),
+                  },
+                ]}
+              />
+            </section>
+
+            {/* Two thirds and one third from 1440 px, stacked below. min-w-0: a wide child wraps
+                inside its track instead of widening the page. */}
+            <div className="grid items-start gap-6 *:min-w-0 min-[90rem]:grid-cols-[2fr_1fr] min-[90rem]:gap-4">
+              {isEmpty ? (
+                <StatsEmpty />
+              ) : (
+                <FinanceChart months={months} period={period} onPeriodChange={setPeriod} />
+              )}
+              {/* Partner accounts: own query + loading state (partner-accounts spec §3). */}
+              <PartnerAccountsSection />
             </div>
 
-            {pending ? (
-              // The loaded layout's three blocks at its measured card heights, so nothing moves
-              // when the data lands. Reserved from the first frame (invisible), shimmering only
-              // past the pending delay. shortcut: heights measured on the uk copy at
-              // 320/375/640/768/1024/1280/1440/1920 (the value's leading-8 makes text-lg and text-2xl
-              // cards equally tall); re-measure when the cards change (the stats redesign replaces
-              // this).
-              <div
-                className={cn('space-y-4', !showSkeleton && 'invisible')}
-                aria-hidden={!showSkeleton || undefined}
-                data-testid="stats-skeleton"
-              >
-                {STATS_SKELETON_GRIDS.map((cards, grid) => (
-                  <div key={grid} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    {cards.map((height, i) => (
-                      <Skeleton key={i} className={cn('rounded-xl', height)} />
-                    ))}
-                  </div>
-                ))}
-                <div className="grid gap-4 lg:grid-cols-3">
-                  <Skeleton
-                    className={cn(FINANCE_CHART_HEIGHT, 'rounded-xl lg:col-span-2 lg:h-[387px]')}
-                  />
-                  <Skeleton className="h-[387px] rounded-xl" />
-                </div>
-              </div>
-            ) : summary ? (
-              <>
-                {/* Primary KPIs */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <StatCard
-                    title={t`Загальний дохід`}
-                    hint={t`Сума всіх оплачених надходжень та доходу сеньйорів і адмінів за весь час.`}
-                    value={formatUsd(summary.totalIncome)}
-                    icon={<TrendingUp className="h-5 w-5" />}
-                    color="green"
-                    {...(extra?.incomeTrend !== null && extra?.incomeTrend !== undefined
-                      ? { trend: { value: extra.incomeTrend, label: t`проти попер. місяця` } }
-                      : {})}
-                  />
-                  <StatCard
-                    title={t`Витрати`}
-                    hint={t`Сума всіх оплачених операційних витрат компанії.`}
-                    value={formatUsd(summary.totalExpenses)}
-                    icon={<ArrowDownLeft className="h-5 w-5" />}
-                    color="red"
-                  />
-                  <StatCard
-                    title={t`Зарплати`}
-                    hint={t`Сума всіх виплачених зарплат співробітникам компанії за весь час.`}
-                    value={formatUsd(summary.totalSalaries)}
-                    icon={<Users className="h-5 w-5" />}
-                    color="purple"
-                  />
-                  <StatCard
-                    title={t`Чистий баланс`}
-                    hint={t`Чистий баланс: дохід мінус витрати та зарплати. Додатне значення = компанія в плюсі.`}
-                    value={formatUsd(summary.netBalance)}
-                    icon={<Wallet className="h-5 w-5" />}
-                    color={summary.netBalance >= 0 ? 'blue' : 'red'}
-                  />
-                </div>
+            {!isEmpty && (
+              <section className="space-y-3" data-testid="stats-months-section">
+                <StatsHeading>
+                  <Trans>Місяці</Trans>
+                </StatsHeading>
+                <KpiGroup
+                  testId="stats-kpis-months"
+                  items={[
+                    {
+                      label: t`Дохід за останній місяць`,
+                      value: extra && formatUsd(extra.lastMonth.income),
+                      sub: extra ? formatMonthLabel(extra.lastMonth.month, locale) : null,
+                    },
+                    {
+                      label: t`Прибуток за останній місяць`,
+                      value: extra && formatUsd(extra.lastMonth.profit),
+                      sub:
+                        typeof extra?.profitMargin === 'number'
+                          ? t`Маржа: ${extra.profitMargin.toFixed(1)}%`
+                          : null,
+                      negative: !!extra && isNegativeAmount(extra.lastMonth.profit),
+                    },
+                    {
+                      label: t`Середній дохід на місяць`,
+                      value: extra && formatUsd(extra.avgMonthlyIncome),
+                      sub: months
+                        ? i18n._(AVG_MONTHS_SUFFIX_MESSAGE.id, { count: months.length })
+                        : null,
+                    },
+                    {
+                      label: t`Найкращий місяць`,
+                      value: extra && formatUsd(extra.bestMonth.income),
+                      sub: extra ? formatMonthLabel(extra.bestMonth.month, locale) : null,
+                    },
+                  ]}
+                />
+              </section>
+            )}
 
-                {/* Secondary KPIs */}
-                {extra && (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <StatCard
-                      title={t`Дохід за останній місяць`}
-                      hint={t`Дохід за ${formatMonthLabel(extra.lastMonth.month, locale)}: усі сеньйори й адміни разом.`}
-                      value={formatUsd(extra.lastMonth.income)}
-                      icon={<BarChart3 className="h-5 w-5" />}
-                      color="green"
-                      sub={formatMonthLabel(extra.lastMonth.month, locale)}
-                    />
-                    <StatCard
-                      title={t`Прибуток за останній місяць`}
-                      hint={t`Чистий прибуток за ${formatMonthLabel(extra.lastMonth.month, locale)}: дохід мінус витрати та зарплати того місяця.`}
-                      value={formatUsd(extra.lastMonth.profit)}
-                      icon={<TrendingUp className="h-5 w-5" />}
-                      color={extra.lastMonth.profit >= 0 ? 'cyan' : 'red'}
-                      {...(extra.profitMargin !== null
-                        ? { sub: t`Маржа: ${extra.profitMargin.toFixed(1)}%` }
-                        : {})}
-                    />
-                    <StatCard
-                      title={t`Середній дохід / міс.`}
-                      hint={t`Середньомісячний дохід за весь час роботи компанії.`}
-                      value={formatUsd(extra.avgMonthlyIncome)}
-                      icon={<Clock className="h-5 w-5" />}
-                      color="blue"
-                      sub={i18n._(AVG_MONTHS_SUFFIX_MESSAGE.id, { count: summary.monthly.length })}
-                    />
-                    <StatCard
-                      title={t`Найкращий місяць`}
-                      hint={t`Місяць із найбільшим доходом за весь час.`}
-                      value={formatUsd(extra.bestMonth.income)}
-                      icon={<TrendingUp className="h-5 w-5" />}
-                      color="yellow"
-                      sub={formatMonthLabel(extra.bestMonth.month, locale)}
-                    />
-                  </div>
-                )}
-
-                {/* Chart — full row width on every breakpoint. min-w-0: the 300px bar area scrolls
-                    inside the chart instead of widening the page past a 320-375px screen. */}
-                <div className="min-w-0">
-                  <Suspense
-                    // The loaded chart's height, so the partner accounts below do not jump when
-                    // the lazy chunk lands.
-                    fallback={
-                      <Skeleton
-                        className={cn(FINANCE_CHART_HEIGHT, 'w-full rounded-xl')}
-                        data-testid="finance-chart-fallback"
-                      />
-                    }
-                  >
-                    <FinanceChart summary={summary} className="h-full" />
-                  </Suspense>
-                </div>
-              </>
-            ) : null}
-
-            {/* Partner accounts — full width, own query + loading state (spec §3). */}
-            <PartnerAccountsSection />
-          </section>
-
-          {/* ── Income compliance «Контроль приходів» (ADMIN) ──
-          Company-wide tracker of which income receivers have registered a
-          counted income per active project this month. Placed after the main
-          financial KPIs so the key P&L numbers are seen first. */}
-          <IncomeComplianceSection />
-
-          {/* Future sections placeholder (HR/Команда/Проєкти analytics). */}
-          <section className="space-y-4" data-testid="stats-placeholders-section">
-            <div className="flex items-center gap-2">
-              <HelpCircle className="h-4 w-4 text-muted-foreground/40" />
-              <h2 className="text-sm font-semibold text-muted-foreground/40 uppercase tracking-wider">
-                <Trans>Інші розділи</Trans>
-              </h2>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {(
-                [
-                  t`HR — воронка співбесід`,
-                  t`Команда — активність`,
-                  t`Проєкти — завантаженість`,
-                ] as const
-              ).map((label) => (
-                <div
-                  key={label}
-                  className="rounded-xl border border-dashed border-border/50 p-6 text-center text-sm text-muted-foreground/40"
-                >
-                  {label}
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
+            {/* Company-wide tracker of which income receivers have registered a counted income per
+                active project this month. Placed after the main financial KPIs so the key P&L
+                numbers are seen first. */}
+            <IncomeComplianceSection />
+          </div>
+        )}
       </div>
     </div>
   )

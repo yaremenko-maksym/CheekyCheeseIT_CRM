@@ -58,7 +58,7 @@
     "tests/onboarding-flow.spec.ts": 10,
     "tests/onboarding-logout.spec.ts": 2,
     "tests/onboarding-regression-pr110.spec.ts": 15,
-    "tests/partner-accounts.spec.ts": 15,
+    "tests/partner-accounts.spec.ts": 13,
     "tests/persist-query.spec.ts": 2,
     "tests/polish-regressions.spec.ts": 5,
     "tests/profile-self-edit.spec.ts": 8,
