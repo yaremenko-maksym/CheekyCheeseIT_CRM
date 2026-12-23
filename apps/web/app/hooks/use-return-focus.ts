@@ -13,7 +13,9 @@ const ROW = '[data-list-row]'
  */
 function returnTargets(opener: HTMLElement): HTMLElement[] {
   const menu = opener.closest('[role="menu"]')
-  const trigger = document.getElementById(menu?.getAttribute('aria-labelledby') ?? '')
+  const label = menu?.getAttribute('aria-labelledby')
+  // Stryker disable next-line StringLiteral: equivalent, no element has an empty id nor the mutant's
+  const trigger = document.getElementById(label ?? '')
   const from = trigger ?? opener
   const row = from.closest<HTMLElement>(ROW)
   const rows = [...document.querySelectorAll<HTMLElement>(ROW)]
@@ -62,11 +64,13 @@ export function useReturnFocus(
   onOpenAutoFocus: AutoFocusHandler,
   onCloseAutoFocus: AutoFocusHandler,
 ): { onOpenAutoFocus: (event: Event) => void; onCloseAutoFocus: (event: Event) => void } {
+  // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
   const targetsRef = useRef<HTMLElement[]>([])
   return {
     onOpenAutoFocus: (event) => {
       const active = document.activeElement
       targetsRef.current =
+        // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
         active instanceof HTMLElement && active !== document.body ? returnTargets(active) : []
       onOpenAutoFocus?.(event)
     },
@@ -74,6 +78,7 @@ export function useReturnFocus(
       onCloseAutoFocus?.(event)
       const targets = targetsRef.current
       // Radix skips onOpenAutoFocus when focus is already inside the content, so a kept opener would be stale on the next close.
+      // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
       targetsRef.current = []
       if (event.defaultPrevented || !targets.some((el) => el.isConnected)) return
       event.preventDefault()

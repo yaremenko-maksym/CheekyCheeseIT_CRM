@@ -174,6 +174,16 @@ describe('useReturnFocus: the opener is gone', () => {
     expect(document.body).toHaveFocus()
   })
 
+  it('does not hand focus on once the person has left the opener, though the opener goes later', async () => {
+    document.body.innerHTML = page
+    openFrom(inRow(1))()
+    inRow(1).blur()
+    await new Promise((resolve) => setTimeout(resolve))
+    el('#row-1').remove()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(document.body).toHaveFocus()
+  })
+
   it('leaves the close to Radix when nothing is left to focus', () => {
     const opener = button('A')
     const close = openFrom(opener)
