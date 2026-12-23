@@ -677,10 +677,14 @@ describe('/interviews — a drag and its drop slot', () => {
       'OFFER_RECEIVED',
     )
     await drop('i-1', 'REJECTED')
-    expect(screen.getByTestId('interview-detail-sheet-stub')).toHaveAttribute(
-      'data-stage',
-      'REJECTED',
+    // the query notifies its observers on the next tick
+    await waitFor(() =>
+      expect(screen.getByTestId('interview-detail-sheet-stub')).toHaveAttribute(
+        'data-stage',
+        'REJECTED',
+      ),
     )
+    expect(seen.columns.REJECTED).toEqual(['i-1'])
   })
 })
 
@@ -952,10 +956,12 @@ describe('/interviews — a move into HIRED by a SENIOR or a MANAGER', () => {
     await drop('i-1', 'HIRED')
     await screen.findByTestId('hire-confirm-dialog-stub')
 
-    act(() => {
+    // TanStack calls the mutation function after a microtask: let it run before counting
+    await act(async () => {
       seen.confirm?.onConfirm()
       seen.confirm?.onConfirm()
     })
+    await waitFor(() => expect(api.patch).toHaveBeenCalled())
     expect(api.patch).toHaveBeenCalledTimes(1)
     expect(api.patch).toHaveBeenCalledWith('/interviews/i-1/move', { stage: 'HIRED', position: 0 })
     expect(screen.getByTestId('hire-confirm-dialog-stub')).toHaveAttribute('data-pending', 'true')
