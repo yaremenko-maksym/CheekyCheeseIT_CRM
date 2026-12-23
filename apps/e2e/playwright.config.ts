@@ -121,6 +121,7 @@ export default defineConfig({
         '**/infra-network-log.spec.ts',
         '**/shell-v2.spec.ts',
         '**/legacy-in-shell.spec.ts',
+        '**/interviews-v2-phone.spec.ts',
       ],
       use: { ...devices['iPhone 15'] },
     },
