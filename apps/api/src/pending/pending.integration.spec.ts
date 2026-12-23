@@ -236,6 +236,42 @@ describe.skipIf(!hasDatabaseUrl())('PendingService.getPending — against real P
       expect(result.proposedByMe).toEqual([])
     })
 
+    // CR-L-1 of #1799: only the real loaders can lose the senior's role or the project's manager.
+    it.each(['ADMIN', 'MANAGER'] as const)(
+      'a project that owes its %s senior no cut shows 0 on both kinds of row',
+      async (role) => {
+        const seniorId = await freshUser(role)
+        const projectId = await freshProject({ seniorId })
+        await dbSvc.db
+          .update(projects)
+          .set({
+            managerId: role === 'MANAGER' ? seniorId : null,
+            seniorSharePercentOverride: 20,
+            pendingSeniorSharePercentOverride: 32,
+          })
+          .where(eq(projects.id, projectId))
+        for (const subjectType of [PROJECT_SUBJECT_TYPE, PROJECT_SHARE_SUBJECT_TYPE]) {
+          await approvalsSvc.propose({
+            subjectType,
+            subjectId: projectId,
+            approverUserIds: [seniorId],
+            proposedByUserId: ADMIN_ID,
+          })
+        }
+
+        const { mine } = await pendingSvc.getPending(viewer(seniorId, role))
+
+        expect(mine.find((i) => i.kind === 'PROJECT_APPROVAL')).toMatchObject({
+          viewerSharePercent: 0,
+        })
+        expect(mine.find((i) => i.kind === 'SHARE_APPROVAL')).toMatchObject({
+          currentPercent: 0,
+          pendingPercent: 0,
+        })
+        await dbSvc.db.delete(projects).where(eq(projects.id, projectId))
+      },
+    )
+
     it('DROP mirrors SENIOR on the shared project draft, but never sees the SENIOR share proposal', async () => {
       const projectId = await freshProject({ seniorId: SENIOR_ID, dropId: DROP_ID })
       await approvalsSvc.propose({

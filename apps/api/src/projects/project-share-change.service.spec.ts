@@ -15,20 +15,17 @@ function buildDb(existing: unknown) {
   return { db, findFirst, update, set, where, insert, values }
 }
 
-function buildService(db: unknown) {
-  return new ProjectShareChangeService(
-    { db } as never,
-    {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
-  )
+/** The service gets no pool: the write goes through the caller's transaction. */
+function sync(h: ReturnType<typeof buildDb>, override: number | null, actorId: string) {
+  const none = {} as never
+  const service = new ProjectShareChangeService(none, none, none, none, none)
+  return service.syncFinanceSettingsOverride('p1', override, actorId, h.db as never)
 }
 
 describe('ProjectShareChangeService.syncFinanceSettingsOverride', () => {
   it('looks the row up by project id', async () => {
     const h = buildDb({ projectId: 'p1' })
-    await buildService(h.db).syncFinanceSettingsOverride('p1', 30, 'actor-1')
+    await sync(h, 30, 'actor-1')
     expect(h.findFirst).toHaveBeenCalledTimes(1)
     expect(h.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.anything() }))
   })
@@ -36,7 +33,7 @@ describe('ProjectShareChangeService.syncFinanceSettingsOverride', () => {
   it('updates the existing row with the override, actor and a fresh timestamp', async () => {
     const h = buildDb({ projectId: 'p1' })
     const before = Date.now()
-    await buildService(h.db).syncFinanceSettingsOverride('p1', 30, 'actor-1')
+    await sync(h, 30, 'actor-1')
     expect(h.insert).not.toHaveBeenCalled()
     expect(h.update).toHaveBeenCalledTimes(1)
     const setArg = h.set.mock.calls[0]![0] as {
@@ -52,7 +49,7 @@ describe('ProjectShareChangeService.syncFinanceSettingsOverride', () => {
 
   it('writes a cleared override (null) through the update branch', async () => {
     const h = buildDb({ projectId: 'p1' })
-    await buildService(h.db).syncFinanceSettingsOverride('p1', null, 'actor-1')
+    await sync(h, null, 'actor-1')
     expect(h.set).toHaveBeenCalledWith(
       expect.objectContaining({ seniorSharePercentOverride: null, updatedBy: 'actor-1' }),
     )
@@ -60,7 +57,7 @@ describe('ProjectShareChangeService.syncFinanceSettingsOverride', () => {
 
   it('inserts a row with a null junior-salary override when none exists', async () => {
     const h = buildDb(undefined)
-    await buildService(h.db).syncFinanceSettingsOverride('p1', 45, 'actor-2')
+    await sync(h, 45, 'actor-2')
     expect(h.update).not.toHaveBeenCalled()
     expect(h.insert).toHaveBeenCalledTimes(1)
     expect(h.values).toHaveBeenCalledWith({
@@ -69,13 +66,5 @@ describe('ProjectShareChangeService.syncFinanceSettingsOverride', () => {
       juniorSalaryOverride: null,
       updatedBy: 'actor-2',
     })
-  })
-
-  it('uses a caller-supplied handle instead of the pool when given one', async () => {
-    const pool = buildDb(undefined)
-    const tx = buildDb({ projectId: 'p1' })
-    await buildService(pool.db).syncFinanceSettingsOverride('p1', 10, 'a', tx.db as never)
-    expect(pool.findFirst).not.toHaveBeenCalled()
-    expect(tx.update).toHaveBeenCalledTimes(1)
   })
 })

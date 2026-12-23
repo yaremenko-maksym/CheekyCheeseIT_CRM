@@ -40,8 +40,10 @@ to a module without that export after a deploy (stale chunk, or a preload-error 
 instead of throwing). Prove or refute it with a red test before the fix.
 
 - B1. Fix the root cause for every lazy route, not for the two routes in the reports.
+  B1 accepted by Master on 2026-12-22 together with its consequence: the event is no longer cancelled, so the import rejects, and telemetry drops that chunk-load error for 10 s while the reload it started is in flight (otherwise every deploy would add telemetry noise).
 - B2. `showPicker` failures (#140, #91, #67): find every caller, handle the documented rejections
   (`NotAllowedError`, `InvalidStateError`, `NotSupportedError`, missing method) in one shared helper.
+  B2 closed on 2026-12-22 as already fixed by #1182: it removed the only `showPicker` caller (salary-month input) on 2026-10-27, no caller remains, so no helper was added.
 - B3. #54 (wallet extension rejection): confirm from the code whether the app itself calls the wallet. If
   it does not, drop errors whose stack is only extension code from reporting, with a test that an
   application error is still reported.
@@ -236,3 +238,7 @@ production needs an owner decision on access and is not part of this PR.
 - A1 (A): `GITHUB_STEP_SUMMARY` is emptied for the Stryker child only.
 - A1 (A): A `cancelled` sweep alerts. No run of this repo has timed out yet (60 nightly runs, 335 jobs: only success or failure), so "a timeout ends as cancelled" is GitHub's documented behaviour, not an observation here. A manual cancel of a running sweep alerts too.
 - A1 (A): A `packages` dispatch input that runs fewer than four packages reads `incomplete`: it is a debug tool, not a night.
+- A1 (B): B1 stops cancelling `vite:preloadError` rather than keeping `preventDefault()` and hiding the TypeError, because every other lazy import (`React.lazy`, `FinanceChart`, `ContractEditor`) would still crash on `undefined`.
+- A1 (B): the telemetry suppression window after a reload is 10 s (the existing throttle) and limited to chunk-load messages.
+- A1 (B): the extension-only filter never judges an error whose message contains a newline: it is always reported. A V8 stack puts `Name: message` at its head and Firefox and Safari have none, so every attempt to locate that header failed on some shape (review CR-M-1..6). Accepted cost: an extension error with a multi-line message is reported as noise.
+- Master decision 2026-12-22 (B): B2 closes as "already fixed by #1182"; no helper.

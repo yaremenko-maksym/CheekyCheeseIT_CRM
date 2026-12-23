@@ -10,7 +10,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
-import type { ResolvedSeniorShare } from '../finance/senior-share-resolver'
+import type { SeniorCutSnapshot } from '../finance/income-share-snapshot.util'
 import type { NotificationsService } from '../notifications/notifications.service'
 import { makePassThroughEmitInTx } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
@@ -409,7 +409,7 @@ describe('«ждёт решения: новая доля» — проектна�
     proposedPercent: number | null
     previousPercent: number | null
     projectName: string | null
-    effectiveAfterApproval: ResolvedSeniorShare | undefined
+    effectiveAfterApproval: SeniorCutSnapshot | undefined
   }) {
     const { notifications, created } = makeNotificationsSpy()
     const service = buildProjectsService({} as never, {
@@ -457,6 +457,7 @@ describe('«ждёт решения: новая доля» — проектна�
   it.each([
     [{ value: 26, source: 'USER_DEFAULT' as const }, 26, true],
     [{ value: 35, source: 'TEAM' as const }, 35, false],
+    [{ value: 0, source: null }, 0, false],
     [undefined, undefined, false],
   ])(
     'a cleared override carries the percent and whether it is the default: %j',
