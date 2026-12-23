@@ -63,7 +63,7 @@ describe('JobSourcingService swallow-and-log paths record a database error’s S
       { type: 'DOU_RSS' } as never,
     )
 
-    const result = await (svc as unknown as Internals).persistPostings('source-1', [
+    const result = await (svc['collector'] as unknown as Internals).persistPostings('source-1', [
       { sourceType: 'DOU', url: 'https://jobs.example/1', title: SECRET },
     ])
 
@@ -91,7 +91,7 @@ describe('JobSourcingService swallow-and-log paths record a database error’s S
       { type: 'DOU_RSS' } as never,
     )
 
-    await (svc as unknown as Internals).persistPostings('source-1', [
+    await (svc['collector'] as unknown as Internals).persistPostings('source-1', [
       { sourceType: 'DOU', url: 'https://jobs.example/2' },
     ])
 
