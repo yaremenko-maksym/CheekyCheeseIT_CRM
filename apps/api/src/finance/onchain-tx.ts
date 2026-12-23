@@ -325,7 +325,7 @@ export async function consumeTxHash(
  */
 export async function findConsumedTxHash(
   db: Pick<DrizzleTx, 'query'>,
-  txHash: string,
+  txHash: string | null,
 ): Promise<{ purpose: string; referenceId: string | null } | null> {
   const normalized = normalizeOnChainTxHash(txHash)
   if (!normalized) return null

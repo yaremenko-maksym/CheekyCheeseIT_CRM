@@ -2,18 +2,12 @@
  * Drop role - phase 4-A. RBAC + filter / wire-shape tests for
  * `BalanceService.assertCan*` helpers and `BalanceService.getPendingObligations`
  * — the two surfaces the `PendingObligationsController` glues to
- * `/api/pending-obligations`.
- *
- * The companion controller-level behavior ("SENIOR caller has creditorUserId
- * forced to self") is asserted here at the service-helper level: the
- * controller calls `assertCanListPendingObligations(user)` and then mutates
- * `filter.creditorUserId = user.id` for SENIORs. This file pins the
- * pre-condition (assert helper does not throw on SENIOR) and the
- * post-condition (filter shape after the controller's swap is what the
- * service receives).
+ * `/api/pending-obligations` — plus the controller itself: it pins a SENIOR
+ * caller to their own creditor id whatever the query string says.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { PendingObligationsController } from './balance.controller'
 import { BalanceService } from './balance.service'
 
 const adminUser: SessionUser = {
@@ -188,6 +182,49 @@ describe('assertCanListPendingObligations', () => {
       'Only an admin or a senior can see pending obligations',
     )
   })
+})
+
+// ── Controller: the creditor filter each role reaches the service with ────
+
+describe('PendingObligationsController.list — creditor filter', () => {
+  function build() {
+    const svc = makeService()
+    const getPendingObligations = vi.spyOn(svc, 'getPendingObligations').mockResolvedValue([])
+    return { controller: new PendingObligationsController(svc), getPendingObligations }
+  }
+
+  it("a SENIOR asking for another senior's obligations still gets only their own", async () => {
+    const { controller, getPendingObligations } = build()
+    await controller.list(seniorA, undefined, seniorB.id)
+    expect(getPendingObligations).toHaveBeenCalledWith({ creditorUserId: seniorA.id })
+  })
+
+  it('a SENIOR with no creditor in the query is pinned to their own id', async () => {
+    const { controller, getPendingObligations } = build()
+    await controller.list(seniorA, 'PENDING', undefined)
+    expect(getPendingObligations).toHaveBeenCalledWith({
+      status: 'PENDING',
+      creditorUserId: seniorA.id,
+    })
+  })
+
+  it('an ADMIN passes an explicit creditor through, and lists all of them without one', async () => {
+    const { controller, getPendingObligations } = build()
+    await controller.list(adminUser, undefined, seniorB.id)
+    await controller.list(adminUser, undefined, undefined)
+    expect(getPendingObligations.mock.calls).toEqual([[{ creditorUserId: seniorB.id }], [{}]])
+  })
+
+  it.each([juniorUser, hrUser, dropUser])(
+    '$role is refused before the service is asked',
+    async (user) => {
+      const { controller, getPendingObligations } = build()
+      await expect(controller.list(user, undefined, seniorA.id)).rejects.toThrow(
+        'Only an admin or a senior can see pending obligations',
+      )
+      expect(getPendingObligations).not.toHaveBeenCalled()
+    },
+  )
 })
 
 // ── Wire shape / filter contract ──────────────────────────────────────────

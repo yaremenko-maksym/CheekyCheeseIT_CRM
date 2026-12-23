@@ -167,6 +167,22 @@ production needs an owner decision on access and is not part of this PR.
   (identity and generated columns count as having one) on a table Drizzle declares fails; a UNIQUE or
   PRIMARY KEY index or constraint on a declared table is a visible warning; everything else is a listed
   notice.
+- A1 (D): JUNIOR is in no `@Roles` list, so the D4 check "every role is onboarded and passes the guards"
+  proves JUNIOR on `NotificationsController.list`, a handler with no `@Roles` behind no OnboardingGuard
+  bypass path.
+- A1 (D): widening a role list together with its pin keeps both specs green, by design. The reviewed signal
+  is the diff of `endpoint-roles.pin.json`, which every such change has to carry.
+- A1 (D): the `@Public` handlers are pinned in the decisions spec (`PUBLIC_HANDLERS`, one reason each), not in
+  `endpoint-roles.pin.json`: a public route has no role list, and its reason is a reviewer's sentence.
+- A1 (D): `enforcedBy` is `Class.method` or `file.function`, `file` being the source basename without `.ts`;
+  the check needs exactly one such file and a module-level `function` declaration in it.
+- A1 (D): classes that a provider builds with `new` (outside the DI graph) are listed by name in the
+  `enforcedBy` check rather than loosening it to any class found in a source file.
+- A1 (D): the walker-vs-served comparison ignores the automatic HEAD twin of a served GET; any other served
+  route the walker does not see needs a named `NON_HANDLER_ROUTES` entry with a reason.
+- A1 (D): an exception is `openToAnySignedIn` only when it serves public data or only the caller's own rows
+  keyed by the session id, with no role or identity branch; any role-scoped answer (an empty list included)
+  keeps an `enforcedBy`. An `enforcedBy` equal to the handler itself requires a `provenBy` spec.
 - A1 (A): concurrency 1 for the self-check, and timeouts counted apart from survivals. The timeout is not lengthened. A longer budget would hide a per-worker hang, and a hang now fails loudly by name.
 - A1 (A): The checkout follows the triggering ref, so branch YAML runs branch scripts. Before this change it ran branch YAML against main's scripts. Hardening that does not depend on branch YAML (a GitHub Environment restricted to `main` for `TELEMETRY_ISSUES_PAT`) is an owner action and is not done here.
 - A1 (A): Alerts are `DRY_RUN` off `main`, and the PAT reaches only `main`.

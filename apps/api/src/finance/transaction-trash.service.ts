@@ -7,8 +7,24 @@ import { pendingObligations, transactionAuditLog, transactions, users } from '..
 import type { DrizzleTx } from '../database/types'
 import { isRegistryConflict } from './finance-predicates.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { consumeTxHash, findConsumedTxHash, normalizeOnChainTxHash } from './onchain-tx'
+import {
+  type ConsumedTxPurpose,
+  type OnChainSettlement,
+  consumeTxHash,
+  findConsumedTxHash,
+  normalizeOnChainTxHash,
+  settlementConsumesTransfer,
+} from './onchain-tx'
 import { assertTransactionVisible } from './transaction-visibility.util'
+
+/** The settlement a restored row is again; null for a type that never claims under its own id. */
+function restoredSettlement(row: { type: string; status: string }): OnChainSettlement | null {
+  const paid = row.status === 'PAID'
+  if (row.type === 'ADMIN_INCOME') return { kind: 'ADMIN_INCOME' }
+  if (row.type === 'SALARY') return { kind: 'SALARY', paid }
+  if (row.type === 'COMPANY_DEPOSIT') return { kind: 'COMPANY_DEPOSIT', credited: paid }
+  return null
+}
 
 /**
  * Soft-delete, restore and audit-log read for money transactions. Depends on
@@ -181,15 +197,32 @@ export class TransactionTrashService {
           updatedAt: new Date(),
         })
         .where(and(eq(transactions.id, id), isNotNull(transactions.deletedAt)))
-        .returning({ type: transactions.type, txHash: transactions.txHash })
+        .returning({
+          type: transactions.type,
+          status: transactions.status,
+          txHash: transactions.txHash,
+          receiptExternalUrl: transactions.receiptExternalUrl,
+        })
       const restored = updated[0]
       if (!restored) {
         throw apiError('FINANCE_TRANSACTION_NOT_DELETED', HttpStatus.BAD_REQUEST)
       }
-      if (restored.type === 'ADMIN_INCOME' || restored.type === 'SALARY') {
+      const settlement = restoredSettlement(restored)
+      // Legacy rows carry the hash only in the receipt link (#1688).
+      const recordedHash = normalizeOnChainTxHash(restored.txHash)
+      const txHash = recordedHash ?? normalizeOnChainTxHash(restored.receiptExternalUrl)
+      if (settlement && txHash && settlementConsumesTransfer(settlement)) {
         reclaimed = await this.claimRestoredTxHash(
           dbtx,
-          { id, type: restored.type, txHash: restored.txHash },
+          {
+            // The stored id: the one in the request may be upper case.
+            id: tx.id,
+            purpose: settlement.kind,
+            txHash,
+            // A link-only SALARY is checked but stays unclaimed, as it was: two of them may share
+            // one transfer, and the second must still come back.
+            claims: restored.type !== 'SALARY' || recordedHash !== null,
+          },
           currentUser,
         )
       }
@@ -210,26 +243,25 @@ export class TransactionTrashService {
   }
 
   /**
-   * QA-LOW-3 (#1689 fix round 2): an ADMIN may release the hash of a deleted record (an income or,
-   * since #1697, a salary), and another record may spend that transfer before this one comes back.
-   * The restored row claims its hash again, or the restore is refused: one transfer never has two
-   * live rows.
+   * QA-LOW-3 (#1689 fix round 2): an ADMIN may release the hash of a deleted record (an income, a
+   * salary since #1697, a deposit), and another record may spend that transfer before this one
+   * comes back. The restored row claims its hash again, or the restore is refused: a transfer
+   * claimed by one record never has a second live row.
    */
   private async claimRestoredTxHash(
     dbtx: DrizzleTx,
-    row: { id: string; type: 'ADMIN_INCOME' | 'SALARY'; txHash: string | null },
+    row: { id: string; purpose: ConsumedTxPurpose; txHash: string; claims: boolean },
     currentUser: SessionUser,
   ): Promise<ReclaimRecord | null> {
-    const { id } = row
-    const txHash = normalizeOnChainTxHash(row.txHash)
-    if (!txHash) return null
+    const { id, purpose, txHash } = row
     const owner = await findConsumedTxHash(dbtx, txHash)
     if (owner?.referenceId === id) return null
     if (owner) throw apiError('FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+    if (!row.claims) return null
     try {
       const claim = await consumeTxHash(dbtx, {
         txHash,
-        purpose: row.type,
+        purpose,
         referenceId: id,
         consumedByUserId: currentUser.id,
       })

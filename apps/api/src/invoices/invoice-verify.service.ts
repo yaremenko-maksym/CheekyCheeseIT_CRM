@@ -241,7 +241,7 @@ export class InvoiceVerifyService {
    * Residual risk (round 5, named rather than silenced): a LEGACY PAYOUT
    * row signed before the amountSnapshot mechanism shipped has no snapshot
    * at all — `verifyInvoice`'s legacy branch recomputes through this
-   * helper live, using TODAY'S deterministic `ORDER BY createdAt ASC`. The
+   * helper live, using TODAY'S deterministic `ORDER BY createdAt, id`. The
    * ORIGINAL (pre-round-4) inline computation did NOT order its rows, so
    * for a legacy mixed-currency batch the currency label returned here
    * (first row by `createdAt`) may not be the one actually printed on the
@@ -285,7 +285,7 @@ export class InvoiceVerifyService {
           inArray(nonDeletedTransactions.type, ['SENIOR_INCOME', 'DROP_INCOME']),
         ),
       )
-      .orderBy(asc(nonDeletedTransactions.createdAt))
+      .orderBy(asc(nonDeletedTransactions.createdAt), asc(nonDeletedTransactions.id))
     if (linkedIncomes.length === 0) return null
     const currencies = new Set(linkedIncomes.map((row) => row.currency))
     const mixedCurrency = currencies.size > 1

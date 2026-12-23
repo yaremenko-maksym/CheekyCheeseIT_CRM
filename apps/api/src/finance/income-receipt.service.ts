@@ -188,6 +188,7 @@ export class IncomeReceiptService {
       : receiptDocChanged && data.receiptDocumentId
         ? null
         : tx.receiptExternalUrl
+    await this.onChainClaim.assertIncomeLinkFree(nextExtUrl, currentUser, tx)
 
     // HIGH-1: validate the incoming receipt doc before writing FK.
     // Only check when nextDocId is set AND it is a new (different) document —
@@ -277,6 +278,7 @@ export class IncomeReceiptService {
       : receiptDocChanged && data.receiptDocumentId
         ? null
         : tx.receiptExternalUrl
+    await this.onChainClaim.assertIncomeLinkFree(nextExtUrl, currentUser, tx)
 
     if (nextDocId && nextDocId !== tx.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, nextDocId, currentUser)

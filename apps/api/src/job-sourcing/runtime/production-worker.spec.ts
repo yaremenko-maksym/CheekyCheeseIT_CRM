@@ -1,4 +1,5 @@
 import type { ConfigService } from '@nestjs/config'
+import type { PoolClient } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
 import type { Env } from '../../config/env'
 import type { MeterDb } from '../metering/account-meter.store'
@@ -58,10 +59,10 @@ describe('the heartbeat pool (CR-H-1 / SR-M-1)', () => {
       code: '57P01',
     })
     // With no 'error' listener this emit throws, which in production is an uncaught exception.
-    expect(() => pool.emit('error', idle)).not.toThrow()
+    expect(() => pool.emit('error', idle, {} as PoolClient)).not.toThrow()
     expect(lines).toEqual([
       [
-        'Run-worker heartbeat pool idle-client error sqlstate=57P01: terminating connection due to administrator command',
+        'Run-worker heartbeat pool client error sqlstate=57P01: terminating connection due to administrator command',
         idle.stack,
       ],
     ])
@@ -74,8 +75,8 @@ describe('the heartbeat pool (CR-H-1 / SR-M-1)', () => {
     const pool = createHeartbeatPool('postgresql://nobody:nothing@127.0.0.1:1/none', {
       error: (m: unknown) => void lines.push(m),
     })
-    pool.emit('error', new Error('read ECONNRESET'))
-    expect(lines).toEqual(['Run-worker heartbeat pool idle-client error: read ECONNRESET'])
+    pool.emit('error', new Error('read ECONNRESET'), {} as PoolClient)
+    expect(lines).toEqual(['Run-worker heartbeat pool client error: read ECONNRESET'])
     await pool.end()
   })
 })

@@ -32,14 +32,14 @@
  * the client side.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 // Every plan on screen waits out the dialog's real 400 ms debounce first, which spends 40% of the
 // default 1 000 ms `findBy` budget before React renders at all; at load ~150 the rest ran out
 // (CP-4, CP-10 red). The budget is a wait, not an assertion: no test here bounds HOW FAST a plan
-// appears, and every absence check uses its own explicit sleep, so a longer wait weakens nothing.
+// appears, and every absence check moves a fake clock, so a longer wait weakens nothing.
 configure({ asyncUtilTimeout: 5000 })
 
 import type { CascadeEditPreviewResponse, TransactionDto } from '@crm/shared'
@@ -174,6 +174,19 @@ function typeAmount(value: string) {
   fireEvent.change(input, { target: { value } })
 }
 
+/**
+ * Freezes the timers. Call it before the step whose timers the test wants to control: a timer
+ * that already runs stays real. `beforeEach` and `afterEach` give the real timers back.
+ */
+function freezeTimers() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+}
+
+/** Moves the frozen clock, and lets React render what the fired timers changed. */
+async function passTime(ms: number) {
+  await act(() => vi.advanceTimersByTimeAsync(ms))
+}
+
 // task-i18n-stage3a (Task 1) blast-radius: `AdminEditTransactionDialog`
 // renders the shared `AmountCurrencyInput` (`components/ui/`), which now
 // calls `useLocale()`/`useLingui()` — outside this file's own perimeter
@@ -192,6 +205,8 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  // Before the unmount: Radix removes its overlay in a timer that must really fire.
+  vi.useRealTimers()
   cleanup()
   document.body.removeAttribute('data-scroll-locked')
   document.body.removeAttribute('aria-hidden')
@@ -209,11 +224,12 @@ describe.sequential('cascade preview — the client half of the loop', () => {
   // suite where `cascadePanelEngaged`'s OWN initial value, not something it
   // gets set to, decides what is on screen.
   it('CP-0. the panel is not engaged on mount, before the amount has ever needed a plan', async () => {
+    freezeTimers()
     renderDialog()
 
     // Past the 400 ms debounce, same margin CP-2 uses — the dialog has had
     // every chance to mount the panel if it were going to.
-    await new Promise((r) => setTimeout(r, 500))
+    await passTime(500)
     expect(screen.queryByTestId('cascade-impact-panel')).toBeNull()
   })
 
@@ -226,13 +242,14 @@ describe.sequential('cascade preview — the client half of the loop', () => {
   })
 
   it('CP-2. retyping the SAME amount asks nothing — no change is not a cascade', async () => {
+    freezeTimers()
     renderDialog()
     typeAmount('20000')
 
     // 500 ms is past the 400 ms debounce: if a request were coming, it would
     // have gone by now. Asserting "not called" without waiting past the
     // debounce would pass even if the guard were removed.
-    await new Promise((r) => setTimeout(r, 500))
+    await passTime(500)
     expect(getEditCascadePreviewMock).not.toHaveBeenCalled()
   })
 
@@ -395,21 +412,28 @@ describe.sequential('cascade preview — the client half of the loop', () => {
   })
 
   it('CP-16. a zero amount asks nothing — there is no cascade for "nothing"', async () => {
+    freezeTimers()
     renderDialog()
     typeAmount('0')
 
-    await new Promise((r) => setTimeout(r, 500))
+    await passTime(500)
     expect(getEditCascadePreviewMock).not.toHaveBeenCalled()
   })
 
   it('CP-17. fast typing produces ONE request, for the figure that was settled on', async () => {
+    freezeTimers()
     renderDialog()
     typeAmount('2')
+    await passTime(100)
     typeAmount('25')
+    await passTime(100)
     typeAmount('25000')
 
-    await waitFor(() => expect(getEditCascadePreviewMock).toHaveBeenCalled())
-    await new Promise((r) => setTimeout(r, 300))
+    // In two steps: an uncancelled timer of the first keystroke fires inside the first one.
+    await passTime(200)
+    await passTime(200)
+    expect(getEditCascadePreviewMock).toHaveBeenCalled()
+    await passTime(300)
     // Without the debounce cleanup, every intermediate figure would fire its
     // own preview — three plans computed for two numbers nobody meant.
     expect(getEditCascadePreviewMock).toHaveBeenCalledTimes(1)
@@ -477,10 +501,11 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     // not «no preview». An ordinary edit (row not PAID) never asks for one, and
     // blocking it would be a regression invented by the fix.
     getEditCascadePreviewMock.mockRejectedValue(bodilessError(500))
+    freezeTimers()
     renderDialog({ ...PAID_TX, status: 'PENDING_PAYMENT' })
     typeAmount('25000')
 
-    await new Promise((r) => setTimeout(r, 600))
+    await passTime(600)
     expect(getEditCascadePreviewMock).not.toHaveBeenCalled()
     expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', false)
   })
@@ -627,9 +652,10 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     // `AdminEditTransactionDialog` stays MOUNTED with `tx={null}` whenever the
     // list is open and nothing is being edited — which is nearly always. Every
     // access to `tx` on that path has to survive it.
+    freezeTimers()
     renderDialog(null as unknown as TransactionDto)
 
-    await new Promise((r) => setTimeout(r, 500))
+    await passTime(500)
     expect(getEditCascadePreviewMock).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cascade-impact-panel')).toBeNull()
   })
@@ -649,9 +675,10 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     typeAmount('25000')
     await screen.findByTestId('cascade-derivative-der-1')
 
+    freezeTimers()
     typeAmount('90000')
     fireEvent.click(screen.getByTestId('admin-edit-save'))
-    await new Promise((r) => setTimeout(r, 100))
+    await passTime(100)
 
     // Stated as "no submission carries that token", not "the first one does
     // not": an unconditional assertion over ALL calls, so it cannot pass by
@@ -904,6 +931,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
   })
 
   it('CP-42. COPY-M-7 — settling back on the ORIGINAL amount and stopping still shows nothing extra (no stuck skeleton)', async () => {
+    freezeTimers()
     // The sticky flag is intentionally NEVER un-latched mid-dialog (only a
     // row switch resets it — see `cascadePanelEngaged`'s own doc). This pins
     // that leaving `cascadePanelEngaged` engaged after the operator settles
@@ -916,7 +944,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     expect(screen.getByTestId('cascade-impact-panel')).toBeTruthy()
 
     typeAmount('20000') // back to tx.amount, and this time we let it settle
-    await new Promise((r) => setTimeout(r, 500))
+    await passTime(500)
 
     expect(screen.queryByTestId('cascade-preview-loading')).toBeNull()
     expect(screen.queryByTestId('cascade-preview-error')).toBeNull()
@@ -927,10 +955,11 @@ describe.sequential('cascade preview — the client half of the loop', () => {
   })
 
   it('CP-13. a non-PAID row behaves exactly as before — no preview, no panel', async () => {
+    freezeTimers()
     renderDialog({ ...PAID_TX, status: 'PENDING' } as TransactionDto)
     typeAmount('25000')
 
-    await new Promise((r) => setTimeout(r, 500))
+    await passTime(500)
     expect(getEditCascadePreviewMock).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cascade-impact-panel')).toBeNull()
     expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', false)
