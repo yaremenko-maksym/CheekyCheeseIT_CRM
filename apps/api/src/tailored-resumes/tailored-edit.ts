@@ -200,34 +200,30 @@ async function renderOwned(deps: EditRenderDeps, rowId: string, renderId: string
   )
   const key = editPdfKey(rowId, renderId)
   await deps.s3.upload(key, accepted.pdf, 'application/pdf', 'RESUME')
-  let outcome: { kind: 'READY'; previous: string | null } | { kind: 'LOST' }
-  try {
-    outcome = await deps.db.transaction(async (tx) => {
-      const { rows: owned } = await tx.execute(
-        sql`SELECT pdf_s3_key, pdf_render_started_at FROM tailored_resumes
-             WHERE id = ${rowId}::uuid AND pdf_render_id = ${renderId}::uuid AND pdf_status = 'RUNNING' FOR UPDATE`,
-      )
-      const mine = owned[0]
-      if (mine === undefined) return { kind: 'LOST' as const }
-      // SR-L-2: past the sweep's stall rule the render is lost, like C1 on publish (text from execute).
-      const started = mine['pdf_render_started_at']
-      // Stryker disable next-line ConditionalExpression: equivalent — new Date(null) is the epoch, which the stall rule also calls stalled, so a null start is LOST either way
-      const since = started == null ? null : new Date(started as string | Date)
-      if (isRenderStalled({ pdfStatus: 'RUNNING', pdfRenderStartedAt: since }, deps.now())) {
-        return { kind: 'LOST' as const }
-      }
-      await tx.execute(
-        sql`UPDATE tailored_resumes SET pdf_status = 'READY', pdf_s3_key = ${key},
-               layout = ${JSON.stringify(accepted.layout)}::jsonb, pdf_render_error = NULL,
-               pdf_render_started_at = NULL, updated_at = now()
-             WHERE id = ${rowId}::uuid AND pdf_render_id = ${renderId}::uuid AND pdf_status = 'RUNNING'`,
-      )
-      return { kind: 'READY' as const, previous: (mine['pdf_s3_key'] ?? null) as string | null }
-    })
-  } catch (err: unknown) {
-    await deleteStagedQuietly(deps.s3, deps.logger, key)
-    throw err
-  }
+  // An error here can be the lost reply of an applied COMMIT, so the object stays: TailoredSweepCron
+  // deletes it when no row names it.
+  const outcome = await deps.db.transaction(async (tx) => {
+    const { rows: owned } = await tx.execute(
+      sql`SELECT pdf_s3_key, pdf_render_started_at FROM tailored_resumes
+           WHERE id = ${rowId}::uuid AND pdf_render_id = ${renderId}::uuid AND pdf_status = 'RUNNING' FOR UPDATE`,
+    )
+    const mine = owned[0]
+    if (mine === undefined) return { kind: 'LOST' as const }
+    // SR-L-2: past the sweep's stall rule the render is lost, like C1 on publish (text from execute).
+    const started = mine['pdf_render_started_at']
+    // Stryker disable next-line ConditionalExpression: equivalent — new Date(null) is the epoch, which the stall rule also calls stalled, so a null start is LOST either way
+    const since = started == null ? null : new Date(started as string | Date)
+    if (isRenderStalled({ pdfStatus: 'RUNNING', pdfRenderStartedAt: since }, deps.now())) {
+      return { kind: 'LOST' as const }
+    }
+    await tx.execute(
+      sql`UPDATE tailored_resumes SET pdf_status = 'READY', pdf_s3_key = ${key},
+             layout = ${JSON.stringify(accepted.layout)}::jsonb, pdf_render_error = NULL,
+             pdf_render_started_at = NULL, updated_at = now()
+           WHERE id = ${rowId}::uuid AND pdf_render_id = ${renderId}::uuid AND pdf_status = 'RUNNING'`,
+    )
+    return { kind: 'READY' as const, previous: (mine['pdf_s3_key'] ?? null) as string | null }
+  })
   if (outcome.kind === 'LOST') {
     deps.logger.warn(JSON.stringify({ event: 'tailored_resume_edit_render_lost', rowId, renderId }))
     await deleteStagedQuietly(deps.s3, deps.logger, key)
