@@ -1,11 +1,15 @@
 import type { Page } from '@playwright/test'
 
 /**
- * Resolves when the page has drawn its last change: two frames for the re-render that a resize or
- * a click starts, then the end of every running transition. Endless ones (spinners) are skipped.
+ * Two frames for the re-render that a resize or a click starts, then the end of every finite CSS
+ * transition, CSS animation or Web Animation that runs at that moment (`document.getAnimations()`).
  *
- * Use it before a check that Playwright cannot retry (a measured box, a screenshot, "no request
- * was sent", "no warning was logged"). Before a retrying `expect` it is not needed.
+ * It does NOT see motion driven by script (Framer springs and layout, a scroll moved per frame),
+ * an animation that starts later, or a request. Wait for those by their own result.
+ *
+ * Use it before a check that Playwright cannot retry: a measured box, a screenshot, a warning that
+ * React logs while it renders. Before a retrying `expect` it is not needed. It is no window for
+ * "nothing happens later": such a check needs a later event or a fixed wait.
  */
 export async function settled(page: Page): Promise<void> {
   await page.evaluate(async () => {

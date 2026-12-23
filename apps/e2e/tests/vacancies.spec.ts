@@ -536,8 +536,8 @@ test.describe.serial('Резюме кандидата — превью, моби
       await page.goto(`/vacancies/${vacancyId}?tab=applications`)
       const card = page.getByTestId(`candidate-card-${applicationId}`)
       await expect(card).toBeVisible()
-      // Let the card's own entrance motion settle before the reference
-      // screenshot — otherwise it's captured mid-fade/translate.
+      // The card has no entrance motion; this lets the page's last re-render
+      // reach the screen before the measurement and the screenshot.
       await settled(page)
 
       const overflow = await page.evaluate(

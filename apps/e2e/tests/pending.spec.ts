@@ -402,7 +402,8 @@ test.describe('/pending — SR-L-6: dashboard widget reads GET /pending, never G
       )
       await page.goto('/')
       await Promise.all(answers)
-      await settled(page)
+      // Proves an absence: no event marks "a third block will not ask later".
+      await page.waitForTimeout(500)
 
       expect(requestedUrls.some((u) => u.includes('/api/pending'))).toBe(true)
       // The LIST endpoint specifically — `/api/projects` or

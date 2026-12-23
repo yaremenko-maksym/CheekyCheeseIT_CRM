@@ -13,7 +13,6 @@
  * (default `:3002`, override via `LANDING_BASE_URL`).
  */
 import { test, expect, type Page } from '@playwright/test'
-import { settled } from '../../fixtures/settled'
 
 async function gotoStable(page: Page, path: string) {
   await page.goto(path)
@@ -46,7 +45,10 @@ test.describe('Instant page navigation (no page-transition)', () => {
     await page.getByRole('link', { name: 'See open roles' }).click()
     await page.waitForURL('**/careers/')
     await page.waitForSelector('footer', { state: 'visible' })
-    await settled(page) // the sampler has recorded the new page's first frames
+    // Nine more frames (150 ms) of the new page; the sampler stops by itself at 240.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 9; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+    })
 
     const samples = await page.evaluate(
       () => (window as unknown as { __navSamples: number[] }).__navSamples,
@@ -159,10 +161,9 @@ test.describe('Instant page navigation (no page-transition)', () => {
     // same accessible name (strict-mode collision otherwise).
     await page.locator('header').getByRole('link', { name: 'Contact', exact: true }).click()
     await page.waitForURL(/#contact$/)
+    // smoothScrollToId moves the focus at the end of its scroll; <main> would mean the router took it.
+    await expect(page.locator('#contact')).toBeFocused()
     await expect(page.locator('#contact')).toBeInViewport()
-    await settled(page)
-    const activeTag = await page.evaluate(() => document.activeElement?.tagName)
-    expect(activeTag).not.toBe('MAIN')
   })
 
   test('forward navigation lands scrolled to the top of the new page', async ({ page }) => {

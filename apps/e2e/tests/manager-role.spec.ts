@@ -341,9 +341,12 @@ async function createOnboardedManager(
       requiresTos: false,
       requiresContract: false,
     })
-  } finally {
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
+  } catch (err) {
+    // The first error is the one to report; a failed re-login must not replace it.
+    await loginViaApi(page, SEED_ADMIN_EMAIL).catch((relogin) => console.error(relogin))
+    throw err
   }
+  await loginViaApi(page, SEED_ADMIN_EMAIL)
   return { id, email }
 }
 

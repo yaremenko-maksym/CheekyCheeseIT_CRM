@@ -357,6 +357,7 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
   // step 2 for several seconds with NO interaction must NOT auto-close.
   // `CONFIRMED_AUTOCLOSE_MS` (1.5s) is gated behind an actual `payMutation`
   // success, not a bare timer — this test proves that gate holds under idle.
+  // The close after a confirmed payment is not reached here: PayoutDetailDialog.payment.test.tsx has it.
   test('step 2 does not auto-close while idle (no payMutation triggered) — regression for fidelity finding #3', async ({
     asSenior,
   }) => {
