@@ -224,7 +224,7 @@ export const vacancySalaryFieldsSchema = z.object({
 })
 export type VacancySalaryFields = z.infer<typeof vacancySalaryFieldsSchema>
 
-const SALARY_AMOUNT_MAX = 10_000_000
+export const VACANCY_SALARY_MAX = 10_000_000
 
 /**
  * MANDATORY create-time input shape (AC1) — all 4 fields required, no
@@ -239,8 +239,8 @@ const SALARY_AMOUNT_MAX = 10_000_000
  * сервис"defense-in-depth this module already uses for RBAC re-checks.
  */
 export const createVacancySalaryFieldsSchema = z.object({
-  salaryMin: withSalaryFloor(z.number().positive().max(SALARY_AMOUNT_MAX)),
-  salaryMax: withSalaryFloor(z.number().positive().max(SALARY_AMOUNT_MAX)),
+  salaryMin: withSalaryFloor(z.number().positive().max(VACANCY_SALARY_MAX)),
+  salaryMax: withSalaryFloor(z.number().positive().max(VACANCY_SALARY_MAX)),
   salaryCurrency: vacancySalaryCurrencySchema,
   salaryPeriod: vacancySalaryPeriodSchema,
 })

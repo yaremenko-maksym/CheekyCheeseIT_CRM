@@ -135,11 +135,9 @@ export function SegmentedToggle<V extends string>({
   const buttonRefs = useRef<Map<V, HTMLButtonElement | null>>(new Map())
 
   const sizeStyles = size === 'sm' ? 'px-2 py-1 text-xs gap-1.5' : 'px-3 py-2 text-sm gap-2'
-  // 44px touch target on mobile only (foundation.md §Тач; responsive-design.md
-  // hard-gate) — desktop keeps the existing `py-2` height (UX-M-1, PR #696
-  // fix-round 1). `sm` size stays as-is: it's used in denser layouts that
-  // don't carry the same mobile touch-target expectation.
-  const touchTargetStyles = size === 'md' ? 'min-h-11 sm:min-h-0' : undefined
+  // 44x44px touch target below lg, for both sizes (responsive-design.md hard gate);
+  // from lg each size keeps its own dense height.
+  const touchTargetStyles = 'min-h-11 min-w-11 lg:min-h-0 lg:min-w-0'
 
   // Active pill is the solid brand yellow — same `bg-primary` fill used by
   // Button/Badge default variant (owner request 2026-07-24: the active tab

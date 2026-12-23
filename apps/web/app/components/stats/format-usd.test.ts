@@ -10,6 +10,8 @@ describe('formatUsd', () => {
     // Rounds to zero, so no minus.
     [-0.004, '$0.00'],
     [-0.005, '−$0.01'],
+    // An average with half a cent rounds up, though `0.575 * 100` is 57.49999999999999.
+    [1.15 / 2, '$0.58'],
   ])('%s -> %s', (value, text) => {
     expect(formatUsd(value)).toBe(text)
   })
@@ -38,6 +40,7 @@ describe('formatUsd', () => {
 describe('formatUsdTick', () => {
   it.each([
     [0, '$0'],
+    [-0, '$0'],
     [52.5, '$52.5'],
     [950, '$950'],
     [1500, '$1.5K'],

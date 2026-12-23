@@ -2271,7 +2271,7 @@ jobs:
             # drop-* leg, because those archive/rotate seed users it logs in as. ~31 s.
             # tests/ui-invariants-pr56.spec.ts (same move): mock-only (mockAuthAs + page.route), ~5 s.
             # Predicted leg specs ~136 s.
-            files: tests/projects.spec.ts tests/projects-senior-share-override.spec.ts tests/drop-attach-project.spec.ts tests/project-status-filter-ui.spec.ts tests/pending.spec.ts tests/notification-settings.spec.ts tests/project-credentials.spec.ts tests/vacancies.spec.ts tests/ui-invariants-pr56.spec.ts
+            files: tests/projects.spec.ts tests/projects-senior-share-override.spec.ts tests/drop-attach-project.spec.ts tests/project-status-filter-ui.spec.ts tests/pending.spec.ts tests/notification-settings.spec.ts tests/project-credentials.spec.ts tests/vacancies.spec.ts tests/ui-invariants-pr56.spec.ts tests/touch-and-focus.spec.ts
           - name: finance
             # company-share-cta.spec.ts (task-company-share-cta, PR #445): CTA
             # strip + two-step payout modal for the senior's company-share

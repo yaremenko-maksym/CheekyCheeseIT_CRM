@@ -23,6 +23,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate } from '@crm/shared'
+import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { useLocale } from '@/lib/i18n'
 import { ArrowLeft, ArrowUp, Globe, RotateCcw, Users, X } from 'lucide-react'
 import type { VacancyApplicationStatus } from '@crm/shared'
@@ -140,6 +141,8 @@ function VacancyDetailPage() {
         setTranslationFocusRequest({ locale: result.firstTranslationLocale, nonce: Date.now() })
       }
       toast.error(t`Перевірте поля форми — є помилки`)
+      // In the next frame: the errors of this submit are not rendered yet.
+      requestAnimationFrame(() => focusFirstInvalid(document))
     },
     onSubmit: async ({ value }) => {
       if (!vacancy) return

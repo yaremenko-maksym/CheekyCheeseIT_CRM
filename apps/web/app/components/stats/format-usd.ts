@@ -9,7 +9,7 @@ export function isNegativeAmount(value: number): boolean {
 
 /** The one USD figure of `/stats`: two decimals, U+2212 minus before the `$`, never `−$0.00`. */
 export function formatUsd(value: number, locale: Locale = 'en'): string {
-  const digits = formatNumber(Math.round(Math.abs(value) * 100) / 100, locale, {
+  const digits = formatNumber(Math.abs(value), locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
@@ -23,6 +23,7 @@ export function formatUsdTick(value: number): string {
     currency: 'USD',
     notation: 'compact',
     maximumSignificantDigits: 3,
+    signDisplay: 'negative',
   })
     .format(value)
     .replace('-', MINUS)

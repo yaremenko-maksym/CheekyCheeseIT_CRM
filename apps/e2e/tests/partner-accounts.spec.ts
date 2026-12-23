@@ -339,11 +339,11 @@ test.describe('Partner accounts — ADMIN /stats', () => {
       )
       expect(pageScroll).toBeLessThanOrEqual(0)
 
-      // 515: the minus stands before the dollar sign, as in the partner accounts below.
+      // 521: the minus stands before the dollar sign, as in the partner accounts below.
       await expect(view.getByText('−$67,979,724.00', { exact: true })).toBeVisible()
       await expect(view).not.toContainText('$-')
 
-      // 517: every y-axis label is drawn inside its fixed-width axis, for income and for a
+      // 522: every y-axis label is drawn inside its fixed-width axis, for income and for a
       // negative profit; an SVG text that starts left of the axis is cut, not scrolled.
       const axis = asAdmin.getByTestId('finance-chart').locator('svg.recharts-surface').first()
       const cutLabels = () =>

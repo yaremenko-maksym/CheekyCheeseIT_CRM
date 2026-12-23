@@ -11,6 +11,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { kyivToday } from '@crm/shared'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -155,6 +156,48 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     const converted = await screen.findByText(/≈/)
     expect(converted).toHaveTextContent('≈ 10,84 USD')
   })
+
+  it.each(['UAH', 'EUR'] as const)('%s with an unusable rate: no hint', async (currency) => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(['exchange-rate', kyivToday()], {
+      usdUah: '0',
+      usdtUah: '0',
+      eurUah: '45.0',
+      date: '20260101',
+    })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AmountCurrencyInput
+          amount="10"
+          currency={currency}
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.queryByText(/≈|Infinity|1 (USD|EUR) =/)).not.toBeInTheDocument()
+    // No text: no empty bar under the amount either.
+    // eslint-disable-next-line testing-library/no-node-access -- the hint box has no role or test id
+    expect(document.querySelector('div:empty')).toBeNull()
+  })
+
+  it('while the rate loads, its place is held', () => {
+    mockApiGet.mockReturnValueOnce(new Promise(() => {}))
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AmountCurrencyInput
+          amount="10"
+          currency="UAH"
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    // eslint-disable-next-line testing-library/no-node-access -- the skeleton has no role or test id
+    expect(document.querySelector('.animate-pulse')).toBeInTheDocument()
+  })
 })
 
 describe('AmountCurrencyInput — wholeNumber', () => {
@@ -194,7 +237,8 @@ describe('AmountCurrencyInput — wholeNumber', () => {
 })
 
 describe('AmountCurrencyInput — a thousands group still being typed (CR-L-2)', () => {
-  const NOT_A_NUMBER = 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'
+  const NOT_A_NUMBER =
+    'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.'
 
   it('typing «1 000» never shows an error, neither its own nor the one of the caller', async () => {
     const user = userEvent.setup()
@@ -290,8 +334,16 @@ describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1
     ['45,500', 'Суму «45,500» можна прочитати по-різному. Напишіть 45500 або 45,5.'],
     // Not «45.125» again: that is the text being refused.
     ['45.125', 'Суму «45.125» можна прочитати по-різному. Напишіть 45125 або 45.1250.'],
-    ['12,345,678', 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'],
-    ['-5', 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'],
+    // A transaction takes at most 500000.
+    ['600,000', 'Суму «600,000» можна прочитати по-різному. Напишіть 600 або суму до 500000.'],
+    [
+      '12,345,678',
+      'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.',
+    ],
+    [
+      '-5',
+      'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.',
+    ],
   ])('%s is explained by the field itself, before the error of the caller', (amount, message) => {
     const input = renderWithError('Enter an amount', amount)
     expect(input).toHaveAttribute('aria-invalid', 'true')
