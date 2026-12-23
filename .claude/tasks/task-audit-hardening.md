@@ -113,6 +113,13 @@ Goal: a mock that the real API could not return fails the test.
   sources) through the production client code with a read-only request, and validates the answer with the
   production schema. One provider down never hides another. Secrets only from GitHub Actions secrets that
   already exist; a missing one is reported as "not checked", never as a pass.
+  F2 plan: (1) map each provider to its production client and env names; (2) one entry point under
+  `apps/api/src/provider-canary/` that builds the smallest real unit per provider (no Nest, no
+  database), runs each check alone under its own timeout, and prints only a fixed vocabulary;
+  (3) `provider-canary.yml`, one step per provider with only its own secrets, an `always()` verdict
+  step; (4) replace `verify-job-source-credentials.yml` and its curl script; (5) unit tests for the
+  three outcomes, isolation, zero-checked, redaction and the workflow wiring, each proven red by a
+  mutation; (6) a runbook section.
 - F3. Post-deploy smoke: public pages, the health endpoint, a protected route answering 401, and the served
   `index.html` whose every referenced asset loads. No production credentials.
 - F4. Restore drill, monthly: restore the newest backup into a disposable Postgres, compare table count and
