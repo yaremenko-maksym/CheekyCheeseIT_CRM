@@ -1,0 +1,146 @@
+/**
+ * The decision card of Home (`wide`): one press is one request, a pending button keeps its label and
+ * focus, and an answer that never came is reported as neither success nor failure.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+
+import { api } from '@/lib/axios'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
+
+import { ProjectApprovalActions } from '../ProjectApprovalActions'
+
+let answer: (status: number, data?: unknown) => void
+let drop: () => void
+let requests: string[] = []
+const onActed = vi.fn()
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  requests = []
+  for (const spy of [onActed, ...Object.values(toast)]) spy.mockReset()
+  api.defaults.adapter = (config: InternalAxiosRequestConfig) =>
+    new Promise((resolve, reject) => {
+      requests.push(`${config.method} ${config.url} ${config.data ?? ''}`.trim())
+      answer = (status, data = {}) => {
+        const response = { status, data, statusText: '', headers: {}, config } as AxiosResponse
+        if (status < 400) resolve(response)
+        else reject(new AxiosError('x', AxiosError.ERR_BAD_REQUEST, config, null, response))
+      }
+      drop = () => reject(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config))
+    })
+})
+
+function show() {
+  const client = new QueryClient()
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  render(
+    <QueryClientProvider client={client}>
+      <I18nTestProvider>
+        <ProjectApprovalActions wide projectId="p1" companyName="Альфа" onActed={onActed} />
+      </I18nTestProvider>
+    </QueryClientProvider>,
+  )
+  return () => invalidate.mock.calls.map(([filters]) => filters!.queryKey![0])
+}
+const approve = () => screen.getByTestId('project-approval-approve-p1')
+const reject = () => screen.getByTestId('project-approval-reject-p1')
+const submit = () => screen.getByTestId('project-approval-reject-submit')
+
+async function sendReject() {
+  await userEvent.click(reject())
+  await userEvent.type(screen.getByTestId('project-approval-reject-reason'), ' дорого ')
+  await userEvent.click(submit())
+}
+
+describe('confirm', () => {
+  it('«Відхилити» stands left of «Підтвердити»', () => {
+    show()
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Відхилити',
+      'Підтвердити',
+    ])
+    expect(approve()).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByTestId('project-approval-approve-p1-spinner')).not.toBeInTheDocument()
+  })
+
+  it('a second press sends nothing; label and focus stay, and nothing can be rejected meanwhile', async () => {
+    show()
+    await userEvent.click(approve())
+    await userEvent.click(approve())
+    await userEvent.click(reject())
+    expect(requests).toEqual(['post /projects/p1/approve'])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    for (const button of [approve(), reject()]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toBeEnabled()
+    }
+    expect(approve()).toHaveTextContent(/^Підтвердити$/)
+    expect(screen.getByTestId('project-approval-approve-p1-spinner')).toBeInTheDocument()
+
+    act(() => answer(200, { status: 'ACTIVE' }))
+    await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1))
+    expect(toast.success).toHaveBeenCalledWith('Проєкт «Альфа» підтверджено')
+  })
+
+  it('no answer: neither success nor failure, and the lists are asked again', async () => {
+    const asked = show()
+    await userEvent.click(approve())
+    act(() => drop())
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        'Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення.',
+      ),
+    )
+    expect(asked()).toEqual(['projects', 'pending'])
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(onActed).not.toHaveBeenCalled()
+    expect(approve()).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByRole('paragraph')).not.toBeInTheDocument()
+  })
+
+  it('a refusal is an error beside the buttons, and the card stays', async () => {
+    const asked = show()
+    await userEvent.click(approve())
+    act(() => answer(404))
+    expect(await screen.findByText(/Підтвердження недоступне/)).toBeInTheDocument()
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.warning).not.toHaveBeenCalled()
+    expect(asked()).toEqual([])
+    expect(onActed).not.toHaveBeenCalled()
+  })
+})
+
+describe('reject', () => {
+  it('the submit keeps its label while it waits; a second press sends nothing', async () => {
+    show()
+    await sendReject()
+    await userEvent.click(submit())
+    expect(requests).toEqual(['post /projects/p1/reject {"reason":"дорого"}'])
+    expect(submit()).toHaveTextContent(/^Відхилити$/)
+    expect(submit()).toHaveAttribute('aria-disabled', 'true')
+    expect(submit()).toHaveFocus()
+    act(() => answer(200, {}))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(onActed).toHaveBeenCalledTimes(1)
+  })
+
+  it('no answer: the window and the typed reason stay, without an error in it', async () => {
+    const asked = show()
+    await sendReject()
+    act(() => drop())
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue(' дорого ')
+    expect(asked()).toEqual(['projects', 'pending'])
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(onActed).not.toHaveBeenCalled()
+    expect(submit()).not.toHaveAttribute('aria-disabled')
+  })
+})

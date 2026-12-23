@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { TransactionDto } from '@crm/shared'
+import type { AdminActiveTransaction, TransactionDto } from '@crm/shared'
 
 import { api } from '@/lib/axios'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -52,7 +52,25 @@ vi.mock('@/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog',
     return props.open ? <div data-testid="payout-detail-dialog">{props.payoutId}</div> : null
   },
 }))
+const adminDialog = vi.hoisted(
+  () =>
+    (testId: string) =>
+    ({ tx, onClose }: { tx: { id: string } | null; onClose: () => void }) => {
+      if (tx) dialogs.close = onClose
+      return tx ? <div data-testid={testId}>{tx.id}</div> : null
+    },
+)
+vi.mock('@/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog', () => ({
+  SettleSeniorPayoutDialog: adminDialog('settle-dialog'),
+}))
+vi.mock('@/routes/_authenticated/finance/components/dialogs/PaySalaryDialog', () => ({
+  PaySalaryDialog: adminDialog('salary-dialog'),
+}))
+vi.mock('@/components/finance/ConfirmPayoutDialog', () => ({
+  ConfirmPayoutDialog: adminDialog('confirm-dialog'),
+}))
 
+import { AdminDashboard } from '../AdminDashboard'
 import { DropDashboard } from '../DropDashboard'
 import { HRDashboard } from '../HRDashboard'
 import { SeniorDashboard } from '../SeniorDashboard'
@@ -111,6 +129,34 @@ const DROP = {
   pendingObligationAmount: 800.48,
   pendingObligationCount: 2,
 }
+const HR = { openInterviews: 5, hiredThisMonth: 2, activeProjects: 9 }
+const activeTx = (n: number, type: string, status: string): AdminActiveTransaction =>
+  ({
+    id: UUID.replace(/0$/, String(n)),
+    type,
+    status,
+    senderId: null,
+    senderName: null,
+    senderLabel: 'COMPANY',
+    receiverId: UUID,
+    receiverName: 'Денис Мороз',
+    receiverLabel: null,
+    projectId: null,
+    projectName: null,
+    amount: '500',
+    currency: 'USDT',
+    txDate: '2026-06-01T10:00:00.000Z',
+    payoutRequestId: null,
+    canPay: true,
+  }) as AdminActiveTransaction
+const ADMIN = {
+  kpis: { activeProjects: 5, employees: 12, projectsUnpaidThisMonth: 2, activeInterviews: 3 },
+  activeTransactions: [
+    activeTx(1, 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT'),
+    activeTx(2, 'PAYOUT', 'PENDING_PAYMENT'),
+    activeTx(3, 'SALARY', 'PENDING'),
+  ],
+}
 
 let answers: Record<string, unknown> = {}
 let requests: string[] = []
@@ -121,10 +167,11 @@ beforeEach(async () => {
   await loadCatalog('uk')
   requests = []
   answers = {
+    '/admin/summary': ADMIN,
     '/finance/senior-summary': SENIOR,
     '/finance/drop/me/summary': DROP,
     '/projects/drop/me': [DROP_PROJECT, DROP_PROJECT, DROP_PROJECT],
-    '/interviews/hr-summary': { openInterviews: 5, hiredThisMonth: 2, activeProjects: 9 },
+    '/interviews/hr-summary': HR,
     '/pending': { mine: [], proposedByMe: [] },
     '/transactions': [],
   }
@@ -157,6 +204,7 @@ const tile = async (testId: string) => {
 }
 
 const ROLES = [
+  ['ADMIN', AdminDashboard, 'admin', '/admin/summary'],
   ['SENIOR', SeniorDashboard, 'senior', '/finance/senior-summary'],
   ['DROP', DropDashboard, 'drop', '/finance/drop/me/summary'],
   ['HR', HRDashboard, 'hr', '/interviews/hr-summary'],
@@ -169,7 +217,9 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     // A fast load must not flash the skeleton.
     expect(screen.queryByTestId(`${prefix}-kpi-loading`)).not.toBeInTheDocument()
     const grid = await screen.findByTestId(`${prefix}-kpi-loading`)
-    expect(within(grid).getAllByRole('term')).toHaveLength(prefix === 'drop' ? 4 : 3)
+    expect(within(grid).getAllByRole('term')).toHaveLength(
+      _role === 'SENIOR' || _role === 'HR' ? 3 : 4,
+    )
     expect(plain(grid)).not.toMatch(/\d/)
     expect(screen.queryByTestId(`${prefix}-kpi-grid`)).not.toBeInTheDocument()
   })
@@ -182,11 +232,7 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     expect(card).toHaveTextContent('Не вдалося завантажити зведення')
     expect(screen.queryByTestId(`${prefix}-kpi-grid`)).not.toBeInTheDocument()
 
-    answers[summary] = {
-      SENIOR,
-      DROP,
-      HR: { openInterviews: 5, hiredThisMonth: 2, activeProjects: 9 },
-    }[_role]
+    answers[summary] = { ADMIN, SENIOR, DROP, HR }[_role]
     await userEvent.click(within(card).getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
     expect(card).not.toBeInTheDocument()
@@ -218,6 +264,44 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     expect(screen.getByTestId('home-offline')).toHaveTextContent('Немає з’єднання')
     expect(screen.getByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
   })
+})
+
+describe('Home of ADMIN', () => {
+  it('the figures', async () => {
+    show(AdminDashboard)
+    expect(await tile('kpi-active-projects')).toBe('Активних проєктів5')
+    expect(await tile('kpi-employees')).toBe('Співробітників12')
+    expect(await tile('kpi-projects-unpaid')).toBe('Проєктів не оплачено цього місяця2')
+    expect(await tile('kpi-active-interviews')).toBe('Співбесід3')
+  })
+
+  it('the transactions wait in their own placeholder, not as an empty list', async () => {
+    answers['/admin/summary'] = HANG
+    show(AdminDashboard)
+    expect(await screen.findByTestId('admin-active-tx-loading')).toBeInTheDocument()
+    expect(screen.queryByTestId('admin-active-tx-empty')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [1, 'tx-row-settle-senior-payout', 'settle-dialog'],
+    [2, 'confirm-payout-button', 'confirm-dialog'],
+    [3, 'tx-row-pay-salary', 'salary-dialog'],
+  ])(
+    'transaction %d opens its own window; closing it asks for the list again',
+    async (n, button, dialog) => {
+      const id = UUID.replace(/0$/, String(n))
+      show(AdminDashboard)
+      await userEvent.click(await screen.findByTestId(`${button}-${id}`))
+      const all = ['settle-dialog', 'confirm-dialog', 'salary-dialog']
+      expect(all.filter((testId) => screen.queryByTestId(testId))).toEqual([dialog])
+      expect(screen.getByTestId(dialog)).toHaveTextContent(id)
+
+      requests = []
+      act(() => dialogs.close())
+      expect(screen.queryByTestId(dialog)).not.toBeInTheDocument()
+      await waitFor(() => expect(requests).toEqual(['/admin/summary']))
+    },
+  )
 })
 
 describe('Home of SENIOR', () => {
