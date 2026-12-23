@@ -108,9 +108,9 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'AuthController.stopImpersonating': {
     reason:
-      'only a session whose signed JWT carries impersonatorId (400 otherwise), and only back to an origin that is still an ADMIN',
+      'only a session whose signed JWT carries impersonatorId (400 otherwise), and only back to an origin that is still an ADMIN (401 otherwise)',
     enforcedBy: 'AuthController.stopImpersonating',
-    provenBy: 'auth/auth.impersonation.integration.spec.ts',
+    provenBy: 'endpoint-access.handler-refusals.unit.spec.ts',
   },
   'BalanceController.getAdmin': {
     reason: 'an ADMIN reads only his own balance; every other caller 403',

@@ -5,9 +5,15 @@
  * callers. Each case pins that refusal and that no service is called.
  */
 import { ForbiddenException } from '@nestjs/common'
+import type { ConfigService } from '@nestjs/config'
+import type { JwtService } from '@nestjs/jwt'
+import type { FastifyReply } from 'fastify'
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { JwtPayload, SessionUser } from '@crm/shared'
 
+import { AuthController } from './auth/auth.controller'
+import type { AuthService } from './auth/auth.service'
+import type { Env } from './config/env'
 import { ContractTemplatesController } from './contracts/contract-templates.controller'
 import type { ContractTemplatesService } from './contracts/contract-templates.service'
 import type { ContractPdfService } from './contracts/contract-pdf.service'
@@ -30,6 +36,47 @@ const persona = (role: SessionUser['role']): SessionUser => ({
 })
 const code = (c: string, statusCode: number) => ({
   response: expect.objectContaining({ code: c, statusCode }),
+})
+
+describe('AuthController.stopImpersonating: only back to an origin that is still an ADMIN', () => {
+  const ORIGIN_ID = '5f1c0000-0000-4000-aa00-0000000000d2'
+  const impersonating: JwtPayload = {
+    id: '5f1c0000-0000-4000-aa00-0000000000d1',
+    email: 'refusal-target@test.spec',
+    role: 'JUNIOR',
+    impersonatorId: ORIGIN_ID,
+  }
+
+  function authController(origin: unknown) {
+    const sign = vi.fn()
+    const controller = new AuthController(
+      {} as AuthService,
+      { findById: vi.fn(() => Promise.resolve(origin)) } as unknown as UsersService,
+      { sign } as unknown as JwtService,
+      { get: () => undefined } as unknown as ConfigService<Env>,
+    )
+    return { controller, sign }
+  }
+
+  it('a session without impersonatorId → 400 IMPERSONATION_NOT_ACTIVE, no token minted', async () => {
+    const { controller, sign } = authController({ id: ORIGIN_ID, role: 'ADMIN' })
+    const { impersonatorId: _, ...plain } = impersonating
+    await expect(controller.stopImpersonating(plain, {} as FastifyReply)).rejects.toMatchObject(
+      code('IMPERSONATION_NOT_ACTIVE', 400),
+    )
+    expect(sign).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['demoted', { id: ORIGIN_ID, role: 'SENIOR' }],
+    ['missing', undefined],
+  ])('a %s origin → 401 IMPERSONATION_ORIGIN_UNAVAILABLE, no token minted', async (_, origin) => {
+    const { controller, sign } = authController(origin)
+    await expect(
+      controller.stopImpersonating(impersonating, {} as FastifyReply),
+    ).rejects.toMatchObject(code('IMPERSONATION_ORIGIN_UNAVAILABLE', 401))
+    expect(sign).not.toHaveBeenCalled()
+  })
 })
 
 function usersController() {
