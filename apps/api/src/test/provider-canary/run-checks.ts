@@ -3,7 +3,7 @@ import {
   SourceBlockedError,
   SourceHttpStatusError,
   SourceRateLimitedError,
-} from '../job-sourcing/http/source-errors'
+} from '../../job-sourcing/http/source-errors'
 import { NOT_CHECKED, failed, type CheckResult, type FailureClass } from './canary-result'
 
 export type CanaryEnv = Readonly<Record<string, string | undefined>>

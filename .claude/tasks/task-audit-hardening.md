@@ -114,7 +114,7 @@ Goal: a mock that the real API could not return fails the test.
   production schema. One provider down never hides another. Secrets only from GitHub Actions secrets that
   already exist; a missing one is reported as "not checked", never as a pass.
   F2 plan: (1) map each provider to its production client and env names; (2) one entry point under
-  `apps/api/src/provider-canary/` that builds the smallest real unit per provider (no Nest, no
+  `apps/api/src/test/provider-canary/` that builds the smallest real unit per provider (no Nest, no
   database), runs each check alone under its own timeout, and prints only a fixed vocabulary;
   (3) `provider-canary.yml`, one step per provider with only its own secrets, an `always()` verdict
   step; (4) replace `verify-job-source-credentials.yml` and its curl script; (5) unit tests for the
@@ -244,7 +244,8 @@ production needs an owner decision on access and is not part of this PR.
 - A1 (A): A `cancelled` sweep alerts. No run of this repo has timed out yet (60 nightly runs, 335 jobs: only success or failure), so "a timeout ends as cancelled" is GitHub's documented behaviour, not an observation here. A manual cancel of a running sweep alerts too.
 - A1 (A): A `packages` dispatch input that runs fewer than four packages reads `incomplete`: it is a debug tool, not a night.
 - A1 (F2): The canary replaces `verify-job-source-credentials.yml` rather than running beside it, so one thing is not checked twice. `scripts/devops/check-job-source-credentials.sh` stays as the local fixture-capture tool (`CAPTURE_DIR`, read by `__fixtures__/trim-keyed-captures.mjs`). The old workflow's company-name probe is dropped: the production normalized count proves the schema instead.
-- A1 (F2): The canary runs through `tsx` (already a devDependency), not from `dist`: the source manifest it reads is kept out of the production build.
+- A1 (F2): The canary runs through `tsx` (already a devDependency), not from `dist`, because it is not production code: it reads the source manifest, which must stay out of the production build.
+- A1 (F2, Master 2026-12-23): The canary lives in `apps/api/src/test/provider-canary/` (the folder `manifest.spec.ts` already exempts as non-production), and `apps/api/tsconfig.build.json` gets one exclude line, `"src/test/provider-canary/**"`: tsc `exclude` does not stop transitive imports, so without it the build pulled in the canary and, through it, all 7 manifest modules. The only edit outside new files under `apps/**`; `manifest.spec.ts` is untouched; rollback = delete one line.
 - A1 (F2): Two workflows. A daily one, plus a Monday one for JSearch (RapidAPI, hard 200/month, 150 budgeted to production) and TheirStack (150 records/month budget). A rarer cadence inside a daily workflow could never alert, while a weekly red stays red long enough for the 2-day scheduled-health rule to fire.
 - A1 (F2): A rate limit counts as failed. The 2-day red-streak rule in `check-scheduled-workflows.py` absorbs a one-off; a persistent one means the quota is gone, which production feels too.
 - A1 (F2): Only keyed job sources are checked: keyless feeds have no credential to rot and no Actions secret to gate on.

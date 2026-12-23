@@ -4,7 +4,7 @@ import {
   SourceBlockedError,
   SourceHttpStatusError,
   SourceRateLimitedError,
-} from '../job-sourcing/http/source-errors'
+} from '../../job-sourcing/http/source-errors'
 import { NOT_CHECKED, failed, ok, type CheckResult } from './canary-result'
 import { classifyThrow, runCheck, runChecks, type CanaryCheck } from './run-checks'
 

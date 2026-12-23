@@ -3,8 +3,8 @@ import {
   SourceBlockedError,
   SourceHttpStatusError,
   SourceRateLimitedError,
-} from '../job-sourcing/http/source-errors'
-import { sourceFixtureText } from '../test/source-fixtures'
+} from '../../job-sourcing/http/source-errors'
+import { sourceFixtureText } from '../../test/source-fixtures'
 import { jobSourceCheck, jobSourceSecrets } from './job-source-check'
 import { DAILY_JOB_SOURCES, WEEKLY_JOB_SOURCES } from './providers'
 import type { CanaryEnv } from './run-checks'

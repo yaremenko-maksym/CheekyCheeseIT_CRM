@@ -3,7 +3,7 @@
 # credentials actually work, by making ONE minimal real request per service.
 #
 # Since task-audit-hardening F2 the scheduled credential check is the provider
-# canary (apps/api/src/provider-canary, docs/runbooks/provider-canary.md). This
+# canary (apps/api/src/test/provider-canary, docs/runbooks/provider-canary.md). This
 # script stays as the LOCAL fixture-capture tool (CAPTURE_DIR, read by
 # apps/api/src/job-sourcing/providers/sources/__fixtures__/trim-keyed-captures.mjs).
 #

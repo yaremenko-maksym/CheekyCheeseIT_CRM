@@ -8,8 +8,8 @@ import type { CanaryCheck } from './run-checks'
  * The workflows are what runs the canary: this spec reads them as text (no YAML parser is a
  * dependency of apps/api) and holds them to the entry point and to each check's own secrets.
  */
-const WORKFLOWS = join(__dirname, '..', '..', '..', '..', '.github', 'workflows')
-const ENTRY = 'pnpm --filter @crm/api exec tsx src/provider-canary/main.ts'
+const WORKFLOWS = join(__dirname, '..', '..', '..', '..', '..', '.github', 'workflows')
+const ENTRY = 'pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts'
 const DIR = '"$RUNNER_TEMP/provider-canary"'
 
 interface Step {

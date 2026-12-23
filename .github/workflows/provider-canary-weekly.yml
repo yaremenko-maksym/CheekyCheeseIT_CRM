@@ -54,15 +54,15 @@ jobs:
         timeout-minutes: 3
         env:
           RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
-        run: pnpm --filter @crm/api exec tsx src/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" jsearch
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" jsearch
 
       - name: theirstack (one record)
         if: ${{ !cancelled() }}
         timeout-minutes: 3
         env:
           THEIRSTACK_API_KEY: ${{ secrets.THEIRSTACK_API_KEY }}
-        run: pnpm --filter @crm/api exec tsx src/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" theirstack
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" theirstack
 
       - name: Verdict (fails the job on any failure or when nothing was checked)
         if: ${{ !cancelled() }}
-        run: pnpm --filter @crm/api exec tsx src/provider-canary/main.ts verdict "$RUNNER_TEMP/provider-canary" jsearch theirstack
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts verdict "$RUNNER_TEMP/provider-canary" jsearch theirstack

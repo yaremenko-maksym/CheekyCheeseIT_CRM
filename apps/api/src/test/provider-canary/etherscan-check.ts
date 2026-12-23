@@ -1,5 +1,5 @@
 import type { ConfigService } from '@nestjs/config'
-import { EtherscanService, type DepositVerification } from '../finance/etherscan.service'
+import { EtherscanService, type DepositVerification } from '../../finance/etherscan.service'
 import { failed, ok, type CheckResult } from './canary-result'
 import type { CanaryCheck, CanaryEnv } from './run-checks'
 

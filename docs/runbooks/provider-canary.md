@@ -2,7 +2,7 @@
 
 The provider canary calls each external provider once, through the production client code, with a
 read-only request. It validates the answer with the production schema. Code:
-`apps/api/src/provider-canary/`. Workflows:
+`apps/api/src/test/provider-canary/`. Workflows:
 
 - `.github/workflows/provider-canary.yml`: daily. Etherscan (USDT explorer), Jev, Cloudflare Workers
   AI, OpenRouter (free model only), and the keyed job sources Jooble, Reed, Adzuna, Careerjet,

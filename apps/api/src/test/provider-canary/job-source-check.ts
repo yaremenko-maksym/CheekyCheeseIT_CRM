@@ -1,9 +1,9 @@
 import type { JobSourceType } from '@crm/shared'
-import { MANIFEST_DEFINITIONS } from '../job-sourcing/providers/manifest.definitions'
+import { MANIFEST_DEFINITIONS } from '../../job-sourcing/providers/manifest.definitions'
 import type {
   CollectionBatch,
   ReportingJobSourceProvider,
-} from '../job-sourcing/providers/reporting-provider'
+} from '../../job-sourcing/providers/reporting-provider'
 import {
   QUOTA_PROVIDER_COMPANION_ENV_KEY,
   QUOTA_PROVIDER_ENV_KEY,
@@ -11,13 +11,13 @@ import {
   type QuotaCredential,
   type QuotaEnvKey,
   type QuotaProvider,
-} from '../job-sourcing/quota-credentials'
-import { ReportingAdapter } from '../job-sourcing/registry/registered-adapter'
-import { REPORTING_WIRING } from '../job-sourcing/registry/reporting-wiring'
+} from '../../job-sourcing/quota-credentials'
+import { ReportingAdapter } from '../../job-sourcing/registry/registered-adapter'
+import { REPORTING_WIRING } from '../../job-sourcing/registry/reporting-wiring'
 import {
   buildCollectionContext,
   type ContextDeps,
-} from '../job-sourcing/runtime/collection-context'
+} from '../../job-sourcing/runtime/collection-context'
 import { failed, ok, type CheckResult, type FailureClass } from './canary-result'
 import type { CanaryCheck, CanaryEnv } from './run-checks'
 
