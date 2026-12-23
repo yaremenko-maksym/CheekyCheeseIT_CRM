@@ -25,7 +25,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     .values({
       name: 'AI Platform v2',
       companyName: 'TechCorp AI',
-      domain: 'ai-techcorp.io',
+      domain: 'AI / ML',
       startDate: d(2025, 6, 10),
       seniorId: OLEKSIY_ID,
       rate: 5000,
@@ -51,7 +51,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     .values({
       name: 'LearnSpace LMS',
       companyName: 'LearnSpace Inc',
-      domain: 'learnspace.io',
+      domain: 'EdTech',
       startDate: d(2026, 1, 5),
       seniorId: OLEKSIY_ID,
       rate: 4500,
@@ -75,7 +75,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     .values({
       name: 'Ferm E-Commerce',
       companyName: 'Ferm',
-      domain: 'ferm.ua',
+      domain: 'E-Commerce',
       startDate: d(2025, 7, 15),
       seniorId: DMYTRO_ID,
       rate: 3500,
@@ -99,7 +99,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     .values({
       name: 'OnePunch Dashboard',
       companyName: 'One Punch',
-      domain: 'onepunch.app',
+      domain: 'SaaS',
       startDate: d(2025, 9, 1),
       seniorId: ARTEM_ID,
       rate: 4000,
@@ -123,7 +123,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     .values({
       name: 'Artkai Design System',
       companyName: 'Artkai',
-      domain: 'artkai.io',
+      domain: 'DevTools',
       startDate: d(2025, 8, 15),
       seniorId: ARTEM_ID,
       rate: 4200,
@@ -149,7 +149,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     .values({
       name: 'CloudOps Platform',
       companyName: 'CloudOps UA',
-      domain: 'cloudops.ua',
+      domain: 'Cloud Infrastructure',
       startDate: d(2025, 10, 15),
       seniorId: NAZAR_ID,
       rate: 5500,
@@ -171,7 +171,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
   await db.insert(schema.projects).values({
     name: 'FinTrack Mobile',
     companyName: 'FinTrack Ltd',
-    domain: 'fintrack.app',
+    domain: 'FinTech',
     startDate: d(2026, 2, 1),
     seniorId: NAZAR_ID,
     rate: 5000,
@@ -188,7 +188,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     .values({
       name: 'RetailPOS Integration',
       companyName: 'RetailTech UA',
-      domain: 'retailtech.ua',
+      domain: 'E-Commerce',
       startDate: d(2025, 11, 1),
       seniorId: OLEKSIY_ID,
       rate: 3800,
@@ -213,7 +213,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     .values({
       name: 'NeuroEdge AI',
       companyName: 'NeuroEdge Labs',
-      domain: 'neuroedge.ai',
+      domain: 'AI / ML',
       startDate: d(2026, 3, 1),
       seniorId: MAKSYM_ID,
       rate: 6000,
@@ -257,7 +257,7 @@ export async function seedProjects({ db }: SeedCtx): Promise<SeedProjectIds> {
     .values({
       name: 'EduFlow Platform',
       companyName: 'EduFlow EdTech',
-      domain: 'eduflow.app',
+      domain: 'EdTech',
       startDate: d(2026, 4, 1),
       seniorId: MAKSYM_ID,
       rate: 4800,

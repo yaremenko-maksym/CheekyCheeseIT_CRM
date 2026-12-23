@@ -920,6 +920,7 @@ jobs:
               - 'apps/api/src/assets/fonts/**'
               - 'apps/api/src/resumes/resume-source.util.ts'
               - 'apps/api/src/resumes/resume-pdf-inspect.util.ts'
+              - 'apps/api/src/resumes/resume-source-refusal.ts'
               - 'apps/api/src/common/pdf/pdf.utils.ts'
               - 'apps/api/Dockerfile'
               - 'apps/api/package.json'
@@ -1032,6 +1033,7 @@ jobs:
               - 'apps/api/src/assets/fonts/**'
               - 'apps/api/src/resumes/resume-source.util.ts'
               - 'apps/api/src/resumes/resume-pdf-inspect.util.ts'
+              - 'apps/api/src/resumes/resume-source-refusal.ts'
               - 'apps/api/src/common/pdf/pdf.utils.ts'
               - 'apps/api/Dockerfile'
               - 'apps/api/package.json'
@@ -1343,6 +1345,13 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
           PARITY_WORK_DIR: ${{ runner.temp }}/ddl-parity
         run: PARITY_BASE_SHA="$(git rev-parse HEAD^1)" scripts/devops/ci-schema-ddl-parity.sh
+
+      # Audit F4: the restore drill's verify query on a real Postgres (seconds,
+      # always runs; its guard test only sees the query through a docker shim).
+      - name: Restore-drill verify query on a real Postgres
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/devops/ci-restore-drill-verify-sql.sh
 
       - name: Skipped (no schema or manual DDL changes)
         if: steps.scope.outputs.run != 'true'
