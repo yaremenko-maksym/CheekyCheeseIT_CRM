@@ -1,0 +1,434 @@
+/**
+ * Own profile, one section at a time: nothing goes before «Зберегти», only what changed goes, the
+ * snackbar names it and brings the previous value back; the requisites ask «Було / Стане» first.
+ * React Query is real; only the HTTP client and the router are replaced.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { UserProfileDto } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
+import { SelfEditPanel } from '../SelfEditPanel'
+import type { SelfEditGroup } from '../self-request'
+
+const { http, blocker, toastError } = vi.hoisted(() => ({
+  http: { patch: vi.fn() },
+  blocker: vi.fn(),
+  toastError: vi.fn(),
+}))
+vi.mock('@/lib/axios', () => ({ api: http }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  useBlocker: blocker,
+}))
+
+const WALLET = `0x${'a'.repeat(40)}`
+const NEW_WALLET = `0x${'b'.repeat(40)}`
+const IBAN = `UA${'1'.repeat(27)}`
+const OLEH = {
+  id: 'u1',
+  email: 'oleh@example.com',
+  displayName: 'Олег Ткач',
+  role: 'JUNIOR',
+  telegram: '@oleh_t',
+  phone: '+380671234567',
+  techStack: ['React'],
+  technicalRoles: [],
+  paymentMethod: 'USDT_ERC20',
+  walletUsdtErc20: WALLET,
+  walletUsdtLabel: null,
+  bankUahRecipient: null,
+  bankUahIban: null,
+  bankUahRnokpp: null,
+  bankUahBankName: null,
+} as unknown as UserProfileDto
+
+const refused = (message: string) =>
+  Object.assign(new Error('refused'), {
+    isAxiosError: true,
+    response: { status: 400, data: { message } },
+  })
+const noAnswer = () => Object.assign(new Error('Network Error'), { isAxiosError: true })
+
+const onClose = vi.fn()
+let client: QueryClient
+/** A new person each time: a request that never ends holds only his own form. */
+let seq = 0
+
+function open(group: SelfEditGroup, over: Partial<UserProfileDto> = {}) {
+  const user = { ...OLEH, id: `u${++seq}`, ...over }
+  client = new QueryClient()
+  client.setQueryData(['user-profile', 'me'], { user, viewPermissions: 'kept' })
+  return render(<SelfEditPanel user={user} group={group} onClose={onClose} />, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>
+        <I18nTestProvider>{children}</I18nTestProvider>
+      </QueryClientProvider>
+    ),
+  })
+}
+
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const save = () => userEvent.click(screen.getByTestId('section-edit-save'))
+const feedback = () => renderHook(() => useVisibleFeedback()).result.current
+const undo = () => {
+  const run = feedback()[0]?.action?.run
+  return act(async () => run?.())
+}
+const said = () => feedback().map((entry) => entry.message.message ?? entry.message.id)
+const cachedUser = () =>
+  client.getQueryData<{ user: UserProfileDto }>(['user-profile', 'me'])?.user as UserProfileDto
+
+beforeEach(async () => {
+  http.patch.mockReset().mockResolvedValue({ data: {} })
+  blocker.mockReset().mockReturnValue({ status: 'idle' })
+  toastError.mockReset()
+  onClose.mockReset()
+  sessionStorage.clear()
+  await loadCatalog('uk')
+})
+afterEach(() => {
+  act(() => clearSnackbars())
+  vi.useRealTimers()
+})
+
+describe('contacts', () => {
+  it('sends only the changed phone, says so and closes', async () => {
+    open('contacts')
+    type('Телефон', '+380501112233')
+    expect(http.patch).not.toHaveBeenCalled()
+    await save()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me', { phone: '+380501112233' })
+    expect(said()).toEqual(['Телефон збережено'])
+    expect(cachedUser().phone).toBe('+380501112233')
+    expect(client.getQueryData(['user-profile', 'me'])).toHaveProperty('viewPermissions', 'kept')
+    expect(client.getQueryState(['user-profile', 'me'])?.isInvalidated).toBe(true)
+  })
+
+  it('«Скасувати» writes the previous value back once and says so', async () => {
+    open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    await undo()
+    expect(http.patch).toHaveBeenCalledTimes(2)
+    expect(http.patch).toHaveBeenLastCalledWith('/users/me', { phone: '+380671234567' })
+    expect(said()).toContain('Попереднє значення повернуто')
+    expect(cachedUser().phone).toBe('+380671234567')
+  })
+
+  it('an undo that fails says so', async () => {
+    open('contacts')
+    type('Telegram', 'oleh_new')
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    http.patch.mockRejectedValueOnce(refused('Ні'))
+    await undo()
+    expect(toastError).toHaveBeenCalledTimes(1)
+    expect(cachedUser().telegram).toBe('@oleh_new')
+  })
+
+  it.each([
+    ['Ім’я та прізвище', 'Олег Новий', { displayName: 'Олег Новий' }, 'Ім’я збережено'],
+    ['Telegram', 'oleh_new', { telegram: '@oleh_new' }, 'Telegram збережено'],
+    ['Telegram', ' ', { telegram: null }, 'Telegram збережено'],
+    ['Телефон', '+380', { phone: null }, 'Телефон збережено'],
+  ])('%s «%s» goes alone', async (label, value, body, message) => {
+    open('contacts')
+    type(new RegExp(`^${label}`), value)
+    await save()
+    await waitFor(() => expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me', body))
+    await waitFor(() => expect(said()).toEqual([message]))
+  })
+
+  it('two fields go together under the name of the section', async () => {
+    open('contacts')
+    type('Телефон', '+380501112233')
+    type('Telegram', 'oleh_new')
+    await save()
+    await waitFor(() => expect(said()).toEqual(['Контакти збережено']))
+    expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me', {
+      telegram: '@oleh_new',
+      phone: '+380501112233',
+    })
+  })
+
+  it('a previous value the API would refuse gets no undo', async () => {
+    open('contacts', { telegram: 'a b' })
+    type('Telegram', 'oleh_new')
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    expect(feedback()[0]?.action).toBeUndefined()
+    expect(feedback()[0]?.kind).toBe('snackbar')
+  })
+
+  it('nothing changed: closes and sends nothing', async () => {
+    open('contacts', { phone: null, telegram: null })
+    await save()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(http.patch).not.toHaveBeenCalled()
+    expect(feedback()).toHaveLength(0)
+  })
+
+  it.each([
+    ['Телефон', '+38050'],
+    ['Ім’я та прізвище', 'О'],
+    ['Telegram', 'a b'],
+  ])('a wrong %s stays in the form with its reason', async (label, value) => {
+    open('contacts')
+    type(new RegExp(`^${label}`), value)
+    await save()
+    expect(http.patch).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    const field = screen.getByLabelText(new RegExp(`^${label}`))
+    expect(field).toBeInvalid()
+    expect(field).toHaveFocus()
+  })
+
+  it('an old value that breaks a rule does not hold another field', async () => {
+    open('contacts', { displayName: 'О' })
+    type('Телефон', '+380501112233')
+    await save()
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
+  })
+
+  it('a refusal stays in the form with the typed value', async () => {
+    http.patch.mockRejectedValueOnce(refused('Ні'))
+    open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    expect(await screen.findByTestId('section-edit-error')).toHaveTextContent('Не вдалося зберегти')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Телефон')).toHaveValue('+380 50 111 2233')
+    await save()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('no answer: it may still be saved, and a second request does not race the first', async () => {
+    http.patch.mockRejectedValueOnce(noAnswer())
+    open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    expect(await screen.findByTestId('section-edit-unknown')).toHaveTextContent(
+      'Невідомо, чи зміни збережено',
+    )
+    await save()
+    expect(http.patch).toHaveBeenCalledTimes(1)
+    const later = Date.now() + 76_000
+    vi.spyOn(Date, 'now').mockReturnValue(later)
+    await save()
+    expect(http.patch).toHaveBeenCalledTimes(2)
+    vi.mocked(Date.now).mockRestore()
+  })
+
+  it('a second press while it saves sends nothing', async () => {
+    http.patch.mockReturnValueOnce(new Promise(() => {}))
+    open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    expect(screen.getByTestId('section-edit-save')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('Зберігаємо')
+    await save()
+    expect(http.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refusal after the form was closed is still told', async () => {
+    let fail: (error: unknown) => void = () => {}
+    http.patch.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    const view = open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    view.unmount()
+    await act(async () => fail(refused('Ні')))
+    expect(toastError).toHaveBeenCalledTimes(1)
+  })
+
+  it('a new account does not get the message of the old one', async () => {
+    let answer: (value: unknown) => void = () => {}
+    http.patch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    act(() => clearSnackbars())
+    const other = { user: { id: 'other', phone: null } }
+    client.setQueryData(['user-profile', 'me'], other)
+    await act(async () => answer({ data: {} }))
+    expect(feedback()).toHaveLength(0)
+    expect(client.getQueryData(['user-profile', 'me'])).toEqual(other)
+    expect(client.getQueryState(['user-profile', 'me'])?.isInvalidated).toBe(false)
+  })
+})
+
+describe('leaving', () => {
+  it('an untouched form closes at once', async () => {
+    open('contacts')
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(blocker).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }))
+  })
+
+  it('typed input asks first', async () => {
+    open('contacts')
+    type('Телефон', '+380501112233')
+    expect(blocker).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: false }))
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(onClose).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Залишитися' }))
+    expect(onClose).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Вийти' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a link pressed with typed input waits for the answer', async () => {
+    const proceed = vi.fn()
+    const reset = vi.fn()
+    open('contacts')
+    blocker.mockReturnValue({ status: 'blocked', proceed, reset })
+    type('Телефон', '+380501112233')
+    proceed.mockClear()
+    await userEvent.click(screen.getByRole('button', { name: 'Залишитися' }))
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(proceed).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Вийти' }))
+    expect(proceed).toHaveBeenCalled()
+  })
+})
+
+const addRole = async (role: string) => {
+  await userEvent.click(screen.getByTestId('roles-section-add-trigger'))
+  await userEvent.click(await screen.findByTestId(`roles-section-option-${role}`))
+}
+
+describe('work', () => {
+  it('a SENIOR changes the roles; an empty choice is not saved', async () => {
+    open('work', { role: 'SENIOR', technicalRoles: ['FRONTEND_ENGINEER'] })
+    expect(screen.queryByText('Технології')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('roles-section-remove-FRONTEND_ENGINEER'))
+    await save()
+    expect(http.patch).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await addRole('BACKEND_ENGINEER')
+    await save()
+    await waitFor(() =>
+      expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me', {
+        technicalRoles: ['BACKEND_ENGINEER'],
+      }),
+    )
+    await waitFor(() => expect(said()).toEqual(['Технічні ролі збережено']))
+    expect(feedback()[0]?.kind).toBe('undo')
+  })
+
+  it('a SENIOR without roles has nothing to bring back', async () => {
+    open('work', { role: 'SENIOR', technicalRoles: [] })
+    await addRole('BACKEND_ENGINEER')
+    await save()
+    await waitFor(() => expect(feedback()[0]?.kind).toBe('snackbar'))
+  })
+
+  it('another role changes the technologies', async () => {
+    open('work')
+    const input = screen.getByPlaceholderText('Почніть вводити: React, Node.js')
+    await userEvent.type(input, 'Elm{Enter}')
+    await save()
+    await waitFor(() =>
+      expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me', {
+        techStack: ['React', 'Elm'],
+      }),
+    )
+    await waitFor(() => expect(said()).toEqual(['Технології збережено']))
+  })
+})
+
+describe('requisites', () => {
+  it('a new wallet asks «Було / Стане» and is sent once', async () => {
+    open('requisites')
+    type(/^Гаманець USDT/, NEW_WALLET)
+    await save()
+    expect(http.patch).not.toHaveBeenCalled()
+    const row = screen.getByTestId('money-change-walletUsdtErc20')
+    expect(within(row).getByText(WALLET)).toBeInTheDocument()
+    expect(within(row).getByText(NEW_WALLET)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Повернутися до форми' }))
+    expect(http.patch).not.toHaveBeenCalled()
+    await save()
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти зміну' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me/requisites', {
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: NEW_WALLET,
+      walletUsdtLabel: null,
+    })
+    expect(said()).toEqual(['Реквізити збережено'])
+    // Money has no undo: the way back is the same confirm.
+    expect(feedback()[0]?.action).toBeUndefined()
+    expect(cachedUser().walletUsdtErc20).toBe(NEW_WALLET)
+  })
+
+  it('a label alone moves no money and asks nothing', async () => {
+    open('requisites')
+    type(/^Мітка гаманця/, 'основний')
+    await save()
+    await waitFor(() =>
+      expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me/requisites', {
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: WALLET,
+        walletUsdtLabel: 'основний',
+      }),
+    )
+  })
+
+  it('a bank account instead of the wallet', async () => {
+    open('requisites')
+    await userEvent.click(screen.getByRole('radio', { name: 'ФОП (UAH)' }))
+    type(/^ПІБ отримувача/, ' Ткач Олег ')
+    type(/^IBAN/, IBAN)
+    type(/^РНОКПП/, '1234567890')
+    await save()
+    expect(screen.getByTestId('money-change-paymentMethod')).toHaveTextContent('ФОП (UAH)')
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти зміну' }))
+    await waitFor(() =>
+      expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me/requisites', {
+        paymentMethod: 'BANK_UAH_FOP',
+        bankUahRecipient: 'Ткач Олег',
+        bankUahIban: IBAN,
+        bankUahRnokpp: '1234567890',
+        bankUahBankName: null,
+      }),
+    )
+  })
+
+  it('a wrong address names the field and asks nothing', async () => {
+    open('requisites')
+    type(/^Гаманець USDT/, '0x1')
+    await save()
+    expect(screen.queryByTestId('user-dialog-money-confirm')).not.toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-wallet')).toBeInvalid()
+    expect(http.patch).not.toHaveBeenCalled()
+  })
+
+  it.each(['SENIOR', 'ADMIN'] as const)('%s is paid in USDT only', (role) => {
+    open('requisites', { role })
+    expect(screen.queryByRole('radio', { name: 'ФОП (UAH)' })).not.toBeInTheDocument()
+  })
+
+  it('requisites without a change close without a request, a first save goes', async () => {
+    open('requisites')
+    await save()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(http.patch).not.toHaveBeenCalled()
+  })
+
+  it('nothing stored yet: an empty form names the missing address', async () => {
+    open('requisites', { paymentMethod: null, walletUsdtErc20: null })
+    await save()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('user-dialog-wallet')).toBeInvalid()
+  })
+})

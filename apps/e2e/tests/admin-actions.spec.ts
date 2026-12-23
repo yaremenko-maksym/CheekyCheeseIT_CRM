@@ -37,13 +37,13 @@ test.describe('Admin actions on user profile', () => {
   test('ADMIN viewing junior — "Дії" button is visible', async ({ asAdmin: page }) => {
     await page.goto(`/profile/${USERS.junior.id}`)
     await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-    await expect(page.getByRole('button', { name: assertInCatalog(uk, 'Дії') })).toBeVisible()
+    await expect(page.getByRole('button', { name: assertInCatalog(uk, 'Інші дії') })).toBeVisible()
   })
 
   test('Дії dropdown lists consolidated menu items', async ({ asAdmin: page }) => {
     await page.goto(`/profile/${USERS.junior.id}`)
     await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Дії') }).click()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Інші дії') }).click()
 
     // PR #343: 4 separate edit items replaced by a single "Редагувати"
     // that opens UserDialog. "Нотатка адміністратора" and "Архівувати" remain.
@@ -73,7 +73,7 @@ test.describe('Admin actions on user profile', () => {
   }) => {
     await page.goto(`/profile/${USERS.junior.id}`)
     await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Дії') }).click()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Інші дії') }).click()
     await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Редагувати') }).click()
 
     const dialog = page.locator('[data-testid="user-dialog"]')
@@ -144,7 +144,7 @@ test.describe('Admin actions on user profile', () => {
 
     await page.goto(`/profile/${USERS.junior.id}`)
     await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Дії') }).click()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Інші дії') }).click()
     await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Редагувати') }).click()
 
     const dialog = page.locator('[data-testid="user-dialog"]')
@@ -171,7 +171,7 @@ test.describe('Admin actions on user profile', () => {
 
     await page.goto(`/profile/${USERS.junior.id}`)
     await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Дії') }).click()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Інші дії') }).click()
     await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Редагувати') }).click()
 
     const dialog = page.locator('[data-testid="user-dialog"]')
@@ -217,6 +217,6 @@ test.describe('Admin actions on user profile', () => {
 
     await page.goto(`/profile/${USERS.senior.id}`)
     await expect(page.getByRole('heading', { name: 'Senior Dev' })).toBeVisible()
-    await expect(page.getByRole('button', { name: assertInCatalog(uk, 'Дії') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: assertInCatalog(uk, 'Інші дії') })).toHaveCount(0)
   })
 })

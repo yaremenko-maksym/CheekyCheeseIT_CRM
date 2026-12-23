@@ -24,8 +24,6 @@ import { toast } from 'sonner'
 import {
   seniorShareErrorMessage,
   useUpdateMe,
-  useUpdateMeRequisites,
-  useAdminSetNote,
   useUnarchiveUser,
   useUser,
 } from '../use-user-profile'
@@ -106,33 +104,6 @@ describe('useUpdateMe', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти профіль. Спробуйте ще раз'),
     )
-  })
-})
-
-describe('useUpdateMeRequisites', () => {
-  it('success toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    renderProbe(() => useUpdateMeRequisites(), { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0x0000000000000000000000000000000000dEaD' })
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Реквізити оновлено'))
-  })
-
-  it('error toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockRejectedValue({})
-    renderProbe(() => useUpdateMeRequisites(), { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0x0000000000000000000000000000000000dEaD' })
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося оновити реквізити. Спробуйте ще раз'),
-    )
-  })
-})
-
-describe('useAdminSetNote', () => {
-  it('success toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    renderProbe(() => useAdminSetNote('user-1'), { note: 'left the company' })
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Нотатку збережено'))
   })
 })
 

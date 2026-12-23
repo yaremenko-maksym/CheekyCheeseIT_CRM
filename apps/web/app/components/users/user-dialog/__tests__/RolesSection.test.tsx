@@ -241,11 +241,6 @@ describe('RolesSection', () => {
     expect(screen.getByText('Технічні ролі')).toHaveClass('text-destructive')
   })
 
-  it('announce="status" makes the error polite', async () => {
-    await setup({ error: 'x', announce: 'status' })
-    expect(screen.getByTestId('roles-section-error')).toHaveAttribute('role', 'status')
-  })
-
   it('no error: no message and the trigger is not invalid', async () => {
     await setup()
     expect(screen.queryByTestId('roles-section-error')).toBeNull()

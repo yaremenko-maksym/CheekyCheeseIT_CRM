@@ -6,7 +6,7 @@
  */
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActionKey, Role, TabKey } from '@crm/shared'
@@ -245,7 +245,7 @@ const BLOCKS: Record<string, () => boolean> = {
   note: text('Нотатка адміністратора'),
   passwords: text('Паролі проєкту'),
   payMethod: text('Спосіб виплати'),
-  personal: text('Особисті дані'),
+  personal: () => screen.queryByTestId('profile-edit-contacts') !== null,
   registered: text(/Дата реєстрації/),
   roles: text('Технічні ролі'),
   salary: text('Зарплата'),
@@ -352,6 +352,19 @@ describe('the profile, viewer by target', () => {
       )
     })
 
+    it('offers «Змінити» only where a save is allowed', async () => {
+      await open(row)
+      const offers = ['contacts', 'money', 'work'].filter((group) =>
+        screen.queryByTestId(`profile-edit-${group}`),
+      )
+      const edits = row.actions === EDITS
+      expect(offers).toEqual([
+        ...(row.self ? ['contacts'] : []),
+        ...(edits && screen.queryByTestId('profile-money') ? ['money'] : []),
+        ...((edits || row.self) && screen.queryByTestId('profile-work') ? ['work'] : []),
+      ])
+    })
+
     it('shows the admin note to an ADMIN only', async () => {
       await open(row)
       expect(screen.queryByText(NOTE) !== null).toBe(row.blocks.includes('note'))
@@ -362,12 +375,11 @@ describe('the profile, viewer by target', () => {
 describe('payout details', () => {
   const shown = MATRIX.filter((row) => row.sections.includes('Реквізити'))
   it.each(shown.map((row) => [row.viewer, row.self ? 'self' : row.target, row] as const))(
-    '%s on %s: only the owner gets the form',
+    '%s on %s: the owner and whoever may edit him change them',
     async (_, __, row) => {
       await open(row, 'requisites')
-      const main = within(document.body)
-      expect(main.queryByText('Оберіть спосіб виплати і заповніть реквізити') !== null).toBe(
-        row.self === true,
+      expect(screen.queryByTestId('profile-edit-requisites') !== null).toBe(
+        row.self === true || row.actions === EDITS,
       )
     },
   )

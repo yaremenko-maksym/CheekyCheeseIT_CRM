@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import { dropWrite, isUnsettledEdit, mayStillRun, useWrites } from '@/lib/user-writes'
-import { UserForm } from './user-dialog/UserForm'
+import { UserForm, type EditGroup } from './user-dialog/UserForm'
 import { WaitingEdit } from './user-dialog/WaitingEdit'
 
 type CommonProps = {
@@ -18,10 +18,13 @@ type CreateProps = CommonProps & {
   /** Restrict role choices to SENIOR-only (HR creating senior). */
   hrOnly?: boolean
   user?: never
+  startAt?: never
 }
 type EditProps = CommonProps & {
   mode: 'edit'
   user: UserProfileDto | null
+  /** The group the form opens at: «Змінити» of a profile section. */
+  startAt?: EditGroup
   open?: never
   hrOnly?: never
 }
@@ -98,6 +101,7 @@ export function UserDialog(props: UserDialogProps) {
         {...shared}
         listUser={form.user}
         hrOnly={props.hrOnly ?? false}
+        startAt={props.startAt}
         onReopen={() => {
           setReopening(form)
           // Stryker disable next-line OptionalChaining: equivalent, a page without it unmounts the closed form, and its banner has no «Відкрити»

@@ -32,21 +32,13 @@ export interface RolesSectionProps {
   onChange: (next: SeniorSelectableRole[]) => void
   error?: string | undefined
   disabled?: boolean | undefined
-  /** `alert` after a submit (dialogs); `status` while the user is still editing (self-edit). */
-  announce?: 'alert' | 'status'
 }
 
 /**
  * A senior's technical roles: removable chips + a grouped, searchable "add" popover
  * (`docs/design/senior-roles-ui.md` §5). The caller owns the value and the error.
  */
-export function RolesSection({
-  value,
-  onChange,
-  error,
-  disabled = false,
-  announce = 'alert',
-}: RolesSectionProps) {
+export function RolesSection({ value, onChange, error, disabled = false }: RolesSectionProps) {
   const { t, i18n } = useLingui()
   const labelId = useId()
   const errorId = useId()
@@ -208,7 +200,7 @@ export function RolesSection({
       {error && (
         <p
           id={errorId}
-          role={announce}
+          role="alert"
           className="text-xs text-destructive"
           data-testid="roles-section-error"
         >

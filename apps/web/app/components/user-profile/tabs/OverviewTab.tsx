@@ -9,7 +9,7 @@ import { AdminNoteDialog } from '../admin-actions/AdminNoteDialog'
 import { LanguageSection } from '../LanguageSection'
 import { ProfileCredentialsSection } from '../ProfileCredentialsSection'
 import { RecordSection, SectionAction } from '../RecordSection'
-import { ProfileEditFields } from '../self-edit/ProfileEditFields'
+import { SectionEdit } from '../SectionEdit'
 import { DropRequisites, RequisitesMissingBanner } from './DropRequisites'
 import { AccountFields, ContactFields, MoneyFields, WorkFields } from './OverviewRecord'
 import { PendingBaseShareBanner } from './PendingBaseShareBanner'
@@ -66,12 +66,31 @@ export function OverviewTab({
         />
       )}
 
-      <ContactFields user={user} />
-      <MoneyFields user={user} permissions={permissions} showsPendingBanner={showsPendingBanner} />
+      <ContactFields
+        user={user}
+        action={self && <SectionEdit user={user} group="contacts" self />}
+      />
+      <MoneyFields
+        user={user}
+        permissions={permissions}
+        showsPendingBanner={showsPendingBanner}
+        action={
+          !self &&
+          permissions.actions.includes('change-salary') && <SectionEdit user={user} group="money" />
+        }
+      />
       {ownDrop && user.paymentMethod !== null && (
         <DropRequisites user={user} onGoToRequisites={goToRequisites} />
       )}
-      <WorkFields user={user} permissions={permissions} />
+      <WorkFields
+        user={user}
+        permissions={permissions}
+        action={
+          (self || permissions.actions.includes('edit-profile')) && (
+            <SectionEdit user={user} group="work" self={self} />
+          )
+        }
+      />
 
       {user.role === 'JUNIOR' && permissions.fields.projectCredentials === true && (
         <ProfileCredentialsSection userId={user.id} />
@@ -105,11 +124,6 @@ export function OverviewTab({
         }
       />
 
-      {self && (
-        <RecordSection title={<Trans>Особисті дані</Trans>}>
-          <ProfileEditFields user={user} />
-        </RecordSection>
-      )}
       {self && <LanguageSection current={locale} />}
       {children}
     </div>

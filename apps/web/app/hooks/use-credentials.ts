@@ -151,25 +151,6 @@ export function useUserCredentials(userId: string | undefined, enabled = true) {
   })
 }
 
-export function useUpdateUserCredential(userId: string) {
-  const qc = useQueryClient()
-  const { t } = useLingui()
-  return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
-      const dto = updateCredentialSchema.parse(data)
-      return api
-        .patch<unknown>(`/users/${userId}/credentials/${id}`, dto)
-        .then((r) => projectCredentialSchema.parse(r.data))
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: userCredentialsKey(userId) })
-      toast.success(t`Зміни збережено`)
-    },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`)),
-  })
-}
-
 export function useRevealUserCredential(userId: string) {
   return useMutation<string, unknown, string>({
     mutationFn: (credentialId: string) =>

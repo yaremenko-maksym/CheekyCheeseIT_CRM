@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy, Eye, EyeOff, ExternalLink, Loader2 } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, ExternalLink, Loader2, Pencil } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectCredential } from '@crm/shared'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useRevealUserCredential, useUserCredentials } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { stripProtocol } from '@/lib/strip-protocol'
+import { useAuth } from '@/context/auth'
+import { CredentialEditPanel } from './CredentialEditPanel'
 import { RecordSection } from './RecordSection'
 
 /**
@@ -67,6 +69,10 @@ function ProfileCredentialRow({
   const [plaintext, setPlaintext] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [editing, setEditing] = useState(false)
+  // A MANAGER reads them, as on main.
+  const { user: me } = useAuth()
+  const canEdit = me?.role === 'ADMIN' || me?.role === 'HR'
   const revealed = plaintext !== null
 
   const handleToggleReveal = async () => {
@@ -83,7 +89,7 @@ function ProfileCredentialRow({
       if (status === 403) setError(t`Немає доступу до цього пароля`)
       else if (status === 429)
         setError(t`Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз`)
-      else setError(t`Не вдалося отримати пароль — спробуйте ще раз`)
+      else setError(t`Не вдалося отримати пароль. Спробуйте ще раз`)
     }
   }
 
@@ -94,7 +100,7 @@ function ProfileCredentialRow({
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
-      setError(t`Не вдалося скопіювати — скопіюйте вручну`)
+      setError(t`Не вдалося скопіювати. Скопіюйте вручну`)
     }
   }
 
@@ -181,6 +187,30 @@ function ProfileCredentialRow({
             >
               {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
             </Button>
+          )}
+          {canEdit && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 text-muted-foreground lg:pointer-fine:size-9 hover:text-foreground"
+              aria-label={t`Змінити пароль проєкту «${credential.label}»`}
+              data-testid={`profile-credentials-edit-btn-${credential.id}`}
+              onClick={() => {
+                // It may not be the password for long.
+                setPlaintext(null)
+                setEditing(true)
+              }}
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+          )}
+          {editing && (
+            <CredentialEditPanel
+              userId={userId}
+              credential={credential}
+              onClose={() => setEditing(false)}
+            />
           )}
         </div>
       </div>

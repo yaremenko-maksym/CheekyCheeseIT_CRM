@@ -262,7 +262,9 @@ function LoadedProfile({
           {active === 'projects' && <ProjectsTab userId={user.id} role={user.role} />}
           {active === 'team' && <TeamTab userId={user.id} />}
           {active === 'interviews' && <InterviewsTab seniorId={user.id} />}
-          {active === 'requisites' && <RequisitesTab user={user} mode={self ? 'self' : 'view'} />}
+          {active === 'requisites' && (
+            <RequisitesTab user={user} mode={self ? 'self' : 'view'} permissions={permissions} />
+          )}
           {active === 'documents' && viewer && <DocumentsTab userId={user.id} viewer={viewer} />}
           {active === 'contract' && (
             <ContractTab

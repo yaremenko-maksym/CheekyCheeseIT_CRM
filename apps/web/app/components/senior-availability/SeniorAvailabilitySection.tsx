@@ -1,5 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import {
@@ -12,6 +13,7 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { RecordSection } from '@/components/user-profile/RecordSection'
+import { useSectionSave } from '@/components/user-profile/SectionEditPanel'
 import { api } from '@/lib/axios'
 import { SeniorAvailabilityLabel } from './SeniorAvailabilityLabel'
 
@@ -73,15 +75,22 @@ function AvailabilityForm({
 }) {
   const { t } = useLingui()
   const qc = useQueryClient()
+  const section = useSectionSave()
+  const put = async (body: SeniorAvailabilityDto) => {
+    const { data } = await api.put<unknown>(`/users/${userId}/availability`, body)
+    qc.setQueryData(availabilityKey(userId), seniorAvailabilitySchema.parse(data))
+  }
   const save = useMutation({
     mutationFn: (body: SeniorAvailabilityDto) =>
-      api
-        .put<unknown>(`/users/${userId}/availability`, body)
-        .then((r) => seniorAvailabilitySchema.parse(r.data)),
-    onSuccess: (next) => {
-      qc.setQueryData(availabilityKey(userId), next)
-      toast.success(t`Доступність збережено`)
-    },
+      section.save({
+        target: `availability ${userId}`,
+        send: () => put(body),
+        // The API has no way back to «never set».
+        undo:
+          saved && JSON.stringify(saved) !== JSON.stringify(body) ? () => put(saved) : undefined,
+        saved: msg`Доступність збережено`,
+        refresh: [],
+      }),
     onError: () => toast.error(t`Не вдалося зберегти доступність. Спробуйте ще раз.`),
   })
   const form = useForm({

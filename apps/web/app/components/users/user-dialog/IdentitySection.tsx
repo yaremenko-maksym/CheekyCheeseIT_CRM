@@ -46,6 +46,52 @@ interface IdentitySectionProps {
   children?: ReactNode
 }
 
+/** The name alone: the own profile edits it next to the contacts. */
+export function NameField({
+  form,
+  own = false,
+}: {
+  form: Pick<AnyForm, 'Field'>
+  /** The person fills in their own: the browser may offer it. */
+  own?: boolean
+}) {
+  const { t } = useLingui()
+  return (
+    <form.Field
+      name="displayName"
+      validators={{
+        onBlur: ({ value, fieldApi }) => {
+          if (!fieldApi.state.meta.isDirty) return undefined
+          return displayNameError(value)
+        },
+      }}
+    >
+      {(field) => {
+        // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validators are onBlur, so `errors[0]` can exist only after a blur (isTouched) and the validator itself bails on !isDirty; the gate cannot change what is rendered
+        const showError = field.state.meta.isTouched && field.state.meta.isDirty
+        const err = showError ? field.state.meta.errors[0] : undefined
+        return (
+          <Field label={t`Ім’я та прізвище`} name="displayName" error={err} required>
+            {(control) => (
+              <Input
+                {...control}
+                placeholder={t`Іваненко Іван Іванович`}
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+                onBlur={field.handleBlur}
+                autoCapitalize="words"
+                autoComplete={own ? 'name' : 'off'}
+                className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                data-testid="user-dialog-name"
+              />
+            )}
+          </Field>
+        )
+      }}
+    </form.Field>
+  )
+}
+
 /** Who it is: name, email, personal email (create) and interface language (create). */
 export function IdentitySection({
   form,
@@ -57,38 +103,7 @@ export function IdentitySection({
   const { t } = useLingui()
   return (
     <Section title={t`Основне`} hideTitle={hideTitle}>
-      <form.Field
-        name="displayName"
-        validators={{
-          onBlur: ({ value, fieldApi }) => {
-            if (!fieldApi.state.meta.isDirty) return undefined
-            return displayNameError(value)
-          },
-        }}
-      >
-        {(field) => {
-          // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validators are onBlur, so `errors[0]` can exist only after a blur (isTouched) and the validator itself bails on !isDirty; the gate cannot change what is rendered
-          const showError = field.state.meta.isTouched && field.state.meta.isDirty
-          const err = showError ? field.state.meta.errors[0] : undefined
-          return (
-            <Field label={t`Ім’я та прізвище`} name="displayName" error={err} required>
-              {(control) => (
-                <Input
-                  {...control}
-                  placeholder={t`Іваненко Іван Іванович`}
-                  value={field.state.value}
-                  onChange={(e) => field.handleChange(e.target.value)}
-                  onBlur={field.handleBlur}
-                  autoCapitalize="words"
-                  autoComplete="off"
-                  className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-                  data-testid="user-dialog-name"
-                />
-              )}
-            </Field>
-          )
-        }}
-      </form.Field>
+      <NameField form={form} />
 
       <form.Field
         name="email"

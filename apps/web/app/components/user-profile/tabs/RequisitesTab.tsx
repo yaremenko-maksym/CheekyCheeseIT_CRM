@@ -1,28 +1,38 @@
 import { useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Check, Copy } from 'lucide-react'
-import type { UserProfileDto } from '@crm/shared'
+import type { UserProfileDto, ViewPermissions } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { RecordField, RecordFields, RecordSection } from '../RecordSection'
-import { RequisitesEditForm } from '../self-edit/RequisitesEditForm'
+import { SectionEdit } from '../SectionEdit'
 
-/** Read by an ADMIN; the owner changes his own in the form. */
-export function RequisitesTab({ user, mode }: { user: UserProfileDto; mode: 'self' | 'view' }) {
+/** Changed by the owner, and by whoever may change them for him. */
+export function RequisitesTab({
+  user,
+  mode,
+  permissions,
+}: {
+  user: UserProfileDto
+  mode: 'self' | 'view'
+  permissions: ViewPermissions
+}) {
   const { t } = useLingui()
-  if (mode === 'self') {
-    return (
-      <RecordSection title={<Trans>Реквізити для виплат</Trans>}>
+  const self = mode === 'self'
+  const usdt = user.paymentMethod === 'USDT_ERC20'
+  return (
+    <RecordSection
+      title={<Trans>Реквізити для виплат</Trans>}
+      action={
+        (self || permissions.actions.includes('change-requisites')) && (
+          <SectionEdit user={user} group="requisites" self={self} />
+        )
+      }
+    >
+      {self && !user.paymentMethod && (
         <p className="mb-4 text-[15px] leading-5 text-muted-foreground">
           <Trans>Оберіть спосіб виплати і заповніть реквізити</Trans>
         </p>
-        <RequisitesEditForm user={user} />
-      </RecordSection>
-    )
-  }
-
-  const usdt = user.paymentMethod === 'USDT_ERC20'
-  return (
-    <RecordSection title={<Trans>Реквізити для виплат</Trans>}>
+      )}
       <RecordFields>
         <RecordField label={<Trans>Спосіб виплати</Trans>}>
           {user.paymentMethod &&

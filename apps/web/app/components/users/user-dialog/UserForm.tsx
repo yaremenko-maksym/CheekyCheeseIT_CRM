@@ -10,6 +10,7 @@ import { useAuth } from '@/context/auth'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { getApiErrorCode } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { useDeviceClass } from '@/hooks/use-device-class'
 import { checkWrite, dropWrite, mayStillRun, useContainerWrite } from '@/lib/user-writes'
 import { CreateWizardStepper } from '../CreateWizardStepper'
 import {
@@ -77,6 +78,15 @@ interface Saved {
 }
 
 /** What the request carried, in the shape an edit is judged by: nothing else can have landed. */
+/** Leads to a group; on a phone and a tablet the focus would open the keyboard. */
+function showGroup(form: HTMLElement | null, group: EditGroup, focuses: boolean): void {
+  const at = form?.querySelector(`[data-group="${group}"]`)
+  if (focuses) {
+    at?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
+  }
+  at?.scrollIntoView({ block: 'start' })
+}
+
 const asStored = ({ request, values }: Pick<EditSubmit, 'request' | 'values'>) =>
   Object.fromEntries(
     Object.entries(values).filter(([field]) => request[field as keyof EditRequest] !== undefined),
@@ -89,12 +99,16 @@ type Confirm =
  * Create: three steps with one POST at the end, then the result and, on demand, the contract.
  * Edit: one form; a changed email and changed money are confirmed before the PATCH.
  */
+/** A group of the edit form that «Змінити» of a profile section leads to. */
+export type EditGroup = 'work' | 'money' | 'requisites'
+
 export function UserForm({
   id,
   open,
   listUser,
   hrOnly,
   docked,
+  startAt,
   onClose: closeContainer,
   onReopen,
 }: {
@@ -104,12 +118,14 @@ export function UserForm({
   listUser: UserProfileDto | null
   hrOnly: boolean
   docked: boolean
+  startAt?: EditGroup | undefined
   onClose: () => void
   /** Brings this same form back, with everything typed in it. */
   onReopen: () => void
 }) {
   const { t } = useLingui()
   const navigate = useNavigate()
+  const device = useDeviceClass()
   const { user: me } = useAuth()
   // Whoever opened the form; a later write asks that it is still they who send it.
   const [viewerId] = useState(me?.id)
@@ -384,6 +400,13 @@ export function UserForm({
     // Stryker disable next-line ConditionalExpression,EqualityOperator: equivalent, a form just opened has no message to go to
     if (refusals > 0) showFirstIssue()
   }, [refusals])
+
+  // The groups are whole only with the full profile.
+  useEffect(() => {
+    if (startAt && loaded) {
+      requestAnimationFrame(() => showGroup(body.current, startAt, device === 'desktop'))
+    }
+  }, [loaded])
 
   // ── Actions ───────────────────────────────────────────────────────────────
   const create = (from = value) => {
@@ -734,20 +757,28 @@ export function UserForm({
                       </p>
                     ) : null}
                     {isCreate ? <TeamSection {...sections} {...teamProps()} /> : null}
-                    <TechStackSection form={form} />
+                    <div data-group="work">
+                      <TechStackSection form={form} />
+                    </div>
                   </div>
                   <div hidden={!on(3)} className="space-y-6">
                     {loaded ? (
                       <>
                         <ContractDataSection {...sections} />
-                        <FinanceSection
-                          {...sections}
-                          canSetManagerShare={isAdmin}
-                          editingUser={editingUser}
-                          exchangeRates={data.exchangeRates}
-                          rateRetry={rateRetry}
-                        />
-                        {managerViewer ? null : <PaymentRequisitesSection form={form} />}
+                        <div data-group="money">
+                          <FinanceSection
+                            {...sections}
+                            canSetManagerShare={isAdmin}
+                            editingUser={editingUser}
+                            exchangeRates={data.exchangeRates}
+                            rateRetry={rateRetry}
+                          />
+                        </div>
+                        {managerViewer ? null : (
+                          <div data-group="requisites">
+                            <PaymentRequisitesSection form={form} />
+                          </div>
+                        )}
                       </>
                     ) : loadFailed ? null : (
                       <div className="space-y-4" data-testid="user-edit-loading">

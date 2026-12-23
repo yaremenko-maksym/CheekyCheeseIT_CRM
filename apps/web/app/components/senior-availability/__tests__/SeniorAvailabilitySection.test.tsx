@@ -3,7 +3,7 @@
  * stored value, and PUTs the chosen one. The calendar popover is not driven here (DatePickerField
  * has its own tests); a stored day seeds the draft instead.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setupI18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
@@ -17,6 +17,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
+import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 
 const USER = '5a110014-0000-4000-bb00-0000000000a2'
 
@@ -36,8 +37,11 @@ function renderSection(i18nInstance = i18n, userIds: string[] = [USER], canEdit 
   )
 }
 
+const feedback = () => renderHook(() => useVisibleFeedback()).result.current
+
 beforeEach(() => {
   vi.clearAllMocks()
+  clearSnackbars()
 })
 
 describe('SeniorAvailabilitySection', () => {
@@ -79,7 +83,8 @@ describe('SeniorAvailabilitySection', () => {
     await waitFor(() =>
       expect(vi.mocked(api.put)).toHaveBeenCalledWith(`/users/${USER}/availability`, free),
     )
-    expect(vi.mocked(toast.success)).toHaveBeenCalledWith('Доступність збережено')
+    await waitFor(() => expect(feedback().map(({ kind }) => kind)).toEqual(['snackbar']))
+    expect(feedback()[0]?.message.message).toBe('Доступність збережено')
   })
 
   it('switching to BUSY hides the day and PUTs {status: BUSY}; the stored value follows', async () => {
@@ -95,6 +100,26 @@ describe('SeniorAvailabilitySection', () => {
     expect(vi.mocked(api.put)).toHaveBeenCalledWith(`/users/${USER}/availability`, {
       status: 'BUSY',
     })
+    // «Скасувати» puts the day back with one write.
+    await waitFor(() => expect(feedback()[0]?.kind).toBe('undo'))
+    const free = { status: 'FREE', availableFrom: FUTURE }
+    vi.mocked(api.put).mockResolvedValue({ data: free })
+    const run = feedback()[0]?.action?.run
+    await act(async () => run?.())
+    expect(vi.mocked(api.put)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(api.put)).toHaveBeenLastCalledWith(`/users/${USER}/availability`, free)
+    await waitFor(() =>
+      expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('Вільно з'),
+    )
+  })
+
+  it('the first value has nothing to go back to', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: null })
+    vi.mocked(api.put).mockResolvedValue({ data: { status: 'BUSY' } })
+    renderSection()
+    await userEvent.click(await screen.findByTestId('senior-availability-status-busy'))
+    await userEvent.click(screen.getByTestId('senior-availability-save'))
+    await waitFor(() => expect(feedback().map(({ kind }) => kind)).toEqual(['snackbar']))
   })
 
   it('a refused save keeps the stored value and toasts an error', async () => {

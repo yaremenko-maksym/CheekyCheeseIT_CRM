@@ -72,14 +72,15 @@ export function MoneyFields({
   user,
   permissions,
   showsPendingBanner,
-}: Props & { showsPendingBanner: boolean }) {
+  action,
+}: Props & { showsPendingBanner: boolean; action?: ReactNode }) {
   const { t } = useLingui()
   const { salary, share, managerShare, paymentMethodKpi } = permissions.fields
   if (!salary && !share && !managerShare && !paymentMethodKpi) return null
   const pending = showsPendingBanner ? null : user.pendingSeniorShare
   const proposed = pending && (pending.percent ?? pending.effectivePercentAfterApproval)
   return (
-    <RecordSection title={<Trans>Гроші</Trans>} testId="profile-money">
+    <RecordSection title={<Trans>Гроші</Trans>} action={action} testId="profile-money">
       <RecordFields>
         {salary && (
           <RecordField label={<Trans>Зарплата</Trans>}>
@@ -141,10 +142,10 @@ export function MoneyFields({
   )
 }
 
-export function WorkFields({ user, permissions }: Props) {
+export function WorkFields({ user, permissions, action }: Props & { action?: ReactNode }) {
   if (permissions.fields.techStack === false) return null
   return (
-    <RecordSection title={<Trans>Робота</Trans>} testId="profile-work">
+    <RecordSection title={<Trans>Робота</Trans>} action={action} testId="profile-work">
       <RecordFields>
         {/* A SENIOR shows the roles; the stale stack of his row is never shown. */}
         {user.role === 'SENIOR' ? (

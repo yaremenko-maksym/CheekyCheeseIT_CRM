@@ -127,35 +127,6 @@ export function useUpdateMe() {
   })
 }
 
-export function useUpdateMeRequisites() {
-  const qc = useQueryClient()
-  const { t } = useLingui()
-  return useMutation({
-    mutationKey: ['update-me-requisites'],
-    mutationFn: (data: PaymentRequisites) =>
-      api.patch('/users/me/requisites', data).then((r) => r.data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
-      toast.success(t`Реквізити оновлено`)
-    },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося оновити реквізити. Спробуйте ще раз`)),
-  })
-}
-
-export function useAdminSetNote(userId: string) {
-  const qc = useQueryClient()
-  const { t } = useLingui()
-  return useMutation({
-    mutationFn: (data: SetNoteDto) =>
-      api.patch(`/users/${userId}/note`, data).then((r) => r.data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', userId] })
-      toast.success(t`Нотатку збережено`)
-    },
-  })
-}
-
 export function useArchiveUser(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()

@@ -1,0 +1,205 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import type { MessageDescriptor } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
+import { FormIssuesContext, type FormIssues } from '@/components/users/form-issues'
+import { FormAlert } from '@/components/users/user-dialog/FormAlert'
+import type { MoneyChange } from '@/components/users/user-dialog/money-changes'
+import { LeaveConfirm, MoneyConfirm } from '@/components/users/user-dialog/UserFormConfirms'
+import { UserFormPanel } from '@/components/users/user-dialog/UserFormPanel'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
+import { getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
+import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { dismissUndoOf, feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
+import { mayStillRun, sendRequest } from '@/lib/user-writes'
+
+/** One save of a section. */
+export interface SectionSave {
+  /** Two requests to one target never run at once; an older «Скасувати» of it is spent. */
+  target: string
+  send: () => Promise<unknown>
+  /** The write that brings the previous value back; none where the API cannot. */
+  undo?: (() => Promise<unknown>) | undefined
+  /** «Телефон збережено». */
+  saved: MessageDescriptor
+  /** Asked again after the save and after the undo. */
+  refresh: QueryKey[]
+  /** Money that this save writes over: it asks first. */
+  money?: MoneyChange[]
+}
+
+/** Sends a save and names it, with «Скасувати» where the previous value can come back. */
+export function useSectionSave() {
+  const qc = useQueryClient()
+  const { t } = useLingui()
+  const onError = (error: unknown) =>
+    void toast.error(getApiErrorMessage(error, t`Не вдалося зберегти зміни`))
+
+  /** `false`: another account is signed in by now, and none of this is theirs. */
+  const run = async ({ target, refresh }: SectionSave, send: () => Promise<unknown>) => {
+    const session = feedbackSession()
+    const isMine = () => session === feedbackSession()
+    try {
+      await sendRequest(target, send)
+    } finally {
+      // After a lost answer too: it may have been saved.
+      if (isMine()) for (const queryKey of refresh) void qc.invalidateQueries({ queryKey })
+    }
+    return isMine()
+  }
+
+  const save = async (one: SectionSave): Promise<boolean> => {
+    dismissUndoOf(one.target)
+    if (!(await run(one, one.send))) return false
+    const { undo, saved: message, target: subject } = one
+    if (undo) {
+      undoToast({
+        message,
+        subject,
+        undo: async () => {
+          if (await run(one, undo)) snackbar({ message: msg`Попереднє значення повернуто` })
+        },
+        onError,
+      })
+    } else snackbar({ message })
+    return true
+  }
+  return { save, onError }
+}
+
+/**
+ * The panel that edits one section of a profile: leaving asks when something was typed, «Зберегти»
+ * sends one request, a failure stays in the form. Mounted while it is open.
+ */
+export function SectionEditPanel({
+  title,
+  name,
+  person = '',
+  dirty,
+  issues,
+  prepare,
+  onClose,
+  children,
+}: {
+  title: string
+  /** The accessible name. */
+  name: string
+  /** Whose money the question is about. */
+  person?: string
+  dirty: boolean
+  /** What blocks the save, by field; shown from the first press on. */
+  issues: FormIssues
+  /** `null`: nothing changed, the form just closes. */
+  prepare: () => SectionSave | null
+  onClose: () => void
+  children: ReactNode
+}) {
+  const { t } = useLingui()
+  const { save, onError } = useSectionSave()
+  const [pressed, setPressed] = useState(false)
+  const [asked, setAsked] = useState<SectionSave | null>(null)
+  const [asksToLeave, setAsksToLeave] = useState(false)
+  /** Presses while the last request may still run: a second one must not race it. */
+  const [held, setHeld] = useState(0)
+  const body = useRef<HTMLDivElement>(null)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => void (mounted.current = false)
+  }, [])
+
+  const mutation = useMutation({
+    mutationFn: save,
+    onSuccess: () => {
+      if (mounted.current) onClose()
+    },
+    onError: (error) => {
+      if (!mounted.current) onError(error)
+    },
+  })
+  const leaving = useLeaveGuard(dirty && !mutation.isSuccess)
+
+  const send = (one: SectionSave) => {
+    setAsked(null)
+    setHeld(0)
+    mutation.mutate(one)
+  }
+  const press = () => {
+    setPressed(true)
+    if (Object.values(issues).some(Boolean)) {
+      requestAnimationFrame(() => focusFirstInvalid(body.current))
+      return
+    }
+    const one = prepare()
+    if (!one) onClose()
+    else if (mayStillRun(one.target)) setHeld((times) => times + 1)
+    else if (one.money && one.money.length > 0) setAsked(one)
+    else send(one)
+  }
+
+  return (
+    <>
+      <UserFormPanel
+        open
+        docked={false}
+        dirty={dirty}
+        onRequestClose={() => (dirty ? setAsksToLeave(true) : onClose())}
+        title={title}
+        name={name}
+        closeLabel={mutation.isIdle ? t`Скасувати` : t`Закрити`}
+        status={mutation.isPending ? t`Зберігаємо` : null}
+        primary={{
+          label: <Trans>Зберегти</Trans>,
+          onClick: press,
+          testId: 'section-edit-save',
+          pending: mutation.isPending,
+        }}
+      >
+        <div ref={body}>
+          {held > 0 || (mutation.isError && hasNoAnswer(mutation.error)) ? (
+            <FormAlert
+              // Every press says why again.
+              key={held}
+              tone="unknown"
+              testId="section-edit-unknown"
+              title={<Trans>Невідомо, чи зміни збережено</Trans>}
+            >
+              <Trans>Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.</Trans>
+            </FormAlert>
+          ) : mutation.isError ? (
+            <FormAlert testId="section-edit-error" title={<Trans>Не вдалося зберегти зміни</Trans>}>
+              {getApiErrorMessage(mutation.error, t`Дані залишилися у формі, спробуйте ще раз.`)}
+            </FormAlert>
+          ) : null}
+          <FormIssuesContext value={pressed ? issues : {}}>
+            <fieldset disabled={mutation.isPending} className="space-y-6">
+              {children}
+            </fieldset>
+          </FormIssuesContext>
+        </div>
+      </UserFormPanel>
+      <LeaveConfirm
+        open={asksToLeave || leaving.status === 'blocked'}
+        reason={mutation.isPending ? 'saving' : 'edit'}
+        email=""
+        onStay={() => {
+          setAsksToLeave(false)
+          leaving.reset?.()
+        }}
+        onLeave={() => {
+          onClose()
+          leaving.proceed?.()
+        }}
+      />
+      <MoneyConfirm
+        open={asked !== null}
+        name={person}
+        changes={asked?.money ?? []}
+        onCancel={() => setAsked(null)}
+        onConfirm={() => asked && send(asked)}
+      />
+    </>
+  )
+}
