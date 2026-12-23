@@ -181,6 +181,9 @@
 -- inserted, verify asserts targets=converted=obligations=0, exits 0.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- ─────────────────────────────────────────────────────────────────────────────
 -- STEP 1 — the ENTIRE fix (target capture + backup + convert + obligation +
 --          verify) in ONE transaction (security-review PR #443, MED-1: the
