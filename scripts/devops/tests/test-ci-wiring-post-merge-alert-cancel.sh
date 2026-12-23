@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-ci-wiring-post-merge-alert-cancel.sh — structural pin for the post-merge alert condition
-# (task-audit-hardening J1).
+# (task-audit-hardening J5).
 #
 # `cancel-in-progress: true` cancels a running main run when the next merge lands. The aggregator
 # jobs `quality`, `e2e_summary` and `mutation_summary` keep `if: always()` (they are required
@@ -17,7 +17,8 @@
 #      expected expression: one `${{ }}` pair from the first to the last character (text after the
 #      braces makes GitHub read a non-empty string, i.e. always true), `!cancelled()` with no other
 #      status function, and the main-only, non-PR and dispatch-ref guards;
-#   2. jobs `quality`, `e2e_summary`, `mutation_summary` still have `always()` in their `if:`;
+#      The scalar style is pinned: strip chomping only (`>-`);
+#   2. jobs `quality`, `e2e_summary`, `mutation_summary` keep their exact `always()` conditions;
 #   3. the workflow concurrency group keys on the checked-out ref, so a dispatch on main with another
 #      `inputs.ref` cannot cancel main's own run.
 # The negative cases run the same checker against mutated copies of the real file.
@@ -47,6 +48,12 @@ EXPECTED_ALERT_IF = (
     "github.event_name != 'pull_request' && "
     "(github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main') }}"
 )
+EXPECTED_ALERT_STYLE = ">-"
+EXPECTED_AGGREGATORS = {
+    "quality": "always()",
+    "e2e_summary": "always() && needs.e2e.result != 'skipped'",
+    "mutation_summary": "always() && needs.mutation.result != 'skipped'",
+}
 EXPECTED_GROUP = (
     "ci-${{ github.ref }}-${{ (inputs.ref == '' || inputs.ref == 'main') && 'main' || inputs.ref }}"
 )
@@ -66,6 +73,7 @@ def scalar(i, value, field_indent):
 # Job-level `if:` per job under top-level `jobs:` (2-space job keys, 4-space job fields), and the
 # workflow-level `concurrency.group`.
 conds = {}
+styles = {}  # job -> block-scalar indicator, or "inline"
 group = None
 section = None
 job = None
@@ -83,7 +91,9 @@ while i < len(lines):
         else:
             m = re.match(r"^    if:\s*(.*)$", line)
             if m and job:
-                conds[job], i = scalar(i, m.group(1).strip(), 4)
+                raw = m.group(1).strip()
+                styles[job] = raw if re.fullmatch(r"[>|][+-]?", raw) else "inline"
+                conds[job], i = scalar(i, raw, 4)
     elif section == "concurrency":
         m = re.match(r"^  group:\s*(.*)$", line)
         if m:
@@ -101,10 +111,15 @@ elif norm(conds["post_merge_alert"]) != EXPECTED_ALERT_IF:
         "post_merge_alert if: is not the expected expression\n"
         f"  expected: {EXPECTED_ALERT_IF}\n  actual:   {norm(conds['post_merge_alert'])}"
     )
-for agg in ("quality", "e2e_summary", "mutation_summary"):
-    c = conds.get(agg)
-    if c is None or "always()" not in c:
-        errors.append(f"required aggregator {agg} lost always() in its if: {c}")
+if "post_merge_alert" in styles and styles["post_merge_alert"] != EXPECTED_ALERT_STYLE:
+    errors.append(
+        f"post_merge_alert if: scalar style is {styles['post_merge_alert']}, "
+        f"expected {EXPECTED_ALERT_STYLE} (strip chomping only)"
+    )
+for agg, want in EXPECTED_AGGREGATORS.items():
+    c = norm(conds.get(agg))
+    if c != want:
+        errors.append(f"required aggregator {agg} if: is not exactly {want}: {c}")
 if norm(group) != EXPECTED_GROUP:
     errors.append(
         "concurrency group does not key on the checked-out ref\n"
@@ -115,8 +130,9 @@ if errors:
     for e in errors:
         print(f"FAIL: {e}")
     sys.exit(1)
-print("OK: post_merge_alert if: is the expected !cancelled() expression; "
-      "quality, e2e_summary, mutation_summary keep always(); concurrency keys on the checked-out ref")
+print("OK: post_merge_alert if: is the expected !cancelled() expression (>-); "
+      "quality, e2e_summary, mutation_summary keep their exact always() conditions; "
+      "concurrency keys on the checked-out ref")
 PY
 }
 
@@ -148,10 +164,14 @@ RENAMED="$(mutate renamed 's#^  post_merge_alert:$#  post_merge_alarm:#')" || ex
 QUALITY_OFF="$(mutate quality-off '/^  quality:$/,/^    if:/s#^    if: always\(\)$#    if: ${{ !cancelled() }}#')" || exit 2
 E2E_OFF="$(mutate e2e-off '/^  e2e_summary:$/,/^    if:/s#^    if: always\(\) && #    if: !cancelled() \&\& #')" || exit 2
 MUTATION_OFF="$(mutate mutation-off '/^  mutation_summary:$/,/^    if:/s#^    if: always\(\) && #    if: !cancelled() \&\& #')" || exit 2
+STYLE_FOLD="$(mutate style-fold "$ALERT"'s#^    if: >-$#    if: >#')" || exit 2
+STYLE_LITERAL="$(mutate style-literal "$ALERT"'s#^    if: >-$#    if: |#')" || exit 2
+STYLE_KEEP="$(mutate style-keep "$ALERT"'s#^    if: >-$#    if: >+#')" || exit 2
+QUALITY_FALSE="$(mutate quality-false '/^  quality:$/,/^    if:/s#^    if: always\(\)$#    if: always() \&\& false#')" || exit 2
 OLD_GROUP="$(mutate old-group 's#^  group: ci-\$\{\{ github\.ref \}\}-.*$#  group: ci-${{ github.ref }}#')" || exit 2
 
 assert_green "real ci.yml: exact alert if:, aggregators keep always(), group keys on the ref" \
-  --contains "OK: post_merge_alert if: is the expected !cancelled() expression" \
+  --contains "OK: post_merge_alert if: is the expected !cancelled() expression (>-)" \
   -- check_wiring "$CI_YML"
 
 NOT_EXPECTED="post_merge_alert if: is not the expected expression"
@@ -175,12 +195,21 @@ assert_red "alert job without an if: -> red" \
   --contains "job post_merge_alert has no job-level if:" -- check_wiring "$NO_IF"
 assert_red "alert job renamed -> red" \
   --contains "job post_merge_alert has no job-level if:" -- check_wiring "$RENAMED"
+STYLE_MSG="post_merge_alert if: scalar style is"
+assert_red "alert if: in folded style > (keep the final newline) -> red" \
+  --contains "$STYLE_MSG >," -- check_wiring "$STYLE_FOLD"
+assert_red "alert if: in literal style | -> red" \
+  --contains "$STYLE_MSG |," -- check_wiring "$STYLE_LITERAL"
+assert_red "alert if: in folded keep style >+ -> red" \
+  --contains "$STYLE_MSG >+," -- check_wiring "$STYLE_KEEP"
 assert_red "aggregator quality moved to !cancelled() -> red" \
-  --contains "required aggregator quality lost always()" -- check_wiring "$QUALITY_OFF"
+  --contains "required aggregator quality if: is not exactly always()" -- check_wiring "$QUALITY_OFF"
+assert_red "aggregator quality as always() && false -> red" \
+  --contains "required aggregator quality if: is not exactly always(): always() && false" -- check_wiring "$QUALITY_FALSE"
 assert_red "aggregator e2e_summary moved to !cancelled() -> red" \
-  --contains "required aggregator e2e_summary lost always()" -- check_wiring "$E2E_OFF"
+  --contains "required aggregator e2e_summary if: is not exactly" -- check_wiring "$E2E_OFF"
 assert_red "aggregator mutation_summary moved to !cancelled() -> red" \
-  --contains "required aggregator mutation_summary lost always()" -- check_wiring "$MUTATION_OFF"
+  --contains "required aggregator mutation_summary if: is not exactly" -- check_wiring "$MUTATION_OFF"
 assert_red "concurrency group back to ci-\${{ github.ref }} -> red" \
   --contains "concurrency group does not key on the checked-out ref" -- check_wiring "$OLD_GROUP"
 assert_red "ci.yml missing -> red, never a silent pass" \
