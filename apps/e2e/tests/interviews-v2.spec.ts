@@ -33,7 +33,7 @@ function column(page: Page, label: string) {
 function snackbar(page: Page) {
   return page
     .getByRole('status')
-    .filter({ hasText: L('Перенесено на стадію «label»').split('«')[0] })
+    .filter({ hasText: L('Перенесено на стадію «label»').replace('«label»', '').trim() })
 }
 
 async function openBoard(page: Page, user: MockUser): Promise<BoardMock> {
@@ -247,17 +247,17 @@ test.describe('Interviews v2 — desktop board', () => {
       await dialog.getByTestId('amount-currency-amount-input').fill('1500')
       await dialog.getByRole('button', { name: L('Створити проєкт') }).click()
       await expect(dialog).toBeHidden()
-      if (viewer === 'ADMIN') {
-        await expect(column(page, 'Найнято').getByText('Acme Corp')).toBeVisible()
-      } else {
-        // the open detail keeps the board behind it inert; its stage row reads the new stage
-        await expect(stageRow(sheet)).toHaveAccessibleName(`${L('Стадія')} ${L('Найнято')}`)
-      }
+      // HR still has the detail open, which keeps the board behind it inert: its stage row reads it
+      const hired =
+        viewer === 'ADMIN'
+          ? column(page, 'Найнято').getByText('Acme Corp')
+          : sheet.getByRole('button', { name: `${L('Стадія')} ${L('Найнято')}`, exact: true })
+      await expect(hired).toBeVisible()
       await settled(page)
 
       expect(board.moves).toHaveLength(1)
-      expect(board.moves[0].body).toMatchObject({ stage: 'HIRED', position: 1 })
-      expect(board.moves[0].body.project).toMatchObject({ rate: 1500 })
+      expect(board.moves[0]!.body).toMatchObject({ stage: 'HIRED', position: 1 })
+      expect(board.moves[0]!.body.project).toMatchObject({ rate: 1500 })
     })
   }
 
@@ -293,7 +293,7 @@ test.describe('Interviews v2 — desktop board', () => {
   }) => {
     const board = await openBoard(page, USERS.admin)
     await expect(page.getByText(L('Сеньйор: усі'))).toBeVisible()
-    expect(new URL(board.boardGets[0]).searchParams.get('seniorId')).toBe('all')
+    expect(new URL(board.boardGets[0]!).searchParams.get('seniorId')).toBe('all')
 
     await page.getByRole('combobox', { name: L('Сеньйор') }).selectOption(USERS.senior.id)
     await expect(page).toHaveURL(new RegExp(`seniorId=${USERS.senior.id}`))

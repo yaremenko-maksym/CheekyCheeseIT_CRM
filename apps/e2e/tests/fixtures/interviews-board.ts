@@ -82,7 +82,7 @@ export async function mockBoard(page: Page, initial: Card[] = INTERVIEWS): Promi
       const body = request.postDataJSON() as Record<string, unknown>
       board.creates.push(body)
       const card: Card = {
-        ...INTERVIEWS[0],
+        ...INTERVIEWS[0]!,
         id: NEW_INTERVIEW_ID,
         companyName: String(body.companyName),
         vacancyUrl: (body.vacancyUrl as string | null) ?? null,
