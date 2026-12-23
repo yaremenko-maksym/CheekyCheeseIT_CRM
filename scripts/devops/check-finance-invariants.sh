@@ -183,7 +183,7 @@ case "${1:-}" in
     ;;
   '') ;;
   *)
-    echo "usage: $0 [--interpret | --list-invariants]" >&2
+    echo "usage: $0 [--interpret | --list-invariants | --lint-sql]" >&2
     exit 2
     ;;
 esac

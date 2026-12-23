@@ -1231,6 +1231,32 @@ production container, database, volume or compose project.
   `restore-drill-red` issue. The issue body has the verdict and counts only,
   never rows, keys or error text.
 
+**Nightly finance invariant check** (`.github/workflows/finance-invariants-nightly.yml`,
+script `scripts/devops/check-finance-invariants.sh`, queries
+`scripts/devops/finance-invariants.sql`). Nightly (04:47 UTC) and on
+`workflow_dispatch` from `main`. It runs the query file in one read-only
+transaction on the production database and rolls it back. Each query counts
+the rows that break one invariant the code guarantees. The run log prints one
+line, `finance invariants verdict: <verdict>`, and nothing else from the
+database.
+
+- **`ok`**: every invariant holds. The run is green and closes the
+  `finance-invariants-red` issue.
+- **`violations`**: at least one invariant has rows that break it. The issue
+  (private alert channel) names the invariants and their row counts. The owner
+  acts: find the rows by hand with read-only queries, trace the code path that
+  wrote them, and fix it in a PR. Data that needs correcting is corrected by a
+  reviewed one-off change, never by editing production data from this job or
+  its workflow.
+- **`not_run`**: the check proved nothing (SSH failed, a timeout, the wrong
+  database, missing or incomplete output, or the query file failed its static
+  check). It is red, like `violations`. Fix the cause and re-run:
+  `gh workflow run finance-invariants-nightly.yml --ref main`.
+- An invariant is added or changed only together with its paired controls in
+  `scripts/devops/ci-finance-invariants-controls.sh` (a clean seed gives `ok`,
+  one seeded violation gives `violations` naming only it); CI runs them on the
+  head schema.
+
 ---
 
 ## 9. Rollback

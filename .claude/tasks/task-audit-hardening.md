@@ -193,6 +193,33 @@ inside the cascade transaction that already reopens a paid share.
 - **F2** adds no lock: the share check runs before any write, after the idempotency lookup, so a replay of a
   committed row is answered by the existing replay path.
 
+### H2. Nightly read-only check of the invariants on production
+
+Owner decision 2026-12-23: a nightly read-only check of the finance invariants on the production database
+is allowed; its figures never appear in public logs.
+
+1. `finance-invariants-nightly.yml` runs nightly and on `workflow_dispatch`, from `main` only, at a time
+   clear of the restore drill, the backup and the other nightlies. It pins the host key to the restore
+   drill's fingerprint and alerts through `resolve-alert-channel.sh` and `post-merge-alert.sh`.
+2. All SQL is one versioned file, `scripts/devops/finance-invariants.sql`: one `BEGIN TRANSACTION READ
+   ONLY` with `statement_timeout` and `lock_timeout`, under `ON_ERROR_STOP`, ending in `ROLLBACK`;
+   SELECT only; the database name is confirmed in the same session and a wrong one is refused.
+3. Each invariant is a named query that returns a violation count, included only where the current code
+   guarantees it for every row, or with a stated cut-off. Money is compared as numeric with the code's
+   tolerance. Candidates considered and dropped are listed with the reason in the PR.
+4. The public log prints one verdict line: `ok`, `violations` or `not_run`. Which invariant failed, and
+   its row count, go only to the private alert issue (one open issue, updated, closed on the next `ok`).
+5. Missing output, fewer results than invariants, an SSH failure, a timeout and a wrong database are each
+   `not_run`, and red.
+6. Paired controls on a real Postgres in CI, on the schema CI builds: per invariant, a clean seed gives
+   `ok` and one seeded violation gives `violations` naming only it; a write in the session is refused;
+   neutralising each query is caught by its red control.
+7. A guard test in the restore drill's style, wired into the guard-test job. The scheduled-workflow
+   health check discovers the workflow by its `schedule:` key.
+8. A runbook section next to the restore drill's: what each verdict means, who acts, and that a
+   violation is never fixed by editing production data from the job.
+9. This section.
+
 ## I. New kinds of UI tests
 
 - I1. `axe` on the main CRM pages by role; new violations fail, existing ones go to a ratchet.
@@ -341,3 +368,7 @@ inside the cascade transaction that already reopens a paid share.
 - A1 (H): a direct edit of the reopened derivative row itself (not through the income cascade) is out of scope and unchanged; a manual settle with nothing owed still closes it.
 - A1 (H): no new web text. The preview's amounts and remainder match the save; the existing overpayment text in the cascade preview stays true (the overpaid part is not paid back); no "will close" marker is added to the preview in this PR; confirmed by Master 2026-12-23; the marker is a J4 backlog candidate.
 - A1 (H): the currency-mismatch integration test sets the mismatched pair directly in the scratch DB, because no API path produces it on a PENDING reopened row.
+- A1 (H2): the check runs over plain `ssh` with the pinned host key rather than the ssh action the restore drill uses: the action returns the remote output twice and prints its step `env:` in the log. The interpreter still accepts an exact repeat and refuses a differing one.
+- A1 (H2): an invariant the code guarantees only from a given merge judges rows created from that merge on (the merge time is the cut-off in the SQL file); older rows are not judged.
+- A1 (H2): the `finance-invariants-red` label is added to `.github/labels.yml` (outside `.github/workflows/**`), because the label sync deletes any label the file does not list.
+- A1 (H2): the session is read-only twice: the file's own `BEGIN TRANSACTION READ ONLY` and `default_transaction_read_only=on` passed to psql. A dedicated SELECT-only database role would be a stronger boundary; it is not added here (the brief forbids a new role).
