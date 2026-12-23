@@ -35,7 +35,7 @@ concurrency:
 jobs:
   merge:
     name: Squash merge if CI green
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     if: |
       github.event.label.name == 'merge-approved' &&
       !contains(github.event.pull_request.labels.*.name, 'awaiting-pm-review') &&

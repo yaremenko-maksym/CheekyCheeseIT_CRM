@@ -74,7 +74,7 @@ jobs:
   # Kept ABOVE `gate`: a backtracking regex in flow-gate.test.mjs hangs if lines follow gate's Evaluate.
   owner_verdict:
     name: Owner Verdict
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Checkout main (gate logic + CODEOWNERS + tsconfig aliases — never the PR's code)
@@ -123,7 +123,7 @@ jobs:
 
   gate:
     name: Flow Gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Checkout main (gate logic only — never the PR's code)

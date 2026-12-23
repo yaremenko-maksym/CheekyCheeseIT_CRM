@@ -50,7 +50,7 @@ permissions:
 jobs:
   sweep:
     name: Sweep (${{ matrix.package.name }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # Below GitHub's 6h hard kill AND above MUTATION_BUDGET_SECONDS, so the
     # script's own explicit "budget exhausted" message wins the race against a
     # silent runner shutdown. Order matters: a job killed by GitHub leaves no
@@ -199,7 +199,7 @@ jobs:
 
   resume-perf-guard:
     name: Resume-extraction perf guard (no Stryker)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     # Plain vitest, not Stryker — deliberately its own job, not a step inside
     # `sweep`. resume-text-extraction.service.spec.ts's PDF content-stream
     # guard measures real wall-clock stall time (startLagMeter()); Stryker's
@@ -306,7 +306,7 @@ jobs:
           exit 1
   alert:
     name: Nightly Mutation Alert
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: sweep
     if: always()
     permissions:

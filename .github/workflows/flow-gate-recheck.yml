@@ -77,7 +77,7 @@ jobs:
            contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
            github.event.comment.user.type != 'Bot')) && 'trusted' || github.run_id }}
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     # The script waits up to WAIT_LIMIT_MS (8 min) for an in-flight gate attempt, plus setup.
     timeout-minutes: 11
     steps:
