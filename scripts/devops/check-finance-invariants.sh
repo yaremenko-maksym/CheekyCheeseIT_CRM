@@ -22,9 +22,8 @@
 # the workflow fails the run on any verdict but `ok`.
 #
 # Why plain ssh and not appleboy/ssh-action (the restore drill's transport):
-# its captured stdout comes back twice (run 51441081783) and a step output
-# passed through `env:` is printed in the public job log. Here the remote
-# output never leaves a file under $RUNNER_TEMP. The host key is still pinned:
+# the remote output stays in a file under $RUNNER_TEMP instead of a step
+# output, so the job log holds only the verdict line. The host key is still pinned:
 # ssh-keyscan output is kept only if its fingerprint equals HOST_KEY_FINGERPRINT,
 # the literal the drill pins for appleboy (`fingerprint:` in restore-drill.yml).
 #
@@ -70,7 +69,9 @@ lint_sql() {
     echo "a construct the lint cannot parse (inline comment, dollar quote, quoted identifier, prefixed string)"
     return 1
   fi
-  if sed -e "s/[^']//g" <<<"$code" | grep -qE "^('')*'$"; then
+  # Pipelines below test captured output, never `| grep -q` status: under pipefail
+  # an early grep exit can fail the producer and turn a hit into a pass.
+  if [ -n "$(sed -e "s/[^']//g" <<<"$code" | grep -E "^('')*'$" || true)" ]; then
     echo "a string literal spans lines"
     return 1
   fi
@@ -79,7 +80,7 @@ lint_sql() {
   grep -qx '\\set ON_ERROR_STOP 1' <<<"$code" || { echo "no ON_ERROR_STOP"; return 1; }
   grep -qx "SET LOCAL statement_timeout = '[0-9]\{1,3\}s';" <<<"$code" || { echo "no statement_timeout"; return 1; }
   grep -qx "SET LOCAL lock_timeout = '[0-9]\{1,3\}s';" <<<"$code" || { echo "no lock_timeout"; return 1; }
-  if grep -Ei '^[[:space:]]*(set|reset)[[:space:]]' <<<"$code" | grep -Eqv "^SET LOCAL (statement|lock)_timeout = "; then
+  if [ -n "$(grep -Ei '^[[:space:]]*(set|reset)[[:space:]]' <<<"$code" | grep -Ev "^SET LOCAL (statement|lock)_timeout = " || true)" ]; then
     echo "a SET other than the two timeouts"
     return 1
   fi
@@ -106,11 +107,11 @@ SELECT current_database() = :'expected_db' AS db_ok \\gset
   fi
   [ "$(grep -ciw rollback <<<"$bare" || true)" = 1 ] || { echo "not exactly one ROLLBACK"; return 1; }
   # psql variables: only :'expected_db' (checked above) and :db_ok.
-  if grep -oE ":['\"][^'\"]*['\"]?" <<<"$code" | grep -vqx ":'expected_db'"; then
+  if [ -n "$(grep -oE ":['\"][^'\"]*['\"]?" <<<"$code" | grep -vx ":'expected_db'" || true)" ]; then
     echo "a psql variable other than expected_db / db_ok"
     return 1
   fi
-  if grep -oE "(^|[^:]):[A-Za-z_]+" <<<"$bare" | sed 's/^[^:]*//' | grep -vqx ':db_ok'; then
+  if [ -n "$(grep -oE "(^|[^:]):[A-Za-z_]+" <<<"$bare" | sed 's/^[^:]*//' | grep -vx ':db_ok' || true)" ]; then
     echo "a psql variable other than expected_db / db_ok"
     return 1
   fi

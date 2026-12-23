@@ -81,7 +81,9 @@ fresh_db() {
 run_check() {
   local out rc
   set +e
-  out="$(psql_in -d "$DB" -v expected_db="$2" <"$1" 2>"$WORK/err")"
+  # Same session option the VPS run passes to psql.
+  out="$(docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$PG_CONTAINER" \
+    psql -X -q -At -U crm_user -v ON_ERROR_STOP=1 -d "$DB" -v expected_db="$2" <"$1" 2>"$WORK/err")"
   rc=$?
   set -e
   RC=$rc
@@ -156,7 +158,7 @@ sed "s/^SELECT 'END';$/UPDATE users SET drop_share_percent = 7 WHERE id = '$U';\
 grep -q "^UPDATE users SET drop_share_percent = 7" "$WORK/write.sql" || { echo "::error::could not build the write probe"; exit 1; }
 run_check "$WORK/write.sql" "$DB" "$DB"
 expect "a write inside the session is not_run" not_run "not_run: producer exit ${RC}"
-if [ "$RC" = 0 ] || ! printf '%s\n' "$ERR" | grep -q '25006'; then
+if [ "$RC" = 0 ] || ! grep -q '25006' <<<"$ERR"; then
   FAILS=$((FAILS + 1))
   echo "FAIL  write probe: expected psql to stop with SQLSTATE 25006 (rc=$RC)"
 else

@@ -236,7 +236,9 @@ wf_problem() {
   grep -qF "cron: '47 4 * * *'" "$f" || { echo "no nightly cron"; return 1; }
   grep -qE '^  workflow_dispatch:' "$f" || { echo "no workflow_dispatch"; return 1; }
   grep -qF "if: \${{ github.ref == 'refs/heads/main' }}" "$f" || { echo "not main-only"; return 1; }
-  grep -qx '    runs-on: ubuntu-latest' "$f" || { echo "runs-on is not the drill's literal"; return 1; }
+  local drill_runs_on
+  drill_runs_on="$(grep -m1 -E '^    runs-on:' "$DRILL_WF")"
+  [ -n "$drill_runs_on" ] && grep -qxF "$drill_runs_on" "$f" || { echo "runs-on is not the drill's literal"; return 1; }
   ! grep -v '^[[:space:]]*#' "$f" | grep -qE 'appleboy|capture_stdout' || { echo "uses the capturing ssh action"; return 1; }
   ! grep -qF '${{ runner.' "$f" || { echo "runner context in the workflow"; return 1; }
   grep -qx '        run: bash scripts/devops/check-finance-invariants.sh' "$f" || { echo "no check step"; return 1; }
