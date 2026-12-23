@@ -108,12 +108,12 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_TX_HASH_INVALID: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_INVALID',
       message:
-        'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи',
+        'Некоректний хеш транзакції. Потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи',
     },
     FINANCE_TX_HASH_ALREADY_CONSUMED: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_ALREADY_CONSUMED',
       message:
-        'Цей хеш транзакції вже записано для іншої виплати чи доходу — перевірте хеш або вкажіть переказ саме для цієї оплати',
+        'Цей хеш транзакції вже записано для іншої виплати чи доходу. Перевірте хеш або вкажіть переказ саме для цієї оплати',
     },
     FINANCE_TX_HASH_RELEASE_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_RELEASE_REASON_REQUIRED',
@@ -214,7 +214,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN',
       message:
-        'Дохід на проєкті з дропом вносить сам дроп — так одразу нараховується його частка. Попросіть дропа додати його',
+        'Дохід на проєкті з дропом вносить сам дроп, тоді його частка нараховується одразу. Попросіть дропа додати цей дохід',
     },
     FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES',
@@ -272,7 +272,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE: /* i18n */ {
       id: 'api-error.FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE',
       message:
-        'Дохід USDT-проєкту заявляється як USDT-дохід — тоді одразу враховуються частки сеньйора й дропа',
+        'Дохід USDT-проєкту заявляється як USDT-дохід. Тоді одразу враховуються частки сеньйора й дропа',
     },
     FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH: /* i18n */ {
       id: 'api-error.FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH',
@@ -284,7 +284,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_INCOME_RECEIVER_ARCHIVED: /* i18n */ {
       id: 'api-error.FINANCE_INCOME_RECEIVER_ARCHIVED',
-      message: 'Отримувача заархівовано — заявити дохід не можна',
+      message: 'Отримувача заархівовано. Заявити дохід не можна',
     },
     FINANCE_NOT_YOUR_DROP_PROJECT: /* i18n */ {
       id: 'api-error.FINANCE_NOT_YOUR_DROP_PROJECT',
@@ -308,7 +308,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_ADMIN_NO_SALARY: /* i18n */ {
       id: 'api-error.FINANCE_ADMIN_NO_SALARY',
-      message: 'Адміністратор не отримує зарплату — його дохід іде через частки',
+      message: 'Адміністратор не отримує зарплату. Його дохід іде через частки',
     },
     FINANCE_RECEIPT_ATTACH_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_RECEIPT_ATTACH_FORBIDDEN',
@@ -388,7 +388,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_SALARY_RECEIVER_ARCHIVED: /* i18n */ {
       id: 'api-error.FINANCE_SALARY_RECEIVER_ARCHIVED',
-      message: 'Отримувача заархівовано — створити зарплату не можна',
+      message: 'Отримувача заархівовано. Створити зарплату не можна',
     },
     FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH: /* i18n */ {
       id: 'api-error.FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH',
@@ -416,7 +416,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TRANSFER_RECEIVER_ARCHIVED: /* i18n */ {
       id: 'api-error.FINANCE_TRANSFER_RECEIVER_ARCHIVED',
-      message: 'Отримувача заархівовано — переказати кошти не можна',
+      message: 'Отримувача заархівовано. Переказати кошти не можна',
     },
     FINANCE_PAYOUT_TRANSACTIONS_UNAVAILABLE: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_TRANSACTIONS_UNAVAILABLE',
@@ -428,7 +428,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TX_DATE_INVALID: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_INVALID',
-      message: 'Вкажіть коректну дату транзакції — такої дати не існує',
+      message: 'Такої дати не існує. Вкажіть коректну дату транзакції',
     },
     FINANCE_TX_DATE_IN_FUTURE: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_IN_FUTURE',
@@ -436,12 +436,12 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TX_DATE_TOO_OLD: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_TOO_OLD',
-      message: 'Дата транзакції надто давня — таку операцію може внести лише адміністратор',
+      message: 'Дата транзакції надто давня. Таку операцію може внести лише адміністратор',
     },
     FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED',
       message:
-        'Дата надто далеко в минулому, і для неї потрібна причина — з цього екрана таку дату внести не можна',
+        'Дата надто далеко в минулому, і для неї потрібна причина. З цього екрана таку дату внести не можна',
     },
     FINANCE_TX_DATE_LOCKED_ROW: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_LOCKED_ROW',
@@ -663,7 +663,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING: /* i18n */ {
       id: 'api-error.FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING',
-      message: 'Транзакція, з якої виникло зобов’язання, вже не очікує виплати — оновіть сторінку',
+      message: 'Транзакція, з якої виникло зобов’язання, вже не очікує виплати. Оновіть сторінку',
     },
     FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION: /* i18n */ {
       id: 'api-error.FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION',

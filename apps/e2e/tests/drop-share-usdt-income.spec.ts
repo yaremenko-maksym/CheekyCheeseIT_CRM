@@ -46,7 +46,14 @@
  * endpoint contract in isolation.
  */
 
-import { test, expect, uniqueExplorerTxUrl } from './fixtures'
+import {
+  test,
+  expect,
+  uniqueExplorerTxUrl,
+  openRowMenu,
+  openRowDetail,
+  closeRowDetail,
+} from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import {
   SEED_ADMIN_EMAIL,
@@ -148,7 +155,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // longer a cash party, so the "other ADMIN partner" receiver is gone).
       await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
 
-      await dialog.getByPlaceholder('0.00').fill('1000')
+      await dialog.getByTestId('amount-currency-amount-input').fill('1000')
 
       // task-receipts-e2e: a USDT-project declaration is a mandatory,
       // explorer-only receipt (design-spec §3.1/§4.3) — the dialog blocks
@@ -201,6 +208,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // ── Settle the SENIOR obligation via the existing UI action ─────────
       // Fund from the sole ADMIN's ADMIN_PERSONAL account — the only funding
       // source since S1 removed the company account.
+      await openRowMenu(page, seniorPending!.id)
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)
       await expect(settleSeniorBtn).toBeVisible()
       await settleSeniorBtn.click()
@@ -240,7 +248,13 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
 
       // The row (SAME testid, same id) now reads PAID and the «Выплатить»
       // action is gone — a repeat settle is impossible through the UI.
-      await expect(seniorRow).toContainText(assertInCatalog(uk, 'Оплачено'))
+      // A PAID row draws no status pill; the status reads in the detail.
+      await expect(seniorRow.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+      await expect(await openRowDetail(page, seniorPending!.id)).toContainText(
+        assertInCatalog(uk, 'Оплачено'),
+      )
+      await closeRowDetail(page)
+      await openRowMenu(page, seniorPending!.id)
       await expect(
         page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`),
       ).not.toBeAttached()
@@ -250,6 +264,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       // renders «Выплатить» for DROP_PENDING_PAYOUT rows too — settle through
       // the real UI (not just the API) to prove the in-place flip end-to-end
       // for the drop leg exactly like the senior leg above.
+      await openRowMenu(page, dropPending!.id)
       const settleDropBtn = page.getByTestId(`tx-row-settle-senior-payout-${dropPending!.id}`)
       await expect(settleDropBtn).toBeVisible()
       await settleDropBtn.click()
@@ -284,7 +299,12 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
         'no lingering «Ожидает выплаты» phantom for the drop leg',
       ).toBe(false)
 
-      await expect(dropRow).toContainText(assertInCatalog(uk, 'Оплачено'))
+      await expect(dropRow.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+      await expect(await openRowDetail(page, dropPending!.id)).toContainText(
+        assertInCatalog(uk, 'Оплачено'),
+      )
+      await closeRowDetail(page)
+      await openRowMenu(page, dropPending!.id)
       await expect(
         page.getByTestId(`tx-row-settle-senior-payout-${dropPending!.id}`),
       ).not.toBeAttached()
@@ -347,7 +367,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await dialog.getByTestId('admin-income-receiver-trigger').click()
       await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
 
-      await dialog.getByPlaceholder('0.00').fill('1000')
+      await dialog.getByTestId('amount-currency-amount-input').fill('1000')
 
       // task-receipts-e2e: mandatory explorer-only receipt (same as the other
       // USDT-project declaration test above).
@@ -386,6 +406,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
         r.url().includes('/settle-admin') && r.method() === 'POST'
 
       await page.goto('/finance')
+      await openRowMenu(page, seniorPending!.id)
       const settleSeniorBtn = page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`)
       await expect(settleSeniorBtn).toBeVisible()
       await settleSeniorBtn.click()
@@ -404,6 +425,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
         timeout: 10_000,
       })
 
+      await openRowMenu(page, dropPending!.id)
       const settleDropBtn = page.getByTestId(`tx-row-settle-senior-payout-${dropPending!.id}`)
       await expect(settleDropBtn).toBeVisible()
       await settleDropBtn.click()

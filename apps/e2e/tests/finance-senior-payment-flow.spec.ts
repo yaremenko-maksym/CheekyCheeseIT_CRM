@@ -21,7 +21,16 @@
  * Why a dedicated file: keeps the regression suite isolated, so future
  * changes to the broader finance flow don't accidentally mask either bug.
  */
-import { test, expect, USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import {
+  test,
+  expect,
+  openRowMenu,
+  USERS,
+  PROJECTS,
+  mockAuthAs,
+  API_GLOB,
+  API_RE,
+} from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 const PROJECT_ID = PROJECTS[0]!.id
@@ -193,10 +202,12 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
     await expect(asSenior.getByTestId('tx-status-badge-pending_payment').first()).toBeVisible()
     // No inline button on the SENIOR_INCOME row — both quick-payout (old) and
     // pay-payout pills are gone for this row type.
+    await openRowMenu(asSenior, pendingPaymentIncome.id)
     await expect(
       asSenior.getByTestId(`row-pay-payout-${pendingPaymentIncome.id}`),
     ).not.toBeVisible()
     // No row-level «Выплатить» (pay-salary) pill anywhere either.
+    await openRowMenu(asSenior, pendingPaymentIncome.id)
     await expect(
       asSenior.getByTestId(`tx-row-pay-salary-${pendingPaymentIncome.id}`),
     ).not.toBeVisible()
@@ -214,6 +225,7 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
 
     await asSenior.goto('/finance')
 
+    await openRowMenu(asSenior, payoutRow.id)
     const inlinePay = asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`)
     await expect(inlinePay).toBeVisible()
   })
@@ -227,7 +239,9 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
     await asSenior.goto('/finance')
     await expect(asSenior.getByTestId('tx-status-badge-pending').first()).toBeVisible()
     // SENIOR_INCOME row should not carry any pay-out pill while PENDING.
+    await openRowMenu(asSenior, pendingTx.id)
     await expect(asSenior.getByTestId(`row-pay-payout-${pendingTx.id}`)).not.toBeVisible()
+    await openRowMenu(asSenior, pendingTx.id)
     await expect(asSenior.getByTestId(`tx-row-pay-salary-${pendingTx.id}`)).not.toBeVisible()
   })
 
@@ -243,6 +257,7 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
     await expect(asSenior.getByTestId('header-payout-button')).not.toBeVisible()
     // Defensive: the testid would still be the canonical anchor — but as a
     // sanity check, no Wallet-pill row-level pay-payout button either.
+    await openRowMenu(asSenior, validatedTx.id)
     await expect(asSenior.getByTestId(`row-pay-payout-${validatedTx.id}`)).not.toBeVisible()
   })
 
@@ -258,6 +273,7 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
 
     await asSenior.goto('/finance')
 
+    await openRowMenu(asSenior, payoutRow.id)
     const inlinePay = asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`)
     await expect(inlinePay).toBeVisible()
     await inlinePay.click()
@@ -299,7 +315,9 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
     await asSenior.goto('/finance')
     await expect(asSenior.getByTestId('tx-status-badge-rejected').first()).toBeVisible()
     // Rejected rows must not surface any pay-related button.
+    await openRowMenu(asSenior, rejected.id)
     await expect(asSenior.getByTestId(`row-pay-payout-${rejected.id}`)).not.toBeVisible()
+    await openRowMenu(asSenior, rejected.id)
     await expect(asSenior.getByTestId(`tx-row-pay-salary-${rejected.id}`)).not.toBeVisible()
   })
 
@@ -313,6 +331,7 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
     await mockTransactions(page, [incomeTx, payoutRow])
 
     await page.goto('/finance')
+    await openRowMenu(page, payoutRow.id)
     await expect(page.getByTestId(`row-pay-payout-${payoutRow.id}`)).not.toBeVisible()
     // Header batch pay-out button is gone — anchor by testid, not text.
     await expect(page.getByTestId('header-payout-button')).not.toBeVisible()

@@ -187,7 +187,7 @@ describe('SettleSeniorPayoutDialog — MANAGER keeps a receipt already on the IO
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(settleMock).not.toHaveBeenCalled()
     expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
-      'Чек обов’язковий — додайте файл або посилання',
+      'Чек обов’язковий: додайте файл або посилання',
     )
     expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
   })
@@ -211,7 +211,11 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
   }
 
   async function failOnce(tx: unknown) {
-    settleMock.mockRejectedValueOnce(new Error('Server said no'))
+    settleMock.mockRejectedValueOnce(
+      Object.assign(new Error('Server said no'), {
+        response: { status: 400 },
+      }),
+    )
     const view = render(dialog(tx))
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
       target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },

@@ -81,6 +81,7 @@ import {
   setPersistedCacheOwner,
   takeRestoredCacheOwner,
   purgePersistedBeforeReload,
+  ROW_WRITES_STORAGE_KEY,
   PURGE_BEFORE_RELOAD_MS,
 } from './persister'
 
@@ -562,6 +563,29 @@ describe('purgePersistedBeforeReload (backlog 433): a reload is never stuck on I
     hoisted.mockDel.mockResolvedValueOnce(undefined)
     await purgePersistedBeforeReload()
     expect(hoisted.mockDel).toHaveBeenCalledWith('crm-query-cache')
+  })
+
+  it('SEC-FIN2-L-1: the finance row-write markers go with the user (logout, login-as, impersonation exit, 401)', async () => {
+    localStorage.setItem(
+      ROW_WRITES_STORAGE_KEY,
+      JSON.stringify([['tx', { phase: 'unknown', prevKey: 'PAID|', at: 1 }]]),
+    )
+    hoisted.mockDel.mockResolvedValueOnce(undefined)
+    await purgePersistedBeforeReload()
+    expect(ROW_WRITES_STORAGE_KEY).toBe('crm.finance.row-writes.v1')
+    expect(localStorage.getItem(ROW_WRITES_STORAGE_KEY)).toBeNull()
+  })
+
+  it('the markers of sent creates go too, whoever sent them; another key stays', async () => {
+    localStorage.setItem('crm:new-transaction-sent:anna', '{}')
+    localStorage.setItem('crm:new-transaction-sent:ivan', '{}')
+    localStorage.setItem('crm:new-transaction:anna', '{}')
+    hoisted.mockDel.mockResolvedValueOnce(undefined)
+    await purgePersistedBeforeReload()
+    expect(localStorage.getItem('crm:new-transaction-sent:anna')).toBeNull()
+    expect(localStorage.getItem('crm:new-transaction-sent:ivan')).toBeNull()
+    expect(localStorage.getItem('crm:new-transaction:anna')).toBe('{}')
+    localStorage.removeItem('crm:new-transaction:anna')
   })
 
   it('settles when the delete fails', async () => {

@@ -29,9 +29,9 @@ const isRunning = (j: UploadJob) => j.state === 'uploading'
  * it. Mounted once in the shell's `uploads` slot and portalled to <body>, so it is `position:
  * fixed` against the viewport whatever chrome holds the slot, and never moves content (OD-4).
  * Phone: left 12, right 80 (clear of the FAB), 16 above the tab bar. ≥ 640: bottom-right, 24 px
- * from both edges, 420 wide.
+ * from both edges, 420 wide. `money`: the pill of the creates on their way, at the very base.
  */
-export function UploadIndicator() {
+export function UploadIndicator({ money }: { money?: React.ReactNode }) {
   const { i18n } = useLingui()
   const toasts = useVisibleFeedback()
   useUndoShortcut(toasts)
@@ -54,6 +54,9 @@ export function UploadIndicator() {
         'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
         'right-20 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] left-3',
         'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
+        // Left of a docked panel, whose buttons end in the same corner.
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+        '[body:has([data-docked])_&]:right-[504px]',
       )}
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}
@@ -61,6 +64,7 @@ export function UploadIndicator() {
         <FeedbackToast key={entry.id} entry={entry} />
       ))}
       <UploadPill announce={announce} />
+      {money}
       {/* The one polite region for the whole corner: mounted empty, so every message is a change
           inside an existing region (a region inserted with its text is not reliably announced). */}
       <span role="status" data-testid="feedback-live" className="sr-only">

@@ -9,45 +9,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import type { ReceiptState } from '../../ReceiptInput'
 import type { ProjectOption, UserOption } from '../create-transaction/shared'
-
-// ReceiptInput owns upload mutations — replace it with a button that emits a change.
-vi.mock('../../ReceiptInput', () => ({
-  ReceiptInput: (props: {
-    onChange: (s: ReceiptState) => void
-    explorerOnly: boolean
-    label: string
-    error?: string
-    errorTestId?: string
-  }) => (
-    <button
-      data-testid="fake-receipt-input"
-      data-explorer-only={String(props.explorerOnly)}
-      data-label={props.label}
-      data-error={props.error ?? ''}
-      data-error-testid={props.errorTestId}
-      onClick={() =>
-        props.onChange({
-          mode: 'url',
-          documentId: null,
-          externalUrl: 'https://x.test/r',
-          fileName: '',
-          previewUrl: null,
-          mimeType: '',
-        })
-      }
-    />
-  ),
-  emptyReceiptState: () => ({}),
-}))
 
 import { AdminIncomeReceiverField } from '../create-transaction/AdminIncomeReceiverField'
 import { ExpenseCategoryField } from '../create-transaction/ExpenseCategoryField'
 import { ProjectSelectSection } from '../create-transaction/ProjectSelectSection'
-import { ReceiptField } from '../create-transaction/ReceiptField'
 import { SalaryFields } from '../create-transaction/SalaryFields'
-import { TypeSelector } from '../create-transaction/TypeSelector'
 
 const ADMINS: UserOption[] = [
   { id: 'adm-1', displayName: 'Alice Admin', role: 'ADMIN' },
@@ -92,10 +59,10 @@ describe('AdminIncomeReceiverField', () => {
 
   it('error state: red border + the message', () => {
     renderField({ fieldErrors: { receiver: 'Виберіть отримувача' } })
-    expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveClass(
-      'h-9',
-      'text-sm',
-      'border-destructive',
+    expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveClass('border-destructive')
+    expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveAttribute(
+      'aria-invalid',
+      'true',
     )
     expect(screen.getByTestId('admin-income-error-receiver')).toHaveTextContent(
       'Виберіть отримувача',
@@ -105,7 +72,7 @@ describe('AdminIncomeReceiverField', () => {
   it('no error: plain border and no message', () => {
     renderField()
     const trigger = screen.getByTestId('admin-income-receiver-trigger')
-    expect(trigger).toHaveClass('h-9', 'text-sm')
+    expect(trigger).toHaveClass('h-12', 'text-base')
     expect(trigger).not.toHaveClass('border-destructive')
     expect(screen.queryByTestId('admin-income-error-receiver')).not.toBeInTheDocument()
   })
@@ -157,9 +124,11 @@ describe('SalaryFields', () => {
   it('receiver error: red border + message; otherwise neither', () => {
     renderField({ fieldErrors: { receiver: 'Виберіть співробітника' } })
     expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveClass(
-      'h-9',
-      'text-sm',
       'border-destructive',
+    )
+    expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveAttribute(
+      'aria-invalid',
+      'true',
     )
     expect(screen.getByTestId('create-transaction-error-receiver')).toHaveTextContent(
       'Виберіть співробітника',
@@ -208,59 +177,6 @@ describe('SalaryFields', () => {
       'create-transaction-salary-month',
     )
   })
-
-  it('stacks the receiver and month fields in one column below sm, two from sm', () => {
-    renderField()
-    expect(screen.getByTestId('create-transaction-salary-grid')).toHaveClass(
-      'grid-cols-1',
-      'sm:grid-cols-2',
-    )
-  })
-})
-
-describe('TypeSelector', () => {
-  it('marks the active type and reports a click on another one', () => {
-    const onSelectType = vi.fn()
-    ui(
-      <TypeSelector
-        availableTypes={['ADMIN_INCOME', 'EXPENSE']}
-        type="ADMIN_INCOME"
-        onSelectType={onSelectType}
-        isAdmin
-      />,
-    )
-    const active = screen.getByTestId('create-transaction-type-admin_income')
-    const inactive = screen.getByTestId('create-transaction-type-expense')
-    expect(active).toHaveClass(
-      'flex',
-      'items-center',
-      'gap-3',
-      'rounded-lg',
-      'border',
-      'px-3',
-      'py-2',
-      'text-left',
-      'transition-all',
-      'border-primary',
-      'bg-primary/8',
-      'text-foreground',
-    )
-    expect(inactive).toHaveClass(
-      'flex',
-      'items-center',
-      'gap-3',
-      'rounded-lg',
-      'border',
-      'border-border',
-      'bg-muted/20',
-      'text-muted-foreground',
-      'hover:border-border/80',
-      'hover:bg-muted/40',
-    )
-    expect(inactive).not.toHaveClass('border-primary')
-    fireEvent.click(inactive)
-    expect(onSelectType).toHaveBeenCalledWith('EXPENSE')
-  })
 })
 
 describe('ExpenseCategoryField', () => {
@@ -294,49 +210,6 @@ describe('ExpenseCategoryField', () => {
   })
 })
 
-describe('ReceiptField', () => {
-  function renderField(fieldErrors: Record<string, string> = {}) {
-    const props = {
-      receipt: {} as ReceiptState,
-      setReceipt: vi.fn(),
-      clearFieldError: vi.fn(),
-      fieldErrors,
-      isExplorerOnly: true,
-    }
-    ui(<ReceiptField {...props} />)
-    return props
-  }
-
-  it('forwards the explorer-only mode and the mandatory label', () => {
-    renderField()
-    const input = screen.getByTestId('fake-receipt-input')
-    expect(input).toHaveAttribute('data-explorer-only', 'true')
-    expect(input).toHaveAttribute('data-label', 'Чек / підтвердження *')
-  })
-
-  it('a change is stored and clears the receipt error', () => {
-    const props = renderField()
-    fireEvent.click(screen.getByTestId('fake-receipt-input'))
-    expect(props.setReceipt).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: 'url', externalUrl: 'https://x.test/r' }),
-    )
-    expect(props.clearFieldError).toHaveBeenCalledWith('receipt')
-  })
-
-  it('hands the receipt error to the input, which shows it under the field', () => {
-    renderField({ receipt: 'Додайте чек' })
-    const input = screen.getByTestId('fake-receipt-input')
-    expect(input).toHaveAttribute('data-error', 'Додайте чек')
-    expect(input).toHaveAttribute('data-error-testid', 'create-transaction-error-receipt')
-    expect(screen.queryByText('Додайте чек')).not.toBeInTheDocument()
-  })
-
-  it('hands over no error when there is none', () => {
-    renderField()
-    expect(screen.getByTestId('fake-receipt-input')).toHaveAttribute('data-error', '')
-  })
-})
-
 describe('ProjectSelectSection', () => {
   const OWN: ProjectOption = { id: 'p-own', name: 'Own Project', seniorId: 'u-1' }
   const ADMIN_POOL: ProjectOption = { id: 'p-admin', name: 'Admin Pool Project', seniorId: 'u-1' }
@@ -355,6 +228,7 @@ describe('ProjectSelectSection', () => {
       adminProjects: [ADMIN_POOL],
       dropProjects: [DROP_POOL],
       myProjects: [OWN],
+      offered: [OWN, ADMIN_POOL, DROP_POOL],
       projects: [OWN, ADMIN_POOL, DROP_POOL],
       userId: 'u-1',
       onProjectChange: vi.fn(),
@@ -373,17 +247,17 @@ describe('ProjectSelectSection', () => {
   }
 
   it('ADMIN_INCOME offers the admin pool', async () => {
-    renderSection({ type: 'ADMIN_INCOME' })
+    renderSection({ type: 'ADMIN_INCOME', offered: [ADMIN_POOL] })
     expect(await optionNames()).toEqual(['Admin Pool Project'])
   })
 
   it('DROP_INCOME offers the drop pool', async () => {
-    renderSection({ type: 'DROP_INCOME' })
+    renderSection({ type: 'DROP_INCOME', offered: [DROP_POOL] })
     expect(await optionNames()).toEqual(['Drop Pool Project'])
   })
 
   it('SENIOR_INCOME offers the senior pool', async () => {
-    renderSection({ type: 'SENIOR_INCOME' })
+    renderSection({ type: 'SENIOR_INCOME', offered: [OWN] })
     expect(await optionNames()).toEqual(['Own Project'])
   })
 
@@ -397,9 +271,14 @@ describe('ProjectSelectSection', () => {
   it('project error: red border + message; otherwise neither', () => {
     renderSection({ fieldErrors: { project: 'Виберіть проєкт' } })
     expect(screen.getByTestId('create-transaction-project-trigger')).toHaveClass(
-      'h-9',
-      'text-sm',
       'border-destructive',
+    )
+    expect(screen.getByTestId('create-transaction-project-trigger')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    expect(screen.getByTestId('create-transaction-project-trigger')).toHaveAccessibleDescription(
+      'Виберіть проєкт',
     )
     expect(screen.getByTestId('create-transaction-error-project')).toHaveTextContent(
       'Виберіть проєкт',
@@ -408,6 +287,9 @@ describe('ProjectSelectSection', () => {
 
   it('no project error: plain border, no message', () => {
     renderSection()
+    expect(screen.getByTestId('create-transaction-project-trigger')).not.toHaveAttribute(
+      'aria-describedby',
+    )
     expect(screen.getByTestId('create-transaction-project-trigger')).not.toHaveClass(
       'border-destructive',
     )

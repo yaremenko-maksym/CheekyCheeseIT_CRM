@@ -50,6 +50,8 @@ interface SheetContentProps
     VariantProps<typeof sheetVariants> {
   /** Default `true`. `false` drops the built-in close control (e.g. while a write is in flight). */
   showCloseButton?: boolean | undefined
+  /** Extra classes for the scrim (e.g. `backdrop-blur-none` where the page must stay legible). */
+  overlayClassName?: string | undefined
 }
 
 const SheetContent = React.forwardRef<
@@ -62,6 +64,7 @@ const SheetContent = React.forwardRef<
       className,
       children,
       showCloseButton = true,
+      overlayClassName,
       onOpenAutoFocus,
       onCloseAutoFocus,
       onInteractOutside,
@@ -74,12 +77,11 @@ const SheetContent = React.forwardRef<
     const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
     return (
       <SheetPortal>
-        <SheetOverlay />
+        <SheetOverlay className={overlayClassName} />
         <SheetPrimitive.Content
           ref={ref}
           className={cn(sheetVariants({ side }), className)}
-          onOpenAutoFocus={focus.onOpenAutoFocus}
-          onCloseAutoFocus={focus.onCloseAutoFocus}
+          {...focus}
           onInteractOutside={keepOpenOnToast(onInteractOutside)}
           {...props}
         >

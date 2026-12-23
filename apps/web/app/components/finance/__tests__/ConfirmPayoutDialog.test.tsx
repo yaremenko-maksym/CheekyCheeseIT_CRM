@@ -12,7 +12,7 @@
  * synchronously so we can assert which api method fires. `manualConfirmPayout`
  * stays mocked only to prove the dialog never calls it.
  */
-import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
+import { afterEach, describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
 import {
   render as rtlRender,
   screen,
@@ -25,7 +25,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { AxiosError } from 'axios'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
-import { API_ERROR_MESSAGES, kyivToday } from '@crm/shared'
+import { kyivToday } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 beforeAll(async () => {
@@ -59,10 +59,10 @@ const getCashPartiesMock = vi.fn(() => Promise.resolve(CASH_PARTIES))
 // ─── mocks ───────────────────────────────────────────────────────────────────
 
 const invalidateQueriesMock = vi.fn()
-let capturedMutationFn: (() => Promise<unknown>) | undefined
 let capturedOnSuccess: (() => void) | undefined
-let capturedOnError: ((err: unknown) => void) | undefined
 let capturedOnSettled: (() => void) | undefined
+let mutationError: unknown = null
+const resetMock = vi.fn()
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
@@ -72,25 +72,23 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useMutation: ({
       mutationFn,
       onSuccess,
-      onError,
       onSettled,
     }: {
-      mutationFn: () => Promise<unknown>
-      onSuccess?: () => void
-      onError?: (err: unknown) => void
-      onSettled?: () => void
+      mutationFn: (sent: unknown) => Promise<unknown>
+      onSuccess?: (data: unknown, sent: unknown) => void
+      onSettled?: (data: unknown, err: unknown, sent: unknown) => void
     }) => {
-      capturedMutationFn = mutationFn
-      capturedOnSuccess = onSuccess
-      capturedOnError = onError
-      capturedOnSettled = onSettled
+      const current = { isCurrent: () => true }
+      capturedOnSuccess = () => onSuccess?.(undefined, current)
+      capturedOnSettled = () => onSettled?.(undefined, null, current)
       return {
         // mutate() runs the real mutationFn so the test can assert the api call.
-        mutate: () => {
-          void mutationFn()
+        mutate: (sent: unknown) => {
+          void mutationFn(sent)
         },
         isPending: false,
-        error: null,
+        error: mutationError,
+        reset: resetMock,
       }
     },
   }
@@ -137,6 +135,7 @@ vi.mock('@/components/ui/date-picker', () => ({
 }))
 
 import { toast } from 'sonner'
+import { OfflineWriteError, UnknownOutcomeError } from '@/routes/_authenticated/finance/row-writes'
 import { ConfirmPayoutDialog } from '../ConfirmPayoutDialog'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -188,13 +187,12 @@ async function pickRecipient(id: string) {
 async function runMutation() {
   // mutationFn is async; flush it so the api mock is observed before asserting.
   await act(async () => {
-    await capturedMutationFn?.()
+    fireEvent.click(screen.getByTestId('confirm-payout-submit'))
   })
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  capturedMutationFn = undefined
   capturedOnSuccess = undefined
   currentUser = ADMIN_USER
 })
@@ -244,6 +242,8 @@ describe('ConfirmPayoutDialog', () => {
     expect(screen.getByText(/Не раніше дати транзакції/)).toHaveTextContent('10.01.2099')
 
     fireEvent.change(date, { target: { value: '2099-01-11' } })
+    await pickRecipient('admin-b')
+    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value: HASH } })
     await runMutation()
     expect(confirmPayoutMock).toHaveBeenCalledWith(
       'tx-1',
@@ -529,26 +529,6 @@ describe('ConfirmPayoutDialog', () => {
     expect(toast.success).toHaveBeenCalledWith('Оплату підтверджено')
   })
 
-  // QA-LOW-1 (#1689): the API's `message` is the English fallback of `code`.
-  it('onError translates the API error by code instead of printing its English message', () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    const message = 'The specified transaction hash is invalid'
-    capturedOnError?.(
-      Object.assign(new AxiosError('Request failed'), {
-        response: { data: { statusCode: 400, code: 'FINANCE_TX_HASH_INVALID', message } },
-      }),
-    )
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      API_ERROR_MESSAGES.FINANCE_TX_HASH_INVALID.message,
-    )
-  })
-
-  it('onError falls back to the generic text when the error carries none', () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    capturedOnError?.({})
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося підтвердити оплату')
-  })
-
   // Sender row — `senderName ?? displayCounterpartyLabel(senderLabel, …) ?? '—'`.
   // The span carries title={senderDisplay}, so getByTitle pins the exact text and
   // a `??` → `&&` swap fails on at least one of these cases.
@@ -741,5 +721,55 @@ describe('ConfirmPayoutDialog — recipient list failure and empty states (CR-L-
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     expect(screen.queryByTestId('confirm-payout-recipients-empty')).not.toBeInTheDocument()
     expect(screen.queryByTestId('confirm-payout-recipients-error')).not.toBeInTheDocument()
+  })
+})
+
+describe('ConfirmPayoutDialog — a definite failure is inline (§9.2, SOL3-M-8)', () => {
+  afterEach(() => {
+    mutationError = null
+  })
+
+  it('the backend message shows as role="alert" above the primary, not a toast', () => {
+    mutationError = Object.assign(new AxiosError('x'), {
+      response: {
+        status: 409,
+        data: {
+          statusCode: 409,
+          code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING',
+          message: 'Raw server text',
+        },
+      },
+    })
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Транзакція, з якої виникло зобов’язання, вже не очікує виплати',
+    )
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('offline: the definite offline text', () => {
+    mutationError = new OfflineWriteError()
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Немає з’єднання. Нічого не змінено, дані у формі залишились.',
+    )
+  })
+
+  it('an unknown outcome shows nothing inline', () => {
+    mutationError = new UnknownOutcomeError(new Error('x'))
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('ConfirmPayoutDialog — a failure does not follow to the next payout (SOL4-L-1)', () => {
+  it('the mutation is reset when the dialog closes or shows another row', () => {
+    const { rerender } = render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    resetMock.mockClear()
+    rerender(<ConfirmPayoutDialog tx={null} onClose={vi.fn()} />)
+    expect(resetMock).toHaveBeenCalled()
+    resetMock.mockClear()
+    rerender(<ConfirmPayoutDialog tx={makeTx({ id: 'other-payout' })} onClose={vi.fn()} />)
+    expect(resetMock).toHaveBeenCalled()
   })
 })

@@ -1,0 +1,574 @@
+/**
+ * The money-draft model: a sent create owns its request and its key until the server gives a definite
+ * answer. The key never comes from comparing data, and the drafts of one person never reach another.
+ */
+import { act, renderHook } from '@testing-library/react'
+import { AxiosError } from 'axios'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const auth = vi.hoisted(() => ({ user: { id: 'adm' } as { id: string } | null }))
+vi.mock('@/context/auth', () => ({ useAuth: () => auth }))
+const release = vi.hoisted(() => vi.fn())
+const hold = vi.hoisted(() => vi.fn(() => release))
+vi.mock('@/lib/reload-guard', () => ({ holdReload: hold }))
+
+import {
+  clearSheetRequest,
+  discardDraft,
+  getCreateDraft,
+  isUnresolved,
+  keepDraftEdits,
+  openDraft,
+  openPrefilled,
+  resetCreateDrafts,
+  sendAgain,
+  sendCorrected,
+  sendCreate,
+  useCreateDrafts,
+  useSheetRequest,
+} from '../create-drafts'
+import { OfflineWriteError, SessionUncheckedError } from '../row-writes'
+import { setSessionCheck } from '@/lib/session-check'
+import { answers, content, http, listenersOf, noAnswer } from './draft-fixtures'
+
+const START = Date.parse('2026-12-20T10:00:00Z')
+const markers = (userId = 'adm') =>
+  JSON.parse(localStorage.getItem(`crm:new-transaction-sent:${userId}`) ?? '{}') as object
+const phaseOf = (id: string) => getCreateDraft(id)?.phase
+/** What the server says about the session, and what this page last heard. */
+const session = {
+  confirmUserId: vi.fn<() => Promise<string | null | undefined>>(),
+  knownUserId: vi.fn<() => string | null | undefined>(),
+}
+const settle = () => act(async () => {})
+const goOffline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: START, toFake: ['Date'] })
+  localStorage.clear()
+  auth.user = { id: 'adm' }
+  resetCreateDrafts()
+  vi.clearAllMocks()
+  session.confirmUserId.mockReset().mockResolvedValue('adm')
+  session.knownUserId.mockReset().mockReturnValue('adm')
+  setSessionCheck(session)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('the answer decides what becomes of the draft', () => {
+  it('saving: the request is out once, under a key of its own, and the reload is held', () => {
+    const { send } = answers()
+    const id = sendCreate('adm', content({ send }))
+    expect(getCreateDraft(id)).toMatchObject({
+      id,
+      userId: 'adm',
+      phase: 'saving',
+      sentAt: START,
+      firstSentAt: START,
+      settledAt: null,
+      error: null,
+      savedId: null,
+    })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith(getCreateDraft(id)!.key)
+    expect(getCreateDraft(id)!.key).not.toBe(id)
+    expect(hold).toHaveBeenCalledWith('mutation')
+    expect(markers()).toEqual({
+      [id]: {
+        t: START,
+        last: START,
+        phase: 'sent',
+        amount: -100,
+        currency: 'USD',
+        page: expect.any(String),
+      },
+    })
+  })
+
+  it('saved: it stays until the lists are read again, then it is gone with its marker', async () => {
+    const { send, ok } = answers()
+    let refreshed!: () => void
+    const refresh = vi.fn(() => new Promise<void>((done) => (refreshed = done)))
+    const onSaved = vi.fn()
+    const id = sendCreate('adm', content({ send, refresh, onSaved }))
+    vi.setSystemTime(START + 2000)
+    await ok(0, { id: 'tx-9' })
+    expect(getCreateDraft(id)).toMatchObject({
+      phase: 'saved',
+      savedId: 'tx-9',
+      settledAt: START + 2000,
+    })
+    expect(onSaved).toHaveBeenCalledWith('tx-9')
+    expect(markers()).toEqual({})
+    expect(release).not.toHaveBeenCalled()
+    await act(async () => refreshed())
+    expect(getCreateDraft(id)).toBeUndefined()
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed refresh after a save does not keep the draft', async () => {
+    const { send, ok } = answers()
+    const id = sendCreate('adm', content({ send, refresh: () => Promise.reject(new Error('x')) }))
+    await ok()
+    expect(getCreateDraft(id)).toBeUndefined()
+  })
+
+  it.each([
+    ['null', null],
+    ['a string', 'tx-9'],
+    ['a row without an id', { amount: 1 }],
+    ['an id that is no string', { id: 7 }],
+  ])('an answer with %s is a success without a row to open', async (_what, value) => {
+    const { send, ok } = answers()
+    const onSaved = vi.fn()
+    sendCreate('adm', content({ send, onSaved }))
+    await ok(0, value)
+    expect(onSaved).toHaveBeenCalledWith(null)
+  })
+
+  it.each([
+    ['a 400', http(400), 'failed'],
+    ['a 409', http(409), 'failed'],
+    ['a 499', http(499), 'failed'],
+    ['a 500', http(500), 'unknown'],
+    ['a 504', http(504), 'unknown'],
+    ['no answer', noAnswer(), 'unknown'],
+    [
+      'a wait that ran out',
+      new AxiosError('timeout of 90000ms exceeded', 'ECONNABORTED'),
+      'unknown',
+    ],
+  ] as const)('%s: the draft is kept', async (_what, error, phase) => {
+    const { send, fail } = answers()
+    const refresh = vi.fn(() => Promise.reject(new Error('offline by now')))
+    const id = sendCreate('adm', content({ send, refresh }))
+    vi.setSystemTime(START + 3000)
+    await fail(error)
+    expect(getCreateDraft(id)).toMatchObject({ phase, error, settledAt: START + 3000 })
+    expect(isUnresolved(getCreateDraft(id)!)).toBe(true)
+    // The row may be there, or the server knows the key: the list must show it.
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(markers()).toEqual({
+      [id]: {
+        t: START,
+        last: START,
+        phase: phase === 'failed' ? 'failed' : 'sent',
+        amount: -100,
+        currency: 'USD',
+        page: expect.any(String),
+      },
+    })
+    expect(release).not.toHaveBeenCalled()
+  })
+
+  it('offline is a definite failure: nothing is sent and nothing is read again', async () => {
+    goOffline()
+    const body = content()
+    const id = sendCreate('adm', body)
+    await act(async () => {})
+    expect(body.send).not.toHaveBeenCalled()
+    expect(body.refresh).not.toHaveBeenCalled()
+    expect(getCreateDraft(id)).toMatchObject({ phase: 'failed', sentAt: START })
+    expect(getCreateDraft(id)!.error).toBeInstanceOf(OfflineWriteError)
+    expect(markers()).toMatchObject({ [id]: { phase: 'failed' } })
+  })
+
+  it('an answer after everything was forgotten leaves no draft behind', async () => {
+    const { send, ok } = answers()
+    const id = sendCreate('adm', content({ send }))
+    resetCreateDrafts()
+    await ok()
+    expect(getCreateDraft(id)).toBeUndefined()
+  })
+
+  it('only failed and unknown wait for the person', () => {
+    const id = sendCreate('adm', content())
+    expect(isUnresolved(getCreateDraft(id)!)).toBe(false)
+  })
+})
+
+describe('the key', () => {
+  it('an unknown draft goes again with the same request and the same key', async () => {
+    const { send, fail, ok } = answers()
+    const id = sendCreate('adm', content({ send }))
+    await fail(noAnswer())
+    vi.setSystemTime(START + 60_000)
+    sendAgain(id)
+    await settle()
+    // The row may be of the first attempt, so its time is kept beside the one of the latest.
+    expect(getCreateDraft(id)).toMatchObject({
+      phase: 'saving',
+      sentAt: START + 60_000,
+      firstSentAt: START,
+    })
+    expect(markers()).toMatchObject({ [id]: { t: START, last: START + 60_000 } })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
+    expect(hold).toHaveBeenCalledTimes(1)
+    await ok(1)
+    expect(getCreateDraft(id)).toBeUndefined()
+  })
+
+  it('a refusal after a lost answer proves nothing about the first attempt: still unknown', async () => {
+    const { send, fail } = answers()
+    const id = sendCreate('adm', content({ send }))
+    await fail(noAnswer())
+    vi.setSystemTime(START + 60_000)
+    sendAgain(id)
+    await settle()
+    await fail(http(401), 1)
+    expect(getCreateDraft(id)).toMatchObject({
+      phase: 'unknown',
+      sentAt: START + 60_000,
+      firstSentAt: START,
+    })
+    sendAgain(id)
+    await settle()
+    expect(send.mock.calls[2]).toEqual(send.mock.calls[0])
+  })
+
+  it('an unknown draft sent again offline stays unknown, at the time it really left', async () => {
+    const { send, fail } = answers()
+    const body = content({ send })
+    const id = sendCreate('adm', body)
+    await fail(noAnswer())
+    goOffline()
+    vi.setSystemTime(START + 60_000)
+    sendAgain(id)
+    await act(async () => {})
+    expect(getCreateDraft(id)).toMatchObject({ phase: 'unknown', sentAt: START })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(body.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('a corrected failed draft is a new operation with a new key and the new request', async () => {
+    const first = answers()
+    const id = sendCreate('adm', content({ send: first.send }))
+    const oldKey = getCreateDraft(id)!.key
+    await first.fail(http(400))
+    vi.setSystemTime(START + 60_000)
+    const second = answers()
+    sendCorrected(id, content({ send: second.send, amount: 120 }))
+    await settle()
+    // Nothing was written under the old key, so the time of the new one counts.
+    expect(getCreateDraft(id)).toMatchObject({
+      id,
+      phase: 'saving',
+      amount: 120,
+      firstSentAt: START + 60_000,
+    })
+    expect(getCreateDraft(id)!.key).not.toBe(oldKey)
+    expect(first.send).toHaveBeenCalledTimes(1)
+    expect(second.send).toHaveBeenCalledWith(getCreateDraft(id)!.key)
+  })
+
+  it('a new create never takes the key of an unknown one, identical data included', async () => {
+    const { send, fail } = answers()
+    const first = sendCreate('adm', content({ send }))
+    await fail(noAnswer())
+    const second = sendCreate('adm', content({ send }))
+    expect(second).not.toBe(first)
+    expect(send.mock.calls[1]![0]).not.toBe(send.mock.calls[0]![0])
+    expect(phaseOf(first)).toBe('unknown')
+  })
+
+  it.each([
+    ['sending again', (id: string) => sendAgain(id)],
+    ['a correction', (id: string) => sendCorrected(id, content())],
+  ])('%s does nothing while the request is on its way, or for a draft that ended', (_w, run) => {
+    const body = content()
+    const id = sendCreate('adm', body)
+    const before = getCreateDraft(id)
+    run(id)
+    run('gone')
+    expect(getCreateDraft(id)).toBe(before)
+    expect(body.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('an unknown draft cannot be corrected, a failed one cannot be replayed', async () => {
+    const unknown = answers()
+    const failed = answers()
+    const a = sendCreate('adm', content({ send: unknown.send }))
+    const b = sendCreate('adm', content({ send: failed.send }))
+    await unknown.fail(noAnswer())
+    await failed.fail(http(400))
+    sendCorrected(a, content())
+    sendAgain(b)
+    expect([phaseOf(a), phaseOf(b)]).toEqual(['unknown', 'failed'])
+  })
+})
+
+describe('what the person does with a kept draft', () => {
+  it('deletes it: the marker and the reload hold go too, another draft stays', async () => {
+    const { send, fail } = answers()
+    const id = sendCreate('adm', content({ send }))
+    const other = sendCreate('adm', content())
+    await fail(noAnswer())
+    discardDraft(id)
+    expect(getCreateDraft(id)).toBeUndefined()
+    expect(phaseOf(other)).toBe('saving')
+    expect(Object.keys(markers())).toEqual([other])
+    expect(release).toHaveBeenCalledTimes(1)
+    resetCreateDrafts()
+    // The hold of the deleted draft was let go once, not again.
+    expect(release).toHaveBeenCalledTimes(2)
+  })
+
+  it('an unclear amount stays in the form; the draft keeps the one it was sent with', async () => {
+    const { send, fail } = answers()
+    const id = sendCreate('adm', content({ send }))
+    await fail(http(400))
+    const { form } = content({ form: { amount: '1,000' } })
+    keepDraftEdits(id, { type: 'SALARY', amount: Number.NaN, currency: 'USD', form })
+    expect(getCreateDraft(id)).toMatchObject({ amount: 100, form: { amount: '1,000' } })
+  })
+
+  it('cannot delete one that is on its way', () => {
+    const id = sendCreate('adm', content())
+    discardDraft(id)
+    discardDraft('gone')
+    expect(phaseOf(id)).toBe('saving')
+  })
+
+  it('minimises a failed one: the corrections are kept in it', async () => {
+    const { send, fail } = answers()
+    const id = sendCreate('adm', content({ send }))
+    const { form } = content({ form: { notes: 'Виправлено' } })
+    const edits = { type: 'EXPENSE', amount: 7, currency: 'EUR', form } as const
+    keepDraftEdits(id, edits)
+    expect(getCreateDraft(id)).toMatchObject({ amount: 100 })
+    await fail(http(400))
+    keepDraftEdits(id, edits)
+    expect(getCreateDraft(id)).toMatchObject({ ...edits, phase: 'failed' })
+    keepDraftEdits('gone', edits)
+    expect(getCreateDraft('gone')).toBeUndefined()
+  })
+})
+
+describe('what a person sees', () => {
+  const drafts = () => renderHook(() => useCreateDrafts())
+  const request = () => renderHook(() => useSheetRequest())
+
+  it('only the own drafts, in the order they were sent, as they change', async () => {
+    const { send, fail } = answers()
+    const { result, unmount } = drafts()
+    expect(result.current).toEqual([])
+    let ids: string[] = []
+    act(() => {
+      ids = [sendCreate('adm', content({ send })), sendCreate('adm', content())]
+      sendCreate('other', content())
+    })
+    expect(result.current.map((d) => d.id)).toEqual(ids)
+    await fail(noAnswer())
+    expect(result.current.map((d) => d.phase)).toEqual(['unknown', 'saving'])
+    unmount()
+  })
+
+  it('a signed-out page has none', () => {
+    auth.user = null
+    expect(drafts().result.current).toEqual([])
+  })
+
+  it('a page that is gone is not told any more', () => {
+    let view!: ReturnType<typeof drafts>
+    const left = listenersOf(() => (view = drafts()))
+    expect(left()).toBe(1)
+    view.unmount()
+    expect(left()).toBe(0)
+  })
+
+  it('the next person sees nothing of it, not even a late answer; the first one finds it', async () => {
+    const { send, fail } = answers()
+    const { result, rerender } = drafts()
+    let id = ''
+    act(() => {
+      id = sendCreate('adm', content({ send }))
+    })
+    auth.user = { id: 'other' }
+    rerender()
+    expect(result.current).toEqual([])
+    await fail(http(400))
+    expect(result.current).toEqual([])
+    expect(markers('other')).toEqual({})
+    auth.user = { id: 'adm' }
+    rerender()
+    expect(result.current).toMatchObject([{ id, phase: 'failed' }])
+  })
+
+  it('an asked draft opens for its owner only, and closes the sheet once it is saved', async () => {
+    const { send, ok } = answers()
+    const { result, rerender } = request()
+    expect(result.current).toBeNull()
+    let id = ''
+    act(() => {
+      id = sendCreate('adm', content({ send, refresh: () => new Promise(() => {}) }))
+      openDraft(id)
+    })
+    expect(result.current).toEqual({ draftId: id })
+    auth.user = { id: 'other' }
+    rerender()
+    expect(result.current).toBeNull()
+    auth.user = null
+    rerender()
+    expect(result.current).toBeNull()
+    auth.user = { id: 'adm' }
+    rerender()
+    expect(result.current).toEqual({ draftId: id })
+    await ok()
+    expect(result.current).toBeNull()
+  })
+
+  it('a draft that is gone opens nothing, for a signed-out page neither', () => {
+    const { result, rerender } = request()
+    act(() => void sendCreate('adm', content()))
+    act(() => openDraft('gone'))
+    expect(result.current).toBeNull()
+    auth.user = null
+    rerender()
+    expect(result.current).toBeNull()
+  })
+
+  it('an asked draft is found among those of other people', () => {
+    const { result } = request()
+    let id = ''
+    act(() => {
+      sendCreate('other', content())
+      id = sendCreate('adm', content())
+      openDraft(id)
+    })
+    expect(result.current).toEqual({ draftId: id })
+  })
+
+  it('a prefilled form opens for the person it was asked for', () => {
+    const { result, rerender } = request()
+    act(() => openPrefilled('adm', { amount: '12', currency: 'EUR' }))
+    expect(result.current).toMatchObject({ prefill: { amount: '12', currency: 'EUR' } })
+    auth.user = { id: 'other' }
+    rerender()
+    expect(result.current).toBeNull()
+  })
+
+  it('a closed sheet takes its request back; with none, nothing is told', () => {
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders++
+      return useSheetRequest()
+    })
+    act(() => openPrefilled('adm', { amount: '12', currency: 'EUR' }))
+    act(() => clearSheetRequest())
+    expect(result.current).toBeNull()
+    const before = renders
+    act(() => clearSheetRequest())
+    expect(renders).toBe(before)
+  })
+})
+
+describe('a resend goes out only for the person the server still knows', () => {
+  const kept = async (error: unknown) => {
+    const server = answers()
+    const body = content({ send: server.send })
+    const id = sendCreate('adm', body)
+    vi.setSystemTime(START + 2000)
+    await server.fail(error)
+    vi.setSystemTime(START + 60_000)
+    vi.mocked(body.refresh).mockClear()
+    return { id, before: getCreateDraft(id)!, server, body, marker: markers() }
+  }
+
+  it('while the server is asked it says so, not «saving», and a second tap asks nothing more', async () => {
+    let answer!: (id: string) => void
+    session.confirmUserId.mockReturnValue(new Promise((done) => (answer = done)))
+    const { id, server, before } = await kept(noAnswer())
+    sendAgain(id)
+    sendAgain(id)
+    // Nothing has left the device yet, so the time of the send is still the old one.
+    expect(getCreateDraft(id)).toEqual({ ...before, isChecking: true })
+    // The answer is still to come, so the draft can be neither deleted nor changed.
+    discardDraft(id)
+    expect(getCreateDraft(id)).toMatchObject({ isChecking: true })
+    expect(server.send).toHaveBeenCalledTimes(1)
+    await act(async () => answer('adm'))
+    expect(getCreateDraft(id)).toMatchObject({ phase: 'saving', isChecking: false })
+    expect(session.confirmUserId).toHaveBeenCalledTimes(1)
+    expect(server.send).toHaveBeenCalledTimes(2)
+    expect(server.send).toHaveBeenLastCalledWith(before.key)
+  })
+
+  it.each([
+    ['another person', 'other'],
+    ['nobody', null],
+  ])('%s: nothing is sent, the draft is as it was', async (_who, userId) => {
+    session.confirmUserId.mockResolvedValue(userId)
+    const { id, before, server, body, marker } = await kept(noAnswer())
+    sendAgain(id)
+    await settle()
+    expect(server.send).toHaveBeenCalledTimes(1)
+    expect(body.refresh).not.toHaveBeenCalled()
+    expect(getCreateDraft(id)).toEqual(before)
+    expect(markers()).toEqual(marker)
+  })
+
+  it('no answer about the session: nothing is sent, phase, key and times stay', async () => {
+    session.confirmUserId.mockResolvedValue(undefined)
+    const { id, before, server, marker } = await kept(noAnswer())
+    sendAgain(id)
+    await settle()
+    expect(server.send).toHaveBeenCalledTimes(1)
+    expect(getCreateDraft(id)).toEqual({ ...before, error: expect.any(SessionUncheckedError) })
+    expect(markers()).toEqual(marker)
+  })
+
+  it('a failed draft whose correction waits for the check takes no other one', async () => {
+    let answer!: (id: string) => void
+    session.confirmUserId.mockReturnValue(new Promise((done) => (answer = done)))
+    const { id } = await kept(http(400))
+    const first = content({ amount: 120 })
+    const second = content({ amount: 130 })
+    sendCorrected(id, first)
+    sendCorrected(id, second)
+    keepDraftEdits(id, { type: 'SALARY', amount: 7, currency: 'EUR', form: second.form })
+    expect(getCreateDraft(id)).toMatchObject({ amount: 120, currency: 'USD', isChecking: true })
+    await act(async () => answer('adm'))
+    expect(first.send).toHaveBeenCalledTimes(1)
+    expect(second.send).not.toHaveBeenCalled()
+  })
+
+  it('a correction that could not go out is kept in the failed draft, under its old key', async () => {
+    session.confirmUserId.mockResolvedValue(undefined)
+    const { id, before } = await kept(http(400))
+    const corrected = content({ amount: 120, form: { notes: 'Виправлено' } })
+    sendCorrected(id, corrected)
+    await settle()
+    expect(corrected.send).not.toHaveBeenCalled()
+    expect(getCreateDraft(id)).toEqual({
+      ...before,
+      ...corrected,
+      error: expect.any(SessionUncheckedError),
+    })
+  })
+
+  it('the first send asks nothing', async () => {
+    const body = content()
+    sendCreate('adm', body)
+    expect(body.send).toHaveBeenCalledTimes(1)
+    expect(session.confirmUserId).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['another person', 'other', 0],
+    ['nobody', null, 0],
+    ['the same person', 'adm', 1],
+    ['a page that has not heard yet', undefined, 1],
+  ])('a late answer for %s', async (_who, userId, told) => {
+    const { send, ok } = answers()
+    const onSaved = vi.fn()
+    const id = sendCreate('adm', content({ send, onSaved }))
+    session.knownUserId.mockReturnValue(userId)
+    await ok()
+    expect(onSaved).toHaveBeenCalledTimes(told)
+    expect(getCreateDraft(id)).toBeUndefined()
+  })
+})

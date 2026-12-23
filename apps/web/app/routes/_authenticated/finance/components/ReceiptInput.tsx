@@ -53,6 +53,10 @@ export interface ReceiptState {
   fileName: string
   previewUrl: string | null
   mimeType: string
+  /** The picked file, for the forms that upload through the queue (`receipt-upload.ts`). */
+  file?: File
+  /** Its job in the upload queue. */
+  uploadId?: string
 }
 
 export function emptyReceiptState(): ReceiptState {
@@ -90,6 +94,16 @@ export function receiptStateFromDocument(documentId: string | null): ReceiptStat
     previewUrl: null,
     mimeType: '',
   }
+}
+
+/** What the API takes: the one field of the chosen mode, the other null. */
+export function receiptFields(state: ReceiptState): {
+  receiptDocumentId: string | null
+  receiptExternalUrl: string | null
+} {
+  return state.mode === 'file'
+    ? { receiptDocumentId: state.documentId, receiptExternalUrl: null }
+    : { receiptDocumentId: null, receiptExternalUrl: state.externalUrl || null }
 }
 
 interface ReceiptInputProps {
@@ -378,7 +392,10 @@ export function ReceiptInput({
           single remaining tab in a 2-way toggle reads as broken, so the
           whole toggle disappears and only the url-input below renders. */}
       {!urlOnly && (
-        <div className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 p-0.5 overflow-hidden">
+        <div
+          data-receipt-modes
+          className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 p-0.5 overflow-hidden"
+        >
           {/* Pill: always 50% wide, slides via x transform — no size glitch */}
           <m.div
             className="absolute top-0.5 bottom-0.5 w-[calc(50%-1px)] rounded-[5px] bg-primary/15 border border-primary/30 pointer-events-none"
@@ -493,6 +510,9 @@ export function ReceiptInput({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
+              data-receipt-picker
+              data-invalid={shownError ? true : undefined}
+              aria-describedby={shownError ? errorId : undefined}
               className={cn(
                 'w-full rounded-lg border border-dashed border-border px-4 py-5 flex flex-col items-center gap-2 text-muted-foreground hover:border-primary/40 hover:bg-primary/3 transition-colors',
                 uploading && 'opacity-50 cursor-not-allowed',
@@ -515,7 +535,7 @@ export function ReceiptInput({
                   <div className="text-xs font-medium text-foreground/70">
                     {t`Натисніть, щоб вибрати файл`}
                   </div>
-                  <div className="text-[10px] mt-0.5">{t`JPG, PNG, PDF — до 10 МБ`}</div>
+                  <div className="text-[10px] mt-0.5">{t`JPG, PNG або PDF до 10 МБ`}</div>
                 </div>
               )}
             </button>
@@ -531,6 +551,8 @@ export function ReceiptInput({
         <div>
           <Input
             type="url"
+            aria-label={explorerOnly ? t`Посилання на транзакцію` : t`Посилання на чек`}
+            enterKeyHint="done"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
@@ -544,7 +566,7 @@ export function ReceiptInput({
             }}
             aria-invalid={!!shownError}
             aria-describedby={shownError ? errorId : undefined}
-            placeholder={explorerOnly ? 'https://etherscan.io/tx/0x...' : 'https://...'}
+            placeholder={explorerOnly ? 'https://etherscan.io/tx/0x' : 'https://'}
             className={cn(
               // Stryker disable next-line StringLiteral: size classes only; happy-dom computes no layout.
               'h-9 text-sm',

@@ -1,8 +1,17 @@
 import * as React from 'react'
-import { useDeviceClass } from '@/hooks/use-device-class'
+import { createPortal } from 'react-dom'
+import { useDeviceClass, useMediaQuery, type DeviceClass } from '@/hooks/use-device-class'
+import { cn } from '@/lib/utils'
 import { BottomSheet, type SheetDetents } from './bottom-sheet'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './sheet'
+
+/** From here a docked panel stands beside the page instead of over it. */
+const DOCK_QUERY = '(min-width: 90rem)'
+
+/** On the root of a page with a docked sheet: the room the open sheet takes. */
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+export const DOCK_ROOM = '[body:has([data-docked][data-state=open])_&]:pr-[480px]'
 
 // The sheet's own close, so one button serves all three presentations.
 const CloseContext = React.createContext<() => void>(() => {})
@@ -29,6 +38,17 @@ export function ResponsiveSheetClose(
   )
 }
 
+/**
+ * The device class a sheet is shown for: the one it opened with, until it closes. A rotation or a
+ * resize across a breakpoint then never remounts the content under the person's hands.
+ */
+export function useSheetDevice(open: boolean): DeviceClass {
+  const live = useDeviceClass()
+  const [opened, setOpened] = React.useState(live)
+  if (!open && opened !== live) setOpened(live)
+  return opened
+}
+
 export interface ResponsiveSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -38,6 +58,17 @@ export interface ResponsiveSheetProps {
   side?: 'right' | 'center' | undefined // tablet/desktop presentation; default 'right'
   dismissible?: boolean | undefined // default true; false while a write is in flight
   footer?: React.ReactNode | undefined // sticky action bar, above the keyboard on mobile
+  lead?: React.ReactNode | undefined // a text control before the title; it replaces the ✕ (not on 'center')
+  testId?: string | undefined // of the dialog element, the same in every presentation
+  initialFocus?: (() => HTMLElement | null) | undefined // focused on open; null = the first control
+  returnFocus?: (() => HTMLElement | null) | undefined // focused after the close; null = the opener
+  /**
+   * From 1440 px the side panel is not modal: it stands beside the page, which stays in view and in
+   * use. The page leaves the room for it with `DOCK_ROOM`. Not for `side="center"`.
+   */
+  docked?: boolean | undefined
+  /** Docked with input that would be lost: a press on the page asks to close instead of acting. */
+  guarded?: boolean | undefined
   children: React.ReactNode
 }
 
@@ -48,11 +79,11 @@ export interface ResponsiveSheetProps {
  *
  * `children` and `footer` render inside the active presentation, so nested popovers and selects
  * behave as in any dialog. Close from inside with `ResponsiveSheetClose` (or `onOpenChange(false)`),
- * never a presentation's own `*Close` part. Crossing a breakpoint while open swaps the presentation
- * and remounts both: keep form state above the sheet (a controlled form), not in uncontrolled
- * inputs. Focus and scroll position inside the content are not carried across. Keep the queries
- * the content reads above the sheet too (or give them a non-zero `staleTime`), so the remount
- * does not refetch.
+ * never a presentation's own `*Close` part. An open sheet keeps the presentation it
+ * opened with (`useSheetDevice`): crossing a breakpoint only resizes it and remounts nothing.
+ *
+ * `docked`: from 1440 px the side panel is a non-modal column beside the page. Crossing 1440 px
+ * mounts the content again, so what must survive lives above the sheet.
  *
  * `dismissible={false}`: Escape, an outside press, swipe-down, Android back and the built-in close
  * controls do not reach `onOpenChange` on any class; `ResponsiveSheetClose` still does. On mobile
@@ -76,9 +107,16 @@ export function ResponsiveSheet({
   side,
   dismissible = true,
   footer,
+  lead,
+  testId,
+  initialFocus,
+  returnFocus,
+  docked = false,
+  guarded = false,
   children,
 }: ResponsiveSheetProps): React.JSX.Element {
-  const device = useDeviceClass()
+  const device = useSheetDevice(open)
+  const hasRoom = useMediaQuery(DOCK_QUERY)
   const close = () => onOpenChange(false)
 
   if (device === 'mobile') {
@@ -92,6 +130,10 @@ export function ResponsiveSheet({
           detents={detents}
           dismissible={dismissible}
           footer={footer}
+          lead={lead}
+          testId={testId}
+          initialFocus={initialFocus}
+          returnFocus={returnFocus}
         >
           {children}
         </BottomSheet>
@@ -101,6 +143,18 @@ export function ResponsiveSheet({
 
   const handleOpenChange = (next: boolean) => {
     if (next || dismissible) onOpenChange(next)
+  }
+  const focusOnOpen = (event: Event) => {
+    const target = initialFocus?.()
+    if (!target) return
+    event.preventDefault()
+    target.focus()
+  }
+  const focusOnClose = (event: Event) => {
+    const target = returnFocus?.()
+    if (!target) return
+    event.preventDefault()
+    target.focus()
   }
   // Inner padding keeps focus rings of edge-to-edge fields clear of the scroll container's clip.
   const scrollArea = (
@@ -113,6 +167,9 @@ export function ResponsiveSheet({
         <Dialog open={open} onOpenChange={handleOpenChange}>
           <DialogContent
             data-presentation="center"
+            data-testid={testId}
+            onOpenAutoFocus={focusOnOpen}
+            onCloseAutoFocus={focusOnClose}
             showCloseButton={dismissible}
             className="flex max-h-[calc(var(--modal-height)-2rem)] flex-col"
           >
@@ -133,19 +190,55 @@ export function ResponsiveSheet({
     )
   }
 
+  const isBeside = docked && hasRoom
+  // Stryker disable all: layout only; happy-dom computes no layout.
+  const panel = cn(
+    'flex w-full flex-col sm:max-w-[400px] lg:max-w-[420px] min-[90rem]:max-w-[480px]',
+    // Under the top bar, over the guard.
+    isBeside && 'top-[calc(var(--safe-top)+3.5rem)] z-41 shadow-none',
+  )
+  // Stryker restore all
   return (
     <CloseContext.Provider value={close}>
-      <Sheet open={open} onOpenChange={handleOpenChange}>
+      {isBeside && open && guarded
+        ? createPortal(
+            // The page stays in view under it.
+            <div
+              aria-hidden
+              data-testid="sheet-guard"
+              className="fixed inset-0 z-40"
+              onClick={close}
+            />,
+            document.body,
+          )
+        : null}
+      <Sheet open={open} onOpenChange={handleOpenChange} modal={!isBeside}>
         <SheetContent
           side="right"
           data-presentation="side"
-          showCloseButton={dismissible}
-          className="flex w-full flex-col sm:max-w-[400px] lg:max-w-[420px] min-[90rem]:max-w-[480px]"
+          data-testid={testId}
+          onOpenAutoFocus={focusOnOpen}
+          onCloseAutoFocus={focusOnClose}
+          showCloseButton={dismissible && !lead}
+          data-docked={isBeside || undefined}
+          // Beside the page a press on it is a press on the page, not a way out.
+          onInteractOutside={isBeside ? (event) => event.preventDefault() : undefined}
+          className={panel}
         >
-          <SheetHeader className="pr-8">
-            <SheetTitle>{title}</SheetTitle>
-            {description ? <SheetDescription>{description}</SheetDescription> : null}
-          </SheetHeader>
+          {lead ? (
+            <div className="flex shrink-0 items-center gap-5">
+              {lead}
+              <div className="min-w-0">
+                <SheetTitle>{title}</SheetTitle>
+                {description ? <SheetDescription>{description}</SheetDescription> : null}
+              </div>
+            </div>
+          ) : (
+            <SheetHeader className="pr-8">
+              <SheetTitle>{title}</SheetTitle>
+              {description ? <SheetDescription>{description}</SheetDescription> : null}
+            </SheetHeader>
+          )}
           {scrollArea}
           {footer ? (
             <div

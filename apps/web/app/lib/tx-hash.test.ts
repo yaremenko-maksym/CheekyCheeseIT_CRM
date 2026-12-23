@@ -7,7 +7,7 @@ const HEX = 'ab'.repeat(32)
 const HASH = `0x${HEX}`
 const ADDRESS = `0x${'c'.repeat(40)}`
 const TEXT =
-  'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
+  'Некоректний хеш транзакції. Потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
 const LINK_TEXT = 'Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…'
 
 beforeEach(() => loadCatalog('uk'))

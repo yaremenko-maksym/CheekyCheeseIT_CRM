@@ -1,48 +1,18 @@
 /**
- * `ExpenseScopeFields` + `useExpenseScopeState`: the ADMIN EXPENSE scope picker (owner
+ * `ExpenseScopeFields`: the ADMIN EXPENSE scope picker (owner
  * 2026-12-12). An ADMIN picks the company or "shared with a manager" (never a project); changing
  * the scope clears the manager, the kind and the manager error; the shared scope has its own
  * labelled kind picker. Manager finance parity (D-EXP / D-WEB): a MANAGER picks PROJECT or a
  * settlement locked to himself, and names who paid (himself or an active ADMIN).
  */
-import { act, render, renderHook, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExpenseCategory, ExpenseScope } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { ExpenseScopeFields, useExpenseScopeState } from '../ExpenseScopeFields'
+import { ExpenseScopeFields } from '../ExpenseScopeFields'
 
 beforeEach(async () => {
   await loadCatalog('uk')
-})
-
-describe('useExpenseScopeState', () => {
-  it('starts at the given scope with the OTHER category', () => {
-    const { result } = renderHook(() => useExpenseScopeState('PROJECT'))
-    expect(result.current.expenseScope).toBe('PROJECT')
-    expect(result.current.expenseCategory).toBe('OTHER')
-  })
-
-  it('resetExpenseScope restores the initial scope and the OTHER category', () => {
-    const { result } = renderHook(() => useExpenseScopeState('PROJECT'))
-    act(() => {
-      result.current.setExpenseScope('GENERAL')
-      result.current.setExpenseCategory('TAX')
-    })
-    expect(result.current.expenseScope).toBe('GENERAL')
-    expect(result.current.expenseCategory).toBe('TAX')
-    act(() => result.current.resetExpenseScope())
-    expect(result.current.expenseScope).toBe('PROJECT')
-    expect(result.current.expenseCategory).toBe('OTHER')
-  })
-
-  it('the payer starts as himself ("") and resetExpenseScope clears a chosen payer', () => {
-    const { result } = renderHook(() => useExpenseScopeState('PROJECT'))
-    expect(result.current.payerId).toBe('')
-    act(() => result.current.setPayerId('adm-1'))
-    expect(result.current.payerId).toBe('adm-1')
-    act(() => result.current.resetExpenseScope())
-    expect(result.current.payerId).toBe('')
-  })
 })
 
 const PARTIES = [

@@ -1,0 +1,140 @@
+/** Phone / tablet filter sheet (§3.6): every pick writes the URL; the footer resets or closes. */
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { formatMonthLabel } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import type { FinanceSearch } from '../../finance-search'
+import { FinanceFilterSheet } from '../FinanceFilterSheet'
+
+beforeAll(async () => {
+  await loadCatalog('uk')
+  Element.prototype.hasPointerCapture = () => false
+  Element.prototype.setPointerCapture = () => {}
+  Element.prototype.releasePointerCapture = () => {}
+  Element.prototype.scrollIntoView = () => {}
+})
+afterEach(async () => {
+  await loadCatalog('uk')
+})
+
+function setup(search: FinanceSearch = {}, role = 'ADMIN', matchCount = 3) {
+  const onSearchChange = vi.fn<(next: FinanceSearch) => void>()
+  const onOpenChange = vi.fn()
+  const ui = (s: FinanceSearch) => (
+    <I18nTestProvider>
+      <FinanceFilterSheet
+        open
+        onOpenChange={onOpenChange}
+        role={role}
+        search={s}
+        onSearchChange={onSearchChange}
+        matchCount={matchCount}
+      />
+    </I18nTestProvider>
+  )
+  const view = render(ui(search))
+  return {
+    onSearchChange,
+    onOpenChange,
+    user: userEvent.setup(),
+    rerender: () => view.rerender(ui(search)),
+  }
+}
+
+describe('FinanceFilterSheet', () => {
+  it('is titled «Фільтри»; the footer shows the match count and closes the sheet', async () => {
+    const { onOpenChange, user } = setup()
+    expect(screen.getByRole('dialog', { name: 'Фільтри' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Показати 3 транзакції' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('«Скинути» clears the filters and keeps the search', async () => {
+    const { onSearchChange, user } = setup({ q: 'x', type: 'EXPENSE', month: '2026-11' })
+    await user.click(screen.getByRole('button', { name: 'Скинути' }))
+    expect(onSearchChange).toHaveBeenCalledWith({ q: 'x' })
+  })
+
+  it('the type picker shows «Усі типи», then sets the picked type', async () => {
+    const { onSearchChange, user } = setup()
+    const type = screen.getByRole('combobox', { name: 'Тип' })
+    expect(type).toHaveTextContent('Усі типи')
+    await user.click(type)
+    await user.click(screen.getByRole('option', { name: 'Витрата' }))
+    expect(onSearchChange).toHaveBeenCalledWith({ type: 'EXPENSE' })
+  })
+
+  it('the type picker shows the current type', () => {
+    setup({ type: 'EXPENSE' })
+    expect(screen.getByRole('combobox', { name: 'Тип' })).toHaveTextContent('Витрата')
+  })
+
+  it('the status picker shows «Усі статуси», then sets the picked status', async () => {
+    const { onSearchChange, user } = setup()
+    const status = screen.getByRole('combobox', { name: 'Статус' })
+    expect(status).toHaveTextContent('Усі статуси')
+    await user.click(status)
+    await user.click(screen.getByRole('option', { name: 'Очікує валідації' }))
+    expect(onSearchChange).toHaveBeenCalledWith({ status: 'PENDING' })
+  })
+
+  it('the status picker shows the current status', () => {
+    setup({ status: 'PENDING' })
+    expect(screen.getByRole('combobox', { name: 'Статус' })).toHaveTextContent('Очікує валідації')
+  })
+
+  it('the picker labels follow a locale switch', async () => {
+    const { user, rerender } = setup()
+    await act(async () => {
+      await loadCatalog('en')
+    })
+    rerender()
+    await user.click(screen.getByRole('combobox', { name: 'Type' }))
+    expect(screen.getByRole('option', { name: 'Expense' })).toBeInTheDocument()
+  })
+
+  it('the status labels follow a locale switch', async () => {
+    const { user, rerender } = setup()
+    await act(async () => {
+      await loadCatalog('en')
+    })
+    rerender()
+    await user.click(screen.getByRole('combobox', { name: 'Status' }))
+    expect(screen.queryByRole('option', { name: 'Очікує валідації' })).toBeNull()
+  })
+
+  it('a month filter shows its row and removes it', async () => {
+    const { onSearchChange, user } = setup({ month: '2026-11' })
+    const label = formatMonthLabel('2026-11', 'uk')
+    expect(screen.getByText('Місяць')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: `Прибрати фільтр: ${label}` }))
+    expect(onSearchChange).toHaveBeenCalledWith({})
+  })
+
+  it('no month: no month row', () => {
+    setup()
+    expect(screen.queryByText('Місяць')).toBeNull()
+  })
+
+  it('ADMIN: the deleted switch reflects and toggles `deleted`', async () => {
+    const { onSearchChange, user } = setup()
+    const sw = screen.getByRole('switch', { name: 'Показати видалені' })
+    expect(sw).not.toBeChecked()
+    await user.click(sw)
+    expect(onSearchChange).toHaveBeenCalledWith({ deleted: '1' })
+  })
+
+  it('ADMIN with deleted on: checked, and turning it off removes it', async () => {
+    const { onSearchChange, user } = setup({ deleted: '1' })
+    const sw = screen.getByRole('switch', { name: 'Показати видалені' })
+    expect(sw).toBeChecked()
+    await user.click(sw)
+    expect(onSearchChange).toHaveBeenCalledWith({})
+  })
+
+  it('another role has no deleted switch', () => {
+    setup({}, 'SENIOR')
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+})

@@ -22,7 +22,11 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../select'
 
 let deviceClass: DeviceClass = 'mobile'
-vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => deviceClass }))
+let hasRoom = false
+vi.mock('@/hooks/use-device-class', () => ({
+  useDeviceClass: () => deviceClass,
+  useMediaQuery: (query: string) => query === '(min-width: 90rem)' && hasRoom,
+}))
 
 const CLASSES: DeviceClass[] = ['mobile', 'tablet', 'desktop']
 
@@ -67,19 +71,221 @@ beforeAll(() => loadCatalog('uk'), 60_000)
 
 beforeEach(() => {
   deviceClass = 'mobile'
+  hasRoom = false
+})
+
+describe('ResponsiveSheet docked beside the page', () => {
+  const onOpenChange = vi.fn()
+  const onRow = vi.fn()
+  function Page({ open = true, ...props }: Partial<ResponsiveSheetProps>) {
+    return (
+      <>
+        <button type="button" onClick={onRow}>
+          Row
+        </button>
+        <ResponsiveSheet
+          open={open}
+          onOpenChange={onOpenChange}
+          title="T"
+          testId="the-sheet"
+          docked
+          {...props}
+        >
+          <input aria-label="Amount" />
+        </ResponsiveSheet>
+      </>
+    )
+  }
+  const show = (props: Partial<ResponsiveSheetProps> = {}) =>
+    render(<Page {...props} />, { wrapper: I18nTestProvider })
+  const row = () => screen.queryByRole('button', { name: 'Row' })
+  const guard = () => screen.queryByTestId('sheet-guard')
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    deviceClass = 'desktop'
+    hasRoom = true
+  })
+
+  it('leaves the page in use: a press on it acts and does not close', async () => {
+    show()
+    expect(screen.getByTestId('the-sheet')).toHaveAttribute('data-docked', 'true')
+    await userEvent.click(row()!)
+    expect(onRow).toHaveBeenCalledTimes(1)
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(guard()).not.toBeInTheDocument()
+  })
+
+  it('Escape closes it, also from the page', async () => {
+    show()
+    row()!.focus()
+    await userEvent.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it('guarded: a press on the page asks to close and does nothing else', async () => {
+    show({ guarded: true })
+    await userEvent.click(guard()!)
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+    expect(onRow).not.toHaveBeenCalled()
+  })
+
+  it('closed there is no guard', () => {
+    show({ guarded: true, open: false })
+    expect(guard()).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['narrower than 1440 px', { docked: true }, false],
+    ['not asked to dock', { docked: false }, true],
+    ['without the option', { docked: undefined }, true],
+  ])('%s: it is modal', (_name, props, room) => {
+    hasRoom = room
+    show({ ...props, guarded: true })
+    expect(screen.getByTestId('the-sheet')).not.toHaveAttribute('data-docked')
+    expect(row()).not.toBeInTheDocument() // hidden from assistive tech under a modal
+    expect(guard()).not.toBeInTheDocument()
+  })
+
+  it('a phone keeps its bottom sheet', () => {
+    deviceClass = 'mobile'
+    show()
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-presentation', 'bottom')
+  })
+})
+
+describe('ResponsiveSheet with a lead control, a test id and a first focus', () => {
+  const lead = <button type="button">Скасувати</button>
+  const sheet = (extra: Partial<ResponsiveSheetProps> = {}) =>
+    render(
+      <ResponsiveSheet open onOpenChange={() => {}} title="T" testId="the-sheet" {...extra}>
+        <input aria-label="First" />
+        <input aria-label="Amount" />
+      </ResponsiveSheet>,
+      { wrapper: I18nTestProvider },
+    )
+
+  it.each(CLASSES)('%s: the lead stands in place of the close button', async (cls) => {
+    deviceClass = cls
+    sheet({ lead, description: 'D' })
+    const dialog = await screen.findByRole('dialog', { name: 'T', description: 'D' })
+    expect(dialog).toHaveAttribute('data-testid', 'the-sheet')
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Закрити' })).not.toBeInTheDocument()
+  })
+
+  it('the centred form carries the test id too', async () => {
+    deviceClass = 'desktop'
+    sheet({ side: 'center' })
+    expect(await screen.findByTestId('the-sheet')).toHaveAttribute('data-presentation', 'center')
+  })
+
+  it.each(CLASSES)('%s: the focus goes to the asked control', async (cls) => {
+    deviceClass = cls
+    sheet({ lead, initialFocus: () => screen.getByLabelText('Amount') })
+    await waitFor(() => expect(screen.getByLabelText('Amount')).toHaveFocus())
+  })
+
+  it.each(CLASSES)('%s: nothing asked leaves the focus to the first control', async (cls) => {
+    deviceClass = cls
+    sheet({ lead, initialFocus: () => null })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveFocus())
+  })
 })
 
 describe('ResponsiveSheet', () => {
-  it('renders a bottom sheet on mobile and a side panel on desktop', async () => {
-    const view = renderSheet()
-    expect(await screen.findByRole('dialog')).toHaveAttribute('data-presentation', 'bottom')
+  // M-1 (Task 1.3): a rotation or a resize must not take the form from under the person's hands.
+  it.each([
+    { opened: 'mobile', then: 'desktop', looks: 'bottom', later: 'side' },
+    { opened: 'mobile', then: 'tablet', looks: 'bottom', later: 'side' },
+    { opened: 'desktop', then: 'mobile', looks: 'side', later: 'bottom' },
+    { opened: 'tablet', then: 'mobile', looks: 'side', later: 'bottom' },
+  ] as const)(
+    'opened on $opened it stays $looks on $then: nothing remounts, the focus and the input stay',
+    async ({ opened, then, looks, later }) => {
+      let mounts = 0
+      function MountCounter() {
+        useEffect(() => {
+          mounts += 1
+        }, [])
+        return null
+      }
+      // `cls` only forces the re-render a real useDeviceClass subscription would cause; the React
+      // Compiler would otherwise reuse the memoized JSX of a prop-less component.
+      const Resizable = ({ cls, open = true }: { cls: DeviceClass; open?: boolean }) => (
+        <ResponsiveSheet open={open} onOpenChange={() => {}} title="T">
+          <input aria-label="Note" data-class={cls} defaultValue="" />
+          <MountCounter />
+        </ResponsiveSheet>
+      )
+      deviceClass = opened
+      const user = userEvent.setup()
+      const view = render(<Resizable cls={opened} />, { wrapper: I18nTestProvider })
+      const note = await screen.findByLabelText('Note')
+      await user.type(note, 'draft')
 
-    deviceClass = 'desktop'
-    view.rerender(<Sheet />)
-    await waitFor(() =>
-      expect(screen.getByRole('dialog')).toHaveAttribute('data-presentation', 'side'),
-    )
-  })
+      deviceClass = then
+      view.rerender(<Resizable cls={then} />)
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-presentation', looks)
+      expect(screen.getByLabelText('Note')).toBe(note)
+      expect(note).toHaveValue('draft')
+      expect(note).toHaveFocus()
+      expect(mounts).toBe(1)
+
+      // The next opening takes the container of the width it opens on.
+      view.rerender(<Resizable cls={then} open={false} />)
+      view.rerender(<Resizable cls={then} />)
+      await waitFor(() =>
+        expect(screen.getByRole('dialog')).toHaveAttribute('data-presentation', later),
+      )
+    },
+  )
+
+  it.each([
+    { cls: 'mobile', side: 'right' },
+    { cls: 'tablet', side: 'right' },
+    { cls: 'desktop', side: 'center' },
+  ] as const)(
+    'the close hands the focus to the asked element, else to the opener ($cls, $side)',
+    async ({ cls, side }) => {
+      deviceClass = cls
+      const user = userEvent.setup()
+      function Page({ asked }: { asked: boolean }) {
+        const [open, setOpen] = useState(false)
+        const row = useRef<HTMLButtonElement>(null)
+        return (
+          <>
+            <button type="button" onClick={() => setOpen(true)}>
+              Open
+            </button>
+            <button type="button" ref={row}>
+              Row
+            </button>
+            <ResponsiveSheet
+              open={open}
+              onOpenChange={setOpen}
+              title="T"
+              side={side}
+              returnFocus={() => (asked ? row.current : null)}
+            >
+              <input aria-label="Amount" />
+            </ResponsiveSheet>
+          </>
+        )
+      }
+      const view = render(<Page asked />, { wrapper: I18nTestProvider })
+      for (const [asked, name] of [
+        [true, 'Row'],
+        [false, 'Open'],
+      ] as const) {
+        view.rerender(<Page asked={asked} />)
+        await user.click(screen.getByRole('button', { name: 'Open' }))
+        await screen.findByRole('dialog')
+        await user.keyboard('{Escape}')
+        await waitFor(() => expect(screen.getByRole('button', { name })).toHaveFocus())
+      }
+    },
+  )
 
   it.each(['tablet', 'desktop'] as const)(
     'renders a centred dialog when side is center (%s)',
@@ -89,66 +295,6 @@ describe('ResponsiveSheet', () => {
       expect(await screen.findByRole('dialog')).toHaveAttribute('data-presentation', 'center')
     },
   )
-
-  // The content remounts on a class change, so form state lives with the caller: the controlled
-  // input keeps its value, the uncontrolled one and the mount count show the remount.
-  it('remounts the content on a presentation switch; caller-held state and the footer survive', async () => {
-    let mounts = 0
-    function MountCounter() {
-      useEffect(() => {
-        mounts += 1
-      }, [])
-      return null
-    }
-    // `cls` only forces the re-render a real useDeviceClass subscription would cause; the React
-    // Compiler would otherwise reuse the memoized JSX of a prop-less component.
-    function Controlled({ cls }: { cls: DeviceClass }) {
-      const [amount, setAmount] = useState('')
-      return (
-        <ResponsiveSheet
-          open
-          onOpenChange={() => {}}
-          title="T"
-          footer={<button type="button">Save</button>}
-        >
-          <input
-            aria-label="Amount"
-            data-class={cls}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
-          <input aria-label="Note" defaultValue="" />
-          <MountCounter />
-        </ResponsiveSheet>
-      )
-    }
-    const user = userEvent.setup()
-    const view = render(<Controlled cls="mobile" />, { wrapper: I18nTestProvider })
-    await user.type(await screen.findByLabelText('Amount'), '42')
-    await user.type(screen.getByLabelText('Note'), 'draft')
-    expect(mounts).toBe(1)
-
-    // Tablet and desktop share the side presentation, so only bottom <-> side remounts.
-    const steps = [
-      { next: 'desktop', mounts: 2 },
-      { next: 'tablet', mounts: 2 },
-      { next: 'mobile', mounts: 3 },
-    ] as const
-    for (const { next, mounts: expected } of steps) {
-      deviceClass = next
-      view.rerender(<Controlled cls={next} />)
-      await waitFor(() =>
-        expect(screen.getByRole('dialog')).toHaveAttribute(
-          'data-presentation',
-          next === 'mobile' ? 'bottom' : 'side',
-        ),
-      )
-      expect(screen.getByLabelText('Amount')).toHaveValue('42')
-      expect(screen.getByLabelText('Note')).toHaveValue('')
-      expect(mounts).toBe(expected)
-      expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
-    }
-  })
 
   it.each([
     { cls: 'mobile', side: 'right' },

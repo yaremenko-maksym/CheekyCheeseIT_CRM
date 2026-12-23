@@ -17,8 +17,10 @@
  * (mirrors CreateTransactionDialog.usdt-income.test.tsx), `@/lib/axios`
  * (projects fetch) and `../../../api` (the mutation).
  */
+import { resetRowWrites } from '../../../row-writes'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { spyOnScroll } from '@/test/scroll-spy'
@@ -258,7 +260,7 @@ describe('EditSeniorIncomeDialog — a refused amount', () => {
   it.each([
     ['', 'Вкажіть коректну суму'],
     ['600000', 'Сума не може перевищувати 500 000'],
-    ['1.1234567', 'Не більше 6 знаків після крапки — інакше суму буде округлено'],
+    ['1.1234567', 'Не більше 6 знаків після крапки. Інакше суму буде округлено'],
   ])(
     '"%s" is refused on its field, and the error goes with the first edit',
     async (text, message) => {
@@ -280,4 +282,92 @@ describe('EditSeniorIncomeDialog — a refused amount', () => {
       expect(updateSeniorIncomeMock.mock.calls[0]?.[1]).toMatchObject({ amount: 500000 })
     },
   )
+})
+
+describe('EditSeniorIncomeDialog — notes and outcomes (mutation round 4)', () => {
+  function renderWith(tx: TransactionDto, onClose = vi.fn()) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <EditSeniorIncomeDialog tx={tx} onClose={onClose} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    return onClose
+  }
+  const resubmit = () => {
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '600' } })
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+  }
+  beforeEach(() => {
+    updateSeniorIncomeMock.mockReset()
+    resetRowWrites()
+  })
+
+  it('sends the stored notes, and null for none', async () => {
+    updateSeniorIncomeMock.mockResolvedValue({})
+    renderWith({ ...LEGACY_HTTP_TX, notes: 'примітка' } as unknown as TransactionDto)
+    resubmit()
+    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
+    expect(
+      (updateSeniorIncomeMock.mock.calls[0] as [string, Record<string, unknown>])[1].notes,
+    ).toBe('примітка')
+  })
+
+  it('no notes go as null', async () => {
+    updateSeniorIncomeMock.mockResolvedValue({})
+    renderWith({ ...LEGACY_HTTP_TX, notes: null } as unknown as TransactionDto)
+    resubmit()
+    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
+    expect(
+      (updateSeniorIncomeMock.mock.calls[0] as [string, Record<string, unknown>])[1].notes,
+    ).toBeNull()
+  })
+
+  it('an unknown outcome closes the dialog', async () => {
+    updateSeniorIncomeMock.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 504 } }),
+    )
+    const onClose = renderWith(LEGACY_HTTP_TX as unknown as TransactionDto)
+    resubmit()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('no error before a failure; a definite failure shows the resolved message', async () => {
+    const err = Object.assign(new Error('Сервер відмовив'), {
+      response: {
+        status: 400,
+        data: { statusCode: 400, code: 'GENERIC', message: 'Сервер відмовив' },
+      },
+    })
+    updateSeniorIncomeMock.mockRejectedValue(err)
+    const onClose = renderWith(LEGACY_HTTP_TX as unknown as TransactionDto)
+    expect(screen.queryByText(getApiErrorMessage(null))).toBeNull()
+    resubmit()
+    expect(await screen.findByText(getApiErrorMessage(err))).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('an uploaded receipt is sent only when it changed', () => {
+  const WITH_DOC = { ...LEGACY_HTTP_TX, receiptDocumentId: 'doc-1', receiptExternalUrl: null }
+  beforeEach(() => {
+    updateSeniorIncomeMock.mockClear()
+  })
+  async function save() {
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
+    return updateSeniorIncomeMock.mock.calls[0]?.[1] as Record<string, unknown>
+  }
+  it('untouched: both fields are omitted', async () => {
+    renderDialog(WITH_DOC)
+    const payload = await save()
+    expect(payload).not.toHaveProperty('receiptDocumentId')
+    expect(payload).not.toHaveProperty('receiptExternalUrl')
+  })
+  it('taken away by the switch to «link»: both fields are cleared', async () => {
+    renderDialog(WITH_DOC)
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    expect(await save()).toMatchObject({ receiptDocumentId: null, receiptExternalUrl: null })
+  })
 })

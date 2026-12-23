@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
-import type { UserOption } from './shared'
+import { FIELD, FIELD_ERROR, FIELD_LABEL, type UserOption } from './shared'
 
 // Salary — receiver + month.
 export function SalaryFields({
@@ -39,12 +39,9 @@ export function SalaryFields({
   const { t } = useLingui()
   return (
     <div className="space-y-1.5">
-      <div
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-        data-testid="create-transaction-salary-grid"
-      >
+      <div className="space-y-4" data-testid="create-transaction-salary-grid">
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">
+          <Label className={FIELD_LABEL}>
             <Trans>Співробітник</Trans>
           </Label>
           <Select
@@ -55,23 +52,20 @@ export function SalaryFields({
             }}
           >
             <SelectTrigger
-              className={cn(
-                // Stryker disable next-line StringLiteral: `SelectTrigger`'s own base classes already include `h-9` and `text-sm`, and `cn` (tailwind-merge) de-duplicates them — dropping this redundant pair from the className changes no rendered class, so it is unobservable by construction (the `border-destructive` literal on the next line IS pinned by the error-state tests).
-                'h-9 text-sm',
-                fieldErrors.receiver && 'border-destructive',
-              )}
+              className={cn(FIELD, fieldErrors.receiver && 'border-destructive')}
+              aria-invalid={!!fieldErrors.receiver}
               data-testid="create-transaction-receiver-trigger"
             >
               <SelectValue
                 placeholder={
                   // Stryker disable next-line StringLiteral: unselected-state placeholder — the empty-selection case is asserted via `create-transaction-error-receiver`'s message, not this generic placeholder.
-                  t`Виберіть…`
+                  t`Виберіть співробітника`
                 }
               />
             </SelectTrigger>
             <SelectContent>
               {salaryTargets.map((u) => (
-                <SelectItem key={u.id} value={u.id} className="text-sm">
+                <SelectItem key={u.id} value={u.id}>
                   {u.displayName}
                   <span className="ml-1 text-[10px] text-muted-foreground">({u.role})</span>
                 </SelectItem>
@@ -90,7 +84,7 @@ export function SalaryFields({
           <Label
             id="create-transaction-salary-month-label"
             htmlFor="create-transaction-salary-month-trigger"
-            className="text-xs text-muted-foreground"
+            className={FIELD_LABEL}
           >
             <Trans>Місяць</Trans>
           </Label>
@@ -100,12 +94,13 @@ export function SalaryFields({
             value={salaryMonth}
             onChange={setSalaryMonth}
             minMonth={minMonth}
+            triggerClassName={FIELD}
             data-testid="create-transaction-salary-month"
           />
         </div>
       </div>
       {fieldErrors.receiver && (
-        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-receiver">
+        <p className={FIELD_ERROR} data-testid="create-transaction-error-receiver">
           {fieldErrors.receiver}
         </p>
       )}

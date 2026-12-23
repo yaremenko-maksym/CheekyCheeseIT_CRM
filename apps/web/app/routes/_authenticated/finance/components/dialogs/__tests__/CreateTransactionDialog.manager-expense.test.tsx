@@ -37,6 +37,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/axios'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { pickKind } from './pick-kind'
 
 const USERS = [
   { id: 'mgr-1', displayName: 'Kostya', role: 'MANAGER' },
@@ -64,6 +65,7 @@ const PROJECTS = [
 let projectsData: unknown[] = PROJECTS
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
   projectsData = PROJECTS
   vi.mocked(useQuery)
@@ -94,11 +96,11 @@ beforeEach(async () => {
 
 function openExpense() {
   render(<CreateTransactionDialog open onClose={() => {}} />, { wrapper: I18nTestProvider })
-  fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+  pickKind('expense')
 }
 
 function fillValidExpense() {
-  fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '40' } })
+  fireEvent.change(screen.getByTestId('amount-currency-amount-input'), { target: { value: '40' } })
   fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
     target: { value: 'Комісія банку' },
   })
@@ -124,13 +126,6 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     expect(await screen.findByRole('option', { name: 'Managed Project' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Draft Project' })).not.toBeInTheDocument()
-  })
-
-  it('describes the EXPENSE card as a project expense, without the ADMIN-only manager split', () => {
-    openExpense()
-    const card = screen.getByTestId('create-transaction-type-expense')
-    expect(within(card).getByText('Витрата за проєктом або без проєкту')).toBeInTheDocument()
-    expect(card).not.toHaveTextContent('Витрата компанії або спільна з менеджером')
   })
 
   it('explains an empty project list when he has no ACTIVE managed project', () => {
@@ -161,7 +156,11 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
     fillValidExpense()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith('/transactions/expense', expect.anything()),
+      expect(api.post).toHaveBeenCalledWith(
+        '/transactions/expense',
+        expect.anything(),
+        expect.anything(),
+      ),
     )
     const call = vi.mocked(api.post).mock.calls.find(([url]) => url === '/transactions/expense')
     // The full body: no managerId / expenseCategory / payerAdminId (paid by himself, the
@@ -185,7 +184,11 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
     fillValidExpense()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith('/transactions/expense', expect.anything()),
+      expect(api.post).toHaveBeenCalledWith(
+        '/transactions/expense',
+        expect.anything(),
+        expect.anything(),
+      ),
     )
     const call = vi.mocked(api.post).mock.calls.find(([url]) => url === '/transactions/expense')
     return call![1] as Record<string, unknown>
@@ -254,7 +257,9 @@ describe('CreateTransactionDialog — MANAGER ADMIN_INCOME receiver', () => {
       fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
       fireEvent.click(await screen.findByRole('option', { name: receiverName }))
     }
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '100' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '100' },
+    })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/receipt.png' },
     })
@@ -333,7 +338,7 @@ describe('CreateTransactionDialog — MANAGER sees a failed party list and can r
     const view = render(<CreateTransactionDialog open onClose={() => {}} />, {
       wrapper: I18nTestProvider,
     })
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     const alert = screen.getByTestId('create-transaction-expense-payers-error')
     expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
     fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))

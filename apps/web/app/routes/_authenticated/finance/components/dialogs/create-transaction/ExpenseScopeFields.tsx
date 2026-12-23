@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ExpenseCategory, ExpenseScope } from '@crm/shared'
 import { Label } from '@/components/ui/label'
@@ -12,35 +11,13 @@ import {
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import type { ManagerPartyOption } from '../../../hooks/useCashParties'
 import { ManagerPayoutReceiverField } from './ManagerPayoutFields'
-import type { UserOption } from './shared'
+import { FIELD, FIELD_LABEL, type UserOption } from './shared'
 
 // Owner 2026-12-12: "I don't understand how to register expenses that are split between the owner
 // and the manager." An ADMIN EXPENSE says who carries it (`expenseScope`): the company (owner
 // only, GENERAL) or shared with one manager (MANAGER_SETTLEMENT; addendum: "pick a manager here,
 // not a project"). An ADMIN is never offered PROJECT. Manager finance parity (D-EXP): a MANAGER
 // picks PROJECT or MANAGER_SETTLEMENT locked to himself (never GENERAL) and names who paid.
-export function useExpenseScopeState(initialScope: ExpenseScope) {
-  const [expenseScope, setExpenseScope] = useState<ExpenseScope>(initialScope)
-  // OTHER mirrors the server default for a MANAGER_SETTLEMENT row with no kind.
-  const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory>('OTHER')
-  // MANAGER only: the paying party id; '' = himself (the request then carries no `payerAdminId`).
-  const [payerId, setPayerId] = useState('')
-  function resetExpenseScope() {
-    setExpenseScope(initialScope)
-    setExpenseCategory('OTHER')
-    setPayerId('')
-  }
-  return {
-    expenseScope,
-    setExpenseScope,
-    expenseCategory,
-    setExpenseCategory,
-    payerId,
-    setPayerId,
-    resetExpenseScope,
-  }
-}
-
 export function ExpenseScopeFields({
   expenseScope,
   setExpenseScope,
@@ -71,7 +48,6 @@ export function ExpenseScopeFields({
   isManager?: boolean
   /** MANAGER only: the chosen payer id ('' = himself). */
   payerId?: string
-  // Required: the only caller spreads `useExpenseScopeState`, which always carries it.
   setPayerId: (v: string) => void
   /** MANAGER only (`useManagerPartyOptions`): himself first, then the active ADMINs. */
   managerParties?: ManagerPartyOption[]
@@ -112,7 +88,7 @@ export function ExpenseScopeFields({
   return (
     <>
       <div className="space-y-1.5">
-        <Label className="text-xs text-muted-foreground">
+        <Label className={FIELD_LABEL}>
           <Trans>Хто несе витрату</Trans>
         </Label>
         <Select
@@ -127,7 +103,7 @@ export function ExpenseScopeFields({
           }}
         >
           <SelectTrigger
-            className="h-9 text-sm"
+            className={FIELD}
             aria-label={t`Хто несе витрату`}
             data-testid="create-transaction-expense-scope-trigger"
           >
@@ -135,14 +111,14 @@ export function ExpenseScopeFields({
           </SelectTrigger>
           <SelectContent>
             {(Object.keys(scopeLabels) as ExpenseScope[]).map((s) => (
-              <SelectItem key={s} value={s} className="text-sm">
+              <SelectItem key={s} value={s}>
                 {scopeLabels[s]}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <p
-          className="text-[11px] text-muted-foreground"
+          className="text-[13px] text-muted-foreground"
           data-testid="create-transaction-expense-scope-hint"
         >
           {scopeHints[expenseScope]}
@@ -151,12 +127,12 @@ export function ExpenseScopeFields({
 
       {isManager && (
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">
+          <Label className={FIELD_LABEL}>
             <Trans>Хто оплатив</Trans>
           </Label>
           <Select value={payerId || selfId} onValueChange={setPayerId}>
             <SelectTrigger
-              className="h-9 text-sm"
+              className={FIELD}
               aria-label={t`Хто оплатив`}
               data-testid="create-transaction-expense-payer-trigger"
             >
@@ -164,7 +140,7 @@ export function ExpenseScopeFields({
             </SelectTrigger>
             <SelectContent>
               {managerParties.map((p) => (
-                <SelectItem key={p.id} value={p.id} className="text-sm">
+                <SelectItem key={p.id} value={p.id}>
                   {p.displayName}
                 </SelectItem>
               ))}
@@ -192,7 +168,7 @@ export function ExpenseScopeFields({
             />
           )}
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">
+            <Label className={FIELD_LABEL}>
               <Trans>Вид витрати</Trans>
             </Label>
             <Select
@@ -200,7 +176,7 @@ export function ExpenseScopeFields({
               onValueChange={(v) => setExpenseCategory(v as ExpenseCategory)}
             >
               <SelectTrigger
-                className="h-9 text-sm"
+                className={FIELD}
                 aria-label={t`Вид витрати`}
                 data-testid="create-transaction-expense-kind-trigger"
               >
@@ -208,7 +184,7 @@ export function ExpenseScopeFields({
               </SelectTrigger>
               <SelectContent>
                 {(Object.keys(kindLabels) as ExpenseCategory[]).map((c) => (
-                  <SelectItem key={c} value={c} className="text-sm">
+                  <SelectItem key={c} value={c}>
                     {kindLabels[c]}
                   </SelectItem>
                 ))}

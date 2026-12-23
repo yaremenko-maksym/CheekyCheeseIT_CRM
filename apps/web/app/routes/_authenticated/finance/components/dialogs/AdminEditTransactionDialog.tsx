@@ -24,6 +24,14 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
+import { useFormSession } from '../../hooks/useFormSession'
+import {
+  OfflineWriteError,
+  ROW_WRITE_NETWORK_MODE,
+  RowWriteHeldError,
+  isUnknownOutcome,
+  trackRowWrite,
+} from '../../row-writes'
 import {
   cascadeSaveErrorMessage,
   cascadeStaleMessage,
@@ -127,10 +135,13 @@ export function AdminEditTransactionDialog({
   // QA-LOW-1 — set synchronously before `mutate`: two clicks in one tick never see the disabled button.
   const submittingRef = useRef(false)
   const mutation = useMutation({
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    // Any answer may clear it: once rendered, the pending write of the form on screen disables submit.
     onSettled: () => {
       submittingRef.current = false
     },
-    mutationFn: () => {
+    mutationFn: async (sent: { tx: TransactionDto; isCurrent: () => boolean }) => {
       const nextReceiptDocId = receipt.mode === 'file' ? receipt.documentId : null
       const nextReceiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
       // fix/external-receipt-rendering round 2 (security-review PR #470 MED-2):
@@ -144,35 +155,45 @@ export function AdminEditTransactionDialog({
       // `receiptDocChanged`/`receiptUrlChanged` gates), so this never touches
       // validation for a field the user didn't look at.
       const receiptUnchanged =
-        nextReceiptDocId === (tx?.receiptDocumentId ?? null) &&
-        nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
-      const changedMonth = changedSalaryMonth(tx, salaryMonth)
-      return financeApi.adminUpdateTransaction(tx!.id, {
-        amount: parseStrictAmount(amount),
-        currency,
-        notes: notes || null,
-        // The token of the plan the operator actually saw — and ONLY when the
-        // figure being submitted is the figure that plan was built for
-        // (SR-H-1). Without that second condition the token vouched for a
-        // different amount than the one in the payload, and the server, which
-        // cannot tell (the token carries no amount), applied the cascade for
-        // the submitted figure. The gate below makes this branch unreachable
-        // in the UI; keeping the condition here too means the worst case
-        // degrades to the server's own 400 rather than a silent apply.
-        // Stryker disable next-line LogicalOperator: defense in depth, deliberately unreachable through the UI — `cascadeSaveBlocked` disables the button whenever `previewAmountIsCurrent` is false (CP-25), so no click can reach this branch with the two disagreeing. `&&` vs `||` is therefore unobservable from the outside, and that is the POINT: if the gate above were ever removed, this keeps the worst case at the server's own 400 instead of a silent apply
-        ...(preview?.version && previewAmountIsCurrent ? { cascadeVersion: preview.version } : {}),
-        ...(!receiptUnchanged && {
-          receiptDocumentId: nextReceiptDocId,
-          receiptExternalUrl: nextReceiptExternalUrl,
+        nextReceiptDocId === (sent.tx.receiptDocumentId ?? null) &&
+        nextReceiptExternalUrl === (sent.tx.receiptExternalUrl ?? null)
+      const changedMonth = changedSalaryMonth(sent.tx, salaryMonth)
+      return trackRowWrite(sent.tx, () =>
+        financeApi.adminUpdateTransaction(sent.tx.id, {
+          amount: parseStrictAmount(amount),
+          currency,
+          notes: notes || null,
+          // The token of the plan the operator actually saw — and ONLY when the
+          // figure being submitted is the figure that plan was built for
+          // (SR-H-1). Without that second condition the token vouched for a
+          // different amount than the one in the payload, and the server, which
+          // cannot tell (the token carries no amount), applied the cascade for
+          // the submitted figure. The gate below makes this branch unreachable
+          // in the UI; keeping the condition here too means the worst case
+          // degrades to the server's own 400 rather than a silent apply.
+          // Stryker disable next-line LogicalOperator: defense in depth, deliberately unreachable through the UI — `cascadeSaveBlocked` disables the button whenever `previewAmountIsCurrent` is false (CP-25), so no click can reach this branch with the two disagreeing. `&&` vs `||` is therefore unobservable from the outside, and that is the POINT: if the gate above were ever removed, this keeps the worst case at the server's own 400 instead of a silent apply
+          ...(preview?.version && previewAmountIsCurrent
+            ? { cascadeVersion: preview.version }
+            : {}),
+          ...(!receiptUnchanged && {
+            receiptDocumentId: nextReceiptDocId,
+            receiptExternalUrl: nextReceiptExternalUrl,
+          }),
+          ...(sent.tx.type === 'EXPENSE' && { category }),
+          // Only when the operator changed it (SR-M-1) — see changedSalaryMonth.
+          ...(changedMonth !== undefined && { salaryMonth: changedMonth }),
+          // Only a day that differs from the stored one — see changedTxDatePayload.
+          ...changedTxDatePayload(sent.tx, txDate, backdateReason),
         }),
-        ...(tx?.type === 'EXPENSE' && { category }),
-        // Only when the operator changed it (SR-M-1) — see changedSalaryMonth.
-        ...(changedMonth !== undefined && { salaryMonth: changedMonth }),
-        // Only a day that differs from the stored one — see changedTxDatePayload.
-        ...changedTxDatePayload(tx!, txDate, backdateReason),
-      })
+      )
     },
-    onError: (err) => {
+    onError: (err, sent) => {
+      if (!sent.isCurrent()) return
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      if (isUnknownOutcome(err)) {
+        onClose()
+        return
+      }
       // 409 is not an ordinary failure: the plan below is still on screen and
       // still readable, it is merely no longer true. Surfacing it INSIDE the
       // panel (with a re-fetch button) rather than as a generic red line keeps
@@ -191,7 +212,7 @@ export function AdminEditTransactionDialog({
       // see its own doc.
       setStaleMessage(getAxiosStatus(err) === 409 ? cascadeStaleMessage(err) : null)
     },
-    onSuccess: (saved: TransactionDto) => {
+    onSuccess: (saved: TransactionDto, sent) => {
       // SR-M-1 — the edit committed, but the invoice is not in step with it.
       // Not a silent success: the operator hears it.
       //
@@ -210,10 +231,10 @@ export function AdminEditTransactionDialog({
       }
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      void qc.invalidateQueries({ queryKey: ['transaction', tx?.id] })
+      void qc.invalidateQueries({ queryKey: ['transaction', sent.tx.id] })
       void qc.invalidateQueries({ queryKey: ['invoices'] })
       void qc.invalidateQueries({ queryKey: ['documents'] })
-      onClose()
+      if (sent.isCurrent()) onClose()
     },
   })
 
@@ -222,10 +243,11 @@ export function AdminEditTransactionDialog({
   // `mutation` exists (it needs `tx`), so the same intent lives in two places.
   // Without it `mutation.error` outlived the switch and greeted the NEXT
   // transaction with a red banner about the previous one. Same family as UX-2.
-  const resetMutation = mutation.reset
-  useEffect(() => {
-    resetMutation()
-  }, [tx, resetMutation])
+  const startWrite = useFormSession(tx?.id, () => {
+    mutation.reset()
+    // The next row can be saved while this one is still on its way.
+    submittingRef.current = false
+  })
 
   // COPY-M-10 (copy-review, MED, PR #613 round 3): `cascadeSaveErrorMessage`
   // (`cascade-preview.ts`), not the project's general `getApiErrorMessage` —
@@ -236,7 +258,14 @@ export function AdminEditTransactionDialog({
   // it here, rather than `axios-utils.ts`, keeps every OTHER screen in the
   // CRM untouched. A genuine backend explanation still wins first, verbatim,
   // either way — the two functions only ever disagree on the fallback.
-  const error = mutation.error ? cascadeSaveErrorMessage(mutation.error) : null
+  // §9.2: unknown shows nothing here; offline / held say so in their own words.
+  const error =
+    !mutation.error || isUnknownOutcome(mutation.error)
+      ? null
+      : // Stryker disable next-line ConditionalExpression,LogicalOperator: cascadeSaveErrorMessage returns `err.message` for a non-axios error, the same text this branch shows
+        mutation.error instanceof OfflineWriteError || mutation.error instanceof RowWriteHeldError
+        ? mutation.error.message
+        : cascadeSaveErrorMessage(mutation.error)
   // A 409 is rendered by the panel, in place, not duplicated as a red line.
   const submitError = staleMessage ? null : error
   const reasonRequired = !!submitError && isReasonRequiredError(mutation.error)
@@ -592,7 +621,7 @@ export function AdminEditTransactionDialog({
                   return
                 }
                 submittingRef.current = true
-                mutation.mutate()
+                mutation.mutate({ tx, isCurrent: startWrite() })
               }}
               disabled={mutation.isPending || cascadeSaveBlocked || !!staleMessage}
               data-testid="admin-edit-save"

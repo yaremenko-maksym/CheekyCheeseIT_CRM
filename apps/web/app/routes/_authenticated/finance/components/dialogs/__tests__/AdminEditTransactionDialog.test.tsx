@@ -392,7 +392,7 @@ describe('AdminEditTransactionDialog — a refused amount', () => {
   it.each([
     ['', 'Вкажіть коректну суму'],
     ['600000', 'Сума не може перевищувати 500 000'],
-    ['1.1234567', 'Не більше 6 знаків після крапки — інакше суму буде округлено'],
+    ['1.1234567', 'Не більше 6 знаків після крапки. Інакше суму буде округлено'],
   ])(
     '"%s" is refused on its field, and the error goes with the first edit',
     async (text, message) => {
@@ -414,4 +414,27 @@ describe('AdminEditTransactionDialog — a refused amount', () => {
       expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toMatchObject({ amount: 500000 })
     },
   )
+})
+
+describe('an uploaded receipt is sent only when it changed', () => {
+  const WITH_DOC = { ...LEGACY_HTTP_TX, receiptDocumentId: 'doc-1', receiptExternalUrl: null }
+  beforeEach(() => {
+    adminUpdateTransactionMock.mockClear()
+  })
+  async function save() {
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    return adminUpdateTransactionMock.mock.calls[0]?.[1] as Record<string, unknown>
+  }
+  it('untouched: both fields are omitted', async () => {
+    renderDialog(WITH_DOC)
+    const payload = await save()
+    expect(payload).not.toHaveProperty('receiptDocumentId')
+    expect(payload).not.toHaveProperty('receiptExternalUrl')
+  })
+  it('taken away by the switch to «link»: both fields are cleared', async () => {
+    renderDialog(WITH_DOC)
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    expect(await save()).toMatchObject({ receiptDocumentId: null, receiptExternalUrl: null })
+  })
 })

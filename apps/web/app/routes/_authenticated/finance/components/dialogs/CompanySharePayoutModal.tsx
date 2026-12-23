@@ -22,6 +22,14 @@ import {
   DialogTitle,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  acknowledgeRowWrite,
+  getRowWrite,
+  isUnknownOutcome,
+  trackRowWrite,
+  useRowWritesSnapshot,
+} from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES } from '../../constants'
 import {
@@ -30,6 +38,7 @@ import {
   isBundledIncomeTransaction,
   type ProjectIncomeGroup,
 } from '../../utils/company-share'
+import { useFormSession } from '../../hooks/useFormSession'
 import { usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
 import { SubmitErrorBanner } from './SubmitErrorBanner'
@@ -207,6 +216,9 @@ export function CompanySharePayoutModal({
 
   // Sync selection whenever the modal (re-)opens. Same "select all" default
   // for every generic entry point; a non-empty preselect (single-row) wins.
+  // SOL-R2-M-1: keyed on the ids, not the array, so a caller that builds the array per render
+  // cannot throw the person from the payment step back to the selection.
+  const preselectKey = preselectedTxIds?.join()
   useEffect(() => {
     if (open) {
       setStep('select')
@@ -224,7 +236,7 @@ export function CompanySharePayoutModal({
     // reference every parent render, and re-syncing on every such render
     // would blow away in-progress selection edits. Only re-sync on an actual
     // open/preselect transition — same pattern the old PayoutDialog used.
-  }, [open, preselectedTxIds])
+  }, [open, preselectKey])
 
   // A11y (design spec §5.4): move focus to step 2's content when we switch to
   // it — the "Створити заявку на виплату" button the user just clicked has logically
@@ -235,7 +247,6 @@ export function CompanySharePayoutModal({
 
   function handleClose() {
     paymentState.resetLocal()
-    createMutation.reset()
     onClose()
     setStep('select')
     setSelected(new Set())
@@ -247,9 +258,21 @@ export function CompanySharePayoutModal({
   })
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      financeApi.createPayoutRequest({ transactionIds: [...selected], txDate: payoutDate }),
-    onSuccess: (payout) => {
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    // §9.2: one request over every selected income; they share its pending / unknown life.
+    mutationFn: (sent: { txs: TransactionDto[]; txDate: string; isCurrent: () => boolean }) =>
+      trackRowWrite(sent.txs, () =>
+        financeApi.createPayoutRequest({
+          // SOL5-M-3: send exactly the guarded rows; a selected id a refetch dropped is not sent.
+          transactionIds: sent.txs.map((tx) => tx.id),
+          txDate: sent.txDate,
+        }),
+      ),
+    onError: (err, sent) => {
+      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+    },
+    onSuccess: (payout, sent) => {
       // Seed the cache with the mutation response so step 2 renders
       // instantly (no skeleton flash) while staying independently
       // refetch-able (design spec §7.1).
@@ -258,10 +281,12 @@ export function CompanySharePayoutModal({
       void qc.invalidateQueries({ queryKey: ['payout-requests'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       toast.success(t`Заявку на виплату створено`)
+      if (!sent.isCurrent()) return
       setPayoutId(payout.id)
       setStep('pay') // NOT onClose() — the modal stays open (owner's requirement).
     },
   })
+  const startWrite = useFormSession(open, createMutation.reset)
 
   const projects = useMemo(() => groupByProject(validatedTxs), [validatedTxs])
 
@@ -320,7 +345,14 @@ export function CompanySharePayoutModal({
     })
   }
 
-  const createError = createMutation.error instanceof Error ? createMutation.error.message : null
+  // SOL5-M-4: a request whose outcome is unknown holds its incomes; the dashboards that open this
+  // modal show no row marker, so the hold is named here, with «Оновити» / «Зрозуміло» (A-3).
+  useRowWritesSnapshot()
+  const heldUnknown = selectedTxs.filter((tx) => getRowWrite(tx.id)?.phase === 'unknown')
+  const createError =
+    createMutation.error instanceof Error && !isUnknownOutcome(createMutation.error)
+      ? createMutation.error.message
+      : null
 
   const isPaid = paymentState.isPaid
   // `PayoutRequestDto.status` is its OWN 'PENDING' | 'PAID' enum — distinct
@@ -628,6 +660,35 @@ export function CompanySharePayoutModal({
                     </div>
                   ))}
 
+                {heldUnknown.length > 0 && (
+                  <div
+                    role="alert"
+                    data-testid="company-share-unknown"
+                    className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+                  >
+                    <p>{t`Невідомо, чи зміну збережено`}</p>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-11 sm:h-8"
+                        onClick={() => void qc.invalidateQueries({ queryKey: ['transactions'] })}
+                      >
+                        {t`Оновити`}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-11 sm:h-8"
+                        onClick={() => heldUnknown.forEach((tx) => acknowledgeRowWrite(tx.id))}
+                      >
+                        {t`Зрозуміло`}
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 {createError && <SubmitErrorBanner message={createError} />}
               </div>
             </CrmDialogBody>
@@ -642,7 +703,13 @@ export function CompanySharePayoutModal({
               </Button>
               <Button
                 data-testid="company-share-create-payout"
-                onClick={() => createMutation.mutate()}
+                onClick={() =>
+                  createMutation.mutate({
+                    txs: selectedTxs,
+                    txDate: payoutDate,
+                    isCurrent: startWrite(),
+                  })
+                }
                 disabled={selected.size === 0 || createMutation.isPending}
                 className="max-sm:min-h-11"
               >

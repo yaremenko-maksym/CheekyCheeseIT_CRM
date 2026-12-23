@@ -21,6 +21,7 @@ vi.mock('idb-keyval', () => ({ del: idbDel, get: idbGet, set: idbSet }))
 
 import { AuthProvider, createSessionRevalidator } from '../auth'
 import { PERSIST_KEY, persister } from '../../lib/persister'
+import { confirmUserId, knownUserId } from '../../lib/session-check'
 
 const anna = { id: 'user-anna', role: 'HR' }
 const kateryna = { id: 'user-kateryna', role: 'HR' }
@@ -243,7 +244,7 @@ describe('createSessionRevalidator', () => {
     const qc = seeded()
     apiGet.mockRejectedValue(new Error('offline'))
 
-    await expect(createSessionRevalidator(qc)('/job-queue')).resolves.toBeUndefined()
+    await expect(createSessionRevalidator(qc)('/job-queue')).resolves.toBe(false)
 
     expect(qc.getQueryData(QUEUE_KEY)).toEqual({ rows: ['anna-only-row'] })
     expect(qc.getQueryData(['auth', 'me'])).toEqual(anna)
@@ -857,5 +858,83 @@ describe('refetch after an account switch (backlog 433): the page being left nev
     await first
     expect(landed).toEqual(['user-ivan'])
     expect(qc.getQueryData(['auth', 'me'])).toEqual(ivan)
+  })
+})
+
+describe('who is signed in, asked before a money request goes out again', () => {
+  it('asks the server each time, also right after a navigation did', async () => {
+    const qc = seeded()
+    meReturns(anna)
+    await createSessionRevalidator(qc)('/finance')
+    expect(knownUserId()).toBe('user-anna')
+    expect(await confirmUserId()).toBe('user-anna')
+    expect(await confirmUserId()).toBe('user-anna')
+    expect(apiGet).toHaveBeenCalledTimes(3)
+    expect(qc.getQueryData(QUEUE_KEY)).toEqual({ rows: ['anna-only-row'] })
+  })
+
+  it('names another user, whose switch purges and refetches at once: no navigation will settle it', async () => {
+    const qc = seeded()
+    meReturns(anna)
+    const revalidate = createSessionRevalidator(qc)
+    await revalidate('/finance')
+    revalidate.settled()
+    const rows = vi.fn(() => Promise.resolve('rows of whoever asks'))
+    const stop = new QueryObserver(qc, {
+      queryKey: ['transactions'],
+      queryFn: rows,
+    }).subscribe(() => {})
+    await waitFor(() => expect(rows).toHaveBeenCalledTimes(1))
+    meReturns(kateryna)
+    expect(await confirmUserId()).toBe('user-kateryna')
+    expect(knownUserId()).toBe('user-kateryna')
+    expect(qc.getQueryData(QUEUE_KEY)).toBeUndefined()
+    await waitFor(() => expect(rows).toHaveBeenCalledTimes(2))
+    stop()
+  })
+
+  it('a switch found while a navigation is on its way still waits for that page', async () => {
+    const qc = seeded()
+    meReturns(anna)
+    const revalidate = createSessionRevalidator(qc)
+    await revalidate('/finance') // not on screen yet
+    const rows = vi.fn(() => Promise.resolve('rows'))
+    const stop = new QueryObserver(qc, {
+      queryKey: ['transactions'],
+      queryFn: rows,
+    }).subscribe(() => {})
+    await waitFor(() => expect(rows).toHaveBeenCalledTimes(1))
+    meReturns(kateryna)
+    await confirmUserId()
+    expect(rows).toHaveBeenCalledTimes(1)
+    revalidate.settled()
+    await waitFor(() => expect(rows).toHaveBeenCalledTimes(2))
+    stop()
+  })
+
+  it('a session that ended names nobody', async () => {
+    createSessionRevalidator(seeded())
+    apiGet.mockResolvedValue({ status: 401 })
+    expect(await confirmUserId()).toBeNull()
+    expect(knownUserId()).toBeNull()
+  })
+
+  it('a session known to have ended is not asked about again', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['auth', 'me'], null)
+    createSessionRevalidator(qc)
+    expect(await confirmUserId()).toBeNull()
+    expect(apiGet).not.toHaveBeenCalled()
+  })
+
+  it('no answer, or nobody signed in to ask about, confirms nothing', async () => {
+    createSessionRevalidator(seeded())
+    apiGet.mockRejectedValue(new Error('timeout'))
+    expect(await confirmUserId()).toBeUndefined()
+    expect(knownUserId()).toBe('user-anna')
+
+    createSessionRevalidator(new QueryClient())
+    expect(await confirmUserId()).toBeUndefined()
+    expect(knownUserId()).toBeUndefined()
   })
 })

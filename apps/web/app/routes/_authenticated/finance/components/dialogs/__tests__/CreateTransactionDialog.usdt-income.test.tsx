@@ -43,9 +43,9 @@
  * two instances. Only the API boundary (`@/lib/axios` + `../../../api`) is
  * mocked, discriminated by URL.
  */
-import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { kyivToday, roundShareAmount } from '@crm/shared'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -190,6 +190,7 @@ vi.mock('../../../api', () => ({
 
 // ── Component (imported AFTER mocks) ────────────────────────────────────────
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { openKindPicker, pickKind } from './pick-kind'
 
 function renderDialog() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -214,6 +215,7 @@ async function selectReceiver(name: string) {
 }
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
   currentRole = 'ADMIN'
   currentUserId = 'admin-1'
@@ -227,6 +229,7 @@ beforeEach(async () => {
 describe('CreateTransactionDialog — AC1: no separate USDT type-card', () => {
   it('ADMIN never sees a "USDT-приход" type-card — only ADMIN_INCOME', async () => {
     renderDialog()
+    openKindPicker()
     expect(await screen.findByTestId('create-transaction-type-admin_income')).toBeInTheDocument()
     expect(screen.queryByTestId('create-transaction-type-usdt_income')).not.toBeInTheDocument()
   })
@@ -235,7 +238,7 @@ describe('CreateTransactionDialog — AC1: no separate USDT type-card', () => {
 describe('CreateTransactionDialog — AC11: ADMIN_INCOME project pool is the union, not narrowed', () => {
   it('ADMIN sees their own FOP project AND every USDT project system-wide (not just their own)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     const listbox = screen.getByRole('listbox')
     expect(await within(listbox).findByText('FOP Own Project')).toBeInTheDocument()
@@ -250,7 +253,7 @@ describe('CreateTransactionDialog — AC11: ADMIN_INCOME project pool is the uni
 describe('CreateTransactionDialog — AC9: receiver Select is a flat active-admin list, no drop', () => {
   it('ADMIN: flat list of admins, no company account (no group headers, no drop)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
     const listbox = screen.getByRole('listbox')
     expect(within(listbox).queryByText('Админы')).not.toBeInTheDocument()
@@ -270,7 +273,7 @@ describe('CreateTransactionDialog — AC9: receiver Select is a flat active-admi
 
   it('does NOT pre-select a receiver by default', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveTextContent(
       'Виберіть отримувача',
     )
@@ -278,7 +281,7 @@ describe('CreateTransactionDialog — AC9: receiver Select is a flat active-admi
 
   it('selecting a different admin commits the value', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectReceiver('Admin Two')
     expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveTextContent('Admin Two')
   })
@@ -293,7 +296,7 @@ describe("CreateTransactionDialog — the project's manager as an ADMIN_INCOME r
 
   it('offers no manager before a project is chosen', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     const listbox = await openReceivers()
     expect(await within(listbox).findByText('Admin One')).toBeInTheDocument()
     expect(within(listbox).queryByText('Manager One')).not.toBeInTheDocument()
@@ -302,7 +305,7 @@ describe("CreateTransactionDialog — the project's manager as an ADMIN_INCOME r
 
   it("offers only the selected project's manager, with the hint, and sends his id", async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('FOP Own Project')
     const listbox = await openReceivers()
     const option = await within(listbox).findByTestId('admin-income-receiver-project-manager')
@@ -310,7 +313,9 @@ describe("CreateTransactionDialog — the project's manager as an ADMIN_INCOME r
     expect(option).toHaveTextContent('менеджер проєкту')
     expect(within(listbox).queryByText('Manager Two')).not.toBeInTheDocument()
     fireEvent.click(option)
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/receipt.png' },
@@ -323,7 +328,7 @@ describe("CreateTransactionDialog — the project's manager as an ADMIN_INCOME r
 
   it("switching project clears the chosen manager and offers the new project's manager", async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('FOP Own Project')
     fireEvent.click(
       await within(await openReceivers()).findByTestId('admin-income-receiver-project-manager'),
@@ -345,7 +350,7 @@ describe("CreateTransactionDialog — the project's manager as an ADMIN_INCOME r
       p.id === 'proj-fop-own' ? { ...p, managerId: 'archived-manager' } : p,
     ) as typeof PROJECTS
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('FOP Own Project')
     let listbox = await openReceivers()
     expect(await within(listbox).findByText('Admin One')).toBeInTheDocument()
@@ -364,10 +369,12 @@ describe("CreateTransactionDialog — the project's manager as an ADMIN_INCOME r
 describe('CreateTransactionDialog — routing: selected project decides the endpoint', () => {
   it('non-USDT project → createAdminIncome, receiverId sent explicitly, never a fundingSource (ADMIN)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('FOP Own Project')
     await selectReceiver('Admin Two')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/receipt.png' },
@@ -394,10 +401,10 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it.each(ENTERED_AMOUNTS)('the amount %s, %s: sends %s', async (text, how, sent) => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('FOP Own Project')
     await selectReceiver('Admin Two')
-    await enterAmount(screen.getByPlaceholderText('0.00'), text, how)
+    await enterAmount(screen.getByTestId('amount-currency-amount-input'), text, how)
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/receipt.png' },
@@ -408,10 +415,12 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('USDT project → declareUsdtProjectIncome, createAdminIncome NEVER called (AC4 invariant)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
     await selectReceiver('Admin Two')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: `https://etherscan.io/tx/0x${'51'.padEnd(64, '0')}` },
     })
@@ -434,14 +443,16 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('sends notes and txDate through EXACTLY as typed, not silently nulled (USDT payload)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
     await selectReceiver('Admin Two')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: `https://etherscan.io/tx/0x${'52'.padEnd(64, '0')}` },
     })
-    fireEvent.change(screen.getByPlaceholderText('Додаткова інформація…'), {
+    fireEvent.change(screen.getByLabelText('Опис'), {
       target: { value: 'Quarterly settlement' },
     })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
@@ -454,9 +465,11 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('blocks submit and shows the receiver error when no receiver is chosen (non-USDT project)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('FOP Own Project')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/receipt.png' },
@@ -468,9 +481,11 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('blocks submit when no project is chosen', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectReceiver('Admin Two')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(screen.getByTestId('create-transaction-error-project')).toBeInTheDocument()
     expect(createAdminIncomeMock).not.toHaveBeenCalled()
@@ -479,7 +494,7 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('currency is locked to USDT once a USDT project is selected (currency Select disabled)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
     // Exact match, not `.includes` — the project trigger's OWN text now
     // contains "USDT" too ("USDT Own Project"), which `.includes` would
@@ -491,7 +506,7 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('switching FROM a USDT project TO a non-USDT one clears the stale receiver and un-locks currency', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
     await selectReceiver('Admin Two')
     expect(screen.getByTestId('admin-income-receiver-trigger')).toHaveTextContent('Admin Two')
@@ -508,8 +523,8 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('project selector is absent for types that never carry a project (EXPENSE)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    await screen.findByTestId('create-transaction-kind-trigger')
+    pickKind('expense')
     expect(screen.queryByTestId('create-transaction-project-trigger')).not.toBeInTheDocument()
     // The flat receiver Select is ADMIN_INCOME-only — must not leak into EXPENSE.
     expect(screen.queryByTestId('admin-income-receiver-trigger')).not.toBeInTheDocument()
@@ -517,7 +532,7 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('the "весь приход" USDT-route note is absent when the selected project is NOT USDT (FOP)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('FOP Own Project')
     expect(
       screen.queryByText(/Весь дохід \(gross\) піде обраному отримувачу/),
@@ -526,7 +541,7 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('the "весь приход" USDT-route note SHOWS when the selected project IS USDT (positive case)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
     expect(
       await screen.findByText(/Весь дохід \(gross\) піде обраному отримувачу/),
@@ -535,12 +550,14 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
 
   it('the obligation-preview banner disappears when the TYPE is switched away from ADMIN_INCOME, not just the project', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
     await selectReceiver('Admin Two')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     expect(await screen.findByTestId('admin-income-obligation-preview')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     expect(screen.queryByTestId('admin-income-obligation-preview')).not.toBeInTheDocument()
   })
 })
@@ -551,7 +568,7 @@ describe('CreateTransactionDialog — project-switch handler (task-admin-income-
     const spy = vi.mocked(trackFeatureClick)
     spy.mockClear()
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('FOP Own Project')
     expect(spy).not.toHaveBeenCalledWith('usdt-income-declare')
     await selectProject('USDT Own Project')
@@ -560,7 +577,7 @@ describe('CreateTransactionDialog — project-switch handler (task-admin-income-
 
   it('clears a pre-existing receiver validation error when the project is switched', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('FOP Own Project')
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(screen.getByTestId('admin-income-error-receiver')).toBeInTheDocument()
@@ -593,21 +610,23 @@ describe('CreateTransactionDialog — project-switch handler (task-admin-income-
 describe("CreateTransactionDialog — EXPENSE is always paid from an admin's own funds", () => {
   it('renders no funding-source toggle', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    await screen.findByTestId('create-transaction-kind-trigger')
+    pickKind('expense')
     expect(screen.queryByTestId('create-transaction-funding-company')).not.toBeInTheDocument()
     expect(screen.queryByTestId('create-transaction-funding-legacy')).not.toBeInTheDocument()
   })
 
   it('does NOT lock currency — the picked currency is sent', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    await screen.findByTestId('create-transaction-kind-trigger')
+    pickKind('expense')
     const currencyTrigger = screen.getAllByRole('combobox').find((el) => el.textContent === 'USD')
     expect(currencyTrigger).not.toBeDisabled()
     fireEvent.click(currencyTrigger!)
     fireEvent.click(await screen.findByRole('option', { name: 'EUR' }))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '80' },
+    })
     fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
       target: { value: 'Хостинг' },
     })
@@ -636,7 +655,7 @@ describe('CreateTransactionDialog — AC5/AC7/AC8: obligation-preview banner', (
   it('invalidates the `projects` query on open — security-review (PR #522, LOW): the global 60s staleTime would otherwise let a stale share% (edited in another tab) leak into the obligation-preview percent', async () => {
     const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['projects'] })
     invalidateSpy.mockRestore()
   })
@@ -679,7 +698,7 @@ describe('CreateTransactionDialog — AC5/AC7/AC8: obligation-preview banner', (
 
   it('appears the instant a drop-bearing USDT project is selected — BEFORE any amount is typed', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     expect(screen.queryByTestId('admin-income-obligation-preview')).not.toBeInTheDocument()
     await selectProject('USDT Own Project')
     expect(await screen.findByTestId('admin-income-obligation-preview')).toBeInTheDocument()
@@ -694,32 +713,34 @@ describe('CreateTransactionDialog — AC5/AC7/AC8: obligation-preview banner', (
     // visible via the row's own text.
     expect(screen.queryByTestId('admin-income-obligation-amount-drop')).not.toBeInTheDocument()
     expect(screen.getByTestId('admin-income-obligation-preview-drop')).toHaveTextContent(
-      'буде створена частка',
+      'буде записано частку',
     )
   })
 
   it('a LITERAL "0" typed in the amount field ALSO hides the amount span — 0 is a valid number (unlike the empty/NaN case above) but not a POSITIVE one, and `hasPositiveAmount` must reject it too, not just "is this parseable"', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '0' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), { target: { value: '0' } })
     const row = await screen.findByTestId('admin-income-obligation-preview-drop')
     expect(screen.queryByTestId('admin-income-obligation-amount-drop')).not.toBeInTheDocument()
-    expect(row).toHaveTextContent('буде створена частка')
+    expect(row).toHaveTextContent('буде записано частку')
   })
 
   it('recomputes live as the amount field changes, matching roundShareAmount exactly (AC6)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '4708.69' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '4708.69' },
+    })
     const expected = roundShareAmount(4708.69, 5) // 5% default drop share — matches the fixture
     await waitFor(() =>
       expect(screen.getByTestId('admin-income-obligation-amount-drop')).toHaveTextContent(
         expected.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
       ),
     )
-    expect(screen.getByTestId('admin-income-obligation-preview-drop')).toHaveTextContent('Дропу')
+    expect(screen.getByTestId('admin-income-obligation-preview-drop')).toHaveTextContent('Дроп')
     expect(screen.getByTestId('admin-income-obligation-preview-drop')).toHaveTextContent(
       'Dropper One',
     )
@@ -728,7 +749,9 @@ describe('CreateTransactionDialog — AC5/AC7/AC8: obligation-preview banner', (
     )
 
     // Change the amount again — the banner tracks the field live, no stale value.
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '1000' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '1000' },
+    })
     const expected2 = roundShareAmount(1000, 5)
     await waitFor(() =>
       expect(screen.getByTestId('admin-income-obligation-amount-drop')).toHaveTextContent(
@@ -739,25 +762,29 @@ describe('CreateTransactionDialog — AC5/AC7/AC8: obligation-preview banner', (
 
   it('preserves the literal space between inline text and the amount/source spans (exact whitespace, not collapsed)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '100' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '100' },
+    })
     const row = await screen.findByTestId('admin-income-obligation-preview-drop')
     // `normalizeWhitespace: false` — a plain `toHaveTextContent` call collapses
     // whitespace, which would make a JSX `{' '}` and an empty string `{''}`
     // indistinguishable. The full sentence must read as ONE space-separated
     // phrase, not text glued together at the span boundaries.
     expect(row).toHaveTextContent(
-      /Дропу Dropper One буде нараховано 5,00 USDT \(частка 5%, джерело: за замовчуванням\)/,
+      /Дроп Dropper One: до виплати буде записано 5,00 USDT \(частка 5%, джерело: за замовчуванням\)/,
       { normalizeWhitespace: false },
     )
   })
 
   it('shows BOTH senior and drop lines for a third-party USDT project (senior is not the caller)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Third Party Project')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '1000' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '1000' },
+    })
     await waitFor(() =>
       expect(screen.getByTestId('admin-income-obligation-preview-senior')).toBeInTheDocument(),
     )
@@ -783,15 +810,17 @@ describe('CreateTransactionDialog — AC5/AC7/AC8: obligation-preview banner', (
 
   it('shows NOTHING for a USDT project with no drop bound (no obligation will be created)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT No Drop Project')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '1000' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '1000' },
+    })
     expect(screen.queryByTestId('admin-income-obligation-preview')).not.toBeInTheDocument()
   })
 
   it('disappears when the project is switched to a non-USDT one', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
     expect(await screen.findByTestId('admin-income-obligation-preview')).toBeInTheDocument()
     await selectProject('FOP Own Project')
@@ -800,10 +829,12 @@ describe('CreateTransactionDialog — AC5/AC7/AC8: obligation-preview banner', (
 
   it('AC8: still shows when the receiver is another admin, not only the caller', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     await selectProject('USDT Own Project')
     await selectReceiver('Admin Two')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '1000' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '1000' },
+    })
     await waitFor(() =>
       expect(screen.getByTestId('admin-income-obligation-preview-drop')).toBeInTheDocument(),
     )
@@ -848,7 +879,9 @@ describe('CreateTransactionDialog — SENIOR/DROP gate-hint on USDT-only project
     currentUserId = 'senior-1'
     renderDialog()
     await screen.findByTestId('create-transaction-project-trigger')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '200' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '200' },
+    })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(screen.getByTestId('create-transaction-error-project')).toBeInTheDocument()
   })
@@ -858,7 +891,9 @@ describe('CreateTransactionDialog — SENIOR/DROP gate-hint on USDT-only project
     currentUserId = 'drop-2'
     renderDialog()
     await screen.findByTestId('create-transaction-project-trigger')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '200' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '200' },
+    })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(screen.getByTestId('create-transaction-error-project')).toBeInTheDocument()
   })
@@ -871,7 +906,9 @@ describe('CreateTransactionDialog — DROP_INCOME never carries a receiver (unaf
     renderDialog()
     fireEvent.click(await screen.findByTestId('create-transaction-project-trigger'))
     fireEvent.click(await screen.findByText('FOP Drop Project'))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '300' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '300' },
+    })
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/receipt.png' },
@@ -897,303 +934,5 @@ describe('CreateTransactionDialog — Escape closes the dialog (standard interac
     await screen.findByTestId('create-transaction-dialog')
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' })
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-  })
-})
-
-describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', () => {
-  const conflict = (reason: string) =>
-    Object.assign(new Error('409'), {
-      response: {
-        status: 409,
-        data: {
-          statusCode: 409,
-          code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
-          params: { reason },
-          message: 'Not saved',
-          reason,
-          existingTransactionId: 'tx-1',
-        },
-      },
-    })
-  const keyOf = (call: number) =>
-    (createExpenseMock.mock.calls[call] as [{ idempotencyKey: string }])[0].idempotencyKey
-
-  async function submitExpense() {
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    await fillAndSubmitExpense(1)
-  }
-
-  function fillExpense() {
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
-    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
-      target: { value: 'Хостинг' },
-    })
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '80' } })
-    // No USDT lock any more: the receipt starts in file mode.
-    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: `https://etherscan.io/tx/0x${'53'.padEnd(64, '0')}` },
-    })
-  }
-
-  async function fillAndSubmitExpense(calls: number) {
-    fillExpense()
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(calls))
-  }
-
-  const http = (status: number) =>
-    Object.assign(new Error(String(status)), { response: { status, data: {} } })
-
-  /** The finance page keeps the dialog mounted and closes it, so the test's `open` stays true. */
-  async function closeAndResubmit() {
-    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
-    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
-    await fillAndSubmitExpense(2)
-  }
-
-  it.each([
-    ['no response', new Error('Network Error')],
-    ['a 500', http(500)],
-    ['a 503', http(503)],
-  ])('%s, then close and the same data again: the OLD key is sent', async (_why, failure) => {
-    createExpenseMock.mockRejectedValueOnce(failure)
-    await submitExpense()
-    await closeAndResubmit()
-    expect(keyOf(1)).toBe(keyOf(0))
-  })
-
-  it.each([
-    ['a 400', () => createExpenseMock.mockRejectedValueOnce(http(400))],
-    ['a 499', () => createExpenseMock.mockRejectedValueOnce(http(499))],
-    ['a success', () => createExpenseMock.mockResolvedValueOnce({})],
-  ])('%s, then close: a NEW key', async (_why, arrange) => {
-    arrange()
-    await submitExpense()
-    await closeAndResubmit()
-    expect(keyOf(1)).not.toBe(keyOf(0))
-  })
-
-  it('a refusal after a lost answer does not settle the lost one: the OLD key stays', async () => {
-    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
-    await submitExpense()
-    createExpenseMock.mockRejectedValueOnce(http(401))
-    await closeAndResubmit()
-    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
-    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
-    await fillAndSubmitExpense(3)
-    expect(keyOf(1)).toBe(keyOf(0))
-    expect(keyOf(2)).toBe(keyOf(0))
-  })
-
-  const incomeKeyOf = (call: number) =>
-    (createAdminIncomeMock.mock.calls[call] as [{ idempotencyKey: string }])[0].idempotencyKey
-
-  /** The other type with a key of its own: an income of a non-USDT project to another ADMIN. */
-  async function fillAndSubmitIncome(calls: number) {
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
-    await selectProject('FOP Own Project')
-    await selectReceiver('Admin Two')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '300' } })
-    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'https://example.com/income.png' },
-    })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createAdminIncomeMock).toHaveBeenCalledTimes(calls))
-  }
-
-  async function close() {
-    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
-    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
-  }
-
-  it.each([
-    ['succeeds', () => createAdminIncomeMock.mockResolvedValueOnce({})],
-    ['gets a 409', () => createAdminIncomeMock.mockRejectedValueOnce(conflict('DELETED'))],
-  ])('an income that %s leaves the key of an unanswered expense alone', async (_what, arrange) => {
-    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
-    await submitExpense()
-    await close()
-    arrange()
-    await fillAndSubmitIncome(1)
-    await close()
-    await fillAndSubmitExpense(2)
-    expect(keyOf(1)).toBe(keyOf(0))
-    expect(incomeKeyOf(0)).not.toBe(keyOf(0))
-  })
-
-  it('an unanswered expense does not keep the income key over a close', async () => {
-    createAdminIncomeMock.mockRejectedValueOnce(http(400))
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    await fillAndSubmitIncome(1)
-    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
-    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
-    await fillAndSubmitExpense(1)
-    await close()
-    await fillAndSubmitIncome(2)
-    expect(incomeKeyOf(1)).not.toBe(incomeKeyOf(0))
-  })
-
-  it.each([
-    ['is lost', new Error('Network Error'), true],
-    ['is a 400', http(400), false],
-  ])(
-    'the answer %s after a type switch: it counts for the expense, not for the income',
-    async (_what, failure, keepsKey) => {
-      // An income key that a wrongly attributed answer would keep alive.
-      createAdminIncomeMock.mockRejectedValueOnce(http(400))
-      renderDialog()
-      await screen.findByTestId('create-transaction-type-admin_income')
-      await fillAndSubmitIncome(1)
-      await waitFor(() =>
-        expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled(),
-      )
-
-      let fail: (err: Error) => void = () => {}
-      createExpenseMock.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
-      await fillAndSubmitExpense(1)
-      fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
-      await act(async () => fail(failure))
-      await close()
-
-      await fillAndSubmitIncome(2)
-      expect(incomeKeyOf(1)).not.toBe(incomeKeyOf(0))
-      await fillAndSubmitExpense(2)
-      expect(keyOf(1) === keyOf(0)).toBe(keepsKey)
-    },
-  )
-
-  it('a submit paused offline goes out as it was sent, whatever the form shows by then', async () => {
-    try {
-      renderDialog()
-      await screen.findByTestId('create-transaction-type-admin_income')
-      onlineManager.setOnline(false)
-      await fillAndSubmitExpense(0)
-      await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).toBeDisabled())
-      await fillAndSubmitIncome(0)
-      await act(async () => onlineManager.setOnline(true))
-
-      await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
-      expect(createAdminIncomeMock).not.toHaveBeenCalled()
-      // Full body of the ADMIN expense: always paid from an admin's own funds.
-      expect(createExpenseMock.mock.calls[0]![0]).toEqual({
-        idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
-        amount: 80,
-        currency: 'USD',
-        category: 'Хостинг',
-        notes: null,
-        receiptDocumentId: null,
-        receiptExternalUrl: `https://etherscan.io/tx/0x${'53'.padEnd(64, '0')}`,
-        txDate: kyivToday(),
-        fundingSource: 'ADMIN_PERSONAL',
-        expenseScope: 'GENERAL',
-      })
-    } finally {
-      onlineManager.setOnline(true)
-    }
-  })
-
-  it.each([
-    ['a success', null],
-    ['a 409', conflict('INTENT_MISMATCH')],
-    ['a 400', http(400)],
-  ])('%s that comes late to an old key leaves the newer key alone', async (_what, failure) => {
-    let answer!: { ok: (v: unknown) => void; fail: (e: Error) => void }
-    createExpenseMock.mockReturnValueOnce(
-      new Promise((ok, fail) => {
-        answer = { ok, fail }
-      }),
-    )
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    // A double click before the button turns disabled: two requests with one key.
-    fillExpense()
-    const submit = screen.getByTestId('create-transaction-submit')
-    act(() => {
-      submit.click()
-      submit.click()
-    })
-    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(2))
-    expect(keyOf(1)).toBe(keyOf(0))
-
-    // The second one succeeded and closed the form. The next expense gets no answer.
-    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
-    await waitFor(() => expect(submit).not.toBeDisabled())
-    await fillAndSubmitExpense(3)
-    expect(keyOf(2)).not.toBe(keyOf(0))
-    await waitFor(() => expect(submit).not.toBeDisabled())
-
-    await act(async () => (failure ? answer.fail(failure) : answer.ok({})))
-    await close()
-    await fillAndSubmitExpense(4)
-    expect(keyOf(3)).toBe(keyOf(2))
-  })
-
-  it('a plain cancel with no attempt renews the key', async () => {
-    const spy = vi.spyOn(crypto, 'randomUUID')
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    const madeBeforeCancel = spy.mock.results.length
-    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
-    await fillAndSubmitExpense(1)
-    const index = spy.mock.results.findIndex((r) => r.value === keyOf(0))
-    spy.mockRestore()
-    expect(index).toBeGreaterThanOrEqual(madeBeforeCancel)
-  })
-
-  it('a request in flight keeps the submit disabled over a type switch and a close', async () => {
-    createExpenseMock.mockReturnValueOnce(new Promise(() => {}))
-    await submitExpense()
-    const submit = () => screen.getByTestId('create-transaction-submit')
-    await waitFor(() => expect(submit()).toBeDisabled())
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
-    // The observer answers on the next tick; let it.
-    await act(async () => {})
-    expect(submit()).toBeDisabled()
-    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
-    await act(async () => {})
-    expect(submit()).toBeDisabled()
-  })
-
-  it('the failed type loses its banner on a type switch and on close', async () => {
-    createExpenseMock.mockRejectedValue(conflict('INTENT_MISMATCH'))
-    const banner = /Цю транзакцію вже записано/
-    await submitExpense()
-    await screen.findByText(banner)
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
-    await waitFor(() => expect(screen.queryByText(banner)).not.toBeInTheDocument())
-
-    await fillAndSubmitExpense(2)
-    await screen.findByText(banner)
-    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
-    await waitFor(() => expect(screen.queryByText(banner)).not.toBeInTheDocument())
-    createExpenseMock.mockReset().mockResolvedValue({})
-  })
-
-  it.each([
-    ['INTENT_MISMATCH', /Цю транзакцію вже записано з іншими даними\. Новий запис не створено/],
-    ['DELETED', /Попередній запис цієї транзакції видалено\. Новий запис не створено/],
-  ])('%s: shows why, does not resend by itself, next submit has a fresh key', async (why, text) => {
-    createExpenseMock.mockRejectedValueOnce(conflict(why))
-    await submitExpense()
-    expect(await screen.findByText(text)).toBeInTheDocument()
-    expect(createExpenseMock).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(2))
-    expect(keyOf(1)).not.toBe(keyOf(0))
-  })
-
-  it('a lost answer keeps the key, so the resubmit replays', async () => {
-    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
-    await submitExpense()
-    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).not.toBeDisabled())
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(2))
-    expect(keyOf(0)).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
-    expect(keyOf(1)).toBe(keyOf(0))
   })
 })

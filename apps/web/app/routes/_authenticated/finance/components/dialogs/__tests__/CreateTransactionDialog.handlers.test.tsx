@@ -39,6 +39,7 @@ vi.mock('../../../api', () => ({
 }))
 
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { pickKind } from './pick-kind'
 
 function renderDialog() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -52,6 +53,7 @@ function renderDialog() {
 }
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
   currentRole = 'ADMIN'
 })
@@ -59,7 +61,7 @@ beforeEach(async () => {
 describe('project pick', () => {
   it('clears the project error the moment a project is chosen', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(await screen.findByTestId('create-transaction-error-project')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
@@ -71,14 +73,14 @@ describe('project pick', () => {
 describe('type switch', () => {
   it('forgets the chosen project', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     fireEvent.click(await screen.findByText('FOP Own Project'))
     expect(screen.getByTestId('create-transaction-project-trigger')).toHaveTextContent(
       'FOP Own Project',
     )
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    pickKind('expense')
+    pickKind('admin_income')
     expect(screen.getByTestId('create-transaction-project-trigger')).toHaveTextContent(
       'Виберіть проєкт',
     )

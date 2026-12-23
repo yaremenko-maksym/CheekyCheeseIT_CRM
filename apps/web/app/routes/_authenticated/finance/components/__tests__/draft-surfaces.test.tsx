@@ -1,0 +1,290 @@
+/**
+ * Where a kept draft shows once its sheet is closed: the pill on every screen, the pinned rows above
+ * the list, the dot on «+» and the name of the create button.
+ */
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+const route = vi.hoisted(() => ({ path: '/finance', navigate: vi.fn(() => Promise.resolve()) }))
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => route.navigate,
+  useRouterState: ({ select }: { select: (s: object) => unknown }) =>
+    select({ location: { pathname: route.path } }),
+}))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'adm' } }) }))
+vi.mock('@/lib/reload-guard', () => ({ holdReload: () => () => {} }))
+
+import { resetCreateDrafts, sendAgain, sendCreate, useSheetRequest } from '../../create-drafts'
+import { clearSavedRow, openSavedRow } from '../../open-saved-row'
+import { MoneyPill } from '../MoneyPill'
+import { DraftsBadge, PinnedDrafts, useCreateLabel } from '../PinnedDrafts'
+import { answers, content, http, noAnswer } from '../../__tests__/draft-fixtures'
+import { setSessionCheck } from '@/lib/session-check'
+
+const plain = (el: HTMLElement) => (el.textContent ?? '').replace(/\s/g, ' ')
+const pill = () => screen.getByTestId('money-pill')
+const live = () => screen.getByTestId('money-pill-live')
+const rows = () => screen.queryAllByTestId('draft-row')
+
+const requested = (): unknown => JSON.parse(screen.getByTestId('requested').textContent ?? '')
+function Page({ pinned = true }: { pinned?: boolean }) {
+  const request = useSheetRequest()
+  const label = useCreateLabel('Нова транзакція')
+  return (
+    <>
+      <button aria-label={label}>
+        +<DraftsBadge />
+      </button>
+      {pinned && <PinnedDrafts className="pinned" />}
+      <MoneyPill />
+      <output data-testid="requested">{JSON.stringify(request)}</output>
+    </>
+  )
+}
+const show = (pinned = true) => render(<Page pinned={pinned} />, { wrapper: I18nTestProvider })
+
+/** Sends at 14:MM local time and returns the server of it. */
+function send(minute: number, over: Parameters<typeof content>[0] = {}) {
+  const server = answers()
+  vi.setSystemTime(new Date(2026, 11, 20, 14, minute))
+  let id = ''
+  act(() => {
+    id = sendCreate('adm', content({ send: server.send, ...over }))
+  })
+  return { ...server, id }
+}
+async function failed(minute: number, over?: Parameters<typeof content>[0]) {
+  const draft = send(minute, over)
+  await draft.fail(http(400))
+  return draft
+}
+async function unknown(minute: number, over?: Parameters<typeof content>[0]) {
+  const draft = send(minute, over)
+  await draft.fail(noAnswer())
+  return draft
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  await loadCatalog('uk')
+  localStorage.clear()
+  resetCreateDrafts()
+  clearSavedRow()
+  route.path = '/finance'
+  route.navigate.mockClear()
+  return () => vi.useRealTimers()
+})
+
+describe('the pill', () => {
+  it('is not there without a draft; its live region is, so the first result is announced', () => {
+    show()
+    expect(screen.queryByTestId('money-pill')).not.toBeInTheDocument()
+    expect(live()).toBeEmptyDOMElement()
+    expect(live()).toHaveAttribute('role', 'status')
+  })
+
+  it('saving: the amount, nothing announced, a press opens the draft', () => {
+    show()
+    const { id } = send(32)
+    expect(pill()).toHaveAttribute('data-phase', 'saving')
+    expect(plain(pill())).toBe('Зберігаємо −100,00 USDВідкрити')
+    expect(pill()).toHaveAccessibleName(/^Зберігаємо −100,00\sUSD\. Відкрити$/)
+    expect(live()).toBeEmptyDOMElement()
+    fireEvent.click(pill())
+    expect(requested()).toEqual({ draftId: id })
+    expect(route.navigate).not.toHaveBeenCalled()
+  })
+
+  it('failed: what, the kind and the send time', async () => {
+    show()
+    await failed(32)
+    expect(pill()).toHaveAttribute('data-phase', 'failed')
+    expect(plain(pill())).toBe('Не збережено −100,00 USDЗарплата14:32Відкрити')
+    expect(pill()).toHaveAccessibleName(
+      /^Не збережено −100,00\sUSD, зарплата, надіслано о 14:32\. Відкрити$/,
+    )
+    expect(plain(live())).toBe('Транзакцію не збережено, −100,00 USD, 14:32')
+  })
+
+  it('unknown: the result, the amount and the send time', async () => {
+    show()
+    await unknown(5)
+    expect(pill()).toHaveAttribute('data-phase', 'unknown')
+    expect(plain(pill())).toBe('Результат невідомий−100,00 USD14:05Відкрити')
+    expect(pill()).toHaveAccessibleName(
+      /^Результат невідомий, −100,00\sUSD, надіслано о 14:05\. Відкрити$/,
+    )
+    expect(plain(live())).toBe('Невідомо, чи транзакцію збережено, −100,00 USD, 14:05')
+  })
+
+  it('the draft that needs the person most comes first: unknown, failed, then on its way', async () => {
+    show()
+    send(1, { amount: 1 })
+    expect(pill()).toHaveAttribute('data-phase', 'saving')
+    await failed(2, { amount: 2 })
+    expect(pill()).toHaveAttribute('data-phase', 'failed')
+    expect(plain(pill())).toContain('−2,00')
+  })
+
+  it('of two on their way it shows the older', () => {
+    show()
+    send(9, { amount: 9 })
+    send(3, { amount: 3 })
+    expect(plain(pill())).toContain('−3,00')
+  })
+
+  it('several waiting: a count that leads to the first pinned row', async () => {
+    show()
+    await failed(1, { amount: 1 })
+    await unknown(2, { amount: 2 })
+    expect(pill()).toHaveAttribute('data-phase', 'unknown')
+    expect(plain(pill())).toBe('2 потребують перевіркиВідкрити')
+    expect(pill()).not.toHaveAttribute('aria-label')
+    fireEvent.click(pill())
+    await waitFor(() => expect(rows()[0]).toHaveFocus())
+    expect(requested()).toBeNull()
+  })
+
+  it('announces the result that came last', async () => {
+    show()
+    const first = send(1, { amount: 1 })
+    await failed(2, { amount: 2 })
+    vi.setSystemTime(new Date(2026, 11, 20, 14, 40))
+    await first.fail(noAnswer())
+    expect(plain(live())).toBe('Невідомо, чи транзакцію збережено, −1,00 USD, 14:40')
+    await failed(45, { amount: 3 })
+    expect(plain(live())).toBe('Транзакцію не збережено, −3,00 USD, 14:45')
+  })
+
+  it('a saved create is no pill', async () => {
+    show()
+    const { ok } = send(1, { refresh: () => new Promise(() => {}) })
+    await ok()
+    expect(screen.queryByTestId('money-pill')).not.toBeInTheDocument()
+  })
+
+  it('on another screen a press leads to Фінанси first, then opens', async () => {
+    route.path = '/projects'
+    show(false)
+    const { id } = await failed(1)
+    fireEvent.click(pill())
+    expect(route.navigate).toHaveBeenCalledWith({ to: '/finance' })
+    await waitFor(() => expect(requested()).toEqual({ draftId: id }))
+  })
+
+  it.each([
+    ['/projects', [[{ to: '/finance' }]]],
+    ['/finance', []],
+  ])('«Відкрити» of the snackbar on %s', (path, navigations) => {
+    route.path = path
+    show(false)
+    expect(route.navigate).not.toHaveBeenCalled()
+    act(() => openSavedRow('tx-1', 'adm'))
+    expect(route.navigate.mock.calls).toEqual(navigations)
+  })
+})
+
+describe('the pinned rows', () => {
+  it('nothing waits: no section, no badge, the plain name', () => {
+    show()
+    send(1)
+    expect(screen.queryByTestId('pinned-drafts')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('drafts-badge')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Нова транзакція' })).toBeInTheDocument()
+  })
+
+  it('unknown results first, then by the send time; each names itself and opens', async () => {
+    show()
+    const late = await failed(30, { amount: 30 })
+    await failed(10, { amount: 10 })
+    await unknown(50, { amount: 50 })
+    expect(screen.getByRole('region', { name: 'Чернетки' })).toHaveClass('pinned')
+    expect(rows().map(plain)).toEqual([
+      '−50,00 USD14:50Результат невідомийЗарплатаВідкрити',
+      '−10,00 USD14:10Не збереженоЗарплатаВідкрити',
+      '−30,00 USD14:30Не збереженоЗарплатаВідкрити',
+    ])
+    expect(rows().map((r) => r.dataset.phase)).toEqual(['unknown', 'failed', 'failed'])
+    expect(rows()[2]).toHaveAccessibleName(/^Відкрити чернетку −30,00\sUSD, надіслано о 14:30$/)
+    expect(screen.queryByTestId('drafts-fold')).not.toBeInTheDocument()
+    fireEvent.click(rows()[2]!)
+    expect(requested()).toEqual({ draftId: late.id })
+  })
+
+  it('a failed one that was sent earlier still stands under an unknown one', async () => {
+    show()
+    await unknown(50, { amount: 50 })
+    await failed(10, { amount: 10 })
+    expect(rows().map((r) => r.dataset.phase)).toEqual(['unknown', 'failed'])
+  })
+
+  it('from four on two stay and the rest folds', async () => {
+    show()
+    for (const minute of [1, 2, 3, 4]) await failed(minute)
+    const fold = screen.getByTestId('drafts-fold')
+    expect(rows()).toHaveLength(2)
+    expect(plain(fold)).toBe('Ще 2 чернеткиПоказати')
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(fold)
+    expect(rows()).toHaveLength(4)
+    expect(plain(fold)).toBe('Згорнути')
+    expect(fold).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(fold)
+    expect(rows()).toHaveLength(2)
+  })
+
+  describe('sent again, while the server is asked who is signed in (M-4)', () => {
+    let answer!: (userId: string | undefined) => void
+    beforeEach(() =>
+      setSessionCheck({
+        confirmUserId: () => new Promise((done) => (answer = done)),
+        knownUserId: () => 'adm',
+      }),
+    )
+
+    it('says so in its place, and leaves the rows when it is really sent', async () => {
+      show()
+      const { id } = await unknown(1)
+      act(() => sendAgain(id))
+      expect(rows().map(plain)).toEqual(['−100,00 USD14:01Перевіряємо вхідВідкрити'])
+      expect(rows()[0]).toHaveAttribute('data-phase', 'unknown')
+      expect(plain(pill())).toBe('Перевіряємо вхід−100,00 USD14:01Відкрити')
+      expect(pill()).toHaveAccessibleName(/^Перевіряємо вхід, −100,00\sUSD\. Відкрити$/)
+      expect(live()).toBeEmptyDOMElement()
+      await act(async () => answer('adm'))
+      expect(rows()).toHaveLength(0)
+      expect(plain(pill())).toBe('Зберігаємо −100,00 USDВідкрити')
+    })
+
+    it('a check without an answer: the row and the announcement say why nothing was sent', async () => {
+      show()
+      const { id } = await unknown(1)
+      act(() => sendAgain(id))
+      await act(async () => answer(undefined))
+      expect(rows().map(plain)).toEqual([
+        '−100,00 USD14:01Вхід не перевірено, нічого не надісланоВідкрити',
+      ])
+      expect(plain(pill())).toBe('Результат невідомий−100,00 USD14:01Відкрити')
+      expect(plain(live())).toBe(
+        'Невідомо, чи транзакцію збережено, −100,00 USD, 14:01, Вхід не перевірено, нічого не надіслано',
+      )
+    })
+  })
+})
+
+describe('the create button', () => {
+  it('one waiting draft is a dot, two are a number; the name says the count', async () => {
+    show()
+    await failed(1)
+    const badge = () => screen.getByTestId('drafts-badge')
+    expect(badge()).toBeEmptyDOMElement()
+    expect(badge()).toHaveAttribute('aria-hidden', 'true')
+    const button = screen.getByRole('button', {
+      name: 'Нова транзакція, 1 чернетка потребує уваги',
+    })
+    await unknown(2)
+    expect(within(button).getByText('2')).toBe(badge())
+    expect(button).toHaveAccessibleName('Нова транзакція, 2 чернетки потребують уваги')
+  })
+})

@@ -5,7 +5,7 @@ import { amountTextError, UNFINISHED_GROUP } from './amount-text-error'
 import { parseStrictAmount } from './utils'
 
 const NOT_A_NUMBER =
-  'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.'
+  'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.'
 
 describe('amountTextError', () => {
   beforeEach(async () => {

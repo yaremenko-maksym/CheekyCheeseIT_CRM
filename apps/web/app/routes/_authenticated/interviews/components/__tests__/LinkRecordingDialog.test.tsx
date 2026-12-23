@@ -137,7 +137,7 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
     // The reason for a 5xx is the status-level line — which, on its own, never mentions linking.
     expect(
       screen.getByText(
-        'Помилка на нашій стороні. Ми вже знаємо про проблему — спробуйте трохи пізніше.',
+        'Помилка на нашій стороні. Ми вже знаємо про проблему. Спробуйте трохи пізніше.',
       ),
     ).toBeInTheDocument()
   })
@@ -268,6 +268,39 @@ describe('LinkRecordingDialog — choosing and linking', () => {
     isPending = true
     rerender(dialog())
     expect(screen.getByRole('button', { name: 'Прив’язування…' })).toBeDisabled()
+  })
+
+  it('dismissed, returns the focus to its opener, before and after a link', async () => {
+    const user = userEvent.setup()
+    const page = (open: boolean) => (
+      <>
+        <button type="button">opener</button>
+        {dialog({ open })}
+      </>
+    )
+    const opener = () => screen.getByRole('button', { name: 'opener' })
+    const { rerender } = render(page(false), { wrapper: I18nTestProvider })
+    await user.click(opener())
+    rerender(page(true))
+    await user.selectOptions(senior(), 'senior-1')
+    rerender(page(false))
+    await waitFor(() => expect(opener()).toHaveFocus())
+
+    await user.click(opener())
+    rerender(page(true))
+    await user.selectOptions(senior(), 'senior-1')
+    await user.click(screen.getByRole('radio', { name: /Acme Ltd/ }))
+    await user.click(submit())
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1))
+    act(() => (mutate.mock.calls[0]![1] as { onSuccess: () => void }).onSuccess())
+    rerender(page(false))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await user.click(opener())
+    rerender(page(true))
+    await user.selectOptions(senior(), 'senior-1')
+    rerender(page(false))
+    await waitFor(() => expect(opener()).toHaveFocus())
   })
 
   it('sends the choice, then reports, closes and leaves the focus to its parent', async () => {

@@ -33,6 +33,8 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { api } from '@/lib/axios'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
+import { useFormSession } from '../../hooks/useFormSession'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
 import {
@@ -41,7 +43,7 @@ import {
   useSelfPayer,
   type Currency,
 } from './FundingSourceFields'
-import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { ReceiptInput, emptyReceiptState, receiptFields, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 
 export function PaySalaryDialog({
@@ -166,36 +168,52 @@ export function PaySalaryDialog({
     setReceiptError(null)
     setNotes('')
     setPayoutDate(kyivToday())
-    // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
-    mutation.reset()
   }
 
   const mutation = useMutation({
-    mutationFn: () => {
-      const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
-      const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
-      // task-salary-pay-flow: the payer + currency are chosen HERE — always
-      // ADMIN_PERSONAL, payerAdminId = the picked admin, in the chosen currency (any).
-      // task-salary-pay-amount: `paidAmount` is the figure that lands on the row
-      // (the FACT of the payment); the backend snapshots the obligation it
-      // settles into originalAmount / originalCurrency / exchangeRate.
-      return financeApi.paySalary(tx!.id, {
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: Attempt) =>
+      trackRowWrite(sent.tx, () => financeApi.paySalary(sent.tx.id, sent.payload)),
+    // §9.2 unknown outcome: close without a toast; the row carries the marker.
+    onError: (err, sent) => {
+      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+    },
+    onSuccess: (_data, sent) => {
+      void qc.invalidateQueries({ queryKey: ['transactions'] })
+      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+      if (sent.isCurrent()) handleClose()
+    },
+  })
+  // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
+  const startWrite = useFormSession(tx?.id, mutation.reset)
+
+  /** One submit, frozen: what is sent and whose it is, whatever the form shows when it ends. */
+  type Attempt = {
+    tx: TransactionDto
+    payload: Parameters<typeof financeApi.paySalary>[1]
+    isCurrent: () => boolean
+  }
+  function freezeAttempt(row: TransactionDto): Attempt {
+    // task-salary-pay-flow: the payer + currency are chosen HERE — always
+    // ADMIN_PERSONAL, payerAdminId = the picked admin, in the chosen currency (any).
+    // task-salary-pay-amount: `paidAmount` is the figure that lands on the row
+    // (the FACT of the payment); the backend snapshots the obligation it
+    // settles into originalAmount / originalCurrency / exchangeRate.
+    return {
+      tx: row,
+      isCurrent: startWrite(),
+      payload: {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: account,
         currency,
         paidAmount: parsedPaidAmount,
         txDate: payoutDate,
-        ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
+        ...(keepsReceipt ? {} : receiptFields(receipt)),
         notes: notes || null,
-      })
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      onClose()
-      resetState()
-    },
-  })
+      },
+    }
+  }
 
   function handleClose() {
     onClose()
@@ -211,8 +229,7 @@ export function PaySalaryDialog({
   // blocks mutation.mutate() when the receipt is missing/invalid, delegating
   // the rule to the SAME shared function the backend refine uses.
   function handleSubmit() {
-    const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
-    const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
+    const fields = receiptFields(receipt)
     // Both gates are evaluated INDEPENDENTLY and both errors surface at once —
     // no early return between them. Ordering them would mean the receipt error
     // could only appear once the amount happened to be valid, making one
@@ -223,8 +240,7 @@ export function PaySalaryDialog({
     // consulted here — it must never block a payment.
     const receiptErr = keepsReceipt
       ? null
-      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
-        txLinkError(receiptExternalUrl))
+      : (receiptMandatoryError(fields, currency) ?? txLinkError(fields.receiptExternalUrl))
     // fix-round 1 (CR-M-1 sweep): `receiptErr` is now a `zod.<CODE>` key —
     // translate before rendering (this dialog already imports
     // `translateZodMessage` for `transactionAmountError` above; same fix).
@@ -250,15 +266,18 @@ export function PaySalaryDialog({
     }
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
-    if (!account || !hasAmountInput || liveAmountError) return
+    if (!tx || !account || !hasAmountInput || liveAmountError) return
     if (receiptErr) {
       scrollToReceiptError()
       return
     }
-    mutation.mutate()
+    mutation.mutate(freezeAttempt(tx))
   }
 
-  const error = mutation.error instanceof Error ? mutation.error.message : null
+  const error =
+    mutation.error instanceof Error && !isUnknownOutcome(mutation.error)
+      ? mutation.error.message
+      : null
 
   if (!tx) return null
 

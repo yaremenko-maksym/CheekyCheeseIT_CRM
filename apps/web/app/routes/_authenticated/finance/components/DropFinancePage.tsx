@@ -15,11 +15,18 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { formatNumber } from '@crm/shared'
+import { formatMoney, formatNumber } from '@crm/shared'
 import { formatTxOrCreated } from '../utils/tx-date'
 import { periodToDates, type Period } from '../utils/period'
+import { patchSearch, type FinanceSearch } from '../finance-search'
 import { useLocale } from '@/lib/i18n'
-import type { DropIncomeDto, DropIncomeStatus, DropPaymentDto, Locale } from '@crm/shared'
+import type {
+  DropIncomeDto,
+  DropIncomeStatus,
+  DropPaymentDto,
+  Locale,
+  ProjectDto,
+} from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -30,6 +37,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { DOCK_ROOM } from '@/components/ui/responsive-sheet'
+import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
@@ -43,6 +52,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useDropSummary, DROP_SUMMARY_QUERY_KEY } from '@/hooks/use-drop-summary'
 import { useDropIncomes, useDropPayments } from '@/hooks/use-drop-incomes'
 import { DropBalanceCard } from '@/routes/_authenticated/routing/components/DropBalanceCard'
+import { useAuth } from '@/context/auth'
+import { useCreateDrafts } from '../create-drafts'
+import { optimisticRows } from '../optimistic-rows'
+import { LostSendsDialog } from './LostSendsDialog'
+import { DraftsBadge, PinnedDrafts, useCreateLabel } from './PinnedDrafts'
 import { CreateTransactionDialog } from './dialogs/CreateTransactionDialog'
 // COPY-M-fin-8: this file used to carry its OWN `fmtDate` — a `ru-RU`-locked
 // shadow of the one `finance/constants.ts` used to export before task-i18n-
@@ -176,12 +190,32 @@ function PaymentStatusBadge({ status }: { status: DropPaymentStatus }) {
 
 // ── DropIncomesTable ───────────────────────────────────────────────────────────
 
-function DropIncomesTable() {
+type DropFilterProps = {
+  /** URL state of `/finance` (SOL-M-4): `income` and `period` survive links and reloads. */
+  search: FinanceSearch
+  onSearchChange: (next: FinanceSearch) => void
+}
+
+function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const [statusFilter, setStatusFilter] = useState<DropIncomeStatus | 'all'>('all')
-  const [periodFilter, setPeriodFilter] = useState<Period>('all')
+  const statusFilter: DropIncomeStatus | 'all' = search.income ?? 'all'
+  const periodFilter: Period = search.period ?? 'all'
+  const setStatusFilter = (v: DropIncomeStatus | 'all') =>
+    // Stryker disable next-line ConditionalExpression,StringLiteral: the URL parse drops 'all' as an unknown status, so passing it through is equivalent
+    onSearchChange(patchSearch(search, { income: v === 'all' ? undefined : v }))
+  const setPeriodFilter = (v: Period) =>
+    // Stryker disable next-line ConditionalExpression,StringLiteral: the URL parse drops 'all' as an unknown period, so passing it through is equivalent
+    onSearchChange(patchSearch(search, { period: v === 'all' ? undefined : v }))
   const [page, setPage] = useState(1)
+  // SOL2-L-1: any change of the effective filters (a select, «Скинути», Back / Forward) starts at
+  // page 1, so a narrower filter never asks for a page past its end.
+  const filterKey = `${statusFilter}|${periodFilter}`
+  const [pageKey, setPageKey] = useState(filterKey)
+  if (pageKey !== filterKey) {
+    setPageKey(filterKey)
+    setPage(1)
+  }
   const PAGE_SIZE = 20
 
   const dates = periodToDates(periodFilter)
@@ -196,12 +230,48 @@ function DropIncomesTable() {
   const hasFilters = statusFilter !== 'all' || periodFilter !== 'all'
 
   function resetFilters() {
-    setStatusFilter('all')
-    setPeriodFilter('all')
-    setPage(1)
+    onSearchChange(patchSearch(search, { income: undefined, period: undefined }))
   }
 
   const incomes: DropIncomeDto[] = data?.items ?? []
+  // The incomes on their way stand above the first page, unless a filter leaves them out: the status
+  // the server will give is not known, a day outside the period is.
+  const drafts = useCreateDrafts()
+  const queryClient = useQueryClient()
+  // The list names the company of the project; the sheet has just read the projects to offer them.
+  const companyOf = (projectId: string | null) =>
+    queryClient
+      .getQueryData<Pick<ProjectDto, 'id' | 'companyName'>[]>(['projects'])
+      ?.find((project) => project.id === projectId)?.companyName
+  const waiting =
+    page === 1 && resolvedStatus === undefined
+      ? drafts
+          .filter(
+            ({ form: { txDate } }) =>
+              (!dates.from || txDate >= dates.from) && (!dates.to || txDate <= dates.to),
+          )
+          .flatMap((draft) => {
+            // His list carries no project, only its company. Once answered the id is enough.
+            const company = draft.phase === 'saved' ? undefined : companyOf(draft.form.projectId)
+            return optimisticRows(
+              [draft],
+              incomes
+                .filter(
+                  (income) =>
+                    income.model === 'declared' &&
+                    (company === undefined || income.companyName === company),
+                )
+                .map(({ id, amount, currency, createdAt, txDate }) => ({
+                  id,
+                  type: 'DROP_INCOME',
+                  amount: String(amount),
+                  currency,
+                  createdAt,
+                  txDate,
+                })),
+            )
+          })
+      : []
   const total = data?.total ?? 0
   const totalPages = Math.ceil(total / PAGE_SIZE)
 
@@ -219,7 +289,6 @@ function DropIncomesTable() {
               value={statusFilter}
               onValueChange={(v) => {
                 setStatusFilter(v as DropIncomeStatus | 'all')
-                setPage(1)
               }}
             >
               <SelectTrigger
@@ -246,7 +315,6 @@ function DropIncomesTable() {
               value={periodFilter}
               onValueChange={(v) => {
                 setPeriodFilter(v as Period)
-                setPage(1)
               }}
             >
               <SelectTrigger
@@ -287,7 +355,7 @@ function DropIncomesTable() {
               <Skeleton key={i} className="h-12 rounded-md" />
             ))}
           </div>
-        ) : incomes.length === 0 ? (
+        ) : incomes.length === 0 && waiting.length === 0 ? (
           <div className="px-5 py-8 text-center">
             <p className="text-sm text-muted-foreground">
               {hasFilters ? t`Немає доходів за обраними фільтрами` : t`Доходів ще немає`}
@@ -312,6 +380,29 @@ function DropIncomesTable() {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {waiting.map((row) => (
+                  <TableRow key={row.id} aria-busy data-testid="drop-income-waiting">
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
+                      {formatTxOrCreated(row.txDate, row.createdAt, locale)}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {companyOf(row.projectId) ?? row.projectName}
+                    </TableCell>
+                    <TableCell className="text-sm font-semibold tabular-nums">
+                      {row.currency === 'USD'
+                        ? fmtUsd(Number(row.amount), locale)
+                        : formatMoney(row.amount, row.currency, locale)}
+                      <span className="block text-[10px] font-normal text-muted-foreground">
+                        {t`Валовий дохід`}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <IncomeModelBadge model="declared" />
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{t`Зберігаємо`}</TableCell>
+                    <TableCell />
+                  </TableRow>
+                ))}
                 {incomes.map((income) => (
                   <TableRow key={income.id} data-testid={`drop-income-row-${income.id}`}>
                     <TableCell className="text-xs text-muted-foreground tabular-nums">
@@ -462,7 +553,7 @@ function DropPaymentsHistory({
 
 // ── DropFinancePage (main export) ──────────────────────────────────────────────
 
-export function DropFinancePage() {
+export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const { data: summary, isLoading: summaryLoading, isError: summaryError } = useDropSummary()
@@ -471,9 +562,12 @@ export function DropFinancePage() {
   // This ghost button mirrors DropQuickActions on /routing — a contextual
   // shortcut for when the DROP is already on the finance page.
   const [showCreate, setShowCreate] = useState(false)
+  const { user } = useAuth()
+  const createLabel = useCreateLabel(t`Зареєструвати дохід`)
 
   return (
-    <div className="flex flex-col h-full" data-testid="drop-finance-page">
+    // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+    <div className={cn('flex flex-col h-full', DOCK_ROOM)} data-testid="drop-finance-page">
       <div
         className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
         style={{ scrollbarGutter: 'stable' }}
@@ -487,12 +581,17 @@ export function DropFinancePage() {
               size="sm"
               onClick={() => setShowCreate(true)}
               data-testid="drop-register-income-btn"
+              className="relative"
+              aria-label={createLabel}
             >
               <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
               {t`Зареєструвати дохід`}
+              <DraftsBadge />
             </Button>
           </div>
           <CreateTransactionDialog open={showCreate} onClose={() => setShowCreate(false)} />
+          {/* Its check sheet reads his records past the filters of the table below. */}
+          {user && <LostSendsDialog key={user.id} userId={user.id} />}
 
           {/* Balance summary (variant=full) */}
           <DropBalanceCard
@@ -504,7 +603,8 @@ export function DropFinancePage() {
           />
 
           {/* Incomes table with filters + pagination */}
-          <DropIncomesTable />
+          <PinnedDrafts />
+          <DropIncomesTable search={search} onSearchChange={onSearchChange} />
 
           {/* Payments history */}
           <DropPaymentsHistory payments={payments} isLoading={paymentsLoading} />

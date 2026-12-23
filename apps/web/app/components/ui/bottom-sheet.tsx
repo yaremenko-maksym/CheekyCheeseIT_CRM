@@ -68,6 +68,13 @@ export interface BottomSheetProps {
   /** `false` hides the close control; Escape, swipe-down and an outside press are refused. */
   dismissible?: boolean | undefined
   footer?: React.ReactNode | undefined
+  /** A text control before the title («Скасувати»); it replaces the ✕. */
+  lead?: React.ReactNode | undefined
+  testId?: string | undefined
+  /** What gets the focus on open; `null` = the first control. */
+  initialFocus?: (() => HTMLElement | null) | undefined
+  /** What gets the focus after the close; `null` = the opener. */
+  returnFocus?: (() => HTMLElement | null) | undefined
   children: React.ReactNode
 }
 
@@ -84,6 +91,10 @@ export function BottomSheet({
   detents = ['content'],
   dismissible = true,
   footer,
+  lead,
+  testId,
+  initialFocus,
+  returnFocus,
   children,
 }: BottomSheetProps): React.JSX.Element {
   const { t } = useLingui()
@@ -219,6 +230,9 @@ export function BottomSheet({
           <Drawer.Viewport className="fixed inset-x-0 top-0 bottom-[var(--sheet-bottom,0px)] z-50 flex items-end">
             <Drawer.Popup
               data-presentation="bottom"
+              data-testid={testId}
+              {...(initialFocus && { initialFocus: () => initialFocus() ?? true })}
+              {...(returnFocus && { finalFocus: () => returnFocus() ?? true })}
               data-state={
                 open
                   ? 'open'
@@ -227,7 +241,8 @@ export function BottomSheet({
               }
               className={cn(
                 // Stryker disable next-line StringLiteral: pure layout and surface (flex/width/radius/colour); happy-dom computes no layout, so no test can tell these classes apart from none.
-                'flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem-var(--sheet-bottom,0px))] w-full flex-col rounded-t-xl border-t border-border bg-card text-card-foreground shadow-xl outline-none',
+                // Capped and centred for a viewport that grew past the phone under an open sheet.
+                'mx-auto flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem-var(--sheet-bottom,0px))] w-full max-w-[640px] flex-col rounded-t-xl border-t border-border bg-card text-card-foreground shadow-xl outline-none',
                 snapPoints &&
                   'h-[calc(100dvh-env(safe-area-inset-top)-0.5rem-var(--sheet-bottom,0px))]',
                 // Stryker disable next-line StringLiteral: visual position only; Base UI resolves the snap offset itself (asserted through --drawer-snap-point-offset), happy-dom applies no transform.
@@ -246,8 +261,15 @@ export function BottomSheet({
                 <div aria-hidden className="flex h-6 shrink-0 items-center justify-center">
                   <div className="h-[5px] w-9 rounded-full bg-muted-foreground/40" />
                 </div>
-                <div className="flex shrink-0 items-start gap-2 px-4 pb-3">
-                  <div className="min-w-0 flex-1 space-y-1">
+                <div
+                  // Stryker disable next-line all: layout and colour only; happy-dom computes no layout.
+                  className={cn('flex shrink-0 px-4 pb-3', lead ? 'items-center gap-5' : 'gap-2')}
+                >
+                  {lead}
+                  <div
+                    // Stryker disable next-line all: layout and colour only; happy-dom computes no layout.
+                    className={cn('min-w-0 flex-1', !lead && 'space-y-1')}
+                  >
                     <Drawer.Title className="text-lg font-semibold text-foreground">
                       {title}
                     </Drawer.Title>
@@ -257,7 +279,7 @@ export function BottomSheet({
                       </Drawer.Description>
                     ) : null}
                   </div>
-                  {dismissible ? (
+                  {dismissible && !lead ? (
                     <Drawer.Close
                       aria-label={t`Закрити`}
                       className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

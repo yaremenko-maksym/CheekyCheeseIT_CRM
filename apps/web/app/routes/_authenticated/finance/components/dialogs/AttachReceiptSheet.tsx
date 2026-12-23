@@ -41,6 +41,8 @@ import {
   AlertDialogAction,
 } from '@/components/ui/alert-dialog'
 import { financeApi } from '../../api'
+import { useFormSession } from '../../hooks/useFormSession'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { fmtAmount, TYPE_COLORS, typeLabelMessage } from '../../constants'
 import {
   ReceiptInput,
@@ -101,24 +103,49 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
     nextReceiptExternalUrl !== (tx?.receiptExternalUrl ?? null)
 
   const mutation = useMutation({
-    mutationFn: () =>
-      financeApi.attachReceipt(tx!.id, {
-        receiptDocumentId: nextReceiptDocId,
-        receiptExternalUrl: nextReceiptExternalUrl,
-      }),
-    onSuccess: () => {
-      toast.success(hasExisting ? t`Чек замінено` : t`Чек прикріплено`)
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: Attempt) =>
+      trackRowWrite(sent.tx, () => financeApi.attachReceipt(sent.tx.id, sent.payload)),
+    onSuccess: (_data, sent) => {
+      toast.success(sent.replaced ? t`Чек замінено` : t`Чек прикріплено`)
       void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['transaction', tx?.id] })
+      void qc.invalidateQueries({ queryKey: ['transaction', sent.tx.id] })
+      if (!sent.isCurrent()) return
       setConfirmOpen(false)
       onClose()
     },
-    onError: (err) => {
+    onError: (err, sent) => {
+      if (!sent.isCurrent()) return
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      if (isUnknownOutcome(err)) {
+        setConfirmOpen(false)
+        onClose()
+        return
+      }
       // Outside a React event the render could come after the frame that scrolls.
       flushSync(() => setError(getApiErrorMessage(err)))
       scrollToReceiptError()
     },
   })
+  const startWrite = useFormSession(tx?.id, mutation.reset)
+  /** One submit, frozen: what is sent and whose it is, whatever the sheet shows when it ends. */
+  type Attempt = {
+    tx: TransactionDto
+    payload: { receiptDocumentId: string | null; receiptExternalUrl: string | null }
+    replaced: boolean
+    isCurrent: () => boolean
+  }
+  const send = () => {
+    // Stryker disable next-line ConditionalExpression: without a tx the sheet is closed, so nothing can press its submit
+    if (!tx) return
+    mutation.mutate({
+      tx,
+      payload: { receiptDocumentId: nextReceiptDocId, receiptExternalUrl: nextReceiptExternalUrl },
+      replaced: hasExisting,
+      isCurrent: startWrite(),
+    })
+  }
 
   function handleSubmit() {
     if (!hasNewReceipt) {
@@ -135,7 +162,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
       setConfirmOpen(true)
       return
     }
-    mutation.mutate()
+    send()
   }
 
   // Confirm-step action (destructive "Заменить" in the AlertDialog below).
@@ -148,7 +175,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
       onClose()
       return
     }
-    mutation.mutate()
+    send()
   }
 
   return (

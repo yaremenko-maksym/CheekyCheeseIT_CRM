@@ -26,7 +26,7 @@
  * for the senior — the SENIOR is a seed user, just delete the project).
  */
 
-import { test, expect, REAL_API_BASE } from './fixtures'
+import { test, expect, openRowMenu, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -102,7 +102,8 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       // payout off page 1. The table's own search matches the project name, and the suffix makes
       // that name unique, so the filter leaves only this test's rows.
       await page.goto('/finance')
-      await page.getByPlaceholder(assertInCatalog(uk, 'Пошук…')).fill(projectName)
+      await page.getByPlaceholder(assertInCatalog(uk, 'Пошук транзакцій')).fill(projectName)
+      await openRowMenu(page, payoutTx.id)
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })
       await confirmButton.click()
@@ -219,6 +220,7 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       // No search filter needed: the API scopes a MANAGER's list to his own snapshot, and this
       // manager is created by this test, so only this project's rows reach his table.
       await page.goto('/finance')
+      await openRowMenu(page, payoutTx.id)
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })
       await confirmButton.click()

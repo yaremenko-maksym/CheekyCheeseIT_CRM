@@ -67,8 +67,7 @@ const CrmDialogContent = React.forwardRef<
             maxWidth,
             className,
           )}
-          onOpenAutoFocus={focus.onOpenAutoFocus}
-          onCloseAutoFocus={focus.onCloseAutoFocus}
+          {...focus}
           onInteractOutside={keepOpenOnToast(onInteractOutside)}
           {...props}
         >

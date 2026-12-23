@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/select'
 import { PARTNER_ACCOUNTS_QUERY_KEY, partnerAccountsApi } from '../../../api'
 import { PartnerBalanceWarning } from '../../../../stats/components/partner-accounts/PartnerBalanceWarning'
-import type { UserOption } from './shared'
+import { FIELD, FIELD_ERROR, FIELD_LABEL, type UserOption } from './shared'
 
 // Manager-role plan PR 9 (spec Q2): ADMIN records a MANAGER_PAYOUT. The receiver is any active
 // MANAGER (`managers` is role-filtered by the caller); no default pre-selection, the same
@@ -33,7 +33,7 @@ export function ManagerPayoutReceiverField({
   const { t } = useLingui()
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs text-muted-foreground">
+      <Label className={FIELD_LABEL}>
         <Trans>Менеджер</Trans>
       </Label>
       <Select
@@ -44,11 +44,8 @@ export function ManagerPayoutReceiverField({
         }}
       >
         <SelectTrigger
-          className={cn(
-            // Stryker disable next-line StringLiteral: trigger height and font size are pure layout; happy-dom computes no layout.
-            'h-9 text-sm',
-            fieldErrors.receiver && 'border-destructive',
-          )}
+          className={cn(FIELD, fieldErrors.receiver && 'border-destructive')}
+          aria-invalid={!!fieldErrors.receiver}
           aria-label={t`Менеджер`}
           data-testid="manager-payout-receiver-trigger"
         >
@@ -56,14 +53,14 @@ export function ManagerPayoutReceiverField({
         </SelectTrigger>
         <SelectContent>
           {managers.map((u) => (
-            <SelectItem key={u.id} value={u.id} className="text-sm">
+            <SelectItem key={u.id} value={u.id}>
               {u.displayName}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
       {fieldErrors.receiver && (
-        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-receiver">
+        <p className={FIELD_ERROR} data-testid="create-transaction-error-receiver">
           {fieldErrors.receiver}
         </p>
       )}

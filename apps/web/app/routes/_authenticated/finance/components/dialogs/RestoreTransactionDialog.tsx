@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { toast } from 'sonner'
 import type { TransactionDto } from '@crm/shared'
-import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -16,6 +14,9 @@ import {
   DialogDescription,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import { useFormSession } from '../../hooks/useFormSession'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
+import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
 
 /**
@@ -38,17 +39,21 @@ export function RestoreTransactionDialog({
     setReason('')
   }
   const restoreMutation = useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      financeApi.restoreTransaction(id, reason),
-    onSuccess: () => {
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: { tx: TransactionDto; reason: string; isCurrent: () => boolean }) =>
+      trackRowWrite(sent.tx, () => financeApi.restoreTransaction(sent.tx.id, sent.reason)),
+    // Unknown outcome: close without a toast; the row carries «Результат невідомий».
+    onError: (err, sent) => {
+      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+    },
+    onSuccess: (_data, sent) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      handleClose()
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося відновити транзакцію`))
+      if (sent.isCurrent()) handleClose()
     },
   })
+  const startWrite = useFormSession(tx?.id, restoreMutation.reset)
 
   return (
     <Dialog
@@ -106,6 +111,10 @@ export function RestoreTransactionDialog({
               </p>
             )}
           </div>
+          <RowWriteAlert
+            error={restoreMutation.error}
+            fallback={t`Не вдалося відновити транзакцію`}
+          />
         </CrmDialogBody>
         <CrmDialogFooter>
           <Button variant="outline" size="sm" onClick={() => handleClose()}>
@@ -113,7 +122,9 @@ export function RestoreTransactionDialog({
           </Button>
           <Button
             size="sm"
-            onClick={() => tx && restoreMutation.mutate({ id: tx.id, reason: reason.trim() })}
+            onClick={() =>
+              tx && restoreMutation.mutate({ tx, reason: reason.trim(), isCurrent: startWrite() })
+            }
             disabled={restoreMutation.isPending || reason.trim().length < 3}
             data-testid="restore-tx-confirm-button"
           >

@@ -31,6 +31,7 @@ export {
 export { API_GLOB, API_RE } from './fixtures/route-helpers'
 
 export { mockAuthAs, test, expect, dismissDialog, BOOKMARKLET_USED } from './fixtures/mock-auth'
+export { openRowMenu, openRowDetail, closeRowDetail } from './fixtures/row-menu'
 
 export {
   REAL_API_BASE,

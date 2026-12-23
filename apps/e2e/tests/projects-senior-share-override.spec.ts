@@ -365,23 +365,12 @@ test.describe('per-project SENIOR share override', () => {
     })
   })
 
-  test.describe('Scenario D — SENIOR_INCOME row shows snapshot %', () => {
-    test('row "Частка: 30%" pulled from tx.seniorSharePercent snapshot', async ({
+  test.describe('Scenario D — SENIOR_INCOME detail shows snapshot %', () => {
+    test('the detail shows the 30% of the tx.seniorSharePercent snapshot', async ({
       asAdmin: page,
     }) => {
-      // FIX-SPEC-M-2 (fix-round, PR #730): `t\`Частка: ${percent}%\`` is a
-      // VARIABLE message. The compiled catalog's own flattened shape for a
-      // placeholder is the LITERAL substitution string "0" (`fixtures/
-      // catalog.ts`'s `loadMessages` does `.join('')` over the compiled AST
-      // array `["Частка: ", ["0"], "%"]` — a one-element array stringifies
-      // to its own element, not to `{0}`), so the freshness check below is
-      // against "Частка: 0%", not the ICU `{0}` placeholder syntax. This
-      // still catches a copy-review wording drift on the template; the
-      // interpolated "30%" a few lines down is checked with a plain
-      // literal, same as every other test in this file asserts a snapshot
-      // NUMBER.
       const uk = await loadMessages('uk')
-      assertInCatalog(uk, 'Частка: 0%')
+      const shareLabel = assertInCatalog(uk, 'Частка сеньйора')
       const incomeTx = {
         id: 'tx-snapshot-1',
         type: 'SENIOR_INCOME',
@@ -418,18 +407,27 @@ test.describe('per-project SENIOR share override', () => {
           body: JSON.stringify([incomeTx]),
         }),
       )
+      await page.route(`**/api/transactions/${incomeTx.id}`, (r) =>
+        r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(incomeTx),
+        }),
+      )
 
       await page.goto('/finance')
-      const row = page.getByTestId(`tx-row-senior-share-${incomeTx.id}`)
-      await expect(row).toBeVisible()
-      await expect(row).toContainText('Частка: 30%')
+      // Finance list v2: the row no longer carries the share, the detail does.
+      await page.getByTestId(`tx-row-${incomeTx.id}`).click()
+      const detail = page.getByRole('dialog')
+      await expect(detail.getByText(shareLabel)).toBeVisible()
+      await expect(detail.getByText('30%', { exact: true })).toBeVisible()
     })
   })
 
   // Scenario E удалён в task-payout-auto-on-validate: PayoutDialog с per-tx
   // share% preview больше не существует. Snapshot share% теперь применяется
   // backend в auto-created PAYOUT row (amount = income * (1 - share/100)).
-  // Покрытие snapshot — Scenario D (SENIOR_INCOME row показывает "Частка: 30%")
+  // Покрытие snapshot — Scenario D (SENIOR_INCOME detail shows the snapshot 30%)
   // плюс finance-senior-flow.spec.ts шаг 5 (PayoutDetailDialog показывает
   // payable amount уже после server-side вычисления).
 

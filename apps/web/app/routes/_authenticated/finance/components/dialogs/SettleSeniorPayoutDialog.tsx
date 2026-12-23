@@ -22,6 +22,8 @@ import { scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
+import { useFormSession } from '../../hooks/useFormSession'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { settlementSplit } from '../../cascade-preview'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
@@ -31,7 +33,7 @@ import {
   useSelfPayer,
   type Currency,
 } from './FundingSourceFields'
-import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { ReceiptInput, emptyReceiptState, receiptFields, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 
 /**
@@ -297,31 +299,13 @@ export function SettleSeniorPayoutDialog({
   }
 
   const mutation = useMutation({
-    mutationFn: () => {
-      const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
-      const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
-      // The payer is chosen HERE (mirrors PaySalaryDialog): always ADMIN_PERSONAL,
-      // payerAdminId = the picked admin.
-      // task-remove-settle-currency: a SENIOR settle sends no `currency` field
-      // — the backend defaults it to the obligation's own currency (USDT).
-      // task-drop-payout-currency: a DROP settle DOES send one — the amount
-      // that lands on the row is computed server-side from it (never trusted
-      // from the client; the field above is fully disabled, so there is
-      // nothing to trust in the first place).
-      // task-drop-payout-currency (owner addendum): `txDate` — the operator-
-      // selected date this settlement is recorded as of (governs both the
-      // rate applied and the flipped row's `txDate`; see
-      // pending-settlement.service.ts). DROP-only, mirroring `currency`
-      // above — a SENIOR settle sends neither.
-      return financeApi.settleSeniorPayoutFromTransaction(tx!.id, {
-        fundingSource: 'ADMIN_PERSONAL',
-        payerAdminId: account,
-        ...(isDropPayout ? { currency } : {}),
-        txDate,
-        ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
-      })
-    },
-    onSuccess: (data) => {
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: Attempt) =>
+      trackRowWrite(sent.tx, () =>
+        financeApi.settleSeniorPayoutFromTransaction(sent.tx.id, sent.payload),
+      ),
+    onSuccess: (data, sent) => {
       // security-review PR #521 round 3 (LOW-2): DROP-only — show the ACTUAL
       // recorded amount, not just a generic "done". The amount field being
       // disabled means this toast is the operator's only post-submit
@@ -331,9 +315,11 @@ export function SettleSeniorPayoutDialog({
       // server-computed (the row is untouched — see settleByAdmin) and was
       // already visible in the static "Сумма" card the whole time, so its
       // toast stays the plain, pre-existing message.
-      const paid = isDropPayout ? data.created?.[0] : undefined
+      const paid = sent.isDropPayout ? data.created?.[0] : undefined
       toast.success(
-        paid ? `${successMessage}: ${fmtAmount(paid.amount, paid.currency)}` : successMessage,
+        paid
+          ? `${sent.successMessage}: ${fmtAmount(paid.amount, paid.currency)}`
+          : sent.successMessage,
       )
       // Invalidate everything the settlement touches: the transactions list (the
       // row flips + a new SENIOR_INCOME appears), profile feeds, the summary,
@@ -343,23 +329,60 @@ export function SettleSeniorPayoutDialog({
       void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       void qc.invalidateQueries({ queryKey: ['invoices'] })
-      onClose()
-      resetState()
+      if (sent.isCurrent()) handleClose()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err)),
+    // §9.2 unknown outcome: close without a toast; the row carries the marker. A definite failure
+    // shows inline (`settle-senior-error`), not as a toast too.
+    onError: (err, sent) => {
+      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+    },
   })
 
   // QA-LOW-2 (PR #1603 fix round 9): no row opens with another's server error, nor with its own
   // from before a close. A close sets no row and a switch another, so this one reset covers both
   // (fix round 10, SO9 SO-2: the reset `resetState` also made is dropped).
-  const resetMutation = mutation.reset
-  useEffect(() => {
-    resetMutation()
-  }, [tx?.id, resetMutation])
+  const startWrite = useFormSession(tx?.id, mutation.reset)
 
   function handleClose() {
     onClose()
     resetState()
+  }
+
+  /** One submit, frozen: what is sent and whose it is, whatever the form shows when it ends. */
+  type Attempt = {
+    tx: TransactionDto
+    payload: Parameters<typeof financeApi.settleSeniorPayoutFromTransaction>[1]
+    isCurrent: () => boolean
+    isDropPayout: boolean
+    successMessage: string
+  }
+  function freezeAttempt(row: TransactionDto): Attempt {
+    // The payer is chosen HERE (mirrors PaySalaryDialog): always ADMIN_PERSONAL,
+    // payerAdminId = the picked admin.
+    // task-remove-settle-currency: a SENIOR settle sends no `currency` field
+    // — the backend defaults it to the obligation's own currency (USDT).
+    // task-drop-payout-currency: a DROP settle DOES send one — the amount
+    // that lands on the row is computed server-side from it (never trusted
+    // from the client; the field above is fully disabled, so there is
+    // nothing to trust in the first place).
+    // task-drop-payout-currency (owner addendum): `txDate` — the operator-
+    // selected date this settlement is recorded as of (governs both the
+    // rate applied and the flipped row's `txDate`; see
+    // pending-settlement.service.ts). DROP-only, mirroring `currency`
+    // above — a SENIOR settle sends neither.
+    return {
+      tx: row,
+      isCurrent: startWrite(),
+      isDropPayout,
+      successMessage,
+      payload: {
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: account,
+        ...(isDropPayout ? { currency } : {}),
+        txDate,
+        ...(keepsReceipt ? {} : receiptFields(receipt)),
+      },
+    }
   }
 
   // task-receipts-frontend: client-side gate (mirrors PaySalaryDialog) —
@@ -374,12 +397,10 @@ export function SettleSeniorPayoutDialog({
       setAccountError(t`Оберіть рахунок, з якого оплачено`)
       return
     }
-    const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
-    const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
+    const fields = receiptFields(receipt)
     const err = keepsReceipt
       ? null
-      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
-        txLinkError(receiptExternalUrl))
+      : (receiptMandatoryError(fields, currency) ?? txLinkError(fields.receiptExternalUrl))
     if (err) {
       // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
       // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
@@ -387,10 +408,12 @@ export function SettleSeniorPayoutDialog({
       scrollToReceiptError()
       return
     }
-    mutation.mutate()
+    // Stryker disable next-line ConditionalExpression: type guard only, the form (and this button) is not rendered without a tx
+    if (tx) mutation.mutate(freezeAttempt(tx))
   }
 
-  const error = mutation.error ? getApiErrorMessage(mutation.error) : null
+  const error =
+    mutation.error && !isUnknownOutcome(mutation.error) ? getApiErrorMessage(mutation.error) : null
 
   if (!tx) return null
 
@@ -629,7 +652,7 @@ export function SettleSeniorPayoutDialog({
           )}
 
           {error && (
-            <p className="text-xs text-destructive" data-testid="settle-senior-error">
+            <p role="alert" className="text-xs text-destructive" data-testid="settle-senior-error">
               {error}
             </p>
           )}

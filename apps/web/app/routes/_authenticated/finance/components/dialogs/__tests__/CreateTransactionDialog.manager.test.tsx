@@ -41,6 +41,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 
 import { useQuery } from '@tanstack/react-query'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { openKindPicker, pickKind } from './pick-kind'
 
 function renderDialog() {
   return render(<CreateTransactionDialog open onClose={() => {}} />, { wrapper: I18nTestProvider })
@@ -64,6 +65,7 @@ function withData(byKey: Record<string, unknown[]>) {
 }
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
   currentRole = 'MANAGER'
   vi.mocked(useQuery)
@@ -75,6 +77,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
   // Owner 2026-12-12: EXPENSE joined (a PROJECT expense of his own project).
   it('offers ADMIN_INCOME, EXPENSE and SALARY only', () => {
     renderDialog()
+    openKindPicker()
     expect(screen.getByTestId('create-transaction-type-admin_income')).toBeInTheDocument()
     expect(screen.getByTestId('create-transaction-type-expense')).toBeInTheDocument()
     expect(screen.getByTestId('create-transaction-type-salary')).toBeInTheDocument()
@@ -230,20 +233,20 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     // CPY-1 (owner Q3): the hint never says an admin records it; since G5 a USDT project is his
     // to declare too, so it names USDT as included. PR #1639 COPY-M-1: it states the real filter
     // (ACTIVE, and USDT or the manager is the senior).
-    expect(hint).toHaveTextContent('Тут — лише ваші активні проєкти в USDT і ті, де сеньйор — ви.')
+    expect(hint).toHaveTextContent('Тут лише ваші активні проєкти в USDT і ті, у яких ви сеньйор.')
     expect(hint).not.toHaveTextContent('адміністратор')
   })
 
   it('SALARY shows no income hint, even with no project at all', () => {
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     expect(screen.queryByTestId('manager-income-no-projects-hint')).not.toBeInTheDocument()
   })
 
   it('ADMIN gets no MANAGER income hint on an empty project list', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    pickKind('admin_income')
     expect(screen.queryByTestId('manager-income-no-projects-hint')).not.toBeInTheDocument()
   })
 
@@ -257,7 +260,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
       ],
     })
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
     await screen.findByRole('option', { name: /Junior One/ })
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
@@ -269,7 +272,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
   it('asks for the salary recipients only on the SALARY form', () => {
     renderDialog()
     expect(enabledFor('finance-salary-recipients')).toBe(false)
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     expect(enabledFor('finance-salary-recipients')).toBe(true)
   })
 
@@ -300,7 +303,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
       }
     }) as never)
     const { rerender } = renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     const alert = screen.getByTestId('create-transaction-salary-recipients-error')
     expect(alert).toHaveTextContent('Не вдалося завантажити список співробітників.')
     fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
@@ -319,7 +322,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
       isLoading: true,
     })) as never)
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
     await screen.findByRole('listbox')
     expect(screen.queryAllByRole('option')).toHaveLength(0)
@@ -336,7 +339,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
       'finance-salary-recipients': [{ id: 'u-x', displayName: 'Other', role: 'HR' }],
     })
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     expect(enabledFor('finance-salary-recipients')).toBe(false)
     fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
     await screen.findByRole('option', { name: /Junior One/ })
@@ -348,6 +351,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
 
   it('names his income «Дохід з проєкту», not «Дохід адміна» (QA-LOW-2)', () => {
     renderDialog()
+    openKindPicker()
     const tile = screen.getByTestId('create-transaction-type-admin_income')
     expect(tile).toHaveTextContent('Дохід з проєкту')
     expect(tile).not.toHaveTextContent('Дохід адміна')
@@ -369,7 +373,7 @@ describe('CreateTransactionDialog — MANAGER salary month (QA-LOW-1)', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(now))
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     expectMonth(name, year)
   })
 
@@ -378,7 +382,7 @@ describe('CreateTransactionDialog — MANAGER salary month (QA-LOW-1)', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-07T10:00:00Z'))
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     expectMonth('Листопад', '2026')
   })
 
@@ -391,7 +395,7 @@ describe('CreateTransactionDialog — MANAGER salary month (QA-LOW-1)', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2027-01-10T10:00:00Z')) // opens on December 2026 for both
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     expectMonth('Грудень', '2026')
     fireEvent.click(screen.getByTestId('create-transaction-salary-month-select'))
     const november = await screen.findByTestId('salary-month-option-11')

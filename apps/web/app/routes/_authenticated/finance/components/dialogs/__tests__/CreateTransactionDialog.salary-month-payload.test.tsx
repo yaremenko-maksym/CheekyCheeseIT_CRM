@@ -39,8 +39,10 @@ vi.mock('../../../api', () => ({
 }))
 
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { pickKind } from './pick-kind'
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
   createSalary.mockClear()
   // default month = previous calendar month; pin "now" so the picked month differs from it
@@ -61,7 +63,7 @@ describe('CreateTransactionDialog — salary month payload', () => {
         </QueryClientProvider>
       </I18nTestProvider>,
     )
-    fireEvent.click(await screen.findByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
     fireEvent.click(await screen.findByRole('option', { name: /Junior One/ }))
     fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {

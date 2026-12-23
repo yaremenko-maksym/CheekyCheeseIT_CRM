@@ -29,6 +29,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 import { FromTo, Party } from '../transaction-row/FromTo'
+import { txParties } from '../transaction-row/tx-parties'
 
 const S_ID = '11111111-1111-4111-8111-111111111111'
 const R_ID = '22222222-2222-4222-8222-222222222222'
@@ -311,5 +312,22 @@ describe('Party', () => {
     const { el } = renderParty({ id: null, name: null, label: null, type: 'user' })
     expect(el.tagName).toBe('SPAN')
     expect(el.textContent).toBe('—')
+  })
+})
+
+describe('FromTo: the kinds that carry a long method label put the receiver on its own line', () => {
+  it.each([
+    ['PAYOUT_CONFIRMED', true],
+    ['PAYOUT_ADMIN', true],
+    ['SALARY', false],
+  ] as const)('%s: %s', (type, wraps) => {
+    const { container } = render(<FromTo tx={makeTx({ type, ...FULL })} />, {
+      wrapper: I18nTestProvider,
+    })
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(container.firstElementChild!.classList.contains('flex-wrap')).toBe(wraps)
+  })
+  it('a kind no flow books has no parties', () => {
+    expect(txParties(makeTx({ type: 'TOV_INCOME', ...FULL }), 'Рахунок')).toBeNull()
   })
 })

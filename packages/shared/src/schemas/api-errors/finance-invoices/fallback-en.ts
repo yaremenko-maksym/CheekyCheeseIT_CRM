@@ -35,9 +35,9 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SHARE_LEFT_PENDING_DURING_SAVE:
     'One of the shares changed status while saving — nothing was saved, refresh the page and try again',
   FINANCE_TX_HASH_INVALID:
-    'Invalid transaction hash — paste an Etherscan link or 0x followed by 64 hex characters',
+    'Invalid transaction hash. Paste an Etherscan link or 0x followed by 64 hex characters',
   FINANCE_TX_HASH_ALREADY_CONSUMED:
-    'This transaction hash is already recorded for another payment or income — check the hash or use the transfer that belongs to this payment',
+    'This transaction hash is already recorded for another payment or income. Check the hash or use the transfer that belongs to this payment',
   FINANCE_TX_HASH_RELEASE_REASON_REQUIRED:
     'Give a reason for releasing the hash — it goes into the audit log',
   FINANCE_TX_HASH_NOT_CONSUMED: "This hash isn't marked as used",
@@ -76,7 +76,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_INCOME_RECEIVER_NOT_ALLOWED:
     "Only an active admin or this project's manager can receive the income",
   FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN:
-    'Income on a project with a drop is entered by the drop, so its share is booked with it — ask the drop to add it',
+    'Income on a project with a drop is entered by the drop, so its share is booked with it. Ask the drop to add it',
   FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES:
     "Incomes with different share settings and in different currencies can't be paid out together — split the payout by currency",
   FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS:
@@ -101,13 +101,13 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     "Declare income on a USDT project as USDT income so the senior's and drop's shares are booked with it",
   FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH: 'USDT income can only be declared for a USDT project',
   FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY: 'Only an admin declares income on a USDT project',
-  FINANCE_INCOME_RECEIVER_ARCHIVED: "The recipient is archived — income can't be declared",
+  FINANCE_INCOME_RECEIVER_ARCHIVED: "The recipient is archived. Income can't be declared",
   FINANCE_NOT_YOUR_DROP_PROJECT: "You aren't the drop on this project",
   FINANCE_EDIT_SENIOR_INCOME_ONLY: 'Only senior income can be edited',
   FINANCE_EDIT_REJECTED_ONLY: 'Only rejected transactions can be edited',
   FINANCE_EDIT_DROP_INCOME_ONLY: 'Only drop income can be edited',
   FINANCE_VALIDATE_WRONG_TYPE: 'Only senior or drop income can be validated',
-  FINANCE_ADMIN_NO_SALARY: "An admin doesn't get a salary — admin income comes through shares",
+  FINANCE_ADMIN_NO_SALARY: "An admin doesn't get a salary. Admin income comes through shares",
   FINANCE_RECEIPT_ATTACH_FORBIDDEN:
     "You don't have permission to attach a receipt to this transaction",
   FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN: 'Only an admin can replace a receipt after payment',
@@ -148,16 +148,16 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     'Specify a sender — a transfer is only possible between two admins',
   FINANCE_TRANSFER_SENDER_MUST_BE_ADMIN: 'The sender must be an admin',
   FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN: 'You can only transfer to another admin',
-  FINANCE_TRANSFER_RECEIVER_ARCHIVED: "The recipient is archived — the transfer can't be made",
+  FINANCE_TRANSFER_RECEIVER_ARCHIVED: "The recipient is archived. The transfer can't be made",
   FINANCE_PAYOUT_TRANSACTIONS_UNAVAILABLE:
     'Some transactions are already in a payout or unavailable — refresh the list',
   FINANCE_PAYOUT_DATE_BEFORE_INCOME:
     "The payout date can't be earlier than the selected income date",
   FINANCE_TX_DATE_INVALID: "The transaction date isn't a valid date",
   FINANCE_TX_DATE_IN_FUTURE: "A completed operation can't have a future date",
-  FINANCE_TX_DATE_TOO_OLD: 'This date is too far in the past — ask an admin to record it',
+  FINANCE_TX_DATE_TOO_OLD: 'This date is too far in the past. Ask an admin to record it',
   FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED:
-    "This date is too far back and needs a documented reason — it can't be recorded from this screen",
+    "This date is too far back and needs a documented reason. It can't be recorded from this screen",
   FINANCE_TX_DATE_LOCKED_ROW:
     "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements",
   FINANCE_TX_DATE_EDIT_REASON_REQUIRED:
@@ -230,7 +230,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_OBLIGATION_AMOUNT_CHANGED:
     'The obligation amount changed after loading — refresh the page and try closing it again',
   FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING:
-    'The transaction behind this obligation is no longer awaiting payout — refresh the page',
+    'The transaction behind this obligation is no longer awaiting payout. Refresh the page',
   FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION:
     'No open obligation found for this transaction',
   FINANCE_OBLIGATION_NOT_FOUND: 'Obligation not found',

@@ -54,6 +54,7 @@ vi.mock('../../../api', () => ({
   },
 }))
 
+import { getRowWrite, resetRowWrites } from '../../../row-writes'
 import { AttachReceiptSheet } from '../AttachReceiptSheet'
 import type { TransactionDto } from '@crm/shared'
 
@@ -364,7 +365,9 @@ describe('AttachReceiptSheet — a malformed transaction link', () => {
   })
 
   it('refused by the server is scrolled to as well', async () => {
-    attachReceiptMock.mockRejectedValueOnce(new Error('refused'))
+    attachReceiptMock.mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { response: { status: 400 } }),
+    )
     const scrolled = spyOnScroll()
     renderSheet(USDT_TX)
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
@@ -390,5 +393,93 @@ describe('AttachReceiptSheet — a malformed transaction link', () => {
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
     expect(screen.getByTestId('attach-receipt-confirm-submit')).toBeInTheDocument()
     expect(screen.queryByTestId('attach-receipt-sheet-error')).not.toBeInTheDocument()
+  })
+})
+
+describe('AttachReceiptSheet — §9.2 row write', () => {
+  beforeEach(() => {
+    attachReceiptMock.mockReset()
+    resetRowWrites()
+  })
+
+  function submitUrl(onClose = vi.fn()) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <AttachReceiptSheet tx={NO_RECEIPT_TX} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/receipt.png' },
+    })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    return onClose
+  }
+
+  it('an unknown outcome closes the sheet without an alert and marks the row', async () => {
+    attachReceiptMock.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 504 } }),
+    )
+    const onClose = submitUrl()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(screen.queryByTestId('attach-receipt-sheet-error')).toBeNull()
+    expect(getRowWrite('tx-1')?.phase).toBe('unknown')
+  })
+
+  it('a definite failure stays open with an inline role="alert"', async () => {
+    attachReceiptMock.mockRejectedValue(
+      Object.assign(new Error('x'), {
+        response: {
+          status: 409,
+          data: {
+            statusCode: 409,
+            code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING',
+            message: 'Raw server text',
+          },
+        },
+      }),
+    )
+    const onClose = submitUrl()
+    const alert = await screen.findByTestId('attach-receipt-sheet-error')
+    expect(alert).toHaveAttribute('role', 'alert')
+    expect(alert).toHaveTextContent(
+      'Транзакція, з якої виникло зобов’язання, вже не очікує виплати',
+    )
+    expect(onClose).not.toHaveBeenCalled()
+    expect(getRowWrite('tx-1')).toBeUndefined()
+  })
+})
+
+describe('AttachReceiptSheet — unknown replace outcome (mutation round 5)', () => {
+  beforeEach(() => {
+    attachReceiptMock.mockReset()
+    resetRowWrites()
+  })
+
+  it('an unknown outcome of a confirmed replace closes the confirm and the sheet', async () => {
+    attachReceiptMock.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 504 } }),
+    )
+    const onClose = vi.fn()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <AttachReceiptSheet tx={EXISTING_RECEIPT_TX} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'cd'.repeat(32)}` },
+    })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    fireEvent.click(screen.getByTestId('attach-receipt-confirm-submit'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(screen.queryByTestId('attach-receipt-confirm-replace')).not.toBeInTheDocument(),
+    )
   })
 })

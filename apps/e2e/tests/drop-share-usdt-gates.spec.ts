@@ -180,7 +180,7 @@ test.describe('Admin-USDT payment-type gates — CreateTransactionDialog (Flow 2
     await dialog.getByTestId('create-transaction-project-trigger').click()
     await page.getByRole('option', { name: 'FOP Drop Project' }).click()
 
-    await dialog.getByPlaceholder('0.00').fill('500')
+    await dialog.getByTestId('amount-currency-amount-input').fill('500')
     await dialog.getByTestId('receipt-input-mode-url').click()
     await dialog.getByTestId('receipt-input-url-field').fill('https://drive.example.com/r.pdf')
 

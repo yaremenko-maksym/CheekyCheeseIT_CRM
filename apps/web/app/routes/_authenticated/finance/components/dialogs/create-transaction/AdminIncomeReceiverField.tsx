@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/select'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import type { ManagerPartyOption } from '../../../hooks/useCashParties'
-import type { UserOption } from './shared'
+import { FIELD, FIELD_ERROR, FIELD_LABEL, type UserOption } from './shared'
 
 // task-admin-income-unified (§2, owner decision 2026-08-12). ADMIN gets a flat
 // "Рахунок отримувача" Select — any ACTIVE admin (`/users` excludes archived by
@@ -51,7 +51,7 @@ export function AdminIncomeReceiverField({
   const selfId = managerParties?.find((p) => p.isSelf)?.id
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs text-muted-foreground">
+      <Label className={FIELD_LABEL}>
         <Trans>Рахунок отримувача</Trans>
       </Label>
       <Select
@@ -62,31 +62,27 @@ export function AdminIncomeReceiverField({
         }}
       >
         <SelectTrigger
-          className={cn(
-            // Stryker disable next-line StringLiteral: `SelectTrigger`'s own base classes already include `h-9` and `text-sm`, and `cn` (tailwind-merge) de-duplicates them — dropping this redundant pair from the className changes no rendered class, so it is unobservable by construction (the `border-destructive` literal on the next line IS pinned by the error-state tests).
-            'h-9 text-sm',
-            fieldErrors.receiver && 'border-destructive',
-          )}
+          className={cn(FIELD, fieldErrors.receiver && 'border-destructive')}
+          aria-invalid={!!fieldErrors.receiver}
           data-testid="admin-income-receiver-trigger"
         >
           <SelectValue placeholder={t`Виберіть отримувача`} />
         </SelectTrigger>
         <SelectContent>
           {managerParties?.map((p) => (
-            <SelectItem key={p.id} value={p.id} className="text-sm">
+            <SelectItem key={p.id} value={p.id}>
               {p.displayName}
             </SelectItem>
           ))}
           {!managerParties &&
             adminUsers.map((u) => (
-              <SelectItem key={u.id} value={u.id} className="text-sm">
+              <SelectItem key={u.id} value={u.id}>
                 {u.displayName}
               </SelectItem>
             ))}
           {!managerParties && projectManager && (
             <SelectItem
               value={projectManager.id}
-              className="text-sm"
               data-testid="admin-income-receiver-project-manager"
             >
               {projectManager.displayName}
@@ -108,7 +104,7 @@ export function AdminIncomeReceiverField({
                   obligation (AC3) — showing this on a FOP/GIG project would be
                   a false promise. */}
       {isSelectedProjectUsdt && (
-        <p className="text-xs text-muted-foreground">
+        <p className={FIELD_LABEL}>
           <Trans>
             Весь дохід (gross) піде обраному отримувачу. В адміністратора автоматично з’явиться
             зобов’язання виплатити сеньйору та дропу їхні частки.
@@ -116,7 +112,7 @@ export function AdminIncomeReceiverField({
         </p>
       )}
       {fieldErrors.receiver && (
-        <p className="text-[11px] text-destructive" data-testid="admin-income-error-receiver">
+        <p className={FIELD_ERROR} data-testid="admin-income-error-receiver">
           {fieldErrors.receiver}
         </p>
       )}

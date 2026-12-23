@@ -4,8 +4,9 @@
  *  - confirm is disabled until the TRIMMED reason has >= 3 chars;
  *  - a visible hint appears for a non-empty but too-short reason;
  *  - confirm sends the trimmed reason; success closes the dialog and resets it;
- *  - a refused request shows a translated toast and keeps the dialog open (QA-MED-3, #1689).
+ *  - a refused request shows the translated reason inline and keeps the dialog open (QA-MED-3, #1689).
  */
+import { resetRowWrites } from '../../../row-writes'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest'
@@ -32,6 +33,7 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   vi.clearAllMocks()
+  resetRowWrites()
 })
 
 const TX = {
@@ -133,6 +135,31 @@ describe.each([
       expect(spy).toHaveBeenCalledWith({ queryKey: ['finance-summary'] })
     })
 
+    it('an unknown outcome closes the dialog', async () => {
+      api.mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 504 } }))
+      const onClose = vi.fn()
+      renderWith(<Dialog tx={TX} onClose={onClose} />)
+      await userEvent.type(screen.getByTestId(input), 'because')
+      await userEvent.click(screen.getByTestId(confirm))
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+      resetRowWrites()
+    })
+
+    it('a definite failure keeps the dialog open', async () => {
+      resetRowWrites()
+      api.mockRejectedValueOnce(
+        Object.assign(new Error('x'), { response: { status: 400, data: { message: 'no' } } }),
+      )
+      const onClose = vi.fn()
+      renderWith(<Dialog tx={TX} onClose={onClose} />)
+      await userEvent.type(screen.getByTestId(input), 'because')
+      await userEvent.click(screen.getByTestId(confirm))
+      await waitFor(() => expect(api).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r, 20))
+      expect(onClose).not.toHaveBeenCalled()
+      resetRowWrites()
+    })
+
     it('cancel closes and clears the typed reason', async () => {
       const onClose = vi.fn()
       renderWith(<Dialog tx={TX} onClose={onClose} />)
@@ -176,6 +203,7 @@ describe.each([
         when: 'a 400 with an API code shows the catalog text',
         error: {
           response: {
+            status: 400,
             data: {
               statusCode: 400,
               code: 'FINANCE_TX_HASH_ALREADY_CONSUMED',
@@ -184,16 +212,21 @@ describe.each([
           },
         },
         expected:
-          'Цей хеш транзакції вже записано для іншої виплати чи доходу — перевірте хеш або вкажіть переказ саме для цієї оплати',
+          'Цей хеш транзакції вже записано для іншої виплати чи доходу. Перевірте хеш або вкажіть переказ саме для цієї оплати',
       },
-      { when: 'an error with no code shows the fallback', error: {}, expected: errorFallback },
+      {
+        when: 'an error with no code shows the fallback',
+        error: { response: { status: 400 } },
+        expected: errorFallback,
+      },
     ])('$when; the dialog stays open with the reason', async ({ error, expected }) => {
       api.mockRejectedValueOnce(error)
       const onClose = vi.fn()
       renderWith(<Dialog tx={TX} onClose={onClose} />)
       await userEvent.type(screen.getByTestId(input), 'because')
       await userEvent.click(screen.getByTestId(confirm))
-      await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(expected))
+      expect(await screen.findByRole('alert')).toHaveTextContent(expected)
+      expect(toast.error).not.toHaveBeenCalled()
       expect(onClose).not.toHaveBeenCalled()
       expect(screen.getByTestId(input)).toHaveValue('because')
     })

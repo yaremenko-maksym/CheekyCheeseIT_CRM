@@ -19,9 +19,11 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
+import type { AxiosProgressEvent } from 'axios'
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import {
+  uploadDocument,
   useUploadDocument,
   useDeleteDocument,
   useRestoreDocument,
@@ -47,7 +49,9 @@ function renderProbe<TVariables>(
   hook: () => { mutate: (variables: TVariables) => void },
   arg: TVariables,
 ) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
@@ -116,6 +120,38 @@ describe('useUploadDocument', () => {
     const bare = (api.post as ReturnType<typeof vi.fn>).mock.calls[0]![1] as FormData
     expect(bare.has('transactionId')).toBe(false)
   })
+
+  it('sends the owner only when one is given, and leaves the content type to the browser', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { id: 'doc-1' } })
+    await uploadDocument({ ...input, ownerId: 'u-1' })
+    await uploadDocument(input)
+    const [owned, bare] = vi.mocked(api.post).mock.calls
+    expect((owned![1] as FormData).get('ownerId')).toBe('u-1')
+    expect((bare![1] as FormData).has('ownerId')).toBe(false)
+    // The API client sends JSON by default; the browser has to write the multipart boundary.
+    expect(bare![2]!.headers).toHaveProperty('Content-Type', undefined)
+  })
+
+  it('tells the share that has been sent, and nothing while the size is unknown', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { id: 'doc-1' } })
+    const onProgress = vi.fn()
+    await uploadDocument({ ...input, onProgress })
+    await uploadDocument(input)
+    const [told, silent] = vi.mocked(api.post).mock.calls.map((call) => call[2]!.onUploadProgress!)
+    onProgress.mockClear()
+    const at = (loaded: number, total?: number) =>
+      ({
+        loaded,
+        total,
+        bytes: loaded,
+        lengthComputable: total !== undefined,
+      }) as AxiosProgressEvent
+    told!(at(1, 4))
+    told!(at(5))
+    told!(at(9, 4)) // the envelope counts too
+    expect(onProgress.mock.calls).toEqual([[25], [100]])
+    expect(() => silent!(at(1, 4))).not.toThrow()
+  })
 })
 
 describe('useDeleteDocument', () => {
@@ -123,9 +159,7 @@ describe('useDeleteDocument', () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
     renderProbe(() => useDeleteDocument(), 'doc-1')
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Документ перенесено в архів'),
-    )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Документ перенесено в архів'))
   })
 
   it('error toast', async () => {
@@ -161,9 +195,7 @@ describe('useHardDeleteDocument', () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
     renderProbe(() => useHardDeleteDocument(), 'doc-1')
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Документ видалено остаточно'),
-    )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Документ видалено остаточно'))
   })
 
   it('error toast', async () => {

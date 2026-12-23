@@ -23,6 +23,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
+import { useFormSession } from '../../hooks/useFormSession'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import {
   ReceiptInput,
   receiptStateFromDocument,
@@ -77,7 +79,9 @@ export function EditSeniorIncomeDialog({
   const _myProjects = projects.filter((p) => p.seniorId === user?.id)
 
   const mutation = useMutation({
-    mutationFn: () => {
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: async (sent: { tx: TransactionDto; isCurrent: () => boolean }) => {
       const nextReceiptDocId = receipt.mode === 'file' ? receipt.documentId : null
       const nextReceiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
       // fix/external-receipt-rendering round 2 (security-review PR #470 MED-2):
@@ -87,28 +91,36 @@ export function EditSeniorIncomeDialog({
       // `http://` receipt never trips the now-https-only write schema on a
       // field the user didn't edit; `undefined` = "leave unchanged" server-side.
       const receiptUnchanged =
-        nextReceiptDocId === (tx?.receiptDocumentId ?? null) &&
-        nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
-      return financeApi.updateSeniorIncome(tx!.id, {
-        amount: parseStrictAmount(amount),
-        currency,
-        ...(!receiptUnchanged && {
-          receiptDocumentId: nextReceiptDocId,
-          receiptExternalUrl: nextReceiptExternalUrl,
+        nextReceiptDocId === (sent.tx.receiptDocumentId ?? null) &&
+        nextReceiptExternalUrl === (sent.tx.receiptExternalUrl ?? null)
+      return trackRowWrite(sent.tx, () =>
+        financeApi.updateSeniorIncome(sent.tx.id, {
+          amount: parseStrictAmount(amount),
+          currency,
+          ...(!receiptUnchanged && {
+            receiptDocumentId: nextReceiptDocId,
+            receiptExternalUrl: nextReceiptExternalUrl,
+          }),
+          notes: notes || null,
         }),
-        notes: notes || null,
-      })
+      )
     },
-    onSuccess: () => {
+    // §9.2 unknown outcome: close without a toast; the row carries the marker.
+    onError: (err, sent) => {
+      if (isUnknownOutcome(err) && sent.isCurrent()) onClose()
+    },
+    onSuccess: (_data, sent) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      onClose()
+      if (sent.isCurrent()) onClose()
     },
   })
+  const startWrite = useFormSession(tx?.id, mutation.reset)
 
   // COPY-H-fin-3: `getApiErrorMessage` resolves an axios failure by its status — no raw
   // `.message` of an UNKNOWN shape ever reaches the screen.
-  const error = mutation.error ? getApiErrorMessage(mutation.error) : null
+  const error =
+    mutation.error && !isUnknownOutcome(mutation.error) ? getApiErrorMessage(mutation.error) : null
 
   if (!tx) return null
 
@@ -181,7 +193,7 @@ export function EditSeniorIncomeDialog({
                   focusFirstInvalid(document.querySelector('[role="dialog"]')),
                 )
               } else if (link.check()) scrollToReceiptError()
-              else mutation.mutate()
+              else mutation.mutate({ tx, isCurrent: startWrite() })
             }}
             disabled={mutation.isPending}
             data-testid="edit-senior-income-resubmit"

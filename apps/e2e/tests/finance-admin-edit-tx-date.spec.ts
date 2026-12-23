@@ -1,6 +1,6 @@
 import { test, expect, USERS, API_RE } from './fixtures'
 import type { Page } from './fixtures'
-import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { assertInCatalog, loadMessages } from '../fixtures/catalog'
 
 /**
  * PR #1213 (SPEC-M-2 / AC6) — ADMIN edits a transaction's business date.
@@ -141,10 +141,20 @@ async function pickDate(page: Page, fromDay: string, day: string) {
 }
 
 async function openEdit(page: Page) {
-  const uk = await loadMessages('uk')
   await page.goto('/finance')
-  await page.getByTitle(assertInCatalog(uk, 'Редагувати')).first().click()
-  const dialog = page.getByRole('dialog')
+  // Each test mocks a single row. Its actions live in the detail on phone and tablet (§3.4), in
+  // the row's «…» menu on desktop (§6.3).
+  if (page.viewportSize()!.width < 1024) {
+    await page.getByTestId('finance-list-row').getByRole('button').first().click()
+    await page.getByTestId('row-action-edit').click()
+  } else {
+    await page
+      .getByTestId(/^tx-row-menu-/)
+      .first()
+      .click()
+    await page.getByTestId(/^tx-row-admin-edit-/).click()
+  }
+  const dialog = page.getByRole('dialog').filter({ has: page.getByTestId('admin-edit-save') })
   await expect(dialog).toBeVisible()
   return dialog
 }

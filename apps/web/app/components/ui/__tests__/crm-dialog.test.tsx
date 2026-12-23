@@ -13,7 +13,9 @@
  * debt this round also closes — MUT-1/MUT-2, `crm-dialog.tsx` is part of
  * the diff).
  */
-import { render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { loadCatalog } from '@/test/i18n'
 import { CrmDialogContent, Dialog, DialogTitle } from '../crm-dialog'
@@ -58,5 +60,53 @@ describe('CrmDialogContent — placement in the v2 shell', () => {
       'max-h-[min(90dvh,calc(var(--modal-height)-1rem))]',
       'sm:max-w-md',
     )
+  })
+})
+
+// SOL-RB-L-3: a row opens its dialog by state, so Radix has no trigger to return focus to.
+describe('CrmDialogContent — focus return', () => {
+  function StateDialog({ onCloseAutoFocus }: { onCloseAutoFocus?: (e: Event) => void }) {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          opener
+        </button>
+        <button type="button">other</button>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <CrmDialogContent {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}>
+            <DialogTitle>Test dialog</DialogTitle>
+          </CrmDialogContent>
+        </Dialog>
+      </>
+    )
+  }
+
+  async function openAndClose() {
+    const user = userEvent.setup()
+    screen.getByRole('button', { name: 'opener' }).focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+
+  it('returns focus to the element that opened it', async () => {
+    render(<StateDialog />)
+    await openAndClose()
+    expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus()
+  })
+
+  it('leaves focus to a caller that prevents the close auto-focus', async () => {
+    render(
+      <StateDialog
+        onCloseAutoFocus={(e) => {
+          e.preventDefault()
+          screen.getByRole('button', { name: 'other' }).focus()
+        }}
+      />,
+    )
+    await openAndClose()
+    expect(screen.getByRole('button', { name: 'other' })).toHaveFocus()
   })
 })

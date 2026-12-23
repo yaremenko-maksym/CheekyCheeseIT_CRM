@@ -1,0 +1,90 @@
+import type { TransactionDto } from '@crm/shared'
+import { canAttachReceipt } from './components/receipt-permissions'
+
+export type RowActionKey =
+  | 'validate'
+  | 'initiatePayout'
+  | 'payPayout'
+  | 'confirmPayout'
+  | 'editRejected'
+  | 'paySalary'
+  | 'addSalaryPart'
+  | 'settle'
+  | 'adminEdit'
+  | 'delete'
+  | 'restore'
+  | 'attachReceipt'
+
+export type RowActions = Record<RowActionKey, boolean>
+
+/**
+ * The row-action gates of §1.2, one place for the desktop row and the phone / tablet detail, so
+ * the two surfaces never drift. UI gates only: the server re-checks every one. A deleted row (only
+ * ADMIN with «Показати видалені» ever receives one) offers restore and nothing else.
+ */
+export function getRowActions(
+  tx: TransactionDto,
+  role: string,
+  currentUserId: string | null | undefined,
+): RowActions {
+  const isAdmin = role === 'ADMIN'
+  const isSenior = role === 'SENIOR'
+  const isManager = role === 'MANAGER'
+  // Former partner history §2: an ADMIN-era row is read-only, restore included.
+  const live = !tx.deletedAt && !tx.adminPeriod
+  const adminEdit =
+    live &&
+    isAdmin &&
+    tx.type !== 'PAYOUT' &&
+    tx.type !== 'PAYOUT_ADMIN' &&
+    (tx.status === 'PENDING_PAYMENT' || !tx.payoutRequestId)
+  return {
+    validate: live && isAdmin && tx.type === 'SENIOR_INCOME' && tx.status === 'PENDING',
+    initiatePayout:
+      live &&
+      isSenior &&
+      tx.type === 'SENIOR_INCOME' &&
+      tx.status === 'VALIDATED' &&
+      !tx.payoutRequestId &&
+      !!currentUserId &&
+      tx.receiverId === currentUserId,
+    payPayout:
+      live &&
+      isSenior &&
+      tx.type === 'PAYOUT' &&
+      tx.status === 'PENDING_PAYMENT' &&
+      !!tx.payoutRequestId &&
+      !!currentUserId &&
+      tx.senderId === currentUserId,
+    // Owner decision 2026-12-15: a MANAGER confirms too; the server decides the write scope (403).
+    confirmPayout:
+      live && (isAdmin || isManager) && tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT',
+    // Only the receiver may correct a rejected income: the API refuses anyone else with 403.
+    editRejected:
+      live &&
+      isSenior &&
+      tx.type === 'SENIOR_INCOME' &&
+      tx.status === 'REJECTED' &&
+      !!currentUserId &&
+      tx.receiverId === currentUserId,
+    // Owner D-PAY-SCOPE (PR 7b fix round 5): a MANAGER's DTO names the receiver exactly on the
+    // salary rows the server lets a manager pay (`isManagerSalaryRow`), so the button follows it.
+    paySalary:
+      live &&
+      (isAdmin || (isManager && tx.receiverName !== null)) &&
+      tx.type === 'SALARY' &&
+      tx.status === 'PENDING',
+    addSalaryPart: live && isAdmin && tx.type === 'SALARY',
+    // The drop IOU has the same shape and endpoint as the senior one (ADR D5), so the same gate.
+    // Manager-role plan PR 7b: a MANAGER settles a company IOU too; the server decides the scope.
+    settle:
+      live &&
+      (isAdmin || isManager) &&
+      (tx.type === 'SENIOR_PENDING_PAYOUT' || tx.type === 'DROP_PENDING_PAYOUT') &&
+      tx.status === 'PENDING_PAYMENT',
+    adminEdit,
+    delete: adminEdit,
+    restore: !!tx.deletedAt && !tx.adminPeriod && isAdmin,
+    attachReceipt: live && canAttachReceipt(tx, currentUserId, role),
+  }
+}

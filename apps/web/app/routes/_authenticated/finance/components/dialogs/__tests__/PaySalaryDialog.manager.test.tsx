@@ -155,7 +155,14 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
 
   // QA-LOW-4 (fix round 5): closing the dialog clears the server error of the row it showed.
   it('opens the next row without the previous row’s server error', async () => {
-    paySalaryMock.mockRejectedValueOnce(new Error('Server said no'))
+    paySalaryMock.mockRejectedValueOnce(
+      Object.assign(new Error('Server said no'), {
+        response: {
+          status: 400,
+          data: { statusCode: 400, code: 'GENERIC', message: 'Server said no' },
+        },
+      }),
+    )
     const view = renderDialog()
     fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
       target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },

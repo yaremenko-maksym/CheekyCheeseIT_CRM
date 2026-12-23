@@ -29,6 +29,14 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
+import { useFormSession } from '../../hooks/useFormSession'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  getRowWrite,
+  isUnknownOutcome,
+  trackRowWrite,
+  useRowWritesSnapshot,
+} from '../../row-writes'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
@@ -90,7 +98,12 @@ export function ValidateDialog({
   /** Індекс поточної tx у черзі (або -1, якщо немає). */
   const currentIndex = tx ? queue.findIndex((q) => q.id === tx.id) : -1
   /** Скільки ще лишилось підтвердити (включно з поточною). */
-  const remainingCount = currentIndex >= 0 ? queue.length - currentIndex : queue.length
+  // SOL5-L-1: held rows are skipped when advancing (SOL4-M-2), so they are not counted either.
+  useRowWritesSnapshot()
+  const remainingCount =
+    currentIndex >= 0
+      ? 1 + queue.slice(currentIndex + 1).filter((q) => !getRowWrite(q.id)).length
+      : queue.length
 
   /** Після успішної дії — перейти до наступної або закрити. */
   const handleActionSuccess = () => {
@@ -101,7 +114,8 @@ export function ValidateDialog({
       onClose()
       return
     }
-    const nextTx = queue[currentIndex + 1]
+    // SOL4-M-2: skip a row whose write is pending or unknown (§9.2: it is held).
+    const nextTx = queue.slice(currentIndex + 1).find((q) => !getRowWrite(q.id))
     if (nextTx) {
       onAdvance(nextTx)
     } else {
@@ -110,19 +124,32 @@ export function ValidateDialog({
   }
 
   const mutation = useMutation({
-    mutationFn: ({ action }: { action: 'validate' | 'reject' }) =>
-      financeApi.validateTransaction(tx!.id, { action, rejectionReason: reason || null }),
-    onSuccess: () => {
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: Attempt) =>
+      trackRowWrite(sent.tx, () => financeApi.validateTransaction(sent.tx.id, sent.payload)),
+    // §9.2 unknown outcome: close without a toast; the row carries the marker.
+    onError: (err, sent) => {
+      if (isUnknownOutcome(err) && sent.isCurrent()) handleDialogClose()
+    },
+    onSuccess: (_data, sent) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      handleActionSuccess()
+      if (sent.isCurrent()) handleActionSuccess()
     },
   })
+  const startWrite = useFormSession(tx?.id, mutation.reset)
+  type Attempt = {
+    tx: TransactionDto
+    payload: Parameters<typeof financeApi.validateTransaction>[1]
+    isCurrent: () => boolean
+  }
 
   // COPY-H-fin-3: never the raw `.message` of an unknown error — status-based
   // resolution through the SAME resolver every other finance screen uses
   // (`getApiErrorMessage`; see `axios-utils.spec.ts` for its contract).
-  const error = mutation.error ? getApiErrorMessage(mutation.error) : null
+  const error =
+    mutation.error && !isUnknownOutcome(mutation.error) ? getApiErrorMessage(mutation.error) : null
 
   if (!tx) return null
 
@@ -131,6 +158,12 @@ export function ValidateDialog({
     setReason('')
     setShowConfirm(false)
   }
+  const send = (action: 'validate' | 'reject') =>
+    mutation.mutate({
+      tx,
+      payload: { action, rejectionReason: reason || null },
+      isCurrent: startWrite(),
+    })
 
   return (
     <>
@@ -148,7 +181,7 @@ export function ValidateDialog({
 
           <CrmDialogBody className="space-y-4 pb-4">
             {/* Queue progress indicator — shown when more than 1 tx in queue */}
-            {queue.length > 1 && (
+            {remainingCount > 1 && (
               <div
                 className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
                 data-testid="validate-queue-indicator"
@@ -258,7 +291,7 @@ export function ValidateDialog({
             </Button>
             <Button
               variant="destructive"
-              onClick={() => mutation.mutate({ action: 'reject' })}
+              onClick={() => send('reject')}
               disabled={mutation.isPending || !reason.trim()}
               data-testid="validate-transaction-reject"
             >
@@ -299,7 +332,7 @@ export function ValidateDialog({
             <AlertDialogAction
               onClick={() => {
                 setShowConfirm(false)
-                mutation.mutate({ action: 'validate' })
+                send('validate')
               }}
               data-testid="validate-confirm-ok"
             >

@@ -7,7 +7,8 @@
  * Mocked at the boundaries only (auth, router, axios, financeApi); the page,
  * table, row and dialog are real.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -96,8 +97,10 @@ describe('finance page — "Add salary part" prefill (SPEC-L-2)', () => {
 
   it('prefills the NOMINAL currency (USD) of a PAID USDT-settled row, not USDT', async () => {
     renderPage()
-    const button = await screen.findByTestId('tx-row-add-salary-part-tx-paid-usdt-salary')
-    fireEvent.click(button)
+    // The row's actions live in its «…» menu (§6.3).
+    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('tx-row-menu-tx-paid-usdt-salary'))
+    await user.click(await screen.findByTestId('tx-row-add-salary-part-tx-paid-usdt-salary'))
 
     await waitFor(() => {
       expectSalaryMonth('Вересень', '2026')

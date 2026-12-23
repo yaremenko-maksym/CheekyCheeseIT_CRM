@@ -30,6 +30,7 @@ function renderSection(opts: {
       adminProjects={ACTIVE as ProjectOption[]}
       dropProjects={[]}
       myProjects={[]}
+      offered={ACTIVE as ProjectOption[]}
       projects={opts.projects ?? (DRAFT_ONLY as ProjectOption[])}
       isManager={opts.isManager ?? false}
       userId="u-1"

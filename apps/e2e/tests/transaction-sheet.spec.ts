@@ -1,0 +1,154 @@
+/**
+ * transaction-sheet.spec.ts (Task 1.3, slice 2): the receipt of the add-transaction sheet, and the
+ * sheet as a panel beside the list from 1440 px. Real API; only a failure is put in its way.
+ */
+import { test, expect, API_RE, SEED_ADMIN_EMAIL, loginViaApi } from './fixtures'
+import type { Page } from '@playwright/test'
+import { pickKind } from '../fixtures/pick-kind'
+
+const EXPENSE_ROUTE = new RegExp(`${API_RE}/transactions/expense$`)
+const DOCUMENT_ROUTE = new RegExp(`${API_RE}/documents$`)
+const PHOTO = {
+  name: 'receipt.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  ),
+}
+
+const sheet = (page: Page) => page.getByTestId('create-transaction-dialog')
+const amount = (page: Page) => sheet(page).getByTestId('amount-currency-amount-input')
+const receipt = (page: Page) => sheet(page).getByTestId('receipt-file')
+const submit = (page: Page) => sheet(page).getByTestId('create-transaction-submit')
+const pickPhoto = (page: Page) => sheet(page).getByTestId('receipt-input-file').setInputFiles(PHOTO)
+
+async function openSheet(page: Page) {
+  await page.getByTestId('finance-create-transaction-button').click()
+  await expect(sheet(page)).toBeVisible()
+}
+
+test.beforeEach(async ({ page }) => {
+  await loginViaApi(page, SEED_ADMIN_EMAIL)
+  await page.goto('/finance')
+})
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
+test('the file outlives a failed save and goes with the next one', async ({ page }) => {
+  const sent: Array<{ receiptDocumentId?: string }> = []
+  await page.route(EXPENSE_ROUTE, async (route) => {
+    sent.push(route.request().postDataJSON() as { receiptDocumentId?: string })
+    // The first try is refused before the server sees it.
+    return sent.length === 1
+      ? route.fulfill({ status: 400, json: { statusCode: 400, message: 'refused' } })
+      : route.continue()
+  })
+  let uploads = 0
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && DOCUMENT_ROUTE.test(r.url())) uploads += 1
+  })
+
+  await openSheet(page)
+  await pickKind(sheet(page), 'expense')
+  await amount(page).fill('17')
+  await sheet(page).getByTestId('create-transaction-expense-category-suggestion-0').click()
+  await pickPhoto(page)
+  await expect(receipt(page)).not.toContainText('%')
+  await submit(page).click()
+  await expect(sheet(page)).toBeHidden()
+
+  const draft = page.getByTestId('draft-row')
+  await expect(draft).toHaveAttribute('data-phase', 'failed')
+  await draft.click()
+  await expect(receipt(page)).toBeVisible()
+  await submit(page).click()
+  await expect.poll(() => sent.length).toBe(2)
+  await expect(sheet(page)).toBeHidden()
+  await expect(draft).toHaveCount(0)
+
+  expect(uploads).toBe(1)
+  expect(sent[0]!.receiptDocumentId).toBeTruthy()
+  expect(sent[1]!.receiptDocumentId).toBe(sent[0]!.receiptDocumentId)
+})
+
+test('an upload that failed says so and is repeated; the slot keeps its place', async ({
+  page,
+}) => {
+  let tries = 0
+  await page.route(DOCUMENT_ROUTE, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    tries += 1
+    return tries === 1 ? route.abort('connectionreset') : route.continue()
+  })
+  await openSheet(page)
+  // Below the amount, not on the screen: Playwright may scroll the form to press a button.
+  const top = () =>
+    sheet(page).evaluate((el) => {
+      const y = (id: string) => el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().y
+      return Math.round(y('receipt-block') - y('amount-currency-amount-input'))
+    })
+  const before = await top()
+  await pickPhoto(page)
+  await expect(sheet(page).getByTestId('create-transaction-error-receipt')).toBeVisible()
+  await sheet(page).getByTestId('receipt-retry').click()
+  await expect(sheet(page).getByTestId('receipt-remove')).toBeVisible()
+  await expect(receipt(page)).not.toContainText('%')
+  await expect(sheet(page).getByTestId('create-transaction-error-receipt')).toHaveCount(0)
+  expect(tries).toBe(2)
+  expect(await top()).toBe(before)
+})
+
+test.describe('from 1440 px the sheet stands beside the list', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  const row = (page: Page) => page.locator('tr[data-tx-id]').first()
+  const detail = (page: Page) => page.getByTestId('finance-detail-docked')
+  const ask = (page: Page) => page.getByTestId('create-transaction-dirty-close')
+
+  test('the list stays in view and a row takes the place of an untouched form', async ({
+    page,
+  }) => {
+    await expect(row(page)).toBeVisible()
+    await openSheet(page)
+    await expect(async () => {
+      const list = (await page.getByTestId('finance-create-transaction-button').boundingBox())!
+      const panel = (await sheet(page).boundingBox())!
+      expect(panel.width).toBe(480)
+      expect(list.x + list.width).toBeLessThanOrEqual(panel.x)
+    }).toPass()
+    await row(page).click()
+    await expect(sheet(page)).toBeHidden()
+    await expect(detail(page)).toBeVisible()
+    await expect(ask(page)).toHaveCount(0)
+  })
+
+  test('with input a press on the list only asks; «Залишитися» keeps everything', async ({
+    page,
+  }) => {
+    await openSheet(page)
+    await amount(page).fill('42')
+    const box = (await row(page).boundingBox())!
+    await page.mouse.click(box.x + 40, box.y + box.height / 2)
+    await expect(ask(page)).toBeVisible()
+    await page.getByTestId('create-transaction-dirty-close-safe').click()
+    await expect(amount(page)).toHaveValue('42,00')
+    await expect(detail(page)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.getByTestId('create-transaction-dirty-close-act').click()
+    await expect(sheet(page)).toBeHidden()
+  })
+
+  test('a resize across 1440 px loses no input', async ({ page }) => {
+    await openSheet(page)
+    await amount(page).fill('42')
+    await pickPhoto(page)
+    await expect(receipt(page)).not.toContainText('%')
+    for (const width of [1300, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      if (width === 1440) await expect(sheet(page)).toHaveAttribute('data-docked', 'true')
+      else await expect(sheet(page)).not.toHaveAttribute('data-docked', 'true')
+      // «42» with the focus, «42,00» at rest.
+      await expect(amount(page)).toHaveValue(/^42(,00)?$/)
+      await expect(receipt(page)).toBeVisible()
+    }
+  })
+})

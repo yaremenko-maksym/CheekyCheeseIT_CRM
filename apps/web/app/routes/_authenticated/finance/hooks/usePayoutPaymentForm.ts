@@ -6,6 +6,8 @@ import { kyivToday, transactionBusinessDay, type ManualPayoutMethod } from '@crm
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../row-writes'
+import { useFormSession } from './useFormSession'
 
 /**
  * usePayoutPaymentForm — extracted from `PayoutDetailDialog.tsx`
@@ -63,11 +65,8 @@ export function usePayoutPaymentForm(
   const payHash = useCheckedError(txHash, txHashError)
   const manualHash = useCheckedError(manualTxHash, txHashError)
 
-  // Counts the openings of the form. A response that comes back to a later opening must not
-  // change it: it belongs to the previous payout.
-  const openingRef = useRef(0)
-
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   const onAutoCloseRef = useRef(options?.onAutoClose)
   onAutoCloseRef.current = options?.onAutoClose
 
@@ -107,53 +106,53 @@ export function usePayoutPaymentForm(
     setPayoutDate([today, payoutMinDate].sort()[1]!)
   }, [active, payoutId, payoutMinDate])
 
-  useEffect(() => {
-    return () => {
-      if (autoCloseRef.current) clearTimeout(autoCloseRef.current)
-    }
-  }, [])
+  // §9.2 (SOL5-M-2): a payment writes every row of the request; they share its pending / unknown life.
+  const linkedRows = payout?.transactions ?? []
 
-  function invalidatePayoutQueries() {
+  /** One submit, frozen: what is sent and whose it is, whatever the form shows when it ends. */
+  type Attempt<P> = {
+    id: string
+    rows: typeof linkedRows
+    payload: P
+    isCurrent: () => boolean
+  }
+
+  function invalidatePayoutQueries(id: string) {
     void qc.invalidateQueries({ queryKey: ['transactions'] })
     void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-    void qc.invalidateQueries({ queryKey: ['payout-request', payoutId] })
+    void qc.invalidateQueries({ queryKey: ['payout-request', id] })
     void qc.invalidateQueries({ queryKey: ['finance-summary'] })
     void qc.invalidateQueries({ queryKey: ['notifications'] })
   }
 
   const payMutation = useMutation({
-    mutationFn: () => {
-      const simulateResult = SHOW_DEV_SIMULATE && simulateMode !== 'real' ? simulateMode : undefined
-      const trimmedHash = txHash.trim()
-      const hashField =
-        simulateResult !== undefined
-          ? trimmedHash.length > 0
-            ? { txHash: trimmedHash }
-            : {}
-          : { txHash: trimmedHash }
-      return financeApi.payPayoutRequest(payoutId!, {
-        ...hashField,
-        ...(simulateResult !== undefined && { simulateResult }),
-        txDate: payoutDate,
-      })
-    },
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: Attempt<Parameters<typeof financeApi.payPayoutRequest>[1]>) =>
+      trackRowWrite(sent.rows, () => financeApi.payPayoutRequest(sent.id, sent.payload)),
     onMutate: () => {
       setOnChainStatus('validating')
-      return openingRef.current
     },
-    onSuccess: (_payout, _variables, opening) => {
-      invalidatePayoutQueries()
+    onSuccess: (_payout, sent) => {
+      invalidatePayoutQueries(sent.id)
       toast.success(t`Оплату підтверджено`, {
         description: t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`,
       })
-      if (opening !== openingRef.current) return
+      if (!sent.isCurrent()) return
       setOnChainStatus('confirmed')
       autoCloseRef.current = setTimeout(() => {
         onAutoCloseRef.current?.()
       }, CONFIRMED_AUTOCLOSE_MS)
     },
-    onError: (err, _variables, opening) => {
-      if (opening === openingRef.current) setOnChainStatus('rejected')
+    onError: (err, sent) => {
+      const current = sent.isCurrent()
+      // Unknown outcome: close without a toast; the linked rows carry «Результат невідомий».
+      if (isUnknownOutcome(err)) {
+        if (!current) return
+        setOnChainStatus('idle')
+        onAutoCloseRef.current?.()
+        return
+      }
+      if (current) setOnChainStatus('rejected')
       toast.error(t`Не вдалося підтвердити оплату`, {
         description: getApiErrorMessage(err),
       })
@@ -161,25 +160,21 @@ export function usePayoutPaymentForm(
   })
 
   const manualMutation = useMutation({
-    mutationFn: () => {
-      const trimmedNote = manualNote.trim()
-      const trimmedHash = manualTxHash.trim()
-      return financeApi.manualConfirmPayout(payoutId!, {
-        method: manualMethod,
-        ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
-        ...(manualMethod !== 'CASH' && trimmedHash.length > 0 ? { txHash: trimmedHash } : {}),
-        txDate: payoutDate,
-      })
-    },
-    onMutate: () => openingRef.current,
-    onSuccess: (_payout, _variables, opening) => {
-      invalidatePayoutQueries()
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: Attempt<Parameters<typeof financeApi.manualConfirmPayout>[1]>) =>
+      trackRowWrite(sent.rows, () => financeApi.manualConfirmPayout(sent.id, sent.payload)),
+    onSuccess: (_payout, sent) => {
+      invalidatePayoutQueries(sent.id)
       toast.success(t`Виплату підтверджено вручну`, {
         description: t`Виплату переведено в статус «Оплачено».`,
       })
-      if (opening === openingRef.current) onAutoCloseRef.current?.()
+      if (sent.isCurrent()) onAutoCloseRef.current?.()
     },
-    onError: (err) => {
+    onError: (err, sent) => {
+      if (isUnknownOutcome(err)) {
+        if (sent.isCurrent()) onAutoCloseRef.current?.()
+        return
+      }
       toast.error(t`Не вдалося підтвердити вручну`, {
         description: getApiErrorMessage(err),
       })
@@ -187,14 +182,13 @@ export function usePayoutPaymentForm(
   })
 
   // The refusal of one payout must not greet the person in the dialog of the next one.
-  const resetPayMutation = payMutation.reset
-  const resetManualMutation = manualMutation.reset
-  useEffect(() => {
-    // Stryker disable next-line AssignmentOperator: equivalent — openings are only compared for equality, so counting down tells them apart as well.
-    openingRef.current += 1
-    resetPayMutation()
-    resetManualMutation()
-  }, [active, payoutId, resetPayMutation, resetManualMutation])
+  // Nor may the timer of a confirmed payment close the payout that is shown now.
+  const startWrite = useFormSession(active ? payoutId : null, () => {
+    payMutation.reset()
+    manualMutation.reset()
+    clearTimeout(autoCloseRef.current ?? undefined)
+    clearTimeout(copiedTimerRef.current)
+  })
 
   const resetLocal = useCallback(() => {
     if (autoCloseRef.current) {
@@ -207,16 +201,24 @@ export function usePayoutPaymentForm(
   }, [])
 
   async function copyAddress(address: string) {
+    // SOL-R2-L-1: a late clipboard answer belongs to the payout it was asked for.
+    const isCurrent = startWrite()
     try {
       await navigator.clipboard.writeText(address)
+      if (!isCurrent()) return
       setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      clearTimeout(copiedTimerRef.current)
+      copiedTimerRef.current = setTimeout(() => setCopied(false), 2000)
     } catch {
+      if (!isCurrent()) return
       toast.error(t`Не вдалося скопіювати. Виділіть адресу вручну.`)
     }
   }
 
-  const payError = payMutation.error ? getApiErrorMessage(payMutation.error) : null
+  const payError =
+    payMutation.error && !isUnknownOutcome(payMutation.error)
+      ? getApiErrorMessage(payMutation.error)
+      : null
   const isPaid = payout?.status === 'PAID'
 
   // Submit gate (PR #56 logic preserved) — shared so callers' footer buttons
@@ -228,12 +230,39 @@ export function usePayoutPaymentForm(
     payMutation.isPending || realModeBlocked || (!isSimulate && !txHash.trim())
 
   function submitPayment() {
-    if (!payHash.check()) payMutation.mutate()
+    if (!payoutId || payHash.check()) return
+    const simulateResult = SHOW_DEV_SIMULATE && simulateMode !== 'real' ? simulateMode : undefined
+    const trimmedHash = txHash.trim()
+    // Only a simulated payment can be submitted without a hash (`submitDisabled`).
+    const hashField = trimmedHash ? { txHash: trimmedHash } : {}
+    payMutation.mutate({
+      id: payoutId,
+      rows: linkedRows,
+      payload: {
+        ...hashField,
+        ...(simulateResult !== undefined && { simulateResult }),
+        txDate: payoutDate,
+      },
+      isCurrent: startWrite(),
+    })
   }
 
   function submitManual() {
     // A cash confirmation sends no hash.
-    if (manualMethod === 'CASH' || !manualHash.check()) manualMutation.mutate()
+    if (!payoutId || (manualMethod !== 'CASH' && manualHash.check())) return
+    const trimmedNote = manualNote.trim()
+    const trimmedHash = manualTxHash.trim()
+    manualMutation.mutate({
+      id: payoutId,
+      rows: linkedRows,
+      payload: {
+        method: manualMethod,
+        ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
+        ...(manualMethod !== 'CASH' && trimmedHash.length > 0 ? { txHash: trimmedHash } : {}),
+        txDate: payoutDate,
+      },
+      isCurrent: startWrite(),
+    })
   }
 
   return {

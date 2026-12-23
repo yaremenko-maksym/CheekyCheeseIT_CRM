@@ -12,7 +12,7 @@ import type { ReactNode } from 'react'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-import { TransactionDetailDialog } from '../TransactionDetailDialog'
+import { TransactionDetailDialog, TransactionDetailPane } from '../TransactionDetailDialog'
 import { MANAGER_DTO } from '../../__tests__/__fixtures__/manager-mapped-dtos'
 
 beforeAll(async () => {
@@ -111,5 +111,37 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
     expect(await screen.findByTestId('tx-admin-period-badge')).toBeInTheDocument()
     expect(screen.getByTestId('detail-close')).toHaveTextContent('Закрити')
     expect(screen.queryByTestId('detail-quick-payout')).toBeNull()
+  })
+})
+
+describe('row actions of the redesigned detail on an ADMIN-period row', () => {
+  const actions = () => <button type="button">Дія</button>
+  function renderBoth(tx: TransactionDto, ui: ReactNode) {
+    currentTx = tx
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>, {
+      wrapper: I18nTestProvider,
+    })
+  }
+  const OLD = { ...ROW, adminPeriod: true }
+
+  it('dialog: no action buttons; the control row has them', async () => {
+    renderBoth(OLD, <TransactionDetailDialog tx={OLD} onClose={() => {}} actions={actions} />)
+    expect(await screen.findByTestId('tx-admin-period-badge')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Дія' })).toBeNull()
+  })
+  it('dialog control', async () => {
+    renderBoth(ROW, <TransactionDetailDialog tx={ROW} onClose={() => {}} actions={actions} />)
+    expect(await screen.findByRole('button', { name: 'Дія' })).toBeInTheDocument()
+  })
+  it('pane: badge beside the title, no action buttons', async () => {
+    renderBoth(OLD, <TransactionDetailPane tx={OLD} actions={actions} />)
+    expect(await screen.findByTestId('tx-admin-period-badge')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Дія' })).toBeNull()
+  })
+  it('pane control: actions, no badge', async () => {
+    renderBoth(ROW, <TransactionDetailPane tx={ROW} actions={actions} />)
+    expect(await screen.findByRole('button', { name: 'Дія' })).toBeInTheDocument()
+    expect(screen.queryByTestId('tx-admin-period-badge')).toBeNull()
   })
 })

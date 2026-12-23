@@ -691,3 +691,14 @@ describe('upload pill details', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
 })
+
+it('the pill of the creates on their way stands in the same corner', () => {
+  render(
+    <I18nTestProvider>
+      <UploadIndicator money={<b data-testid="money">Зберігаємо</b>} />
+    </I18nTestProvider>,
+  )
+  expect(screen.getByTestId('money').compareDocumentPosition(liveRegion())).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  )
+})

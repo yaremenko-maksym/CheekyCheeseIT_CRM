@@ -2,7 +2,14 @@ import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { kyivToday, formatDate, formatMoney, MAX_TRANSACTION_AMOUNT } from '@crm/shared'
+import { AlertCircle, Lock } from 'lucide-react'
+import {
+  kyivToday,
+  formatDate,
+  formatMoney,
+  formatNumber,
+  MAX_TRANSACTION_AMOUNT,
+} from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
@@ -44,7 +51,10 @@ export function AmountCurrencyInput({
   amount,
   currency,
   onAmountChange,
+  onAmountBlur,
   onCurrencyChange,
+  // Stryker disable next-line StringLiteral: the only question asked is whether it is 'hero'.
+  variant = 'field',
   label,
   currencyLabel,
   placeholder = '0.00',
@@ -62,6 +72,9 @@ export function AmountCurrencyInput({
   currency: Currency
   /** The text exactly as entered. */
   onAmountChange: (v: string) => void
+  onAmountBlur?: (() => void) | undefined
+  /** `hero`: the large amount of the money form, the currency on its baseline. */
+  variant?: 'field' | 'hero'
   onCurrencyChange: (v: Currency) => void
   label?: string
   currencyLabel?: string
@@ -100,7 +113,7 @@ export function AmountCurrencyInput({
   errorTestId?: string | undefined
 }) {
   const locale = useLocale()
-  const { i18n } = useLingui()
+  const { t, i18n } = useLingui()
   // task-i18n-3d-pr2 fix-round (FIX-UX-H-1) — the DEFAULTS were the
   // pre-migration Russian literals ('Сумма'/'Валюта'), reasoned as "out of
   // perimeter" because three consumers (EditSeniorIncomeDialog.tsx,
@@ -117,6 +130,7 @@ export function AmountCurrencyInput({
   const errorId = useId()
   const amountId = useId()
   const currencyId = useId()
+  const [isFocused, setFocused] = useState(false)
   const resolvedLabel = label ?? i18n._(msg`Сума`)
   const resolvedCurrencyLabel = currencyLabel ?? i18n._(msg`Валюта`)
   const needsRate = currency === 'EUR' || currency === 'UAH' || currency === 'USD'
@@ -153,6 +167,137 @@ export function AmountCurrencyInput({
   const convertedUsd =
     // Stryker disable next-line StringLiteral: equivalent — an unknown target converts as USD, and the hint is not shown for an amount in USD.
     !error && amountNum > 0 ? convertAmount(amountNum, currency, 'USD', rates)?.toFixed(2) : null
+
+  if (variant === 'hero') {
+    const zero = formatNumber(0, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    // At rest a clear amount reads like every other amount, with all its decimals. With the focus,
+    // or when it is not one clear number, the field shows the text exactly as entered.
+    const text =
+      isFocused || Number.isNaN(amountNum)
+        ? String(amount)
+        : formatNumber(amountNum, locale, { minimumFractionDigits: 2, maximumFractionDigits: 20 })
+    return (
+      <div className="text-center sm:text-left">
+        <Label htmlFor={amountId} className="text-[13px] text-muted-foreground">
+          {resolvedLabel}
+        </Label>
+        {/* 56 px holds the largest size of the number, so a smaller one moves nothing below. */}
+        <div className="flex min-h-14 items-baseline justify-center gap-2 sm:justify-start">
+          {/* The wrapper is as wide as the number, so the currency stands right after it. */}
+          <span
+            // Stryker disable all: layout and colour only; happy-dom computes no layout.
+            className={cn(
+              'relative inline-block h-[52px] min-w-0 overflow-hidden whitespace-pre border-b-2 border-transparent font-bold tabular-nums after:invisible after:content-[attr(data-value)] focus-within:border-primary',
+              // Below 360 px the number has 188 px beside the currency.
+              text.length > 9
+                ? 'text-[28px] min-[360px]:text-[34px]'
+                : text.length > 7
+                  ? 'text-[34px] min-[360px]:text-[44px]'
+                  : 'text-[44px]',
+              // After the size: `cn` drops a line height that stands before it.
+              'leading-[50px]',
+              error && 'border-destructive',
+            )}
+            // Stryker restore all
+            // Stryker disable next-line ConditionalExpression,LogicalOperator: the width of the number only; happy-dom computes no layout.
+            data-value={text || zero}
+          >
+            <input
+              id={amountId}
+              value={text}
+              onChange={(e) => {
+                setTyping(true)
+                onAmountChange(e.target.value)
+              }}
+              onFocus={() => setFocused(true)}
+              onBlur={() => {
+                onAmountBlur?.()
+                setTyping(false)
+                setFocused(false)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setTyping(false)
+              }}
+              placeholder={zero}
+              type="text"
+              inputMode="decimal"
+              enterKeyHint="next"
+              autoComplete="off"
+              data-testid="amount-currency-amount-input"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              className="absolute inset-0 w-full bg-transparent p-0 outline-none placeholder:text-muted-foreground"
+            />
+          </span>
+          <Select
+            value={currency}
+            onValueChange={(v) => onCurrencyChange(v as Currency)}
+            disabled={disableCurrency ?? false}
+          >
+            <SelectTrigger
+              // The longest code fits, so another currency moves nothing.
+              // Stryker disable all: layout and colour only; happy-dom computes no layout.
+              className={cn(
+                'h-11 w-fit min-w-[92px] shrink-0 justify-start gap-1 border-0 bg-transparent px-1 text-[22px] font-semibold shadow-none',
+                disableCurrency && '[&>svg:last-child]:hidden',
+              )}
+              // Stryker restore all
+              aria-label={
+                disableCurrency ? t`Валюта: ${currency}, змінити не можна` : t`Валюта: ${currency}`
+              }
+            >
+              <SelectValue />
+              {disableCurrency && (
+                <Lock
+                  className="h-4 w-4 opacity-60"
+                  aria-hidden
+                  data-testid="amount-currency-lock"
+                />
+              )}
+            </SelectTrigger>
+            <SelectContent>
+              {CURRENCIES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {error && (
+          <p
+            id={errorId}
+            role="alert"
+            className="mt-1 flex items-center justify-center gap-2 text-[13px] text-destructive sm:justify-start"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+            <span data-testid={errorTestId}>{error}</span>
+          </p>
+        )}
+        {(currency === 'EUR' || currency === 'UAH') && (
+          // Two lines are always reserved: the rate, then the sum in dollars once it is typed.
+          <div className="mt-1 min-h-10 text-[13px] leading-5 text-muted-foreground">
+            {isFetching && (
+              <Skeleton
+                className="mx-auto h-4 w-48 rounded sm:mx-0"
+                data-testid="amount-rate-loading"
+              />
+            )}
+            {!isFetching && rates && (
+              <>
+                <p>
+                  {currency === 'EUR'
+                    ? t`Курс НБУ на ${fmtRateDate(rates.date, locale)}: 1 EUR = ${(parseFloat(rates.eurUah) / parseFloat(rates.usdUah)).toFixed(4)} USD`
+                    : t`Курс НБУ на ${fmtRateDate(rates.date, locale)}: 1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`}
+                </p>
+                {convertedUsd && <p>≈ {formatMoney(convertedUsd, 'USD', locale)}</p>}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-2">

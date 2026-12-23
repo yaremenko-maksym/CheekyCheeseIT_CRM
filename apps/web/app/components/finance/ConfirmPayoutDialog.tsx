@@ -51,6 +51,12 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '@/routes/_authenticated/finance/api'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  isUnknownOutcome,
+  trackRowWrite,
+} from '@/routes/_authenticated/finance/row-writes'
+import { useFormSession } from '@/routes/_authenticated/finance/hooks/useFormSession'
 import { fmtAmount } from '@/routes/_authenticated/finance/constants'
 import { displayCounterpartyLabel } from '@/routes/_authenticated/finance/components/counterparty-label'
 import {
@@ -98,23 +104,14 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   // Two clicks in one tick never see the disabled button.
   const submittingRef = useRef(false)
   const mutation = useMutation({
-    mutationFn: async (): Promise<void> => {
-      // `tx` is guaranteed non-null here: `if (!tx) return null` above the
-      // Dialog renders nothing when tx is null, so mutationFn is never called.
-      // The explicit check removes any implicit reliance on `!`-assertion.
-      // Never reaches the user — kept in English, a developer-facing
-      // assertion, not a copy string.
-      if (!tx) {
-        throw new Error('No transaction selected')
-      }
-      await financeApi.confirmPayout(tx.id, {
-        recipientAdminId,
-        method,
-        ...(method === 'CRYPTO' ? { txHash: txHash.trim() } : {}),
-        txDate: payoutDate,
-      })
-    },
-    onSuccess: () => {
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    mutationFn: (sent: {
+      tx: TransactionDto
+      payload: Parameters<typeof financeApi.confirmPayout>[1]
+      isCurrent: () => boolean
+    }) => trackRowWrite(sent.tx, () => financeApi.confirmPayout(sent.tx.id, sent.payload)),
+    onSuccess: (_data, sent) => {
       toast.success(t`Оплату підтверджено`)
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
@@ -122,14 +119,24 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       void qc.invalidateQueries({ queryKey: ['payout-requests'] })
       void qc.invalidateQueries({ queryKey: ['payout-request'] })
       void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
-      handleClose()
+      if (sent.isCurrent()) handleClose()
     },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`))
+    // §9.2 unknown outcome: close without a toast; the row carries the marker. A definite failure
+    // shows inline above the primary, from `mutation.error` below.
+    onError: (err: unknown, sent) => {
+      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
     },
+    // Any answer may clear it: once rendered, the pending write of the form on screen disables submit.
     onSettled: () => {
       submittingRef.current = false
     },
+  })
+
+  // SOL4-L-1: a failure belongs to its payout; closing or switching rows clears it.
+  const startWrite = useFormSession(tx?.id, () => {
+    mutation.reset()
+    // The next payout can be confirmed while this one is still on its way.
+    submittingRef.current = false
   })
 
   function handleClose() {
@@ -143,9 +150,18 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const hashField = useCheckedError(txHash, txHashError)
 
   function handleSubmit() {
-    if (submittingRef.current || (method !== 'CASH' && hashField.check())) return
+    if (!tx || submittingRef.current || (method !== 'CASH' && hashField.check())) return
     submittingRef.current = true
-    mutation.mutate()
+    mutation.mutate({
+      tx,
+      payload: {
+        recipientAdminId,
+        method,
+        ...(method === 'CRYPTO' ? { txHash: txHash.trim() } : {}),
+        txDate: payoutDate,
+      },
+      isCurrent: startWrite(),
+    })
   }
 
   if (!tx) return null
@@ -362,6 +378,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               {amountLabel}
             </div>
           </div>
+          {mutation.error && !isUnknownOutcome(mutation.error) ? (
+            <p role="alert" data-testid="confirm-payout-error" className="text-sm text-destructive">
+              {getApiErrorMessage(mutation.error, t`Не вдалося підтвердити оплату`)}
+            </p>
+          ) : null}
         </CrmDialogBody>
 
         <CrmDialogFooter>

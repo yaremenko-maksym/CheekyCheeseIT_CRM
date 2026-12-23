@@ -24,6 +24,7 @@
  */
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
+import { resetRowWrites } from '../../../row-writes'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -135,6 +136,7 @@ const TX = {
 // `useLocale()`/`useLingui()` — outside this file's own perimeter
 // (`_authenticated/finance/**` migrates in a later wave).
 beforeEach(async () => {
+  resetRowWrites()
   await loadCatalog('uk')
 })
 
@@ -387,7 +389,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     // instead of translated text, and this assertion alone would not notice.
     // Pin the actual translated uk text the admin sees.
     expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
-      'Чек обов’язковий — додайте файл або посилання',
+      'Чек обов’язковий: додайте файл або посилання',
     )
     // The error also reaches the input itself (`error={receiptError ?? undefined}`): red border.
     expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
@@ -604,7 +606,14 @@ describe('PaySalaryDialog — a row whose pay keeps its receipt (fix round 7)', 
 // button, so it is in view at 1440x900 however long the form is.
 describe('PaySalaryDialog — server error placement (QA-LOW-8)', () => {
   it('renders the server error outside the scrolling body, announced as an alert', async () => {
-    paySalaryMock.mockRejectedValueOnce(new Error('Server says no'))
+    paySalaryMock.mockRejectedValueOnce(
+      Object.assign(new Error('Server says no'), {
+        response: {
+          status: 400,
+          data: { statusCode: 400, code: 'GENERIC', message: 'Server says no' },
+        },
+      }),
+    )
     renderDialog({ ...(TX as object), payKeepsReceipt: true } as never)
     await pickPayer()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
@@ -613,5 +622,58 @@ describe('PaySalaryDialog — server error placement (QA-LOW-8)', () => {
     expect(error).toHaveAttribute('role', 'alert')
     // eslint-disable-next-line testing-library/no-node-access -- the scroll body has no role; its class is what scrolls
     expect(error.closest('.overflow-y-auto')).toBeNull()
+  })
+})
+
+describe('PaySalaryDialog — notes and outcomes (mutation round 4)', () => {
+  function renderWith(onClose = vi.fn()) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <PaySalaryDialog tx={TX} onClose={onClose} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    return onClose
+  }
+  async function submit() {
+    await pickPayer()
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'ab'.repeat(32)}` },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+  }
+  beforeEach(() => {
+    paySalaryMock.mockReset()
+  })
+
+  it('no notes go as null', async () => {
+    paySalaryMock.mockResolvedValue({})
+    renderWith()
+    await submit()
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect((paySalaryMock.mock.calls[0] as [string, Record<string, unknown>])[1].notes).toBeNull()
+  })
+
+  it('an unknown outcome closes the dialog', async () => {
+    paySalaryMock.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 504 } }))
+    const onClose = renderWith()
+    await submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('a definite failure shows its message and keeps the dialog', async () => {
+    paySalaryMock.mockRejectedValue(
+      Object.assign(new Error('Сервер відмовив'), {
+        response: {
+          status: 400,
+          data: { statusCode: 400, code: 'GENERIC', message: 'Сервер відмовив' },
+        },
+      }),
+    )
+    const onClose = renderWith()
+    await submit()
+    expect(await screen.findByText('Сервер відмовив')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
