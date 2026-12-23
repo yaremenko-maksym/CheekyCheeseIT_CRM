@@ -35,7 +35,8 @@ describe('TelemetryEventsService.recordBatch', () => {
     await svc.recordBatch(
       [
         { event: 'route_enter', route: '/team' },
-        { event: 'feature_click', route: '/vacancies', target: 'create-vacancy-button' },
+        // Postgres refuses a text with a NUL, and with it the whole batch.
+        { event: 'feature_click', route: '/vacancies', target: 'create-\0vacancy-button' },
       ],
       actor,
     )

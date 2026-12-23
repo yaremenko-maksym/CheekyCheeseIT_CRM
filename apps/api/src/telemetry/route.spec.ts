@@ -10,6 +10,12 @@ describe('toPathname', () => {
     expect(toPathname(`/api/auth/invite/${'a1'.repeat(32)}`)).toBe('/api/auth/invite/[redacted]')
   })
 
+  it('redacts that token when a character of the path is percent-encoded', () => {
+    expect(toPathname(`/api/auth/%69nvite/${'a1'.repeat(32)}?x=1`)).toBe(
+      '/api/auth/%69nvite/[redacted]',
+    )
+  })
+
   it('drops what Postgres refuses to store', () => {
     expect(toPathname('/te\0am/\uD83Dx')).toBe('/team/x')
   })
