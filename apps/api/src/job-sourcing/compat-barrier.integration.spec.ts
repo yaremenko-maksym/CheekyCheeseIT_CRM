@@ -637,6 +637,19 @@ describe.skipIf(!hasDatabaseUrl()).each(BRIDGE_FLAG_VALUES)(
       expect(provider.fetchedUrl).toContain('category=Python')
     })
 
+    it('a posting the database refuses is reported as invalid, not as a duplicate; the others are stored', async () => {
+      const collect = provider.collect.bind(provider)
+      const refused = vi.spyOn(provider, 'collect').mockImplementation(async (config) =>
+        // `title` is NOT NULL: the insert of this one posting fails, whichever path stores it.
+        (await collect(config)).map((p) =>
+          p.url.includes('/wetelo/') ? { ...p, title: null as never } : p,
+        ),
+      )
+      const result = await service.collectSource(source).finally(() => refused.mockRestore())
+      // The one duplicate is the feed's own twin (epam-systems, listed twice).
+      expect(result).toMatchObject({ fetched: 9, created: 7, invalid: 1, duplicates: 1 })
+    })
+
     it('an exclusion of one senior keeps the posting from that senior only; without it both are offered it', async () => {
       // Without the exclusion: the control, on the same feed.
       await service.collectSource(source)
