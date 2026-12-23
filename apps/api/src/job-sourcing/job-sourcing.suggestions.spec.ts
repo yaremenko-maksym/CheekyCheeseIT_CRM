@@ -1,10 +1,13 @@
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
+import type { Pool } from 'pg'
 import type { JobExclusionDto } from '@crm/shared'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   SUGGESTIONS_PAGE_SIZE,
   SUGGESTION_RANKING_WINDOW,
+  loadSuggestionRows,
   mapSuggestion,
   readRankedQueue,
 } from './job-sourcing.suggestions'
@@ -37,8 +40,11 @@ const row = (id: string, title = 'Developer', companyName = 'Acme'): Row => ({
   } as Row['posting'],
 })
 
-/** Pass 1 resolves to the candidates of `rows`; pass 2 to the rows whose ids its WHERE binds. */
-function fakeDb(rows: Row[]) {
+/**
+ * Pass 1 resolves to the candidates of `rows`; pass 2 to the rows whose ids its WHERE binds, or to
+ * `passTwo` when a test sets it.
+ */
+function fakeDb(rows: Row[], passTwo?: Row[]) {
   const asked: unknown[][] = []
   let pass = 0
   const select = () => {
@@ -50,7 +56,7 @@ function fakeDb(rows: Row[]) {
     chain['where'] = (where: SQL) => {
       const { params } = new PgDialect().sqlToQuery(where)
       asked.push(params)
-      if (second) answer = rows.filter(({ id }) => params.includes(id))
+      if (second) answer = passTwo ?? rows.filter(({ id }) => params.includes(id))
       return chain
     }
     chain['then'] = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
@@ -126,6 +132,16 @@ describe('readRankedQueue', () => {
     })
   })
 
+  it('without a stack asks for one page and shows no more than one page', async () => {
+    const rows = many(SUGGESTIONS_PAGE_SIZE + 1, 'React')
+    const { db, asked } = fakeDb(rows, rows)
+    const queue = await readRankedQueue(db, SENIOR, [], [], 0.5)
+    const page = rows.slice(0, SUGGESTIONS_PAGE_SIZE).map((r) => r.id)
+    expect(asked[1]).toEqual([...page, SENIOR, 'NEW'])
+    expect(queue.items.map((s) => s.id)).toEqual(page)
+    expect(queue.total).toBe(SUGGESTIONS_PAGE_SIZE + 1)
+  })
+
   it('leaves excluded companies out of the lists and the total', async () => {
     const exclusion = { kind: 'COMPANY', value: 'Initech' } as JobExclusionDto
     const { db } = fakeDb([row('a', 'React', 'Initech'), row('b', 'React')])
@@ -145,6 +161,40 @@ describe('readRankedQueue', () => {
       stackKeywords: ['react'],
     })
     expect(asked).toEqual([[SENIOR, 'NEW']])
+  })
+})
+
+describe('the columns each pass reads', () => {
+  /** The column list of the one statement that `read` sends. */
+  async function columnsOf(read: (db: never) => Promise<unknown>): Promise<string[]> {
+    const query = vi.fn(async (_statement: { text: string }) => ({ rows: [] }))
+    await read({ db: drizzle({ client: { query } as unknown as Pool }) } as never)
+    expect(query).toHaveBeenCalledTimes(1)
+    const { text } = query.mock.calls[0]![0]
+    return text.slice('select '.length, text.indexOf(' from ')).split(', ')
+  }
+
+  it('pass 1 reads what the exclusions need, without the description', async () => {
+    expect(await columnsOf((db) => readRankedQueue(db, SENIOR, [], [], 0.5))).toEqual([
+      '"job_suggestions"."id"',
+      '"job_postings"."company_name"',
+      '"job_postings"."title"',
+      '"job_postings"."url"',
+      '"job_postings"."source_type"',
+    ])
+  })
+
+  it('pass 2 reads the suggestion, who answered it and the whole posting', async () => {
+    const columns = await columnsOf((db) => loadSuggestionRows(db, SENIOR, ['a']))
+    expect(columns.slice(0, 6)).toEqual([
+      '"job_suggestions"."id"',
+      '"job_suggestions"."senior_id"',
+      '"job_suggestions"."status"',
+      '"job_suggestions"."status_changed_at"',
+      '"job_suggestions"."created_at"',
+      '"users"."display_name"',
+    ])
+    expect(columns).toContain('"job_postings"."description_md"')
   })
 })
 
