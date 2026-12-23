@@ -151,7 +151,9 @@ describe('validateTransaction — validate', () => {
     const q = compiled(upd?.where)
     expect(q.params).toEqual(['inc-1'])
     expect(q.sql).toContain('is null')
-    expect(upd?.returning).toHaveProperty('id')
+    expect(upd?.returning).toEqual({ receiptExternalUrl: transactions.receiptExternalUrl })
+    // No on-chain link: the claim registry is not read.
+    expect(findConsumedMock).not.toHaveBeenCalled()
 
     expect(h.inserts).toHaveLength(1)
     expect(h.inserts[0]?.table).toBe(transactionAuditLog)
@@ -183,6 +185,45 @@ describe('validateTransaction — validate', () => {
     )
     expect(h.inserts).toHaveLength(0)
     expect(h.notify).not.toHaveBeenCalled()
+  })
+})
+
+describe('validateTransaction — the transfer the receipt link names (#1721)', () => {
+  const TRANSFER = `0x${'cd'.repeat(32)}`
+  const link = `https://etherscan.io/tx/${TRANSFER}`
+  /** The row the UPDATE returns decides, not the unlocked pre-read. */
+  const harness = () =>
+    makeHarness({ txRows: [INCOME], updateReturns: [[{ receiptExternalUrl: link }]] })
+
+  it('refuses while another record holds it: no journal, no notification', async () => {
+    findConsumedMock.mockResolvedValue({ purpose: 'SALARY', referenceId: 'sal-1' })
+    const refusal = new Error('refused')
+    const refuse = vi
+      .spyOn(OnChainClaimService.prototype, 'consumedRefusal')
+      .mockResolvedValue(refusal as never)
+    onTestFinished(() => refuse.mockRestore())
+    const h = harness()
+    await expect(h.svc.validateTransaction('inc-1', 'validate', null, ADMIN)).rejects.toBe(refusal)
+    // On the open transaction: a second pooled connection must not be needed.
+    const dbtx = findConsumedMock.mock.calls[0]?.[0]
+    expect(dbtx).toHaveProperty('update')
+    expect(refuse).toHaveBeenCalledExactlyOnceWith(TRANSFER, ADMIN, dbtx)
+    expect(h.inserts).toHaveLength(0)
+    expect(h.notify).not.toHaveBeenCalled()
+  })
+
+  it('validates when nothing holds it, and claims nothing', async () => {
+    const h = harness()
+    await h.svc.validateTransaction('inc-1', 'validate', null, ADMIN)
+    expect(findConsumedMock).toHaveBeenCalledExactlyOnceWith(expect.anything(), TRANSFER)
+    expect(consumeTxHashMock).not.toHaveBeenCalled()
+    expect(h.notify).toHaveBeenCalledTimes(1)
+  })
+
+  it('a reject never asks: a held transfer is a reason to reject', async () => {
+    findConsumedMock.mockResolvedValue({ purpose: 'SALARY', referenceId: 'sal-1' })
+    await harness().svc.validateTransaction('inc-1', 'reject', 'spent', ADMIN)
+    expect(findConsumedMock).not.toHaveBeenCalled()
   })
 })
 
