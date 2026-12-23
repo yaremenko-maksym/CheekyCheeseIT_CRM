@@ -1112,6 +1112,8 @@ jobs:
   # the job. No secret is read here: deploy.yml's `secrets.*` build-args are public
   # values the PR build does not need, and the API runs on placeholder configuration.
   # Layer cache: read deploy.yml's `scope=api` / `scope=nginx`, never written from a PR.
+  # No step contacts production: the landing prerender points at a dead loopback port and
+  # the boot check probes only the local container.
   prod_images:
     name: Production images (build + boot)
     runs-on: ubuntu-latest
@@ -1199,6 +1201,9 @@ jobs:
 
       # Non-secret constants of deploy.yml's nginx build; the secret-backed and
       # deploy-specific build-args keep their Dockerfile defaults (empty / observe).
+      # The landing prerender must not reach production from a PR check: its API origin
+      # is an unreachable loopback port (nothing listens on 9) and PRERENDER_ALLOW_NO_API=1
+      # lets it finish without careers data. deploy.yml passes neither, so it stays strict.
       - name: Build nginx image (nginx/Dockerfile — CRM SPA + landing)
         if: steps.scope.outputs.run == 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
@@ -1212,6 +1217,8 @@ jobs:
             VITE_API_URL=/api
             VITE_TELEMETRY=on
             VITE_CONTACT_PUBLIC_EMAIL=hr@cheekycheese.tech
+            PRERENDER_API_ORIGIN=http://127.0.0.1:9
+            PRERENDER_ALLOW_NO_API=1
           cache-from: type=gha,scope=nginx
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0

@@ -16,6 +16,8 @@
 #   GET /api/health            200 within the deadline (the container must stay up)
 #   GET /api/public/vacancies  200 (a public route that reads the database)
 #   GET /api/auth/me           401 (a protected route: the global JwtAuthGuard is live)
+#   after the probes           the container still runs, with the start it had at health
+#                              time and no restart (a crash on a served request fails)
 set -euo pipefail
 
 IMAGE="${1:?usage: ci-image-boot-smoke.sh <image>}"
@@ -66,6 +68,7 @@ until curl -fsS --max-time 5 "$BASE/api/health" >/dev/null 2>&1; do
   sleep 2
 done
 echo "GET /api/health -> 200 after $(($(date +%s) - started))s"
+booted_at=$(docker inspect -f '{{.State.StartedAt}}' "$NAME")
 
 expect() {
   local path="$1" want="$2" got
@@ -77,4 +80,10 @@ expect() {
 }
 expect /api/public/vacancies 200
 expect /api/auth/me 401
+# No --restart policy is set, so a crash shows as "not running"; the restart count and
+# start time also catch a restart if a policy is ever added.
+state=$(docker inspect -f '{{.State.Running}} {{.RestartCount}} {{.State.StartedAt}}' "$NAME")
+[ "$state" = "true 0 $booted_at" ] ||
+  fail "the API container did not stay up after the probes (running, restarts, started: $state; started at health time: $booted_at)"
+echo "Container still running after the probes, 0 restarts"
 echo "Image boot smoke: OK"

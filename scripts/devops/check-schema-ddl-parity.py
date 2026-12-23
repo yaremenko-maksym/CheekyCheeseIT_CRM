@@ -40,17 +40,24 @@ Subcommands:
                              - anything else (triggers, functions, partial indexes,
                                tables Drizzle does not declare): a listed notice.
                            With --base-push (a dump of the base push taken BEFORE the
-                           manual DDL), also fail on a removal without DDL: an item the
-                           base schema declared, the head schema no longer declares, and
+                           manual DDL), also judge removals without DDL: items the base
+                           schema declared, the head schema no longer declares, and
                            database 1 still holds after the manual DDL.
+                             - a constraint (CHECK, UNIQUE, PRIMARY KEY, FOREIGN KEY) or a
+                               unique index on a table the head still declares: FAIL.
+                               Production keeps rejecting rows the app now allows;
+                             - a NOT NULL column with no default: failed by the manual-only
+                               column rule above, not listed twice;
+                             - anything else (a nullable column, a column with a default,
+                               a plain index, a whole table, an enum label): a warning.
 
 The missing-item check is "compare only what Drizzle models" (task §C3). Each column is
 its own item, because `ALTER TABLE ADD COLUMN` appends while a fresh push writes schema
 order; enum labels are items too, and a label-order difference is a notice (production
 appends; Drizzle does not depend on order).
 
-Exit codes: 0 parity, 1 a missing item, a removal without DDL, a NOT NULL manual-only
-column (or a plan error), 2 usage / unreadable input.
+Exit codes: 0 parity, 1 a missing item, a removed constraint / unique index without DDL,
+a NOT NULL manual-only column (or a plan error), 2 usage / unreadable input.
 """
 
 import importlib.util
@@ -207,6 +214,30 @@ def removed_without_ddl(base_dump, db1_dump, db2_dump):
     return sorted((base - db2) & db1)
 
 
+CONSTRAINT_RE = re.compile(r"^ALTER TABLE (?:ONLY )?(\S+) ADD CONSTRAINT ")
+INLINE_CONSTRAINT_RE = re.compile(r"^COLUMN (\S+): CONSTRAINT ")
+
+
+def classify_removed(removed, db2_dump, already_failed):
+    """Split removals into (errors, warnings).
+
+    A removal fails only when it is a constraint or a unique index on a table the head
+    still declares: production keeps rejecting rows the app now allows. A removed NOT NULL
+    column with no default is left to the manual-only rule (`already_failed`). Everything
+    else (a nullable column, a column with a default, a plain index, a whole table, an
+    enum label) rejects none of the app's rows, so it only warns.
+    """
+    db2, _ = normalise(db2_dump)
+    declared = declared_columns(db2)
+    errors, warnings = [], []
+    for item in removed:
+        if item in already_failed:
+            continue
+        rule = CONSTRAINT_RE.match(item) or INLINE_CONSTRAINT_RE.match(item) or UNIQUE_INDEX_RE.match(item)
+        (errors if rule and rule.group(1) in declared else warnings).append(item)
+    return errors, warnings
+
+
 def compare(db1_dump, db2_dump):
     """Return (missing, extra, notes): items of db2 absent from db1, the reverse, notices."""
     db1, db1_enums = normalise(db1_dump)
@@ -318,10 +349,17 @@ def main(argv):
             print("Every insert the app makes omits them, so production rejects the row (23502). Declare the column in the schema, or give it a default or make it nullable in a manual file:")
             for item in not_null:
                 print("  ! " + item)
-        removed = removed_without_ddl(base_dump, db1_dump, db2_dump) if base_dump is not None else []
+        removed_all = removed_without_ddl(base_dump, db1_dump, db2_dump) if base_dump is not None else []
+        removed, left_over = classify_removed(removed_all, db2_dump, set(not_null))
+        if left_over:
+            print("::warning::{} item(s) the PR removes from the schema stay in production after the manual DDL."
+                  " None of them rejects a row the app writes; drop them in a manual file to keep the schemas aligned.".format(len(left_over)))
+            for item in left_over:
+                print("  ~ " + item)
         if removed:
-            print("::error::{} item(s) the PR removes from the schema still exist after the PR's manual DDL.".format(len(removed)))
-            print("Production keeps them (a dropped NOT NULL column breaks inserts). Add a manual DROP/ALTER file and wire it in deploy.yml:")
+            print("::error::{} constraint(s) or unique index(es) the PR removes from the schema stay in production after the manual DDL,"
+                  " on tables the head schema still declares.".format(len(removed)))
+            print("Production keeps enforcing them and rejects rows the app now treats as valid. Add a manual DROP file and wire it in deploy.yml:")
             for item in removed:
                 print("  x " + item)
         if missing:
@@ -332,7 +370,8 @@ def main(argv):
         if missing or removed or not_null:
             return 1
         print("Schema parity: OK (every item of the head push exists after base push + manual DDL;"
-              " no manual-only NOT NULL column without a default on a Drizzle table).")
+              " no manual-only NOT NULL column without a default on a Drizzle table;"
+              " no removed constraint or unique index left on a declared table).")
         return 0
     print(__doc__.strip().split("\n\n")[0], file=sys.stderr)
     print("usage: check-schema-ddl-parity.py plan <changed-file>... | compare <db1.sql> <db2.sql> [--base-push <base.sql>]", file=sys.stderr)

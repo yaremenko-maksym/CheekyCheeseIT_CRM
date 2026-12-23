@@ -128,13 +128,84 @@ assert_green "identical dumps -> parity" \
   --contains "Schema parity: OK" \
   -- run compare "$WS/head.sql" "$WS/head.sql"
 
-# The base schema still declared `legacy`; the PR removes it from the schema.
-sed 's/^    role public.role NOT NULL,$/    role public.role NOT NULL,\n    legacy text NOT NULL,/' "$WS/head.sql" >"$WS/base-push-legacy.sql"
+# Removals (CR-L-1 / SO-5). Each base-push-* fixture is the head schema plus one item the
+# PR removes from the schema; with no manual DROP, database 1 is that base push itself.
+# A removal fails only for a constraint or a unique index on a table the head still
+# declares; a NOT NULL column with no default fails through the manual-only rule;
+# everything else warns.
+users_line() { sed "s/^    role public.role NOT NULL,\$/    role public.role NOT NULL,\n    $1,/" "$WS/head.sql"; }
+head_plus() { grep -v '^\\unrestrict' "$WS/head.sql"; printf '%s\n' "$@"; }
+users_line 'legacy text NOT NULL' >"$WS/base-push-legacy.sql"
+users_line 'legacy_note text' >"$WS/base-push-nullable.sql"
+users_line 'legacy_n integer DEFAULT 0 NOT NULL' >"$WS/base-push-col-default.sql"
+sed "s/^    CONSTRAINT users_score_check/    CONSTRAINT users_email_check CHECK ((email <> ''::text)),\n&/" "$WS/head.sql" >"$WS/base-push-check.sql"
+head_plus 'CREATE UNIQUE INDEX users_role_uq ON public.users USING btree (role);' >"$WS/base-push-unique.sql"
+head_plus 'ALTER TABLE ONLY public.events' '    ADD CONSTRAINT events_pkey PRIMARY KEY (id, at);' >"$WS/base-push-pkey.sql"
+head_plus 'CREATE INDEX users_score_idx ON public.users USING btree (score);' >"$WS/base-push-index.sql"
+head_plus 'CREATE TABLE public.legacy (' '    id uuid NOT NULL,' "    CONSTRAINT legacy_id_check CHECK ((id IS NOT NULL))" ');' \
+  'ALTER TABLE ONLY public.legacy' '    ADD CONSTRAINT legacy_pkey PRIMARY KEY (id);' \
+  'CREATE UNIQUE INDEX legacy_uq ON public.legacy USING btree (id);' >"$WS/base-push-table.sql"
+sed "s/^    'DROP'\$/    'DROP',\n    'LEGACY'/" "$WS/head.sql" >"$WS/base-push-label.sql"
 
-assert_red "column removed from the schema without a manual DROP -> blocked, names it" \
-  --contains "x COLUMN public.users: legacy text NOT NULL" \
-  --contains "still exist after the PR's manual DDL" \
-  -- run compare "$WS/base-push-legacy.sql" "$WS/head.sql" --base-push "$WS/base-push-legacy.sql"
+removed() { run compare "$WS/base-push-$1.sql" "$WS/head.sql" --base-push "$WS/base-push-$1.sql"; }
+
+assert_red "removed NOT NULL column without a default, no manual DROP -> blocked by the manual-only rule" \
+  --contains "! COLUMN public.users: legacy text NOT NULL" \
+  --contains "NOT NULL column(s) with no default exist only in the manual DDL" \
+  --not-contains "x COLUMN public.users: legacy" \
+  -- removed legacy
+
+assert_red "removed inline CHECK constraint on a declared table, no manual DROP -> blocked, names it" \
+  --contains "x COLUMN public.users: CONSTRAINT users_email_check CHECK" \
+  --contains "rejects rows the app now treats as valid" \
+  -- removed check
+
+assert_red "removed unique index on a declared table, no manual DROP -> blocked, names it" \
+  --contains "x CREATE UNIQUE INDEX users_role_uq ON public.users" \
+  -- removed unique
+
+assert_red "removed out-of-line constraint on a declared table, no manual DROP -> blocked, names it" \
+  --contains "x ALTER TABLE ONLY public.events ADD CONSTRAINT events_pkey PRIMARY KEY (id, at)" \
+  -- removed pkey
+
+assert_green "removed nullable column, no manual DROP -> warning, not a failure" \
+  --contains "::warning::1 item(s) the PR removes from the schema stay in production" \
+  --contains "~ COLUMN public.users: legacy_note text" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- removed nullable
+
+assert_green "removed NOT NULL column with a default, no manual DROP -> warning, not a failure" \
+  --contains "~ COLUMN public.users: legacy_n integer DEFAULT 0 NOT NULL" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- removed col-default
+
+assert_green "removed plain index, no manual DROP -> warning, not a failure" \
+  --contains "~ CREATE INDEX users_score_idx ON public.users" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- removed index
+
+assert_green "removed whole table with its constraints and unique index -> warning, not a failure" \
+  --contains "::warning::5 item(s) the PR removes from the schema stay in production" \
+  --contains "~ ALTER TABLE ONLY public.legacy ADD CONSTRAINT legacy_pkey PRIMARY KEY (id)" \
+  --contains "~ CREATE UNIQUE INDEX legacy_uq ON public.legacy" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- removed table
+
+assert_green "removed enum label, no manual change -> warning, not a failure" \
+  --contains "~ ENUM public.role LABEL 'LEGACY'" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  -- removed label
+
+assert_green "removed constraint with a manual DROP -> parity, no warning" \
+  --contains "Schema parity: OK" \
+  --not-contains "::error::" \
+  --not-contains "::warning::" \
+  -- run compare "$WS/head.sql" "$WS/head.sql" --base-push "$WS/base-push-check.sql"
 
 assert_green "column removed from the schema with a manual DROP -> parity" \
   --contains "Schema parity: OK" \

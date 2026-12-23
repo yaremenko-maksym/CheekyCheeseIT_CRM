@@ -66,7 +66,13 @@ Goal: two failure classes stop before merge instead of during deploy.
   normalised. Every item database 2 holds must exist in database 1; a missing item fails the check and
   prints the statement. Manual files create objects Drizzle does not model (triggers, partial indexes):
   list those in one explicit allowlist with a reason each, or compare only what Drizzle models; decide
-  from the real data and record it (decided: see Assumptions).
+  from the real data and record it (decided: see Assumptions). The reverse direction: an item the base push
+  declared, the head push no longer declares, and database 1 still holds after the manual DDL is a removal
+  without a DROP. It fails only when it is a constraint (CHECK, UNIQUE, PRIMARY KEY, FOREIGN KEY) or a
+  unique index on a table the head still declares, because production would keep rejecting rows the app
+  now allows. A removed NOT NULL column with no default fails through the manual-only column rule. Every
+  other removal (a nullable column, a column with a default, a plain index, a whole table, an enum label)
+  only warns (decision by Master, fix round 2).
 - C4. Negative controls: a schema column without a manual file fails C3; a package missing from the image
   fails C1 or C2.
 
@@ -156,7 +162,7 @@ production needs an owner decision on access and is not part of this PR.
   every wired manual file applied to the base push, 49 items exist only on the manual side (13 functions,
   11 triggers, 13 ALTER TABLE statements, 2 tables, 8 column or CHECK items, 2 comments). An allowlist
   would need one entry per object and would go stale with every new trigger. Every item the head push
-  declares must exist after the manual DDL, and a removal from the schema with no DROP fails. Of the
+  declares must exist after the manual DDL; removals with no DROP are judged as C3 states. Of the
   manual-only items, three kinds are judged across the whole schema: a NOT NULL column with no default
   (identity and generated columns count as having one) on a table Drizzle declares fails; a UNIQUE or
   PRIMARY KEY index or constraint on a declared table is a visible warning; everything else is a listed
