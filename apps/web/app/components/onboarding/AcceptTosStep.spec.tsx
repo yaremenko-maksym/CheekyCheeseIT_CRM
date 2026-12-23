@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
@@ -200,7 +200,11 @@ describe('AcceptTosStep', () => {
 
         await accept()
         await waitFor(() =>
-          expect(toast.error).toHaveBeenCalledExactlyOnceWith(i18n._(API_ERROR_MESSAGES[code])),
+          expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+            i18n._(API_ERROR_MESSAGES[code]),
+            // the header above names who is signed in, so that toast must not cover it
+            asked ? { position: 'bottom-center' } : undefined,
+          ),
         )
         expect(invalidate).toHaveBeenCalledTimes(asked)
         expect(toast.success).not.toHaveBeenCalled()
@@ -216,6 +220,34 @@ describe('AcceptTosStep', () => {
    * `aria-disabled`. Each test below asserts `aria-disabled` explicitly.
    */
   describe('aria-disabled — one-gate-at-a-time isolation (backlog 212)', () => {
+    it('keeps the tick for the same text and drops it for a newer one', async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      render(
+        <I18nProvider i18n={i18n}>
+          <QueryClientProvider client={client}>
+            <AcceptTosStep />
+          </QueryClientProvider>
+        </I18nProvider>,
+      )
+      const checkbox = await screen.findByTestId('accept-tos-checkbox')
+      const button = screen.getByTestId('accept-tos-button')
+      const refetch = () => act(() => client.invalidateQueries({ queryKey: ['tos-current'] }))
+
+      fireEvent.click(checkbox)
+      await refetch()
+      expect(checkbox).toBeChecked()
+
+      vi.mocked(api.get).mockResolvedValue({ data: { ...TOS_VERSION, id: 'tos-2', version: 2 } })
+      await refetch()
+      await waitFor(() => expect(checkbox).not.toBeChecked())
+      expect(button).toBeDisabled()
+
+      fireEvent.click(checkbox)
+      expect(button).toBeEnabled()
+      fireEvent.click(checkbox)
+      expect(button).toBeDisabled()
+    })
+
     it('disabled while unconfirmed, even without impersonation (isolates !accepted)', async () => {
       render(<AcceptTosStep />, { wrapper })
 

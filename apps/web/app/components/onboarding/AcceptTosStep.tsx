@@ -28,9 +28,10 @@ export function AcceptTosStep() {
    * can be signed in by the time the button is pressed: the API then refuses (PR #1730 QA-L-4).
    */
   const [openedByUserId] = useState(user?.id)
-  const [accepted, setAccepted] = useState(false)
+  /** The version the box was ticked for: a tick never passes on to a newer text. */
+  const [acceptedId, setAcceptedId] = useState<string>()
   const queryClient = useQueryClient()
-  /** Clicks faster than a render would each send the form; only a refusal opens it again. */
+  /** Clicks faster than a render would each send the form; the answer opens it again. */
   const sent = useRef(false)
   /** Бэклог 212 — под «войти как» принятие ToS должен сделать сам сотрудник. */
   const impersonating = Boolean(user?.impersonating)
@@ -49,13 +50,21 @@ export function AcceptTosStep() {
     },
     onSuccess: async () => {
       toast.success(t`Умови використання прийнято`)
+      // New terms can be published at this moment: the status then asks again, for another text.
+      void queryClient.invalidateQueries({ queryKey: ['tos-current'] })
       await confirmOnboardingStep(queryClient, openedByUserId, { requiresTos: false })
+      sent.current = false
     },
     onError: (err: unknown) => {
       sent.current = false
-      toast.error(getApiErrorMessage(err, t`Не вдалося прийняти Умови використання`))
+      const accountChanged = getApiErrorCode(err) === 'TOS_ACCEPT_ACCOUNT_CHANGED'
+      toast.error(
+        getApiErrorMessage(err, t`Не вдалося прийняти Умови використання`),
+        // It asks to check who is signed in: the header with that name stays in view.
+        accountChanged ? { position: 'bottom-center' } : undefined,
+      )
       // The page still names the old account: ask who is signed in now.
-      if (getApiErrorCode(err) === 'TOS_ACCEPT_ACCOUNT_CHANGED') invalidate()
+      if (accountChanged) invalidate()
     },
   })
 
@@ -80,6 +89,8 @@ export function AcceptTosStep() {
       </div>
     )
   }
+
+  const accepted = acceptedId === tos.id
 
   return (
     <div className="flex flex-col gap-6" data-testid="accept-tos-form">
@@ -107,7 +118,7 @@ export function AcceptTosStep() {
           data-testid="accept-tos-checkbox"
           className="mt-0.5 h-4 w-4 accent-primary"
           checked={accepted}
-          onChange={(e) => setAccepted(e.target.checked)}
+          onChange={(e) => setAcceptedId(e.target.checked ? tos.id : undefined)}
         />
         <span className="text-sm leading-snug">
           <Trans>Приймаю Умови використання</Trans>
