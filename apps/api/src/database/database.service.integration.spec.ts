@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
 import { sql } from 'drizzle-orm'
@@ -8,15 +9,15 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import { DatabaseService } from './database.service'
 
 /**
- * Pool-listener guarantee against a REAL Postgres: when the server terminates a backend
- * that the API's pool holds idle, the process survives, the event is logged with its
- * SQLSTATE, and the next query is served.
+ * Lost-connection guarantee against a REAL Postgres: when the server terminates a backend
+ * of the API's pool, idle or inside a transaction, the process survives, the event is
+ * logged once with its SQLSTATE, and the next query is served.
  *
  * What this is NOT: a full server restart. A spec cannot stop and start the Postgres it
  * is wired to without taking every sibling spec's database away, so the termination is
  * `pg_terminate_backend` of the pool's own backend, issued from a second connection. The
- * server emits the same `57P01` (admin_shutdown) to the idle client that a `pg_ctl
- * restart` does, and that is the event the pool listener exists for. The full-restart
+ * server emits the same `57P01` (admin_shutdown) to the client that a `pg_ctl
+ * restart` does, and that is the event the listeners exist for. The full-restart
  * run was done by hand against a throwaway server and is described in the PR.
  *
  * Reads and kills only — no DDL, no data writes; runs against any scratch DATABASE_URL.
@@ -52,11 +53,26 @@ describe.skipIf(!hasDatabaseUrl())(
         interval: 50,
       })
       expect(errorSpy.mock.calls[0][0]).toBe(
-        'Postgres pool idle-client error sqlstate=57P01: terminating connection due to administrator command',
+        'Postgres pool client error sqlstate=57P01: terminating connection due to administrator command',
       )
 
       const next = await service.db.execute(sql`select pg_backend_pid() as pid`)
       expect(Number(next.rows[0].pid)).not.toBe(killedPid)
     })
+
+    it('a connection lost INSIDE a transaction fails that caller, not the process', () => {
+      const child = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', 'src/database/__test-helpers__/lost-transaction-connection.child.ts'],
+        { encoding: 'utf8', timeout: 60_000 },
+      )
+
+      expect({ status: child.status, stderr: child.stderr }).toMatchObject({ status: 0 })
+      const result = /^RESULT (.*)$/m.exec(child.stdout)?.[1] ?? 'null'
+      expect(JSON.parse(result)).toEqual({ killed: true, callerError: expect.any(String), next: 1 })
+      expect(child.stderr.match(/client error.*/g)).toEqual([
+        expect.stringMatching(/^client error sqlstate=57P01: terminating connection/),
+      ])
+    }, 70_000)
   },
 )

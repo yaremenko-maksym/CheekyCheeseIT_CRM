@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
-import { Pool } from 'pg'
+import { Pool, type PoolClient } from 'pg'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Env } from '../config/env'
 import { APP_PG_OPTIONS, DatabaseService } from './database.service'
@@ -56,20 +56,20 @@ describe('DatabaseService pool error listener', () => {
     const err = Object.assign(new Error('terminating connection due to administrator command'), {
       code: '57P01',
     })
-    expect(() => pool().emit('error', err)).not.toThrow()
+    expect(() => pool().emit('error', err, {} as PoolClient)).not.toThrow()
     expect(errorSpy).toHaveBeenCalledTimes(1)
     const [message, stack] = errorSpy.mock.calls[0]
     expect(message).toBe(
-      'Postgres pool idle-client error sqlstate=57P01: terminating connection due to administrator command',
+      'Postgres pool client error sqlstate=57P01: terminating connection due to administrator command',
     )
     expect(stack).toBe(err.stack)
   })
 
   it('logs an error without a SQLSTATE and omits the sqlstate field', () => {
     const err = new Error('read ECONNRESET')
-    expect(() => pool().emit('error', err)).not.toThrow()
+    expect(() => pool().emit('error', err, {} as PoolClient)).not.toThrow()
     const [message, stack] = errorSpy.mock.calls[0]
-    expect(message).toBe('Postgres pool idle-client error: read ECONNRESET')
+    expect(message).toBe('Postgres pool client error: read ECONNRESET')
     expect(stack).toBe(err.stack)
   })
 })
