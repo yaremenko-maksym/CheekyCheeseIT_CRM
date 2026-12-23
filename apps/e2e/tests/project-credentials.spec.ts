@@ -417,6 +417,7 @@ test.describe('JUNIOR hub — reveal flow', () => {
     const passwordDisplay = section.getByTestId(`credentials-password-display-${CRED_ID_1}`)
     await expect(passwordDisplay).toBeVisible()
     await expect(passwordDisplay).toContainText(PLAINTEXT_PASSWORD)
+    await expect(revealBtn).toBeFocused()
 
     // Маска исчезла
     await expect(item.getByText('••••••••')).toHaveCount(0)

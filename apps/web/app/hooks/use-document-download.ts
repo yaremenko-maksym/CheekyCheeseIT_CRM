@@ -17,6 +17,8 @@ export function saveBlobUrl(blobUrl: string, fileName: string) {
 /**
  * The "Download" action of a document. An employee contract is listed under the contract's own id,
  * which `/documents/:id` does not know, so its PDF comes from the contract endpoint of its owner.
+ * While `isDownloading` a call does nothing. Show it as `aria-disabled`: a browser drops the focus
+ * of a `disabled` button to <body>.
  */
 export function useDocumentDownload(doc: Document | null, fileName: string) {
   const { t } = useLingui()
@@ -24,8 +26,10 @@ export function useDocumentDownload(doc: Document | null, fileName: string) {
   const urlQuery = useDocumentDownloadUrl(isContract ? undefined : doc?.id, { enabled: false })
   const [isFetchingContract, setIsFetchingContract] = useState(false)
 
+  const isDownloading = isFetchingContract || urlQuery.isFetching
+
   async function download() {
-    if (!doc) return
+    if (!doc || isDownloading) return
     try {
       if (isContract) {
         setIsFetchingContract(true)
@@ -44,5 +48,5 @@ export function useDocumentDownload(doc: Document | null, fileName: string) {
     setIsFetchingContract(false)
   }
 
-  return { download, isDownloading: isFetchingContract || urlQuery.isFetching }
+  return { download, isDownloading }
 }

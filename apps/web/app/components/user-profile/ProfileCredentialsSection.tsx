@@ -165,12 +165,13 @@ function ProfileCredentialRow({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50"
             aria-label={revealed ? t`Приховати пароль` : t`Показати пароль`}
             aria-pressed={revealed}
-            disabled={reveal.isPending}
+            // Not `disabled`: a browser drops the focus of a disabled button to <body>.
+            aria-disabled={reveal.isPending || undefined}
             data-testid={`profile-credentials-reveal-btn-${credential.id}`}
-            onClick={() => void handleToggleReveal()}
+            onClick={reveal.isPending ? undefined : () => void handleToggleReveal()}
           >
             {reveal.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />

@@ -169,7 +169,8 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
           size="sm"
           variant="ghost"
           onClick={() => void download()}
-          disabled={isDownloading}
+          className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+          aria-disabled={isDownloading || undefined}
           data-testid="document-row-download"
           data-track="document-download"
           aria-label={t`Завантажити`}

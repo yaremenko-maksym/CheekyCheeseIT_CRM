@@ -101,7 +101,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function clickDownload(view: React.ReactElement, testId: string) {
+async function clickDownload(view: React.ReactElement, testId: string, before = () => {}) {
   // The hook asks for a URL twice before it gives up; the test does not wait between.
   const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
   const router = createRouter({
@@ -116,7 +116,11 @@ async function clickDownload(view: React.ReactElement, testId: string) {
     </I18nTestProvider>,
   )
   const button = await screen.findByTestId(testId)
-  await waitFor(() => expect(button).toBeEnabled())
+  await waitFor(() => {
+    expect(button).toBeEnabled()
+    expect(button).not.toHaveAttribute('aria-disabled')
+  })
+  before()
   await act(async () => fireEvent.click(button))
   return button
 }
@@ -152,7 +156,18 @@ describe.each(VIEWS)('download from the %s', (_name, testId, view) => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED))
     expect(open).not.toHaveBeenCalled()
     expect(saved).toEqual([])
-    await waitFor(() => expect(button).toBeEnabled())
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+  })
+
+  it('sends one request while it waits, and the button can keep the focus', async () => {
+    get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
+    const button = await clickDownload(view(image), testId, () => {
+      get.mockReset().mockReturnValue(new Promise(() => undefined))
+    })
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    expect(button).toBeEnabled()
+    fireEvent.click(button)
+    expect(get).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -169,5 +184,8 @@ it('keeps the contract in memory until the download has started, then lets it go
 it('a contract cannot be asked for twice while it is on its way', async () => {
   get.mockReturnValue(new Promise(() => undefined))
   const button = await clickDownload(<DocumentCard doc={contract} viewer={admin} />, VIEWS[0][1])
-  expect(button).toBeDisabled()
+  expect(button).toHaveAttribute('aria-disabled', 'true')
+  expect(button).toBeEnabled()
+  fireEvent.click(button)
+  expect(get).toHaveBeenCalledTimes(1)
 })

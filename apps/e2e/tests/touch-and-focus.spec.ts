@@ -73,6 +73,21 @@ for (const way of ['Escape', 'the close button'] as const) {
   })
 }
 
+test('the email warning hands the focus on to the field the user was heading for', async ({
+  asAdmin: page,
+}) => {
+  await page.goto('/users')
+  await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
+  const email = page.getByTestId('user-dialog-email')
+  await email.fill('senior-changed@cheekycheese.dev')
+  await email.press('Tab')
+  await page.getByTestId('email-change-confirm').press('Enter')
+  await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
+  await expect(page.getByRole('dialog').locator(':focus')).toHaveCount(1)
+  // The next field, not the email again: leaving it would open the warning once more.
+  await expect(email).not.toBeFocused()
+})
+
 test('a dialog opened from the profile menu gives focus back to the menu button on Esc', async ({
   asAdmin: page,
 }) => {

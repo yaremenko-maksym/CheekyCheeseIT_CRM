@@ -282,9 +282,8 @@ export function DocumentDetailDialog({
     else void download()
   }
 
-  // Кнопка «Скачать» заблокирована если blob ещё грузится
-  const isDownloadDisabled =
-    isDownloading || ((isPdf || isContractVirtual) && activeBlobLoading && !activeBlobUrl)
+  // The preview is still loading the same file.
+  const isPreviewLoading = (isPdf || isContractVirtual) && activeBlobLoading && !activeBlobUrl
 
   if (!doc) return null
 
@@ -466,7 +465,9 @@ export function DocumentDetailDialog({
 
             <Button
               onClick={handleDownload}
-              disabled={isDownloadDisabled}
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              disabled={isPreviewLoading}
+              aria-disabled={isDownloading || undefined}
               data-testid="document-detail-download"
             >
               <Download className="mr-1.5 h-4 w-4" />

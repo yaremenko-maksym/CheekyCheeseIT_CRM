@@ -117,7 +117,9 @@ export function IdentitySection({
                     field.state.value.trim().length > 0
                   ) {
                     // Stryker disable next-line MethodExpression: the email input is type="email", whose HTML value-sanitization algorithm already strips leading/trailing whitespace before any typed value reaches the form state (WHATWG HTML §4.10.5.1.4, verified in jsdom), so dropping `.trim()` is unobservable through the UI
-                    onEmailChangeIntent(field.state.value.trim())
+                    const email = field.state.value.trim()
+                    // Once the focus has reached the next control: the warning gives it back there.
+                    setTimeout(() => onEmailChangeIntent(email))
                   }
                 }}
                 className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
