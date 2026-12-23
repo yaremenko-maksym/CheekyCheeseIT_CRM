@@ -5012,6 +5012,11 @@ msgstr "Дія"
 msgid "Оновити картку"
 msgstr "Оновити картку"
 
+#. placeholder {0}: names.split(', ').length
+#: apps/web/app/components/archive/DetachedSeniors.tsx
+msgid "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
+msgstr "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
+
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Скинути помилки джерела: {name}"
 msgstr "Скинути помилки джерела: {name}"
@@ -6194,10 +6199,6 @@ msgstr "Трудовий договір {contractNumber}"
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Трудовий договір (очікує підпису)"
-
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
-msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -9804,6 +9805,7 @@ msgid "Додайте будь-яку сторінку в закладки (Cmd+
 msgstr "Додайте будь-яку сторінку в закладки (Cmd+D), потім відкрийте «Закладки» → «Редагувати закладки», знайдіть її там, клацніть правою кнопкою й змініть адресу."
 
 #: apps/web/app/hooks/use-archive.ts
+#: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося заархівувати. Спробуйте ще раз"
 msgstr "Не вдалося заархівувати. Спробуйте ще раз"
 
@@ -10680,6 +10682,10 @@ msgstr "Скинути прив’язку"
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "Зображення JPEG"
+
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа заархівовано"
+msgstr "Команду та дропа заархівовано"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Наприклад: запис видалено помилково"
@@ -12077,6 +12083,10 @@ msgstr "Дата транзакції"
 msgid "Активні ({0})"
 msgstr "Активні ({0})"
 
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа відновлено"
+msgstr "Команду та дропа відновлено"
+
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "За релевантністю"
 msgstr "За релевантністю"
@@ -12380,11 +12390,6 @@ msgstr "Нотатка рекордера"
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося позначити готовим"
 msgstr "Не вдалося позначити готовим"
-
-#. placeholder {0}: impact.seniorName || '—'
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
-msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"

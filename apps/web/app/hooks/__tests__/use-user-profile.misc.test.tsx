@@ -26,6 +26,7 @@ import {
   useUpdateMe,
   useUpdateMeRequisites,
   useAdminSetNote,
+  useArchiveUser,
   useUnarchiveUser,
 } from '../use-user-profile'
 
@@ -115,6 +116,17 @@ describe('useAdminSetNote', () => {
     renderProbe(() => useAdminSetNote('user-1'), { note: 'left the company' })
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Нотатку збережено'))
+  })
+})
+
+describe('useArchiveUser', () => {
+  it('a refusal without a code shows the archive fallback text', async () => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
+    renderProbe(() => useArchiveUser('user-1'), undefined)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
+    )
   })
 })
 

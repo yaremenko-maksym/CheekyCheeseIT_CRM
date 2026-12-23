@@ -11,7 +11,7 @@ import type {
   UserWithPermissionsResponse,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { extractBackendMessage, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
 // `cancel-pending-share.tsx` itself imports `seniorShareErrorMessage` FROM
 // this file (see pending-share.ts's own doc for why that class of cycle is
@@ -158,6 +158,9 @@ export function useArchiveUser(userId: string) {
       qc.invalidateQueries({ queryKey: ['users'] })
       qc.invalidateQueries({ queryKey: ['users-admin'] })
       toast.success(t`Користувача заархівовано`)
+    },
+    onError: (err: unknown) => {
+      toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
     },
   })
 }

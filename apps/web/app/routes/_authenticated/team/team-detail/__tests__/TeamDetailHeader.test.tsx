@@ -37,8 +37,8 @@ vi.mock('@/components/users/ProfileNameLink', () => ({
 }))
 
 vi.mock('../components/TeamUnarchiveHeaderButton', () => ({
-  TeamUnarchiveHeaderButton: ({ teamId }: { teamId: string }) => (
-    <button data-testid="unarchive-stub" data-team={teamId} />
+  TeamUnarchiveHeaderButton: ({ teamId, isDropTeam }: { teamId: string; isDropTeam: boolean }) => (
+    <button data-testid="unarchive-stub" data-team={teamId} data-drop={isDropTeam} />
   ),
 }))
 
@@ -202,6 +202,16 @@ describe('TeamDetailHeader action gates', () => {
       })
       expect(q('unarchive-stub')).toBeNull()
       expect(q('team-archive-button')).toBeNull()
+    },
+  )
+
+  it.each(['DROP', 'SENIOR'] as const)(
+    'passes the type of an archived %s team to unarchive',
+    (type) => {
+      renderHeader({ team: makeTeam({ type, archivedAt: '2026-04-01T00:00:00.000Z' }) })
+      expect(screen.getByTestId('unarchive-stub').getAttribute('data-drop')).toBe(
+        String(type === 'DROP'),
+      )
     },
   )
 

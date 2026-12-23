@@ -5012,6 +5012,11 @@ msgstr "Action"
 msgid "Оновити картку"
 msgstr "Refresh card"
 
+#. placeholder {0}: names.split(', ').length
+#: apps/web/app/components/archive/DetachedSeniors.tsx
+msgid "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
+msgstr "{0, plural, =1 {The active senior} other {Active seniors}} will be unassigned from the team without being archived: {names}."
+
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Скинути помилки джерела: {name}"
 msgstr "Reset source failures: {name}"
@@ -6194,10 +6199,6 @@ msgstr "Employment contract {contractNumber}"
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Employment contract (awaiting signature)"
-
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
-msgstr "Active seniors will be unassigned from the team without being archived: {detachedSeniorName}."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -9804,6 +9805,7 @@ msgid "Додайте будь-яку сторінку в закладки (Cmd+
 msgstr "Bookmark any page (Cmd+D), then open “Bookmarks” → “Edit Bookmarks”, find it there, right-click it and choose “Edit Address”."
 
 #: apps/web/app/hooks/use-archive.ts
+#: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося заархівувати. Спробуйте ще раз"
 msgstr "Could not archive. Try again"
 
@@ -10680,6 +10682,10 @@ msgstr "Reset binding"
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "JPEG image"
+
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа заархівовано"
+msgstr "Team and drop archived"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Наприклад: запис видалено помилково"
@@ -12077,6 +12083,10 @@ msgstr "Transaction date"
 msgid "Активні ({0})"
 msgstr "Active ({0})"
 
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа відновлено"
+msgstr "Team and drop restored"
+
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "За релевантністю"
 msgstr "By relevance"
@@ -12380,11 +12390,6 @@ msgstr "Recorder note"
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося позначити готовим"
 msgstr "Could not mark as ready"
-
-#. placeholder {0}: impact.seniorName || '—'
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
-msgstr "Active seniors will be unassigned from the team without being archived: {0}."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"

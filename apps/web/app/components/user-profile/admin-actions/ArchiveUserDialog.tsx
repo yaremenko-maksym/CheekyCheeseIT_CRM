@@ -124,10 +124,7 @@ export function ArchiveUserDialog({
             data-testid="archive-confirm-submit"
             variant="destructive"
             disabled={!matches || mutation.isPending || !impactReady}
-            onClick={async () => {
-              await mutation.mutateAsync()
-              onClose()
-            }}
+            onClick={() => mutation.mutate(undefined, { onSuccess: onClose })}
           >
             {t`Архівувати`}
           </Button>

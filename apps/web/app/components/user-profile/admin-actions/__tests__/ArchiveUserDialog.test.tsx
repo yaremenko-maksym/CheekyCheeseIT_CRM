@@ -407,4 +407,28 @@ describe('ArchiveUserDialog (profile page) — confirm mutation', () => {
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача заархівовано'))
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
   })
+
+  it('a refused archive shows the reason once and keeps the dialog open', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'ADMIN' },
+    })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({
+      response: {
+        data: { statusCode: 400, code: 'USER_ALREADY_ARCHIVED', message: 'English fallback' },
+      },
+    })
+    const user = userEvent.setup()
+    const { onClose } = renderDialog(makeUser({ role: 'ADMIN' }))
+
+    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    const submit = screen.getByTestId('archive-confirm-submit')
+    await vi.waitFor(() => expect(submit).toBeEnabled())
+    await user.click(submit)
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Користувача вже заархівовано'))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(submit).toBeEnabled()
+  })
 })
