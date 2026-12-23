@@ -3,13 +3,8 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it } from 'vitest'
 import { RunFencedError } from '../ownership/run-ownership'
-import {
-  AccountMeterError,
-  createAccountMeter,
-  endOfRunResolution,
-  type AccountMeterBinding,
-  type MeterDb,
-} from './account-meter.store'
+import { AccountMeterError, type AccountMeterBinding } from './account-meter.binding'
+import { createAccountMeter, endOfRunResolution, type MeterDb } from './account-meter.store'
 
 /**
  * r5 Task 2.5 T3 — the meter binding is FENCED by the run ledger. A binding bound to a run carries

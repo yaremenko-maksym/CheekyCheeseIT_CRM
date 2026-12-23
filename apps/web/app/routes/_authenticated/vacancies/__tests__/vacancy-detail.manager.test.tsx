@@ -6,14 +6,14 @@
  * stays ADMIN / HR. The page opens for him and hands each candidate card
  * `canDelete=false`; ADMIN / HR keep it.
  */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Vacancy, VacancyApplication } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const { viewer, navigateMock } = vi.hoisted(() => ({
-  viewer: { role: 'MANAGER' as string, signedOut: false },
+  viewer: { role: 'MANAGER' as string, signedOut: false, tab: 'applications' },
   navigateMock: vi.fn(),
 }))
 
@@ -33,7 +33,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
     createFileRoute: () => (options: unknown) => ({
       options,
       useParams: () => ({ vacancyId: 'vac-1' }),
-      useSearch: () => ({ tab: 'applications' }),
+      useSearch: () => ({ tab: viewer.tab }),
     }),
   }
 })
@@ -99,6 +99,7 @@ function renderPage(role: string) {
 
 beforeEach(async () => {
   viewer.signedOut = false
+  viewer.tab = 'applications'
   navigateMock.mockReset()
   await loadCatalog('uk')
 })
@@ -113,6 +114,18 @@ describe('/vacancies/$vacancyId — application delete follows the API', () => {
   it.each(['ADMIN', 'HR'])('%s keeps the delete', async (role) => {
     renderPage(role)
     expect(await screen.findByTestId('candidate')).toHaveAttribute('data-can-delete', 'true')
+  })
+})
+
+describe('/vacancies/$vacancyId — a refused save', () => {
+  it('moves the focus to the refused salary bound', async () => {
+    viewer.tab = 'details'
+    renderPage('MANAGER')
+    const max = await screen.findByTestId('vacancy-form-salary-max')
+    fireEvent.change(max, { target: { value: '10000001' } })
+    fireEvent.click(screen.getByTestId('vacancy-edit-submit'))
+    await waitFor(() => expect(max).toHaveFocus())
+    expect(idle.mutateAsync).not.toHaveBeenCalled()
   })
 })
 

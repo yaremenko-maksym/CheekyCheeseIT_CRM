@@ -471,18 +471,14 @@ export class ProjectShareChangeService {
    * project_finance_settings. Keeps the existing finance path (which reads
    * from financeSettings only) in sync with the new direct column.
    *
-   * task-pending-share (position 5): now also called from
-   * `approveSeniorShareChange`, which must swap the live column AND this
-   * mirror atomically (task AC3 — "одной операцией") — hence the optional
-   * `db` parameter (defaults to the plain pool handle, same
-   * `DatabaseService['db'] | DrizzleTx` pattern `UsersService.updateUserRow`
-   * already uses) so a caller inside a transaction can pass its own `tx`.
+   * The column and this mirror change together: the caller passes the transaction that writes the
+   * column.
    */
   async syncFinanceSettingsOverride(
     projectId: string,
     override: number | null,
     actorId: string,
-    db: DatabaseService['db'] | DrizzleTx = this.db.db,
+    db: DrizzleTx,
   ) {
     const existing = await db.query.projectFinanceSettings.findFirst({
       where: eq(projectFinanceSettings.projectId, projectId),

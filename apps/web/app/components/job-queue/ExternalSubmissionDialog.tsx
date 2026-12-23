@@ -356,7 +356,7 @@ function ExternalSubmissionForm({
           <p role="alert" data-testid="external-no-vacancy" className={ALERT_BOX}>
             <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <Trans>
-              На цій сторінці вакансію не розпізнано. Виділіть її текст і натисніть закладку ще раз
+              На цій сторінці вакансію не розпізнано. Виділіть її текст і запустіть закладку ще раз
               або заповніть поля вручну.
             </Trans>
           </p>

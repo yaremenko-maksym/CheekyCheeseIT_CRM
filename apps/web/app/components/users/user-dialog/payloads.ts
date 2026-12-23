@@ -9,6 +9,7 @@ import type {
   UserProfileDto,
 } from '@crm/shared'
 import type { Currency } from '@/components/ui/amount-currency-input'
+import { hasRealPhone } from '@/lib/format-phone'
 import { parseStrictAmount } from '@/lib/utils'
 import { type Role, normalizeTelegram } from '../constants'
 import type { SeededTeamSnapshot } from './useTeamSelection'
@@ -130,7 +131,7 @@ export function buildCreateUserPayload(
     displayName: value.displayName.trim(),
     role: value.role,
     telegram: value.telegram.trim() ? normalizeTelegram(value.telegram) : undefined,
-    phone: value.phone || undefined,
+    phone: hasRealPhone(value.phone) ? value.phone : undefined,
     ...professionFields(value, undefined),
     // task-i18n-stage2 (Task 3, Step 6) — interface language picked in
     // the "Данные" step below.
@@ -220,7 +221,7 @@ export function buildCreateDropPayload(
     email: value.email.trim(),
     displayName: value.displayName.trim(),
     telegram: value.telegram.trim() ? normalizeTelegram(value.telegram) : undefined,
-    phone: value.phone || undefined,
+    phone: hasRealPhone(value.phone) ? value.phone : undefined,
     ...(value.techStack.length > 0 && { techStack: value.techStack }),
     dropSharePercent: value.dropSharePercent,
     paymentMethod: value.paymentMethod,
@@ -290,7 +291,7 @@ export function buildWizardUpdatePayload(
   const updatePayload: AdminUpdateUserDto = {
     displayName: value.displayName.trim(),
     telegram: value.telegram.trim() ? normalizeTelegram(value.telegram) : null,
-    phone: value.phone || null,
+    phone: hasRealPhone(value.phone) ? value.phone : null,
     ...professionFields(value, null),
     paymentMethod: paymentMethodUpdate,
     ...(paymentMethodUpdate === 'USDT_ERC20' && {
@@ -410,7 +411,7 @@ export function buildEditUpdatePayload(
       }),
     displayName: value.displayName.trim(),
     telegram: value.telegram.trim() ? normalizeTelegram(value.telegram) : null,
-    phone: value.phone || null,
+    phone: hasRealPhone(value.phone) ? value.phone : null,
     ...professionFields(value, null),
     // task-648-fix-round-2 (SR-M-5 / QA-HIGH-3): the share % goes on
     // the wire ONLY when the operator actually moved it. It used to be

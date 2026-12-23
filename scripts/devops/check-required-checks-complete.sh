@@ -39,7 +39,7 @@
 # same GitHub-enforced wall this workflow already documents for `workflows`).
 # .github/workflows/auto-merge-on-label.yml resolves the list in ONE
 # dedicated step using `secrets.ADMIN_PAT` (already used for admin-only
-# operations, see e2e-watchdog.yml) for exactly that one read call, and hands
+# operations such as reading branch protection) for exactly that one read call, and hands
 # the result to this script — so the list is still live, API-sourced, never
 # hardcoded, just fetched by the one thing in the job with permission to.
 #

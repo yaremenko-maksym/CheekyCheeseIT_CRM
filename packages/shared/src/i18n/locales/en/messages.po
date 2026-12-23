@@ -1095,6 +1095,10 @@ msgstr "Last month"
 msgid "Сервіс написання тексту недоступний"
 msgstr "The writing service is unavailable"
 
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "«Вакансію не розпізнано» означає, що скрипт не знайшов вакансію на сторінці. Виділіть її текст і запустіть закладку ще раз або вставте його у форму."
+msgstr "“Vacancy not recognized” means the script found no vacancy on the page. Select its text and run the bookmark again, or paste it into the form."
+
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Порожня форма фактів. Перевірка запускається, коли все заповнено."
 msgstr "An empty facts form. Checking starts once everything is filled in."
@@ -1711,6 +1715,14 @@ msgstr "Restore transaction?"
 msgid "Цей обліковий запис Google вже використовується для входу з іншої адреси. Зверніться до адміністратора."
 msgstr "This Google account is already used to sign in with a different email address. Contact an admin."
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Зараз немає курсу {salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD."
+msgstr "There is no {salaryCurrency} rate right now, so nothing was saved. Try again or enter the amount in USD."
+
+#: apps/web/app/components/users/UserDialog.tsx
+msgid "Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз."
+msgstr "The exchange rate is loaded, but nothing is saved yet. Check the amount and try again."
+
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Файл завеликий — оберіть файл менше {maxSize}"
 msgstr "The file is too large — choose a file under {maxSize}"
@@ -1742,10 +1754,6 @@ msgstr "This clears the recorder the connection is pinned to. You'll need to set
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Відгуків: {0}"
 msgstr "Applications: {0}"
-
-#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
-msgid "«Вакансію не розпізнано» означає, що скрипт не знайшов вакансію на сторінці. Виділіть її текст і натисніть закладку ще раз або вставте його у форму."
-msgstr "“Vacancy not recognized” means the script found no vacancy on the page. Select its text and click the bookmark again, or paste it into the form."
 
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "авто"
@@ -2338,6 +2346,10 @@ msgstr "Remove from the project?"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Перейти до Фінансів"
 msgstr "Go to Finance"
+
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Не вдалося скопіювати скрипт. Спробуйте ще раз або додайте закладку на комп’ютері."
+msgstr "Could not copy the script. Try again, or add the bookmark on a computer."
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Середній дохід / міс."
@@ -4689,6 +4701,11 @@ msgid "api-error.TECHNICAL_ROLES_SENIOR_ONLY"
 msgstr "Technical roles can only be set for a senior"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_ACCEPT_ACCOUNT_CHANGED"
+msgstr "This browser is now signed in to another account, so the terms were not accepted. Reload the page and check who you are signed in as"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.TOS_ACCEPT_IMPERSONATION"
 msgstr "You're signed in as another employee — only they can accept the terms. To act as yourself, click “Return to your profile”"
@@ -6236,6 +6253,10 @@ msgstr "Choose a payout method and fill in the details"
 #: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Позначаємо…"
 msgstr "Marking…"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+msgid "Вкажіть суму виплати: курсу валют зараз немає, тому її не розраховано."
+msgstr "Enter the payout amount: there is no exchange rate right now, so it was not calculated."
 
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -7853,6 +7874,10 @@ msgstr "Select the projects and income entries to include in the payout request.
 msgid "Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою періодичністю ми їх збираємо. Відкрийте джерело, щоб побачити історію запусків і подій."
 msgstr "The health of external vacancy sources: what is healthy now, how fresh the data is, and how often we collect it. Open a source to see its run and event history."
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом."
+msgstr "Write only the number, for example 1000.50 or 1 000.50: no minus or currency. Separate thousands with a space."
+
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Документ підписано"
 msgstr "Document signed"
@@ -7981,6 +8006,10 @@ msgstr "Press {managerKeys} to open the bookmark manager. Click “⋮” at the
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 msgid "Відхилити пропозицію щодо частки"
 msgstr "Reject the share proposal"
+
+#: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
+msgid "На цій сторінці вакансію не розпізнано. Виділіть її текст і запустіть закладку ще раз або заповніть поля вручну."
+msgstr "No vacancy recognized on this page. Select its text and run the bookmark again, or fill in the fields manually."
 
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "Збереження шапки скасує результат цієї перевірки. Після цього запустіть її знову."
@@ -8985,6 +9014,10 @@ msgstr "Ask an administrator to create a contract template for this role"
 msgid "Активний"
 msgstr "Active"
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після крапки."
+msgstr "“{text}” can be read two ways. Write {whole}, or a number with no more than {maxDecimals} decimals."
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Не вдалося завантажити чергу"
@@ -9589,6 +9622,11 @@ msgstr "Vacancy link"
 #: apps/web/app/routes/login.tsx
 msgid "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
 msgstr "Your access to the CRM has been turned off. If this is a mistake, contact an admin."
+
+#. placeholder {0}: i18n.number(VACANCY_SALARY_MAX)
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
+msgid "Сума не може перевищувати {0}"
+msgstr "Amount cannot exceed {0}"
 
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "Ліміт джерела вичерпано"
@@ -11229,6 +11267,10 @@ msgstr "Resume deleted (retention period expired)"
 msgid "Потрібно щонайменше 5 навичок разом із технологіями з досвіду"
 msgstr "Add at least 5 skills, counting the technologies from the jobs"
 
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Додайте будь-яку сторінку в закладки: меню «⋮» → «☆». Потім відкрийте «⋮» → «Закладки», знайдіть її там і відкрийте для редагування."
+msgstr "Bookmark any page: the “⋮” menu → “☆”. Then open “⋮” → “Bookmarks”, find it there and open it for editing."
+
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
@@ -11579,10 +11621,6 @@ msgstr "Could not load media."
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Не вдалося підтвердити оплату."
 msgstr "Could not confirm the payment."
-
-#: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
-msgid "На цій сторінці вакансію не розпізнано. Виділіть її текст і натисніть закладку ще раз або заповніть поля вручну."
-msgstr "No vacancy recognized on this page. Select its text and click the bookmark again, or fill in the fields manually."
 
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 msgid "Реквізити компанії збережено"
@@ -12161,10 +12199,6 @@ msgstr "Text"
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Посада"
 msgstr "Position"
-
-#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
-msgid "Зараз немає курсу {salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD."
-msgstr "There is no {salaryCurrency} rate right now, so nothing was saved. Try again or enter the amount in USD."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Вже розраховано"
@@ -13061,6 +13095,10 @@ msgstr "Refresh access"
 msgid "Власна"
 msgstr "Custom"
 
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Почніть вводити «До CRM» в адресному рядку й виберіть закладку серед підказок. CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
+msgstr "Start typing “To CRM” in the address bar and pick the bookmark from the suggestions. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
+
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Ще не запускалося"
 msgstr "Not run yet"
@@ -13804,6 +13842,10 @@ msgstr "Skills (comma-separated)"
 msgid "Номер телефону"
 msgstr "Phone number"
 
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Додайте будь-яку сторінку в закладки кнопкою поширення (квадрат зі стрілкою вгору). Потім відкрийте закладки, увімкніть редагування й виберіть її."
+msgstr "Bookmark any page with the share button (a square with an arrow pointing up). Then open your bookmarks, turn on editing and pick it."
+
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Назва банку (необов’язково)"
 msgstr "Bank name (optional)"
@@ -13945,10 +13987,6 @@ msgstr "· No senior assigned"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Не вдалося завантажити команди."
 msgstr "Could not load teams."
-
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти."
-msgstr "Write only the number, for example 1000.50 or 1 000.50: no minus or currency."
 
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/team/index.tsx
@@ -14188,6 +14226,10 @@ msgstr "No managers yet"
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Умови використання не знайдено — зверніться до адміністратора"
 msgstr "Terms of Service not found — contact an admin"
+
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть {decimal} або суму до {limit}."
+msgstr "“{text}” can be read two ways. Write {decimal}, or an amount up to {limit}."
 
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо."
@@ -14984,6 +15026,10 @@ msgstr "Show “{label}”"
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 msgid "HR команди лишаються в її складі — додавати їх заново не потрібно."
 msgstr "The team's HR stay on the team — you don't need to add them again."
+
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть суму до {limit}, де не більше {maxDecimals} знаків після крапки."
+msgstr "“{text}” can be read two ways. Write an amount up to {limit}, with no more than {maxDecimals} decimals."
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід сеньйора (USDT)"

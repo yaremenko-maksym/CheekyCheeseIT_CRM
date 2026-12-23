@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTosVersionSchema } from './tos'
+import { acceptTosSchema, createTosVersionSchema } from './tos'
 
 // task-i18n-stage4-task5: no test existed for createTosVersionSchema before
 // this task. Reuses `zod.DOCUMENT_BODY_REQUIRED` — same code as
@@ -17,5 +17,21 @@ describe('createTosVersionSchema.bodyMarkdown', () => {
     expect(result.success ? undefined : result.error.issues[0]?.message).toBe(
       'zod.DOCUMENT_BODY_REQUIRED',
     )
+  })
+})
+
+describe('acceptTosSchema.userId', () => {
+  const userId = '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f'
+
+  it('keeps the account the wizard was opened for in the parsed output', () => {
+    expect(acceptTosSchema.parse({ userId })).toEqual({ userId })
+  })
+
+  it('refuses a value that is not a uuid', () => {
+    expect(acceptTosSchema.safeParse({ userId: 'someone' }).success).toBe(false)
+  })
+
+  it('accepts a body without it', () => {
+    expect(acceptTosSchema.parse({})).toEqual({})
   })
 })

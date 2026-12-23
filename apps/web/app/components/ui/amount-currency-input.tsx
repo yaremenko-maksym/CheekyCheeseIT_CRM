@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { kyivToday, formatDate, formatMoney } from '@crm/shared'
+import { kyivToday, formatDate, formatMoney, MAX_TRANSACTION_AMOUNT } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
@@ -17,18 +17,10 @@ import {
 import { api } from '@/lib/axios'
 import { amountTextError, UNFINISHED_GROUP } from '@/lib/amount-text-error'
 import { cn, parseStrictAmount, parseWholeNumber } from '@/lib/utils'
+import { convertAmount, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
 
 export const CURRENCIES = ['USDT', 'USD', 'EUR', 'UAH'] as const
 export type Currency = (typeof CURRENCIES)[number]
-
-type ExchangeRates = { usdUah: string; usdtUah: string; eurUah: string; date: string }
-
-function toUsd(amount: number, currency: Currency, rates: ExchangeRates): number {
-  if (currency === 'USD' || currency === 'USDT') return amount
-  if (currency === 'EUR') return amount * (parseFloat(rates.eurUah) / parseFloat(rates.usdUah))
-  if (currency === 'UAH') return amount / parseFloat(rates.usdUah)
-  return amount
-}
 
 /**
  * task-i18n-stage3a (Task 1), COPY-M-core (pattern F) — replaces the
@@ -61,6 +53,8 @@ export function AmountCurrencyInput({
   disableCurrency,
   disableAmount,
   wholeNumber,
+  maxDecimals,
+  maxAmount = MAX_TRANSACTION_AMOUNT,
   error: callerError,
   errorTestId,
 }: {
@@ -96,6 +90,10 @@ export function AmountCurrencyInput({
    * number is explained here.
    */
   wholeNumber?: boolean
+  /** The caller's decimals limit when it is tighter than a transaction's, so the hint keeps to it. */
+  maxDecimals?: number
+  /** The caller's upper limit in the shown currency when it is not a transaction's; same reason. */
+  maxAmount?: number
   /** Inline validation message rendered under the amount input. */
   error?: string | undefined
   /** data-testid for the error <p> (caller-supplied for E2E). */
@@ -133,21 +131,28 @@ export function AmountCurrencyInput({
   // rolled over, silently showing yesterday's rate as current.
   const todayKey = kyivToday()
 
-  const { data: rates, isFetching } = useQuery<ExchangeRates>({
+  const { data, isFetching } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', todayKey],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     staleTime: 1000 * 60 * 60 * 24,
     enabled: needsRate,
   })
 
-  const textError = wholeNumber ? undefined : amountTextError(String(amount))
+  // A rate that cannot convert (`usdUah: "0"`) is no rate: no hint, not "Infinity".
+  // Stryker disable next-line StringLiteral: equivalent — an unknown target converts as USD; it differs only for USD without rates, where `data` is undefined too.
+  const rates = convertAmount(1, currency, 'USD', data) === null ? undefined : data
+
+  const textError = wholeNumber
+    ? undefined
+    : amountTextError(String(amount), maxDecimals, maxAmount)
   // A half-typed group is not an error yet: neither message shows until blur or Enter.
   const [typing, setTyping] = useState(false)
   const unfinished = typing && textError && UNFINISHED_GROUP.test(String(amount).trim())
   const error = unfinished ? undefined : textError ? i18n._(textError) : callerError
   const amountNum = (wholeNumber ? parseWholeNumber : parseStrictAmount)(String(amount))
   const convertedUsd =
-    rates && !error && amountNum > 0 ? toUsd(amountNum, currency, rates).toFixed(2) : null
+    // Stryker disable next-line StringLiteral: equivalent — an unknown target converts as USD, and the hint is not shown for an amount in USD.
+    !error && amountNum > 0 ? convertAmount(amountNum, currency, 'USD', rates)?.toFixed(2) : null
 
   return (
     <div className="space-y-2">
@@ -222,7 +227,7 @@ export function AmountCurrencyInput({
       )}
 
       {/* Conversion hint for EUR/UAH/USD */}
-      {needsRate && (
+      {needsRate && (isFetching || rates) && (
         <div
           className={cn(
             'flex items-center gap-2 rounded-md border px-3 py-2 text-xs',

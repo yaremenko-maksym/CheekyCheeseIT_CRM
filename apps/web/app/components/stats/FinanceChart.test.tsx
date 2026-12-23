@@ -49,6 +49,14 @@ const SUMMARY = {
   ],
 }
 
+const profitMonth = (profit: number, i: number) => ({
+  month: `2026-0${i + 1}`,
+  income: 0,
+  expenses: 0,
+  salaries: 0,
+  profit,
+})
+
 beforeEach(async () => {
   await loadCatalog('uk')
 })
@@ -133,6 +141,20 @@ describe('FinanceChart — plotted series', () => {
       expect(screen.getAllByTestId('bar').at(-1)).toHaveAttribute('data-key', key)
       expect(screen.getAllByTestId('y-axis')[0]).toHaveAttribute('data-domain', domain)
     }
+  })
+})
+
+describe('FinanceChart — loss months', () => {
+  it.each([
+    ['every month a loss', [-1000000, -1005000, -1010000], '[-1011000,0]'],
+    ['a loss and a profit', [-100, 200], '[-130,230]'],
+  ])('%s: zero is on the axis', async (_name, profits, domain) => {
+    const user = userEvent.setup()
+    render(<FinanceChart summary={{ monthly: profits.map(profitMonth) }} />)
+    await user.click(screen.getByRole('combobox'))
+    await user.click(await screen.findByRole('option', { name: 'Прибуток' }))
+
+    expect(screen.getAllByTestId('y-axis')[0]).toHaveAttribute('data-domain', domain)
   })
 })
 
