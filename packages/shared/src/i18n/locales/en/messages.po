@@ -4460,6 +4460,11 @@ msgstr "The original resume file has not been uploaded."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
+msgid "api-error.RESUME_SOURCE_REPLACED"
+msgstr "The file was not saved: a newer one was uploaded in the meantime. Refresh the page and try again if needed."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_STAGED_TEXT_INVALID"
 msgstr "The text was not saved: {reason, select, NON_LATIN {use Latin letters only} CONTACT_IN_TEXT {remove the name, email or phone number} other {check the text}}."
 

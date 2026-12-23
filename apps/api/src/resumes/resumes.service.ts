@@ -17,9 +17,9 @@
  * applied by `assertAccess` at the top of EVERY method — read, write, source
  * download and PDF alike.
  */
-import { HttpStatus, Injectable, Logger } from '@nestjs/common'
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq, lt, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import {
   EMPTY_RESUME_CONTENT,
   RESUME_LIMITS,
@@ -43,6 +43,7 @@ import {
   type SessionUser,
 } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
+import { findPgError } from '../database/pg-errors'
 import { seniorResumes, type SeniorResume, type User } from '../database/schema'
 import { S3Service, presignTtlForCategory } from '../documents/s3.service'
 import { isS3NoSuchKey } from '../documents/s3-not-found.util'
@@ -149,6 +150,11 @@ const noResume = () => apiError('RESUME_NOT_CREATED', HttpStatus.NOT_FOUND)
  * PROCESS that owned it is gone, not that it is slow.
  */
 export const STUCK_RENDER_TIMEOUT_MS = 2 * 60 * 1000
+/**
+ * The same for a render claimed but never started. Longer, because under load a live one waits for
+ * its slot and the sweep must not queue it a second time; a claim whose process died is rare.
+ */
+export const STUCK_RENDER_CLAIM_TIMEOUT_MS = 10 * 60 * 1000
 
 /** Every rendered PDF of one resume row lives under this prefix (`<prefix><fp16>.pdf`). */
 const renderedPdfPrefix = (userId: string, resumeId: string): string =>
@@ -449,6 +455,7 @@ export class SeniorResumesService {
     await this.s3.upload(key, file.buffer, detected, 'RESUME')
 
     const previousKey = row.sourceS3Key
+    const queueEntry = randomUUID()
     // Nothing points at the object if the write below is refused or misses (a MANAGER lock refused
     // because the senior was shared meanwhile, too): a failed delete is an orphan to log, never a 500.
     const dropUpload = () =>
@@ -471,8 +478,9 @@ export class SeniorResumesService {
           // Re-arming the queue from ANY state (including RUNNING) is deliberate
           // — the newest upload is what the user wants — but it must also DISOWN
           // whatever is still running, or the older run finishes second and wins,
-          // writing the contents of the file we are about to delete.
-          extractionRunId: null,
+          // writing the contents of the file we are about to delete. The new value
+          // names this queue entry: only the run started for it can claim the row.
+          extractionRunId: queueEntry,
           updatedByUserId: viewer.id,
           updatedAt: new Date(),
         })
@@ -486,16 +494,27 @@ export class SeniorResumesService {
         )
         .returning(),
     ).catch(async (error: unknown) => {
-      await dropUpload()
+      // Only the gate or a statement the database rolled back proves that no row names the object.
+      // After anything else (a lost connection, FATAL) the write may have landed or may still land,
+      // so the object stays: at worst an orphan for the daily sweep.
+      if (error instanceof HttpException || findPgError(error)?.['severity'] === 'ERROR')
+        await dropUpload()
       throw error
     })
     if (!queued) {
       await dropUpload()
+      const [now] = await this.db.db
+        .select({ sourceS3Key: seniorResumes.sourceS3Key })
+        .from(seniorResumes)
+        .where(eq(seniorResumes.id, row.id))
+        .limit(1)
+      if (now && now.sourceS3Key !== previousKey)
+        throw apiError('RESUME_SOURCE_REPLACED', HttpStatus.CONFLICT)
       return this.verification.resolveMiss(row.id)
     }
 
     // Detached, and it reads the buffer, so it does not wait for the storage calls below.
-    this.startExtraction(row.id, key, () => this.extraction.extract(file.buffer, detected))
+    this.startExtraction(row.id, queueEntry, () => this.extraction.extract(file.buffer, detected))
 
     // Replacing the source must not leave the previous object orphaned in R2. The new source is
     // already committed: a failed delete leaves an orphan to log, never a 500 for a stored upload.
@@ -530,6 +549,7 @@ export class SeniorResumesService {
     const { scope, gate } = await this.assertAccess(viewer, targetUserId)
     const row = await this.ensureRow(targetUserId, gate)
 
+    const queueEntry = randomUUID()
     const [queued] = await gatedWrite(this.db, gate, (conn) =>
       conn
         .update(seniorResumes)
@@ -540,7 +560,7 @@ export class SeniorResumesService {
           quotaResetsAt: null,
           extractionStartedAt: null,
           // Same reason as in `uploadSource`: supersede, and disown what ran.
-          extractionRunId: null,
+          extractionRunId: queueEntry,
           updatedByUserId: viewer.id,
           updatedAt: new Date(),
         })
@@ -549,7 +569,7 @@ export class SeniorResumesService {
     )
     if (!queued) return this.verification.resolveMiss(row.id)
 
-    this.startExtraction(row.id, queued.sourceS3Key, () => Promise.resolve(text))
+    this.startExtraction(row.id, queueEntry, () => Promise.resolve(text))
     return this.toResponse(queued, viewer, scope)
   }
 
@@ -730,10 +750,10 @@ export class SeniorResumesService {
    */
   private startExtraction(
     resumeId: string,
-    sourceS3Key: string | null,
+    queueEntry: string | null,
     loadText: () => Promise<string>,
   ): void {
-    void this.runExtraction(resumeId, sourceS3Key, loadText).catch((err: unknown) => {
+    void this.runExtraction(resumeId, queueEntry, loadText).catch((err: unknown) => {
       this.logger.error(
         `Detached resume extraction crashed for ${resumeId}: ${err instanceof Error ? err.message : 'unknown'}`,
       )
@@ -759,10 +779,10 @@ export class SeniorResumesService {
    */
   async runExtraction(
     resumeId: string,
-    sourceS3Key: string | null,
+    queueEntry: string | null,
     loadText: () => Promise<string>,
   ): Promise<void> {
-    const runId = await this.claimForExtraction(resumeId, sourceS3Key)
+    const runId = await this.claimForExtraction(resumeId, queueEntry)
     if (runId === null) return // someone else is already running it
 
     let text: string
@@ -887,13 +907,13 @@ export class SeniorResumesService {
    *
    * The `status = 'QUEUED'` predicate is the lock: a second worker (cron
    * re-drive racing the detached run) updates zero rows and backs off, so the
-   * model is never paid twice. The source key keeps a run that starts late from
-   * taking the queue entry of a newer upload. Returns the token the run must
+   * model is never paid twice. `queueEntry` keeps a run that starts late from
+   * taking the queue entry of a newer upload or pasted text. Returns the token the run must
    * present on its terminal write, or `null` when the claim was lost.
    */
   private async claimForExtraction(
     resumeId: string,
-    sourceS3Key: string | null,
+    queueEntry: string | null,
   ): Promise<string | null> {
     const runId = randomUUID()
     const claimed = await this.db.db
@@ -903,7 +923,8 @@ export class SeniorResumesService {
         and(
           eq(seniorResumes.id, resumeId),
           eq(seniorResumes.status, 'QUEUED'),
-          sourceKeyIs(sourceS3Key),
+          // NULL: a row queued before the entries had a name.
+          sql`${seniorResumes.extractionRunId} IS NOT DISTINCT FROM ${queueEntry}`,
         ),
       )
       .returning({ id: seniorResumes.id })
@@ -1060,7 +1081,7 @@ export class SeniorResumesService {
         handled += 1
         continue
       }
-      await this.runExtraction(row.id, key, async () => {
+      await this.runExtraction(row.id, row.extractionRunId, async () => {
         const buffer = await this.s3.getObject(key)
         const detected = detectResumeSourceMime(buffer)
         if (detected === null)
@@ -1312,17 +1333,23 @@ export class SeniorResumesService {
    * QUEUED rather than FAILED, unlike the extraction sweep: a render needs no
    * uploaded file and no paid model call to retry, so the honest recovery is to
    * simply do it again. Also re-drives rows left QUEUED with nobody working on
-   * them.
+   * them. A render that never started ages from its claim; a row claimed before
+   * claims had a time ages from `updated_at`.
    */
   async sweepStuckRenders(now: Date = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - STUCK_RENDER_TIMEOUT_MS)
+    const claimCutoff = new Date(now.getTime() - STUCK_RENDER_CLAIM_TIMEOUT_MS)
+    const lastSign = sql`coalesce(${seniorResumes.pdfRenderClaimedAt}, ${seniorResumes.updatedAt})`
     const stuck = await this.db.db
       .update(seniorResumes)
       .set({ pdfRenderStatus: 'QUEUED', pdfRenderStartedAt: null, pdfRenderRunId: null })
       .where(
         and(
           eq(seniorResumes.pdfRenderStatus, 'RUNNING'),
-          lt(seniorResumes.pdfRenderStartedAt, cutoff),
+          or(
+            lt(seniorResumes.pdfRenderStartedAt, cutoff),
+            and(isNull(seniorResumes.pdfRenderStartedAt), lt(lastSign, claimCutoff)),
+          ),
         ),
       )
       .returning({ id: seniorResumes.id })
