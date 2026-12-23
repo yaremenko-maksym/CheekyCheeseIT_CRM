@@ -6,7 +6,8 @@
  * - AC1b: Clearing the search (× button) restores the full list
  * - AC2a: Sort by name А→Я (name_asc) changes DOM order
  * - AC2b: Sort by size largest first (size_desc) changes DOM order
- * - AC5:  grid/list buttons have aria-label + aria-pressed
+ * - The redesigned screen: requests on load, on a breakpoint change and on an upload; the long
+ *   list; the undo of a delete; geometry, touch size and contrast on every width
  *
  * All tests use Playwright route mocks — no real backend required.
  * Auth mocking pattern copied from documents-status-badges.spec.ts.
@@ -14,9 +15,11 @@
  * Task: task-documents-search-sort (AC7)
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_RE } from '../fixtures'
+import { onEveryWidth } from '../fixtures/screen-check'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
+import { recordNetwork, expectNoDuplicates } from '../../fixtures/network-log'
 
 // ---------------------------------------------------------------------------
 // Document fixtures
@@ -79,10 +82,7 @@ const ALL_DOCS = [DOC_RESUME_A, DOC_RESUME_B, DOC_SCAN]
 // Helper: override the /documents mock
 // ---------------------------------------------------------------------------
 
-async function mockDocumentsList(
-  page: import('@playwright/test').Page,
-  docs: ReturnType<typeof makeDoc>[],
-) {
+async function mockDocumentsList(page: Page, docs: ReturnType<typeof makeDoc>[]) {
   // Override ONLY the generic list route — specific sub-routes (download, hard,
   // restore) registered by mockAuthAs remain intact (LIFO stack in Playwright).
   await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) => {
@@ -108,9 +108,6 @@ test.describe('AC1: search field filters document list', () => {
 
     await page.goto('/documents')
 
-    // Default view is list mode — switch to it explicitly for stable row counting
-    await page.getByTestId('documents-view-list').click()
-
     // Counter element must be visible (list loaded)
     await expect(page.getByTestId('documents-counter-ALL')).toBeVisible()
 
@@ -135,7 +132,6 @@ test.describe('AC1: search field filters document list', () => {
     await mockDocumentsList(page, ALL_DOCS)
 
     await page.goto('/documents')
-    await page.getByTestId('documents-view-list').click()
     await expect(page.getByTestId('documents-counter-ALL')).toBeVisible()
 
     const searchInput = page.getByTestId('documents-search')
@@ -167,7 +163,6 @@ test.describe('AC2: sort select changes document order', () => {
     await mockDocumentsList(page, ALL_DOCS)
 
     await page.goto('/documents')
-    await page.getByTestId('documents-view-list').click()
     await expect(page.getByTestId('documents-counter-ALL')).toBeVisible()
 
     // Open sort select and pick name_asc — option text from the uk catalog
@@ -194,7 +189,6 @@ test.describe('AC2: sort select changes document order', () => {
     await mockDocumentsList(page, [DOC_RESUME_B, DOC_SCAN, DOC_RESUME_A])
 
     await page.goto('/documents')
-    await page.getByTestId('documents-view-list').click()
     await expect(page.getByTestId('documents-counter-ALL')).toBeVisible()
 
     const sortSelect = page.getByTestId('documents-sort')
@@ -206,45 +200,159 @@ test.describe('AC2: sort select changes document order', () => {
     const rows = listContainer.getByTestId('document-row')
     await expect(rows).toHaveCount(3)
 
-    // resume-a (5000) must come first
+    // Sorted inside each section; the résumés come before the scans.
     await expect(rows.nth(0)).toHaveAttribute('data-doc-id', 'resume-a')
-    // scan-x (2500) second
-    await expect(rows.nth(1)).toHaveAttribute('data-doc-id', 'scan-x')
-    // resume-b (1000) last
-    await expect(rows.nth(2)).toHaveAttribute('data-doc-id', 'resume-b')
+    await expect(rows.nth(1)).toHaveAttribute('data-doc-id', 'resume-b')
+    await expect(rows.nth(2)).toHaveAttribute('data-doc-id', 'scan-x')
   })
 })
 
 // ---------------------------------------------------------------------------
-// AC5 — grid/list toggle aria attributes
+// The redesigned screen (redesign v2, wave 3)
 // ---------------------------------------------------------------------------
 
-test.describe('AC5: grid/list toggle aria-label + aria-pressed', () => {
-  test('default state: list active (aria-pressed=true), grid inactive', async ({ page }) => {
+const rowsOf = (page: Page) => page.getByTestId('document-row')
+const many = (count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    makeDoc({
+      id: `many-${i}`,
+      originalName: `Скан ${String(i + 1).padStart(3, '0')}.jpg`,
+      category: 'SCAN',
+      mimeType: 'image/jpeg',
+    }),
+  )
+
+test.describe('requests', () => {
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(info.project.name !== 'chromium', 'network check runs in chromium only')
+    await page.setViewportSize({ width: 1440, height: 900 })
     await mockAuthAs(page, USERS.admin)
-    await mockDocumentsList(page, [])
-
-    await page.goto('/documents')
-
-    const listBtn = page.getByTestId('documents-view-list')
-    const gridBtn = page.getByTestId('documents-view-grid')
-
-    const uk = await loadMessages('uk')
-    await expect(listBtn).toHaveAttribute('aria-label', assertInCatalog(uk, 'Список'))
-    await expect(listBtn).toHaveAttribute('aria-pressed', 'true')
-    await expect(gridBtn).toHaveAttribute('aria-label', assertInCatalog(uk, 'Сітка'))
-    await expect(gridBtn).toHaveAttribute('aria-pressed', 'false')
+    await mockDocumentsList(page, ALL_DOCS)
   })
 
-  test('after clicking grid: grid aria-pressed=true, list aria-pressed=false', async ({ page }) => {
-    await mockAuthAs(page, USERS.admin)
-    await mockDocumentsList(page, [])
-
+  test('the first load asks for nothing twice and reads one list', async ({ page }) => {
+    const log = recordNetwork(page)
+    const lists: string[] = []
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/api/documents') lists.push(r.method())
+    })
     await page.goto('/documents')
+    await expect(rowsOf(page)).toHaveCount(3)
+    expectNoDuplicates(await log.stop())
+    expect(lists).toEqual(['GET'])
+  })
 
-    await page.getByTestId('documents-view-grid').click()
+  test('filters, sorting and a breakpoint change stay in memory', async ({ page }) => {
+    await page.goto('/documents')
+    await expect(rowsOf(page)).toHaveCount(3)
+    const calls: string[] = []
+    page.on('request', (r) => {
+      if (/^\/api\/(documents|users|projects)/.test(new URL(r.url()).pathname)) calls.push(r.url())
+    })
+    for (const width of [900, 375, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(rowsOf(page)).toHaveCount(3)
+    }
+    await page.getByTestId('documents-search').fill('скан')
+    await expect(rowsOf(page)).toHaveCount(1)
+    expect(calls).toEqual([])
+  })
 
-    await expect(page.getByTestId('documents-view-grid')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('documents-view-list')).toHaveAttribute('aria-pressed', 'false')
+  test('an upload sends the file once and reads the list once', async ({ page }) => {
+    const uk = await loadMessages('uk')
+    let docs = ALL_DOCS
+    await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) => {
+      if (r.request().method() !== 'POST') return r.fulfill({ json: docs })
+      const added = makeDoc({ id: 'added', originalName: 'Новий скан.pdf', category: 'SCAN' })
+      docs = [added, ...docs]
+      return r.fulfill({ status: 201, json: added })
+    })
+    await page.goto('/documents')
+    await expect(rowsOf(page)).toHaveCount(3)
+
+    const chooser = page.waitForEvent('filechooser')
+    await page.getByTestId('documents-upload-button').click()
+    const picked = await chooser
+    const calls: string[] = []
+    page.on('request', (r) => {
+      const { pathname } = new URL(r.url())
+      if (pathname.startsWith('/api/documents')) calls.push(`${r.method()} ${pathname}`)
+    })
+    await picked.setFiles({
+      name: 'Новий скан.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4'),
+    })
+    const add = page.getByTestId('upload-submit')
+    await expect(add).toHaveText(assertInCatalog(uk, 'Додати'))
+    await add.dblclick()
+    await expect(add).toBeHidden()
+    await expect(rowsOf(page)).toHaveCount(4)
+    expect(calls).toEqual(['POST /api/documents', 'GET /api/documents'])
+  })
+})
+
+test('a long list: pages on a desktop, «show more» on a phone', async ({ page }) => {
+  const uk = await loadMessages('uk')
+  await mockAuthAs(page, USERS.admin)
+  await mockDocumentsList(page, many(120))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/documents')
+  await expect(rowsOf(page)).toHaveCount(50)
+  await page
+    .getByTestId('documents-pager')
+    .getByRole('button', { name: assertInCatalog(uk, 'Наступна сторінка') })
+    .click()
+  await expect(page.getByTestId('documents-shown')).toHaveText('З 51 до 100 із 120')
+  await page.setViewportSize({ width: 375, height: 800 })
+  await expect(rowsOf(page)).toHaveCount(50)
+  await page.getByRole('button', { name: 'Показати ще 50' }).click()
+  await expect(rowsOf(page)).toHaveCount(100)
+  await page.getByRole('button', { name: 'Показати ще 20' }).click()
+  await expect(rowsOf(page)).toHaveCount(120)
+})
+
+test('an ADMIN takes a delete back from the toast', async ({ page }) => {
+  const uk = await loadMessages('uk')
+  let gone = false
+  await mockAuthAs(page, USERS.admin)
+  await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) =>
+    r.fulfill({ json: gone ? [DOC_RESUME_B, DOC_SCAN] : ALL_DOCS }),
+  )
+  await page.route(new RegExp(`${API_RE}/documents/resume-a(/restore)?$`), (r) => {
+    gone = r.request().method() === 'DELETE'
+    return r.fulfill({ json: DOC_RESUME_A })
+  })
+  await page.goto('/documents')
+  await page.getByRole('button', { name: 'Дії: Резюме Alpha.pdf' }).click()
+  await page.getByTestId('document-row-delete').click()
+  await expect(rowsOf(page)).toHaveCount(2)
+  await expect(page.getByTestId('documents-search')).toBeFocused()
+  await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
+  await expect(rowsOf(page)).toHaveCount(3)
+})
+
+test('geometry, touch size and contrast on every width', async ({ page }) => {
+  test.setTimeout(90_000)
+  await mockAuthAs(page, USERS.admin)
+  await mockDocumentsList(page, [
+    ...many(60),
+    makeDoc({ id: 'long', originalName: `${'Довга-назва-без-пробілів'.repeat(6)}.pdf` }),
+  ])
+  await page.goto('/documents')
+  const root = page.getByTestId('documents-page')
+  await expect(rowsOf(page).first()).toBeVisible()
+  await onEveryWidth(page, 'documents-list', root, async (width) => {
+    if (width >= 1024) return
+    const small = await root.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>('button, input:not([type=file]), a[href]')]
+        .map((node) => ({ node, box: node.getBoundingClientRect() }))
+        .filter(({ box }) => box.width > 1 && (box.height < 44 || box.width < 44))
+        .map(
+          ({ node, box }) =>
+            `${node.dataset['testid'] ?? node.textContent} ${box.width}x${box.height}`,
+        ),
+    )
+    expect(small, `touch size at ${width}`).toEqual([])
   })
 })

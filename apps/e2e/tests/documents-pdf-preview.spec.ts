@@ -164,8 +164,8 @@ test.describe('AC1: PDF inline preview в диалоге документов', 
     await docCard.click()
 
     // Диалог должен открыться
-    const dialogTitle = page.getByTestId('document-detail-title')
-    await expect(dialogTitle).toBeVisible({ timeout: 5000 })
+    const panel = page.getByTestId('document-detail')
+    await expect(panel).toBeVisible({ timeout: 5000 })
 
     // Превью-контейнер должен присутствовать
     const previewContainer = page.getByTestId('document-detail-preview')
@@ -225,8 +225,8 @@ test.describe('AC2: кнопка «Скачать» использует blob �
     await expect(docCard).toBeVisible({ timeout: 5000 })
     await docCard.click()
 
-    const dialogTitle = page.getByTestId('document-detail-title')
-    await expect(dialogTitle).toBeVisible({ timeout: 5000 })
+    const panel = page.getByTestId('document-detail')
+    await expect(panel).toBeVisible({ timeout: 5000 })
 
     // Ждём загрузки превью (iframe появляется)
     const pdfPreview = page.getByTestId('document-pdf-preview')
@@ -324,8 +324,8 @@ test.describe('AC3: виртуальный контракт — PDF превью
     await docCard.click()
 
     // Диалог открылся
-    const dialogTitle = page.getByTestId('document-detail-title')
-    await expect(dialogTitle).toBeVisible({ timeout: 5000 })
+    const panel = page.getByTestId('document-detail')
+    await expect(panel).toBeVisible({ timeout: 5000 })
 
     // PdfPreview контейнер присутствует
     const pdfPreview = page.getByTestId('document-pdf-preview')

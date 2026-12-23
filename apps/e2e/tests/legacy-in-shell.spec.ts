@@ -39,7 +39,6 @@ const dialogTriggers: Record<
   string,
   { trigger: (content: Locator) => Locator; hiddenFor?: Role[]; opensItselfFor?: Role[] }
 > = {
-  '/documents': { trigger: (content) => content.getByTestId('documents-upload-button') },
   '/finance': {
     trigger: (content) => content.getByTestId('finance-create-transaction-button'),
     hiddenFor: ['HR', 'JUNIOR', 'DROP'],
