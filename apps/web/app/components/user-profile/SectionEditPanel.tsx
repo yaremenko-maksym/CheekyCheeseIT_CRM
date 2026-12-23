@@ -23,7 +23,7 @@ import { mayStillRun, sendRequest } from '@/lib/user-writes'
 export interface SectionSave {
   /** Two requests to one target never run at once; an older «Скасувати» of it is spent. */
   target: string
-  /** Asked before the send; `false` or a failure means nothing is sent. */
+  /** Asked before the send and before the undo; `false` or a failure means nothing is sent. */
   mayGo?: (() => Promise<boolean>) | undefined
   send: () => Promise<unknown>
   /** The write that brings the previous value back; none where the API cannot. */
@@ -44,9 +44,11 @@ export function useSectionSave() {
     void toast.error(getApiErrorMessage(error, t`Не вдалося зберегти зміни`))
 
   /** `false`: another account is signed in by now, and none of this is theirs. */
-  const run = async ({ target, refresh }: SectionSave, send: () => Promise<unknown>) => {
+  const run = async ({ target, mayGo, refresh }: SectionSave, send: () => Promise<unknown>) => {
     const session = feedbackSession()
     const isMine = () => session === feedbackSession()
+    if (mayGo && !(await mayGo().catch(() => false))) throw new NotSentError(false)
+    dismissUndoOf(target)
     try {
       await sendRequest(target, send)
     } finally {
@@ -57,8 +59,6 @@ export function useSectionSave() {
   }
 
   const save = async (one: SectionSave): Promise<boolean> => {
-    if (one.mayGo && !(await one.mayGo().catch(() => false))) throw new NotSentError(false)
-    dismissUndoOf(one.target)
     if (!(await run(one, one.send))) return false
     const { undo, saved: message, target: subject } = one
     if (undo) {

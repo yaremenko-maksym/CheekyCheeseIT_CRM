@@ -61,12 +61,11 @@ export function SelfEditPanel({
   }
   const prepare = (): SectionSave | null => {
     if (!request) return null
-    const isMoney = request.path === '/users/me/requisites'
     const previous = request.path === '/users/me' ? previousValues(request.body, stored) : null
     return {
       target: user.id,
       // `me` is whoever the cookie names: another tab may have signed in someone else.
-      mayGo: isMoney ? () => isStillSignedInAs(qc, user.id) : undefined,
+      mayGo: () => isStillSignedInAs(qc, user.id),
       send: () => write(request),
       undo: previous ? () => write({ path: '/users/me', body: previous }) : undefined,
       saved: savedMessage(request),

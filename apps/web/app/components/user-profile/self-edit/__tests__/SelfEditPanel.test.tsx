@@ -125,6 +125,23 @@ describe('contacts', () => {
     expect(cachedUser().phone).toBe('+380671234567')
   })
 
+  it('neither a save nor its undo reaches another account signed in by now', async () => {
+    sameUser.mockResolvedValueOnce(false)
+    open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    expect(await screen.findByTestId('section-edit-error')).toBeInTheDocument()
+    expect(http.patch).not.toHaveBeenCalled()
+
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    sameUser.mockResolvedValueOnce(false)
+    await undo()
+    expect(sameUser).toHaveBeenCalledTimes(3)
+    expect(http.patch).toHaveBeenCalledTimes(1)
+    expect(toastError).toHaveBeenCalledTimes(1)
+  })
+
   it('an undo that fails says so', async () => {
     open('contacts')
     type('Telegram', 'oleh_new')
