@@ -326,3 +326,86 @@ test.describe('Admin edit: a malformed transaction link', () => {
     })
   }
 })
+
+// Task 1.3, slice 3: an edit has no key and is never repeated by itself, so a lost answer is settled
+// by reading the row. The API is mocked; the clock is the page's, so the server limit passes at once.
+test.describe('Admin edit: the answer of a save is lost', () => {
+  const SERVER_LIMIT_MS = 75_000
+
+  /** The PATCH never answers. `onSave` is what the server did with it before the connection broke. */
+  async function loseAnswers(page: Page, row: Record<string, unknown>, onSave: () => void) {
+    await page.clock.install()
+    await mockEdit(page, row)
+    const sent: Record<string, unknown>[] = []
+    const url = new RegExp(`${API_RE}/transactions/${row['id'] as string}/admin-edit$`)
+    await page.route(url, (r) => {
+      sent.push(r.request().postDataJSON() as Record<string, unknown>)
+      onSave()
+      return r.abort('connectionreset')
+    })
+    return { sent, answerAgain: () => page.unroute(url) }
+  }
+  const store = (row: Record<string, unknown>, notes: string) =>
+    Object.assign(row, { notes, updatedAt: new Date().toISOString() })
+
+  test('it was saved: the form closes and nothing is sent again', async ({ asAdmin }) => {
+    const row = expenseRow('tx-lost-saved')
+    const { sent } = await loseAnswers(asAdmin, row, () => store(row, 'Оренда сервера'))
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
+    await dialog.getByTestId('admin-edit-save').click()
+
+    await expect(dialog).toBeHidden()
+    await expect(asAdmin.getByTestId('edit-pill')).toHaveCount(0)
+    expect(sent).toEqual([{ notes: 'Оренда сервера' }])
+  })
+
+  test('it was not saved: the row stays held until the check, then the typed text is sent again', async ({
+    asAdmin,
+  }) => {
+    const row = expenseRow('tx-lost-unsaved')
+    const { sent, answerAgain } = await loseAnswers(asAdmin, row, () => {})
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
+    await dialog.getByTestId('admin-edit-save').click()
+
+    const outcome = dialog.getByTestId('edit-outcome')
+    await expect(outcome).toHaveAttribute('data-phase', 'unknown')
+    await expect(dialog.getByTestId('admin-edit-save')).toBeDisabled()
+
+    // Hiding the form does not lift the hold: the pill brings back the same question.
+    await dialog.getByTestId('admin-edit-cancel').click()
+    await expect(dialog).toBeHidden()
+    const pill = asAdmin.getByTestId('edit-pill')
+    await expect(pill).toHaveAttribute('data-phase', 'unknown')
+    await pill.click()
+    await expect(outcome).toHaveAttribute('data-phase', 'unknown')
+
+    await asAdmin.clock.runFor(SERVER_LIMIT_MS + 1000)
+    await expect(outcome).toHaveAttribute('data-phase', 'unchanged')
+    await expect(dialog.getByLabel('Опис')).toHaveValue('Оренда сервера')
+    expect(sent).toHaveLength(1)
+
+    await answerAgain()
+    await dialog.getByTestId('admin-edit-save').click()
+    await expect(dialog).toBeHidden()
+  })
+
+  test('someone else changed the row: their value is shown before it can be overwritten', async ({
+    asAdmin,
+  }) => {
+    const row = expenseRow('tx-lost-conflict')
+    const { sent } = await loseAnswers(asAdmin, row, () => store(row, 'Змінив інший партнер'))
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
+    await dialog.getByTestId('admin-edit-save').click()
+
+    const outcome = dialog.getByTestId('edit-outcome')
+    await expect(outcome).toHaveAttribute('data-phase', 'unknown')
+    await asAdmin.clock.runFor(SERVER_LIMIT_MS + 1000)
+    await expect(outcome).toHaveAttribute('data-phase', 'check')
+    await expect(dialog.getByLabel('Опис')).toHaveValue('Змінив інший партнер')
+    await expect(dialog.getByTestId('edit-entered')).toContainText('Оренда сервера')
+    expect(sent).toHaveLength(1)
+  })
+})
