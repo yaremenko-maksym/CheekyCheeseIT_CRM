@@ -1,6 +1,6 @@
 import type { FetchLike } from '@crm/inference'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cloudflareCheck, jevCheck, openRouterCheck, pickFreeModel } from './ai-checks'
+import { cloudflareCheck, jevCheck, openRouterCheck, pickFreeModels } from './ai-checks'
 
 // Every transport is stubbed: the production clients run, no provider is called.
 const reply = (status: number, body: unknown): Awaited<ReturnType<FetchLike>> => ({
@@ -9,27 +9,34 @@ const reply = (status: number, body: unknown): Awaited<ReturnType<FetchLike>> =>
   text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
 })
 
-describe('pickFreeModel (fail closed: never a paid model)', () => {
+describe('pickFreeModels (fail closed: never a paid model)', () => {
   const ctx = 200_000
   it('picks a :free model', () => {
     expect(
-      pickFreeModel([
+      pickFreeModels([
         { id: 'vendor/paid', promptPriceUsdPerMTok: 0.1, contextTokens: ctx },
         { id: 'vendor/model:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
       ]),
-    ).toBe('vendor/model:free')
+    ).toEqual(['vendor/model:free'])
+  })
+
+  it('picks at most three, each once', () => {
+    const ids = ['d', 'b', 'a', 'c'].map((n) => `vendor/${n}:free`)
+    expect(
+      pickFreeModels(ids.map((id) => ({ id, promptPriceUsdPerMTok: 0, contextTokens: ctx }))),
+    ).toEqual(['vendor/a:free', 'vendor/b:free', 'vendor/c:free'])
   })
 
   it('a zero-priced model without the :free suffix is not picked', () => {
     expect(
-      pickFreeModel([{ id: 'vendor/zero', promptPriceUsdPerMTok: 0, contextTokens: ctx }]),
-    ).toBe(null)
+      pickFreeModels([{ id: 'vendor/zero', promptPriceUsdPerMTok: 0, contextTokens: ctx }]),
+    ).toEqual([])
   })
 
   it('a :free id with a non-zero price is not picked', () => {
     expect(
-      pickFreeModel([{ id: 'vendor/odd:free', promptPriceUsdPerMTok: 1, contextTokens: ctx }]),
-    ).toBe(null)
+      pickFreeModels([{ id: 'vendor/odd:free', promptPriceUsdPerMTok: 1, contextTokens: ctx }]),
+    ).toEqual([])
   })
 })
 
@@ -85,6 +92,67 @@ describe('openRouterCheck', () => {
       failure: 'schema_mismatch',
     })
     expect(fetchImpl).toHaveBeenCalledTimes(3)
+  })
+
+  describe('with four free models listed', () => {
+    const free = (name: string) => `vendor/${name}:free`
+    const listed = {
+      data: ['a', 'b', 'c', 'd'].map((name) => ({
+        id: free(name),
+        context_length: 200_000,
+        pricing: { prompt: '0' },
+      })),
+    }
+    const good = reply(200, chat(JSON.stringify({ extractionVersion: '1', records: [record] })))
+
+    /** Runs one attempt; `answer` gives each model's chat reply. Returns the models asked, in order. */
+    const attempt = async (answer: (model: string) => Awaited<ReturnType<FetchLike>>) => {
+      const asked: string[] = []
+      const fetchImpl: FetchLike = async (url, init) => {
+        if (url.includes('/models')) return reply(200, listed)
+        const { model } = JSON.parse(init?.body ?? '{}') as { model: string }
+        asked.push(model)
+        return answer(model)
+      }
+      const result = await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })
+      return { asked, result }
+    }
+
+    it.each([
+      ['is gone (404)', reply(404, {})],
+      ['is gone (400 naming the model)', reply(400, { error: { message: 'model not found' } })],
+      ['answers 500', reply(500, {})],
+      ['answers 503', reply(503, {})],
+      ['is rate limited', reply(429, {})],
+    ])('the first %s and the second answers: ok', async (_, dead) => {
+      const { asked, result } = await attempt((model) => (model === free('a') ? dead : good))
+      expect(result).toEqual({ outcome: 'ok', count: 1 })
+      expect(asked).toEqual([free('a'), free('b')])
+    })
+
+    it('all of them dead is red with the last class, after three models', async () => {
+      const { asked, result } = await attempt((model) =>
+        model === free('c') ? reply(429, {}) : reply(503, {}),
+      )
+      expect(result).toEqual({ outcome: 'failed', failure: 'rate_limited' })
+      expect(asked).toEqual([free('a'), free('b'), free('c')])
+    })
+
+    it.each([
+      ['401', reply(401, {}), 'provider_error', 1],
+      ['403', reply(403, {}), 'provider_error', 1],
+      ['a 400 that does not name the model', reply(400, {}), 'provider_error', 1],
+      [
+        'an answer outside the schema',
+        reply(200, chat('{"records":"nope"}')),
+        'schema_mismatch',
+        2,
+      ],
+    ])('%s never moves on to another model', async (_, answer, failure, calls) => {
+      const { asked, result } = await attempt(() => answer)
+      expect(result).toEqual({ outcome: 'failed', failure })
+      expect(asked).toEqual(Array.from({ length: calls }, () => free('a')))
+    })
   })
 
   it('a rate-limited catalog read is rate_limited', async () => {

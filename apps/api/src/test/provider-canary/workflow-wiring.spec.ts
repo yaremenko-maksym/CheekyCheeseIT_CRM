@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DEFAULT_TIMEOUT_MS } from '@crm/inference'
 import { describe, expect, it } from 'vitest'
+import { RESUME_EXTRACTION_MODELS } from '../../resumes/resume-ai.service'
+import { MAX_FREE_MODELS } from './ai-checks'
 import { DAILY_CHECKS, WEEKLY_CHECKS } from './providers'
 import { RETRY_WAIT_MS, type CanaryCheck } from './run-checks'
 
@@ -11,6 +14,11 @@ import { RETRY_WAIT_MS, type CanaryCheck } from './run-checks'
 const WORKFLOWS = join(__dirname, '..', '..', '..', '..', '..', '.github', 'workflows')
 const ENTRY = 'pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts'
 const DIR = '"$RUNNER_TEMP/provider-canary"'
+
+/** Any reference to the `secrets` context, whatever its form; prose in a comment line is not one. */
+const SECRET_REF = /\$\{\{.*\bsecrets\b|^(?![ \t]*#).*\bsecrets\b/im
+/** The one form the workflows use, and the only one `stepsOf` reads. */
+const SECRET_ENV = /^ {10}([A-Z0-9_]+): \$\{\{ secrets\.([A-Z0-9_]+) \}\}$/gm
 
 interface Step {
   readonly text: string
@@ -25,7 +33,7 @@ function stepsOf(yml: string): Step[] {
     .slice(1)
     .map((text) => {
       const secretEnv = new Map<string, string>()
-      for (const m of text.matchAll(/^ {10}([A-Z0-9_]+): \$\{\{ secrets\.([A-Z0-9_]+) \}\}$/gm)) {
+      for (const m of text.matchAll(SECRET_ENV)) {
         secretEnv.set(m[1]!, m[2]!)
       }
       const limit = /^ {8}timeout-minutes: (\d+)$/m.exec(text)?.[1]
@@ -47,10 +55,9 @@ describe.each([
   const ids = checks.map((c) => c.id)
 
   it('runs only on schedule and workflow_dispatch, from main, with contents: read', () => {
-    const on = /^on:\n((?: {2}.*\n|\n)*)/m.exec(yml)?.[1] ?? ''
-    expect(on).toMatch(/^ {2}schedule:$/m)
-    expect(on).toMatch(/^ {2}workflow_dispatch:/m)
-    expect(on).not.toMatch(/pull_request|push:/)
+    const on = /^on:\n([\s\S]*?)^[^\s#]/m.exec(yml)?.[1] ?? ''
+    const triggers = [...on.matchAll(/^ {2}([^\s#][^:\n]*)/gm)].map((m) => m[1]!)
+    expect(triggers.sort()).toEqual(['schedule', 'workflow_dispatch'])
     expect(yml).toMatch(/^permissions:\n {2}contents: read\n\n/m)
     expect(yml).toContain("if: github.ref == 'refs/heads/main'")
   })
@@ -89,7 +96,7 @@ describe.each([
       yml.indexOf(steps.find((s) => s.run.startsWith(`${ENTRY} check `))!.text),
     )
     expect(head).toContain('jobs:')
-    expect(head).not.toMatch(/secrets\.|\$\{\{[^}]*\bsecrets\b/)
+    expect(head).not.toMatch(SECRET_REF)
   })
 
   it('every limit fits: two attempts and the wait in a step, all the steps in the job', () => {
@@ -115,6 +122,7 @@ describe.each([
       const step = own[0]!
       expect([...step.secretEnv.keys()].sort(), check.id).toEqual([...check.secrets].sort())
       for (const [env, secret] of step.secretEnv) expect(secret).toBe(env)
+      expect(step.text.replaceAll(SECRET_ENV, ''), check.id).not.toMatch(SECRET_REF)
       expect(step.text, check.id).toContain('if: ${{ !cancelled() }}')
     }
   })
@@ -123,7 +131,7 @@ describe.each([
     const providerSteps = steps.filter((s) => s.run.startsWith(`${ENTRY} check `))
     expect(providerSteps).toHaveLength(checks.length)
     const others = steps.filter((s) => !providerSteps.includes(s))
-    for (const s of others) expect(s.text).not.toContain('secrets.')
+    for (const s of others) expect(s.text).not.toMatch(SECRET_REF)
   })
 
   it('the last step is the verdict over every provider, run whatever the others did', () => {
@@ -136,6 +144,46 @@ describe.each([
   it('pins every action to a full commit sha', () => {
     for (const m of yml.matchAll(/uses: (\S+)/g)) expect(m[1]).toMatch(/@[0-9a-f]{40}$/)
   })
+})
+
+describe('SECRET_REF', () => {
+  it.each([
+    'KEY: ${{ secrets.KEY }}',
+    'KEY: ${{secrets.KEY}}',
+    "KEY: ${{ secrets['KEY'] }}",
+    'KEY: ${{ secrets [ "KEY" ] }}',
+    'KEY: ${{ SECRETS.KEY }}',
+    'KEY: ${{ toJSON(secrets) }}',
+    "KEY: ${{ format('{0}', secrets.KEY) }}",
+    "if: secrets.KEY != ''",
+    'secrets: inherit',
+    '# echo ${{ secrets.KEY }}',
+  ])('matches %s', (line) => {
+    expect(`steps:\n  ${line}\n`).toMatch(SECRET_REF)
+  })
+
+  it.each(['# each step has only its own secrets', 'reason=secret_missing'])(
+    'does not match %s',
+    (line) => {
+      expect(`steps:\n  ${line}\n`).not.toMatch(SECRET_REF)
+    },
+  )
+})
+
+it('the limit of one attempt holds every call the production client can make in it', () => {
+  // Not exported by production, so read from its source.
+  const source = readFileSync(
+    join(__dirname, '..', '..', 'resumes', 'resume-ai.service.ts'),
+    'utf8',
+  )
+  const callMs = Number(
+    /^const REQUEST_TIMEOUT_MS = ([\d_]+)$/m.exec(source)![1]!.replaceAll('_', ''),
+  )
+  const limitOf = (id: string) => DAILY_CHECKS.find((c) => c.id === id)!.timeoutMs
+  // Two attempts, plus one move for each further model.
+  expect(limitOf('cloudflare-ai')).toBeGreaterThan((RESUME_EXTRACTION_MODELS.length + 1) * callMs)
+  // The catalogue, then up to two chat calls for each model.
+  expect(limitOf('openrouter')).toBeGreaterThan((1 + 2 * MAX_FREE_MODELS) * DEFAULT_TIMEOUT_MS)
 })
 
 it('every provider check is wired into exactly one workflow', () => {

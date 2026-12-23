@@ -104,15 +104,15 @@ export function judgeResumeExtraction(r: ResumeExtractionResult): CheckResult {
   }
 }
 
-/** One attempt holds up to 3 production calls (above, and OpenRouter's below) of 60 s each. */
-const MULTI_CALL_TIMEOUT_MS = 200_000
+/** One attempt holds up to 3 production calls (above) of 60 s each. */
+const CLOUDFLARE_TIMEOUT_MS = 200_000
 
 /** Cloudflare Workers AI, through the API's resume extraction (its model chain and parser). */
 export function cloudflareCheck(): CanaryCheck {
   return {
     id: 'cloudflare-ai',
     secrets: CLOUDFLARE_SECRETS,
-    timeoutMs: MULTI_CALL_TIMEOUT_MS,
+    timeoutMs: CLOUDFLARE_TIMEOUT_MS,
     async run(env: CanaryEnv): Promise<CheckResult> {
       const values: Record<string, string | undefined> = {
         CLOUDFLARE_ACCOUNT_ID: env['CLOUDFLARE_ACCOUNT_ID'],
@@ -125,30 +125,42 @@ export function cloudflareCheck(): CanaryCheck {
   }
 }
 
+export const MAX_FREE_MODELS = 3
+/** One attempt holds the catalog read and two chat calls for each model, of 60 s each. */
+const OPENROUTER_TIMEOUT_MS = 440_000
+
 /**
- * The free model the canary may use: production's selector over the listed catalog, restricted to
- * `:free` ids and a zero prompt price. Fails closed: no free model means no request at all.
+ * The free models the canary may use, in order: production's selector over the listed catalog,
+ * restricted to `:free` ids and a zero prompt price. Fails closed: no free model means no chat call.
  */
-export function pickFreeModel(catalog: readonly OpenRouterModel[]): string | null {
-  const free = catalog.filter((m) => m.id.endsWith(':free'))
-  const chosen = selectModel(free, {
-    maxPromptPriceUsdPerMTok: 0,
-    minContextTokens: EXTRACTION_MODEL_GUARDRAILS.minContextTokens,
-    preferredModelIds: [],
-  })
-  return chosen !== null && chosen.id.endsWith(':free') ? chosen.id : null
+export function pickFreeModels(catalog: readonly OpenRouterModel[]): string[] {
+  const picked: string[] = []
+  let left = catalog.filter((m) => m.id.endsWith(':free'))
+  while (picked.length < MAX_FREE_MODELS) {
+    const next = selectModel(left, {
+      maxPromptPriceUsdPerMTok: 0,
+      minContextTokens: EXTRACTION_MODEL_GUARDRAILS.minContextTokens,
+      preferredModelIds: [],
+    })
+    if (next === null) break
+    picked.push(next.id)
+    left = left.filter((m) => m.id !== next.id)
+  }
+  return picked
 }
 
 /**
  * OpenRouter, through the API's production extraction client and the production extraction prompt
- * and reply schema, on a free model only. One catalog read and up to two chat calls an attempt (the
- * client asks again once when the reply does not fit the schema).
+ * and reply schema, on free models only. One catalog read, then up to two chat calls a model (the
+ * client asks again once when the reply does not fit the schema). Production does not use these
+ * models, so one that is gone, answers 5xx or is rate limited gives way to the next. Nothing else
+ * does: a refused key would only be refused again.
  */
 export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
   return {
     id: 'openrouter',
     secrets: OPENROUTER_SECRETS,
-    timeoutMs: MULTI_CALL_TIMEOUT_MS,
+    timeoutMs: OPENROUTER_TIMEOUT_MS,
     async run(env: CanaryEnv): Promise<CheckResult> {
       const apiKey = env['OPENROUTER_API_KEY']
       const catalog = await fetchOpenRouterCatalog({
@@ -164,27 +176,42 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
               : 'provider_error',
         )
       }
-      const modelId = pickFreeModel(catalog.models)
-      if (modelId === null) return failed('empty')
-      const client = new InferenceClient(
-        buildInferenceConfig({
-          OPENROUTER_API_KEY: apiKey,
-          INFERENCE_EXTRACTION_PROVIDER: 'openrouter',
-        }),
-        { resolveOpenRouterModelId: () => modelId, ...deps },
-      )
       const gate = assertModelAllowed('yes', { onUnspecified: 'block' })
       if (gate === 'BLOCKED_AI_INPUT_NO' || gate === 'BLOCKED_AI_INPUT_UNSPECIFIED') {
         return failed('unexpected')
       }
       const prompt = buildExtractionPrompt(gate, SYNTHETIC_VACANCY)
-      const res = await client.extraction.extract({
-        input: prompt.user,
-        instruction: prompt.system,
-        schema: modelReplySchema,
+      const config = buildInferenceConfig({
+        OPENROUTER_API_KEY: apiKey,
+        INFERENCE_EXTRACTION_PROVIDER: 'openrouter',
       })
-      if (!res.ok) return failed(classOfInferenceCode(res.code))
-      return ok(1)
+      const send: FetchLike = deps.fetchImpl ?? ((url, init) => fetch(url, init))
+      let last = failed('empty')
+      for (const modelId of pickFreeModels(catalog.models)) {
+        // The client reports a refused key, a 5xx and a missing model as one code: tell them apart here.
+        const seen = { status: 0, modelGone: false }
+        const client = new InferenceClient(config, {
+          resolveOpenRouterModelId: () => modelId,
+          onOpenRouterModelUnavailable: async () => {
+            seen.modelGone = true
+            return null
+          },
+          fetchImpl: async (url, init) => {
+            const response = await send(url, init)
+            seen.status = response.status
+            return response
+          },
+        })
+        const res = await client.extraction.extract({
+          input: prompt.user,
+          instruction: prompt.system,
+          schema: modelReplySchema,
+        })
+        if (res.ok) return ok(1)
+        last = failed(classOfInferenceCode(res.code))
+        if (!seen.modelGone && seen.status !== 429 && seen.status < 500) return last
+      }
+      return last
     },
   }
 }

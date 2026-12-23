@@ -14,7 +14,7 @@ Not checked: Gemini and Groq, providers of the extraction worker's router. No Ac
 
 What a green check does not prove:
 
-- OpenRouter proves the key, the catalogue and the free path only, not the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- OpenRouter proves the key, the catalogue and the free path only: that one of the first three free models answers, not the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
 - Etherscan proves the Actions key and the answer shape of the API, which the payout check uses when a key is set. `deploy.yml` writes the same secret into the production env when it is not empty; the canary does not read what the running server holds.
 
 Each provider runs as its own step, with its own timeout and only its own secrets. One provider
@@ -31,7 +31,7 @@ The log is public, so it shows only classes, never a provider's message, a body,
 | `OK <id> (items: N)`               | The production client got an answer and the production schema accepted it. N counts job records; for `etherscan` and the model checks it is 1, the answer itself                                                        | nobody                                                                                                                                                               |
 | `NOT CHECKED <id>: secret missing` | The Actions secret is absent or blank. It is not counted as a failure of the provider, but it **fails the job**: nobody is watching that provider                                                                       | owner: add the secret back, or have the check removed if the provider is retired                                                                                     |
 | `FAILED <id>: rejected`            | The provider refused the credential (401/403, a ban signal, an anti-bot challenge)                                                                                                                                      | owner: rotate or re-issue the key, check the account                                                                                                                 |
-| `FAILED <id>: rate_limited`        | 429 or the provider's own rate-limit answer. Counted as a failure: a one-off clears before the alert fires, a persistent one means the quota is gone                                                                    | owner: check the quota or plan. If only the canary is hit, re-run it later                                                                                           |
+| `FAILED <id>: rate_limited`        | 429 or the provider's own rate-limit answer. Counted as a failure: on a daily check a one-off clears before the alert fires, on the weekly one it always alerts. A persistent one means the quota is gone               | owner: check the quota or plan. If only the canary is hit, re-run it later                                                                                           |
 | `FAILED <id>: unreachable`         | DNS, TLS or connection failure, twice in a row                                                                                                                                                                          | re-run later; if it persists, check the provider's status page. Owner if the provider is gone                                                                        |
 | `FAILED <id>: timeout`             | No answer within the check's own limit, twice in a row                                                                                                                                                                  | as `unreachable`                                                                                                                                                     |
 | `FAILED <id>: provider_error`      | The provider answered with an error status, twice in a row                                                                                                                                                              | re-run later; persistent = provider-side outage, watch it                                                                                                            |
@@ -80,8 +80,9 @@ doubles them:
 - Jev: 1 question.
 - Cloudflare Workers AI: 1 prompt, up to 3 calls (two attempts plus one move to the second model).
   Whether they are free depends on the account's plan.
-- OpenRouter: 1 catalog read and up to 2 chat calls, only on a model whose id ends in `:free` and
-  whose prompt price is zero.
+- OpenRouter: 1 catalog read and usually 1 chat call, only on models whose id ends in `:free` and
+  whose prompt price is zero. A model that is gone, answers 5xx or is rate limited gives way to the
+  next one, three models at most, with up to 2 chat calls each: 6 chat calls at worst.
 - Daily job sources: 1 request each, against their 50/day budgets.
 - JSearch and TheirStack: 1 request each (TheirStack: 1 record). At most 10 a month each: 5 Mondays,
   each retried. A manual run adds 1 or 2.
