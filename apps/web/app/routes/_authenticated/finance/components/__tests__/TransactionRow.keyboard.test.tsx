@@ -126,4 +126,9 @@ describe('TransactionRow: keyboard', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
     expect(onAdminEdit).not.toHaveBeenCalled()
   })
+
+  it('is marked as a list row, so focus finds the next one after a delete or a payment', () => {
+    renderRow()
+    expect(screen.getByTestId(`tx-row-${TX_ID}`)).toHaveAttribute('data-list-row')
+  })
 })

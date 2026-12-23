@@ -334,6 +334,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         aria-label={
           onClick ? t`Відкрити транзакцію: ${i18n._(typeLabelMessage(tx.type))}` : undefined
         }
+        data-list-row
         data-testid={`tx-row-${tx.id}`}
         data-tx-type={tx.type}
         data-tx-deleted={isDeleted ? 'true' : undefined}
