@@ -243,3 +243,14 @@ production needs an owner decision on access and is not part of this PR.
 - A1 (A): `GITHUB_STEP_SUMMARY` is emptied for the Stryker child only.
 - A1 (A): A `cancelled` sweep alerts. No run of this repo has timed out yet (60 nightly runs, 335 jobs: only success or failure), so "a timeout ends as cancelled" is GitHub's documented behaviour, not an observation here. A manual cancel of a running sweep alerts too.
 - A1 (A): A `packages` dispatch input that runs fewer than four packages reads `incomplete`: it is a debug tool, not a night.
+- A1 (F2): The canary replaces `verify-job-source-credentials.yml` rather than running beside it, so one thing is not checked twice. `scripts/devops/check-job-source-credentials.sh` stays as the local fixture-capture tool (`CAPTURE_DIR`, read by `__fixtures__/trim-keyed-captures.mjs`). The old workflow's company-name probe is dropped: the production normalized count proves the schema instead.
+- A1 (F2): The canary runs through `tsx` (already a devDependency), not from `dist`: the source manifest it reads is kept out of the production build.
+- A1 (F2): Two workflows. A daily one, plus a Monday one for JSearch (RapidAPI, hard 200/month, 150 budgeted to production) and TheirStack (150 records/month budget). A rarer cadence inside a daily workflow could never alert, while a weekly red stays red long enough for the 2-day scheduled-health rule to fire.
+- A1 (F2): A rate limit counts as failed. The 2-day red-streak rule in `check-scheduled-workflows.py` absorbs a one-off; a persistent one means the quota is gone, which production feels too.
+- A1 (F2): Only keyed job sources are checked: keyless feeds have no credential to rot and no Actions secret to gate on.
+- A1 (F2): The canary's job-source requests are not metered (`meter: null`): 1 request a day against each 50/day own budget, invisible to the production quota meter.
+- A1 (F2): Etherscan is checked by `EtherscanService.verifyDeposit` against one fixed public USDT transaction (block 18,000,000). Only its recipient and amount are compared; no company address is used. Up to 3 calls a run.
+- A1 (F2): OpenRouter goes through the API's extraction client path (production `selectModel` over the listed catalog), restricted to ids ending `:free` with a zero prompt price. The worker's free router needs VPS-only config and is not exercised.
+- A1 (F2): Cloudflare Workers AI is checked through `ResumeAiService`, up to 2 calls a day of the free tier.
+- A1 (F2): `banScope` is left unset, so a 401/403 always surfaces as a host ban, and the canary reports it as `rejected`. A 429 ban is reported as `rate_limited`.
+- A1 (F2): Each seeded config is parsed as `manifest.ts` parses it (`configVersion ?? 1`), with only the page and result counts reduced to 1.
