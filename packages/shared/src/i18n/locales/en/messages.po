@@ -1095,6 +1095,10 @@ msgstr "Last month"
 msgid "Сервіс написання тексту недоступний"
 msgstr "The writing service is unavailable"
 
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "«Вакансію не розпізнано» означає, що скрипт не знайшов вакансію на сторінці. Виділіть її текст і запустіть закладку ще раз або вставте його у форму."
+msgstr "“Vacancy not recognized” means the script found no vacancy on the page. Select its text and run the bookmark again, or paste it into the form."
+
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Порожня форма фактів. Перевірка запускається, коли все заповнено."
 msgstr "An empty facts form. Checking starts once everything is filled in."
@@ -1750,10 +1754,6 @@ msgstr "This clears the recorder the connection is pinned to. You'll need to set
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Відгуків: {0}"
 msgstr "Applications: {0}"
-
-#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
-msgid "«Вакансію не розпізнано» означає, що скрипт не знайшов вакансію на сторінці. Виділіть її текст і натисніть закладку ще раз або вставте його у форму."
-msgstr "“Vacancy not recognized” means the script found no vacancy on the page. Select its text and click the bookmark again, or paste it into the form."
 
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "авто"
@@ -8002,6 +8002,10 @@ msgstr "Press {managerKeys} to open the bookmark manager. Click “⋮” at the
 msgid "Відхилити пропозицію щодо частки"
 msgstr "Reject the share proposal"
 
+#: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
+msgid "На цій сторінці вакансію не розпізнано. Виділіть її текст і запустіть закладку ще раз або заповніть поля вручну."
+msgstr "No vacancy recognized on this page. Select its text and run the bookmark again, or fill in the fields manually."
+
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "Збереження шапки скасує результат цієї перевірки. Після цього запустіть її знову."
 msgstr "Saving the header discards this check's result. Run it again afterwards."
@@ -11613,10 +11617,6 @@ msgstr "Could not load media."
 msgid "Не вдалося підтвердити оплату."
 msgstr "Could not confirm the payment."
 
-#: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
-msgid "На цій сторінці вакансію не розпізнано. Виділіть її текст і натисніть закладку ще раз або заповніть поля вручну."
-msgstr "No vacancy recognized on this page. Select its text and click the bookmark again, or fill in the fields manually."
-
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 msgid "Реквізити компанії збережено"
 msgstr "Company details saved"
@@ -14222,6 +14222,10 @@ msgstr "No managers yet"
 msgid "Умови використання не знайдено — зверніться до адміністратора"
 msgstr "Terms of Service not found — contact an admin"
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть {decimal} або суму до {limit}."
+msgstr "“{text}” can be read two ways. Write {decimal}, or an amount up to {limit}."
+
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо."
 msgstr "The profile and the team can be restored from the archive; projects are restored separately."
@@ -15017,6 +15021,10 @@ msgstr "Show “{label}”"
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 msgid "HR команди лишаються в її складі — додавати їх заново не потрібно."
 msgstr "The team's HR stay on the team — you don't need to add them again."
+
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть суму до {limit}, де не більше {maxDecimals} знаків після крапки."
+msgstr "“{text}” can be read two ways. Write an amount up to {limit}, with no more than {maxDecimals} decimals."
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід сеньйора (USDT)"

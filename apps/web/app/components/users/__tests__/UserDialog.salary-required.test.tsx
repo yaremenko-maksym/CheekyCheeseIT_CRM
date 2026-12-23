@@ -253,6 +253,30 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     )
   })
 
+  // The limit is 500000 USD a month, so in UAH every two-way amount is below it.
+  it.each([
+    ['USD', '600 або суму до 500000.'],
+    ['EUR', '600 або суму до 454545.'],
+    ['UAH', '600000 або 600.'],
+  ])('the hint for 600,000 %s keeps to the salary limit', async (currency, offered) => {
+    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
+      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
+    )
+    const user = userEvent.setup()
+    render(
+      <UserDialog
+        mode="edit"
+        user={{ ...storedJunior, salaryCurrency: currency } as never}
+        onClose={vi.fn()}
+      />,
+    )
+    await user.clear(salaryInput())
+    await user.type(salaryInput(), '600,000')
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      `Напишіть ${offered}`,
+    )
+  })
+
   it('a loaded rate that is not usable is asked for again', async () => {
     vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
       queryKey[0] === 'exchange-rate' ? loaded({ ...RATES, usdUah: '0' }) : loaded(),
@@ -276,9 +300,10 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     expect(toast.info).not.toHaveBeenCalled()
   })
 
-  it('a new person without a rate: refused, nothing is created', async () => {
+  it('a new person without a rate: refused; created in USD, a late rate is not announced', async () => {
     const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+    const dialog = () => <UserDialog mode="create" open={true} onClose={vi.fn()} />
+    const { rerender } = render(dialog())
     await user.type(screen.getByTestId('user-dialog-email'), 'test@example.com')
     await user.type(screen.getByTestId('user-dialog-name'), 'Тест Тестов')
     await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Тестов Тест Тестович')
@@ -294,6 +319,16 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     )
     expect(salaryInput()).toHaveValue('40000')
     expect(mockPost).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('combobox', { name: 'Валюта' }))
+    await user.click(await screen.findByRole('option', { name: 'USD' }))
+    await user.click(screen.getByTestId('wizard-next-btn'))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
+    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
+      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
+    )
+    rerender(dialog())
+    expect(toast.info).not.toHaveBeenCalled()
   })
 
   it('with a rate loaded, a refused save does not ask for it again', async () => {

@@ -164,6 +164,9 @@ describe('BookmarkletInstallDialog', () => {
     renderDialog()
     const how = within(screen.getByTestId('bookmarklet-how-it-works'))
     expect(how.getAllByRole('listitem').length).toBeGreaterThanOrEqual(4)
-    expect(screen.getByTestId('bookmarklet-not-recognized')).toBeTruthy()
+    // On a phone the bookmark is started from the address bar: there is nothing to click.
+    expect(screen.getByTestId('bookmarklet-not-recognized')).toHaveTextContent(
+      'Виділіть її текст і запустіть закладку ще раз або вставте його у форму.',
+    )
   })
 })

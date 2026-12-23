@@ -9,21 +9,29 @@ export const UNFINISHED_GROUP = /^[1-9]\d{0,2}([\s.,]\d{3})*[\s.,]\d{0,2}$/
 
 /**
  * Why the entered text is not a readable amount; `undefined` for an empty field and for a clear number.
- * `maxDecimals` is the limit of the field, so the hint never offers an amount the field then refuses.
+ * `maxDecimals` and `maxAmount` are the limits of the field: an amount above either is not offered.
  */
 export function amountTextError(
   value: string,
   maxDecimals = Infinity,
+  maxAmount = Infinity,
 ): MessageDescriptor | undefined {
   const text = value.trim()
   if (text === '' || !Number.isNaN(parseStrictAmount(text))) return undefined
   if (AMBIGUOUS_AMOUNT.test(text)) {
     const whole = Number(text.replace(/[.,]/, ''))
     const point = amountFieldText(text.replace(',', '.'))
+    const limit = Math.floor(maxAmount)
     if (decimalPlacesOf(Number(point)) > maxDecimals) {
+      if (whole > limit) {
+        return msg`Суму «${text}» можна прочитати по-різному. Напишіть суму до ${limit}, де не більше ${maxDecimals} знаків після крапки.`
+      }
       return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або число, де не більше ${maxDecimals} знаків після крапки.`
     }
     const decimal = text.includes(',') ? point.replace('.', ',') : point
+    if (whole > limit) {
+      return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${decimal} або суму до ${limit}.`
+    }
     return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або ${decimal}.`
   }
   return msg`Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.`

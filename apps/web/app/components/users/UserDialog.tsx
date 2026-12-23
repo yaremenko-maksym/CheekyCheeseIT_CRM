@@ -176,6 +176,8 @@ export function UserDialog(props: UserDialogProps) {
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: async ({ value }) => {
+      // The salary passed its check, so a rate that comes later is no news.
+      rateAsked.current = false
       const isSenior = value.role === 'SENIOR'
       const isDrop = value.role === 'DROP'
       const hrIds = selectedHrIdsRef.current

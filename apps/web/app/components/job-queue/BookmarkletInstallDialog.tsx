@@ -208,7 +208,7 @@ function InstallContent() {
           <p className="text-muted-foreground" data-testid="bookmarklet-not-recognized">
             <Trans>
               «Вакансію не розпізнано» означає, що скрипт не знайшов вакансію на сторінці. Виділіть
-              її текст і натисніть закладку ще раз або вставте його у форму.
+              її текст і запустіть закладку ще раз або вставте його у форму.
             </Trans>
           </p>
         </section>

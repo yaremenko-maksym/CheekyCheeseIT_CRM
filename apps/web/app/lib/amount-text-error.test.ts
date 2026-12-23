@@ -39,6 +39,21 @@ describe('amountTextError', () => {
     )
   })
 
+  // The limit itself is offered; one above it is not.
+  it.each([
+    ['500,000', undefined, '500000 або 500'],
+    ['500,001', undefined, '500,0010 або суму до 500000'],
+    ['600.500', 2, '600.5 або суму до 500000'],
+    ['600.125', 2, 'суму до 500000, де не більше 2 знаків після крапки'],
+  ])(
+    '%j where the field takes at most 500000: only amounts it accepts',
+    (text, decimals, offered) => {
+      expect(i18n._(amountTextError(text, decimals, 500_000.9)!)).toBe(
+        `Суму «${text}» можна прочитати по-різному. Напишіть ${offered}.`,
+      )
+    },
+  )
+
   it.each(['-5', '1,000,000', '12 USD'])('%j is not a number', (text) => {
     expect(i18n._(amountTextError(text)!)).toBe(NOT_A_NUMBER)
   })
