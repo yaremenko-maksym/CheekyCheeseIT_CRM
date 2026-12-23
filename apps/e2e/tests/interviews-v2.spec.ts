@@ -9,7 +9,7 @@
  * viewport crosses the 1024 px breakpoint. Phone flows live in `interviews-v2-phone.spec.ts`.
  */
 import type { Locator, Page } from '@playwright/test'
-import { test, expect, mockAuthAs, USERS } from './fixtures'
+import { test, expect, mockAuthAs, API_RE, USERS } from './fixtures'
 import type { MockUser } from './fixtures/mock-data'
 import { mockBoard, nextMove, NEW_INTERVIEW_ID, type BoardMock } from './fixtures/interviews-board'
 import { assertInCatalog, loadMessages } from '../fixtures/catalog'
@@ -196,9 +196,14 @@ test.describe('Interviews v2 — desktop board', () => {
     await expect(column(page, 'HR-скринінг').getByText('Acme Corp')).toHaveCount(0)
     expect(board.moves).toHaveLength(1)
 
+    // The refetch after the failure never answers: only the client's own snapshot can bring the card back.
+    await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (route) =>
+      route.request().method() === 'GET' ? new Promise<void>(() => {}) : route.fallback(),
+    )
     release()
     await expect(column(page, 'HR-скринінг').getByText('Acme Corp')).toBeVisible()
     await expect(column(page, 'Англійська').getByText('Acme Corp')).toHaveCount(0)
+    await expect(page.locator('[data-sonner-toast][data-type="error"]')).toBeVisible()
     await expect(snackbar(page)).toHaveCount(0)
   })
 
