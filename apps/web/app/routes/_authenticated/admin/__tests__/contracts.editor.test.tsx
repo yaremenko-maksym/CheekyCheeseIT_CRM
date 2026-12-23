@@ -1,0 +1,690 @@
+/**
+ * One contract template: reading, editing and the publish. The router, the query client and the
+ * draft are real; the server is `contracts-harness`, CodeMirror is a text area.
+ */
+import { useState } from 'react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useParams } from '@tanstack/react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setViewport } from '@/components/shell/__tests__/shell-test-utils'
+import { loadCatalog } from '@/test/i18n'
+import { expectRoutePendingPhases } from '@/test/route-pending'
+import {
+  accept,
+  api,
+  noAnswer,
+  publishButton,
+  refused,
+  renderAt,
+  resetServer,
+  row,
+  server,
+} from './contracts-harness'
+
+vi.mock('@/lib/axios', async () => ({ api: (await import('./contracts-harness')).api }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+const auth = vi.hoisted(() => ({ user: { id: 'admin-1', role: 'ADMIN' }, changed: () => {} }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => {
+    const [, render] = useState(0)
+    auth.changed = () => render((n) => n + 1)
+    return { user: auth.user }
+  },
+}))
+vi.mock('@/hooks/use-company-details', () => ({
+  useCompanyDetails: () => ({ data: { companyName: 'Test Company' } }),
+}))
+const view = vi.hoisted(() => ({
+  dispatch: vi.fn(),
+  focus: vi.fn(),
+  state: { replaceSelection: (text: string) => ({ insert: text }) },
+}))
+vi.mock('../components/contracts/CodeEditor', () => ({
+  default: function Editor(props: {
+    value: string
+    label: string
+    onChange: (value: string) => void
+    viewRef: { current: unknown }
+  }) {
+    props.viewRef.current = view
+    return (
+      <textarea
+        aria-label={props.label}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    )
+  },
+}))
+
+import { toast } from 'sonner'
+import { Route } from '../contracts.$role'
+
+const show = (width = 1024, role = 'senior') =>
+  renderAt(`/admin/contracts/${role}`, width, {
+    list: () => <p>list page</p>,
+    editor: Route.options.component!,
+  })
+const text = () => screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Текст шаблону' })
+const type = async (value: string) => fireEvent.change(await text(), { target: { value } })
+const openConfirm = async () => {
+  fireEvent.click(screen.getByTestId('publish-template-button'))
+  return screen.findByRole('alertdialog')
+}
+const shownVersion = (label: string) =>
+  waitFor(() => expect(screen.getByTestId('template-version')).toHaveTextContent(label))
+const button = (name: string) => screen.getByRole('button', { name })
+const current = () =>
+  api.get.mock.calls.filter(([url]) => url === '/contracts/templates/current/SENIOR').length
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  resetServer()
+  auth.user = { id: 'admin-1', role: 'ADMIN' }
+  URL.createObjectURL = vi.fn(() => 'blob:pdf')
+  URL.revokeObjectURL = vi.fn()
+  vi.spyOn(Route, 'useParams').mockImplementation(
+    () => useParams({ strict: false } as never) as { role: string },
+  )
+  await loadCatalog('uk')
+})
+
+describe('opening', () => {
+  it('shows the published text with its version, and asks for it once', async () => {
+    await show()
+
+    expect(await text()).toHaveValue('line one\nline two {{employeeName}}\n')
+    expect(screen.getByRole('heading', { level: 2, name: 'Сеньйор' })).toBeInTheDocument()
+    expect(screen.getByText('Версія 3')).toBeInTheDocument()
+    expect(screen.queryByText('Є неопубліковані зміни')).not.toBeInTheDocument()
+    expect(screen.getByTestId('back-button')).toHaveAttribute('href', '/admin/contracts')
+    expect(current()).toBe(1)
+  })
+
+  it.each(['bogus', 'admin'])(
+    '/%s is no template: back to the list, nothing asked',
+    async (role) => {
+      await show(1024, role)
+
+      expect(await screen.findByText('list page')).toBeInTheDocument()
+      expect(api.get).not.toHaveBeenCalled()
+    },
+  )
+
+  it('shows no skeleton before the pending delay, then the skeleton', async () => {
+    api.get.mockReturnValue(new Promise(() => {}))
+    await show()
+    await expectRoutePendingPhases()
+    expect(screen.queryByTestId('publish-template-button')).not.toBeInTheDocument()
+  })
+
+  it('a failed load offers no empty editor to publish, only another try', async () => {
+    api.get.mockRejectedValueOnce(refused(500))
+    await show()
+
+    expect(await screen.findByTestId('templates-load-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('publish-template-button')).not.toBeInTheDocument()
+    await userEvent.setup().click(button('Спробувати ще'))
+    expect(await text()).toHaveValue('line one\nline two {{employeeName}}\n')
+  })
+
+  it('a role without a template starts empty: nothing to preview or publish until there is text', async () => {
+    server.current = null
+    await show()
+
+    await text()
+    expect(screen.queryByText(/^Версія/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('publish-template-button')).toBeDisabled()
+    expect(screen.getByTestId('preview-template-button')).toBeDisabled()
+    await type('  ')
+    expect(screen.getByTestId('publish-template-button')).toBeDisabled()
+    await type('first')
+    const dialog = await openConfirm()
+    expect(dialog).toHaveTextContent('БулоНе налаштовано')
+    expect(dialog).toHaveTextContent('СтанеВерсія 1')
+    fireEvent.click(publishButton())
+    await shownVersion('Версія 1')
+    expect(server.posts).toEqual([
+      { targetRole: 'SENIOR', bodyMarkdown: 'first', customVariables: [] },
+    ])
+  })
+})
+
+describe('the draft', () => {
+  it('says there are changes, and takes it back when they are undone', async () => {
+    await show()
+    await type('other')
+    expect(screen.getByText('Є неопубліковані зміни')).toBeInTheDocument()
+    await type('line one\nline two {{employeeName}}\n')
+    expect(screen.queryByText('Є неопубліковані зміни')).not.toBeInTheDocument()
+  })
+
+  it('leaving with changes asks first: staying keeps the text, leaving drops it', async () => {
+    const { router } = await show()
+    await type('other')
+
+    fireEvent.click(screen.getByTestId('back-button'))
+    const question = await screen.findByRole('alertdialog', { name: 'Покинути шаблон?' })
+    expect(question).toHaveTextContent('Є неопубліковані зміни. Якщо перейти, їх буде втрачено.')
+    fireEvent.click(button('Залишитися'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(router.state.location.pathname).toBe('/admin/contracts/senior')
+    expect(await text()).toHaveValue('other')
+
+    fireEvent.click(screen.getByTestId('back-button'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Покинути' }))
+    expect(await screen.findByText('list page')).toBeInTheDocument()
+  })
+
+  it('leaving without changes asks nothing', async () => {
+    await show()
+    await text()
+    fireEvent.click(screen.getByTestId('back-button'))
+    expect(await screen.findByText('list page')).toBeInTheDocument()
+  })
+
+  it('survives a width change, and nothing is asked again', async () => {
+    await show(1024)
+    await type('other {{city}}')
+    act(() => setViewport(375))
+    expect(await screen.findByTestId('contract-template-text')).toHaveTextContent('other {{city}}')
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    act(() => setViewport(768))
+    expect(await text()).toHaveValue('other {{city}}')
+    expect(current()).toBe(1)
+  })
+
+  it('does not pass to another account in the same tab', async () => {
+    await show()
+    await type('text of the first admin')
+    auth.user = { id: 'admin-2', role: 'ADMIN' }
+    act(() => auth.changed())
+    await waitFor(async () =>
+      expect(await text()).toHaveValue('line one\nline two {{employeeName}}\n'),
+    )
+  })
+})
+
+describe('publishing', () => {
+  it('asks first, says what changes, and sends one request for one press', async () => {
+    await show()
+    await type('line one\nnew two\nnew three\nnew four\n')
+    const dialog = await openConfirm()
+
+    expect(within(dialog).getByRole('heading', { name: 'Опублікувати нову версію?' })).toBeVisible()
+    expect(dialog).toHaveTextContent('РольСеньйор')
+    expect(dialog).toHaveTextContent('БулоВерсія 3')
+    expect(dialog).toHaveTextContent('СтанеВерсія 4')
+    expect(dialog).toHaveTextContent('Зміни+3 рядки, −1 рядок')
+    expect(server.posts).toEqual([])
+
+    act(() => {
+      publishButton().click()
+      publishButton().click()
+    })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(server.posts).toEqual([
+      {
+        targetRole: 'SENIOR',
+        bodyMarkdown: 'line one\nnew two\nnew three\nnew four\n',
+        customVariables: [{ key: 'city', label: 'Місто', defaultValue: 'Київ' }],
+      },
+    ])
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Шаблон опубліковано')
+    await shownVersion('Версія 4')
+    expect(screen.queryByText('Є неопубліковані зміни')).not.toBeInTheDocument()
+  })
+
+  it('marks the list as out of date', async () => {
+    const { client } = await show()
+    client.setQueryData(['contract-templates-all'], [])
+    await type('new')
+    await openConfirm()
+    fireEvent.click(publishButton())
+    await waitFor(() =>
+      expect(client.getQueryState(['contract-templates-all'])?.isInvalidated).toBe(true),
+    )
+  })
+
+  it('shows the lines on request, and says when nothing has changed', async () => {
+    await show()
+    await text()
+    const dialog = await openConfirm()
+    expect(dialog).toHaveTextContent('ЗміниБез змін')
+    expect(screen.queryByTestId(/^markdown-diff/)).not.toBeInTheDocument()
+
+    const toggle = button('Показати зміни')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(screen.getByTestId('markdown-diff-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('publish-variable-changes')).not.toBeInTheDocument()
+    fireEvent.click(button('Сховати зміни'))
+    expect(screen.queryByTestId(/^markdown-diff/)).not.toBeInTheDocument()
+  })
+
+  it('cancel sends nothing and keeps the text', async () => {
+    await show()
+    await type('new')
+    await openConfirm()
+    fireEvent.click(button('Показати зміни'))
+    fireEvent.click(screen.getByTestId('cancel-button'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(server.posts).toEqual([])
+    expect(await text()).toHaveValue('new')
+    await openConfirm()
+    expect(screen.queryByTestId('markdown-diff')).not.toBeInTheDocument()
+  })
+
+  it('while there is no answer the button is busy, and neither Escape nor cancel hides it', async () => {
+    let finish = () => {}
+    server.answer = (sent) =>
+      new Promise((resolve) => {
+        finish = () => resolve(accept(sent))
+      })
+    const { router } = await show()
+    await type('new')
+    const dialog = await openConfirm()
+    fireEvent.click(publishButton())
+    await waitFor(() => expect(server.posts).toHaveLength(1))
+    expect(publishButton()).toBeDisabled()
+    expect(publishButton()).toHaveAttribute('aria-busy', 'true')
+    expect(publishButton()).toHaveTextContent('Опублікувати')
+    expect(screen.getByTestId('cancel-button')).toBeDisabled()
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+
+    act(() => void router.navigate({ to: '/admin/contracts' } as never))
+    expect(await screen.findByText('Покинути шаблон?')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Ще невідомо, чи шаблон опубліковано. Якщо перейти, перевірте версію у списку.',
+      ),
+    ).toBeInTheDocument()
+    await act(async () => finish())
+    // Published under the open question: nothing is left to lose, so the page goes on.
+    expect(await screen.findByText('list page')).toBeInTheDocument()
+  })
+
+  it('a refusal stays in the question with its reason, and the text is kept', async () => {
+    server.answer = () => Promise.reject(refused(400))
+    await show()
+    await type('new')
+    const dialog = await openConfirm()
+    fireEvent.click(publishButton())
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Не вдалося опублікувати шаблон. refused',
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('cancel-button'))
+    await openConfirm()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('confirm-publish-button')).toBeEnabled()
+  })
+})
+
+describe('a version published meanwhile', () => {
+  it('is never covered: the publish stops before it is sent and the page says so', async () => {
+    await show()
+    await type('mine')
+    server.current = row({ id: 'theirs', version: 4, bodyMarkdown: 'theirs' })
+    await openConfirm()
+    fireEvent.click(publishButton())
+
+    expect(await screen.findByTestId('template-conflict')).toHaveTextContent(
+      'Поки ви редагували, опубліковано версію 4. Ваш текст лишився тут.',
+    )
+    expect(server.posts).toEqual([])
+    expect(screen.queryByTestId('publish-confirm-dialog')).not.toBeInTheDocument()
+    expect(screen.getByTestId('publish-template-button')).toBeDisabled()
+    expect(await text()).toHaveValue('mine')
+  })
+
+  it('keeping the own text compares it with the new version from then on', async () => {
+    const { client } = await show()
+    await type('mine')
+    act(() => {
+      server.current = row({ id: 'theirs', version: 4, bodyMarkdown: 'theirs' })
+      client.setQueryData(['contract-template', 'SENIOR'], server.current)
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Лишити мій текст' }))
+    await waitFor(() => expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument())
+
+    const dialog = await openConfirm()
+    expect(dialog).toHaveTextContent('СтанеВерсія 5')
+    fireEvent.click(button('Показати зміни'))
+    expect(screen.getByTestId('markdown-diff')).toHaveTextContent('- theirs+ mine')
+    fireEvent.click(publishButton())
+    await waitFor(() => expect(server.posts).toHaveLength(1))
+    expect(await text()).toHaveValue('mine')
+  })
+
+  it('taking the new version drops the own text only after a question', async () => {
+    const { client } = await show()
+    await type('mine')
+    act(() => {
+      client.setQueryData(
+        ['contract-template', 'SENIOR'],
+        row({ id: 'theirs', version: 4, bodyMarkdown: 'theirs' }),
+      )
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Взяти нову версію' }))
+    const question = await screen.findByRole('alertdialog', { name: 'Відкинути ваші зміни?' })
+    fireEvent.click(within(question).getByRole('button', { name: 'Лишити мій текст' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(await text()).toHaveValue('mine')
+
+    fireEvent.click(button('Взяти нову версію'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Відкинути' }))
+    await waitFor(async () => expect(await text()).toHaveValue('theirs'))
+    expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+  })
+
+  it('without own changes the page follows the new version', async () => {
+    await show()
+    await text()
+    server.current = row({ id: 'theirs', version: 4, bodyMarkdown: 'theirs' })
+    await openConfirm()
+    fireEvent.click(publishButton())
+    await waitFor(async () => expect(await text()).toHaveValue('theirs'))
+    expect(server.posts).toEqual([])
+    expect(toast.info).toHaveBeenCalledWith('Уже опубліковано новішу версію')
+    expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+  })
+
+  it('the check before the publish that fails sends nothing and is a plain failure', async () => {
+    await show()
+    await type('mine')
+    const dialog = await openConfirm()
+    api.get.mockRejectedValueOnce(noAnswer())
+    fireEvent.click(publishButton())
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Не вдалося перевірити поточну версію, тож шаблон не надіслано',
+    )
+    expect(server.posts).toEqual([])
+    expect(screen.queryByTestId('check-publish-button')).not.toBeInTheDocument()
+  })
+})
+
+describe('a publish without an answer', () => {
+  const sendUnanswered = async (landed: boolean) => {
+    server.answer = (sent) => {
+      if (landed) accept(sent)
+      return Promise.reject(noAnswer())
+    }
+    const shown = await show()
+    await type('mine')
+    const dialog = await openConfirm()
+    fireEvent.click(publishButton())
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Сервер не відповів, тож невідомо, чи шаблон опубліковано.',
+    )
+    return shown
+  }
+
+  it('is neither a success nor a failure, and cannot be sent again unchecked', async () => {
+    await sendUnanswered(false)
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('confirm-publish-button')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('cancel-button'))
+    await openConfirm()
+    expect(screen.getByTestId('check-publish-button')).toBeInTheDocument()
+    expect(server.posts).toHaveLength(1)
+  })
+
+  it('the check finds the new version: published', async () => {
+    await sendUnanswered(true)
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    await shownVersion('Версія 4')
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Шаблон опубліковано')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(screen.queryByText('Є неопубліковані зміни')).not.toBeInTheDocument()
+    expect(server.posts).toHaveLength(1)
+  })
+
+  it('the check finds none: the text is kept and can be sent again', async () => {
+    await sendUnanswered(false)
+    server.answer = (sent) => Promise.resolve(accept(sent))
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    expect(await screen.findByTestId('confirm-publish-button')).toBeEnabled()
+    expect(toast.info).toHaveBeenCalledWith('Нова версія не з’явилася. Можна опублікувати ще раз')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(publishButton())
+    await shownVersion('Версія 4')
+    expect(server.posts).toHaveLength(2)
+  })
+
+  it('a check that fails keeps the doubt', async () => {
+    await sendUnanswered(false)
+    api.get.mockRejectedValueOnce(noAnswer())
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося перевірити. Спробуйте ще раз'),
+    )
+    expect(screen.getByTestId('check-publish-button')).toBeEnabled()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
+  it('the check finds a version of someone else: a conflict, not a success', async () => {
+    await sendUnanswered(false)
+    server.current = row({ id: 'theirs', version: 4, bodyMarkdown: 'theirs' })
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    expect(await screen.findByTestId('template-conflict')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('leaving in doubt asks, with the doubt in the question', async () => {
+    await sendUnanswered(false)
+    fireEvent.click(screen.getByTestId('cancel-button'))
+    fireEvent.click(screen.getByTestId('back-button'))
+    expect(await screen.findByText(/^Ще невідомо, чи шаблон опубліковано/)).toBeInTheDocument()
+  })
+
+  it('an answer after the page was left shows and keeps nothing', async () => {
+    let finish = () => {}
+    server.answer = (sent) =>
+      new Promise((resolve) => {
+        finish = () => resolve(accept(sent))
+      })
+    const { client, router } = await show()
+    await type('mine')
+    await openConfirm()
+    fireEvent.click(publishButton())
+    await waitFor(() => expect(server.posts).toHaveLength(1))
+    act(() => void router.navigate({ to: '/admin/contracts' } as never))
+    fireEvent.click(await screen.findByRole('button', { name: 'Покинути' }))
+    await screen.findByText('list page')
+    await act(async () => finish())
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(client.getQueryData(['contract-template', 'SENIOR'])).toMatchObject({ version: 3 })
+    expect(client.getQueryState(['contract-template', 'SENIOR'])?.isInvalidated).toBe(true)
+  })
+})
+
+describe('the preview', () => {
+  it('prints the text as it is now, and a new one on request', async () => {
+    await show()
+    await type('draft text')
+    fireEvent.click(screen.getByTestId('preview-template-button'))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Попередній перегляд PDF: Сеньйор' })
+    expect(await within(dialog).findByTitle(/contract-preview-SENIOR/)).toHaveAttribute(
+      'src',
+      'blob:pdf',
+    )
+    const calls = () =>
+      api.post.mock.calls.filter(([url]) => url === '/contracts/templates/preview-pdf')
+    expect(calls()).toHaveLength(1)
+    expect(calls()[0]![1]).toEqual({ bodyMarkdown: 'draft text', role: 'SENIOR' })
+    expect(calls()[0]![2]).toMatchObject({ responseType: 'blob' })
+
+    fireEvent.click(screen.getByTestId('preview-dialog-refresh'))
+    await waitFor(() => expect(calls()).toHaveLength(2))
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:pdf')
+    fireEvent.click(screen.getByTestId('preview-dialog-close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('a failure is shown; an answer after the close makes no file', async () => {
+    api.post.mockRejectedValueOnce(refused(500))
+    await show()
+    await text()
+    fireEvent.click(screen.getByTestId('preview-template-button'))
+    expect(await screen.findByText(/Не вдалося завантажити/)).toBeInTheDocument()
+
+    let finish = () => {}
+    api.post.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ data: new Blob([]) })
+      }),
+    )
+    fireEvent.click(screen.getByTestId('preview-dialog-refresh'))
+    fireEvent.click(screen.getByTestId('preview-dialog-close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await act(async () => finish())
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+})
+
+describe('the variables', () => {
+  it('stand beside the text on a desktop; a press inserts at the cursor and returns to the text', async () => {
+    await show(1024)
+    await text()
+    const panel = screen.getByRole('region', { name: 'Змінні шаблону' })
+    expect(screen.queryByTestId('open-variables-button')).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByTestId('insert-custom-var-city'))
+    expect(view.dispatch).toHaveBeenCalledExactlyOnceWith({ insert: '{{city}}' })
+    expect(view.focus).toHaveBeenCalledOnce()
+    fireEvent.click(within(panel).getByTestId('system-vars-toggle'))
+    expect(within(panel).getByTestId('system-var-value-companyName')).toHaveTextContent(
+      'Test Company',
+    )
+  })
+
+  it('open in a panel on a tablet, which closes after an insert', async () => {
+    await show(768)
+    await text()
+    expect(screen.queryByTestId('variables-panel-wrapper')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('open-variables-button'))
+    const panel = await screen.findByRole('dialog', { name: 'Змінні шаблону' })
+    fireEvent.click(within(panel).getByTestId('insert-custom-var-city'))
+    expect(view.dispatch).toHaveBeenCalledExactlyOnceWith({ insert: '{{city}}' })
+    expect(view.focus).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('a removed variable is a change, listed in the question', async () => {
+    await show()
+    await text()
+    fireEvent.click(screen.getByTestId('delete-cv-city'))
+    fireEvent.click(await screen.findByTestId('delete-cv-confirm-button'))
+    expect(await screen.findByText('Є неопубліковані зміни')).toBeInTheDocument()
+    const dialog = await openConfirm()
+    expect(dialog).toHaveTextContent('Зміни1 змінна')
+    fireEvent.click(button('Показати зміни'))
+    expect(screen.getByTestId('publish-variable-changes')).toHaveTextContent('{{city}}Місто: Київ')
+    fireEvent.click(publishButton())
+    await waitFor(() => expect(server.posts).toHaveLength(1))
+    expect(server.posts[0]).toMatchObject({ customVariables: [] })
+  })
+})
+
+describe('on the phone', () => {
+  it('is a reading view: formatted text with every variable marked, no source', async () => {
+    server.current = row({
+      bodyMarkdown:
+        '# Title {{role}}\n\nHi **{{employeeName}}** of {{city}}\n\n| A {{a}} |\n| - |\n| {{salary}} |\n\n- _{{phone}}_\n- {{x}}',
+    })
+    await show(375)
+
+    const article = await screen.findByRole('article', { name: 'Текст шаблону' })
+    expect(
+      within(article)
+        .getAllByRole('mark')
+        .map((mark) => mark.textContent),
+    ).toEqual([
+      '{{role}}',
+      '{{employeeName}}',
+      '{{city}}',
+      '{{a}}',
+      '{{salary}}',
+      '{{phone}}',
+      '{{x}}',
+    ])
+    expect(within(article).getByRole('heading', { level: 3 })).toHaveTextContent('Title {{role}}')
+    expect(within(article).getByRole('table')).toBeInTheDocument()
+    expect(article).not.toHaveTextContent('**')
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('back-button')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('publish-template-button')).not.toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Текст редагується на планшеті або комп’ютері. Тут можна змінити власні змінні.',
+      ),
+    ).toBeInTheDocument()
+    expect(button('Попередній перегляд')).toBeEnabled()
+  })
+
+  it('changes the name and the default value of a custom variable, through the same question', async () => {
+    await show(375)
+    fireEvent.click(await screen.findByTestId('open-variables-button'))
+    const sheet = await screen.findByRole('dialog', { name: 'Власні змінні' })
+    const send = within(sheet).getByTestId('phone-publish-button')
+    expect(send).toBeDisabled()
+
+    const name = within(sheet).getByRole('textbox', { name: 'Назва' })
+    fireEvent.change(name, { target: { value: '' } })
+    expect(name).toBeInvalid()
+    expect(send).toBeDisabled()
+    fireEvent.change(name, { target: { value: 'Місто підписання' } })
+    expect(name).toBeValid()
+    fireEvent.change(
+      within(sheet).getByRole('textbox', { name: 'Значення за замовчуванням (необов’язково)' }),
+      { target: { value: 'Львів' } },
+    )
+    fireEvent.click(send)
+
+    const dialog = await screen.findByRole('alertdialog')
+    expect(server.posts).toEqual([])
+    expect(dialog).toHaveTextContent('Зміни1 змінна')
+    fireEvent.click(button('Показати зміни'))
+    expect(screen.getByTestId('publish-variable-changes')).toHaveTextContent(
+      '{{city}}Місто: КиївМісто підписання: Львів',
+    )
+    fireEvent.click(publishButton())
+    await shownVersion('Версія 4')
+    expect(server.posts).toEqual([
+      {
+        targetRole: 'SENIOR',
+        bodyMarkdown: 'line one\nline two {{employeeName}}\n',
+        customVariables: [{ key: 'city', label: 'Місто підписання', defaultValue: 'Львів' }],
+      },
+    ])
+  })
+
+  it('closing the sheet keeps what was typed, and leaving asks', async () => {
+    const { router } = await show(375)
+    fireEvent.click(await screen.findByTestId('open-variables-button'))
+    const sheet = await screen.findByRole('dialog')
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Назва' }), {
+      target: { value: 'Інше' },
+    })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Закрити' }))
+    expect(await screen.findByText('Є неопубліковані зміни')).toBeInTheDocument()
+    act(() => void router.navigate({ to: '/admin/contracts' } as never))
+    expect(await screen.findByText('Покинути шаблон?')).toBeInTheDocument()
+  })
+
+  it('a template without custom variables says so', async () => {
+    server.current = row({ customVariables: [] })
+    await show(375)
+    fireEvent.click(await screen.findByTestId('open-variables-button'))
+    expect(await screen.findByText('Кастомні змінні не додані')).toBeInTheDocument()
+    expect(screen.getByTestId('phone-publish-button')).toBeDisabled()
+  })
+})

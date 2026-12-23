@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
+import type { ContractTargetRole, ContractTemplateRow } from '@crm/shared'
+import { api } from '@/lib/axios'
+import { getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
+import { contentOf, sameContent, type TemplateContent, type TemplateDraft } from './template-draft'
+
+/** Another version was published since the draft was started; nothing has been sent. */
+class TemplateMoved extends Error {}
+/** The check before the publish failed, so nothing has been sent. */
+class NotSent extends Error {}
+
+const templateKey = (role: ContractTargetRole) => ['contract-template', role]
+
+const fetchTemplate = async (role: ContractTargetRole) => {
+  const res = await api.get<ContractTemplateRow | null>(`/contracts/templates/current/${role}`)
+  return res.data || null
+}
+
+/**
+ * The template of one role, the admin's unpublished changes to it, and the publish.
+ *
+ * A publish makes a new version that the next people sign, so it is one request per press, it never
+ * covers a version that appeared meanwhile, and an answer that did not come is neither a success
+ * nor a failure: the page asks the server what is published before it sends again.
+ */
+export function useTemplatePublish(role: ContractTargetRole) {
+  const { t } = useLingui()
+  const client = useQueryClient()
+  const [edited, setEdited] = useState<TemplateDraft | null>(null)
+  /** Sent, and no answer came. */
+  const [unanswered, setUnanswered] = useState<TemplateDraft | null>(null)
+
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  const query = useQuery<ContractTemplateRow | null>({
+    queryKey: templateKey(role),
+    queryFn: () => fetchTemplate(role),
+    staleTime: 30_000,
+  })
+  const template = query.data ?? null
+  const published = contentOf(template)
+
+  // Text typed and then undone is no change: the page follows the published version again.
+  const draft = edited && !sameContent(edited, contentOf(edited.base)) ? edited : null
+  const content: TemplateContent = draft ?? published
+  const dirty = draft !== null && !sameContent(draft, published)
+  const conflict = dirty && draft.base?.id !== template?.id
+
+  /** The unanswered version is on the server after all. */
+  const landed = (sent: TemplateDraft, row: ContractTemplateRow | null) =>
+    row !== null && row.id !== sent.base?.id && sameContent(contentOf(row), sent)
+  const unknown = unanswered !== null && !landed(unanswered, template) && !conflict
+
+  const done = (row: ContractTemplateRow) => {
+    void client.invalidateQueries({ queryKey: ['contract-templates-all'] })
+    if (!mounted.current) {
+      // Left meanwhile, perhaps for another account: nothing of this answer is kept or shown.
+      void client.invalidateQueries({ queryKey: templateKey(role) })
+      return
+    }
+    client.setQueryData(templateKey(role), row)
+    setEdited(null)
+    setUnanswered(null)
+    toast.success(t`Шаблон опубліковано`)
+  }
+
+  const publishing = useMutation({
+    mutationKey: ['publish-contract-template', role],
+    mutationFn: async (sent: TemplateDraft) => {
+      // The API has no expected version (API wish in the task notes), so the page looks first.
+      const now = await client
+        .fetchQuery<ContractTemplateRow | null>({
+          queryKey: templateKey(role),
+          queryFn: () => fetchTemplate(role),
+          staleTime: 0,
+        })
+        .catch(() => {
+          throw new NotSent()
+        })
+      if (now?.id !== sent.base?.id) throw new TemplateMoved()
+      const res = await api.post<ContractTemplateRow>('/contracts/templates', {
+        targetRole: role,
+        bodyMarkdown: sent.body,
+        customVariables: sent.variables,
+      })
+      return res.data
+    },
+    retry: false,
+  })
+
+  const publish = async (): Promise<boolean> => {
+    if (publishing.isPending || client.isMutating({ mutationKey: ['publish-contract-template'] }))
+      return false
+    const sent = draft ?? { base: template, ...published }
+    try {
+      done(await publishing.mutateAsync(sent))
+      return true
+    } catch (error) {
+      if (error instanceof TemplateMoved) {
+        // Nothing was changed here either: the page simply shows the newer version.
+        if (!draft) toast.info(t`Уже опубліковано новішу версію`)
+        return true
+      }
+      if (!(error instanceof NotSent) && hasNoAnswer(error)) setUnanswered(sent)
+      return false
+    }
+  }
+
+  /** Asks the server what is published now, after a publish that got no answer. */
+  const check = async (): Promise<boolean> => {
+    const { data, isError } = await query.refetch()
+    if (isError) {
+      toast.error(t`Не вдалося перевірити. Спробуйте ще раз`)
+      return false
+    }
+    if (data && landed(unanswered!, data)) {
+      done(data)
+      return true
+    }
+    setUnanswered(null)
+    publishing.reset()
+    // Someone else's version: the page shows the conflict.
+    if (data?.id !== unanswered!.base?.id) return true
+    toast.info(t`Нова версія не з’явилася. Можна опублікувати ще раз`)
+    return false
+  }
+
+  const { error } = publishing
+  return {
+    query,
+    template,
+    content,
+    dirty,
+    conflict,
+    unknown,
+    pending: publishing.isPending,
+    checking: query.isFetching,
+    failure:
+      error === null || error instanceof TemplateMoved || unanswered
+        ? null
+        : error instanceof NotSent
+          ? t`Не вдалося перевірити поточну версію, тож шаблон не надіслано`
+          : `${t`Не вдалося опублікувати шаблон`}. ${getApiErrorMessage(error)}`,
+    edit: (change: Partial<TemplateContent>) =>
+      setEdited({ ...content, ...change, base: draft ? draft.base : template }),
+    /** The admin has seen that a newer version exists and keeps the own text. */
+    keepMine: () => {
+      setEdited({ ...content, base: template })
+      setUnanswered(null)
+    },
+    takeTheirs: () => {
+      setEdited(null)
+      setUnanswered(null)
+    },
+    forgetFailure: () => publishing.reset(),
+    publish,
+    check,
+  }
+}
+
+export type TemplatePublish = ReturnType<typeof useTemplatePublish>

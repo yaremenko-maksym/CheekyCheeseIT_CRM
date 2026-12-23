@@ -69,17 +69,17 @@ function SystemVariableRow({
     >
       <div className="flex flex-col gap-0.5 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <code className="min-w-0 break-all rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] text-primary">
+          <code className="min-w-0 break-all rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[13px] text-primary">
             {token}
           </code>
           {isUsed && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+            <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
               <Check className="h-3 w-3" />
               <Trans>Використовується в тексті</Trans>
             </span>
           )}
         </div>
-        <p className="text-[11px] text-muted-foreground leading-snug">{description}</p>
+        <p className="text-[13px] text-muted-foreground leading-snug">{description}</p>
         {companyValue !== undefined &&
           (companyValue.trim() ? (
             <p
@@ -92,18 +92,18 @@ function SystemVariableRow({
           ) : (
             <Badge
               variant="outline"
-              className="h-5 w-fit border-amber-500/50 px-1.5 text-[10px] text-amber-600 dark:text-amber-400"
+              className="h-5 w-fit border-amber-500/50 px-1.5 text-xs text-amber-600 dark:text-amber-400"
               data-testid={`system-var-empty-${varKey}`}
             >
               <Trans>Не заповнено</Trans>
             </Badge>
           ))}
-        <p className="text-[10px] text-muted-foreground">{source}</p>
+        <p className="text-xs text-muted-foreground">{source}</p>
       </div>
       <Button
         variant="ghost"
         size="sm"
-        className="h-7 shrink-0 px-2 text-xs"
+        className="h-11 shrink-0 px-2 text-[13px] lg:pointer-fine:h-7"
         onClick={() => onInsert(token)}
         // Stryker disable next-line StringLiteral: aria-label duplicates the visible "Вставити" text (Trans below); no test reads the accessible name separately from the visible label for this button.
         aria-label={t`Вставити ${token}`}
@@ -156,11 +156,11 @@ function CustomVariableRow({
       >
         <div className="flex flex-col gap-0.5 min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="min-w-0 break-all rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] text-amber-700 dark:text-amber-300">
+            <span className="min-w-0 break-all rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[13px] text-amber-700 dark:text-amber-300">
               {token}
             </span>
             {isUsed && (
-              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+              <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
                 <Check className="h-3 w-3" />
                 <Trans>Використовується в тексті</Trans>
               </span>
@@ -180,16 +180,16 @@ function CustomVariableRow({
                   setEditing(false)
                 }
               }}
-              className="h-6 text-xs py-0 px-1.5 mt-0.5"
+              className="mt-0.5 h-11 px-2 text-base lg:pointer-fine:h-8 lg:pointer-fine:text-sm"
               autoFocus
               data-testid={`cv-label-edit-${variable.key}`}
             />
           ) : (
-            <p className="text-[11px] text-muted-foreground">{variable.label}</p>
+            <p className="text-[13px] text-muted-foreground">{variable.label}</p>
           )}
 
           {variable.defaultValue && (
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               <Trans>За замовчуванням: {variable.defaultValue}</Trans>
             </p>
           )}
@@ -199,7 +199,7 @@ function CustomVariableRow({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-xs"
+            className="h-11 px-2 text-[13px] lg:pointer-fine:h-7"
             onClick={() => onInsert(token)}
             aria-label={t`Вставити ${token}`}
             data-testid={`insert-custom-var-${variable.key}`}
@@ -209,7 +209,7 @@ function CustomVariableRow({
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7"
+            className="h-11 w-11 lg:pointer-fine:h-7 lg:pointer-fine:w-7"
             onClick={() => {
               setEditing(true)
               setTimeout(() => inputRef.current?.focus(), 0)
@@ -222,7 +222,7 @@ function CustomVariableRow({
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
+            className="h-11 w-11 text-destructive lg:pointer-fine:h-7 lg:pointer-fine:w-7 hover:text-destructive hover:bg-destructive/10"
             onClick={() => setDeleteOpen(true)}
             aria-label={t`Видалити змінну ${variable.key}`}
             data-testid={`delete-cv-${variable.key}`}
@@ -267,9 +267,9 @@ function SyncWarningBanner({
       </div>
 
       {orphanedCustom.map((key) => (
-        <div key={key} className="text-[11px] text-amber-700 dark:text-amber-300/80">
+        <div key={key} className="text-[13px] text-amber-700 dark:text-amber-300/80">
           <Trans>
-            <code className="rounded bg-amber-500/20 px-1 font-mono">{`{{${key}}}`}</code> — додана,
+            <code className="rounded bg-amber-500/20 px-1 font-mono">{`{{${key}}}`}</code> додана,
             але не використовується в тексті
           </Trans>
         </div>
@@ -277,16 +277,16 @@ function SyncWarningBanner({
 
       {unknownInText.map((key) => (
         <div key={key} className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-amber-700 dark:text-amber-300/80">
+          <span className="text-[13px] text-amber-700 dark:text-amber-300/80">
             <Trans>
-              <code className="rounded bg-amber-500/20 px-1 font-mono">{`{{${key}}}`}</code> —
+              <code className="rounded bg-amber-500/20 px-1 font-mono">{`{{${key}}}`}</code>{' '}
               використовується, але не зареєстрована
             </Trans>
           </span>
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 shrink-0 px-2 text-[11px] text-amber-700 dark:text-amber-300 hover:bg-amber-500/15"
+            className="h-11 shrink-0 px-2 lg:pointer-fine:h-7 text-[13px] text-amber-700 dark:text-amber-300 hover:bg-amber-500/15"
             onClick={() => onRegisterUnknown(key)}
             data-testid={`register-unknown-${key}`}
           >
@@ -377,14 +377,14 @@ export function VariablesPanel({
             <span className="text-xs font-semibold text-foreground">
               <Trans>Кастомні змінні</Trans>
             </span>
-            <Badge variant="secondary" className="text-[10px] h-4 px-1.5">
+            <Badge variant="secondary" className="h-5 text-xs px-1.5">
               {customVariables.length}
             </Badge>
           </div>
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 gap-1.5 px-2 text-xs"
+            className="h-11 gap-1.5 px-2 text-[13px] lg:pointer-fine:h-7"
             onClick={handleOpenAdd}
             data-testid="add-custom-variable-button"
           >
@@ -394,7 +394,7 @@ export function VariablesPanel({
         </div>
 
         {customVariables.length === 0 ? (
-          <p className="px-2 text-[11px] text-muted-foreground italic">
+          <p className="px-2 text-[13px] text-muted-foreground italic">
             <Trans>Кастомні змінні не додані</Trans>
           </p>
         ) : (
@@ -417,7 +417,7 @@ export function VariablesPanel({
       <div>
         <button
           type="button"
-          className="flex w-full items-center gap-2 mb-1.5 px-1 hover:opacity-80 transition-opacity"
+          className="mb-1.5 flex min-h-11 w-full items-center gap-2 rounded-md px-1 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:min-h-8"
           onClick={() => setSystemCollapsed((v) => !v)}
           aria-expanded={!systemCollapsed}
           data-testid="system-vars-toggle"
@@ -430,11 +430,11 @@ export function VariablesPanel({
           <span className="text-xs font-semibold text-foreground">
             <Trans>Системні змінні</Trans>
           </span>
-          <Badge variant="secondary" className="text-[10px] h-4 px-1.5">
+          <Badge variant="secondary" className="h-5 text-xs px-1.5">
             {systemEntries.length}
           </Badge>
           {systemUsed.size > 0 && (
-            <span className="ml-auto text-[10px] text-muted-foreground">
+            <span className="ml-auto text-xs text-muted-foreground">
               {t`використовується ${systemUsed.size}`}
             </span>
           )}
@@ -444,7 +444,7 @@ export function VariablesPanel({
             {systemEntries.map(([key, description]) => (
               <Fragment key={key}>
                 {key === COMPANY_DETAIL_KEYS[0] && (
-                  // A new tab: the editor has no unsaved-changes guard, so leaving it loses the text.
+                  // A new tab, so the text in the editor stays open.
                   <Link
                     to="/admin/company"
                     target="_blank"

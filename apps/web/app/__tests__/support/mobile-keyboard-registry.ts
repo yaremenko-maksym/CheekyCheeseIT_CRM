@@ -370,6 +370,10 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'testid:cv-default-input':
     'Example default value for a custom contract variable — arbitrary free text (could be a city, a date spelled out, anything the template author wants).',
 
+  // ---- admin/components/contracts/VariablesSheet.tsx ----
+  'app/routes/_authenticated/admin/components/contracts/VariablesSheet.tsx#1':
+    'The display label or the default value of a custom contract variable: free text, as in AddCustomVariableDialog.',
+
   // ---- contracts/VariablesPanel.tsx ----
   'app/components/contracts/VariablesPanel.tsx#1':
     "Inline rename of a contract variable's display label — same free-text Russian label as cv-label-input.",

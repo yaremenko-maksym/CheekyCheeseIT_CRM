@@ -2,7 +2,7 @@
  * admin-templates.spec.ts — Phase 6C E2E tests
  *
  * Coverage (AC 6C-8):
- * 1. ADMIN opens /admin/contracts → sees 4 role cards,
+ * 1. ADMIN opens /admin/contracts → sees a row per role,
  *    clicks SENIOR editor, opens the PDF preview, publishes new version → toast shown
  * 2. ADMIN publishes new ToS version → onboarding-status invalidated
  *    (soft-notify banner visible for an onboarded user)
@@ -15,6 +15,7 @@
 
 import { test as base, expect, type Page, type Route } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -136,14 +137,14 @@ const test = base.extend<LocalFixtures>({
 // AC 6C-8 — Scenario 1: ADMIN edits SENIOR contract + publishes
 // ---------------------------------------------------------------------------
 
-test('ADMIN sees 5 role cards, edits SENIOR contract, publishes new version', async ({
+test('ADMIN sees 5 role rows, edits SENIOR contract, publishes new version', async ({
   asAdmin: page,
 }) => {
   await page.goto('/admin/contracts')
 
-  // All 5 role cards should render
+  // All 5 role rows should render
   for (const role of ['hr', 'senior', 'junior', 'drop', 'manager']) {
-    await expect(page.getByTestId(`contract-template-card-${role}`)).toBeVisible()
+    await expect(page.getByTestId(`contract-template-row-${role}`)).toBeVisible()
   }
 
   // Click to open SENIOR editor
@@ -173,12 +174,13 @@ test('ADMIN sees 5 role cards, edits SENIOR contract, publishes new version', as
   await page.getByTestId('publish-template-button').click()
   await expect(page.getByTestId('publish-confirm-dialog')).toBeVisible()
 
-  // Diff panel visible inside the confirm dialog
+  // The diff opens inside the confirm dialog on request
+  await page.getByRole('button', { name: 'Показати зміни' }).click()
   await expect(page.locator('[data-testid^="markdown-diff"]')).toBeVisible()
 
   await page.getByTestId('confirm-publish-button').click()
 
-  // Success toast («Шаблон договору для ролі «…» опубліковано») — scoped to the toast region.
+  // Success toast («Шаблон опубліковано»), scoped to the toast region.
   await expect(
     page.getByRole('region', { name: /Notifications/ }).getByText(/опубліковано/),
   ).toBeVisible()
@@ -254,7 +256,7 @@ test('non-ADMIN navigating to /admin is redirected to /', async ({ asSenior: pag
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/?(\?.*)?$/, { timeout: 8_000 })
 
   // No admin editor content leaks to the SENIOR.
-  await expect(page.getByTestId('contract-template-card-senior')).toHaveCount(0)
+  await expect(page.getByTestId('contract-template-row-senior')).toHaveCount(0)
 })
 
 // ---------------------------------------------------------------------------
@@ -287,4 +289,175 @@ test('ADMIN can preview archived ToS version in history list', async ({ asAdmin:
   // Back to active button returns to active view
   await page.getByTestId('back-to-active-tos').click()
   await expect(page.getByText(/Перегляд архівної версії/)).not.toBeVisible()
+})
+
+// ---------------------------------------------------------------------------
+// Redesign v2, Task 3.2: the list and the editor on every width
+// ---------------------------------------------------------------------------
+
+const EDITOR = '/admin/contracts/senior'
+
+async function countPublishes(page: Page): Promise<Record<string, unknown>[]> {
+  const sent: Record<string, unknown>[] = []
+  await page.route(`${API_GLOB}/contracts/templates`, async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    sent.push(r.request().postDataJSON() as Record<string, unknown>)
+    // Long enough for a second press on the same button.
+    await new Promise((done) => setTimeout(done, 300))
+    return r.fallback()
+  })
+  return sent
+}
+
+async function expectNoPageOverflow(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+}
+
+test('contract templates fit every width, with 44 px targets on a phone', async ({
+  asAdmin: page,
+}) => {
+  await page.goto('/admin/contracts')
+  for (const width of [1440, 1024, 768, 640, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(page.getByRole('table')).toHaveCount(width < 640 ? 0 : 1)
+    await expect(page.locator('[data-testid^="contract-template-row-"]')).toHaveCount(5)
+    await expectNoPageOverflow(page)
+  }
+  // The loop ends on the phone.
+  const row = page.getByTestId('contract-template-edit-manager')
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(64)
+  await page.goto(EDITOR)
+  await expect(page.getByTestId('contract-template-text')).toBeVisible()
+  for (const width of [320, 375, 640, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(page.locator('.cm-editor')).toHaveCount(width < 640 ? 0 : 1)
+    await expect(page.getByTestId('contract-template-text')).toHaveCount(width < 640 ? 1 : 0)
+    await expect(page.getByTestId('variables-panel-wrapper')).toHaveCount(width < 1024 ? 0 : 1)
+    await expectNoPageOverflow(page)
+    const targets = width < 640 ? ['open-variables-button', 'preview-template-button'] : []
+    for (const id of targets)
+      expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+})
+
+test('typing in the editor never runs a shortcut, and leaving asks about the text', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(EDITOR)
+  const editor = page.getByRole('textbox', { name: 'Текст шаблону' })
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('c/?gd')
+  await expect(editor).toContainText('c/?gd')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`${EDITOR}$`))
+
+  await page.getByTestId('admin-templates-tab-tos').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Залишитися' }).click()
+  await expect(editor).toContainText('c/?gd')
+  await page.goBack()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Покинути' }).click()
+  await expect(page).not.toHaveURL(new RegExp(EDITOR))
+})
+
+test('a variable goes in at the cursor, and the publish is one request', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const log = recordNetwork(page)
+  await page.goto(EDITOR)
+  const editor = page.getByRole('textbox', { name: 'Текст шаблону' })
+  await expect(editor).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expectNoDuplicates(await log.stop())
+
+  const sent = await countPublishes(page)
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+Home')
+  await page.getByTestId('system-vars-toggle').click()
+  await page.getByTestId('insert-var-role').click()
+  await expect(editor).toBeFocused()
+  await page.keyboard.type(' x')
+  await expect(editor).toContainText('{{role}} x# MSA Senior')
+
+  await page.getByTestId('publish-template-button').click()
+  await page.getByTestId('confirm-publish-button').dblclick()
+  await expect(page.getByTestId('publish-confirm-dialog')).toBeHidden()
+  await expect(page.getByTestId('template-version')).toHaveText('Версія 4')
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.bodyMarkdown).toBe(`{{role}} x${CONTRACT_TEMPLATE_SENIOR.bodyMarkdown}`)
+})
+
+test('crossing a breakpoint asks the server nothing and keeps the text', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(EDITOR)
+  const editor = page.getByRole('textbox', { name: 'Текст шаблону' })
+  await editor.click()
+  await page.keyboard.type('KEPT')
+  await page.waitForLoadState('networkidle')
+
+  const log = recordNetwork(page)
+  await page.setViewportSize({ width: 375, height: 800 })
+  await expect(page.getByTestId('contract-template-text')).toContainText('KEPT')
+  await page.setViewportSize({ width: 768, height: 900 })
+  await expect(editor).toContainText('KEPT')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByTestId('variables-panel-wrapper')).toBeVisible()
+  await page.waitForTimeout(500) // let any refetch a remount would trigger go out
+  expect((await log.stop()).requests).toBe(0)
+})
+
+test('the phone publishes a changed variable through the same question', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await page.route(new RegExp(`${API_RE}/contracts/templates/current/SENIOR$`), (r) =>
+    jsonOk(r, {
+      ...CONTRACT_TEMPLATE_SENIOR,
+      customVariables: [{ key: 'city', label: 'Місто', defaultValue: 'Київ' }],
+    }),
+  )
+  const sent = await countPublishes(page)
+  await page.goto(EDITOR)
+  await page.getByTestId('open-variables-button').click()
+  const sheet = page.getByRole('dialog', { name: 'Власні змінні' })
+  await sheet.getByRole('textbox', { name: /^Значення за замовчуванням/ }).fill('Львів')
+  await sheet.getByTestId('phone-publish-button').click()
+  const question = page.getByTestId('publish-confirm-dialog')
+  await expect(question).toContainText('1 змінна')
+  await expect(page.getByTestId('cancel-button')).toBeFocused()
+  expect(sent).toHaveLength(0)
+  await page.getByTestId('confirm-publish-button').click()
+  await expect(question).toBeHidden()
+  await expect(page.getByTestId('template-version')).toHaveText('Версія 4')
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.customVariables).toEqual([{ key: 'city', label: 'Місто', defaultValue: 'Львів' }])
+})
+
+test('an unanswered publish is checked before it can be sent again', async ({ asAdmin: page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(EDITOR)
+  const editor = page.getByRole('textbox', { name: 'Текст шаблону' })
+  await editor.click()
+  await page.keyboard.type('NEW')
+  let posts = 0
+  await page.route(`${API_GLOB}/contracts/templates`, (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    posts += 1
+    return r.abort('connectionreset')
+  })
+  await page.getByTestId('publish-template-button').click()
+  await page.getByTestId('confirm-publish-button').click()
+  await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText('невідомо')
+  await expect(page.getByTestId('confirm-publish-button')).toHaveCount(0)
+  await page.getByTestId('check-publish-button').click()
+  await expect(page.getByTestId('confirm-publish-button')).toBeVisible()
+  await expect(editor).toContainText('NEW')
+  expect(posts).toBe(1)
 })
