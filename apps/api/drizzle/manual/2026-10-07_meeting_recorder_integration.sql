@@ -1,6 +1,9 @@
 -- Meeting Recorder integration foundation.
 -- Idempotent and additive: safe to re-run after a successful apply.
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS meeting_recorder_connections (

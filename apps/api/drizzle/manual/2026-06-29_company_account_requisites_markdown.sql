@@ -12,5 +12,8 @@
 -- Idempotent (IF NOT EXISTS) so a re-run is safe. Matches exactly the column
 -- drizzle-kit generates for `text('requisites_markdown')` on company_account.
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 ALTER TABLE "company_account"
   ADD COLUMN IF NOT EXISTS "requisites_markdown" text;
