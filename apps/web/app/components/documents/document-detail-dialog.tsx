@@ -127,7 +127,7 @@ interface ContractBlobState {
  * Загружает PDF контракта через same-origin API (/api/users/:id/contract/pdf).
  * Не кешируется в SW (no-store). Revoke при закрытии.
  */
-function useContractBlob(userId: string | undefined, open: boolean): ContractBlobState {
+export function useContractBlob(userId: string | undefined, open: boolean): ContractBlobState {
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [hasError, setHasError] = useState(false)

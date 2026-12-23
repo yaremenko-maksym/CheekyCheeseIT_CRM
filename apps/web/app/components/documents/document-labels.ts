@@ -18,18 +18,9 @@
  * copy. Every consumer now reads this hub, so a second category map cannot
  * reappear without disagreeing with it.
  *
- * `CATEGORY_LABEL_MESSAGES_LOWER` exists ONLY because `.toLowerCase()` on
- * the RESULT of `i18n._()` is banned (Global Constraints, this wave's plan):
- * calling `.toLowerCase()` on a resolved uk/en string can corrupt letters
- * Lingui's macro never sees (and produces text no catalog entry pins), so
- * every lower-case rendering gets its OWN `msg` template instead of being
- * derived at runtime. `documents.tsx`'s document-count chip
- * (`· <category>`) is the only current consumer.
- *
  * `DOCUMENT_STATUS_MESSAGES` and `DELETE_CONFIRM_MESSAGES` are defined here
  * and consumed by `document-status-badge.tsx`, `document-card.tsx`,
- * `document-row.tsx` and `document-detail-dialog.tsx` (PR2); `upload-
- * document-dialog.tsx` (PR3) imports the same canon instead of
+ * `document-detail-dialog.tsx` and the /documents screen, which import one canon instead of
  * re-inventing its own wording — the exact failure the per-file maps
  * had (COPY-H-docs-4: `READY_TO_SIGN` reads "Готово к подписи" in one place
  * and "Ожидает подписи" in another for the same semantic status).
@@ -65,22 +56,6 @@ export const CATEGORY_LABEL_MESSAGES = {
   INVOICE: msg`Рахунок`,
 } satisfies Record<DocumentCategory, MessageDescriptor>
 
-/**
- * Lower-case counterpart of `CATEGORY_LABEL_MESSAGES`, its OWN `msg`
- * template per entry — never `.toLowerCase()` on `i18n._(CATEGORY_LABEL_
- * MESSAGES[cat])` (see file header). Used by the /documents count chip
- * (`«12 документів · договір»`).
- */
-export const CATEGORY_LABEL_MESSAGES_LOWER = {
-  RESUME: msg`резюме`,
-  SCAN: msg`скан`,
-  CONTRACT: msg`договір`,
-  RECEIPT: msg`чек`,
-  AVATAR: msg`аватар`,
-  LOGO: msg`логотип`,
-  INVOICE: msg`рахунок`,
-} satisfies Record<DocumentCategory, MessageDescriptor>
-
 // ---------------------------------------------------------------------------
 // Status canon (COPY-H-docs-4)
 // ---------------------------------------------------------------------------
@@ -97,11 +72,7 @@ export const CATEGORY_LABEL_MESSAGES_LOWER = {
  * `StatusBadge` discriminated union.
  */
 export type DocumentStatusMessageKey =
-  | 'DRAFT'
-  | 'READY_TO_SIGN'
-  | 'SIGNED'
-  | 'AWAITING_SIGNATURE'
-  | 'ARCHIVED'
+  'DRAFT' | 'READY_TO_SIGN' | 'SIGNED' | 'AWAITING_SIGNATURE' | 'ARCHIVED'
 
 export const DOCUMENT_STATUS_MESSAGES = {
   DRAFT: msg`Чернетка`,

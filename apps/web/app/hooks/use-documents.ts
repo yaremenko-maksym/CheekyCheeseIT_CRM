@@ -268,16 +268,20 @@ export function useUploadDocument(): UseMutationResult<
 // Mutation: soft delete
 // ---------------------------------------------------------------------------
 
-export function useDeleteDocument(): UseMutationResult<void, Error, string> {
+/** `onDeleted` replaces the success toast: a caller that offers «Скасувати» says it itself. */
+export function useDeleteDocument(
+  onDeleted?: (id: string) => void,
+): UseMutationResult<void, Error, string> {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation<void, Error, string>({
     mutationFn: async (id: string) => {
       await api.delete(`/documents/${id}`)
     },
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
       void qc.invalidateQueries({ queryKey: ['documents'] })
-      toast.success(t`Документ перенесено в архів`)
+      if (onDeleted) onDeleted(id)
+      else toast.success(t`Документ перенесено в архів`)
     },
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося видалити документ. Спробуйте ще раз`)),

@@ -1,18 +1,14 @@
 /**
- * constants.test.ts — pins the /documents RBAC tables and the view-preference
- * storage key. Expected values are hand-written literals (the spec table
+ * constants.test.ts — pins the /documents RBAC tables. Expected values are hand-written literals (the spec table
  * «Видимость табов по ролям»), not derived from the code under test.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { Role } from '@crm/shared'
 import {
   TAB_VISIBILITY,
   UPLOADABLE_PER_ROLE,
-  VIEW_STORAGE_KEY,
   canSeeOwnerFilter,
-  getStoredView,
   isManagerInvoiceFeed,
-  setStoredView,
   showsOwnerFilter,
 } from '../constants'
 
@@ -72,32 +68,5 @@ describe('isManagerInvoiceFeed / showsOwnerFilter', () => {
   ] as const)('%s on %s -> feed %s, owner filter %s', (role, category, feed, ownerFilter) => {
     expect(isManagerInvoiceFeed(role, category)).toBe(feed)
     expect(showsOwnerFilter(role, category)).toBe(ownerFilter)
-  })
-})
-
-describe('view preference storage', () => {
-  afterEach(() => localStorage.clear())
-
-  it('uses the crm.documents.view key', () => {
-    expect(VIEW_STORAGE_KEY).toBe('crm.documents.view')
-  })
-
-  it('defaults to list, round-trips grid, ignores unknown values', () => {
-    expect(getStoredView()).toBe('list')
-    setStoredView('grid')
-    expect(localStorage.getItem('crm.documents.view')).toBe('grid')
-    expect(getStoredView()).toBe('grid')
-    localStorage.setItem('crm.documents.view', 'bogus')
-    expect(getStoredView()).toBe('list')
-  })
-
-  it('falls back to list when there is no window (SSR guard)', () => {
-    localStorage.setItem('crm.documents.view', 'grid')
-    vi.stubGlobal('window', undefined)
-    try {
-      expect(getStoredView()).toBe('list')
-    } finally {
-      vi.unstubAllGlobals()
-    }
   })
 })

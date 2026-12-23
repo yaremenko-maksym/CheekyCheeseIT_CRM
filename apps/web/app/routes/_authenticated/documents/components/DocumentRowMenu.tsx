@@ -1,0 +1,107 @@
+import { Download, Ellipsis, Eye, RotateCcw, Trash2 } from 'lucide-react'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { Document } from '@crm/shared'
+import { getDocumentDisplayName } from '@/components/documents/document-display-name'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+import type { DocumentRowActions } from '../row-actions'
+
+/** What a row, its menu and the preview can start; the page owns every action. */
+export interface DocumentHandlers {
+  onOpen: (doc: Document) => void
+  onDownload: (doc: Document) => void
+  onDelete: (doc: Document) => void
+  onRestore: (doc: Document) => void
+  onHardDelete: (doc: Document) => void
+}
+
+// Stryker disable next-line StringLiteral: item height only; happy-dom computes no layout
+const ITEM = 'min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base'
+
+export function DocumentRowMenu({
+  doc,
+  actions,
+  handlers,
+  className,
+}: {
+  doc: Document
+  actions: DocumentRowActions
+  handlers: DocumentHandlers
+  className?: string
+}) {
+  const { t, i18n } = useLingui()
+  const name = getDocumentDisplayName(i18n, doc)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          data-testid="document-row-menu"
+          aria-label={t`Дії: ${name}`}
+          className={cn(
+            'relative z-[1] flex items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent',
+            className,
+          )}
+        >
+          <Ellipsis aria-hidden className="h-4 w-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuItem
+          data-testid="document-row-view"
+          className={ITEM}
+          onSelect={() => handlers.onOpen(doc)}
+        >
+          <Eye aria-hidden />
+          <Trans>Переглянути</Trans>
+        </DropdownMenuItem>
+        {actions.download ? (
+          <DropdownMenuItem
+            data-testid="document-row-download"
+            data-track="document-download"
+            className={ITEM}
+            onSelect={() => handlers.onDownload(doc)}
+          >
+            <Download aria-hidden />
+            <Trans>Скачати</Trans>
+          </DropdownMenuItem>
+        ) : null}
+        {actions.remove ? (
+          <DropdownMenuItem
+            data-testid="document-row-delete"
+            className={cn(ITEM, 'text-destructive focus:text-destructive')}
+            onSelect={() => handlers.onDelete(doc)}
+          >
+            <Trash2 aria-hidden />
+            <Trans>Видалити</Trans>
+          </DropdownMenuItem>
+        ) : null}
+        {actions.restore ? (
+          <DropdownMenuItem
+            data-testid="document-row-restore"
+            className={ITEM}
+            onSelect={() => handlers.onRestore(doc)}
+          >
+            <RotateCcw aria-hidden />
+            <Trans>Відновити</Trans>
+          </DropdownMenuItem>
+        ) : null}
+        {actions.hardDelete ? (
+          <DropdownMenuItem
+            data-testid="document-row-hard-delete"
+            className={cn(ITEM, 'text-destructive focus:text-destructive')}
+            onSelect={() => handlers.onHardDelete(doc)}
+          >
+            <Trash2 aria-hidden />
+            <Trans>Видалити назавжди</Trans>
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
