@@ -88,7 +88,8 @@ test('a dialog opened from the profile menu gives focus back to the menu button 
 })
 
 test('after a delete the focus goes to the next card', async ({ asAdmin: page }) => {
-  const vacancy = (id: string) => ({
+  const [first, second, third] = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000000${n}`)
+  const vacancy = (id: string | undefined) => ({
     id,
     slug: id,
     title: id,
@@ -106,23 +107,25 @@ test('after a delete the focus goes to the next card', async ({ asAdmin: page })
     translations: null,
     skills: null,
     experienceMonths: null,
+    responsibilities: null,
     qualifications: null,
+    jobBenefits: null,
     workHours: null,
     salaryMin: null,
     salaryMax: null,
     salaryCurrency: null,
     salaryPeriod: null,
   })
-  let list = ['vac-1', 'vac-2', 'vac-3'].map(vacancy)
-  await page.route('**/api/vacancies', (route) => route.fulfill({ json: list }))
-  await page.route('**/api/vacancies/vac-1', (route) => {
-    list = list.filter((v) => v.id !== 'vac-1')
+  let list = [first, second, third].map(vacancy)
+  await page.route('**/api/vacancies', (route) => jsonValid(route, vacancySchema.array(), list))
+  await page.route(`**/api/vacancies/${first}`, (route) => {
+    list = list.filter((v) => v.id !== first)
     return route.fulfill({ status: 204 })
   })
   await page.goto('/vacancies')
-  await page.getByTestId('vacancy-delete-vac-1').press('Enter')
+  await page.getByTestId(`vacancy-delete-${first}`).press('Enter')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Видалити' }).click()
-  await expect(page.getByTestId('vacancy-card-vac-1')).toHaveCount(0)
+  await expect(page.getByTestId(`vacancy-card-${first}`)).toHaveCount(0)
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  await expect(page.getByTestId('vacancy-title-link-vac-2')).toBeFocused()
+  await expect(page.getByTestId(`vacancy-title-link-${second}`)).toBeFocused()
 })
