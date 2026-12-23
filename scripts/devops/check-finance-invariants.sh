@@ -64,9 +64,10 @@ lint_sql() {
   # Comments are whole lines only; everything else is code.
   code="$(tr -d '\r' <"$SQL_FILE" | grep -v '^[[:space:]]*--' | grep -v '^[[:space:]]*$' || true)"
   # Fail closed on what this line-based lint cannot see through: inline or block
-  # comments, dollar quoting, prefixed strings, backticks, and literals that span lines.
-  if grep -qE -- "--|/\*|\*/|\\\$|\`|(^|[^A-Za-z0-9_])([EeBbXx]|[Uu]&)'" <<<"$code"; then
-    echo "a construct the lint cannot parse (inline comment, dollar quote, prefixed string)"
+  # comments, dollar quoting, prefixed strings, backticks, quoted identifiers (a
+  # quote inside one would shift the literal stripping below), multi-line literals.
+  if grep -qE -- "--|/\*|\*/|\\\$|\`|\"|(^|[^A-Za-z0-9_])([EeBbXx]|[Uu]&)'" <<<"$code"; then
+    echo "a construct the lint cannot parse (inline comment, dollar quote, quoted identifier, prefixed string)"
     return 1
   fi
   if sed -e "s/[^']//g" <<<"$code" | grep -qE "^('')*'$"; then
