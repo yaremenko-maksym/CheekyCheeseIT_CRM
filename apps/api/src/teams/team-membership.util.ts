@@ -309,9 +309,10 @@ async function assertDropTeamSlot(
  * are refused. That FOR UPDATE is taken on an add by two paths only: a MANAGER add (this function, any
  * user role) and a DROP joining a DROP team (`assertDropTeamSlot`, any actor). An ADMIN add of a
  * SENIOR takes NO KEY UPDATE and re-reads the team's active senior under it. An ADMIN / HR add of any
- * other user takes KEY SHARE (`lockJoinedTeam`), which two adds share, and checks the members read
- * before the transaction only (as on main). A JUNIOR is re-checked for an active project there too,
- * and a member who left comes back once: `reactivateTeamMember` refuses the second add.
+ * other user takes KEY SHARE (`lockJoinedTeam`), which two adds share: the members read after it say
+ * who is told and whether the acting HR is still on the team, and a second active row of one user is
+ * refused by the write itself, by the unique index or by `reactivateTeamMember`. A JUNIOR is
+ * re-checked for an active project there too.
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,
