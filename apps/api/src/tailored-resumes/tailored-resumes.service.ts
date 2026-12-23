@@ -3,7 +3,7 @@
  * the per-senior detail and the PDF. RBAC is the job queue's (`tailored-access.ts`); every miss is
  * the queue's one `JOB_OPPORTUNITY_NOT_FOUND` 404. Reads never enqueue (plan D1, D10).
  */
-import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common'
+import { HttpStatus, Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import {
   parseResumeHeader,
@@ -27,7 +27,7 @@ import { apiError } from '../common/api-error'
 import { isS3NoSuchKey } from '../documents/s3-not-found.util'
 import { DEFAULT_TAILORED_RESUME_DAILY_TEAM_CAP, type Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
-import { isDeadlock } from '../database/pg-errors'
+import { findPgError, isDeadlock } from '../database/pg-errors'
 import type { DrizzleTx } from '../database/types'
 import { S3Service } from '../documents/s3.service'
 import { DETAIL_FETCH } from '../job-sourcing/ownership/dirty-work.store'
@@ -69,7 +69,7 @@ export type TailoredRow = {
   editedAt: Date | null
 }
 
-type Base = { version: number; verificationStatus: string; textLatin: boolean }
+type Base = { version: number; verificationStatus: string; textLatin: boolean | undefined }
 type Person = { displayName: string; base: Base | undefined }
 
 /** A senior the read did not find (deleted meanwhile) has no verified resume either. */
@@ -216,6 +216,8 @@ export class TailoredResumesService {
       config?.get('TAILORED_RESUME_DAILY_TEAM_CAP', { infer: true }) ??
       DEFAULT_TAILORED_RESUME_DAILY_TEAM_CAP
   }
+
+  private readonly logger = new Logger(TailoredResumesService.name)
 
   /** Generations one scope may start per Kyiv day (D12). */
   private readonly dailyCap: number
@@ -485,7 +487,7 @@ export class TailoredResumesService {
                 : {
                     version: Number(p['version']),
                     verificationStatus: String(p['verification_status']),
-                    textLatin: p['text_latin'] === true || checked.get(String(p['id'])) === true,
+                    textLatin: (p['text_latin'] as boolean | null) ?? checked.get(String(p['id'])),
                   },
           },
         ]),
@@ -495,34 +497,57 @@ export class TailoredResumesService {
 
   /**
    * Verified bases with no stored answer (verified before the flag existed, or by an API that does
-   * not know it): read their text this once and store the answer. Inside a transaction (POST) the
-   * answer is only used, because storing it would lock the base resume until the commit.
+   * not know it): read their text this once and store the answer. A person missing from the result
+   * is not verified any more. Inside a transaction (POST) the answer is only used, because storing
+   * it would lock the base resume until the commit.
    */
   private async checkTexts(
     db: SqlExecutor,
     people: readonly Record<string, unknown>[],
   ): Promise<Map<string, boolean>> {
-    const answers = new Map<string, boolean>()
-    if (people.length === 0) return answers
+    if (people.length === 0) return new Map()
     const ids = JSON.stringify(people.map((p) => p['id']))
     const { rows } = await db.execute(
       sql`SELECT user_id, content, verified_at::text AS verified_at FROM senior_resumes
            WHERE verification_status = 'VERIFIED'
              AND user_id IN (SELECT jsonb_array_elements_text(${ids}::jsonb)::uuid)`,
     )
-    for (const row of rows) {
-      const latin = isTextLatin(row['content'] as ResumeContent)
-      answers.set(String(row['user_id']), latin)
-      if (db !== this.db.db) continue
-      // Only for the verification this text was read under; a newer one brings its own answer.
+    const found = rows.map((row) => ({
+      user_id: String(row['user_id']),
+      verified_at: row['verified_at'],
+      latin: isTextLatin(row['content'] as ResumeContent),
+    }))
+    if (found.length > 0 && db === this.db.db) await this.storeTexts(db, found)
+    return new Map(found.map((f) => [f.user_id, f.latin]))
+  }
+
+  /**
+   * Stores the answers for the next reads; this read neither waits for it nor fails with it. A
+   * locked row is skipped, and so is one verified again since its text was read.
+   */
+  private async storeTexts(db: SqlExecutor, found: readonly { user_id: string }[]): Promise<void> {
+    try {
       await db.execute(
-        sql`UPDATE senior_resumes
-               SET verified_text_latin = ${latin}, verified_text_latin_at = verified_at
-             WHERE user_id = ${row['user_id']}::uuid
-               AND verified_at = ${row['verified_at']}::timestamptz`,
+        sql`UPDATE senior_resumes r
+               SET verified_text_latin = l.latin, verified_text_latin_at = l.verified_at
+              FROM (SELECT s.user_id, s.verified_at, a.latin
+                      FROM senior_resumes s
+                      JOIN jsonb_to_recordset(${JSON.stringify(found)}::jsonb)
+                             AS a(user_id uuid, verified_at timestamptz, latin boolean)
+                        ON s.user_id = a.user_id AND s.verified_at = a.verified_at
+                       FOR NO KEY UPDATE OF s SKIP LOCKED) l
+             WHERE r.user_id = l.user_id`,
+      )
+    } catch (error) {
+      // Ids and the code only: a driver error carries the statement and its values.
+      this.logger.warn(
+        JSON.stringify({
+          event: 'TAILORED_TEXT_LATIN_NOT_STORED',
+          userIds: found.map((f) => f.user_id),
+          code: findPgError(error)?.['code'],
+        }),
       )
     }
-    return answers
   }
 
   /** D1: pending only while a DETAIL_FETCH for a missing record is really queued or claimed. */

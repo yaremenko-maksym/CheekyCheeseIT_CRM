@@ -197,6 +197,44 @@ describe.skipIf(!hasDatabaseUrl())('TailoredResumesService — real Postgres (Ta
     expect(await stored()).toEqual({ latin: true, current: true })
   })
 
+  it('CR-L-2: a locked base resume does not hold the read up; the next read stores the answer', async () => {
+    const url = `/${h.id('oppFlag')}/tailored?seniorIds=${h.id('senA')},${h.id('senB')}`
+    const flags = async () =>
+      (
+        await h.sql(
+          `SELECT verified_text_latin AS latin, verified_text_latin_at = verified_at AS current
+             FROM senior_resumes WHERE user_id IN ($1, $2) ORDER BY user_id = $2`,
+          [h.id('senA'), h.id('senB')],
+        )
+      ).rows
+    const known = { latin: true, current: true }
+    await h.sql(
+      `UPDATE senior_resumes SET verified_text_latin = NULL, verified_text_latin_at = NULL,
+              content = jsonb_set(content, '{summary}', '"Backend engineer"'),
+              verified_at = '2026-12-03 10:00:00.654321+00'
+        WHERE user_id IN ($1, $2)`,
+      [h.id('senA'), h.id('senB')],
+    )
+    const holder = await h.admin.connect()
+    try {
+      await holder.query('BEGIN')
+      await holder.query(`SELECT 1 FROM senior_resumes WHERE user_id = $1 FOR UPDATE`, [
+        h.id('senA'),
+      ])
+      const read = h.call('GET', url, 'hrA')
+      const waited = new Promise<'waited'>((done) =>
+        setTimeout(() => done('waited'), 5_000).unref(),
+      )
+      expect(await Promise.race([read.then((r) => r.status), waited])).toBe(200)
+      expect(await flags()).toEqual([{ latin: null, current: null }, known])
+    } finally {
+      await holder.query('ROLLBACK')
+      holder.release()
+    }
+    expect((await h.call('GET', url, 'hrA')).status).toBe(200)
+    expect(await flags()).toEqual([known, known])
+  })
+
   it('GET pdf serves the previous PDF while a regenerate runs, and is the 404 when none exists', async () => {
     const key = `tailored/${h.tag}/previous.pdf`
     await published('oppPdf', 'READY')
