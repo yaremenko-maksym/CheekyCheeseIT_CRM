@@ -9,7 +9,7 @@ import { translateZodCode } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { type Role } from '../constants'
 import { Field, Section } from '../section'
-import { ibanPattern, rnokppPattern, usdtWalletPattern } from './validation'
+import { ibanPattern, isUsdtOnly, rnokppPattern, usdtWalletPattern } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -32,7 +32,7 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
   return (
     <form.Subscribe selector={(s) => s.values.role}>
       {(role) => {
-        const usdtOnly = role === 'SENIOR' || role === 'ADMIN'
+        const usdtOnly = isUsdtOnly(role)
         const roleLabel = i18n._(ROLE_LABEL_MESSAGES[role as Role])
         return (
           <Section title={t`Реквізити для виплат`}>

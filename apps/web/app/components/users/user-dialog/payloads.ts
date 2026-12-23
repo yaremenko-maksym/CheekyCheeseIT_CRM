@@ -16,7 +16,7 @@ import { type Role, normalizeTelegram } from '../constants'
 import { DEFAULT_DROP_SHARE_PERCENT } from './form-defaults'
 import type { SeededTeamSnapshot } from './useTeamSelection'
 import { convertAmount } from '@/routes/_authenticated/finance/constants'
-import { defaultPaymentMethod, type ExchangeRates } from './validation'
+import { defaultPaymentMethod, payoutMethod, type ExchangeRates } from './validation'
 
 /**
  * Pure payload builders extracted from `UserDialog`'s `onSubmit` closure.
@@ -133,8 +133,7 @@ export function buildCreateUserPayload(
 
   // Build payment-requisites slice. SENIOR/ADMIN are USDT-only; other
   // roles use whatever the form's `paymentMethod` field says.
-  const paymentMethod: PaymentMethod =
-    isSenior || value.role === 'ADMIN' ? 'USDT_ERC20' : value.paymentMethod
+  const paymentMethod = payoutMethod(value.role, value.paymentMethod)
 
   const payload: CreateUserPayload = {
     email: value.email.trim(),
@@ -341,10 +340,13 @@ export function buildEditUpdatePayload(
       | 'bankUahRnokpp'
       | 'bankUahBankName',
   ) => !!editingUser && value[field].trim() !== (editingUser[field] ?? '')
-  const usdt = value.paymentMethod === 'USDT_ERC20'
+  const paymentMethod = payoutMethod(value.role, value.paymentMethod)
+  const usdt = paymentMethod === 'USDT_ERC20'
   const paymentChanged =
     !!editingUser &&
-    (value.paymentMethod !== (editingUser.paymentMethod ?? defaultPaymentMethod(value.role)) ||
+    // A bank account stored under an earlier role is no change by itself: only the wallet tells.
+    (paymentMethod !==
+      payoutMethod(value.role, editingUser.paymentMethod ?? defaultPaymentMethod(value.role)) ||
       (usdt
         ? differs('walletUsdtErc20')
         : differs('bankUahRecipient') || differs('bankUahIban') || differs('bankUahRnokpp')))
@@ -430,7 +432,7 @@ export function buildEditUpdatePayload(
     // Sending paymentMethod without matching requisite fields would trip
     // `refineRequisitePresence` on the shared schema and block submit.
     ...(paymentChanged && {
-      paymentMethod: value.paymentMethod,
+      paymentMethod,
       ...(usdt
         ? { walletUsdtErc20: value.walletUsdtErc20.trim() || null }
         : {

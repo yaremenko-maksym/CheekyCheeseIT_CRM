@@ -455,6 +455,46 @@ describe('requisites', () => {
     expect(screen.queryByRole('radio', { name: 'ФОП (UAH)' })).not.toBeInTheDocument()
   })
 
+  describe.each(['SENIOR', 'ADMIN'] as const)('a %s with a stored bank account', (role) => {
+    const BANK = {
+      role,
+      paymentMethod: 'BANK_UAH_FOP',
+      walletUsdtErc20: null,
+      bankUahRecipient: 'Ткач Олег',
+      bankUahIban: IBAN,
+      bankUahRnokpp: '1234567890',
+    } as const
+
+    it('a typed wallet is sent as USDT', async () => {
+      open('requisites', BANK)
+      type(/^Гаманець USDT/, NEW_WALLET)
+      await save()
+      expect(screen.getByTestId('money-change-paymentMethod')).toHaveTextContent('USDT ERC-20')
+      await userEvent.click(screen.getByRole('button', { name: 'Зберегти зміну' }))
+      await waitFor(() =>
+        expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me/requisites', {
+          paymentMethod: 'USDT_ERC20',
+          walletUsdtErc20: NEW_WALLET,
+          walletUsdtLabel: null,
+        }),
+      )
+    })
+
+    it('an untouched form sends nothing', async () => {
+      open('requisites', BANK)
+      await save()
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(http.patch).not.toHaveBeenCalled()
+    })
+  })
+
+  it('a SENIOR with nothing stored reads that the address is missing', async () => {
+    open('requisites', { role: 'SENIOR', paymentMethod: null, walletUsdtErc20: null })
+    await save()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('user-dialog-wallet')).toBeInvalid()
+  })
+
   it('requisites without a change close without a request, a first save goes', async () => {
     open('requisites')
     await save()

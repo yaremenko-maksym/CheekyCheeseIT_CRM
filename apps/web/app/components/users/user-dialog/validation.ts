@@ -88,13 +88,20 @@ export const usdtWalletPattern = /^0x[a-fA-F0-9]{40}$/
 export const ibanPattern = /^UA\d{27}$/
 export const rnokppPattern = /^\d{10}$/
 
+/** The form shows these roles the wallet only, whatever method an earlier role left stored. */
+export const isUsdtOnly = (role: string): boolean => role === 'SENIOR' || role === 'ADMIN'
+
+/** The method the form shows and sends. */
+export const payoutMethod = (role: string, picked: PaymentMethod): PaymentMethod =>
+  isUsdtOnly(role) ? 'USDT_ERC20' : picked
+
 /**
  * Default payment method per role. SENIOR / ADMIN are USDT-only (enforced both
  * frontend & backend). Other roles default to BANK_UAH_FOP since most internal
  * payouts (HR, JUNIOR) go through ФОП in UAH.
  */
 export function defaultPaymentMethod(role: Role): PaymentMethod {
-  return role === 'SENIOR' || role === 'ADMIN' ? 'USDT_ERC20' : 'BANK_UAH_FOP'
+  return payoutMethod(role, 'BANK_UAH_FOP')
 }
 
 export async function fetchUsersForDialog(): Promise<UserProfileDto[]> {

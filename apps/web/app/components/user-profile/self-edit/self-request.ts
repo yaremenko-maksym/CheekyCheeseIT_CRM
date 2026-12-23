@@ -12,6 +12,7 @@ import type { FormIssues } from '@/components/users/form-issues'
 import type { UserFormValue } from '@/components/users/user-dialog/requests'
 import {
   displayNameError,
+  payoutMethod,
   phoneError,
   seniorRolesError,
   telegramFieldSchema,
@@ -75,22 +76,28 @@ function checked(issues: FormIssues, body: UpdateProfileDto): CheckedSelfRequest
 }
 
 function requisites(value: UserFormValue, user: UserProfileDto): CheckedSelfRequest {
+  const paymentMethod = payoutMethod(user.role, value.paymentMethod)
   const body =
-    value.paymentMethod === 'USDT_ERC20'
+    paymentMethod === 'USDT_ERC20'
       ? {
-          paymentMethod: value.paymentMethod,
+          paymentMethod,
           walletUsdtErc20: value.walletUsdtErc20.trim(),
           walletUsdtLabel: value.walletUsdtLabel.trim() || null,
         }
       : {
-          paymentMethod: value.paymentMethod,
+          paymentMethod,
           bankUahRecipient: value.bankUahRecipient.trim(),
           bankUahIban: value.bankUahIban.trim(),
           bankUahRnokpp: value.bankUahRnokpp.trim(),
           bankUahBankName: value.bankUahBankName.trim() || null,
         }
+  // A bank account stored under an earlier role is no change by itself: only the wallet tells.
+  const stored = {
+    ...user,
+    paymentMethod: user.paymentMethod && payoutMethod(user.role, user.paymentMethod),
+  }
   const same = Object.entries(body).every(
-    ([field, now]) => now === (user[field as keyof UserProfileDto] ?? null),
+    ([field, now]) => (now || null) === (stored[field as keyof UserProfileDto] ?? null),
   )
   if (same) return { issues: {}, request: null }
   const result = paymentRequisitesSchema.safeParse(body)

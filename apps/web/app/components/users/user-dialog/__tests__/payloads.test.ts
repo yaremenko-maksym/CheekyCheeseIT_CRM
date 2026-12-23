@@ -915,6 +915,7 @@ describe('buildEditUpdatePayload', () => {
   it('paymentChanged: method change (USDT -> BANK) sends the BANK slice only', () => {
     const p = buildEditUpdatePayload(
       makeEditValue({
+        role: 'JUNIOR',
         paymentMethod: 'BANK_UAH_FOP',
         bankUahRecipient: ' R ',
         bankUahIban: 'UA1',
@@ -951,6 +952,51 @@ describe('buildEditUpdatePayload', () => {
     expect(
       buildEditUpdatePayload(makeEditValue({ telegram: '   ' }), EDIT_DEPS).telegram,
     ).toBeNull()
+  })
+
+  describe.each(['SENIOR', 'ADMIN'] as const)('a %s with a stored bank account', (role) => {
+    // Paid to a bank as a JUNIOR; the form shows him the wallet only.
+    const stored = {
+      ...SNAPSHOT,
+      role,
+      paymentMethod: 'BANK_UAH_FOP',
+      walletUsdtErc20: null,
+      walletUsdtLabel: null,
+      bankUahRecipient: 'R',
+      bankUahIban: 'UA1',
+      bankUahRnokpp: '123',
+      bankUahBankName: 'B',
+    } as unknown as UserProfileDto
+    const send = (over: Partial<EditUserFormValue> = {}) =>
+      buildEditUpdatePayload(
+        makeEditValue({
+          role,
+          paymentMethod: 'BANK_UAH_FOP',
+          walletUsdtErc20: '',
+          walletUsdtLabel: '',
+          bankUahRecipient: 'R',
+          bankUahIban: 'UA1',
+          bankUahRnokpp: '123',
+          bankUahBankName: 'B',
+          ...over,
+        }),
+        { ...EDIT_DEPS, editingUser: stored },
+      )
+    const payout = (p: object) =>
+      Object.entries(p).filter(([key]) => /payment|wallet|bank/.test(key))
+
+    it('a typed wallet goes whole, as USDT', () => {
+      expect(payout(send({ walletUsdtErc20: ' 0xNEW ', walletUsdtLabel: ' main ' }))).toEqual([
+        ['paymentMethod', 'USDT_ERC20'],
+        ['walletUsdtErc20', '0xNEW'],
+        ['walletUsdtLabel', 'main'],
+      ])
+    })
+
+    it('the stored bank method alone is no change', () => {
+      expect(payout(send())).toEqual([])
+      expect(payout(send({ bankUahIban: 'UA2', bankUahBankName: 'C' }))).toEqual([])
+    })
   })
 
   describe('BANK_UAH_FOP server snapshot', () => {
