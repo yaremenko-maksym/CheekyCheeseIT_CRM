@@ -1614,11 +1614,6 @@ msgstr "New variable"
 msgid "Новий сеньйор"
 msgstr "New senior"
 
-#. placeholder {0}: impact.seniorName ? ` ${impact.seniorName}` : ''
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активний сеньйор{0} від’єднається від команди без архівації"
-msgstr "The active senior{0} will be unassigned from the team without being archived"
-
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Налаштування з’явиться після оновлення застосунку"
 msgstr "The setting will appear after the app is updated"
@@ -4667,6 +4662,11 @@ msgstr "Only an administrator can remove a manager from a team"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_RESTORES_ANOTHER_TEAM"
+msgstr "This team can't be restored: its drop or senior comes back from the archive with another team. Restore their most recently archived team instead"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ROLE_CANNOT_BE_MEMBER"
 msgstr "A user with this role can't be a team member"
 
@@ -6195,6 +6195,10 @@ msgstr "Employment contract {contractNumber}"
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Employment contract (awaiting signature)"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
+msgstr "Active seniors will be unassigned from the team without being archived: {detachedSeniorName}."
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
 msgstr "Too many requests. Try again shortly or fill in the fields by hand."
@@ -6428,11 +6432,6 @@ msgstr "Use Latin letters only — the resume is in English"
 #: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "USDT payout (confirmed manually)"
-
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Команду дропа відновити не можна — після відновлення профілю створіть нову."
-msgstr "The drop's team can't be restored — create a new one after you restore the profile."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
@@ -12382,6 +12381,11 @@ msgstr "Recorder note"
 msgid "Не вдалося позначити готовим"
 msgstr "Could not mark as ready"
 
+#. placeholder {0}: impact.seniorName || '—'
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
+msgstr "Active seniors will be unassigned from the team without being archived: {0}."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"
 msgstr "Step 2 of 2: pay the created request"
@@ -14158,10 +14162,6 @@ msgstr "Check that the link or QR code is correct. If the document exists, it ma
 msgid "Сплачено {0}"
 msgstr "Paid {0}"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Профіль можна відновити з архіву, а проєкти відновлюються окремо."
-msgstr "The profile can be restored from the archive; projects are restored separately."
-
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Керування — з налаштувань проєктів."
 msgstr "Managed from project settings."
@@ -14231,6 +14231,7 @@ msgstr "Terms of Service not found — contact an admin"
 msgid "Суму «{text}» можна прочитати по-різному. Напишіть {decimal} або суму до {limit}."
 msgstr "“{text}” can be read two ways. Write {decimal}, or an amount up to {limit}."
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо."
 msgstr "The profile and the team can be restored from the archive; projects are restored separately."

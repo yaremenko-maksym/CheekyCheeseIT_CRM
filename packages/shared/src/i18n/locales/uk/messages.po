@@ -1614,11 +1614,6 @@ msgstr "Нова змінна"
 msgid "Новий сеньйор"
 msgstr "Новий сеньйор"
 
-#. placeholder {0}: impact.seniorName ? ` ${impact.seniorName}` : ''
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активний сеньйор{0} від’єднається від команди без архівації"
-msgstr "Активний сеньйор{0} від’єднається від команди без архівації"
-
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Налаштування з’явиться після оновлення застосунку"
 msgstr "Налаштування з’явиться після оновлення застосунку"
@@ -4667,6 +4662,11 @@ msgstr "Прибрати менеджера з команди може лише 
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_RESTORES_ANOTHER_TEAM"
+msgstr "Цю команду відновити не можна: її дроп або сеньйор повертається з архіву з іншою командою. Натомість відновіть ту його команду, яку архівували останньою"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ROLE_CANNOT_BE_MEMBER"
 msgstr "Користувач із цією роллю не може бути учасником команди"
 
@@ -6195,6 +6195,10 @@ msgstr "Трудовий договір {contractNumber}"
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Трудовий договір (очікує підпису)"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
+msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
 msgstr "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -6428,11 +6432,6 @@ msgstr "Пишіть лише латиницею — резюме англійс
 #: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "Виплата в USDT (підтверджено вручну)"
-
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Команду дропа відновити не можна — після відновлення профілю створіть нову."
-msgstr "Команду дропа відновити не можна — після відновлення профілю створіть нову."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
@@ -12382,6 +12381,11 @@ msgstr "Нотатка рекордера"
 msgid "Не вдалося позначити готовим"
 msgstr "Не вдалося позначити готовим"
 
+#. placeholder {0}: impact.seniorName || '—'
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
+msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"
 msgstr "Крок 2 з 2: оплата створеної заявки"
@@ -14158,10 +14162,6 @@ msgstr "Перевірте правильність посилання або QR
 msgid "Сплачено {0}"
 msgstr "Сплачено {0}"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Профіль можна відновити з архіву, а проєкти відновлюються окремо."
-msgstr "Профіль можна відновити з архіву, а проєкти відновлюються окремо."
-
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Керування — з налаштувань проєктів."
 msgstr "Керування — з налаштувань проєктів."
@@ -14231,6 +14231,7 @@ msgstr "Умови використання не знайдено — зверн
 msgid "Суму «{text}» можна прочитати по-різному. Напишіть {decimal} або суму до {limit}."
 msgstr "Суму «{text}» можна прочитати по-різному. Напишіть {decimal} або суму до {limit}."
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо."
 msgstr "Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо."
