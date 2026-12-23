@@ -6,7 +6,10 @@ import {
   contractStatusMeDtoSchema,
   signedContractSchema,
 } from '../../../../packages/shared/src/schemas/contracts'
-import { presignedDownloadSchema } from '../../../../packages/shared/src/schemas/documents'
+import {
+  documentSchema,
+  presignedDownloadSchema,
+} from '../../../../packages/shared/src/schemas/documents'
 import { contractVariablesResponseSchema } from '../../../../packages/shared/src/schemas/employee-contracts'
 import {
   dropPaymentDtoSchema,
@@ -16,6 +19,28 @@ import {
 } from '../../../../packages/shared/src/schemas/finance/reports'
 import { salaryMetaSchema } from '../../../../packages/shared/src/schemas/legends'
 import { onboardingStatusSchema } from '../../../../packages/shared/src/schemas/onboarding'
+
+const NEW_DOCUMENT_ID = 'd5000000-0000-4000-8000-000000000001'
+
+// The DocumentDto shape document-mapping.util builds (no s3Key; uploadedByDisplayName joined in).
+function mockDocument(ownerId: string, id: string | undefined, name: string) {
+  return {
+    id,
+    ownerId,
+    projectId: null,
+    category: 'RESUME',
+    name,
+    originalName: name,
+    thumbnailS3Key: null,
+    sizeBytes: 1024,
+    mimeType: 'application/pdf',
+    uploadedBy: ownerId,
+    uploadedByDisplayName: null,
+    deletedAt: null,
+    deletedBy: null,
+    createdAt: '2026-05-01T10:00:00.000Z',
+  }
+}
 
 export async function mockMiscRoutes(page: Page, user: MockUser) {
   // Onboarding (Phase 6B) — default: fully onboarded, no wizard redirect.
@@ -44,70 +69,31 @@ export async function mockMiscRoutes(page: Page, user: MockUser) {
       expiresAt: '2099-01-01T00:00:00.000Z',
     }),
   )
-  // The real thumbnail endpoint streams a JPEG; no JSON schema applies.
-  await page.route(new RegExp(`${API_RE}/documents/([^/?]+)/thumbnail$`), (r) => jsonOk(r, null))
+  await page.route(new RegExp(`${API_RE}/documents/([^/?]+)/thumbnail$`), (r) =>
+    jsonValid(r, presignedDownloadSchema.nullable(), null),
+  )
   await page.route(new RegExp(`${API_RE}/documents/([^/?]+)/restore$`), (r) =>
-    jsonOk(r, {
-      id: r.request().url().split('/').slice(-2, -1)[0],
-      ownerId: user.id,
-      projectId: null,
-      category: 'RESUME',
-      name: 'restored.pdf',
-      originalName: 'restored.pdf',
-      s3Key: 'mock-key',
-      thumbnailS3Key: null,
-      sizeBytes: 1024,
-      mimeType: 'application/pdf',
-      uploadedBy: user.id,
-      deletedAt: null,
-      deletedBy: null,
-      createdAt: '2026-05-01T10:00:00.000Z',
-    }),
+    jsonValid(
+      r,
+      documentSchema,
+      mockDocument(user.id, r.request().url().split('/').slice(-2, -1)[0], 'restored.pdf'),
+    ),
   )
   await page.route(new RegExp(`${API_RE}/documents/([^/?]+)/hard$`), (r) => noContent(r))
+  // No GET /documents/:id exists in the API; the branch stays valid in case a spec reaches it.
   await page.route(new RegExp(`${API_RE}/documents/([^/?]+)$`), (r) =>
     r.request().method() === 'DELETE'
       ? noContent(r)
-      : jsonOk(r, {
-          id: r.request().url().split('/').at(-1),
-          ownerId: user.id,
-          projectId: null,
-          category: 'RESUME',
-          name: 'mock.pdf',
-          originalName: 'mock.pdf',
-          s3Key: 'mock-key',
-          thumbnailS3Key: null,
-          sizeBytes: 1024,
-          mimeType: 'application/pdf',
-          uploadedBy: user.id,
-          deletedAt: null,
-          deletedBy: null,
-          createdAt: '2026-05-01T10:00:00.000Z',
-        }),
+      : jsonValid(
+          r,
+          documentSchema,
+          mockDocument(user.id, r.request().url().split('/').at(-1), 'mock.pdf'),
+        ),
   )
   await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
-      ? jsonOk(
-          r,
-          {
-            id: 'doc-new',
-            ownerId: user.id,
-            projectId: null,
-            category: 'RESUME',
-            name: 'uploaded.pdf',
-            originalName: 'uploaded.pdf',
-            s3Key: 'mock-key-new',
-            thumbnailS3Key: null,
-            sizeBytes: 2048,
-            mimeType: 'application/pdf',
-            uploadedBy: user.id,
-            deletedAt: null,
-            deletedBy: null,
-            createdAt: '2026-05-01T10:00:00.000Z',
-          },
-          201,
-        )
-      : jsonOk(r, []),
+      ? jsonValid(r, documentSchema, mockDocument(user.id, NEW_DOCUMENT_ID, 'uploaded.pdf'), 201)
+      : jsonValid(r, documentSchema.array(), []),
   )
 
   // Employee contracts (A3-2) — guard against ContractFillForm firing

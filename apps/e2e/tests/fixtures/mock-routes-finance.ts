@@ -5,12 +5,48 @@ import { adminSummarySchema } from '../../../../packages/shared/src/schemas/admi
 import { cashPartiesResponseSchema } from '../../../../packages/shared/src/schemas/finance/cash-parties'
 import { salaryPartsResponseSchema } from '../../../../packages/shared/src/schemas/finance/income'
 import { salaryRecipientsResponseSchema } from '../../../../packages/shared/src/schemas/finance/salary-recipients'
-import { transactionSchema } from '../../../../packages/shared/src/schemas/finance/transaction'
+import {
+  payoutRequestSchema,
+  transactionSchema,
+} from '../../../../packages/shared/src/schemas/finance/transaction'
 import {
   financeSummarySchema,
   seniorSummarySchema,
 } from '../../../../packages/shared/src/schemas/finance/reports'
 import { MAKSYM_ID } from './api-helpers/common'
+
+// A TransactionDto as loadTransactionForViewer sends it. shortcut: a fixed UUID, not the URL id,
+// because several specs use non-UUID ids like 'tx-1' that the real API would refuse with 400.
+const MOCK_TRANSACTION = {
+  id: 'e2000000-0000-4000-8000-000000000001',
+  type: 'SENIOR_INCOME',
+  status: 'PENDING',
+  amount: '100.00',
+  currency: 'USDT',
+  senderId: null,
+  senderLabel: null,
+  senderName: null,
+  receiverId: null,
+  receiverLabel: null,
+  receiverName: null,
+  projectId: null,
+  projectName: null,
+  payoutRequestId: null,
+  seniorSharePercent: null,
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+  txHash: null,
+  validatedBy: null,
+  validatedAt: null,
+  rejectionReason: null,
+  notes: null,
+  salaryMonth: null,
+  txDate: null,
+  createdBy: null,
+  txFromAddress: null,
+  createdAt: '2026-05-01T10:00:00.000Z',
+  updatedAt: '2026-05-01T10:00:00.000Z',
+}
 
 export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // Finance — real API paths (no /finance/ prefix for transactions/payout-requests)
@@ -23,7 +59,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   await page.route(new RegExp(`${API_RE}/transactions/([^/?]+)$`), (r) => {
     if (r.request().method() === 'DELETE') return jsonOk(r, { deleted: true })
     if (r.request().method() === 'POST') return jsonOk(r, { id: 'tx-new', status: 'PENDING' }, 201)
-    return jsonOk(r, { id: r.request().url().split('/').at(-1), status: 'PENDING' })
+    return jsonValid(r, transactionSchema, MOCK_TRANSACTION)
   })
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
@@ -52,7 +88,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   await page.route(new RegExp(`${API_RE}/payout-requests(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
       ? jsonOk(r, { id: 'payout-req-new', status: 'PENDING_PAYMENT' }, 201)
-      : jsonOk(r, []),
+      : jsonValid(r, payoutRequestSchema.array(), []),
   )
 
   // Finance — summary, transactions, expenses, payouts, junior-payments, invoices, exchange rates

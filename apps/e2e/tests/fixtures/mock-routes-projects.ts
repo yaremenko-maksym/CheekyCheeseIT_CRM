@@ -16,7 +16,11 @@ import {
   meetingRecorderRecordingSummarySchema,
   meetingRecorderUnmatchedRecordingSchema,
 } from '../../../../packages/shared/src/schemas/meeting-recorder'
-import { hrContactSchema } from '../../../../packages/shared/src/schemas/projects'
+import {
+  hrContactSchema,
+  projectDetailSchema,
+  projectSchema,
+} from '../../../../packages/shared/src/schemas/projects'
 
 /** A `ProjectCredential` echo for the default create / update mocks (the web ignores the body). */
 const mockCredential = (projectId: string, id: string) => ({
@@ -29,6 +33,20 @@ const mockCredential = (projectId: string, id: string) => ({
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
 })
+
+/** The entry legends.service adds from a POST /legend/entries body ({ text, eventDate? }). */
+const legendEntryFromBody = (postData: string | null, author: MockUser) => {
+  const body = JSON.parse(postData ?? '{}') as { text?: string; eventDate?: string | null }
+  return {
+    id: 'f2000000-0000-4000-8000-000000000001',
+    legendId: 'f1000000-0000-4000-8000-000000000001',
+    authorId: author.id,
+    authorName: author.displayName,
+    text: body.text ?? '',
+    eventDate: body.eventDate ?? null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+}
 
 export async function mockProjectRoutes(page: Page, user: MockUser) {
   // Projects
@@ -47,11 +65,11 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/members`), (r) =>
     r.request().method() === 'DELETE' ? noContent(r) : jsonOk(r, PROJECTS[0], 201),
   )
-  await page.route(new RegExp(`${API_RE}/projects/([^/?]+)$`), (r) =>
-    r.request().method() === 'DELETE'
-      ? noContent(r)
-      : jsonOk(r, { ...PROJECTS[0], ...(JSON.parse(r.request().postData() ?? '{}') as object) }),
-  )
+  await page.route(new RegExp(`${API_RE}/projects/([^/?]+)$`), (r) => {
+    if (r.request().method() === 'DELETE') return noContent(r)
+    if (r.request().method() === 'GET') return jsonValid(r, projectDetailSchema, PROJECTS[0])
+    return jsonOk(r, { ...PROJECTS[0], ...(JSON.parse(r.request().postData() ?? '{}') as object) })
+  })
   // Round 5: honor the `?archived=true|false` filter so the new «Все/Активные/Архив»
   // tabs return the expected slice of fixture projects. PROJECTS[0] is active
   // (archivedAt = null) and PROJECTS[1] is archived (archivedAt = timestamp).
@@ -60,16 +78,11 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
       return jsonOk(r, { ...PROJECTS[0], id: 'new-project-id' }, 201)
     }
     const url = new URL(r.request().url())
-    const archivedParam = url.searchParams.get('archived')
-    if (archivedParam === 'true') {
-      return jsonOk(
-        r,
-        PROJECTS.filter((p) => p.archivedAt !== null),
-      )
-    }
-    return jsonOk(
+    const archived = url.searchParams.get('archived') === 'true'
+    return jsonValid(
       r,
-      PROJECTS.filter((p) => p.archivedAt === null),
+      projectSchema.array(),
+      PROJECTS.filter((p) => (p.archivedAt !== null) === archived),
     )
   })
 
@@ -129,7 +142,8 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
             backstory: null,
             hobbies: null,
             notes: null,
-            entries: [],
+            // legends.service addEntry answers with the whole legend, the new entry included.
+            entries: [legendEntryFromBody(r.request().postData(), user)],
             createdAt: '2024-01-15T00:00:00.000Z',
             updatedAt: '2024-01-15T00:00:00.000Z',
           },

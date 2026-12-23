@@ -11,9 +11,9 @@
 // Known limit: replacing one raw mock by another in the same file keeps the count, so it passes.
 // Known limit: a local helper that wraps `fulfill` counts once (its own `.fulfill(`), not per call.
 // Runs inside `pnpm --filter @crm/e2e lint` (CI job "Typecheck·Lint·Unit"); no browser.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const E2E_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE = path.join(E2E_ROOT, 'scripts/mock-contract-baseline.json')
@@ -105,11 +105,34 @@ function rawCallArgs(src) {
   return out
 }
 
-/** A call whose arguments say it is not JSON: a non-JSON contentType, or a 204. */
+/** The text of an object literal's own properties: nested brackets and comments dropped, strings kept. */
+function topLevelText(obj) {
+  let out = ''
+  let depth = 0
+  let i = 0
+  while (i < obj.length) {
+    const next = skipNonCode(obj, i)
+    if (next !== i) {
+      if (depth === 0 && /['"`]/.test(obj[i])) out += obj.slice(i, next)
+      i = next
+      continue
+    }
+    if ('{[('.includes(obj[i])) depth++
+    else if ('}])'.includes(obj[i])) depth--
+    else if (depth === 0) out += obj[i]
+    i++
+  }
+  return out
+}
+
+/** A call whose options object itself says it is not JSON: a non-JSON contentType, or a 204. */
 function visiblyNotJson(args) {
-  const ct = /contentType\s*:\s*(['"`])([^'"`]*)\1/.exec(args)
+  const a = args.trimStart()
+  if (!a.startsWith('{')) return false
+  const top = topLevelText(a.slice(1, matchClose(a, 1, '{', '}') - 1))
+  const ct = /\bcontentType\s*:\s*(['"`])([^'"`]*)\1/.exec(top)
   if (ct && !/json/i.test(ct[2])) return true
-  return /\bstatus\s*:\s*204\b/.test(args)
+  return /\bstatus\s*:\s*204\b/.test(top)
 }
 
 /** Number of raw (unvalidated) mocks in one source text. */
@@ -136,6 +159,15 @@ function selfTest() {
     ['myjsonOk(r, 1); x.jsonOk(r, 1)', 0],
     ["route.fulfill({ body: s.replace(/'/g, '') })", 1],
     ['const re = /\\)/; jsonOk(r, a / b)', 1],
+    // Only a top-level status / contentType of the options object exempts a call.
+    ['route.fulfill({ json: { status: 204 } })', 1],
+    ["route.fulfill({ json: { contentType: 'application/pdf' } })", 1],
+    [
+      "route.fulfill({ body: JSON.stringify({ status: 204 }), contentType: 'application/json' })",
+      1,
+    ],
+    ["route.fulfill({ status: 204 /* , contentType: 'text/plain' */ })", 0],
+    ['route.fulfill({ /* status: 204 */ json: {} })', 1],
   ]
   for (const [src, want] of cases) {
     const got = countRawMocks(src)
@@ -198,8 +230,8 @@ function main() {
       const n = Math.min(p, actual[f] ?? 0)
       if (n > 0) files[f] = n
     }
+    writeFileSync(BASELINE, `${JSON.stringify({ files }, null, 2)}\n`)
     const total = Object.values(files).reduce((a, b) => a + b, 0)
-    writeFileSync(BASELINE, `${JSON.stringify({ total, files }, null, 2)}\n`)
     console.log(
       `mock-contract baseline lowered: ${total} raw mocks in ${Object.keys(files).length} files`,
     )
@@ -216,4 +248,9 @@ Lower the pin so it cannot creep back up: run ${UPDATE_CMD} and commit apps/e2e/
   )
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main()
+// Real paths on both sides: through a symlinked checkout argv[1] is the link, import.meta.url is not.
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+)
+  main()
