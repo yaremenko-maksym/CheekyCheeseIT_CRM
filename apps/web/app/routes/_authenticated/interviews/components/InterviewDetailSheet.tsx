@@ -399,7 +399,7 @@ function InterviewDetail({
   useEffect(() => {
     if (shownMode.current === mode) return
     shownMode.current = mode
-    // Stryker disable next-line OptionalChaining: the content div with this ref renders in both modes, so the ref is always set when the effect runs
+    // Stryker disable next-line OptionalChaining: the content div renders in both modes and the sheet is always open, and this runs only on a mode switch, never at mount, so the ref is set
     if (document.activeElement === document.body) contentRef.current?.focus()
   }, [mode])
 
