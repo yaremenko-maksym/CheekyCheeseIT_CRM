@@ -147,6 +147,36 @@ whole to the cent, no part is negative, both payout paths give the same result f
 followed by its reversal restores the original state. A nightly read-only check of the same invariants on
 production needs an owner decision on access and is not part of this PR.
 
+The properties found three gaps; the owner decided all three on 2026-12-23 (see Assumptions, `(H)` lines):
+rounding ties are accepted, a USDT income declaration refuses shares over 100, and an income edit that
+leaves nothing to pay on a reopened paid share closes it again.
+
+### Concurrency design
+
+Applies to the new close step of the edit cascade (F3). It adds no lock and no new transaction: it runs
+inside the cascade transaction that already reopens a paid share.
+
+- **What is locked, in order.** `loadCascadeSnapshot(dbtx, id, { forUpdate: true })` runs
+  `lockCascadeRows`: a plain id-discovery read of the derivative rows (no row locks), then
+  `pending_obligations` of the source and every derivative `FOR UPDATE ORDER BY id`, then the company
+  advisory lock (`lockCompanyAccount`), then `transactions` (source and derivatives) `FOR UPDATE ORDER BY
+  id`. A payout settle (`settleByAdmin`) takes the same relative order: the conditional claim on the
+  obligation row, then the advisory lock, then the transaction rows. No order inversion, so no deadlock cycle.
+- **Re-read under the lock.** The whole snapshot is read after the locks, and `computeCascadeVersion` is
+  compared with the version the preview showed; any difference answers `FINANCE_CASCADE_PREVIEW_STALE`
+  (409) before a write. The plan (`closesObligation`) is computed from that locked snapshot. The close
+  UPDATEs are scoped (`pending_obligations.status = 'PENDING'`, `transactions.status = 'PENDING_PAYMENT'`)
+  and counted; zero rows answers `FINANCE_SHARE_LEFT_PENDING_DURING_SAVE` and rolls the transaction back.
+- **Two edits at once.** Both lock the same obligation rows first; the second waits, then re-reads a
+  snapshot whose version moved and gets 409 STALE. Nothing is closed twice.
+- **An edit racing a payout settle.** Whichever takes the obligation row first wins. Settle first: the edit
+  sees a changed snapshot and gets 409 STALE. Edit first: the settle's conditional claim (`status =
+  'PENDING'`, unchanged `settled_amount`) finds the row PAID and answers `FINANCE_OBLIGATION_ALREADY_CLOSED`
+  (400). Either way the share is paid once and `settled_amount` never moves. Proved by a real-lock
+  integration test (both sides start while a rival holds the obligation lock; exactly one succeeds).
+- **F2** adds no lock: the share check runs before any write, after the idempotency lookup, so a replay of a
+  committed row is answered by the existing replay path.
+
 ## I. New kinds of UI tests
 
 - I1. `axe` on the main CRM pages by role; new violations fail, existing ones go to a ratchet.
@@ -242,3 +272,17 @@ production needs an owner decision on access and is not part of this PR.
 - A1 (B): the telemetry suppression window after a reload is 10 s (the existing throttle) and limited to chunk-load messages.
 - A1 (B): the extension-only filter never judges an error whose message contains a newline: it is always reported. A V8 stack puts `Name: message` at its head and Firefox and Safari have none, so every attempt to locate that header failed on some shape (review CR-M-1..6). Accepted cost: an extension error with a multi-line message is reported as noise.
 - Master decision 2026-12-22 (B): B2 closes as "already fixed by #1182"; no helper.
+- A3 decided by the owner 2026-12-23 (H): Rounding: when the shares tie, the parts may exceed the whole by 0.000001. Accepted. No production change. The property says: |sum of parts - whole| <= 1 micro-unit, exact otherwise, and the spec names the tie as the only reason. More than 1 micro-unit fails.
+- A3 decided by the owner 2026-12-23 (H): `declareUsdtProjectIncome` (admin-income.service.ts) refuses a declaration whose senior + drop shares add up to more than 100, with the existing error FINANCE_SHARES_SUM_EXCEEDS_100 and status 400, the same rule as `computeDropDistribution` (drop-distribution.util.ts). One shared rule, not a second copy: extract the check only if both callers can use it as is. Exactly 100 is allowed. Look for every OTHER path that turns two share percents into obligations and list each as guarded, fixed here, or not applicable (with the reason). An idempotent replay of an already committed row still returns that row; the refusal happens before any write.
+- A3 decided by the owner 2026-12-23 (H): A paid share reopened by an income edit becomes PAID again when, after a later edit, nothing is left to pay (recomputed share <= settled amount, same currency). Rules: the plan (`resolveDerivative`, packages/shared/src/schemas/edit-cascade/compute.ts) and the apply step (edit-cascade-apply.util.ts) must agree, so the preview shows what the save does; a currency mismatch (`settledCurrencyMismatch`) or a missing share snapshot never closes anything: the row stays as today; something still owed: stays PENDING as today; a row never paid (settled 0) is never closed by an edit; `settled_amount` stays monotonic, no payment row is created or changed, and every field that a normal settle writes and a reopen clears is put back consistently (status, settledSharePercent vs live sharePercent, settled dates and actor). Say in the PR where each value comes from; do not invent a payer or a date: if the original is gone, keep what is stored and write it down as an A1 line; audit log: the close is recorded like the reopen is today, with the acting user; the close happens in the same transaction and under the same row lock as the reopen. If the current data model cannot restore a field truthfully, STOP on that point and report it; do not add a migration on your own.
+- A1 (H): property runs use a fixed seed (`20_261_223`) and a fixed run count, so CI is reproducible; fast-check prints the seed and the shrunk counterexample on failure.
+- A1 (H): the F2 check is extracted as `assertShareSumWithin100` in drop-distribution.util.ts; `computeDropDistribution` and `declareUsdtProjectIncome` both call it as is. It runs after the idempotency lookup, so a replay of a committed key returns the committed row even when its shares would now be refused.
+- A1 (H): the close is planned only for a `SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT` derivative whose obligation is PENDING, whose settled amount is above 0, in the same currency, with nothing left to pay. Every other row keeps today's behaviour.
+- A1 (H): the reopen never clears the payer, the transaction date, the receipt, the validating user and time, the funding source, the payout request link or `settled_amount` / `settled_currency`, so the close keeps them as stored: they still are the original settle's values. No payer or date is invented.
+- A1 (H): the close writes the closed type the settle writes (`SENIOR_INCOME` / `PAYOUT_DROP`), status PAID, clears the live share percent and its sources as the settle does, and sets `settledSharePercent` to the plan's live share percent, which the reopen restored from the previous `settledSharePercent`.
+- A1 (H): for a drop share the original-amount / currency / rate triplet is written as a nothing-owed settle writes it: `finalizeDropPayout` with the recomputed share, nothing owed and the stored settled amount. Amount and obligation amount are the recomputed share floored at the settled amount, as today.
+- A1 (H): the audit entry is `CASCADE_CLOSE` with the acting user, plus the existing `CASCADE_OVERPAYMENT` entry when the recomputed share fell below what was paid. `transaction_audit_log.action` is text, so no migration.
+- A1 (H): a close that finds the row no longer PENDING under the lock reuses `FINANCE_SHARE_LEFT_PENDING_DURING_SAVE` (400) rather than adding an error code.
+- A1 (H): a direct edit of the reopened derivative row itself (not through the income cascade) is out of scope and unchanged; a manual settle with nothing owed still closes it.
+- A1 (H): no new web text. The existing overpayment text in the cascade preview stays true (the overpaid part is not paid back); a "will close" badge in the preview is not added.
+- A1 (H): the currency-mismatch integration test sets the mismatched pair directly in the scratch DB, because no API path produces it on a PENDING reopened row.

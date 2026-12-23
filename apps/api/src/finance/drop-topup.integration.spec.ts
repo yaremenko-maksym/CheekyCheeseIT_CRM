@@ -519,10 +519,10 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
   it('risk 5: edit up, then back down — the obligation closes on a zero remainder', async () => {
     // Reachable, not hypothetical: the cascade floors both copies of the figure
     // at the accumulator, so an income edited up and back down leaves an
-    // obligation exactly as large as what is already paid. If the dust check
-    // still compared against the obligation's full figure, this settle would be
-    // refused as "the payment rounded to zero" and the obligation would have
-    // nothing left that could close it.
+    // obligation exactly as large as what is already paid.
+    //
+    // Audit H (F3, owner decision 2026-12-23): the save that leaves nothing to
+    // pay closes it itself, so no zero settle is needed and none is accepted.
     const source = await paidDropOf100()
     const afterFirstPayment = await balance()
 
@@ -531,7 +531,12 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
 
     const reopened = await derivativeFor(DROP.id)
     expect(reopened.obligation.amount).toBe('100.000000')
-    await settleDropFromCompany(reopened.obligation.id, SECOND_RECEIPT)
+    expect(reopened.obligation.status).toBe('PAID')
+    await expect(
+      settleDropFromCompany(reopened.obligation.id, SECOND_RECEIPT),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'FINANCE_OBLIGATION_ALREADY_CLOSED' }),
+    })
 
     const closed = await derivativeFor(DROP.id)
     expect(closed.row.type).toBe('PAYOUT_DROP')
