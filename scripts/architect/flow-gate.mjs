@@ -561,6 +561,9 @@ const ts = (s) => {
  * verdict against a commit older than one they submitted before (a stale browser tab does it), and
  * a fresh positive verdict is still a fresh positive verdict whatever was posted after it. Taking
  * only the latest would turn that into a false BLOCK on a required check.
+ *
+ * A security review also carries `Verdict: APPROVE`; for kind `review` that positive does not count,
+ * or it would lift a code-reviewer's BLOCK (PR #1820). Its `Verdict: BLOCK` still counts.
  * @returns {{state:'pos'|'neg'|null, item:object|null, positives:Array<{state:string,item:object}>}}
  */
 export function standingVerdict(items, kind) {
@@ -570,6 +573,7 @@ export function standingVerdict(items, kind) {
     if (it.state === 'PENDING' || !trusted(it)) continue
     const v = parseMarker(it.body, kind)
     if (!v || (v === 'pos' && it.state === 'DISMISSED')) continue
+    if (kind === 'review' && v === 'pos' && parseMarker(it.body, 'security')) continue
     counting.push({ state: v, item: it })
     if (!latest || ts(it.at) >= ts(latest.item.at)) latest = { state: v, item: it }
   }

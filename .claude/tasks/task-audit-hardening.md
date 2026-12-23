@@ -163,6 +163,8 @@ production needs an owner decision on access and is not part of this PR.
   One update per PR: `main` moves faster than the checks run, so repeating it would never end.
 - J4. Backlog: verify every item without a closing mark against the code and close what is already done.
 - J5. A red signal is true: the post-merge alert does not fire for a run that the next merge cancelled.
+- J6. The `Verdict: APPROVE` line of a security review does not satisfy the Flow Gate `Review` step and does
+  not lift a code-reviewer's `Verdict: BLOCK` (seen on PR #1820); its `Verdict: BLOCK` still counts.
 
 ## Assumptions
 

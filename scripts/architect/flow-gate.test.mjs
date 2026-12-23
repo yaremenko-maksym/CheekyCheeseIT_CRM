@@ -628,6 +628,25 @@ test('CR-M-3: a later security-reviewer BLOCK (template body) defeats an earlier
   assert.equal(status(r, 'Security-Review'), 'rejected')
 })
 
+test('the `Verdict: APPROVE` of a security review is not the code review (PR #1820)', () => {
+  const at = (h) => ({ at: `2026-10-21T${h}:00:00Z` })
+  const spec = rv('Spec Review: PASS')
+  const review = (...reviews) => status(ev(good({ reviews: [spec, ...reviews] })), 'Review')
+  const codeBlock = rv('Verdict: BLOCK', at(11))
+  for (const body of [
+    'Security Review: APPROVE\n\nVerdict: APPROVE',
+    'Verdict: APPROVE\n\nSecurity Review: APPROVE',
+  ]) {
+    const security = rv(body, at(12))
+    assert.equal(review(codeBlock, security), 'rejected') // it does not lift the BLOCK
+    assert.equal(review(security), 'missing') // nor stand in for a code review
+    assert.equal(review(codeBlock, security, rv('Verdict: APPROVE', at(13))), 'satisfied')
+    assert.equal(review(rv('Verdict: APPROVE', at(11)), security), 'satisfied')
+  }
+  const securityBlock = rv('Verdict: BLOCK\n\nSecurity Review: BLOCK', at(12))
+  assert.equal(review(rv('Verdict: APPROVE', at(11)), securityBlock), 'rejected')
+})
+
 test('a security BLOCK on a diff outside every zone fails the gate until a later APPROVE', () => {
   const block = rv('Security Review: BLOCK', { at: '2026-10-21T11:00:00Z' })
   const run = (...extra) => ev(good({ reviews: [...FULL_REVIEWS, ...extra] }))
