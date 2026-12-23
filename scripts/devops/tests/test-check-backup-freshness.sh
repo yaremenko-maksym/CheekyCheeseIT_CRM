@@ -244,4 +244,26 @@ assert_green "noisy env file: the interpreted verdict is alert, never ok" \
   --contains "verdict=alert" --not-contains "verdict=ok" --not-contains "SENTINEL_ENV" \
   -- cat "$WS/noisy.gh" "$WS/noisy.interp"
 
+# Env files that end the reader early, fail, or print on exit: each ends with
+# not_configured, and no text from the file reaches stdout or stderr.
+env_case() {
+  local file="$WS/env-case.env"
+  { cat "$ENV_FILE"; printf '%s\n' "$2"; } >"$file"
+  assert_red_signal "env file that $1 -> not_configured, its text never printed" \
+    --contains "STATUS=not_configured" --not-contains "SENTINEL" \
+    -- run_guard "$FRESH_SHIM" "$file"
+}
+env_case "does exit 0" 'exit 0'
+env_case "does exit 7" 'exit 7'
+env_case "sets -u and reads an unset name" 'set -u; : "$SENTINEL_UNSET"'
+env_case "does set -e; false" 'set -e; false'
+env_case "ends with a failing line" 'SENTINEL_NO_SUCH_COMMAND'
+env_case "sets an EXIT trap that echoes" "trap 'echo SENTINEL_TRAP_OUT; echo SENTINEL_TRAP_ERR >&2' EXIT"
+env_case "sets empty values" $'S3_BUCKET=\nAWS_ACCESS_KEY_ID=\nS3_REGION='
+env_case "has a multi-line value" $'S3_REGION="auto\nSENTINEL_SECOND_LINE"'
+printf '%s\n' "S3_BUCKET=b" "AWS_ACCESS_KEY_ID=k" "AWS_SECRET_ACCESS_KEY=s" 'S3_REGION="auto' 'SENTINEL_SECOND_LINE"' >"$WS/multiline.env"
+assert_red_signal "a multi-line value is named as the reason" \
+  --contains "spans more than one line" --not-contains "SENTINEL" \
+  -- run_guard "$FRESH_SHIM" "$WS/multiline.env"
+
 guard_test_summary "test-check-backup-freshness.sh"

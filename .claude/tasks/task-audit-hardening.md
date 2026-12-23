@@ -136,6 +136,11 @@ Goal: a mock that the real API could not return fails the test.
 - F8. Follow-up (job 158391600424 of #1766, 2026-12-23): the E2E job starts the API, web and landing servers
   in the background without letting pnpm read the runner's per-step event file, so a server no longer dies
   on a half-written copy of it.
+- F9. Follow-up (round 4 reviews of #1806): the restore drill and its wiring guard harden. The guard matches
+  the final step of `restore-drill.yml` whole by its name, the smoke job of `deploy.yml` allows no
+  step-level `if:`, and the guard tests read their pin lists without `mapfile`. The drill script's
+  interpreter needs exactly one verdict line, the env reader does not hold the lock, the backup credentials
+  reach only the two `aws` calls (through their `budget` wrapper), and the exit path always cleans up and prints its one verdict line.
 
 ## G. Money writes: replay and concurrency
 
@@ -332,6 +337,12 @@ the variables unset every job runs where it runs today.
 - A1 (F2, Master 2026-12-23): A check that ends `unreachable`, `timeout` or `provider_error` is tried once more after 20 s, and the second result is final. No other class is retried: it would only repeat, or spend quota.
 - A1 (F2, Master 2026-12-23): A model check counts its one schema-valid answer, not the items extracted, so an empty extraction is `ok`. For a job source an empty result stays a failure.
 - A1 (F2): One attempt may take 200 s on Cloudflare (up to three 60 s calls of its production client) and 440 s on OpenRouter (the catalogue read and up to six 60 s chat calls). The step and job limits hold two attempts and the wait, computed by a spec.
+- A1 (F9): the env reader closes the lock fd in its subshell rather than reading the file before the lock, so the lock order stays as it is and a busy drill still reports `busy` first.
+- A1 (F9): a value that spans more than one line is `not_configured` with its own message, in both the drill and `check-backup-freshness.sh`; the freshness script keeps exporting the key pair, because its only child processes are `aws` and `python3`.
+- A1 (F9): the drill's interpreter answers `not_run` with "STATUS lines differ" when the SSH output holds STATUS lines that are not equal; equal repeats count as one, because the pinned SSH action returns the output twice (seen in the first real run after #1833). Zero keeps the "no STATUS line" message. `interpret-backup-freshness.sh` is unchanged (not in this item).
+- A1 (F9): `timeout -k 5 30` wraps all six docker cleanup calls: the two in the exit trap, the two in the sweep of stale names and the two in the watchdog body. The exit trap's two end within 70 s, 30 s inside the 120 s the workflow's outer `timeout -k` allows before its SIGKILL.
+- A1 (F9): the exit trap stops the watchdog only when every removal it ran succeeded, the work dir included; otherwise the watchdog stays and repeats the removals after its delay.
+- A1 (F9): the key pair reaches the two `aws` calls as a prefix on `budget`, so the `date` and `timeout` inside it see the pair too; the comment says so, and the prefix does not move.
 - A1 (B): B1 stops cancelling `vite:preloadError` rather than keeping `preventDefault()` and hiding the TypeError, because every other lazy import (`React.lazy`, `FinanceChart`, `ContractEditor`) would still crash on `undefined`.
 - A1 (B): the telemetry suppression window after a reload is 10 s (the existing throttle) and limited to chunk-load messages.
 - A1 (B): the extension-only filter never judges an error whose message contains a newline: it is always reported. A V8 stack puts `Name: message` at its head and Firefox and Safari have none, so every attempt to locate that header failed on some shape (review CR-M-1..6). Accepted cost: an extension error with a multi-line message is reported as noise.
