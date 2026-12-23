@@ -20,6 +20,7 @@ function render(ui: ReactElement): RenderResult {
 }
 
 import { KpiGroup, StatsHeading } from '../components/KpiGroup'
+import { NoteLine, RetryButton } from '../components/StatsStates'
 import { StatCard } from '../components/StatCard'
 import { receiverInitials } from '../components/IncomeComplianceSection'
 import { computeExtraStats } from '../utils/computeExtraStats'
@@ -201,9 +202,39 @@ describe('KpiGroup and StatsHeading', () => {
     expect(caption!.textContent).toBe('\u00a0')
   })
 
+  // 15 characters still fit at the larger steps; one longer figure sizes the whole group.
+  it.each([
+    ['a missing value', [undefined], 'text-base'],
+    ['15 characters', ['−234 567,90 USD'], 'text-base'],
+    ['16 characters beside a short one', ['1,00 USD', '1 234 567,90 USD'], 'text-sm'],
+  ])('%s sets the size of every figure', (_name, values, size) => {
+    render(<KpiGroup testId="k" items={values.map((value, i) => ({ label: `kpi ${i}`, value }))} />)
+    for (const figure of screen.getAllByRole('definition')) expect(figure).toHaveClass(size)
+  })
+
   it('the trailing value stands beside the heading, not in it', () => {
     render(<StatsHeading trailing="листопад 2026 р.">Контроль</StatsHeading>)
     expect(screen.getByRole('heading')).toHaveTextContent(/^Контроль$/)
     expect(screen.getByText('листопад 2026 р.').tagName).toBe('SPAN')
+  })
+})
+
+// ── StatsStates ───────────────────────────────────────────────────────────────
+
+describe('RetryButton and NoteLine', () => {
+  it('the retry is a 44 px secondary button; a link only when asked', () => {
+    const { rerender } = render(<RetryButton onRetry={() => {}} busy={false} testId="r" />)
+    expect(screen.getByRole('button')).toHaveClass('h-11', 'bg-secondary')
+    rerender(<RetryButton onRetry={() => {}} busy={false} testId="r" variant="link" />)
+    expect(screen.getByRole('button')).not.toHaveClass('bg-secondary')
+  })
+
+  it('a warning hides the note but leaves its lines', () => {
+    const { rerender } = render(<NoteLine warning={null}>note</NoteLine>)
+    expect(screen.getByText('note')).toHaveClass('leading-[18px]')
+    expect(screen.getByText('note')).not.toHaveClass('invisible')
+    rerender(<NoteLine warning={<b>warning</b>}>note</NoteLine>)
+    expect(screen.getByText('note')).toHaveClass('leading-[18px]', 'invisible')
+    expect(screen.getByText('warning')).toBeInTheDocument()
   })
 })

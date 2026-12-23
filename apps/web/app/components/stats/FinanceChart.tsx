@@ -298,8 +298,9 @@ export function FinanceChart({
         </div>
       </div>
 
-      {/* Fixed height (five 20 px lines): the plot below never moves. */}
-      <div className="mt-2 flex h-[100px] items-center gap-1 min-[360px]:gap-2">
+      {/* Fixed height (five 20 px lines): the plot below never moves. Below 360 px the row reaches into
+          the card's padding: an 8-digit loss beside its label needs ~175 px between the steppers. */}
+      <div className="mt-2 flex h-[100px] items-center gap-1 max-[359px]:-mx-3 min-[360px]:gap-2">
         {withSteppers && (
           <Stepper
             label={t`Попередній місяць`}
@@ -326,7 +327,7 @@ export function FinanceChart({
                     className="flex justify-between gap-2 first:[&>dd]:font-semibold max-[359px]:gap-1"
                   >
                     <dt>{i18n._(row.label)}</dt>
-                    <dd className="whitespace-nowrap text-foreground tabular-nums max-[359px]:tracking-tight">
+                    <dd className="whitespace-nowrap text-foreground tabular-nums">
                       {formatMetric(selected[row.metric], row.metric, locale)}
                     </dd>
                   </div>

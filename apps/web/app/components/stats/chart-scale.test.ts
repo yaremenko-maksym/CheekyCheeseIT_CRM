@@ -13,6 +13,8 @@ describe('chartScale', () => {
     ['a big loss beside a small gain', [83 * K, -67896724], [-60 * M, -40 * M, -20 * M, 0], M],
     ['a gain and a loss alike', [100, -100], [-100, -50, 0, 50, 100], 1],
     ['a loss a little bigger than the gain', [100, -101], [-80, 0, 80], 1],
+    ['alike, off the round step: the gain still gets its tick', [70, -70], [-40, 0, 40, 80], 1],
+    ['a step past the largest digit', [36], [0, 10, 20, 30, 40], 1],
     ['a few dollars', [52.5], [0, 20, 40, 60], 1],
     ['just under a thousand', [999], [0, 400, 800, 1200], 1],
     ['a thousand', [K], [0, 400, 800, 1200], K],
@@ -73,6 +75,7 @@ describe('formatTick', () => {
     [-400 * K, M, '−0,4'],
     [1200 * K, K, '1 200'],
     [0.01, 1, '0,01'],
+    [1234, K, '1,23'],
   ])('%d in units of %d -> %s', (value, unit, text) => {
     expect(plain(formatTick(value, unit, 'uk'))).toBe(text)
   })
@@ -93,6 +96,7 @@ describe('formatBarValue', () => {
     [52.5, 1, '+52,5'],
     [100, 1, '+100'],
     [0.02, 1, '+0,02'],
+    [52.567, 1, '+52,57'],
   ])('%d in units of %d -> %s', (value, unit, text) => {
     expect(formatBarValue(value, unit, 'uk')).toBe(text)
   })

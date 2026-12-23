@@ -31,7 +31,6 @@ export interface MonthlyPlotProps {
 export function MonthlyPlot({ data, selectedIndex, scale }: MonthlyPlotProps) {
   const locale = useLocale()
   const hatchId = useId()
-  const labels = data.map((d) => formatBarValue(d.value, scale.unit, locale))
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
@@ -76,21 +75,24 @@ export function MonthlyPlot({ data, selectedIndex, scale }: MonthlyPlotProps) {
           dataKey="value"
           // Stryker disable next-line BooleanLiteral: the animation needs real frames, which happy-dom does not run.
           isAnimationActive={false}
-          shape={({ x, y, width, height, index }: BarShapeProps) => (
-            <MonthBar
-              x={x}
-              y={y}
-              width={width}
-              height={height}
-              // After a switch to a shorter period recharts draws the old bars once more: no month there.
-              value={data[index]?.value ?? 0}
-              label={labels[index] ?? ''}
-              lossFill={`url(#${hatchId})`}
-              state={
-                selectedIndex < 0 ? undefined : index === selectedIndex ? 'selected' : 'dimmed'
-              }
-            />
-          )}
+          shape={({ x, y, width, height, index }: BarShapeProps) => {
+            // After a switch to a shorter period recharts draws the old bars once more: no month there.
+            const value = data[index]?.value ?? 0
+            return (
+              <MonthBar
+                x={x}
+                y={y}
+                width={width}
+                height={height}
+                value={value}
+                label={formatBarValue(value, scale.unit, locale)}
+                lossFill={`url(#${hatchId})`}
+                state={
+                  selectedIndex < 0 ? undefined : index === selectedIndex ? 'selected' : 'dimmed'
+                }
+              />
+            )
+          }}
         />
       </BarChart>
     </ResponsiveContainer>

@@ -75,7 +75,7 @@ describe('FinanceChart — metric and total', () => {
     render(<Harness />)
     expect(screen.getByRole('heading', { name: 'Чистий прибуток' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Прибуток' })).toBeChecked()
-    expect(total()).toHaveTextContent('+10,00 USD')
+    expect(plain(total())).toBe('+10,00 USD')
     expect(screen.getByText('за останні 3 місяці з даними')).toBeInTheDocument()
     expect(await screen.findByTestId('plot-stub')).toHaveTextContent(
       '[{"month":"2026-01","value":30},{"month":"2026-02","value":-110},{"month":"2026-03","value":90}]',
@@ -91,7 +91,7 @@ describe('FinanceChart — metric and total', () => {
     expect(screen.getByText('Збиток')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('radio', { name: label }))
     expect(screen.getByRole('heading', { name: label })).toBeInTheDocument()
-    expect(total()).toHaveTextContent(sum)
+    expect(plain(total())).toBe(sum)
     expect(await screen.findByTestId('plot-stub')).toHaveTextContent(
       `{"month":"2026-01","value":${first}}`,
     )
@@ -117,7 +117,7 @@ describe('FinanceChart — period', () => {
     render(<Harness all={FOURTEEN_MONTHS} />)
     await userEvent.click(screen.getByRole('radio', { name }))
     expect(screen.getByRole('radio', { name })).toBeChecked()
-    expect(total()).toHaveTextContent(sum)
+    expect(plain(total())).toBe(sum)
     expect(screen.getByText(caption)).toBeInTheDocument()
   })
 
@@ -335,6 +335,7 @@ describe('FinanceChart — the unit of the axis', () => {
     const { unmount } = render(<Harness all={FOURTEEN_MONTHS} />)
     const items = () => within(screen.getByTestId('finance-chart-legend')).getAllByRole('listitem')
     expect(items().map((li) => li.textContent)).toEqual(['тис. USD', 'Прибуток', 'Збиток'])
+    expect(items()[0]).toHaveClass('text-muted-foreground')
     expect(items()[0]).not.toHaveClass('invisible')
     expect(await screen.findByTestId('plot-stub')).toHaveAttribute('data-unit', '1000')
     unmount()
