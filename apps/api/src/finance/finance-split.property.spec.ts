@@ -91,7 +91,7 @@ describe('audit H — share split (roundShareAmount, computeDropDistribution)', 
     .integer({ min: 1, max: 100 })
     .chain((s) => fc.tuple(fc.constant(s), fc.integer({ min: 101 - s, max: 100 })))
 
-  it('H1/H2: senior + drop + company remainder equals the income, to the cent, and no part is negative', () => {
+  it('H1/H2: senior + drop never exceed the income, except by one minor unit on a double half-unit tie', () => {
     fc.assert(
       fc.property(amountMinorArb, splitSharesArb, (minor, [senior, drop]) => {
         const income = assertApiAmount(minor)
@@ -101,9 +101,14 @@ describe('audit H — share split (roundShareAmount, computeDropDistribution)', 
         const dropMinor = toMinor(dropShare.amount)
         // The company keeps what is left (the PAYOUT row's funding marker), by construction.
         const companyMinor = minor - seniorMinor - dropMinor
+        // Owner decision 2026-12-23 (F1): each share rounds half up on its own, so when BOTH
+        // raw shares end in exactly half a minor unit the two parts may exceed the whole by
+        // one minor unit (0.000001). That tie is the only accepted reason; anywhere else the
+        // parts never exceed the whole, and more than one minor unit always fails.
+        const doubleTie = (minor * senior) % 100 === 50 && (minor * drop) % 100 === 50
         expect(seniorMinor).toBeGreaterThanOrEqual(0)
         expect(dropMinor).toBeGreaterThanOrEqual(0)
-        expect(companyMinor).toBeGreaterThanOrEqual(0)
+        expect(companyMinor).toBeGreaterThanOrEqual(doubleTie ? -1 : 0)
         expect(Math.abs(companyMinor - (minor * (100 - senior - drop)) / 100)).toBeLessThan(
           CENT_MINOR,
         )

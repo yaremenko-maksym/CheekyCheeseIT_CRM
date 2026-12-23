@@ -318,18 +318,25 @@ describe.skipIf(!hasDatabaseUrl())('audit H — split and payout properties (rea
                 dropSharePercentOverride: dropPct,
               })
               const err = await outcomeOf(declare(projectId, amount))
-              // A refusal may only be the documented over-100 rule, never a valid ≤ 100 % split.
+              // Owner decision 2026-12-23 (F2): over 100 % is refused with the drop path's own
+              // rule, before any write; exactly 100 % and below always books.
               const overHundred = seniorPct + (dropPct ?? 0) > 100
-              expect([null, overHundred ? 'FINANCE_SHARES_SUM_EXCEEDS_100' : null]).toContain(
-                codeOf(err),
-              )
-              if (err !== null) return
+              expect(codeOf(err)).toBe(overHundred ? 'FINANCE_SHARES_SUM_EXCEEDS_100' : null)
               const source = await adminIncomeOn(projectId)
+              // A refusal writes nothing: no income row (and so no obligation) exists after it.
+              expect(source === undefined).toBe(err !== null)
+              if (err !== null) return
               const shares = await derivativesOf(source!.id)
               const sharesMinor = shares.reduce((sum, s) => sum + minor(s.obligation.amount), 0)
               const companyMinor = incomeMinor - sharesMinor
+              // Owner decision 2026-12-23 (F1): only a double half-unit tie may push the two
+              // shares one minor unit past the income.
+              const doubleTie =
+                dropPct !== null &&
+                (incomeMinor * seniorPct) % 100 === 50 &&
+                (incomeMinor * dropPct) % 100 === 50
               for (const s of shares) expect(minor(s.obligation.amount)).toBeGreaterThanOrEqual(0)
-              expect(companyMinor).toBeGreaterThanOrEqual(0)
+              expect(companyMinor).toBeGreaterThanOrEqual(doubleTie ? -1 : 0)
               const keptPct = 100 - seniorPct - (dropPct ?? 0)
               expect(Math.abs(companyMinor - (incomeMinor * keptPct) / 100)).toBeLessThan(
                 CENT_MINOR,
