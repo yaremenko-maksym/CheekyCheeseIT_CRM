@@ -395,8 +395,15 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       await expect(item).toBeVisible()
       await expect(item.getByText(`AC3 Drop Confirm Co ${suffix}`)).toBeVisible()
 
-      await item.getByTestId(`project-approval-approve-${projectId}`).click()
+      // One press is one decision, a double press included.
+      const decisions: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith(`/projects/${projectId}/approve`))
+          decisions.push(r.url())
+      })
+      await item.getByTestId(`project-approval-approve-${projectId}`).dblclick()
       await expect(item).not.toBeVisible({ timeout: 10_000 })
+      expect(decisions).toHaveLength(1)
 
       const res = await page.request.get(`${REAL_API}/projects/${projectId}`)
       expect((await res.json()).status).toBe('ACTIVE')
