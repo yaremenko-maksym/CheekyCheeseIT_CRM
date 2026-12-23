@@ -172,6 +172,7 @@ it('a preview refused for a new account in the browser is followed by the page o
 
   await preview('borys')
   expect([...pairs]).toEqual([BORYSS])
+  expect(toast.error).not.toHaveBeenCalled() // nothing was being signed, so no word about signing
 })
 
 it('the ToS accepted by one account does not lead to the contract of the next one under the first name', async () => {

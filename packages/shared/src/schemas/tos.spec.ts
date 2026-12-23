@@ -31,7 +31,7 @@ describe('acceptTosSchema.userId', () => {
     expect(acceptTosSchema.safeParse({ userId: 'someone' }).success).toBe(false)
   })
 
-  it('accepts a body without it', () => {
+  it('refuses a body without it', () => {
     expect(acceptTosSchema.safeParse({}).success).toBe(false)
   })
 })
