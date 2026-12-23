@@ -9,10 +9,13 @@ import { describeDbError } from '../database/pg-errors'
 
 /** How long `/health/ready` waits for the database before it answers 503. */
 export const READINESS_TIMEOUT_MS = 2_000
+/** How long the calls of `/health/ready` share one unanswered query. */
+export const READINESS_SHARE_MS = 30_000
 
 @Controller('health')
 export class HealthController {
   private readonly logger = new Logger(HealthController.name)
+  private running: { since: number; answer: Promise<unknown> } | undefined
 
   constructor(
     private readonly config: ConfigService<Env>,
@@ -101,7 +104,7 @@ export class HealthController {
     let timer: NodeJS.Timeout | undefined
     try {
       await Promise.race([
-        this.database.db.execute(sql`SELECT 1`),
+        this.askDatabase(),
         new Promise<never>((_resolve, reject) => {
           timer = setTimeout(
             () => reject(new Error(`no answer in ${READINESS_TIMEOUT_MS} ms`)),
@@ -118,6 +121,22 @@ export class HealthController {
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  /**
+   * One query for all callers that wait. The timeout above ends the answer, not the query, so while
+   * the database hangs every call would leave one more waiter in the pool. A query that got lost with
+   * its connection is given up after `READINESS_SHARE_MS`.
+   */
+  private askDatabase(): Promise<unknown> {
+    if (this.running && Date.now() - this.running.since < READINESS_SHARE_MS) {
+      return this.running.answer
+    }
+    const answer: Promise<unknown> = this.database.db.execute(sql`SELECT 1`).finally(() => {
+      if (this.running?.answer === answer) this.running = undefined
+    })
+    this.running = { since: Date.now(), answer }
+    return answer
   }
 }
 

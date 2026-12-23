@@ -23,7 +23,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { FastifyReply } from 'fastify'
 import type { Env } from '../config/env'
 import type { DatabaseService } from '../database/database.service'
-import { HealthController, READINESS_TIMEOUT_MS } from './health.controller'
+import { HealthController, READINESS_SHARE_MS, READINESS_TIMEOUT_MS } from './health.controller'
 
 // `vi.fn()`, not a plain arrow function that ignores its 2nd argument: a
 // stub that never looks at what it was called WITH cannot tell `{ infer:
@@ -95,6 +95,60 @@ describe('HealthController.ready', () => {
     expect(await answer).toEqual({ status: 'unavailable' })
     expect(status.mock.calls).toEqual([[503]])
     expect(warn.mock.calls).toEqual([['Readiness check failed: Error: no answer in 2000 ms']])
+  })
+})
+
+describe('HealthController.ready on a hung pool', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  function makeReady() {
+    vi.useFakeTimers()
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const answers: Array<() => void> = []
+    const execute = vi.fn(() => new Promise<void>((resolve) => answers.push(resolve)))
+    const controller = new HealthController(makeConfig({}), makeDatabase(execute))
+    const reply = { status: vi.fn() } as unknown as FastifyReply
+    return { execute, answers, ready: () => controller.ready(reply) }
+  }
+
+  it('leaves one query for all calls, and asks again once that one is answered', async () => {
+    const { execute, answers, ready } = makeReady()
+
+    const hung = Promise.all([ready(), ready()])
+    await vi.advanceTimersByTimeAsync(READINESS_TIMEOUT_MS)
+    expect(await hung).toEqual([{ status: 'unavailable' }, { status: 'unavailable' }])
+    const late = ready()
+    expect(execute).toHaveBeenCalledTimes(1)
+
+    answers[0]!()
+    expect(await late).toEqual({ status: 'ok' })
+    const next = ready()
+    expect(execute).toHaveBeenCalledTimes(2)
+    answers[1]!()
+    expect(await next).toEqual({ status: 'ok' })
+  })
+
+  it('gives up a lost query after the share time; its late answer does not free the new one', async () => {
+    const { execute, answers, ready } = makeReady()
+
+    const first = ready()
+    await vi.advanceTimersByTimeAsync(READINESS_SHARE_MS - 1)
+    const second = ready()
+    expect(execute).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    const third = ready()
+    expect(execute).toHaveBeenCalledTimes(2)
+
+    answers[0]!()
+    expect(await first).toEqual({ status: 'unavailable' })
+    expect(await second).toEqual({ status: 'ok' })
+    const fourth = ready()
+    expect(execute).toHaveBeenCalledTimes(2)
+    answers[1]!()
+    expect(await Promise.all([third, fourth])).toEqual([{ status: 'ok' }, { status: 'ok' }])
   })
 })
 

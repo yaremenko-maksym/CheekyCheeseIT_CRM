@@ -10,6 +10,7 @@
  * with a hard timeout so a slow/unreachable Cloudflare endpoint cannot hang
  * the request indefinitely.
  */
+import { randomUUID } from 'node:crypto'
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import type { Env } from '../config/env'
@@ -29,6 +30,12 @@ const DEV_DUMMY_SECRET = '1x0000000000000000000000000000000AA'
 interface SiteverifyResponse {
   success: boolean
   ['error-codes']?: string[]
+}
+
+/** `fetch` only says "fetch failed"; the reason (`ECONNRESET`, `ENOTFOUND`) is the code of its cause. */
+function describeFailure(err: unknown): string {
+  const { message, cause } = err as Error & { cause?: { code?: string } }
+  return cause?.code ? `${message} (${cause.code})` : message
 }
 
 @Injectable()
@@ -53,21 +60,35 @@ export class TurnstileService {
    * timeout, non-2xx, `success: false`) resolves to `false` — the caller
    * (ApplicationsService) is responsible for turning that into a 400.
    *
+   * A request that broke off is sent once more, inside the same time limit. A
+   * token counts once, so both carry one `idempotency_key`: Cloudflare then
+   * repeats the answer of a first request that did arrive.
+   *
    * PII note: never logs the token itself or the caller's email — only the
    * outcome + Cloudflare's error codes (non-PII).
    */
   async verify(token: string, remoteIp: string | undefined): Promise<boolean> {
-    const body = new URLSearchParams({ secret: this.secretKey, response: token })
+    const body = new URLSearchParams({
+      secret: this.secretKey,
+      response: token,
+      idempotency_key: randomUUID(),
+    })
     if (remoteIp) body.set('remoteip', remoteIp)
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-    try {
-      const res = await fetch(SITEVERIFY_URL, {
+    const send = () =>
+      fetch(SITEVERIFY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
         signal: controller.signal,
+      })
+    try {
+      const res = await send().catch((err: unknown) => {
+        if (controller.signal.aborted) throw err
+        this.logger.warn(`Turnstile siteverify request failed, retrying: ${describeFailure(err)}`)
+        return send()
       })
       if (!res.ok) {
         this.logger.warn(`Turnstile siteverify HTTP ${res.status}`)
@@ -79,7 +100,7 @@ export class TurnstileService {
       }
       return data.success === true
     } catch (err) {
-      this.logger.warn(`Turnstile siteverify request failed: ${(err as Error).message}`)
+      this.logger.warn(`Turnstile siteverify request failed: ${describeFailure(err)}`)
       return false
     } finally {
       clearTimeout(timer)
