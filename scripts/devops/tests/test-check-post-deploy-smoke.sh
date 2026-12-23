@@ -217,7 +217,8 @@ assert_red "a non-hex EXPECTED_COMMIT refuses to run" --contains "EXPECTED_COMMI
 DEPLOY_YML="$REPO_ROOT/.github/workflows/deploy.yml"
 # Every line the verdict or the alert reads, pinned verbatim: a changed,
 # duplicated or deleted line is red (one mutated copy per pin below).
-mapfile -t SMOKE_PINS <<'PINS'
+SMOKE_PINS=()
+while IFS= read -r pin; do SMOKE_PINS+=("$pin"); done <<'PINS'
 name: Post-deploy smoke
 needs: [build, deploy]
 if: ${{ needs.deploy.result == 'success' }}
@@ -234,8 +235,9 @@ uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 - name: Smoke-check production from outside (no credentials)
 env:
 PINS
-# Pins catch a changed, duplicated or deleted line; the forbids below catch an
-# added line that would turn a red smoke green.
+# Pins catch a changed, duplicated or deleted pinned line. An added line is red
+# only when a forbid below matches it (each has a red case); any other added
+# line passes this check.
 SMOKE_ARGS=(--job smoke \
     --anchor '^\s+run: python3 scripts/devops/check-post-deploy-smoke\.py\s*$' \
     --require '^    needs: \[[^]]*\bdeploy\b[^]]*\]' \
@@ -248,6 +250,7 @@ SMOKE_ARGS=(--job smoke \
     --forbid '^    environment:' \
     --forbid '^      (issues|packages|pull-requests|id-token): write' \
     --forbid '^\s+continue-on-error:' \
+    --forbid '^        if:' \
     --forbid '\|\|\s*true\b' \
     --forbid '^\s*set \+e' \
     --forbid '^\s+shell:' \
@@ -298,6 +301,8 @@ assert_red "wiring: continue-on-error added to the smoke step is red" \
   -- add_smoke "$SMOKE_STEP" 0 "        continue-on-error: true"
 assert_red "wiring: shell: added to the smoke step is red" \
   -- add_smoke "$SMOKE_STEP" 0 "        shell: bash {0}"
+assert_red "wiring: a step-level if: on the smoke step is red" --contains "must not contain /^        if:/" \
+  -- add_smoke "$SMOKE_STEP" 0 "        if: false"
 assert_red "wiring: || true on the smoke command is red" \
   -- add_smoke "run: python3 scripts/devops/check-post-deploy-smoke.py" replace \
   "        run: python3 scripts/devops/check-post-deploy-smoke.py || true"

@@ -128,6 +128,11 @@ Goal: a mock that the real API could not return fails the test.
 - F8. Follow-up (job 158391600424 of #1766, 2026-12-23): the E2E job starts the API, web and landing servers
   in the background without letting pnpm read the runner's per-step event file, so a server no longer dies
   on a half-written copy of it.
+- F9. Follow-up (round 4 reviews of #1806): the restore drill and its wiring guard harden. The guard matches
+  the final step of `restore-drill.yml` whole by its name, the smoke job of `deploy.yml` allows no
+  step-level `if:`, and the guard tests read their pin lists without `mapfile`. The drill script's
+  interpreter needs exactly one verdict line, the env reader does not hold the lock, the backup credentials
+  reach only the two `aws` calls, and the exit path always cleans up and prints its one verdict line.
 
 ## G. Money writes: replay and concurrency
 
@@ -250,6 +255,10 @@ production needs an owner decision on access and is not part of this PR.
 - A1 (F4): the drill needs 1536 MB of MemAvailable before it starts the container (`DRILL_MEM_MIN_MB`), and holds a lock on `/opt/crm/.crm-restore-drill.lock` (`DRILL_LOCK_FILE`).
 - A1 (F4): `check-backup-freshness.sh` changed too: it reads `/etc/crm-backup.env` the same way as the drill, in a subshell with all of the file's output discarded, and only the five credential variables come back. Why: both scripts' stdout is a verdict that a workflow reads, so no text from that file may reach stdout, stderr or the verdict. A line that does not parse now gives `not_configured` instead of a script error.
 - A1 (F4): the drill requires `setsid` (util-linux, part of every Ubuntu install, the VPS OS in `docs/runbooks/deployment.md`); without it the drill is `not_run tooling_missing`. There is no `nohup` fallback: it would stay in the drill's process group, where the outer timeout kills it with the drill.
+- A1 (F9): the env reader closes the lock fd in its subshell rather than reading the file before the lock, so the lock order stays as it is and a busy drill still reports `busy` first.
+- A1 (F9): a value that spans more than one line is `not_configured` with its own message, in both the drill and `check-backup-freshness.sh`; the freshness script keeps exporting the key pair, because its only child processes are `aws` and `python3`.
+- A1 (F9): the drill's interpreter answers `not_run` with "more than one STATUS line" when the SSH output has two or more; zero keeps the "no STATUS line" message. `interpret-backup-freshness.sh` is unchanged (not in this item).
+- A1 (F9): `timeout 60` wraps all six docker cleanup calls: the two in the exit trap, the two in the sweep of stale names and the two in the watchdog body.
 - A1 (B): B1 stops cancelling `vite:preloadError` rather than keeping `preventDefault()` and hiding the TypeError, because every other lazy import (`React.lazy`, `FinanceChart`, `ContractEditor`) would still crash on `undefined`.
 - A1 (B): the telemetry suppression window after a reload is 10 s (the existing throttle) and limited to chunk-load messages.
 - A1 (B): the extension-only filter never judges an error whose message contains a newline: it is always reported. A V8 stack puts `Name: message` at its head and Firefox and Safari have none, so every attempt to locate that header failed on some shape (review CR-M-1..6). Accepted cost: an extension error with a multi-line message is reported as noise.

@@ -21,6 +21,19 @@ mkdir -p "$WS/tmp" "$WS/dockerroot"
 guard_test_shim "$SHIMS" docker '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG"
 [ -n "${POSTGRES_PASSWORD:-}" ] && echo "docker $1" >>"$FAKE_LEAK_LOG"
+[ -n "${AWS_ACCESS_KEY_ID:-}${AWS_SECRET_ACCESS_KEY:-}" ] && echo "docker $1" >>"$FAKE_KEY_LOG"
+# FAKE_TERM_ON_RM=1: the first `docker rm` sends TERM to the drill (found by
+# walking up the parent chain), i.e. a second signal arrives during cleanup.
+if [ "$1" = rm ] && [ "${FAKE_TERM_ON_RM:-}" = 1 ]; then
+  p=$PPID
+  for _ in 1 2 3 4; do
+    case "$(tr "\0" " " <"/proc/$p/cmdline" 2>/dev/null)" in
+      *check-backup-restore.sh*) kill -TERM "$p"; break ;;
+    esac
+    p="$(awk "{print \$4}" "/proc/$p/stat" 2>/dev/null)"
+    [ -n "$p" ] || break
+  done
+fi
 case "$1" in
   info)
     [ "${FAKE_DOCKER_DOWN:-}" = 1 ] && exit 1
@@ -58,6 +71,7 @@ exit 0'
 guard_test_shim "$SHIMS" aws '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_AWS_LOG"
 [ -n "${POSTGRES_PASSWORD:-}" ] && echo "aws $1" >>"$FAKE_LEAK_LOG"
+[ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ] && echo "aws $1 $2" >>"$FAKE_KEY_LOG.aws"
 case "$1 $2" in
   "s3api list-objects-v2")
     [ -n "${FAKE_LIST_RC:-}" ] && exit "$FAKE_LIST_RC"
@@ -82,8 +96,14 @@ printf "/dev/fake 99999999 1 %s 1%% /\n" "$kb"'
 # background like setsid would (the drill kills it by PID on exit).
 guard_test_shim "$SHIMS" setsid '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_SETSID_LOG"
+[ -n "${AWS_ACCESS_KEY_ID:-}${AWS_SECRET_ACCESS_KEY:-}" ] && echo "setsid" >>"$FAKE_KEY_LOG"
 if { : >&9; } 2>/dev/null; then echo "fd 9 open" >>"$FAKE_SETSID_LOG.fd9"; fi
 exec "$@"'
+
+# Records every timeout call, then runs the real one.
+guard_test_shim "$SHIMS" timeout '#!/usr/bin/env bash
+printf "%s\n" "$*" >>"$FAKE_TIMEOUT_LOG"
+exec /usr/bin/timeout "$@"'
 
 # flock is util-linux too: the shim answers busy when FAKE_FLOCK_RC says so.
 guard_test_shim "$SHIMS" flock '#!/usr/bin/env bash
@@ -121,8 +141,12 @@ drill() {
   : >"$WS/aws.log"
   : >"$WS/leak.log"
   : >"$WS/setsid.log"
-  rm -f "$WS/verify.sql" "$WS/setsid.log.fd9"
+  : >"$WS/key.log"
+  : >"$WS/key.log.aws"
+  : >"$WS/timeout.log"
+  rm -f "$WS/verify.sql" "$WS/setsid.log.fd9" "$WS/env-fd9"
   env PATH="$SHIMS/bin:$PATH" \
+    FAKE_KEY_LOG="$WS/key.log" FAKE_TIMEOUT_LOG="$WS/timeout.log" \
     FAKE_LEAK_LOG="$WS/leak.log" FAKE_SETSID_LOG="$WS/setsid.log" FAKE_VERIFY_SQL="$WS/verify.sql" \
     MEMINFO_FILE="$WS/meminfo" DRILL_LOCK_FILE="$WS/drill.lock" \
     CRM_BACKUP_ENV_FILE="$WS/backup.env" COMPOSE_FILE="$WS/compose.yml" \
@@ -234,6 +258,54 @@ fi
 assert_green "ok run: the verify query sent is the one --verify-sql prints (the one CI runs for real)" \
   -- bash -c "DECLARED_TABLES=projects,transactions,users CORE_TABLES=users,projects,transactions \
     bash '$DRILL' --verify-sql | diff -q - '$WS/verify.sql'"
+# Credentials only where used: the key pair reaches the two aws calls and
+# neither docker (so not psql) nor the watchdog launcher.
+drill >/dev/null 2>&1
+assert_green "ok run: the AWS key pair reaches neither docker nor the watchdog" \
+  -- bash -c "[ ! -s '$WS/key.log' ] || { cat '$WS/key.log'; exit 1; }"
+assert_green "ok run: both aws calls get the AWS key pair" \
+  --contains "s3api list-objects-v2" --contains "s3 cp" -- cat "$WS/key.log.aws"
+# The env reader does not hold the lock: the file sees no fd 9.
+cat "$WS/backup.env" >"$WS/fd9.env"
+printf '{ : >&9; } 2>/dev/null && echo open >"%s"\n' "$WS/env-fd9" >>"$WS/fd9.env"
+drill CRM_BACKUP_ENV_FILE="$WS/fd9.env" >/dev/null 2>&1
+assert_green "ok run: the env reader does not hold the lock fd" -- test ! -e "$WS/env-fd9"
+# Cleanup is bounded: each docker cleanup call runs under timeout 60.
+drill >/dev/null 2>&1
+assert_green "ok run: both docker cleanup calls run under timeout 60" \
+  -- bash -c "[ \"\$(grep -cE '^60 docker (rm -f -v|volume rm) crm-restore-drill-' '$WS/timeout.log')\" = 2 ]"
+docker_cleanup_bounded() {
+  python3 - "$1" <<'PY2'
+import re, sys
+calls = [m for l in open(sys.argv[1], encoding="utf-8") if not l.lstrip().startswith("#")
+         for m in re.finditer(r"(timeout 60 )?docker (?:rm|volume rm)\b", l)]
+bad = [m.group(0) for m in calls if not m.group(1)]
+print(f"{len(calls)} docker cleanup calls, {len(bad)} without timeout 60")
+sys.exit(1 if bad or not calls else 0)
+PY2
+}
+assert_green "every docker cleanup call in the drill (trap, sweep, watchdog) runs under timeout 60" \
+  -- docker_cleanup_bounded "$DRILL"
+python3 -c 'import sys; s=open(sys.argv[1],encoding="utf-8").read(); assert "timeout 60 docker volume rm" in s; open(sys.argv[2],"w",encoding="utf-8").write(s.replace("timeout 60 docker volume rm","docker volume rm",1))' "$DRILL" "$WS/drill-no-timeout.sh" ||
+  echo "could not build the copy" >"$WS/drill-no-timeout.sh"
+assert_red "a docker cleanup call without timeout 60 is red" --contains "1 without timeout 60" \
+  -- docker_cleanup_bounded "$WS/drill-no-timeout.sh"
+# finish: a failing cleanup command or a second signal skips neither the
+# cleanup nor the one verdict line.
+guard_test_shim "$WS/rmfail" rm '#!/usr/bin/env bash
+exit 1'
+one_verdict() {
+  local out
+  out="$("$@" 2>&1)"
+  printf '%s\n' "$out"
+  [ "$(printf '%s\n' "$out" | grep -c '^STATUS=')" = 1 ]
+}
+assert_green "a failing command in the cleanup still prints the one verdict line" \
+  --contains "STATUS=ok" -- one_verdict drill PATH="$WS/rmfail/bin:$SHIMS/bin:$PATH"
+rm -rf "$WS/tmp" && mkdir -p "$WS/tmp"
+assert_green "a second signal during the cleanup still prints the one verdict line" \
+  --contains "STATUS=ok" -- drill FAKE_TERM_ON_RM=1
+assert_green "a second signal during the cleanup still removes everything" -- cleaned
 
 # ── could not run (not_run) ───────────────────────────────────────────────────
 assert_green "missing env file: not_run not_configured" \
@@ -253,6 +325,24 @@ assert_green "another drill holds the lock: not_run busy, nothing else runs" \
 assert_green "a malformed env-file line: not_run not_configured, its text never printed" \
   --contains "STATUS=not_run" --contains "REASON=not_configured" \
   --not-contains "SENTINEL_MALFORMED_LINE" -- drill CRM_BACKUP_ENV_FILE="$WS/malformed.env"
+# Env files that end the reader early, fail, or print on exit: each ends with
+# not_run not_configured, and no text from the file reaches stdout or stderr.
+env_case() {
+  { cat "$WS/backup.env"; printf '%s\n' "$2"; } >"$WS/env-case.env"
+  assert_green "env file that $1: not_run not_configured, its text never printed" \
+    --contains "STATUS=not_run" --contains "REASON=not_configured" --not-contains "SENTINEL" \
+    -- drill CRM_BACKUP_ENV_FILE="$WS/env-case.env"
+}
+env_case "does exit 0" 'exit 0'
+env_case "does exit 7" 'exit 7'
+env_case "sets -u and reads an unset name" 'set -u; : "$SENTINEL_UNSET"'
+env_case "does set -e; false" 'set -e; false'
+env_case "ends with a failing line" 'SENTINEL_NO_SUCH_COMMAND'
+env_case "sets an EXIT trap that echoes" "trap 'echo SENTINEL_TRAP_OUT; echo SENTINEL_TRAP_ERR >&2' EXIT"
+env_case "sets empty values" $'S3_BUCKET=\nAWS_ACCESS_KEY_ID=\nS3_REGION='
+env_case "has a multi-line value" $'S3_REGION="fake\nSENTINEL_SECOND_LINE"'
+assert_green "a multi-line env value is named as the reason" --contains "spans more than one line" \
+  --not-contains "SENTINEL_SECOND_LINE" -- drill CRM_BACKUP_ENV_FILE="$WS/env-case.env"
 assert_green "busy: no container started, nothing downloaded" \
   -- bash -c "! grep -q '^run ' '$LOG' && ! grep -q 's3 cp' '$WS/aws.log'"
 assert_green "low memory: not_run low_memory before any container" \
@@ -409,7 +499,7 @@ interp() {
 
 # An env file whose lines print to stdout and stderr: none of that text reaches
 # the drill's stdout, its stderr or the interpreted output, and its stray STATUS
-# line cannot become the verdict (the interpreter takes the first STATUS line).
+# line cannot become the verdict (the interpreter needs exactly one STATUS line).
 cat "$WS/backup.env" >"$WS/noisy.env"
 cat >>"$WS/noisy.env" <<'EOF'
 echo "STATUS=ok"
@@ -427,6 +517,12 @@ assert_green "noisy env file: the interpreted verdict is the drill's, never ok" 
   --contains "verdict=not_run" --not-contains "verdict=ok" --not-contains "SENTINEL_ENV" \
   -- interp SSH_OUTCOME=success PREP_OUTCOME=success COPY_OUTCOME=success \
   "SSH_STDOUT=$(cat "$WS/noisy.out")"
+assert_green "interpret: two STATUS lines -> verdict=not_run, never ok" \
+  --contains "verdict=not_run" --contains "more than one STATUS line" --not-contains "verdict=ok" \
+  -- interp SSH_OUTCOME=success PREP_OUTCOME=success $'SSH_STDOUT=STATUS=ok\nREASON=none\nSTATUS=ok'
+assert_green "interpret: STATUS=ok then STATUS=bad -> verdict=not_run, never ok" \
+  --contains "verdict=not_run" --not-contains "verdict=ok" \
+  -- interp SSH_OUTCOME=success PREP_OUTCOME=success $'SSH_STDOUT=STATUS=ok\nSTATUS=bad'
 assert_green "interpret: STATUS=ok + success -> verdict=ok" --contains "verdict=ok" \
   -- interp SSH_OUTCOME=success PREP_OUTCOME=success $'SSH_STDOUT=STATUS=ok\nREASON=none\nMISSING_TABLES=0'
 assert_green "interpret: STATUS=bad -> verdict=bad with reason in detail" \
@@ -483,7 +579,8 @@ assert_green "lister: the real repo schema declares tables (smoke on the live tr
 DRILL_YML="$REPO_ROOT/.github/workflows/restore-drill.yml"
 # Every line the verdict or the alert reads, pinned verbatim: a changed,
 # duplicated or deleted line is red (one mutated copy per pin below).
-mapfile -t DRILL_PINS <<'PINS'
+DRILL_PINS=()
+while IFS= read -r pin; do DRILL_PINS+=("$pin"); done <<'PINS'
 if: ${{ github.ref == 'refs/heads/main' }}
 timeout-minutes: 70
 issues: write
@@ -555,7 +652,8 @@ uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.3
 - name: Fail the run unless the drill verdict is ok
 PINS
 # Lines that occur more than once, pinned by their exact count (N::line).
-mapfile -t DRILL_COUNTED <<'PINS'
+DRILL_COUNTED=()
+while IFS= read -r pin; do DRILL_COUNTED+=("$pin"); done <<'PINS'
 6::env:
 3::with:
 2::run: |
@@ -566,8 +664,11 @@ mapfile -t DRILL_COUNTED <<'PINS'
 2::key: ${{ secrets.VPS_SSH_KEY }}
 4::if: always()
 PINS
-# Pins catch a changed, duplicated or deleted line; the counts, step rules and
-# forbids below catch an added line that would turn a red run green.
+# Pins catch a changed, duplicated or deleted pinned line. The final step is
+# matched whole by FINAL_STEP_RX, so any line changed in or added to it is red.
+# Elsewhere an added line is red only when a count, step rule or forbid below
+# matches it (each has a red case); any other added line passes this check.
+FINAL_STEP_RX='\A      - name: Fail the run unless the drill verdict is ok\n        if: always\(\)\n        env:\n          VERDICT: \$\{\{ steps\.drill_status\.outputs\.verdict \}\}\n        run: \|\n          if \[ "\$VERDICT" != "ok" \]; then\n            echo "::error::restore drill verdict: \$\{VERDICT:-unknown\}"\n            exit 1\n          fi\n*\Z'
 DRILL_ARGS=(--job drill \
     --anchor '^\s+script: timeout -k [0-9]+ [0-9]+ bash /opt/crm/scripts/devops/check-backup-restore\.sh\s*$' \
     --top-require "^    - cron: '[0-9]+ [0-9]+ [0-9]+ \\* \\*'" \
@@ -582,7 +683,6 @@ DRILL_ARGS=(--job drill \
     --step-require 'id: drill_status::^        if: always\(\)\s*$' \
     --step-require 'id: channel::^        if: always\(\)\s*$' \
     --step-require 'KIND: restore-drill::^        if: always\(\)\s*$' \
-    --step-require 'VERDICT: ::^        if: always\(\)\s*$' \
     --require 'run: bash scripts/devops/check-backup-restore\.sh --interpret' \
     --require 'KIND: restore-drill' \
     --require 'run: \./scripts/devops/post-merge-alert\.sh' \
@@ -594,9 +694,7 @@ DRILL_ARGS=(--job drill \
     --step-require 'id: prep::^        continue-on-error: true\s*$' \
     --step-require 'id: drill_copy::^        continue-on-error: true\s*$' \
     --step-require 'id: drill_ssh::^        continue-on-error: true\s*$' \
-    --step-require 'VERDICT: ::\A(?![\s\S]*continue-on-error)' \
-    --step-require 'VERDICT: ::^            exit 1\s*$' \
-    --step-require 'VERDICT: ::^          fi\s*\Z' \
+    --step-require "name: Fail the run unless the drill verdict is ok::$FINAL_STEP_RX" \
     --forbid '\|\|\s*true\b' \
     --forbid '^\s*set \+e' \
     --forbid '^\s+shell:' \
@@ -683,6 +781,35 @@ assert_red "wiring: a command after the final fi is red" \
 assert_red "wiring: a third fingerprint line is red" \
   -- add_drill "- name: Interpret the drill result" 0 \
   "        fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo"
+# The final step is matched whole by one rule keyed on its name: any change
+# inside it is red with that rule's message. Pairs OLD NEW, `\n` = newline.
+FINAL_RULE="step /name: Fail the run unless the drill verdict is ok/"
+final_mut() {
+  python3 - "$DRILL_YML" "$WS/final-mut.yml" "$@" <<'PY' || { echo "could not build the copy"; return 0; }
+import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+head, mark, tail = s.partition("      - name: Fail the run unless the drill verdict is ok\n")
+assert mark, "final step not found"
+pairs = [a.replace("\\n", "\n") for a in sys.argv[3:]]
+for old, new in zip(pairs[::2], pairs[1::2]):
+    assert tail.count(old) == 1, old
+    tail = tail.replace(old, new, 1)
+open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(head + mark + tail)
+PY
+  drill_wiring "$WS/final-mut.yml"
+}
+assert_red "wiring: a bare exit in the final step is red" --contains "$FINAL_RULE" \
+  -- final_mut "            exit 1\n" "            exit\n"
+assert_red "wiring: exit 00 in the final step is red" --contains "$FINAL_RULE" \
+  -- final_mut "            exit 1\n" "            exit 00\n"
+assert_red 'wiring: exit $? in the final step is red' --contains "$FINAL_RULE" \
+  -- final_mut "            exit 1\n" "            exit \$?\n"
+assert_red "wiring: VERDICT=ok set before the final if is red" --contains "$FINAL_RULE" \
+  -- final_mut '          if [' '          VERDICT=ok\n          if ['
+assert_red "wiring: a heredoc that swallows the final step body is red" --contains "$FINAL_RULE" \
+  -- final_mut "        run: |\n" "        run: |\n          : <<'EOF'\n" "          fi" "          fi\n          EOF"
+assert_red "wiring: a step-level if: false on the final step is red" --contains "$FINAL_RULE" \
+  -- final_mut "        if: always()\n" "        if: false\n"
 assert_green "wiring: insert-line refuses an anchor that is not one line of the job" \
   --contains "not one" -- add_drill "exit 1" 0 "x"
 
@@ -694,8 +821,6 @@ name: Restore drill
 why: log text before an `exit 1` that stays pinned; the step fails either way
 echo "::error::/api/health did not report a commit sha"
 echo "::error::deployed commit is not in this repository's history"
-why: log text before the pinned `exit 1` of the final step; the run is red either way
-echo "::error::restore drill verdict: ${VERDICT:-unknown}"
 why: a count printed to the log; no output, verdict or alert reads it
 echo "declared tables: $(printf '%s' "$tables" | tr ',' '\n' | grep -c .)"
 ALLOW
