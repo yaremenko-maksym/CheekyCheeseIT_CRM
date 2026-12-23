@@ -80,7 +80,6 @@ interface Overrides {
   vacantDropTeams?: TeamDto[]
   availableJuniorProjects?: ProjectDto[]
   juniorActiveProjects?: ProjectDto[]
-  locked?: { dropTeam: string | undefined; project: string | undefined }
 }
 
 interface Spies {
@@ -111,7 +110,6 @@ function Harness({ o = {}, spies }: { o?: Overrides; spies: Spies }) {
         vacantDropTeams={o.vacantDropTeams ?? []}
         availableJuniorProjects={o.availableJuniorProjects ?? []}
         juniorActiveProjects={o.juniorActiveProjects ?? []}
-        locked={o.locked}
       />
       <button
         type="button"
@@ -514,43 +512,6 @@ describe('TeamSection — JUNIOR create select sentinel', () => {
     expect(await screen.findByRole('option', { name: 'Без проєкту' })).toHaveAttribute(
       'aria-selected',
       'true',
-    )
-  })
-})
-
-// M-1: after the create the team can only be read here.
-describe('TeamSection of a created user', () => {
-  const NONE = { dropTeam: undefined, project: undefined }
-  const readOnly = (testId: string, label: string) => {
-    const field = screen.getByLabelText(label)
-    expect(field).toBe(screen.getByTestId(testId))
-    expect(field).toHaveAttribute('readonly')
-    return field
-  }
-
-  it('SENIOR with his own team', () => {
-    setup({ role: 'SENIOR', locked: NONE })
-    expect(readOnly('user-dialog-team-mode', 'Тип команди')).toHaveValue('Своя команда')
-    expect(screen.queryByTestId('user-dialog-drop-team-trigger')).toBeNull()
-  })
-
-  it.each([
-    ['Команда Тараса', 'Команда Тараса'],
-    [undefined, 'Не вказано'],
-  ])('SENIOR in the team of a drop: %s', (dropTeam, shown) => {
-    setup({ role: 'SENIOR', teamMode: 'JOIN_DROP_TEAM', locked: { ...NONE, dropTeam } })
-    expect(readOnly('user-dialog-team-mode', 'Тип команди')).toHaveValue('Команда дропа')
-    expect(readOnly('user-dialog-drop-team-trigger', 'Команда дропа')).toHaveValue(shown)
-  })
-
-  it.each([
-    ['Acme: Website', 'Acme: Website'],
-    [undefined, 'Без проєкту'],
-  ])('JUNIOR on the project: %s', (project, shown) => {
-    setup({ role: 'JUNIOR', locked: { ...NONE, project } })
-    expect(screen.getByRole('heading', { name: 'Команда' })).toBeInTheDocument()
-    expect(readOnly('user-dialog-junior-project-trigger', 'Проєкт (необов’язково)')).toHaveValue(
-      shown,
     )
   })
 })

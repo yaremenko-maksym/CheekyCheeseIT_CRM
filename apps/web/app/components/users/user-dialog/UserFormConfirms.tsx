@@ -10,7 +10,7 @@ const LEAVE = msg({ message: 'Вийти', context: 'leave a form without saving
 
 /** What closing the form loses. */
 export type LeaveReason =
-  'create' | 'created' | 'edit' | 'contract' | 'unknown' | 'unsaved' | 'writing'
+  'create' | 'edit' | 'contract' | 'unknown' | 'unsaved' | 'writing' | 'archiving'
 
 export function LeaveConfirm({
   open,
@@ -31,7 +31,15 @@ export function LeaveConfirm({
   return (
     <ConfirmCard
       open={open}
-      title={unknown ? <Trans>Закрити форму?</Trans> : <Trans>Вийти без збереження?</Trans>}
+      title={
+        unknown ? (
+          <Trans>Закрити форму?</Trans>
+        ) : reason === 'archiving' ? (
+          <Trans>Залишити сторінку?</Trans>
+        ) : (
+          <Trans>Вийти без збереження?</Trans>
+        )
+      }
       description={
         reason === 'unknown' ? (
           <Trans>
@@ -45,8 +53,10 @@ export function LeaveConfirm({
           </Trans>
         ) : reason === 'writing' ? (
           <Trans>Запит ще виконується, закриття його не скасує. Згодом перевірте список.</Trans>
-        ) : reason === 'created' ? (
-          <Trans>Користувача вже створено. Незбережені зміни на цьому кроці буде втрачено.</Trans>
+        ) : reason === 'archiving' ? (
+          <Trans>
+            Запит ще виконується, вихід зі сторінки його не скасує. Згодом перевірте список.
+          </Trans>
         ) : reason === 'create' ? (
           <Trans>Користувача не створено. Введені дані буде втрачено.</Trans>
         ) : reason === 'contract' ? (
@@ -59,8 +69,8 @@ export function LeaveConfirm({
       }
       safe={<Trans>Залишитися</Trans>}
       act={unknown ? <Trans>Закрити</Trans> : i18n._(LEAVE)}
-      // Stryker disable next-line BooleanLiteral: colour only, the label says what the button does
-      destructive={!unknown}
+      // Stryker disable next-line BooleanLiteral,ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: colour only, the label says what the button does
+      destructive={!unknown && reason !== 'archiving'}
       onSafe={onStay}
       onAct={onLeave}
       testId="user-dialog-leave"

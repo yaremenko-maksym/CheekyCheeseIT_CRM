@@ -200,7 +200,7 @@ function ArchiveDialog({
   const leaveConfirm = (
     <LeaveConfirm
       open={leaving.status === 'blocked'}
-      reason="writing"
+      reason="archiving"
       email={user.email}
       // Stryker disable next-line OptionalChaining: the question is open only while blocked, when `reset` exists
       onStay={() => leaving.reset?.()}

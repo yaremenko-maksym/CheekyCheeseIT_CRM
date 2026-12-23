@@ -72,6 +72,7 @@ const profileIs = (page: Page, over: object) =>
 /** So long after the send that the server is done with the request (H-1). */
 const later = (page: Page) => page.clock.setFixedTime(new Date(Date.now() + 80_000))
 const STILL = 'Сервер ще може обробляти запит. Перевірте ще раз за хвилину.'
+const HELD = 'Сервер ще може обробляти попередній запит. Спробуйте ще раз за хвилину.'
 
 test.describe('Users: a write closed before its answer', () => {
   test('a lost create: pending, unknown, not in the list, then again with every value', async ({
@@ -171,12 +172,46 @@ test.describe('Users: a write closed before its answer', () => {
     await expect(page.getByTestId('user-dialog-name')).toHaveValue('Junior Elsewhere')
     await expect(page.getByTestId('field-note-displayName')).toHaveText('Ваше: Junior Renamed')
     await checkScreen(page, 'edit-conflict', page.getByTestId('user-dialog'))
-    const again = page.waitForRequest((r) => r.method() === 'PATCH')
     await page.getByTestId('user-dialog-name').fill('Junior Renamed')
+    // R4-H-6: the first PATCH may still land, so the difference is shown and the save waits.
+    let early = 0
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') early++
+    })
+    await page.getByTestId('user-dialog-submit').click()
+    await expect(page.getByTestId('user-edit-held')).toContainText(HELD)
+    await checkScreen(page, 'edit-held', page.getByTestId('user-dialog'))
+    expect(early).toBe(0)
+    await later(page)
+    const again = page.waitForRequest((r) => r.method() === 'PATCH')
     await page.getByTestId('user-dialog-submit').click()
     expect(JSON.parse((await again).postData() ?? '{}')).toMatchObject({
       displayName: 'Junior Renamed',
     })
+  })
+
+  test('hiding the banner does not open the next edit early, and neither does a reload', async ({
+    asAdmin: page,
+  }) => {
+    const save = await closeEdit(page)
+    save.end(lose)
+    await expect(banner(page, 'edit', 'unknown')).toBeVisible()
+    await page.getByTestId('user-write-hide').click()
+    const sure = page.getByTestId('user-write-hide-confirm-act')
+    await sure.click()
+    await expect(page.getByTestId('user-write-banners')).toHaveCount(0)
+    const name = page.getByTestId('user-dialog-name')
+    for (const reload of [false, true]) {
+      if (reload) await page.reload()
+      await page.getByTestId(`user-row-edit-${JUNIOR.id}`).click()
+      await expect(page.getByTestId('user-edit-held')).toContainText(HELD)
+      await expect(name).toHaveCount(0)
+      if (!reload) await checkScreen(page, 'edit-held-waiting', page.getByTestId('user-dialog'))
+    }
+    await later(page)
+    await page.getByTestId('user-dialog-open-fresh').click()
+    await expect(name).toBeEnabled()
+    await expect(page.getByTestId('user-edit-held')).toHaveCount(0)
   })
 
   test('refused behind a closed form: the banner brings the typed values back', async ({
@@ -261,7 +296,7 @@ test.describe('Users: a write closed before its answer', () => {
     const waiting = page.getByTestId('user-edit-waiting')
     await expect(waiting).toContainText('Невідомо, чи зміни збережено')
     await page.getByTestId('user-dialog-open-fresh').click()
-    await expect(waiting).toContainText(STILL)
+    await expect(waiting).toContainText(HELD)
     await checkScreen(page, 'edit-waiting', page.getByTestId('user-dialog'))
     await later(page)
     await page.getByTestId('user-dialog-open-fresh').click()

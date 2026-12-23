@@ -11,6 +11,7 @@ import {
 } from '@crm/shared'
 import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import type { FormIssues } from '../form-issues'
+import { isStored } from './edit-outcome'
 import type { buildUserDialogDefaults } from './form-defaults'
 import {
   buildCreateDropPayload,
@@ -135,13 +136,31 @@ export function createRequest(
   )
 }
 
+/** What every edit sends, changed or not. The money goes only when it changed (`payloads.ts`). */
+const ALWAYS_SENT = new Set([
+  'displayName',
+  'telegram',
+  'phone',
+  'techStack',
+  'technicalRoles',
+  'legalFullName',
+  'registrationAddress',
+])
+
 /** The edit request. Rules a legacy row already breaks are judged against the stored `user`. */
 export function editRequest(
   value: UserFormValue,
   {
     canSetManagerShare,
+    answered = false,
     ...deps
-  }: EditUserPayloadDeps & RateDeps & { editingUser: UserProfileDto; canSetManagerShare: boolean },
+  }: EditUserPayloadDeps &
+    RateDeps & {
+      editingUser: UserProfileDto
+      canSetManagerShare: boolean
+      /** `editingUser` is the answer to a save of this form: only what differs from it is sent. */
+      answered?: boolean | undefined
+    },
 ): Checked<EditRequest> {
   const user = deps.editingUser
   // The PATCH sends no role, so the stored role decides the salary and the manager share; the role
@@ -169,10 +188,16 @@ export function editRequest(
       managerShareError(value.managerSharePercent),
   })
   const result = adminUpdateUserSchema.safeParse(buildEditUpdatePayload(value, deps))
+  const sent = Object.entries(result.data ?? {}).filter(
+    ([field, one]) => !(answered && ALWAYS_SENT.has(field) && isStored(user, field, one)),
+  )
   return checked<EditRequest>(
     { ...schemaIssues(result.error), ...rules },
     // The manager share has its own ADMIN-only endpoint; only a changed value is sent.
-    result.data && { ...result.data, managerSharePercent: managerShareChange(value, user) },
+    result.data && {
+      ...Object.fromEntries(sent),
+      managerSharePercent: managerShareChange(value, user),
+    },
     rateMissing,
   )
 }

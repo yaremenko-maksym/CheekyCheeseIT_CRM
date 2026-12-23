@@ -189,6 +189,10 @@ test.describe('Users page refactor (PR 2)', () => {
       await emailInput.fill('senior-changed@cheekycheese.dev')
       await page.getByTestId('user-dialog-submit').click()
       await expect(page.getByTestId('email-change-warning')).toBeVisible()
+      // Not confirmed: the address does not wait in the form for a later save.
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
+      await expect(emailInput).toHaveValue('senior@cheekycheese.dev')
     })
 
     test('Create SENIOR shows the HR multiselect (ut-16)', async ({ asAdmin: page }) => {

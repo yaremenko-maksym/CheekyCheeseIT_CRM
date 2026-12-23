@@ -10,7 +10,7 @@ import { useAuth } from '@/context/auth'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { getApiErrorCode } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
-import { checkWrite, dropWrite, useContainerWrite } from '@/lib/user-writes'
+import { checkWrite, dropWrite, mayStillRun, useContainerWrite } from '@/lib/user-writes'
 import { CreateWizardStepper } from '../CreateWizardStepper'
 import {
   FieldNotesContext,
@@ -18,7 +18,6 @@ import {
   type FieldNotes,
   type FormIssues,
 } from '../form-issues'
-import { LockNote } from '../section'
 import { ContactsSection } from './ContactsSection'
 import { ContractDataSection } from './ContractDataSection'
 import { ContractStep } from './ContractStep'
@@ -35,6 +34,7 @@ import {
   EditFailureAlert,
   ConflictNotice,
   EmailHolderNotice,
+  HeldNotice,
 } from './FormFailures'
 import { IdentitySection, RoleField } from './IdentitySection'
 import { moneyChanges, type MoneyChange } from './money-changes'
@@ -53,7 +53,12 @@ import { useEditingUser } from './useEditingUser'
 import { useTeamSelection } from './useTeamSelection'
 import { fieldRefusals } from './server-issues'
 import { useUserDialogData } from './useUserDialogData'
-import { createFailure, useUserDialogMutations, type EditSubmit } from './useUserDialogMutations'
+import {
+  createFailure,
+  ManagerShareNotSavedError,
+  useUserDialogMutations,
+  type EditSubmit,
+} from './useUserDialogMutations'
 import { EmailConfirm, LeaveConfirm, MoneyConfirm, type LeaveReason } from './UserFormConfirms'
 import { UserFormPanel, type PanelAction } from './UserFormPanel'
 
@@ -67,18 +72,21 @@ interface Saved {
   user: UserProfileDto | null
   values: UserFormValue
   hrIds: string[]
+  /** `user` is the answer to a save of this form: only what differs from it is sent (R4-H-3). */
+  answered?: boolean | undefined
 }
 
-/** The saved values of a user this form created, in the shape an edit is judged by. */
-const asStored = (id: string, values: UserFormValue) =>
-  ({ ...values, id }) as unknown as UserProfileDto
+/** What the request carried, in the shape an edit is judged by: nothing else can have landed. */
+const asStored = ({ request, values }: Pick<EditSubmit, 'request' | 'values'>) =>
+  Object.fromEntries(
+    Object.entries(values).filter(([field]) => request[field as keyof EditRequest] !== undefined),
+  ) as Partial<UserProfileDto>
 
 type Confirm =
   { kind: 'leave' } | { kind: 'email' | 'money'; request: EditRequest; money: MoneyChange[] }
 
 /**
- * Create: three steps with one POST at the end, then the result and, on demand, the contract. The
- * way back leads to the same steps; from there every «Далі» with changes is one PATCH.
+ * Create: three steps with one POST at the end, then the result and, on demand, the contract.
  * Edit: one form; a changed email and changed money are confirmed before the PATCH.
  */
 export function UserForm({
@@ -147,9 +155,8 @@ export function UserForm({
   const [checkedStep, setCheckedStep] = useState<0 | CreateStep>(0)
   const [created, setCreated] = useState<CreatedUser | null>(null)
   const createdUserId = created?.id ?? null
-  /** After the create: its result, the contract, or the steps again. */
-  // Stryker disable next-line StringLiteral: equivalent, whatever is neither the result nor the contract is the steps
-  const [screen, setScreen] = useState<'steps' | 'result' | 'contract'>('steps')
+  /** Once created: the contract in place of the result. */
+  const [contractShown, setContractShown] = useState(false)
   // Asked once, on purpose: the first load of a contract creates its draft.
   const [contractAsked, setContractAsked] = useState(false)
   const [typedContract, setTypedContract] = useState<string | null>(null)
@@ -177,23 +184,30 @@ export function UserForm({
         salaryUsd: 'monthlySalary' in request.body ? request.body.monthlySalary : undefined,
         seniorSharePercent: values.seniorSharePercent,
       })
-      markSaved({ user: asStored(id, values), values, hrIds })
-      setScreen('result')
+      markSaved({ user: null, values, hrIds })
     },
-    onSaved: ({ seniorSharePercent }, { userId, request, values, hrIds }) => {
-      setCreated((was) => ({
-        id: userId,
-        // Stryker disable next-line OptionalChaining: equivalent, only a created user is saved this way; the type does not say so
-        salaryUsd: request.monthlySalary === undefined ? was?.salaryUsd : request.monthlySalary,
-        seniorSharePercent,
-      }))
-      markSaved({ user: asStored(userId, values), values, hrIds })
-      goOn()
+    onProfileSaved: (answer, { values, hrIds }, unanswered) => {
+      const user = { ...saved.user, ...answer }
+      // Stryker disable next-line ObjectLiteral: equivalent, `hrOnly` picks a role only for a user who has none yet
+      const stored = buildUserDialogDefaults(user, { hrOnly })
+      const { managerSharePercent } = values
+      form.reset(stored)
+      // A touched field keeps its value when the defaults of the form change with the next render.
+      form.setFieldValue('managerSharePercent', managerSharePercent)
+      markSaved({ user, values: stored, hrIds, answered: true })
+      if (unanswered) {
+        setMaybeSaved([{ user: { ...user, managerSharePercent }, values, hrIds, answered: true }])
+      }
     },
-    onMaybeSaved: ({ userId, values, hrIds }) =>
+    onMaybeSaved: ({ request, values, hrIds }) =>
       setMaybeSaved((all) => [
         ...all,
-        { user: { ...saved.user, ...asStored(userId, values) }, values, hrIds },
+        {
+          user: { ...(saved.user as UserProfileDto), ...asStored({ request, values }) },
+          values,
+          hrIds,
+          answered: saved.answered,
+        },
       ]),
     onClose,
   })
@@ -216,9 +230,18 @@ export function UserForm({
   const [checked, setChecked] = useState(false)
   /** What was typed and is not what the server has now, by field (R7-02). */
   const [notes, setNotes] = useState<FieldNotes | null>(null)
+  /** How often a save was pressed while the last request may still run: each press says why. */
+  const [held, setHeld] = useState(0)
   const form = useForm({ defaultValues: saved.values })
   const value = useStore(form.store, (s) => s.values)
-  const changed = isFormChanged(value, saved.values) || hrTouched || maybeSaved.length > 0
+  /** Stored nothing, shown as the default: only the move tells that the default is meant. */
+  const dropShareMoved = useStore(form.store, (s) => s.fieldMeta.dropSharePercent?.isDirty === true)
+  const changed =
+    isFormChanged(value, saved.values) ||
+    hrTouched ||
+    maybeSaved.length > 0 ||
+    // Stryker disable next-line OptionalChaining: equivalent, a create with a drop share has another role than the empty form
+    (dropShareMoved && saved.user?.dropSharePercent == null)
 
   // The full profile fills what the list row does not carry (requisites, salary, legal data).
   useEffect(() => {
@@ -236,38 +259,46 @@ export function UserForm({
   const body = useRef<HTMLDivElement>(null)
   const rates = { exchangeRates: data.exchangeRates, ratesFailed: data.ratesFailed }
   const checkEdit = () => {
-    const against = ({ user, hrIds }: Saved, seededTeam: { hrIds: string[] } | null = { hrIds }) =>
+    const against = (
+      { user, hrIds, answered }: Saved,
+      seededTeam: { hrIds: string[] } | null = { hrIds },
+    ) =>
       editRequest(value, {
+        answered,
         ...rates,
         editingUser: user as UserProfileDto,
         hrIds: team.selectedHrIds,
         seededTeam,
+        dropShareMoved,
         canSetManagerShare: isAdmin,
       })
-    // Stryker disable next-line ConditionalExpression: equivalent, asked only for an edit or a created user; it narrows the type
+    // Stryker disable next-line ConditionalExpression: equivalent, asked only for an edit; it narrows the type
     if (!saved.user) return null
     return mergeEdits(
-      created ? against(saved) : against(saved, team.seededTeamRef.current),
+      against(saved, team.seededTeamRef.current),
       ...maybeSaved.map((one) => against(one)),
     )
   }
   const checkCreate = (from = value) =>
     createRequest(from, { ...rates, hrIds: team.selectedHrIds, managerViewer })
-  /** After the create too the form must stay one that could be created: a PATCH clears nothing. */
   const current = isCreate ? checkCreate() : checkEdit()
 
   /** The current values in the fields, the person's own ones under them; nothing is sent by itself. */
   const compare = ({ userId, request, values, hrIds }: EditSubmit, now: UserProfileDto) => {
-    const { personalEmail, locale, role, projectId, teamMode, dropTeamId } = values
-    const current = {
-      // Stryker disable next-line ObjectLiteral: equivalent, `hrOnly` picks a role only for a user who has none yet
-      ...buildUserDialogDefaults(now, { hrOnly }),
-      // The profile does not carry what only the create asked for.
-      ...(created && { personalEmail, locale, role, projectId, teamMode, dropTeamId }),
-    }
+    // Stryker disable next-line ObjectLiteral: equivalent, `hrOnly` picks a role only for a user who has none yet
+    const current = buildUserDialogDefaults(now, { hrOnly })
     setNotes(conflictNotes(request, values, now))
     form.reset(current)
-    markSaved({ user: { ...now, id: userId }, values: current, hrIds })
+    markSaved({ user: now, values: current, hrIds })
+    // It may still land over what is shown now, so what it changed goes with the next save.
+    if (mayStillRun(userId)) {
+      const { managerSharePercent } = values
+      const lost =
+        updateMutation.error instanceof ManagerShareNotSavedError
+          ? { managerSharePercent }
+          : asStored({ request, values })
+      setMaybeSaved([{ user: { ...now, ...lost }, values, hrIds }])
+    }
     updateMutation.reset()
     dropWrite(id)
   }
@@ -371,22 +402,13 @@ export function UserForm({
     showFirstIssue()
   }
 
-  const goOn = () => {
-    if (step === 3) setScreen('result')
-    else setStep((step + 1) as CreateStep)
-  }
-
   const next = () => {
     setCheckedStep(step)
     if (firstBrokenStep(issuesUpTo(checkCreate().issues, step)) !== null) {
       showFirstIssue()
       return
     }
-    // A later step that is still broken is saved from there, together with this one.
-    // Stryker disable next-line OptionalChaining: equivalent, a created user is there to be checked; the type does not say so
-    const request = created && changed && checkCreate().request ? checkEdit()?.request : null
-    if (request) confirmMoney(request, moneyOf(request))
-    else goOn()
+    setStep((step + 1) as CreateStep)
   }
 
   const createWithoutPersonal = () => {
@@ -414,16 +436,20 @@ export function UserForm({
       showFirstIssue()
       return
     }
+    // A second PATCH must not race one the server may still carry out (R4-H-6).
+    // Stryker disable next-line ConditionalExpression: equivalent, a request exists only for a user; it narrows the type
+    if (saved.user && mayStillRun(saved.user.id)) {
+      setHeld(held + 1)
+      return
+    }
     const money = moneyOf(request)
     if (request.email !== undefined) setConfirm({ kind: 'email', request, money })
     else confirmMoney(request, money)
   }
   // «Було» is what the server has now, which may be newer than what the form started from.
-  const moneyOf = (request: EditRequest) => {
-    const user = created ? saved.user : editingUser
+  const moneyOf = (request: EditRequest) =>
     // Stryker disable next-line ConditionalExpression,ArrayDeclaration: equivalent, a request exists only for a user; the type does not say so
-    return user ? moneyChanges(request, value, user) : []
-  }
+    editingUser ? moneyChanges(request, value, editingUser) : []
   const confirmMoney = (request: EditRequest, money: MoneyChange[]) => {
     if (money.length > 0) {
       setConfirm({ kind: 'money', request, money })
@@ -434,16 +460,13 @@ export function UserForm({
     if (!saved.user) return
     setChecked(false)
     setNotes(null)
+    setHeld(0)
     updateMutation.mutate({
       userId: saved.user.id,
       request,
-      before: created
-        ? // Stryker disable next-line StringLiteral: equivalent, any text that is no amount differs from every amount
-          { ...saved.user, monthlySalary: String(created.salaryUsd ?? '') }
-        : saved.user,
+      before: saved.user,
       values: value,
       hrIds: team.selectedHrIds,
-      created: created !== null,
     })
   }
 
@@ -457,9 +480,8 @@ export function UserForm({
   }
 
   // The page a MANAGER creates from has no banners and drops a closed form with its outcome (H-5).
-  const held = managerViewer && busy
+  const closeHeld = managerViewer && busy
   const requestClose = () => {
-    if (held) return
     // Closing cancels nothing and loses nothing: the outcome comes to the list.
     if (dirty && !busy) setConfirm({ kind: 'leave' })
     else onClose()
@@ -473,12 +495,10 @@ export function UserForm({
         ? 'unsaved'
         : contractChanged
           ? 'contract'
-          : created
-            ? 'created'
-            : isEdit
-              ? // Stryker disable next-line StringLiteral: equivalent, the question has one text for every other reason
-                'edit'
-              : 'create'
+          : isEdit
+            ? // Stryker disable next-line StringLiteral: equivalent, the question has one text for every other reason
+              'edit'
+            : 'create'
 
   const showInList = () => {
     dropWrite(id)
@@ -487,8 +507,8 @@ export function UserForm({
   }
 
   // ── Footer ────────────────────────────────────────────────────────────────
-  const onContract = screen === 'contract' && !noTemplate
-  const onResult = screen === 'result' || (screen === 'contract' && noTemplate)
+  const onContract = contractShown && !noTemplate
+  const onResult = created !== null && !onContract
   const lastStep = isCreate && (managerViewer || step === 3)
   let primary: PanelAction
   let secondary: PanelAction | undefined
@@ -506,7 +526,7 @@ export function UserForm({
         label: <Trans>Додати контракт</Trans>,
         onClick: () => {
           setContractAsked(true)
-          setScreen('contract')
+          setContractShown(true)
         },
         testId: 'user-create-add-contract',
       }
@@ -527,13 +547,6 @@ export function UserForm({
       testId: 'wizard-save-draft-btn',
       pending: contractMutation.isPending && !ready,
       disabled: waiting,
-    }
-  } else if (created) {
-    primary = {
-      label: <Trans>Далі</Trans>,
-      onClick: next,
-      testId: 'wizard-next-btn',
-      pending: updateMutation.isPending,
     }
   } else if (isEdit) {
     primary = {
@@ -576,19 +589,12 @@ export function UserForm({
   } else {
     primary = { label: <Trans>Далі</Trans>, onClick: next, testId: 'wizard-next-btn' }
   }
-  const goBack = () => {
-    if (onContract) setScreen('result')
-    else if (onResult) {
-      // Stryker disable next-line StringLiteral: equivalent, whatever is neither the result nor the contract is the steps
-      setScreen('steps')
-    } else setStep((step - 1) as CreateStep)
-  }
   const back: PanelAction | undefined =
-    // Only a create has steps after the first.
-    !managerViewer && step > 1 && shownFailure !== 'exists'
+    // From the result nothing leads back (frames create-result-*); only a create has later steps.
+    onContract || (!onResult && !managerViewer && step > 1 && shownFailure !== 'exists')
       ? {
           label: <Trans>Назад</Trans>,
-          onClick: goBack,
+          onClick: () => (onContract ? setContractShown(false) : setStep((step - 1) as CreateStep)),
           testId: 'wizard-back-btn',
           disabled: busy || unsure,
         }
@@ -611,7 +617,7 @@ export function UserForm({
         closeLabel={
           created || busy || failure !== null || updateMutation.isError ? t`Закрити` : t`Скасувати`
         }
-        closeDisabled={held}
+        closeDisabled={closeHeld}
         status={busy ? (createMutation.isPending ? t`Створюємо` : t`Зберігаємо`) : null}
         back={back}
         secondary={secondary}
@@ -634,6 +640,7 @@ export function UserForm({
                   error={contractMutation.error}
                   checked={checked}
                   checkFailed={write?.checkFailed}
+                  stillRunning={write?.stillRunning}
                 />
               ) : null}
               <ContractStep
@@ -661,6 +668,7 @@ export function UserForm({
                   />
                 ) : null}
                 {notes ? <ConflictNotice /> : null}
+                {held > 0 ? <HeldNotice key={held} /> : null}
                 {updateMutation.isError && !emailRefused && !refused?.all ? (
                   <EditFailureAlert
                     // What the check found is news of its own, and takes the focus.
@@ -690,20 +698,11 @@ export function UserForm({
                 {isCreate && !managerViewer ? <CreateWizardStepper current={step} /> : null}
                 {/* Every step stays mounted, so what was typed and its messages survive «Назад». */}
                 <fieldset disabled={frozen} className={CONTROLS}>
-                  {created && step < 3 ? (
-                    <LockNote>
-                      <Trans>
-                        Запит на створення вже надіслано, тому email, роль і команду тут не змінити.
-                        Потрібен інший email? Закрийте форму й створіть нового користувача.
-                      </Trans>
-                    </LockNote>
-                  ) : null}
                   <div hidden={!on(1)} className="space-y-6">
                     <IdentitySection
                       {...sections}
                       hideTitle={isCreate}
                       managerViewer={managerViewer}
-                      locked={created !== null}
                     >
                       {isEdit ? (
                         <RoleField
@@ -717,12 +716,7 @@ export function UserForm({
                   </div>
                   <div hidden={!on(2)} className="space-y-6">
                     {isCreate ? (
-                      <RoleField
-                        {...sections}
-                        hrOnly={hrOnly}
-                        managerViewer={managerViewer}
-                        locked={created !== null}
-                      />
+                      <RoleField {...sections} hrOnly={hrOnly} managerViewer={managerViewer} />
                     ) : null}
                     {isCreate && value.role === 'DROP' ? (
                       <p
@@ -792,7 +786,11 @@ export function UserForm({
         name={stored.displayName}
         was={stored.email}
         now={value.email}
-        onCancel={() => setConfirm(null)}
+        onCancel={() => {
+          // Not confirmed: it must not wait in the form for a later save.
+          form.setFieldValue('email', saved.values.email)
+          setConfirm(null)
+        }}
         onConfirm={() =>
           // Stryker disable next-line ConditionalExpression,OptionalChaining: equivalent, this button is there only for that question; it narrows the type
           confirm?.kind === 'email' && confirmMoney(confirm.request, confirm.money)
@@ -825,15 +823,6 @@ export function UserForm({
       vacantDropTeams: data.vacantDropTeams,
       availableJuniorProjects: data.availableJuniorProjects,
       juniorActiveProjects: data.juniorActiveProjects,
-      locked: created
-        ? {
-            dropTeam: data.dropTeamsForJoin?.find((one) => one.id === value.dropTeamId)?.name,
-            project: projectName(data.projects?.find((one) => one.id === value.projectId)),
-          }
-        : undefined,
     }
   }
 }
-
-const projectName = (project: { companyName: string; name: string } | undefined) =>
-  project && `${project.companyName}: ${project.name}`

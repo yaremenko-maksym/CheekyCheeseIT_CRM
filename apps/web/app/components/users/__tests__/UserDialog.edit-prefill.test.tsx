@@ -102,7 +102,7 @@ const fullProfileResponse = {
 // useUser is the hook the dialog now uses for the full /:id fetch.
 const mockUseUser = vi.fn()
 vi.mock('@/hooks/use-user-profile', () => ({
-  useUser: (...args: unknown[]) => mockUseUser(...args),
+  useUser: (...args: unknown[]) => ({ isFetchedAfterMount: true, ...mockUseUser(...args) }),
 }))
 
 // Other contract heavy deps — not exercised in edit-prefill, stub them.

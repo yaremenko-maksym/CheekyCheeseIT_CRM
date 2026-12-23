@@ -27,6 +27,7 @@ import {
   useUpdateMeRequisites,
   useAdminSetNote,
   useUnarchiveUser,
+  useUser,
 } from '../use-user-profile'
 
 function MutationProbe<TVariables>({
@@ -70,6 +71,23 @@ describe('seniorShareErrorMessage — own default fallback (no `fallback` argume
     // fallback applies — every caller in this codebase always passes its
     // own fallback, so this is the only place that specific string is read.
     expect(seniorShareErrorMessage({})).toBe('Не вдалося виконати дію. Спробуйте ще раз')
+  })
+})
+
+describe('useUser', () => {
+  it('asks by itself, and again on a mount once the answer is stale', async () => {
+    const answer = { user: { id: 'u1' }, permissions: {}, data: {} }
+    vi.mocked(api.get).mockResolvedValue({ data: answer })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['user-profile', 'u1'], answer, { updatedAt: Date.now() - 31_000 })
+    const Probe = () => <p>{useUser('u1').data?.user.id}</p>
+    render(
+      <QueryClientProvider client={client}>
+        <Probe />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('u1')).toBeInTheDocument()
+    await waitFor(() => expect(api.get).toHaveBeenCalledExactlyOnceWith('/users/u1'))
   })
 })
 

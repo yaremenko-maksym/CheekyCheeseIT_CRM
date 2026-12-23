@@ -304,6 +304,8 @@ export type EditUserPayloadDeps = CreateUserPayloadDeps & {
   editingUser: UserProfileDto | null
   /** The senior's team as seeded from the server (`useTeamSelection`); null until seeded. */
   seededTeam: SeededTeamSnapshot | null
+  /** The person moved the drop share: over a share that is not stored, the default is then meant. */
+  dropShareMoved?: boolean | undefined
 }
 
 /**
@@ -313,7 +315,7 @@ export type EditUserPayloadDeps = CreateUserPayloadDeps & {
  */
 export function buildEditUpdatePayload(
   value: EditUserFormValue,
-  { editingUser, hrIds, exchangeRates, seededTeam }: EditUserPayloadDeps,
+  { editingUser, hrIds, exchangeRates, seededTeam, dropShareMoved }: EditUserPayloadDeps,
 ): AdminUpdateUserDto {
   const isSenior = value.role === 'SENIOR'
   const isDrop = value.role === 'DROP'
@@ -323,15 +325,24 @@ export function buildEditUpdatePayload(
   // `refineRequisitePresence` would block submit for users with empty
   // requisites in seed data (e.g. SENIOR without a wallet) even when the
   // admin only edited unrelated fields like HR.
+  // The wallet label and the bank name are optional: changed alone they go alone, or the address
+  // and the account they were loaded with would overwrite newer ones without a money confirm.
+  const differs = (
+    field:
+      | 'walletUsdtErc20'
+      | 'walletUsdtLabel'
+      | 'bankUahRecipient'
+      | 'bankUahIban'
+      | 'bankUahRnokpp'
+      | 'bankUahBankName',
+  ) => !!editingUser && value[field].trim() !== (editingUser[field] ?? '')
+  const usdt = value.paymentMethod === 'USDT_ERC20'
   const paymentChanged =
     !!editingUser &&
     (value.paymentMethod !== (editingUser.paymentMethod ?? defaultPaymentMethod(value.role)) ||
-      value.walletUsdtErc20.trim() !== (editingUser.walletUsdtErc20 ?? '') ||
-      value.walletUsdtLabel.trim() !== (editingUser.walletUsdtLabel ?? '') ||
-      value.bankUahRecipient.trim() !== (editingUser.bankUahRecipient ?? '') ||
-      value.bankUahIban.trim() !== (editingUser.bankUahIban ?? '') ||
-      value.bankUahRnokpp.trim() !== (editingUser.bankUahRnokpp ?? '') ||
-      value.bankUahBankName.trim() !== (editingUser.bankUahBankName ?? ''))
+      (usdt
+        ? differs('walletUsdtErc20')
+        : differs('bankUahRecipient') || differs('bankUahIban') || differs('bankUahRnokpp')))
 
   // task-648-fix-round-2 (SR-M-5): see the payload comment below. Same
   // `!!editingUser &&` shape as `paymentChanged` directly above — with
@@ -379,7 +390,9 @@ export function buildEditUpdatePayload(
     // value to the PATCH body, so admin edits never persisted.
     ...(isDrop && {
       ...(!!editingUser &&
-        value.dropSharePercent !== (editingUser.dropSharePercent ?? DEFAULT_DROP_SHARE_PERCENT) && {
+        value.dropSharePercent !==
+          (editingUser.dropSharePercent ??
+            (dropShareMoved ? null : DEFAULT_DROP_SHARE_PERCENT)) && {
           dropSharePercent: value.dropSharePercent,
         }),
     }),
@@ -413,17 +426,22 @@ export function buildEditUpdatePayload(
     // `refineRequisitePresence` on the shared schema and block submit.
     ...(paymentChanged && {
       paymentMethod: value.paymentMethod,
-      ...(value.paymentMethod === 'USDT_ERC20' && {
-        walletUsdtErc20: value.walletUsdtErc20.trim() || null,
+      ...(usdt
+        ? { walletUsdtErc20: value.walletUsdtErc20.trim() || null }
+        : {
+            bankUahRecipient: value.bankUahRecipient.trim() || null,
+            bankUahIban: value.bankUahIban.trim() || null,
+            bankUahRnokpp: value.bankUahRnokpp.trim() || null,
+          }),
+    }),
+    ...(usdt &&
+      (paymentChanged || differs('walletUsdtLabel')) && {
         walletUsdtLabel: value.walletUsdtLabel.trim() || null,
       }),
-      ...(value.paymentMethod === 'BANK_UAH_FOP' && {
-        bankUahRecipient: value.bankUahRecipient.trim() || null,
-        bankUahIban: value.bankUahIban.trim() || null,
-        bankUahRnokpp: value.bankUahRnokpp.trim() || null,
+    ...(!usdt &&
+      (paymentChanged || differs('bankUahBankName')) && {
         bankUahBankName: value.bankUahBankName.trim() || null,
       }),
-    }),
   }
   return payload
 }

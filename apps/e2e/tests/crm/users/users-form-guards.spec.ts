@@ -178,34 +178,6 @@ async function openEditFromNav(page: Page) {
 }
 
 test.describe('User form: after the create', () => {
-  test('«Назад» leads to the steps; «Далі» with a change is one PATCH', async ({
-    asAdmin: page,
-  }) => {
-    const writes: string[] = []
-    await page.route(/\/api\/users\/new-user-id$/, (r) => {
-      if (r.request().method() !== 'PATCH') return r.fallback()
-      writes.push(r.request().postData() ?? '')
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ...JUNIOR, displayName: 'Дарина Яремчук' }),
-      })
-    })
-    await fillJunior(page, '1000')
-    await page.getByTestId('user-dialog-submit').click()
-    await expect(page.getByTestId('user-create-result')).toBeVisible()
-    await page.getByTestId('wizard-back-btn').click()
-    await toStep(page, 1)
-    await expect(page.getByTestId('user-form-lock-note')).toBeVisible()
-    await expect(page.getByTestId('user-dialog-email')).toHaveAttribute('readonly', '')
-    await page.getByTestId('user-dialog-name').fill('Дарина Яремчук')
-    await toStep(page, 3)
-    await page.getByTestId('wizard-next-btn').click()
-    await expect(page.getByTestId('user-create-result')).toContainText('Дарина Яремчук')
-    expect(writes).toHaveLength(1)
-    expect(JSON.parse(writes[0]!)).toMatchObject({ displayName: 'Дарина Яремчук' })
-  })
-
   test('an email held by an archived person names them', async ({ asAdmin: page }) => {
     const holder = {
       ...USERS.hr,

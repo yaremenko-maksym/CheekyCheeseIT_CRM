@@ -172,15 +172,11 @@ interface CheckedProps {
   checked: boolean
   /** The last check got no answer. */
   checkFailed: boolean | undefined
+  /** The last check found nothing saved, but the server may not be done yet. */
+  stillRunning: boolean | undefined
 }
 
-const NoAnswer = ({
-  checkFailed,
-  stillRunning,
-}: {
-  checkFailed: boolean | undefined
-  stillRunning?: boolean | undefined
-}) =>
+const NoAnswer = ({ checkFailed, stillRunning }: Omit<CheckedProps, 'error' | 'checked'>) =>
   checkFailed ? (
     <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans>
   ) : stillRunning ? (
@@ -188,6 +184,23 @@ const NoAnswer = ({
   ) : (
     <Trans>Відповідь не надійшла. Введене залишилось у формі.</Trans>
   )
+
+/** Why nothing is sent now, beside «Зберегти» and beside «Відкрити» alike. */
+export const HeldReason = () => (
+  <Trans>Сервер ще може обробляти попередній запит. Спробуйте ще раз за хвилину.</Trans>
+)
+
+export function HeldNotice() {
+  return (
+    <FormAlert
+      tone="notice"
+      testId="user-edit-held"
+      title={<Trans>Зміни ще не можна зберегти</Trans>}
+    >
+      <HeldReason />
+    </FormAlert>
+  )
+}
 
 /** Someone else changed the same fields while this save had no answer. */
 export function ConflictNotice() {
@@ -205,15 +218,7 @@ export function ConflictNotice() {
   )
 }
 
-export function EditFailureAlert({
-  error,
-  checked,
-  checkFailed,
-  stillRunning,
-}: CheckedProps & {
-  /** The last check found nothing saved, but the server may not be done yet. */
-  stillRunning: boolean | undefined
-}) {
+export function EditFailureAlert({ error, checked, checkFailed, stillRunning }: CheckedProps) {
   const { t } = useLingui()
   const shareOnly = error instanceof ManagerShareNotSavedError
   if (isUnknownOutcome(error) && !checked) {
@@ -253,7 +258,7 @@ export function EditFailureAlert({
   )
 }
 
-export function ContractFailure({ error, checked, checkFailed }: CheckedProps) {
+export function ContractFailure({ error, checked, checkFailed, stillRunning }: CheckedProps) {
   const { t } = useLingui()
   const ready = error instanceof ContractNotReadyError
   const cause = ready ? error.original : error
@@ -270,7 +275,7 @@ export function ContractFailure({ error, checked, checkFailed }: CheckedProps) {
           )
         }
       >
-        <NoAnswer checkFailed={checkFailed} />
+        <NoAnswer checkFailed={checkFailed} stillRunning={stillRunning} />
       </FormAlert>
     )
   }

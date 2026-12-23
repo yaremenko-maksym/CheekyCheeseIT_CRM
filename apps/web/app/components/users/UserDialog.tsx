@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
-import { dropWrite, isUnsettledEdit, useWrites } from '@/lib/user-writes'
+import { dropWrite, isUnsettledEdit, mayStillRun, useWrites } from '@/lib/user-writes'
 import { UserForm } from './user-dialog/UserForm'
 import { WaitingEdit } from './user-dialog/WaitingEdit'
 
@@ -31,7 +31,9 @@ export type UserDialogProps = CreateProps | EditProps
 interface Form {
   key: string
   user: UserProfileDto | null
-  /** An unsettled edit of this user whose form is not here: no new form before it is settled. */
+  /** The last edit of this user may still be carried out, and its form is not here: no new one yet. */
+  waits?: boolean
+  /** The entry of that edit; none once its banner was hidden. */
   waitsFor?: string | undefined
 }
 
@@ -39,7 +41,7 @@ interface Form {
  * The user form. Every open, and every other user, starts a fresh one; the last one stays while the
  * container slides out. A form closed with a write that is not settled stays mounted behind the
  * page, with everything typed in it, until its outcome is known or hidden (spec `users.md` §2.9.1).
- * A user whose last edit is pending or unknown gets that edit again, never a second one (H-1).
+ * A user whose last edit may still be carried out gets that edit again, never a second one (H-1).
  */
 export function UserDialog(props: UserDialogProps) {
   const { onClose, onReopen } = props
@@ -62,7 +64,8 @@ export function UserDialog(props: UserDialogProps) {
     setReopening(null)
     const waitsFor = user ? writes.find((write) => isUnsettledEdit(write, user.id))?.id : undefined
     const own = forms.find((form) => form.key === waitsFor)
-    const next = reopening ?? own ?? { key: `${host}-${opens}`, user, waitsFor }
+    const waits = waitsFor !== undefined || (user !== null && mayStillRun(user.id))
+    const next = reopening ?? own ?? { key: `${host}-${opens}`, user, waits, waitsFor }
     const waiting = forms.filter(
       // Stryker disable next-line ConditionalExpression: equivalent, a closed form kept longer than its write draws nothing
       (form) => form.key !== next.key && writes.some(({ id }) => id === form.key),
@@ -71,9 +74,9 @@ export function UserDialog(props: UserDialogProps) {
   }
 
   return forms.map((form) => {
-    const { key, waitsFor } = form
+    const { key, waits, waitsFor } = form
     const shared = { open: open && form === current, docked: props.docked ?? false, onClose }
-    if (waitsFor && form.user) {
+    if (waits && form.user) {
       return (
         <WaitingEdit
           key={key}
@@ -81,7 +84,8 @@ export function UserDialog(props: UserDialogProps) {
           writeId={waitsFor}
           user={form.user}
           onStart={() => {
-            dropWrite(waitsFor)
+            // Stryker disable next-line ConditionalExpression: equivalent, dropping no write changes nothing; it narrows the type
+            if (waitsFor) dropWrite(waitsFor)
             setForms(forms.map((one) => (one === form ? { key, user: form.user } : one)))
           }}
         />

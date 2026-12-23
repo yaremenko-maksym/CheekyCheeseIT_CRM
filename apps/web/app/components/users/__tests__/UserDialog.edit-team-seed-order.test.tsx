@@ -124,6 +124,7 @@ vi.mock('@/hooks/use-user-profile', () => ({
         ? { user: profiles[id], permissions: { tabs: [], actions: [], fields: {} }, data: {} }
         : undefined,
     isLoading: !loaded.profile,
+    isFetchedAfterMount: loaded.profile,
     error: null,
   }),
 }))

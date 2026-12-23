@@ -139,6 +139,11 @@ export function UserFormPanel({
   // A phone or a tablet would open its keyboard; there the focus stays on the way out.
   const focus = useReturnFocus(device === 'desktop' ? focusFirstField : undefined, undefined)
 
+  const requestClose = () => {
+    if (!closeDisabled) onRequestClose()
+  }
+  const closeState = closeDisabled && 'cursor-default opacity-45'
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== 'Enter' || !(IS_APPLE ? e.metaKey : e.ctrlKey)) return
     if (e.defaultPrevented || isImeKey(e.nativeEvent) || isBlocked(primary)) return
@@ -182,7 +187,8 @@ export function UserFormPanel({
       return (
         <BottomSheet
           open={open}
-          onOpenChange={onRequestClose}
+          onOpenChange={requestClose}
+          dismissible={!closeDisabled}
           // Stryker disable next-line ArrayDeclaration,StringLiteral: layout only; happy-dom computes no layout
           detents={['full']}
           closeLabel={closeLabel}
@@ -197,7 +203,7 @@ export function UserFormPanel({
       )
     }
     return (
-      <DialogPrimitive.Root open={open} onOpenChange={onRequestClose}>
+      <DialogPrimitive.Root open={open} onOpenChange={requestClose}>
         <PanelContent
           beside={false}
           focus={focus}
@@ -205,7 +211,12 @@ export function UserFormPanel({
           title={title}
           lead={
             <DialogPrimitive.Close
-              className="-ml-2 h-11 justify-self-start rounded-sm px-2 text-[17px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-disabled={closeDisabled || undefined}
+              className={cn(
+                // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                '-ml-2 h-11 justify-self-start rounded-sm px-2 text-[17px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                closeState,
+              )}
               data-testid="user-dialog-cancel"
             >
               {closeLabel}
@@ -221,7 +232,7 @@ export function UserFormPanel({
   }
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onRequestClose} modal={!beside}>
+    <DialogPrimitive.Root open={open} onOpenChange={requestClose} modal={!beside}>
       {beside && open && dirty ? (
         <DialogPrimitive.Portal>
           {/* The list stays in view, but a press on it would lose what was typed: it asks first. */}
@@ -229,7 +240,7 @@ export function UserFormPanel({
             aria-hidden
             data-testid="user-dialog-guard"
             className="fixed inset-0 z-40"
-            onClick={onRequestClose}
+            onClick={requestClose}
           />
         </DialogPrimitive.Portal>
       ) : null}
@@ -249,7 +260,12 @@ export function UserFormPanel({
             <DialogPrimitive.Close
               aria-label={t`Закрити`}
               data-testid="dialog-close"
-              className="flex h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11"
+              aria-disabled={closeDisabled || undefined}
+              className={cn(
+                // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                'flex h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11',
+                closeState,
+              )}
             >
               <X className="h-4 w-4" aria-hidden />
             </DialogPrimitive.Close>
@@ -263,7 +279,7 @@ export function UserFormPanel({
                 action={
                   secondary ?? {
                     label: closeLabel,
-                    onClick: onRequestClose,
+                    onClick: requestClose,
                     testId: 'user-dialog-cancel',
                     disabled: closeDisabled,
                   }

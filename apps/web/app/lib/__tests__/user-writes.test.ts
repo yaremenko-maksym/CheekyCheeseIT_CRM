@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/lib/axios', () => ({ api: { get } }))
@@ -187,16 +187,6 @@ describe('a page reload', () => {
     expect(stored()).toBeNull()
   })
 
-  // H-1: the reloaded page must still know that the server may not be done.
-  it('keeps when the write was sent', async () => {
-    store.restoreWrites('admin-1')
-    store.putWrite(write({ sentAt: 1234 }))
-    await load()
-    store.restoreWrites('admin-1')
-    const { result } = renderHook(() => store.useWrites())
-    expect(result.current).toMatchObject([{ state: 'unknown', sentAt: 1234 }])
-  })
-
   it('does not keep what an open form already said, nor a user found by a check', () => {
     store.restoreWrites('admin-1')
     store.putWrite(write({ open: true, state: 'failed' }))
@@ -253,19 +243,103 @@ describe('a page reload', () => {
 
 // H-1: a second PATCH must not race one the server may still carry out.
 describe('an edit nobody knows the outcome of', () => {
+  const NO_ANSWER = new Error('network')
+  const refusal = (status: number) => ({ isAxiosError: true, response: { status, data: {} } })
+  const send = (error: unknown, of = 'u-1') =>
+    store.sendRequest(of, () => Promise.reject(error)).catch(() => {})
+  const START = 1_800_000_000_000
+  const at = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(START + ms)
+  beforeEach(() => at(0))
+  afterEach(() => vi.restoreAllMocks())
+
   it.each([
     ['just sent', 0, true],
     ['at 74.999 s', 74_999, true],
     ['at 75 s', 75_000, false],
-  ])('the server may still work on it: %s, %i ms', (_, age, running) => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
-    expect(store.mayStillRun(write({ sentAt: 1_800_000_000_000 - age }))).toBe(running)
-    now.mockRestore()
+  ])('the server may still work on it: %s, %i ms', async (_, age, running) => {
+    await send(NO_ANSWER)
+    at(age)
+    expect(store.mayStillRun('u-1')).toBe(running)
   })
 
-  it('nothing that was sent does not run', () => {
-    expect(store.mayStillRun(write())).toBe(false)
-    expect(store.mayStillRun(undefined)).toBe(false)
+  it('runs from its send, not from the failure; the answer or the error goes through', async () => {
+    let seen: boolean | undefined
+    const answer = store.sendRequest('u-1', async () => {
+      seen = store.mayStillRun('u-1')
+      return 'answer'
+    })
+    expect(await answer).toBe('answer')
+    expect(seen).toBe(true)
+    await expect(store.sendRequest('u-1', () => Promise.reject(NO_ANSWER))).rejects.toBe(NO_ANSWER)
+  })
+
+  it.each([
+    ['a refusal', refusal(409), false],
+    ['a server error', refusal(502), true],
+    ['no answer', NO_ANSWER, true],
+  ])('%s: it may still run %s', async (_, error, running) => {
+    await send(error)
+    expect(store.mayStillRun('u-1')).toBe(running)
+    expect(store.mayStillRun('u-2')).toBe(false)
+    await store.sendRequest('u-1', async () => {})
+    expect(store.mayStillRun('u-1')).toBe(false)
+  })
+
+  // R4-H-1: the entry above the list is news about the request, not the request.
+  it('outlives its entry, a check of it and the page', async () => {
+    store.restoreWrites('admin-1')
+    store.putWrite(write({ state: 'unknown', onCheck: async () => () => store.dropWrite('w') }))
+    await send(NO_ANSWER)
+    await store.checkWrite('w')
+    expect(store.findWrite('w')).toBeUndefined()
+    expect(store.mayStillRun('u-1')).toBe(true)
+    await load()
+    store.restoreWrites('admin-1')
+    expect(store.mayStillRun('u-1')).toBe(true)
+    at(75_000)
+    expect(store.mayStillRun('u-1')).toBe(false)
+  })
+
+  it('belongs to who sent it: another account does not see it, the first one finds it again', async () => {
+    store.restoreWrites('admin-1')
+    let fail!: (error: unknown) => void
+    const late = store.sendRequest('u-1', () => new Promise((_, reject) => (fail = reject)))
+    clearSnackbars()
+    store.restoreWrites('admin-2')
+    expect(store.mayStillRun('u-1')).toBe(false)
+    await send(NO_ANSWER, 'u-2')
+    store.restoreWrites('admin-1')
+    expect(store.mayStillRun('u-1')).toBe(true)
+    expect(store.mayStillRun('u-2')).toBe(false)
+    // Its answer ends its own, whoever is signed in by then.
+    store.restoreWrites('admin-2')
+    fail(refusal(403))
+    await late.catch(() => {})
+    store.restoreWrites('admin-1')
+    expect(store.mayStillRun('u-1')).toBe(false)
+  })
+
+  it('leaves ids and times behind, nothing typed, and no old ones', async () => {
+    store.restoreWrites('admin-1')
+    await send(NO_ANSWER)
+    const kept = () => JSON.parse(sessionStorage.getItem('users-running') ?? 'null')
+    expect(kept()).toEqual({ 'admin-1 u-1': START })
+    at(75_000)
+    await send(NO_ANSWER, 'u-2')
+    expect(kept()).toEqual({ 'admin-1 u-2': START + 75_000 })
+    await store.sendRequest('u-2', async () => {})
+    expect(kept()).toBeNull()
+  })
+
+  it('an unreadable storage, or none, holds nobody', async () => {
+    sessionStorage.setItem('users-running', '{')
+    await load()
+    expect(store.mayStillRun('u-1')).toBe(false)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota')
+    })
+    await send(NO_ANSWER)
+    expect(store.mayStillRun('u-1')).toBe(true)
   })
 
   it.each<[Partial<Write>, boolean]>([
@@ -277,6 +351,15 @@ describe('an edit nobody knows the outcome of', () => {
     [{ kind: 'archive' }, false],
     [{ userId: 'u-2' }, false],
   ])('%j holds the next edit of u-1: %s', (over, held) => {
+    expect(store.isUnsettledEdit(write(over), 'u-1')).toBe(held)
+  })
+
+  it.each<[Partial<Write>, boolean]>([
+    [{ state: 'conflict' }, true],
+    [{ kind: 'archive', state: 'conflict' }, false],
+    [{ userId: 'u-2', state: 'conflict' }, false],
+  ])('while its request may run %j holds it too: %s', async (over, held) => {
+    await send(NO_ANSWER)
     expect(store.isUnsettledEdit(write(over), 'u-1')).toBe(held)
   })
 })

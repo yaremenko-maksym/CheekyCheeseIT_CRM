@@ -83,13 +83,19 @@ export function seniorShareErrorMessage(err: unknown, fallback?: string): string
   return getApiErrorMessage(err, fallback ?? i18n._(msg`Не вдалося виконати дію. Спробуйте ще раз`))
 }
 
-export function useUser(userId: string | undefined, enabled = true) {
+export function useUser(
+  userId: string | undefined,
+  enabled = true,
+  /** `always`: asked again on every mount, however fresh the cached answer is. */
+  refetchOnMount: true | 'always' = true,
+) {
   return useQuery({
     queryKey: ['user-profile', userId],
     queryFn: () =>
       api.get<UserWithPermissionsResponse>(`/users/${userId}`).then((r) => r.data),
     enabled: enabled && !!userId,
     staleTime: 30_000,
+    refetchOnMount,
   })
 }
 

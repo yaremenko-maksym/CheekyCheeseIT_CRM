@@ -160,7 +160,7 @@ vi.mock('@/components/users/UserDialog', async (orig) => {
   }
 })
 
-import { dropWrite, findWrite, putWrite, type Write } from '@/lib/user-writes'
+import { dropWrite, findWrite, putWrite, sendRequest, type Write } from '@/lib/user-writes'
 import { Route } from '../index'
 
 const LEGACY_SEARCH = 'Пошук за ім’ям, email, Telegram, технологіями…'
@@ -757,7 +757,10 @@ describe('/users: the unsettled writes', () => {
       holdsValues: false,
       ...over,
     })
-  beforeEach(() => dropWrite('w'))
+  beforeEach(async () => {
+    dropWrite('w')
+    await sendRequest('u-1', async () => {})
+  })
   const press = () => userEvent.click(screen.getByTestId('user-write-act'))
   const edit = () => screen.queryByRole('dialog', { name: 'edit-stub' })
   const create = () => screen.queryByRole('dialog', { name: 'create-stub' })
@@ -833,14 +836,46 @@ describe('/users: the unsettled writes', () => {
   ] as const)(
     '«Відкрити» of an edit that is %s, %i ms old, keeps it: %s',
     async (state, age, kept) => {
-      put({ state, sentAt: Date.now() - age })
+      await sendRequest('u-1', () =>
+        Promise.reject(new Error(state === 'failed' ? 'x' : 'no answer')),
+      ).catch(() => {})
+      if (state === 'failed') await sendRequest('u-1', async () => {})
+      put({ state })
       renderRoute(375)
       await screen.findByTestId('user-row-u-1')
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockImplementation(() => now + age)
       await press()
+      vi.mocked(Date.now).mockRestore()
       expect(edit()).toBeInTheDocument()
       expect(Boolean(findWrite('w'))).toBe(kept)
     },
   )
+
+  it.each([
+    ['edit', true],
+    ['archive', false],
+  ] as const)('the own row can be edited but not archived: %s', async (kind, opens) => {
+    apiGet.mockResolvedValue({ data: [{ ...USER, id: 'viewer-1' }] })
+    put({ kind, userId: 'viewer-1' })
+    renderRoute(375)
+    await screen.findByTestId('user-row-viewer-1')
+    if (!opens) navigateMock.mockImplementationOnce(() => {})
+    await press()
+    expect(edit() !== null).toBe(opens)
+    expect(archive()).toBeNull()
+    expect(navigateMock).toHaveBeenCalledTimes(opens ? 0 : 1)
+  })
+
+  it('an archive is not kept for an edit of the same person that may still run', async () => {
+    await sendRequest('u-1', () => Promise.reject(new Error('no answer'))).catch(() => {})
+    put({ kind: 'archive' })
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    await press()
+    expect(archive()).toHaveTextContent('Олена Коваль')
+    expect(findWrite('w')).toBeUndefined()
+  })
 
   it('before the list came «Відкрити» leads to the profile', async () => {
     apiGet.mockReturnValue(new Promise(() => {}))
@@ -860,6 +895,40 @@ describe('/users: the unsettled writes', () => {
     await screen.findByTestId('user-row-u-1')
     await press()
     expect(address.search).toStrictEqual({ q: 'new@example.com', status: 'all' })
+  })
+
+  // R4-M-2: a kept form comes back through the same check as an opened one.
+  describe('a kept container that asks to come back', () => {
+    const reopen = (mode: string, user: object) => act(() => dialog.reopen[mode]?.(user as never))
+    it.each([
+      ['edit', ARCHIVED],
+      ['edit', { ...USER, id: 'boss', role: 'ADMIN' }],
+      ['archive', ARCHIVED],
+      ['archive', { ...USER, id: 'viewer-1' }],
+      ['edit', { ...USER, id: 'gone' }],
+    ])('%s of a person who may not have it now: the profile', async (mode, now) => {
+      apiGet.mockResolvedValue({ data: [USER, now].filter(({ id }) => id !== 'gone') })
+      renderRoute(375)
+      await screen.findByTestId('user-row-u-1')
+      navigateMock.mockImplementationOnce(() => {})
+      // As the form knew the person when it was opened.
+      reopen(mode, { ...USER, id: now.id, archivedAt: null })
+      expect(navigateMock).toHaveBeenLastCalledWith({
+        to: '/profile/$userId',
+        params: { userId: now.id },
+      })
+      expect(edit()).toBeNull()
+      expect(archive()).toBeNull()
+    })
+
+    it('one the archive list does not show is not archived: the form comes back', async () => {
+      address.search = { status: 'archived' }
+      apiGet.mockResolvedValue({ data: [ARCHIVED] })
+      renderRoute(375)
+      await screen.findByTestId(`user-row-${ARCHIVED.id}`)
+      reopen('edit', USER)
+      expect(edit()).toHaveTextContent('Олена Коваль')
+    })
   })
 
   it('a container that asks to come back replaces whichever is open', async () => {

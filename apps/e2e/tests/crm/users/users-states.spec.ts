@@ -93,22 +93,17 @@ test.describe('Users: states of the form', () => {
     })
   })
 
-  test('after the create: the result, then the steps with the fields that are fixed now', async ({
-    asAdmin: page,
-  }) => {
+  test('after the create: the result, with no way back to the steps', async ({ asAdmin: page }) => {
     await create(page)
     await page.getByTestId('user-dialog-submit').click()
     await expect(page.getByTestId('user-create-result')).toBeVisible()
     await onEveryWidth(page, 'create-result', form(page), async (width) => {
       if (width >= 640) return
-      // Frame create-result-375: in the middle of the sheet, not of the column beside «Назад» (V-1).
+      // Frame create-result-375: in the middle of the sheet (V-1).
       const box = await page.getByTestId('user-create-add-contract').boundingBox()
       expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - width / 2)).toBeLessThanOrEqual(1)
     })
-    await page.getByTestId('wizard-back-btn').click()
-    await toStep(page, 1)
-    await expect(page.getByTestId('user-form-lock-note')).toBeVisible()
-    await onEveryWidth(page, 'create-back-locked', form(page))
+    await expect(page.getByTestId('wizard-back-btn')).toHaveCount(0)
   })
 })
 

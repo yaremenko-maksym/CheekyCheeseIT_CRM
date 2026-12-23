@@ -18,6 +18,7 @@ import {
   patchWrite,
   putWrite,
   readAllUsers,
+  sendRequest,
   type Write,
 } from '@/lib/user-writes'
 import { editOutcome } from './edit-outcome'
@@ -25,7 +26,11 @@ import type { CreateRequest, EditRequest, UserFormValue } from './requests'
 
 /** The profile PATCH of an edit saved; the manager-share PATCH after it was refused or unanswered. */
 export class ManagerShareNotSavedError extends Error {
-  constructor(readonly original: unknown) {
+  constructor(
+    readonly original: unknown,
+    /** What the server has after the profile PATCH. */
+    readonly user: UserProfileDto,
+  ) {
     super()
   }
 }
@@ -81,8 +86,6 @@ export interface EditSubmit {
   before: UserProfileDto
   values: UserFormValue
   hrIds: string[]
-  /** The user was created in this form: the save goes on to the next step instead of closing it. */
-  created: boolean
 }
 
 export interface ContractSubmit {
@@ -104,7 +107,7 @@ export function useUserDialogMutations({
   viewerId,
   createdUserId,
   onCreated,
-  onSaved,
+  onProfileSaved,
   onMaybeSaved,
   onUnchanged,
   onConflict,
@@ -122,9 +125,12 @@ export function useUserDialogMutations({
   createdUserId: string | null
   /** Not called for a create that ends with a toast. */
   onCreated: (userId: string, submit: CreateSubmit) => void
-  /** A save of the user created in this form. */
-  onSaved: (user: UserProfileDto, submit: EditSubmit) => void
-  /** The save has no answer, or only its second write failed: the server may hold these values. */
+  /**
+   * The profile is saved, the manager share after it is refused or `unanswered`: `user` is what the
+   * server has now (R4-H-3).
+   */
+  onProfileSaved: (user: UserProfileDto, submit: EditSubmit, unanswered: boolean) => void
+  /** The save has no answer: the server may hold these values. */
   onMaybeSaved: (submit: EditSubmit) => void
   /** A check found that an edit or a contract save changed nothing. */
   onUnchanged: () => void
@@ -272,6 +278,8 @@ export function useUserDialogMutations({
     }
   }
 
+  /** Its requests are followed apart from the edits of the same person. */
+  const contractTarget = `contract ${createdUserId}`
   /** Both endings of the contract step save a changed text first. */
   const contractMutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
@@ -280,14 +288,14 @@ export function useUserDialogMutations({
       const path = `/users/${createdUserId}/contract`
       if (body !== null) {
         await assertSameViewer()
-        await api.patch(path, { bodyMarkdown: body })
+        await sendRequest(contractTarget, () => api.patch(path, { bodyMarkdown: body }))
       }
       if (!ready) return
       await assertSameViewer().catch((error: unknown) => {
         throw error instanceof NotSentError ? new ContractNotReadyError(error) : error
       })
       try {
-        await api.post(`${path}/ready`)
+        await sendRequest(contractTarget, () => api.post(`${path}/ready`))
       } catch (error) {
         throw new ContractNotReadyError(error)
       }
@@ -317,6 +325,7 @@ export function useUserDialogMutations({
     )
   }
   const checkContract = async (submit: ContractSubmit) => {
+    const early = mayStillRun(contractTarget)
     const { data } = await api.get<unknown>(`/users/${createdUserId}/contract`)
     const { status, bodyMarkdown } = employeeContractSchema.parse(data)
     const saved = submit.ready ? status !== 'DRAFT' : bodyMarkdown === submit.body
@@ -325,39 +334,44 @@ export function useUserDialogMutations({
         contractSaved(submit)
         return
       }
+      if (early) {
+        patchWrite(writeId, { stillRunning: true })
+        return
+      }
       patchWrite(writeId, { state: 'unchanged' })
       onUnchanged()
     }
   }
 
-  /** The profile part of an edit whose share has no answer: a retry sends the share alone (H-3). */
-  const profileSaved = useRef<{ body: string; user: UserProfileDto } | null>(null)
-  const markSent = () => patchWrite(writeId, { sentAt: Date.now() })
   const updateMutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     // task-manager-share-slider AC 3: a changed manager share goes through the existing ADMIN-only
     // setter after the profile PATCH (no second write path).
-    mutationFn: async ({ userId, request }: EditSubmit) => {
+    mutationFn: async ({ userId, request, before }: EditSubmit) => {
       const { managerSharePercent, ...data } = request
       // Never after an unknown outcome: such a form stays shut until a check has settled it.
       await assertRepeated(false)
-      const body = JSON.stringify(data)
-      let user = profileSaved.current?.body === body ? profileSaved.current.user : null
-      if (!user) {
-        profileSaved.current = null
-        markSent()
-        user = (await api.patch<UserProfileDto>(`/users/${userId}`, data)).data
+      let user = before
+      // After a saved profile only the share may be left to send (R4-H-3).
+      if (
+        managerSharePercent === undefined ||
+        Object.values(data).some((one) => one !== undefined)
+      ) {
+        const answer = await sendRequest(userId, () =>
+          api.patch<UserProfileDto>(`/users/${userId}`, data),
+        )
+        user = answer.data
       }
       if (managerSharePercent !== undefined) {
         try {
           await assertSameViewer()
-          markSent()
-          await api.patch(`/users/${userId}/manager-share`, { managerSharePercent })
+          await sendRequest(userId, () =>
+            api.patch(`/users/${userId}/manager-share`, { managerSharePercent }),
+          )
         } catch (error) {
           if (error instanceof OtherViewerError) throw error
-          if (isUnknownOutcome(error)) profileSaved.current = { body, user }
-          throw new ManagerShareNotSavedError(error)
+          throw new ManagerShareNotSavedError(error, user)
         }
       }
       return user
@@ -373,7 +387,8 @@ export function useUserDialogMutations({
       const shareOnly = error instanceof ManagerShareNotSavedError
       const unknown = isUnknownOutcome(error)
       end(error, unknown, () => checkEdited(submit, shareOnly))
-      if (shareOnly || unknown) onMaybeSaved(submit)
+      if (shareOnly) onProfileSaved(error.user, submit, unknown)
+      else if (unknown) onMaybeSaved(submit)
     },
     onSuccess: (user, submit) => {
       dropWrite(writeId)
@@ -389,8 +404,7 @@ export function useUserDialogMutations({
         )
       } else if (isOpen()) toast.success(t`Зміни збережено`)
       else report(msg`Зміни збережено: ${displayName}`, submit.userId)
-      if (submit.created) onSaved(user, submit)
-      else onClose()
+      onClose()
     },
   })
 
@@ -401,7 +415,7 @@ export function useUserDialogMutations({
       ? { managerSharePercent: submit.request.managerSharePercent }
       : submit.request
     // Judged by when the values are asked for: the write may land right after they were read.
-    const early = mayStillRun(findWrite(writeId))
+    const early = mayStillRun(userId)
     const { data } = await api.get<{ user: UserProfileDto }>(`/users/${userId}`)
     const outcome = editOutcome(request, before, data.user)
     return () => {
@@ -411,10 +425,7 @@ export function useUserDialogMutations({
         void queryClient.invalidateQueries({ queryKey: ['user-profile', userId] })
         const { displayName } = data.user
         report(msg`Зміни збережено: ${displayName}`, userId)
-        if (submit.created && isOpen()) {
-          updateMutation.reset()
-          onSaved(data.user, submit)
-        } else onClose()
+        onClose()
         return
       }
       if (outcome === 'unchanged' && early) {
@@ -422,8 +433,11 @@ export function useUserDialogMutations({
         return
       }
       patchWrite(writeId, { state: outcome })
-      if (outcome === 'conflict') onConflict(submit, data.user)
-      else onUnchanged()
+      if (outcome === 'conflict') {
+        // «Було» of the next money question comes from there.
+        void queryClient.invalidateQueries({ queryKey: ['user-profile', userId] })
+        onConflict(submit, data.user)
+      } else onUnchanged()
     }
   }
 

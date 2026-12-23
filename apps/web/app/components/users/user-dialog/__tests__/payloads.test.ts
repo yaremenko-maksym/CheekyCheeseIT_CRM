@@ -1002,8 +1002,8 @@ describe('buildEditUpdatePayload', () => {
       ['bankUahRecipient', { bankUahRecipient: 'R2' }],
       ['bankUahIban', { bankUahIban: 'UA2' }],
       ['bankUahRnokpp', { bankUahRnokpp: '999' }],
-      ['bankUahBankName', { bankUahBankName: 'B2' }],
-    ] as const)('a lone %s change sends the full trimmed BANK slice', (_n, over) => {
+      ['bankUahIban with the name', { bankUahIban: 'UA2', bankUahBankName: 'B2' }],
+    ] as const)('a %s change sends the full trimmed BANK slice', (_n, over) => {
       const p = buildEditUpdatePayload(
         bankValue({
           bankUahRecipient: ' R ',
@@ -1025,6 +1025,20 @@ describe('buildEditUpdatePayload', () => {
       expect(p).toMatchObject(expected)
     })
 
+    it.each([
+      [' B2 ', 'B2'],
+      [' ', null],
+    ])(
+      'only the bank name changed to "%s": the account it came with stays off the wire',
+      (typed, sent) => {
+        const p = buildEditUpdatePayload(bankValue({ bankUahBankName: typed }), bankDeps)
+        expect(p.bankUahBankName).toBe(sent)
+        expect(Object.keys(p).filter((key) => /^(payment|wallet|bank)/.test(key))).toEqual([
+          'bankUahBankName',
+        ])
+      },
+    )
+
     it('blank bank values in the slice become null', () => {
       const p = buildEditUpdatePayload(
         bankValue({ bankUahIban: '  ', bankUahRnokpp: '', bankUahBankName: ' ' }),
@@ -1039,16 +1053,36 @@ describe('buildEditUpdatePayload', () => {
     })
   })
 
+  const paymentKeys = (over: Partial<EditUserFormValue>) =>
+    Object.keys(buildEditUpdatePayload(makeEditValue(over), EDIT_DEPS)).filter((key) =>
+      /^(payment|wallet|bank)/.test(key),
+    )
+
+  it('a new wallet address goes with its method and label', () => {
+    expect(paymentKeys({ walletUsdtErc20: '0xZ' })).toEqual([
+      'paymentMethod',
+      'walletUsdtErc20',
+      'walletUsdtLabel',
+    ])
+  })
+
   it.each([
-    ['walletUsdtErc20', { walletUsdtErc20: '0xZ' }],
-    ['walletUsdtLabel', { walletUsdtLabel: 'other' }],
+    [' other ', 'other'],
+    [' ', null],
+  ])('only the wallet label changed to "%s": the address stays off the wire', (typed, sent) => {
+    expect(paymentKeys({ walletUsdtLabel: typed })).toEqual(['walletUsdtLabel'])
+    expect(
+      buildEditUpdatePayload(makeEditValue({ walletUsdtLabel: typed }), EDIT_DEPS).walletUsdtLabel,
+    ).toBe(sent)
+  })
+
+  it.each([
     ['bankUahRecipient', { bankUahRecipient: 'x' }],
     ['bankUahIban', { bankUahIban: 'x' }],
     ['bankUahRnokpp', { bankUahRnokpp: 'x' }],
     ['bankUahBankName', { bankUahBankName: 'x' }],
-  ] as const)('paymentChanged: a lone %s change triggers the payment slice', (_n, over) => {
-    const p = buildEditUpdatePayload(makeEditValue(over), EDIT_DEPS)
-    expect(p.paymentMethod).toBe('USDT_ERC20')
+  ] as const)('%s typed under the method he does not have sends no requisites', (_n, over) => {
+    expect(paymentKeys(over)).toEqual([])
   })
 
   it('paymentChanged false: whitespace-only differences send NO payment slice', () => {
@@ -1096,6 +1130,23 @@ describe('buildEditUpdatePayload', () => {
     })
     expect('paymentMethod' in p).toBe(false)
   })
+
+  it.each([
+    [null, 5, true, 5],
+    [null, 5, false, undefined],
+    [5, 5, true, undefined],
+    [null, 7, true, 7],
+  ])(
+    'DROP share: stored %s, in the form %s, moved %s: sends %s',
+    (stored, shown, dropShareMoved, sent) => {
+      const p = buildEditUpdatePayload(makeEditValue({ role: 'DROP', dropSharePercent: shown }), {
+        ...EDIT_DEPS,
+        editingUser: { ...SNAPSHOT, role: 'DROP', dropSharePercent: stored } as UserProfileDto,
+        dropShareMoved,
+      })
+      expect(p.dropSharePercent).toBe(sent)
+    },
+  )
 
   it('DROP: dropSharePercent present, NO salary, NO senior fields', () => {
     const p = buildEditUpdatePayload(

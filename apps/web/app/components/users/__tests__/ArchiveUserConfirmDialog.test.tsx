@@ -1253,9 +1253,11 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       await screen.findByTestId('archive-plain-confirm')
       expect(screen.queryByTestId('user-dialog-leave')).toBeNull()
       fireEvent.click(screen.getByTestId('archive-confirm-submit'))
-      expect(await screen.findByTestId('user-dialog-leave')).toHaveTextContent(
-        'Запит ще виконується, закриття його не скасує.',
-      )
+      const card = await screen.findByTestId('user-dialog-leave')
+      expect(card).toHaveTextContent('Залишити сторінку?')
+      expect(card).toHaveTextContent('Запит ще виконується, вихід зі сторінки його не скасує.')
+      expect(card).not.toHaveTextContent('форм')
+      expect(screen.getByTestId('user-dialog-leave-act')).toHaveTextContent('Вийти')
       fireEvent.click(screen.getByTestId('user-dialog-leave-safe'))
       expect(blocked.reset).toHaveBeenCalledOnce()
       expect(blocked.proceed).not.toHaveBeenCalled()

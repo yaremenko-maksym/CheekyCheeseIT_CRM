@@ -166,6 +166,35 @@ describe('UserFormPanel', () => {
     expect(screen.getByTestId('user-dialog-cancel')).not.toHaveAttribute('aria-disabled')
   })
 
+  it.each([
+    [375, 'Скасувати'],
+    [768, 'Скасувати'],
+    [1280, 'Закрити'],
+    [1440, 'Закрити'],
+  ])('at %i its close button says so and does nothing', (width, name) => {
+    setWidth(width)
+    const { rerender } = render(panel({ closeDisabled: true }))
+    const close = screen.getByRole('button', { name })
+    expect(close).toHaveAttribute('aria-disabled', 'true')
+    expect(close).toHaveClass(/opacity-45/)
+    fireEvent.click(close)
+    expect(onRequestClose).not.toHaveBeenCalled()
+    rerender(panel())
+    expect(close).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(close)
+    expect(onRequestClose).toHaveBeenCalledOnce()
+  })
+
+  it.each([768, 1440])('at %i Escape is not answered either', (width) => {
+    setWidth(width)
+    const { rerender } = render(panel({ closeDisabled: true }))
+    fireEvent.keyDown(screen.getByTestId('name'), { key: 'Escape' })
+    expect(onRequestClose).not.toHaveBeenCalled()
+    rerender(panel())
+    fireEvent.keyDown(screen.getByTestId('name'), { key: 'Escape' })
+    expect(onRequestClose).toHaveBeenCalledOnce()
+  })
+
   it('a phone has the sheet, not the side panel', () => {
     setWidth(375)
     render(panel())

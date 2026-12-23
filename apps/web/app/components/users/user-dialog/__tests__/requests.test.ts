@@ -251,6 +251,56 @@ describe('editRequest', () => {
     expect(request?.managerSharePercent).toBeUndefined()
   })
 
+  // R4-H-3: the profile PATCH was answered, so whatever equals the answer is not sent over it again.
+  it('against the answer to a save only what differs from it is sent', () => {
+    const user = stored({
+      telegram: 'oleh_tkach',
+      phone: '+380671234567',
+      techStack: ['React', 'Go'],
+    })
+    const run = (over: Partial<UserFormValue>, answered: boolean, of = user) => {
+      const { issues, request } = editRequest(
+        { ...buildUserDialogDefaults(of, { hrOnly: false }), ...over },
+        {
+          editingUser: of,
+          hrIds: [],
+          exchangeRates: RATES,
+          seededTeam: null,
+          canSetManagerShare: true,
+          answered,
+        },
+      )
+      expect(issues).toEqual({})
+      return Object.fromEntries(
+        Object.entries(request ?? {}).filter(([, one]) => one !== undefined),
+      )
+    }
+    expect(run({}, true)).toEqual({})
+    expect(run({ techStack: ['Go', 'React'] }, true)).toEqual({})
+    const senior = stored({ role: 'SENIOR', technicalRoles: ['BACKEND_ENGINEER'] })
+    expect(run({}, true, senior)).toEqual({})
+    expect(run({}, false, senior)).toHaveProperty('technicalRoles')
+    expect(run({ phone: '', legalFullName: 'Ткач Олег Іванович' }, true)).toEqual({
+      phone: null,
+      legalFullName: 'Ткач Олег Іванович',
+    })
+    expect(run({ bankUahRecipient: 'Інший Олег' }, true)).toEqual({
+      paymentMethod: 'BANK_UAH_FOP',
+      bankUahRecipient: 'Інший Олег',
+      bankUahIban: IBAN,
+      bankUahRnokpp: '1234567890',
+      bankUahBankName: null,
+    })
+    expect(Object.keys(run({}, false)).sort()).toEqual([
+      'displayName',
+      'legalFullName',
+      'phone',
+      'registrationAddress',
+      'techStack',
+      'telegram',
+    ])
+  })
+
   // H-1: a save of another field must never write over money that changed since the form was opened.
   it.each([
     ['JUNIOR', {}],

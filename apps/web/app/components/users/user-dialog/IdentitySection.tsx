@@ -24,7 +24,7 @@ import {
   type CreateAllowedRole,
   type Role,
 } from '../constants'
-import { Field, LockedField, Section } from '../section'
+import { Field, Section } from '../section'
 import { displayNameError, emailError } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
@@ -42,8 +42,6 @@ interface IdentitySectionProps {
   /** A MANAGER creating (manager-role plan PR 3): no personal email. */
   managerViewer?: boolean
   hideTitle?: boolean
-  /** The user is created: what a later save does not carry can no longer change. */
-  locked?: boolean
   /** The role in the edit form; the create form asks for it on its own step. */
   children?: ReactNode
 }
@@ -54,7 +52,6 @@ export function IdentitySection({
   isCreate,
   managerViewer = false,
   hideTitle,
-  locked,
   children,
 }: IdentitySectionProps) {
   const { t } = useLingui()
@@ -93,73 +90,54 @@ export function IdentitySection({
         }}
       </form.Field>
 
-      {locked ? (
-        <form.Field name="email">
-          {(field) => (
-            <LockedField label="Email" value={field.state.value} testId="user-dialog-email" />
-          )}
-        </form.Field>
-      ) : (
-        <form.Field
-          name="email"
-          validators={{
-            onBlur: ({ value, fieldApi }) => {
-              // ut-8: skip validation if the field was never touched. The
-              // dialog opens with an empty email in Create; clicking
-              // anywhere outside the empty input shouldn't ignite the
-              // "Invalid email" hint.
-              if (!fieldApi.state.meta.isDirty) return undefined
-              return emailError(value)
-            },
-          }}
-        >
-          {(field) => {
-            // ut-8: hide error until the field has been edited at least
-            // once. `isDirty` flips after the first change — pure focus
-            // + blur (no value change) keeps the error suppressed.
-            // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validators are onBlur, so `errors[0]` can exist only after a blur (isTouched) and the validator itself bails on !isDirty; the gate cannot change what is rendered
-            const showError = field.state.meta.isTouched && field.state.meta.isDirty
-            const err = showError ? field.state.meta.errors[0] : undefined
-            return (
-              <Field label="Email" name="email" error={err} required>
-                {(control) => (
-                  <Input
-                    {...control}
-                    type="email"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    placeholder="name@cheekycheese.dev"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-                    autoComplete="off"
-                    data-testid="user-dialog-email"
-                  />
-                )}
-              </Field>
-            )
-          }}
-        </form.Field>
-      )}
+      <form.Field
+        name="email"
+        validators={{
+          onBlur: ({ value, fieldApi }) => {
+            // ut-8: skip validation if the field was never touched. The
+            // dialog opens with an empty email in Create; clicking
+            // anywhere outside the empty input shouldn't ignite the
+            // "Invalid email" hint.
+            if (!fieldApi.state.meta.isDirty) return undefined
+            return emailError(value)
+          },
+        }}
+      >
+        {(field) => {
+          // ut-8: hide error until the field has been edited at least
+          // once. `isDirty` flips after the first change — pure focus
+          // + blur (no value change) keeps the error suppressed.
+          // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validators are onBlur, so `errors[0]` can exist only after a blur (isTouched) and the validator itself bails on !isDirty; the gate cannot change what is rendered
+          const showError = field.state.meta.isTouched && field.state.meta.isDirty
+          const err = showError ? field.state.meta.errors[0] : undefined
+          return (
+            <Field label="Email" name="email" error={err} required>
+              {(control) => (
+                <Input
+                  {...control}
+                  type="email"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="name@cheekycheese.dev"
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  onBlur={field.handleBlur}
+                  className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                  autoComplete="off"
+                  data-testid="user-dialog-email"
+                />
+              )}
+            </Field>
+          )
+        }}
+      </form.Field>
 
       {/* §4.4 — personal address, ADMIN-entered at creation only.
           Not a login method until an invite is accepted (separate
           task) — the label says so, so the admin doesn't read this
           as "second working login" by mistake. */}
-      {locked ? (
-        <form.Field name="personalEmail">
-          {(field) => (
-            <LockedField
-              label={t`Особистий email (необов’язково)`}
-              value={field.state.value}
-              testId="user-dialog-personal-email"
-            />
-          )}
-        </form.Field>
-      ) : null}
-      {isCreate && !managerViewer && !locked && (
+      {isCreate && !managerViewer && (
         <form.Field
           name="personalEmail"
           validators={{
@@ -247,31 +225,23 @@ export function IdentitySection({
       {/* Language names stay in their own language, as in every switcher of this app. */}
       {isCreate && (
         <form.Field name="locale">
-          {(field) =>
-            locked ? (
-              <LockedField
-                label={t`Мова інтерфейсу`}
-                value={LOCALE_NAMES[field.state.value as Locale]}
+          {(field) => (
+            <Field
+              label={t`Мова інтерфейсу`}
+              hint={t`Користувач може змінити мову інтерфейсу у своєму профілі.`}
+            >
+              <SegmentedToggle<Locale>
+                value={field.state.value}
+                onChange={field.handleChange}
+                options={[
+                  { value: 'uk', label: LOCALE_NAMES.uk },
+                  { value: 'en', label: LOCALE_NAMES.en },
+                ]}
+                ariaLabel={t`Мова інтерфейсу`}
                 testId="user-locale-select"
               />
-            ) : (
-              <Field
-                label={t`Мова інтерфейсу`}
-                hint={t`Користувач може змінити мову інтерфейсу у своєму профілі.`}
-              >
-                <SegmentedToggle<Locale>
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  options={[
-                    { value: 'uk', label: LOCALE_NAMES.uk },
-                    { value: 'en', label: LOCALE_NAMES.en },
-                  ]}
-                  ariaLabel={t`Мова інтерфейсу`}
-                  testId="user-locale-select"
-                />
-              </Field>
-            )
-          }
+            </Field>
+          )}
         </form.Field>
       )}
     </Section>
@@ -288,8 +258,6 @@ interface RoleFieldProps {
   managerViewer?: boolean
   /** RBAC flag (ut-11) computed by the parent. */
   isSelfAdminEdit?: boolean
-  /** The user is created with this role. */
-  locked?: boolean
 }
 
 export function RoleField({
@@ -299,21 +267,11 @@ export function RoleField({
   hrOnly = false,
   managerViewer = false,
   isSelfAdminEdit = false,
-  locked = false,
 }: RoleFieldProps) {
   const { t, i18n } = useLingui()
   return (
     <form.Field name="role">
       {(field) => {
-        if (locked) {
-          return (
-            <LockedField
-              label={t`Роль`}
-              value={i18n._(ROLE_LABEL_MESSAGES[field.state.value as Role])}
-              testId="user-dialog-role-trigger"
-            />
-          )
-        }
         // ut-12: in Create, ADMIN is intentionally omitted.
         // ut-11: in Edit, self-ADMIN cannot change away from ADMIN.
         // manager-role PR 2: a role change to or from MANAGER is refused server-side (no defined

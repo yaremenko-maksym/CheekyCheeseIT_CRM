@@ -90,7 +90,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const mockUseUser = vi.fn()
 vi.mock('@/hooks/use-user-profile', () => ({
-  useUser: (...args: unknown[]) => mockUseUser(...args),
+  useUser: (...args: unknown[]) => ({ isFetchedAfterMount: true, ...mockUseUser(...args) }),
 }))
 
 // Real useMutation pass-through (mutationFn actually invoked, capturing the

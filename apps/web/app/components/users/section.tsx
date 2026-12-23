@@ -1,8 +1,6 @@
-import { Lock } from 'lucide-react'
 import { useContext, useId } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FieldNotesContext, useFieldIssue } from './form-issues'
 
@@ -46,56 +44,6 @@ export interface FieldControl {
   id: string
   'aria-invalid': true | undefined
   'aria-describedby': string | undefined
-}
-
-/** Why a field is locked: the note above it, which every locked field points to. */
-const LOCK_NOTE = 'user-form-lock-note'
-
-/** «The request is already sent»: over the steps that have fields a later save does not carry. */
-export function LockNote({ children }: { children: React.ReactNode }) {
-  return (
-    <p
-      id={LOCK_NOTE}
-      data-testid={LOCK_NOTE}
-      className="flex gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm"
-    >
-      <Lock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-      <span>{children}</span>
-    </p>
-  )
-}
-
-/** A value that can no longer change here: readable and focusable, with a lock where a chevron would be. */
-export function LockedField({
-  label,
-  value,
-  testId,
-}: {
-  label: string
-  value: string
-  testId: string
-}) {
-  const { t } = useLingui()
-  return (
-    <Field label={label}>
-      {({ id }) => (
-        <div className="relative">
-          <Input
-            id={id}
-            readOnly
-            aria-describedby={LOCK_NOTE}
-            value={value || t`Не вказано`}
-            className="pr-9 text-muted-foreground"
-            data-testid={testId}
-          />
-          <Lock
-            aria-hidden
-            className="absolute inset-y-0 right-3 my-auto h-4 w-4 text-muted-foreground"
-          />
-        </div>
-      )}
-    </Field>
-  )
 }
 
 /** «Ваше: …» under a field that shows the server's newer value (R7-02). */

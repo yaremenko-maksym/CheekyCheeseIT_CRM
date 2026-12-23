@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
 /** One width of every device class, plus the narrowest phone and the widest desktop. */
-export const WIDTHS = [320, 375, 768, 1440, 1920]
+export const WIDTHS = [320, 375, 768, 1024, 1440, 1920]
 /** Optional: `USERS_SCREENSHOTS_DIR` keeps a picture of every checked state. */
 const SHOTS = process.env['USERS_SCREENSHOTS_DIR']
 

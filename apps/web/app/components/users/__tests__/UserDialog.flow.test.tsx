@@ -11,7 +11,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
-import { checkWrite, dropWrite, putWrite, useWrites, type Write } from '@/lib/user-writes'
+import {
+  checkWrite,
+  dropWrite,
+  putWrite,
+  sendRequest,
+  useWrites,
+  type Write,
+} from '@/lib/user-writes'
 import { UserDialog, type UserDialogProps } from '../UserDialog'
 
 const { session, navigate, toastSuccess, http, reloadGuard, blocker, sameUser } = vi.hoisted(
@@ -109,6 +116,9 @@ let profileAnswer: () => Promise<unknown>
 beforeEach(async () => {
   vi.clearAllMocks()
   for (const write of writes()) dropWrite(write.id)
+  // An answered request of the same person: nothing of the last test may still run.
+  for (const id of ['u1', 'u2', `contract ${CONTRACT.userId}`])
+    await sendRequest(id, async () => {})
   clearSnackbars()
   blocker.mockReturnValue({ status: 'idle' })
   sameUser.mockResolvedValue(true)
@@ -139,6 +149,8 @@ const realNow = Date.now
 /** So long after the last send that the server is done with it (H-1). */
 const later = () => vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 75_000)
 const STILL = 'Сервер ще може обробляти запит. Перевірте ще раз за хвилину.'
+/** Why a save or a fresh form waits, and what to do with the button beside it. */
+const HELD = 'Сервер ще може обробляти попередній запит. Спробуйте ще раз за хвилину.'
 
 function open(props: Partial<UserDialogProps> = {}) {
   const onClose = vi.fn()
@@ -744,6 +756,7 @@ describe('the contract of the created user', () => {
       expect(screen.getByTestId('user-contract-unknown')).toHaveTextContent('Перевірка не вдалася'),
     )
     contractAnswer = async () => ({ data: CONTRACT })
+    later()
     press('user-dialog-check')
     expect(await screen.findByTestId('user-contract-save-failed')).toHaveFocus()
     press('wizard-save-draft-btn')
@@ -764,14 +777,13 @@ describe('the contract of the created user', () => {
     expect(screen.getByTestId('user-contract-save-failed')).toBeInTheDocument()
   })
 
-  it('no template for the role: back on the result, with «Готово» only', async () => {
+  it('no template for the role: the result says so, with «Готово» only', async () => {
     contractAnswer = () => Promise.reject(refused(404, 'CONTRACT_TEMPLATE_MISSING'))
     await onContract()
     expect(await screen.findByText(/немає активного шаблону/)).toBeInTheDocument()
     expect(screen.getByTestId('user-create-done')).toBeInTheDocument()
     expect(screen.queryByTestId('user-create-add-contract')).toBeNull()
-    press('wizard-back-btn')
-    expect(stepShown()).toBe('3')
+    expect(screen.queryByTestId('wizard-back-btn')).toBeNull()
   })
 
   it('a contract that did not load can be asked for again', async () => {
@@ -1050,6 +1062,13 @@ describe('edit', () => {
     expect(await screen.findByTestId('user-edit-share-failed')).toHaveTextContent(
       'Профіль збережено, але частку менеджера не збереженоСпробуйте зберегти частку ще раз',
     )
+    // Refused, so it cannot have landed: the stored share put back is no change.
+    http.patch.mockClear()
+    fireEvent.change(share, { target: { value: '30' } })
+    fireEvent.blur(share)
+    press('user-dialog-submit')
+    await settle()
+    expect(http.patch.mock.calls.filter(([url]) => url.endsWith('/manager-share'))).toEqual([])
   })
 
   it('every save after the first asks who is signed in, a refused one too (H-4)', async () => {
@@ -1133,6 +1152,113 @@ describe('edit', () => {
     await settle()
     expect(http.patch.mock.calls).toEqual([
       ['/users/u1/manager-share', { managerSharePercent: 45 }],
+    ])
+  })
+
+  // R4-H-3: whatever the profile PATCH answered is what the server has; nothing else is sent over it.
+  it.each([
+    ['without an answer', NO_ANSWER],
+    ['refused', WORDLESS],
+  ])(
+    'after a share %s a later save sends the newly changed field and the share',
+    async (_, end) => {
+      const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
+      const WALLET = `0x${'b'.repeat(40)}`
+      profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })
+      // Someone else changed the telegram and the wallet since the form was opened.
+      const answer = {
+        ...boss,
+        displayName: 'Олег Ткаченко',
+        telegram: 'oleh_new',
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: WALLET,
+      }
+      http.patch.mockResolvedValueOnce({ data: answer }).mockRejectedValueOnce(end)
+      openEdit({ user: { ...OLEH, role: 'MANAGER' } } as Partial<UserDialogProps>)
+      await ready()
+      type('user-dialog-name', 'Олег Ткаченко')
+      const share = screen.getByRole('spinbutton', { name: 'Частка менеджера у відсотках' })
+      fireEvent.change(share, { target: { value: '45' } })
+      fireEvent.blur(share)
+      press('user-dialog-submit')
+      fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+      if (end === NO_ANSWER) {
+        await screen.findByTestId('user-edit-unknown')
+        later()
+        press('user-dialog-check')
+      }
+      await screen.findByTestId('user-edit-share-failed')
+      expect(screen.getByTestId('user-dialog-wallet')).toHaveValue(WALLET)
+      expect(share).toHaveValue(45)
+      http.patch.mockClear()
+      type('user-dialog-email', 'tkach@example.com')
+      press('user-dialog-submit')
+      fireEvent.click(await screen.findByTestId('email-change-warning-act'))
+      const card = await screen.findByTestId('user-dialog-money-confirm')
+      // The share alone is money that changes.
+      expect(within(card).getAllByRole('listitem')).toHaveLength(1)
+      press('user-dialog-money-confirm-act')
+      await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
+      expect(http.patch.mock.calls).toEqual([
+        ['/users/u1', { email: 'tkach@example.com' }],
+        ['/users/u1/manager-share', { managerSharePercent: 45 }],
+      ])
+    },
+  )
+
+  it('a share that may have landed is sent again when its old value is put back', async () => {
+    const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
+    profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })
+    http.patch.mockResolvedValueOnce({ data: boss }).mockRejectedValueOnce(NO_ANSWER)
+    openEdit({ user: { ...OLEH, role: 'MANAGER' } } as Partial<UserDialogProps>)
+    await ready()
+    const share = screen.getByRole('spinbutton', { name: 'Частка менеджера у відсотках' })
+    const set = (value: string) => {
+      fireEvent.change(share, { target: { value } })
+      fireEvent.blur(share)
+    }
+    set('45')
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    await screen.findByTestId('user-edit-unknown')
+    later()
+    press('user-dialog-check')
+    await screen.findByTestId('user-edit-share-failed')
+    http.patch.mockClear()
+    set('30')
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.patch).toHaveBeenCalled())
+    await settle()
+    expect(http.patch.mock.calls).toEqual([
+      ['/users/u1/manager-share', { managerSharePercent: 30 }],
+    ])
+  })
+
+  it('a share that may still land over the one a conflict showed goes with the next save', async () => {
+    const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
+    profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })
+    http.patch.mockResolvedValueOnce({ data: boss }).mockRejectedValueOnce(NO_ANSWER)
+    openEdit({ user: { ...OLEH, role: 'MANAGER' } } as Partial<UserDialogProps>)
+    await ready()
+    const share = screen.getByRole('spinbutton', { name: 'Частка менеджера у відсотках' })
+    fireEvent.change(share, { target: { value: '45' } })
+    fireEvent.blur(share)
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    await screen.findByTestId('user-edit-unknown')
+    profileAnswer = async () => ({ data: { user: { ...boss, managerSharePercent: 50 } } })
+    press('user-dialog-check')
+    await screen.findByTestId('user-edit-conflict')
+    await settle()
+    later()
+    http.patch.mockReset().mockResolvedValue({ data: { ...boss, managerSharePercent: 50 } })
+    type('user-dialog-name', 'Олег Ткаченко')
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
+    expect(http.patch.mock.calls[0]?.[1]).toMatchObject({ displayName: 'Олег Ткаченко' })
+    expect(http.patch.mock.calls[1]).toEqual([
+      '/users/u1/manager-share',
+      { managerSharePercent: 50 },
     ])
   })
 
@@ -1223,9 +1349,11 @@ describe('edit', () => {
     expect(card).toHaveTextContent('oleh@example.com')
     expect(card).toHaveTextContent('tkach@example.com')
     expect(card).toHaveTextContent('для Олег Ткач.')
-    press('email-change-warning-safe')
-    await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
-    await settle()
+    fireEvent.click(await screen.findByTestId('email-change-warning-act'))
+    // Confirmed: it stays, whatever becomes of the money.
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-safe'))
+    await waitFor(() => expect(screen.queryByTestId('user-dialog-money-confirm')).toBeNull())
+    expect(screen.getByTestId('user-dialog-email')).toHaveValue('tkach@example.com')
     expect(http.patch).not.toHaveBeenCalled()
     press('user-dialog-submit')
     fireEvent.click(await screen.findByTestId('email-change-warning-act'))
@@ -1235,6 +1363,25 @@ describe('edit', () => {
       email: 'tkach@example.com',
       monthlySalary: 1500,
     })
+  })
+
+  it.each([
+    ['«Повернутися до форми»', () => press('email-change-warning-safe')],
+    ['Esc', () => fireEvent.keyDown(screen.getByTestId('email-change-warning'), { key: 'Escape' })],
+  ])('%s on the email question puts the old address back, the rest stays', async (_name, back) => {
+    openEdit()
+    await ready()
+    type('user-dialog-name', 'Олег Ткаченко')
+    type('user-dialog-email', 'tkach@example.com')
+    press('user-dialog-submit')
+    await screen.findByTestId('email-change-warning')
+    back()
+    await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
+    expect(screen.getByTestId('user-dialog-email')).toHaveValue('oleh@example.com')
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
+    expect(http.patch.mock.calls[0]?.[1]).toMatchObject({ displayName: 'Олег Ткаченко' })
+    expect(http.patch.mock.calls[0]?.[1]).not.toHaveProperty('email')
   })
 
   it.each(['USER_EMAIL_EXISTS', 'EMAIL_TAKEN_BY_ANOTHER_USER'])(
@@ -1296,6 +1443,40 @@ describe('edit', () => {
       'Незбережені зміни буде втрачено.',
     )
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  // A save told by the banner, or by another page: the cache still holds what was before it.
+  it('a person opened again waits for the values of now, never the cached ones', async () => {
+    const { again } = openEdit()
+    await ready()
+    again({ user: null })
+    let answer!: (value: unknown) => void
+    profileAnswer = () => new Promise((resolve) => (answer = resolve))
+    again({ user: OLEH })
+    expect(await screen.findByTestId('user-edit-loading')).toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-name')).toBeDisabled()
+    await act(async () => answer({ data: { user: { ...OLEH_FULL, legalFullName: 'Ткач Нове' } } }))
+    expect(await screen.findByTestId('user-dialog-legal-full-name')).toHaveValue('Ткач Нове')
+  })
+
+  it('the cached values do not stand in for a profile that failed to load', async () => {
+    const { again } = openEdit()
+    await ready()
+    again({ user: null })
+    profileAnswer = () => Promise.reject(NO_ANSWER)
+    again({ user: OLEH })
+    expect(await screen.findByTestId('user-edit-load-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-submit')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('a later refetch that fails takes nothing from a form that is loaded', async () => {
+    const { client } = openEdit()
+    await ready()
+    type('user-dialog-name', 'Олег Ткаченко')
+    profileAnswer = () => Promise.reject(NO_ANSWER)
+    await act(() => client.invalidateQueries({ queryKey: ['user-profile', 'u1'] }))
+    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
+    expect(screen.getByTestId('user-dialog-name')).toHaveValue('Олег Ткаченко')
   })
 
   it('another user is another form', async () => {
@@ -1373,250 +1554,44 @@ describe('no exchange rate', () => {
   })
 })
 
-// M-1, spec 2.5: the user exists, and the way back leads to the same steps.
-describe('the way back after the create', () => {
+// Frames create-result-*: the user exists, so nothing leads back to the steps.
+describe('after the create', () => {
   async function onResult() {
     const view = open()
     await createJunior()
     await screen.findByTestId('user-create-result')
-    http.post.mockClear()
     return view
   }
-  const patched = () => http.patch.mock.calls.map(([url, body]) => [url, body])
 
-  it('«Назад» from the result; what only a create sets is read-only on both steps', async () => {
-    await onResult()
-    press('wizard-back-btn')
-    expect(stepShown()).toBe('3')
-    expect(screen.getByTestId('user-dialog-bank-iban')).toHaveValue(IBAN)
-    expect(screen.queryByTestId('user-form-lock-note')).toBeNull()
-    press('wizard-back-btn')
-    expect(stepShown()).toBe('2')
-    expect(screen.getByTestId('user-form-lock-note')).toHaveTextContent('Запит на створення')
-    expect(screen.getByTestId('user-dialog-role-trigger')).toHaveAttribute('readonly')
-    press('wizard-back-btn')
-    expect(stepShown()).toBe('1')
-    expect(screen.getByTestId('user-form-lock-note')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('daryna@example.com')).toHaveAttribute('readonly')
-    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
-    expect(screen.queryByTestId('wizard-back-btn')).toBeNull()
-    expect(screen.getByTestId('user-dialog-cancel')).toHaveTextContent('Закрити')
-  })
-
-  it('«Далі» without a change sends nothing and ends on the result', async () => {
-    await onResult()
-    press('wizard-back-btn')
-    press('wizard-next-btn')
-    expect(await screen.findByTestId('user-create-result')).toBeInTheDocument()
-    await settle()
-    expect(http.patch).not.toHaveBeenCalled()
-    expect(http.post).not.toHaveBeenCalled()
-  })
-
-  it('«Далі» with a change is one PATCH to the created user, then the next step', async () => {
-    await onResult()
-    press('wizard-back-btn')
-    press('wizard-back-btn')
-    press('wizard-back-btn')
-    type('user-dialog-name', 'Дарина Яремчук')
-    press('wizard-next-btn')
-    await waitFor(() => expect(stepShown()).toBe('2'))
-    expect(patched()).toEqual([
-      [`/users/${CONTRACT.userId}`, expect.objectContaining({ displayName: 'Дарина Яремчук' })],
-    ])
-    expect(patched()[0]?.[1]).not.toHaveProperty('monthlySalary')
-    expect(patched()[0]?.[1]).not.toHaveProperty('email')
-    press('wizard-next-btn')
-    press('wizard-next-btn')
-    expect(await screen.findByTestId('user-create-result')).toHaveTextContent('Дарина Яремчук')
-    expect(http.patch).toHaveBeenCalledTimes(1)
-    expect(http.post).not.toHaveBeenCalled()
-  })
-
-  it('changed money is confirmed under the name of the created user', async () => {
-    await onResult()
-    press('wizard-back-btn')
-    type('amount-currency-amount-input', '1500')
-    press('wizard-next-btn')
-    const card = await screen.findByTestId('user-dialog-money-confirm')
-    expect(card).toHaveTextContent('Дарина Ярошенко:')
-    expect(card.textContent?.replace(/\s/g, ' ')).toMatch(/Було.*1 ?000.*Стане.*1 ?500/)
-    expect(http.patch).not.toHaveBeenCalled()
-    press('user-dialog-money-confirm-act')
-    const result = await screen.findByTestId('user-create-result')
-    expect(result.textContent).toMatch(/1\s?500/)
-    expect(patched()).toEqual([
-      [`/users/${CONTRACT.userId}`, expect.objectContaining({ monthlySalary: 1500 })],
-    ])
-  })
-
-  it('a PATCH that failed keeps the step and the values', async () => {
-    http.patch.mockRejectedValueOnce(refused(403, 'FORBIDDEN'))
-    await onResult()
-    press('wizard-back-btn')
-    type('user-dialog-bank-recipient', 'Яремчук Дарина')
-    press('wizard-next-btn')
-    // The payout details are money too.
-    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
-    expect(await screen.findByTestId('user-edit-failed')).toBeInTheDocument()
-    expect(stepShown()).toBe('3')
-    expect(screen.getByTestId('user-dialog-bank-recipient')).toHaveValue('Яремчук Дарина')
-  })
-
-  it('a step that is broken stays, and sends nothing', async () => {
-    await onResult()
-    press('wizard-back-btn')
-    type('user-dialog-bank-iban', 'UA1')
-    press('wizard-next-btn')
-    expect(screen.getByTestId('user-dialog-bank-iban')).toHaveAttribute('aria-invalid', 'true')
-    expect(http.patch).not.toHaveBeenCalled()
-  })
-
-  it('leaving with a change says that the user exists', async () => {
+  it('the result has no «Назад» and nothing to lose', async () => {
     const { onClose } = await onResult()
-    press('wizard-back-btn')
-    type('user-dialog-bank-recipient', 'Яремчук Дарина')
-    press('dialog-close')
-    expect(await screen.findByTestId('user-dialog-leave')).toHaveTextContent(
-      'Користувача вже створено. Незбережені зміни на цьому кроці буде втрачено.',
-    )
-    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('wizard-back-btn')).toBeNull()
+    expect(screen.queryByTestId('wizard-stepper')).toBeNull()
+    expect(guarded()).toEqual([false, 'dirty-form'])
+    expect(screen.queryByRole('button', { name: 'Скасувати' })).toBeNull()
+    press('user-create-done')
+    expect(onClose).toHaveBeenCalledOnce()
   })
 
-  const CREATED = {
-    ...OLEH_FULL,
-    id: CONTRACT.userId,
-    email: 'daryna@example.com',
-    displayName: 'Дарина Ярошенко',
-    bankUahRecipient: 'Ярошенко Дарина',
-    legalFullName: 'Ярошенко Дарина Іванівна',
-  }
-  const answers = (path: string, data: unknown) => {
-    const others = http.get.getMockImplementation()!
-    http.get.mockImplementation((url: string) =>
-      url === path ? Promise.resolve({ data }) : others(url),
-    )
-  }
+  it('nor has the result without a template', async () => {
+    contractAnswer = () => Promise.reject(refused(422, 'CONTRACT_TEMPLATE_MISSING'))
+    await onResult()
+    press('user-create-add-contract')
+    await waitFor(() => expect(screen.queryByTestId('user-create-add-contract')).toBeNull())
+    expect(await screen.findByTestId('user-create-result')).toBeInTheDocument()
+    expect(screen.queryByTestId('wizard-back-btn')).toBeNull()
+  })
 
   it('the result shows the saved USD of an amount in another currency', async () => {
     const user = userEvent.setup()
-    const usd = () => screen.getByTestId('user-create-result').textContent?.replace(/\s/g, ' ')
     open()
     await fillJunior()
     await user.click(screen.getByRole('combobox', { name: 'Валюта' }))
     await user.click(await screen.findByRole('option', { name: 'UAH' }))
     type('amount-currency-amount-input', '40000')
     press('user-dialog-submit')
-    await screen.findByTestId('user-create-result')
-    expect(usd()).toMatch(/40 ?000,00 UAH \(1 ?000,00 USD\)/)
-
-    press('wizard-back-btn')
-    type('user-dialog-legal-full-name', 'Яремчук Дарина Іванівна')
-    press('wizard-next-btn')
-    await screen.findByTestId('user-create-result')
-    expect(patched()[0]?.[1]).not.toHaveProperty('monthlySalary')
-    expect(usd()).toMatch(/40 ?000,00 UAH \(1 ?000,00 USD\)/)
-
-    press('wizard-back-btn')
-    type('amount-currency-amount-input', '80000')
-    press('wizard-next-btn')
-    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
-    await screen.findByTestId('user-create-result')
-    expect(usd()).toMatch(/80 ?000,00 UAH \(2 ?000,00 USD\)/)
-  })
-
-  it('a PATCH without an answer that changed nothing: the check says so', async () => {
-    http.patch.mockRejectedValueOnce(NO_ANSWER)
-    answers(`/users/${CONTRACT.userId}`, { user: CREATED })
-    await onResult()
-    press('wizard-back-btn')
-    type('amount-currency-amount-input', '1500')
-    press('wizard-next-btn')
-    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
-    await screen.findByTestId('user-edit-unknown')
-    later()
-    press('user-dialog-check')
-    expect(await screen.findByTestId('user-edit-failed')).toBeInTheDocument()
-    expect(screen.queryByTestId('user-edit-conflict')).toBeNull()
-  })
-
-  it('a conflict keeps what only the create asked for', async () => {
-    http.patch.mockRejectedValueOnce(NO_ANSWER)
-    answers(`/users/${CONTRACT.userId}`, { user: { ...CREATED, legalFullName: 'Інша Особа' } })
-    open()
-    type('user-dialog-personal-email', 'own@example.com')
-    await createJunior()
-    await screen.findByTestId('user-create-result')
-    press('wizard-back-btn')
-    type('user-dialog-legal-full-name', 'Яремчук Дарина Іванівна')
-    press('wizard-next-btn')
-    await screen.findByTestId('user-edit-unknown')
-    press('user-dialog-check')
-    await screen.findByTestId('user-edit-conflict')
-    expect(screen.getByTestId('user-dialog-legal-full-name')).toHaveValue('Інша Особа')
-    press('wizard-back-btn')
-    press('wizard-back-btn')
-    expect(screen.getByDisplayValue('own@example.com')).toHaveAttribute('readonly')
-  })
-
-  it('the locked step names the project; without the lists it still stands', async () => {
-    const project = {
-      id: CONTRACT.id,
-      name: 'Website',
-      companyName: 'Acme',
-      archivedAt: null,
-      members: [],
-    }
-    answers('/projects', [{ ...project, id: HR, name: 'Other' }, project])
-    const user = userEvent.setup()
-    const { client } = open()
-    await fillJunior()
-    press('wizard-back-btn')
-    await user.click(screen.getByTestId('user-dialog-junior-project-trigger'))
-    await user.click(await screen.findByRole('option', { name: 'Acme: Website' }))
-    press('wizard-next-btn')
-    press('user-dialog-submit')
-    await screen.findByTestId('user-create-result')
-    press('wizard-back-btn')
-    press('wizard-back-btn')
-    expect(screen.getByTestId('user-dialog-junior-project-trigger')).toHaveValue('Acme: Website')
-    http.get.mockRejectedValue(NO_ANSWER)
-    await act(() => client.resetQueries())
-    await waitFor(() =>
-      expect(screen.getByTestId('user-dialog-junior-project-trigger')).toHaveValue('Без проєкту'),
-    )
-  })
-
-  it('the locked step names the team of a drop', async () => {
-    const team = {
-      id: CONTRACT.id,
-      name: 'Команда Тараса',
-      type: 'DROP',
-      archivedAt: null,
-      members: [],
-    }
-    teamsAnswer = [{ ...team, id: HR, name: 'Інша команда' }, team]
-    const user = userEvent.setup()
-    open()
-    type('user-dialog-name', 'Дарина Ярошенко')
-    type('user-dialog-email', 'daryna@example.com')
-    press('wizard-next-btn')
-    await user.click(screen.getByTestId('user-dialog-role-trigger'))
-    await user.click(await screen.findByRole('option', { name: 'Сеньйор' }))
-    await user.click(await screen.findByTestId('user-dialog-team-mode-join-drop'))
-    await user.click(screen.getByTestId('user-dialog-drop-team-trigger'))
-    await user.click(await screen.findByRole('option', { name: /Команда Тараса/ }))
-    await user.click(screen.getByTestId('roles-section-add-trigger'))
-    await user.click(screen.getByTestId('roles-section-option-BACKEND_ENGINEER'))
-    await user.keyboard('{Escape}')
-    press('wizard-next-btn')
-    type('user-dialog-legal-full-name', 'Ярошенко Дарина Іванівна')
-    type('user-dialog-wallet', `0x${'a'.repeat(40)}`)
-    press('user-dialog-submit')
-    await screen.findByTestId('user-create-result')
-    press('wizard-back-btn')
-    press('wizard-back-btn')
-    expect(screen.getByTestId('user-dialog-drop-team-trigger')).toHaveValue('Команда Тараса')
+    const result = await screen.findByTestId('user-create-result')
+    expect(result.textContent?.replace(/\s/g, ' ')).toMatch(/40 ?000,00 UAH \(1 ?000,00 USD\)/)
   })
 
   it('«Назад» from the contract keeps its text', async () => {
@@ -1627,6 +1602,25 @@ describe('the way back after the create', () => {
     expect(screen.getByTestId('user-create-result')).toBeInTheDocument()
     expect(guarded()).toEqual([true, 'dirty-form'])
     press('user-create-add-contract')
+    expect(screen.getByTestId('editor')).toHaveValue('Новий текст')
+  })
+
+  // The text may still land after the check has read the old one.
+  it('a contract save without an answer is not called failed while the server may be at it', async () => {
+    http.patch.mockRejectedValueOnce(NO_ANSWER)
+    await onResult()
+    press('user-create-add-contract')
+    fireEvent.change(await screen.findByTestId('editor'), { target: { value: 'Новий текст' } })
+    press('wizard-save-draft-btn')
+    await screen.findByTestId('user-contract-unknown')
+    press('user-dialog-check')
+    await waitFor(() =>
+      expect(screen.getByTestId('user-contract-unknown')).toHaveTextContent(STILL),
+    )
+    expect(screen.getByTestId('editor')).toHaveAttribute('readonly')
+    later()
+    press('user-dialog-check')
+    expect(await screen.findByTestId('user-contract-save-failed')).toBeInTheDocument()
     expect(screen.getByTestId('editor')).toHaveValue('Новий текст')
   })
 })
@@ -1976,15 +1970,31 @@ describe('a form closed with an unsettled write', () => {
     expect(writes()).toEqual([])
   })
 
-  it('a hidden form is gone with its banner: the next open is a fresh one', async () => {
+  // R4-H-1: hiding the banner says nothing about the request.
+  it('hidden while the server may be at it: the next form waits for the time, then is fresh', async () => {
     const { fail } = await closeEdit()
     await act(async () => fail(NO_ANSWER))
     const id = first()
     act(() => dropWrite(id))
     go('edit')
+    expect(await screen.findByTestId('user-edit-held')).toHaveTextContent(HELD)
+    expect(screen.queryByTestId('user-dialog-name')).toBeNull()
+    press('user-dialog-open-fresh')
+    expect(screen.queryByTestId('user-dialog-name')).toBeNull()
+    later()
+    press('user-dialog-open-fresh')
     await waitFor(() => expect(name()).toBeEnabled())
     expect(name()).toHaveValue(OLEH.displayName)
     expect(screen.queryByTestId('user-edit-unknown')).toBeNull()
+  })
+
+  it('hidden after a refusal: a definite answer, so the next form is there at once', async () => {
+    const { fail } = await closeEdit()
+    await act(async () => fail(refused(403, 'FORBIDDEN')))
+    const id = first()
+    act(() => dropWrite(id))
+    go('edit')
+    await waitFor(() => expect(name()).toBeEnabled())
   })
 
   // H-1: never a second form, so never a second PATCH, for a person whose last edit is not settled.
@@ -2043,8 +2053,11 @@ describe('a form closed with an unsettled write', () => {
       await closed()
       expect(writes()).toEqual([])
       expect(http.patch).toHaveBeenCalledTimes(1)
-      // The page is still there and opens the person anew.
+      // A check is no answer to the request, so the next form waits for the time.
       go('edit')
+      await screen.findByTestId('user-edit-held')
+      later()
+      press('user-dialog-open-fresh')
       await waitFor(() => expect(name()).toBeEnabled())
     })
 
@@ -2089,16 +2102,20 @@ describe('a form closed with an unsettled write', () => {
       await waitFor(() => expect(name()).toHaveValue('Марта Лисенко'))
     })
 
-    it('closing it settles nothing', async () => {
+    // R4-M-3: beside the list its banner would say the same a second time.
+    it('open it is the only one to say so; closing it settles nothing', async () => {
       await gone()
       await waiting()
+      expect(writes()).toMatchObject([{ state: 'pending', open: true }])
       press('user-dialog-cancel')
       await closed()
-      expect(writes()).toMatchObject([{ state: 'pending' }])
+      expect(writes()).toMatchObject([{ state: 'pending', open: false }])
     })
   })
 
   describe('an edit without a form of this page', () => {
+    const lost = (of = OLEH.id) =>
+      void sendRequest(of, () => Promise.reject(NO_ANSWER)).catch(() => {})
     const put = (over: Partial<Write>) =>
       act(() =>
         putWrite({
@@ -2115,12 +2132,15 @@ describe('a form closed with an unsettled write', () => {
 
     it('after a reload only the time is waited for, then a fresh form', async () => {
       openPage()
-      put({ reloaded: true, sentAt: Date.now() })
+      lost()
+      put({ reloaded: true })
       go('edit')
       const alert = await screen.findByTestId('user-edit-waiting')
       expect(alert).toHaveTextContent('Невідомо, чи зміни збережено: Олег Ткач')
       press('user-dialog-open-fresh')
-      expect(alert).toHaveTextContent(STILL)
+      expect(alert).toHaveTextContent(HELD)
+      expect(alert).not.toHaveTextContent('Перевірте')
+      expect(screen.getByTestId('user-dialog-open-fresh')).toHaveTextContent('Відкрити')
       expect(screen.queryByTestId('user-dialog-name')).toBeNull()
       later()
       press('user-dialog-open-fresh')
@@ -2151,6 +2171,7 @@ describe('a form closed with an unsettled write', () => {
 
     it('of another person it holds nobody else', async () => {
       openPage()
+      lost('u2')
       put({ userId: 'u2' })
       go('edit')
       await waitFor(() => expect(name()).toBeEnabled())
@@ -2190,7 +2211,14 @@ describe('a form closed with an unsettled write', () => {
     press('user-dialog-cancel')
     fireEvent.click(await screen.findByTestId('user-dialog-leave-safe'))
 
+    // R4-H-6: the first PATCH may still land, over whatever is saved before it.
     type('user-dialog-name', 'Олег Ткаченко')
+    press('user-dialog-submit')
+    expect(await screen.findByTestId('user-edit-held')).toHaveTextContent(HELD)
+    expect(screen.getByTestId('user-edit-conflict')).toBeInTheDocument()
+    await settle()
+    expect(http.patch).toHaveBeenCalledTimes(1)
+    later()
     press('user-dialog-submit')
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
     expect(http.patch.mock.calls[1]?.[1]).toMatchObject({
@@ -2198,6 +2226,79 @@ describe('a form closed with an unsettled write', () => {
       phone: '+380671234567',
     })
     await closed()
+  })
+
+  it('a conflict not compared yet: the same person opens in that form', async () => {
+    const { fail } = await closeEdit()
+    await act(async () => fail(NO_ANSWER))
+    profileAnswer = profile({ displayName: 'Олег Новий' })
+    await check()
+    go('edit')
+    expect(await screen.findByTestId('user-edit-conflict')).toBeInTheDocument()
+    expect(name()).toHaveValue('Олег Новий')
+  })
+
+  // The late PATCH may have put its money over what the conflict showed.
+  it('after a conflict the money the lost save sent goes with the next one', async () => {
+    http.patch.mockRejectedValueOnce(NO_ANSWER)
+    openPage()
+    go('edit')
+    await waitFor(() => expect(name()).toBeEnabled())
+    type('user-dialog-bank-recipient', 'Ткаченко Олег')
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    await screen.findByTestId('user-edit-unknown')
+    profileAnswer = profile({ bankUahRecipient: 'Хтось Інший' })
+    press('user-dialog-check')
+    await screen.findByTestId('user-edit-conflict')
+    await settle()
+    later()
+    type('user-dialog-name', 'Олег Ткаченко')
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
+    expect(http.patch.mock.calls[1]?.[1]).toMatchObject({ bankUahRecipient: 'Хтось Інший' })
+  })
+
+  it('a conflict found once the lost save can no longer land sends none of its money', async () => {
+    http.patch.mockRejectedValueOnce(NO_ANSWER)
+    openPage()
+    go('edit')
+    await waitFor(() => expect(name()).toBeEnabled())
+    type('user-dialog-bank-recipient', 'Ткаченко Олег')
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    await screen.findByTestId('user-edit-unknown')
+    profileAnswer = profile({ bankUahRecipient: 'Хтось Інший' })
+    later()
+    press('user-dialog-check')
+    await screen.findByTestId('user-edit-conflict')
+    await settle()
+    type('user-dialog-name', 'Олег Ткаченко')
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
+    expect(http.patch.mock.calls[1]?.[1]).toMatchObject({ displayName: 'Олег Ткаченко' })
+    expect(http.patch.mock.calls[1]?.[1]).not.toHaveProperty('bankUahRecipient')
+  })
+
+  // Only what the lost request carried may still land, so nothing else goes with the next save.
+  it('after a conflict the money someone else changed is not sent back', async () => {
+    http.patch.mockRejectedValueOnce(NO_ANSWER)
+    openPage()
+    go('edit')
+    await waitFor(() => expect(name()).toBeEnabled())
+    type('user-dialog-name', 'Олег Ткаченко')
+    press('user-dialog-submit')
+    await screen.findByTestId('user-edit-unknown')
+    profileAnswer = profile({ displayName: 'Олег Новий', bankUahRecipient: 'Хтось Інший' })
+    press('user-dialog-check')
+    await screen.findByTestId('user-edit-conflict')
+    await settle()
+    later()
+    type('user-dialog-name', 'Олег Ткаченко')
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
+    expect(http.patch.mock.calls[1]?.[1]).toMatchObject({ displayName: 'Олег Ткаченко' })
+    expect(http.patch.mock.calls[1]?.[1]).not.toHaveProperty('bankUahRecipient')
   })
 
   it('a role that was only picked is not kept over the one the server has', async () => {

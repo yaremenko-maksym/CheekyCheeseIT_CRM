@@ -302,6 +302,10 @@ msgstr "Готівка"
 msgid "Файл буде видалено без можливості відновлення"
 msgstr "Файл буде видалено без можливості відновлення"
 
+#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+msgid "Залишити сторінку?"
+msgstr "Залишити сторінку?"
+
 #: apps/web/app/components/users/user-dialog/CreateResult.tsx
 msgid "Контракт не створено: для цієї ролі немає активного шаблону. Його можна додати пізніше з профілю користувача."
 msgstr "Контракт не створено: для цієї ролі немає активного шаблону. Його можна додати пізніше з профілю користувача."
@@ -353,6 +357,10 @@ msgstr "Онбординг завершено!"
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Немає доступу до цього пароля"
 msgstr "Немає доступу до цього пароля"
+
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Зміни ще не можна зберегти"
+msgstr "Зміни ще не можна зберегти"
 
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "активна"
@@ -523,7 +531,6 @@ msgstr "Завантаження лише заповнює поля. Стату�
 
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/components/users/user-dialog/CreateResult.tsx
-#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
@@ -733,8 +740,6 @@ msgstr "Деталі рахунку"
 
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/CreateResult.tsx
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
@@ -2327,6 +2332,10 @@ msgstr "Скинути помилки: {name}"
 #: apps/web/app/components/ui/image-upload-field.tsx
 msgid "Тип {mimeType} не підтримується. Можна завантажити PNG, JPEG або WebP"
 msgstr "Тип {mimeType} не підтримується. Можна завантажити PNG, JPEG або WebP"
+
+#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+msgid "Запит ще виконується, вихід зі сторінки його не скасує. Згодом перевірте список."
+msgstr "Запит ще виконується, вихід зі сторінки його не скасує. Згодом перевірте список."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Ліміт джерела"
@@ -5571,7 +5580,6 @@ msgid "Зберегти зміни"
 msgstr "Зберегти зміни"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Проєкт (необов’язково)"
 msgstr "Проєкт (необов’язково)"
 
@@ -6481,7 +6489,6 @@ msgstr "Дохід з проєкту"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Тип команди"
 msgstr "Тип команди"
 
@@ -6687,7 +6694,6 @@ msgstr "Немає доступу до цієї черги"
 msgid "Покинути"
 msgstr "Покинути"
 
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
@@ -7561,7 +7567,6 @@ msgid "Дата реєстрації: {0}"
 msgstr "Дата реєстрації: {0}"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Своя команда"
 msgstr "Своя команда"
 
@@ -7752,6 +7757,10 @@ msgstr "Оберіть проєкт"
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 msgid "Поточна версія: v{0}"
 msgstr "Поточна версія: v{0}"
+
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Сервер ще може обробляти попередній запит. Спробуйте ще раз за хвилину."
+msgstr "Сервер ще може обробляти попередній запит. Спробуйте ще раз за хвилину."
 
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Запропоновано <0>{pendingPercent}%</0>. Підтверджує {approverName}. Нове значення замінить пропозицію."
@@ -8007,7 +8016,6 @@ msgstr "Власник"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
@@ -8286,10 +8294,6 @@ msgstr "Помилка на нашій стороні. Ми вже знаємо 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Натисніть {managerKeys} — відкриється менеджер закладок. Натисніть «⋮» угорі праворуч → «Додати нову закладку»."
 msgstr "Натисніть {managerKeys} — відкриється менеджер закладок. Натисніть «⋮» угорі праворуч → «Додати нову закладку»."
-
-#: apps/web/app/components/users/user-dialog/UserForm.tsx
-msgid "Запит на створення вже надіслано, тому email, роль і команду тут не змінити. Потрібен інший email? Закрийте форму й створіть нового користувача."
-msgstr "Запит на створення вже надіслано, тому email, роль і команду тут не змінити. Потрібен інший email? Закрийте форму й створіть нового користувача."
 
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 msgid "Відхилити пропозицію щодо частки"
@@ -8793,10 +8797,6 @@ msgstr "Профіль збережено, але частку менеджер�
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Невідомо, чи дропа створено"
 msgstr "Невідомо, чи дропа створено"
-
-#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
-msgid "Користувача вже створено. Незбережені зміни на цьому кроці буде втрачено."
-msgstr "Користувача вже створено. Незбережені зміни на цьому кроці буде втрачено."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Звільнено {date}. Причина: {reason}"
@@ -10065,7 +10065,6 @@ msgstr "не перекладено"
 msgid "Архів порожній"
 msgstr "Архів порожній"
 
-#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "Особистий email (необов’язково)"
 msgstr "Особистий email (необов’язково)"
@@ -13418,7 +13417,6 @@ msgid "Шаблон не налаштовано"
 msgstr "Шаблон не налаштовано"
 
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
-#: apps/web/app/components/users/user-dialog/UserForm.tsx
 msgid "Далі"
 msgstr "Далі"
 
@@ -14209,7 +14207,6 @@ msgstr "Показати в списку"
 
 #: apps/web/app/components/user-profile/LanguageSection.tsx
 #: apps/web/app/components/user-profile/LanguageSection.tsx
-#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "Мова інтерфейсу"
@@ -15929,7 +15926,6 @@ msgid "Скільки чистого прибутку отримує менед�
 msgstr "Скільки чистого прибутку отримує менеджер"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
-#: apps/web/app/components/users/section.tsx
 #: apps/web/app/components/users/section.tsx
 #: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx

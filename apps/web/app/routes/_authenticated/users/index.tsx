@@ -12,7 +12,7 @@ import { ArchiveUserConfirmDialog } from '@/components/users/ArchiveUserConfirmD
 import { cn } from '@/lib/utils'
 import { UserDialog } from '@/components/users/UserDialog'
 import { UserWriteBanners } from '@/components/users/UserWriteBanners'
-import { dropWrite, isUnsettledEdit, mayStillRun } from '@/lib/user-writes'
+import { dropWrite, mayStillRun } from '@/lib/user-writes'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useLocale } from '@/lib/i18n'
@@ -234,21 +234,30 @@ function UsersPageContent({
     setEditUser(null)
     setArchiveUser(user)
   }
+  /**
+   * The one way into a container for a person a banner names, a kept form included (R4-M-2). They
+   * may have been archived or made an ADMIN since: then the profile has what can be done.
+   */
+  const openFor = (userId: string, open: typeof openEdit, kept?: UserProfileDto) => {
+    const row =
+      users?.find((user) => user.id === userId) ??
+      // Who is not on the list of the archived ones is not archived.
+      (search.status === 'archived' ? kept : undefined)
+    if (row) {
+      const may = getUserRowActions(row, meId)
+      if (open === openEdit ? may.edit : may.archive === 'enabled') return open(row)
+    }
+    // Not on the list on the screen either (filtered by status).
+    void navigate({ to: '/profile/$userId', params: { userId } })
+  }
   const banners = (className: string) => (
     <UserWriteBanners
       className={className}
       users={users}
-      onOpenUser={(write) => {
-        const { id, kind, userId } = write
+      onOpenUser={({ id, kind, userId }) => {
         // Kept while the server may still save it: the edit form then waits for it (H-1).
-        if (!isUnsettledEdit(write, userId) || !mayStillRun(write)) dropWrite(id)
-        const row = users?.find((user) => user.id === userId)
-        // Not in the list on the screen (filtered by status), or not to be edited any more (archived
-        // meanwhile): the profile has what can be done.
-        if (!row || !getUserRowActions(row, meId).edit)
-          void navigate({ to: '/profile/$userId', params: { userId } })
-        else if (kind === 'archive') openArchive(row)
-        else openEdit(row)
+        if (kind !== 'edit' || !mayStillRun(userId)) dropWrite(id)
+        openFor(userId, kind === 'archive' ? openArchive : openEdit)
       }}
       onShowInList={(email) => onSearchChange({ q: email, status: 'all' })}
     />
@@ -314,14 +323,14 @@ function UsersPageContent({
         docked
         user={editUser}
         onClose={closeRowContainer}
-        onReopen={(user) => user && openEdit(user)}
+        onReopen={(user) => user && openFor(user.id, openEdit, user)}
       />
       <ArchiveUserConfirmDialog
         user={archiveUser}
         // The undo is the archived row's own restore, so it has that row's gate.
         canRestore={(user) => getUserRowActions({ ...user, archivedAt: new Date() }, meId).restore}
         onClose={closeRowContainer}
-        onReopen={openArchive}
+        onReopen={(user) => openFor(user.id, openArchive, user)}
       />
     </div>
   )

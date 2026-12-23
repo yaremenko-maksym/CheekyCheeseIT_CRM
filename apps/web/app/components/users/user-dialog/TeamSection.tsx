@@ -13,7 +13,7 @@ import {
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { translateZodCode } from '@/lib/axios-utils'
 import { HrChipsField } from '../HrChipsField'
-import { Field, LockedField, Section } from '../section'
+import { Field, Section } from '../section'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -32,8 +32,6 @@ interface TeamSectionProps {
   vacantDropTeams: TeamDto[]
   availableJuniorProjects: ProjectDto[]
   juniorActiveProjects: ProjectDto[]
-  /** The user is created: the team type, the drop team and the project can no longer change here. */
-  locked?: { dropTeam: string | undefined; project: string | undefined } | undefined
 }
 
 /**
@@ -55,7 +53,6 @@ export function TeamSection({
   vacantDropTeams,
   availableJuniorProjects,
   juniorActiveProjects,
-  locked,
 }: TeamSectionProps) {
   const { t } = useLingui()
   return (
@@ -92,54 +89,44 @@ export function TeamSection({
               {/* CREATE_NEW: a team of his own. JOIN_DROP_TEAM: a vacant drop team, with its HR. */}
               {isCreate && (
                 <form.Field name="teamMode">
-                  {(field) =>
-                    locked ? (
-                      <LockedField
-                        label={t`Тип команди`}
-                        value={
-                          field.state.value === 'CREATE_NEW' ? t`Своя команда` : t`Команда дропа`
-                        }
+                  {(field) => (
+                    <Field label={t`Тип команди`} name="teamMode">
+                      <SegmentedToggle<TeamMode>
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        options={[
+                          {
+                            value: 'CREATE_NEW',
+                            label: t`Своя команда`,
+                            testId: 'user-dialog-team-mode-create-new',
+                          },
+                          {
+                            value: 'JOIN_DROP_TEAM',
+                            label: t`Команда дропа`,
+                            testId: 'user-dialog-team-mode-join-drop',
+                            disabled: vacantDropTeams.length === 0,
+                          },
+                        ]}
+                        ariaLabel={t`Тип команди`}
                         testId="user-dialog-team-mode"
                       />
-                    ) : (
-                      <Field label={t`Тип команди`} name="teamMode">
-                        <SegmentedToggle<TeamMode>
-                          value={field.state.value}
-                          onChange={field.handleChange}
-                          options={[
-                            {
-                              value: 'CREATE_NEW',
-                              label: t`Своя команда`,
-                              testId: 'user-dialog-team-mode-create-new',
-                            },
-                            {
-                              value: 'JOIN_DROP_TEAM',
-                              label: t`Команда дропа`,
-                              testId: 'user-dialog-team-mode-join-drop',
-                              disabled: vacantDropTeams.length === 0,
-                            },
-                          ]}
-                          ariaLabel={t`Тип команди`}
-                          testId="user-dialog-team-mode"
-                        />
-                        <p className="text-xs text-muted-foreground">
-                          {vacantDropTeams.length === 0 ? (
-                            <Trans>Немає команд дропа без активного сеньйора.</Trans>
-                          ) : field.state.value === 'CREATE_NEW' ? (
-                            <Trans>Нова команда сеньйора. Оберіть склад нижче.</Trans>
-                          ) : (
-                            <Plural
-                              value={vacantDropTeams.length}
-                              one="# команда доступна."
-                              few="# команди доступні."
-                              many="# команд доступно."
-                              other="# команди доступно."
-                            />
-                          )}
-                        </p>
-                      </Field>
-                    )
-                  }
+                      <p className="text-xs text-muted-foreground">
+                        {vacantDropTeams.length === 0 ? (
+                          <Trans>Немає команд дропа без активного сеньйора.</Trans>
+                        ) : field.state.value === 'CREATE_NEW' ? (
+                          <Trans>Нова команда сеньйора. Оберіть склад нижче.</Trans>
+                        ) : (
+                          <Plural
+                            value={vacantDropTeams.length}
+                            one="# команда доступна."
+                            few="# команди доступні."
+                            many="# команд доступно."
+                            other="# команди доступно."
+                          />
+                        )}
+                      </p>
+                    </Field>
+                  )}
                 </form.Field>
               )}
 
@@ -164,15 +151,6 @@ export function TeamSection({
                         />
                       </>
                     )
-                  if (locked) {
-                    return (
-                      <LockedField
-                        label={t`Команда дропа`}
-                        value={locked.dropTeam ?? ''}
-                        testId="user-dialog-drop-team-trigger"
-                      />
-                    )
-                  }
                   // JOIN_DROP_TEAM branch: pick the drop-team to attach to.
                   // HR is inherited from that team — no local
                   // pickers, no channel input.
@@ -248,17 +226,6 @@ export function TeamSection({
         }
 
         if (role === 'JUNIOR') {
-          if (locked) {
-            return (
-              <Section title={t`Команда`}>
-                <LockedField
-                  label={t`Проєкт (необов’язково)`}
-                  value={locked.project ?? t`Без проєкту`}
-                  testId="user-dialog-junior-project-trigger"
-                />
-              </Section>
-            )
-          }
           if (isCreate) {
             return (
               <Section title={t`Команда`}>

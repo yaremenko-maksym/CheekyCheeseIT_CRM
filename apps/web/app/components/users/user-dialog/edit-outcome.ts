@@ -24,6 +24,10 @@ function plain(field: string, value: unknown): string | null {
 const of = (user: UserProfileDto, field: string) =>
   plain(field, (user as unknown as Record<string, unknown>)[field])
 
+/** The server already has this value of the request. */
+export const isStored = (user: UserProfileDto, field: string, value: unknown): boolean =>
+  plain(field, value) === of(user, field)
+
 export type EditOutcome = 'saved' | 'unchanged' | 'conflict'
 
 /**
