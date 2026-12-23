@@ -27,26 +27,22 @@ const STACK_MAX = 8000
 const FRAME_LINE = /^\s*at\s|@\S*:\S/
 const FRAME_URL = /(?:\(|@|\s)([a-z][a-z0-9+.-]*):\S/
 // Safari masks extension script URLs as `webkit-masked-url://hidden/`.
-const BARE_ERROR_NAME = /^[\w$.]*(: )?$/
 const EXTENSION_SCHEME = /^((chrome|moz|safari|safari-web)-extension|webkit-masked-url)$/
 
 /**
  * A browser-extension script threw (a wallet's `inpage.js` rejecting its own connect, telemetry
  * #54): the app has no code there and cannot act on it. True only when the stack has at least one
  * extension frame and no frame from any other URL (`blob:` and `data:` included), so an app frame
- * anywhere keeps it reported. V8 puts the message first in `stack`; it is skipped, because a
- * multi-line message could otherwise pose as extension frames and hide an app error.
+ * anywhere keeps it reported.
+ *
+ * V8 puts the message at the head of `stack`, and a multi-line message can pose as frames. Finding
+ * that header inside the stack is unreliable (the name, the spacing and the format of other browsers
+ * all vary), so an error whose message has a newline is never judged: it is always reported. The
+ * accepted cost: an extension error with a multi-line message is reported as noise.
  */
-export function isExtensionOnlyStack(stack: string | undefined, message = ''): boolean {
-  if (!stack) return false
-  const at = stack.indexOf(message)
-  // Stryker disable next-line ConditionalExpression: on a miss (-1), `slice(0, -1)` is a bare error name only for a stack that holds no frame at all, so forcing `true` cannot change the verdict (checked by hand, not asserted).
-  const found = at !== -1
-  // Only a bare error name ("TypeError: ") before the match makes it a header; a match inside a
-  // frame (Firefox and Safari stacks have no header) must not cut that frame away.
-  const isHeader = found && BARE_ERROR_NAME.test(stack.slice(0, at))
-  const frames = isHeader ? stack.slice(at + message.length) : stack
-  const schemes = frames
+export function isExtensionOnlyStack(stack: string | undefined, message: string): boolean {
+  if (!stack || message.includes('\n')) return false
+  const schemes = stack
     .split('\n')
     .filter((line) => FRAME_LINE.test(line))
     .map((line) => FRAME_URL.exec(line)?.[1])
@@ -119,10 +115,8 @@ export function reportClientError(
 
   const trimmedMessage = message.trim().slice(0, MESSAGE_MAX)
   if (trimmedMessage.length === 0) return
-  // `use-global-error-handlers` prefixes rejections; the stack header carries the bare message.
-  const bareMessage = message.trim().replace(/^Unhandled rejection: /, '')
-  if (isExtensionOnlyStack(opts.stack, bareMessage) || isStaleChunkReloadNoise(trimmedMessage))
-    return
+  // The raw message, not `trimmedMessage`: that one is cut at MESSAGE_MAX and would lose a newline after it.
+  if (isExtensionOnlyStack(opts.stack, message) || isStaleChunkReloadNoise(trimmedMessage)) return
 
   const key = errorDedupeKey(trimmedMessage, 'WEB')
   if (!getErrorDedupe().shouldSend(key)) return

@@ -153,6 +153,30 @@ describe('extension errors', () => {
       false,
     ],
     [
+      'CR-M-6: a message that starts with a newline and imitates a frame',
+      '\n    at x (chrome-extension://abc/fake.js:1:1)',
+      'Error: \n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',
+      false,
+    ],
+    [
+      'CR-M-6: a hyphenated error name with a multi-line message',
+      'boom6\n    at x (chrome-extension://abc/fake.js:1:1)',
+      'Foo-Error: boom6\n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',
+      false,
+    ],
+    [
+      'accepted cost: an extension error with a multi-line message is reported',
+      'Failed to connect\nsecond line of the message',
+      'Error: Failed to connect\nsecond line of the message\n    at connect (chrome-extension://abc/inpage.js:1:1)',
+      false,
+    ],
+    [
+      'a newline after character 500 of the message still counts as multi-line',
+      `${'a'.repeat(500)}\n    at x (chrome-extension://abc/fake.js:1:1)`,
+      `Error: ${'a'.repeat(500)}\n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>`,
+      false,
+    ],
+    [
       'leading whitespace in the message before the rejection prefix',
       '  Unhandled rejection: boom3\n    at x (chrome-extension://abc/fake.js:1:1)',
       'Error: boom3\n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',
