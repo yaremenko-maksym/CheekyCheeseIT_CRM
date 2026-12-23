@@ -7,6 +7,7 @@ import { Pool } from 'pg'
 import type { Role } from '@crm/shared'
 import { assertNotLiveDb } from '../assert-not-live-db'
 import { ensureCompiledApi, requireCompiled, requireFromApi } from './compiled-api'
+import { handlersOf, httpRoutesOf, type Ctor } from './app-handlers'
 
 /**
  * The real `@crm/api` over HTTP for MANAGER default-deny specs (manager-role plan PR 2).
@@ -261,7 +262,8 @@ export async function ensureActiveTos(app: ManagerDenyApp): Promise<() => Promis
 const isOnboardingBlock = (body: unknown) =>
   JSON.stringify(body ?? '').includes('ONBOARDING_REQUIRED')
 
-const errorCode = (body: unknown): string =>
+/** The `code` of an error envelope, or `''`. */
+export const errorCode = (body: unknown): string =>
   typeof body === 'object' && body !== null && 'code' in body ? String(body.code) : ''
 
 function toResult(res: { statusCode: number; body: string }): HttpResult {
@@ -297,21 +299,13 @@ interface ModuleLike {
   controllers: Map<unknown, { metatype: unknown }>
 }
 
-// @nestjs/common RequestMethod enum order
-const METHODS: Record<number, HttpMethod | undefined> = {
-  0: 'GET',
-  1: 'POST',
-  2: 'PUT',
-  3: 'DELETE',
-  4: 'PATCH',
-}
-
-const joinPath = (...parts: string[]) =>
-  '/' +
-  parts
-    .flatMap((p) => p.split('/'))
-    .filter((p) => p !== '')
-    .join('/')
+const HTTP_METHODS: ReadonlySet<string> = new Set<HttpMethod>([
+  'GET',
+  'POST',
+  'PUT',
+  'DELETE',
+  'PATCH',
+])
 
 function collectRoutes(modules: Map<string, ModuleLike>): RouteInfo[] {
   const out: RouteInfo[] = []
@@ -320,18 +314,15 @@ function collectRoutes(modules: Map<string, ModuleLike>): RouteInfo[] {
     for (const { metatype } of mod.controllers.values()) {
       if (typeof metatype !== 'function' || seen.has(metatype)) continue
       seen.add(metatype)
-      const ctrl = metatype as { name: string; prototype: Record<string, unknown> }
-      const base = Reflect.getMetadata('path', ctrl) as string | string[] | undefined
-      for (const handler of Object.getOwnPropertyNames(ctrl.prototype)) {
-        const fn = ctrl.prototype[handler]
-        if (handler === 'constructor' || typeof fn !== 'function') continue
-        const sub = Reflect.getMetadata('path', fn) as string | string[] | undefined
-        const method = METHODS[Reflect.getMetadata('method', fn) as number]
-        if (sub === undefined || method === undefined) continue
-        for (const b of [base ?? ''].flat())
-          for (const s of [sub].flat())
-            out.push({ controller: ctrl.name, handler, method, path: joinPath('api', b, s) })
-      }
+      for (const h of handlersOf(metatype as Ctor))
+        for (const { method, path } of httpRoutesOf(h))
+          if (HTTP_METHODS.has(method))
+            out.push({
+              controller: h.ctor.name,
+              handler: h.method,
+              method: method as HttpMethod,
+              path,
+            })
     }
   }
   return out
@@ -339,6 +330,10 @@ function collectRoutes(modules: Map<string, ModuleLike>): RouteInfo[] {
 
 /** A fixed id no row holds — fills every `:param` in a swept route. */
 export const ABSENT_ID = '00000000-0000-4000-8000-00000000dead'
+
+/** The route path with each `:param` replaced by `params[name]`, else `ABSENT_ID`. */
+export const fillParams = (path: string, params: Record<string, string> = {}): string =>
+  path.replace(/:([A-Za-z]+)/g, (_, name: string) => params[name] ?? ABSENT_ID)
 
 export interface SweepOptions {
   /** `Controller.handler` -> why the spec proves it separately (seeded rows, self grant). */
@@ -398,7 +393,7 @@ export async function sweepManagerDeny(
   for (const r of routes) {
     const key = `${r.controller}.${r.handler}`
     if (key in except) continue
-    const url = r.path.replace(/:([A-Za-z]+)/g, (_, name: string) => params[name] ?? ABSENT_ID)
+    const url = fillParams(r.path, params)
     const body = r.method === 'GET' ? undefined : key in bodies ? bodies[key] : {}
     const res = await app.call(app.manager, r.method, url, body)
     swept.push(`${r.method} ${r.path}`)
