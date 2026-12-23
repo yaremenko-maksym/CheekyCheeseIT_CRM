@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -32,7 +31,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { useSaveCompanyDetails } from '@/hooks/use-company-details'
-import { useReloadGuard } from '@/hooks/use-reload-guard'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import {
   getApiErrorCode,
   getApiErrorMessage,
@@ -68,8 +67,6 @@ const GRID_CLASS = 'grid gap-4 md:grid-cols-2'
 // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
 const CONTROL_CLASS = 'h-11 lg:h-9'
 const BANK_ROWS = 4
-
-const leavesPage: ShouldBlockFn = ({ current, next }) => current.pathname !== next.pathname
 
 type Issue = Parameters<typeof translateZodIssue>[0]
 type Issues = Partial<Record<CompanyDetailKey, Issue>>
@@ -180,31 +177,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
     conflictRef.current?.focus()
   }, [hasConflict])
 
-  const blocker = useBlocker({
-    shouldBlockFn: leavesPage,
-    disabled: !isDirty,
-    withResolver: true,
-    // Closing the tab has its own handler below.
-    // Stryker disable next-line BooleanLiteral: that handler already asks, so a second identical prompt is not observable.
-    enableBeforeUnload: false,
-  })
-  // A save that finishes under the open question leaves nothing to lose.
-  useEffect(() => {
-    if (!isDirty) blocker.proceed?.()
-  }, [isDirty, blocker])
-
-  // Stryker disable next-line StringLiteral: the reason only names the hold in a debugger.
-  useReloadGuard(isDirty, 'dirty-form')
-  useEffect(() => {
-    if (!isDirty) return undefined
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      // Chrome requires returnValue to be set for the native prompt to show.
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [isDirty])
+  const blocker = useLeaveGuard(isDirty)
 
   function renderField(key: CompanyDetailKey) {
     const issue = issues[key]

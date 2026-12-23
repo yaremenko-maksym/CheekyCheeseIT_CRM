@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { ALL_USERS, USERS } from './mock-data'
 
 /**
  * The create form has three steps: 1 «Особа» (name, email, contacts), 2 «Роль і команда» (role,
@@ -13,6 +14,26 @@ export interface Person {
 }
 
 const SOMEONE: Person = { email: 'someone.new@cheekycheese.dev', name: 'Someone New' }
+
+export const SECOND_HR = {
+  ...USERS.hr,
+  id: 'a0000000-0000-4000-8000-0000000000b2',
+  email: 'hr2@cheekycheese.dev',
+  displayName: 'Second HR',
+}
+
+/** Two HR in the system: only then can one be added or removed (ut-16). Call before `goto`. */
+export async function withSecondHr(page: Page): Promise<void> {
+  await page.route(/\/api\/users(\?.*)?$/, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([...ALL_USERS, SECOND_HR]),
+        })
+      : route.fallback(),
+  )
+}
 
 /** Opens the create form of the users list. A click before the list renders is lost. */
 export async function openCreateForm(page: Page): Promise<void> {

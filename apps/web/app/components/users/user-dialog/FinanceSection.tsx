@@ -8,6 +8,7 @@ import {
 } from '@crm/shared'
 import { PendingShareEditNotice } from '@/components/pending-share/cancel-pending-share'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
+import { Button } from '@/components/ui/button'
 import { ShareSlider } from '@/components/ui/share-slider'
 import { translateZodCode } from '@/lib/axios-utils'
 import { useFieldIssue } from '../form-issues'
@@ -28,6 +29,8 @@ interface FinanceSectionProps {
     | null
   /** ADMIN viewer: only he sees and sets a MANAGER's share of net profit (#1578 SR-H-1). */
   canSetManagerShare?: boolean
+  /** The salary needs an exchange rate that did not load. */
+  rateRetry?: { run: () => void; pending: boolean } | undefined
 }
 
 /**
@@ -41,6 +44,7 @@ export function FinanceSection({
   isCreate,
   editingUser,
   canSetManagerShare = false,
+  rateRetry,
 }: FinanceSectionProps) {
   const { t } = useLingui()
   const salaryIssue = useFieldIssue('monthlySalary')
@@ -208,6 +212,18 @@ export function FinanceSection({
                         error={salaryIssue}
                         errorTestId="user-monthly-salary-error"
                       />
+                      {rateRetry ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="h-11 justify-self-start aria-disabled:opacity-45 lg:pointer-fine:h-9"
+                          aria-disabled={rateRetry.pending || undefined}
+                          onClick={() => !rateRetry.pending && rateRetry.run()}
+                          data-testid="user-salary-rate-retry"
+                        >
+                          <Trans>Спробувати ще раз</Trans>
+                        </Button>
+                      ) : null}
                     </Field>
                   )}
                 </form.Field>

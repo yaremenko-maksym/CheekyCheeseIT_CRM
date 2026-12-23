@@ -23,6 +23,7 @@ interface HarnessProps {
   isSelfAdminEdit?: boolean
   email?: string
   role?: string
+  locked?: boolean
 }
 
 function Harness({
@@ -31,19 +32,21 @@ function Harness({
   isSelfAdminEdit = false,
   email = 'old@example.com',
   role = 'SENIOR',
+  locked = false,
 }: HarnessProps) {
   const form = useForm({
     defaultValues: { email, personalEmail: '', displayName: '', role, locale: 'uk' },
   })
   return (
     <>
-      <IdentitySection form={form} isCreate={isCreate}>
+      <IdentitySection form={form} isCreate={isCreate} locked={locked}>
         <RoleField
           form={form}
           isCreate={isCreate}
           editingUser={isCreate ? null : { id: 'u1', role: role as Role }}
           hrOnly={hrOnly}
           isSelfAdminEdit={isSelfAdminEdit}
+          locked={locked}
         />
       </IdentitySection>
       <form.Subscribe selector={(s) => s.values}>
@@ -267,5 +270,25 @@ describe('IdentitySection — fields and validation', () => {
     fireEvent.change(input, { target: { value: 'b@example.com' } })
     fireEvent.blur(input)
     await waitFor(() => expect(input).not.toHaveClass('border-destructive'))
+  })
+})
+
+// M-1: what only the create request carries is read-only once it was sent; the name is not.
+describe('IdentitySection of a created user', () => {
+  it('email, personal email, role and language can be read, not changed', () => {
+    render(<Harness isCreate locked email="daryna@example.com" role="HR" />)
+    for (const [label, value] of [
+      ['Email', 'daryna@example.com'],
+      ['Особистий email (необов’язково)', 'Не вказано'],
+      ['Роль', 'HR'],
+      ['Мова інтерфейсу', 'Українська'],
+    ] as const) {
+      const field = screen.getByLabelText(label)
+      expect(field).toHaveAttribute('readonly')
+      expect(field).toHaveValue(value)
+      expect(field).toHaveAttribute('aria-describedby', 'user-form-lock-note')
+    }
+    expect(screen.getByTestId('user-dialog-name')).not.toHaveAttribute('readonly')
+    expect(screen.queryAllByTestId('user-dialog-personal-email')).toHaveLength(1)
   })
 })

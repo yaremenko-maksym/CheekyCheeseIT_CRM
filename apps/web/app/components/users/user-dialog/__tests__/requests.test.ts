@@ -7,7 +7,7 @@ import { loadCatalog } from '@/test/i18n'
 import { firstBrokenStep, issuesUpTo } from '../create-steps'
 import { buildUserDialogDefaults } from '../form-defaults'
 import { moneyChanges, type MoneyChange } from '../money-changes'
-import { createRequest, editRequest, type UserFormValue } from '../requests'
+import { createRequest, editRequest, mergeEdits, type UserFormValue } from '../requests'
 
 const HR = '11111111-1111-4111-8111-111111111111'
 const TEAM = '22222222-2222-4222-8222-222222222222'
@@ -150,6 +150,98 @@ const edit = (user: UserProfileDto, over: Partial<UserFormValue> = {}, admin = t
   return { ...checked, value, user }
 }
 
+const MONEY_KEYS = [
+  'monthlySalary',
+  'salaryCurrency',
+  'seniorSharePercent',
+  'dropSharePercent',
+  'managerSharePercent',
+  'paymentMethod',
+  'email',
+] as const
+
+// H-2: 48 000 UAH was saved as 48 000 USD while the rates were missing.
+describe('a salary that needs a rate, without one', () => {
+  const LOADING = 'Курс валют ще завантажується. Зачекайте або вкажіть суму в USD.'
+  const FAILED = 'Не вдалося завантажити курс валют. Спробуйте ще раз або вкажіть суму в USD.'
+  const bare = (ratesFailed: boolean) => ({
+    hrIds: [HR],
+    exchangeRates: undefined,
+    ratesFailed,
+    managerViewer: false,
+  })
+
+  it.each([
+    ['UAH', false, LOADING],
+    ['UAH', true, FAILED],
+    ['EUR', false, LOADING],
+    ['EUR', true, FAILED],
+  ] as const)('create in %s, failed %s: nothing to send', (salaryCurrency, failed, message) => {
+    const value = filled({ monthlySalary: '48000', salaryCurrency })
+    expect(createRequest(value, bare(failed))).toEqual({
+      issues: { monthlySalary: message },
+      request: null,
+      rateMissing: true,
+    })
+  })
+
+  it.each(['USD', 'USDT'] as const)('%s needs no rate', (salaryCurrency) => {
+    const { request, rateMissing } = createRequest(filled({ salaryCurrency }), bare(true))
+    expect(rateMissing).toBe(false)
+    expect(request?.body).toMatchObject({ monthlySalary: 1000 })
+  })
+
+  it('an unreadable rate is no rate', () => {
+    const { request, issues } = createRequest(filled({ salaryCurrency: 'UAH' }), {
+      ...bare(true),
+      exchangeRates: { ...RATES, usdUah: '0' },
+    })
+    expect([request, issues.monthlySalary]).toEqual([null, FAILED])
+  })
+
+  it('a wrong amount is named before the rate', () => {
+    const value = filled({ monthlySalary: '', salaryCurrency: 'UAH' })
+    expect(createRequest(value, bare(true))).toEqual({
+      issues: { monthlySalary: translateZodCode('MONTHLY_SALARY_REQUIRED') },
+      request: null,
+      rateMissing: false,
+    })
+  })
+
+  it.each(['SENIOR', 'DROP', 'MANAGER'] as const)(
+    'a salary typed before the role became %s blocks nothing',
+    (role) => {
+      const over = { role, managerSharePercent: 30, salaryCurrency: 'UAH' } as const
+      for (const monthlySalary of ['48000', '1,000']) {
+        expect(createRequest(filled({ ...over, monthlySalary }), bare(true))).toMatchObject({
+          issues: {},
+          rateMissing: false,
+        })
+      }
+    },
+  )
+
+  it('edit: only a changed salary waits for the rate', () => {
+    const user = stored({ salaryCurrency: 'UAH' })
+    const run = (over: Partial<UserFormValue>) =>
+      editRequest(
+        { ...buildUserDialogDefaults(user, { hrOnly: false }), ...over },
+        { ...bare(true), editingUser: user, seededTeam: null, canSetManagerShare: true },
+      )
+    expect(run({ displayName: 'Олег Т' })).toMatchObject({ issues: {}, rateMissing: false })
+    expect(run({ role: 'DROP', monthlySalary: '48000' })).toMatchObject({
+      issues: {},
+      rateMissing: false,
+    })
+    expect(run({ monthlySalary: '48000' })).toEqual({
+      issues: { monthlySalary: FAILED },
+      request: null,
+      rateMissing: true,
+    })
+    expect(run({ monthlySalary: '1,000' }).rateMissing).toBe(false)
+  })
+})
+
 describe('editRequest', () => {
   it('an untouched form is a request without email or payout details', () => {
     const { issues, request } = edit(stored())
@@ -157,6 +249,57 @@ describe('editRequest', () => {
     expect(request).not.toHaveProperty('email')
     expect(request).not.toHaveProperty('paymentMethod')
     expect(request?.managerSharePercent).toBeUndefined()
+  })
+
+  // H-1: a save of another field must never write over money that changed since the form was opened.
+  it.each([
+    ['JUNIOR', {}],
+    ['DROP', { dropSharePercent: 7 }],
+    ['DROP', { dropSharePercent: null }],
+    ['MANAGER', { managerSharePercent: 30 }],
+    ['SENIOR', { paymentMethod: 'USDT_ERC20', walletUsdtErc20: WALLET }],
+  ] as const)('%s %o: a new name alone sends no money', (role, over) => {
+    const { issues, request } = edit(stored({ role, ...over } as never), { displayName: 'Олег Т' })
+    expect(issues).toEqual({})
+    expect(request).toMatchObject({ displayName: 'Олег Т' })
+    for (const key of MONEY_KEYS) expect(request?.[key], key).toBeUndefined()
+  })
+
+  it.each([
+    ['typed back in another form', { monthlySalary: '1000' }],
+    ['the same with a decimal comma', { monthlySalary: '1000,00' }],
+  ])('the salary %s is no change', (_, over) => {
+    expect(edit(stored(), over).request).not.toHaveProperty('monthlySalary')
+  })
+
+  it('an empty salary stays no change, whatever the currency beside it', () => {
+    const { request } = edit(stored({ role: 'ADMIN', monthlySalary: null }), {
+      salaryCurrency: 'EUR',
+    })
+    expect(request).not.toHaveProperty('monthlySalary')
+    expect(request).not.toHaveProperty('salaryCurrency')
+  })
+
+  it('a changed amount, a changed currency and a cleared salary are sent', () => {
+    expect(edit(stored(), { monthlySalary: '1200' }).request).toMatchObject({
+      monthlySalary: 1200,
+      salaryCurrency: 'USD',
+    })
+    expect(edit(stored(), { salaryCurrency: 'UAH' }).request).toMatchObject({ monthlySalary: 25 })
+    expect(edit(stored({ role: 'ADMIN' }), { monthlySalary: '' }).request).toMatchObject({
+      monthlySalary: null,
+      salaryCurrency: 'USD',
+    })
+  })
+
+  it('a stored currency that is missing counts as USD', () => {
+    const user = stored({ salaryCurrency: undefined as never })
+    expect(edit(user).request).not.toHaveProperty('monthlySalary')
+  })
+
+  it('a changed share of a DROP is sent', () => {
+    const user = stored({ role: 'DROP', dropSharePercent: 5 })
+    expect(edit(user, { dropSharePercent: 7 }).request?.dropSharePercent).toBe(7)
   })
 
   it('a cleared email, name and salary are named', () => {
@@ -221,7 +364,13 @@ describe('moneyChanges', () => {
     const [row] = plain(changes(stored(), { monthlySalary: '48000', salaryCurrency: 'UAH' }))
     expect(row?.[0]).toBe('monthlySalary')
     expect(row?.[1]).toMatch(/1 ?000/)
-    expect(row?.[2]).toMatch(/48 ?000/)
+    // H-2: the amount that is saved stands beside the typed one.
+    expect(row?.[2]).toMatch(/48 ?000.*\(.*1 ?200.*\)/)
+  })
+
+  it('an amount typed in USD or a cleared one needs no second number', () => {
+    expect(changes(stored(), { monthlySalary: '1500' })[0]?.[2]).not.toMatch(/\(/)
+    expect(changes(stored({ role: 'ADMIN' }), { monthlySalary: '' })[0]?.[2]).toBeNull()
   })
 
   it('a row says in words what it is', () => {
@@ -363,5 +512,25 @@ describe('create steps', () => {
     expect(firstBrokenStep({ monthlySalary: 'x' })).toBe(3)
     expect(firstBrokenStep({ monthlySalary: 'x', hrIds: 'x' })).toBe(2)
     expect(firstBrokenStep(all)).toBe(1)
+  })
+})
+
+describe('mergeEdits', () => {
+  const ok = (request: object) => ({ issues: {}, request, rateMissing: false }) as never
+  const blocked = { issues: { email: 'x' }, request: null, rateMissing: false }
+
+  it('sends what differs from any state the server may be in', () => {
+    expect(
+      mergeEdits(
+        ok({ displayName: 'A', managerSharePercent: 45 }),
+        ok({ displayName: 'A', monthlySalary: 1000, managerSharePercent: undefined }),
+      ).request,
+    ).toEqual({ displayName: 'A', monthlySalary: 1000, managerSharePercent: 45 })
+  })
+
+  it('one alone is itself; any blocked one blocks', () => {
+    expect(mergeEdits(ok({ displayName: 'A' }))).toEqual(ok({ displayName: 'A' }))
+    expect(mergeEdits(ok({}), blocked)).toBe(blocked)
+    expect(mergeEdits(blocked, ok({}))).toBe(blocked)
   })
 })

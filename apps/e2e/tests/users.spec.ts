@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect, ALL_USERS, USERS, mockAuthAs } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { pickRoles } from './fixtures/senior-roles'
-import { fillPerson, openCreateForm, pickRole, toStep } from './fixtures/user-form'
+import { fillPerson, openCreateForm, pickRole, toStep, withSecondHr } from './fixtures/user-form'
 
 // ---------------------------------------------------------------------------
 // Helper: fill and submit the Create SENIOR form, capturing the POST body
@@ -613,19 +613,17 @@ test.describe('Users management page', () => {
 
     test('ADMIN: validation error when no HR selected (ut-16)', async ({ asAdmin: page }) => {
       const uk = await loadMessages('uk')
+      await withSecondHr(page)
       await page.goto('/users')
       await openCreateForm(page)
       await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
+      await pickRoles(page)
 
-      // ut-16: HR is now a chip with × button. We can only meaningfully
-      // exercise this assertion when there is >1 HR in the system so the chip
-      // is removable. The single-HR fixture renders it locked — skip in that
-      // case to avoid asserting against an intentional UX safeguard.
-      const removeBtn = page.getByTestId(`user-dialog-hr-remove-${USERS.hr.id}`)
-      const removable = await removeBtn.count()
-      test.skip(removable === 0, 'Skipped: only one HR in fixtures — chip is locked')
-
-      await removeBtn.click()
+      // Add one and take it away again: the chip of a removable HR has a × button.
+      await page.getByTestId('user-dialog-hr-add-trigger').click()
+      await page.getByTestId(`user-dialog-hr-option-${USERS.hr.id}`).click()
+      await page.keyboard.press('Escape')
+      await page.getByTestId(`user-dialog-hr-remove-${USERS.hr.id}`).click()
       await page.getByTestId('wizard-next-btn').click()
       await expect(page.getByText(/виберіть щонайменше одного HR/i)).toBeVisible()
     })

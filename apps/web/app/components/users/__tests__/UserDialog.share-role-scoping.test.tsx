@@ -33,6 +33,7 @@ beforeEach(async () => {
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
 
@@ -43,6 +44,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -234,7 +236,7 @@ describe('UserDialog — DROP role-scoped share/salary fields (LOW findings PR #
     expect(payload).not.toHaveProperty('salaryCurrency')
   })
 
-  it('edit-payload for a HR (salary-role) target still includes monthlySalary/salaryCurrency (regression)', async () => {
+  it('an untouched salary of a HR target is not sent, so a newer one is kept (H-1)', async () => {
     mockUseUser.mockReturnValue({ data: mockProfileResponse(hrProfile), isLoading: false })
     mockPatch.mockResolvedValue({ data: hrProfile })
 
@@ -250,8 +252,9 @@ describe('UserDialog — DROP role-scoped share/salary fields (LOW findings PR #
       expect(mockPatch).toHaveBeenCalled()
     })
     const payload = mockPatch.mock.calls[0]?.[1] as Record<string, unknown>
-    expect(payload).toHaveProperty('monthlySalary')
-    expect(payload).toHaveProperty('salaryCurrency', 'USD')
+    expect(payload).toHaveProperty('displayName')
+    expect(payload).not.toHaveProperty('monthlySalary')
+    expect(payload).not.toHaveProperty('salaryCurrency')
   })
 })
 

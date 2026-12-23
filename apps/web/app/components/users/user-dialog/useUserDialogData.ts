@@ -36,7 +36,7 @@ export function useUserDialogData({ open, isCreate, isEdit, editingUser }: UseUs
   // `kyivToday()`, not the browser's local/UTC day (security-review PR #578
   // review, MED-1) — must match the KYIV day the server prices by (backlog 148).
   const exchangeTodayKey = kyivToday()
-  const { data: exchangeRates } = useQuery<ExchangeRates>({
+  const rates = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', exchangeTodayKey],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     staleTime: 1000 * 60 * 60 * 24,
@@ -110,7 +110,12 @@ export function useUserDialogData({ open, isCreate, isEdit, editingUser }: UseUs
   return {
     allUsers,
     projects,
-    exchangeRates,
+    exchangeRates: rates.data,
+    // Neither loaded nor on their way (offline a query is parked, which nobody can wait out).
+    ratesFailed: !rates.data && rates.fetchStatus !== 'fetching',
+    /** They failed before, so a new try is the person's own. */
+    ratesRetried: rates.errorUpdateCount > 0,
+    retryRates: () => void rates.refetch(),
     allTeams,
     dropTeamsForJoin,
     hrUsers,

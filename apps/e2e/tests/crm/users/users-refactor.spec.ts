@@ -1,7 +1,14 @@
 import { test, expect, USERS, mockAuthAs, API_RE } from '../../fixtures'
 import type { Locator, Page } from '@playwright/test'
 import { loadMessages, assertInCatalog } from '../../../fixtures/catalog'
-import { fillPerson, openCreateForm, pickRole, toStep } from '../../fixtures/user-form'
+import {
+  fillPerson,
+  openCreateForm,
+  pickRole,
+  SECOND_HR,
+  toStep,
+  withSecondHr,
+} from '../../fixtures/user-form'
 
 /**
  * E2E for /users PR 2 refactor:
@@ -813,19 +820,18 @@ test.describe('Users page refactor (PR 2)', () => {
     // popover-driven add flow works end-to-end when ≥2 HRs are seeded.
     test('HR add popover opens and lists remaining HRs (ut-16)', async ({ asAdmin: page }) => {
       const uk = await loadMessages('uk')
+      await withSecondHr(page)
       await page.goto('/users')
       await openCreateForm(page)
       // Switch role to SENIOR to surface HR multiselect.
       await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
       const addTrigger = page.getByTestId('user-dialog-hr-add-trigger')
-      const count = await addTrigger.count()
-      test.skip(count === 0, 'Skipped: all HRs already selected — popover not rendered')
-
       await addTrigger.click()
       await expect(
         page.getByPlaceholder(assertInCatalog(uk, 'Пошук за ім’ям або email')),
       ).toBeVisible()
+      await expect(page.getByTestId(`user-dialog-hr-option-${SECOND_HR.id}`)).toBeVisible()
     })
 
     test('Sort direction button toggles via keyboard (ut-18)', async ({ asAdmin: page }) => {

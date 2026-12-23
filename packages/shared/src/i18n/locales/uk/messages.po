@@ -249,7 +249,7 @@ msgstr "Пароль видалено"
 msgid "Кандидати з’являться тут, щойно надішлють відгук через розділ «Вакансії» на сайті."
 msgstr "Кандидати з’являться тут, щойно надішлють відгук через розділ «Вакансії» на сайті."
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Відповідь не надійшла. Введене залишилось у формі, збережіть ще раз."
 msgstr "Відповідь не надійшла. Введене залишилось у формі, збережіть ще раз."
 
@@ -524,6 +524,7 @@ msgstr "Завантаження лише заповнює поля. Стату�
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/components/users/user-dialog/CreateResult.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
+#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
@@ -534,7 +535,7 @@ msgstr "Завантаження лише заповнює поля. Стату�
 msgid "Роль"
 msgstr "Роль"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Користувач з email {email} уже є в списку. Перевірте його, перш ніж створювати ще раз."
 msgstr "Користувач з email {email} уже є в списку. Перевірте його, перш ніж створювати ще раз."
 
@@ -625,6 +626,10 @@ msgstr "Обов’язки"
 msgid "Рядок включено до оформленої заявки на виплату — сума вже увійшла до розрахунку переказу, виправляйте сторнувальною транзакцією"
 msgstr "Рядок включено до оформленої заявки на виплату — сума вже увійшла до розрахунку переказу, виправляйте сторнувальною транзакцією"
 
+#: apps/web/app/components/users/user-dialog/requests.ts
+msgid "Курс валют ще завантажується. Зачекайте або вкажіть суму в USD."
+msgstr "Курс валют ще завантажується. Зачекайте або вкажіть суму в USD."
+
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Повторити завантаження"
 msgstr "Повторити завантаження"
@@ -714,6 +719,8 @@ msgstr "Деталі рахунку"
 
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/CreateResult.tsx
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
@@ -1226,7 +1233,7 @@ msgstr "Вільно"
 msgid "Перевірте хеш і спробуйте знову."
 msgstr "Перевірте хеш і спробуйте знову."
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Текст збережено як чернетку. Спробуйте ще раз."
 msgstr "Текст збережено як чернетку. Спробуйте ще раз."
 
@@ -1540,7 +1547,7 @@ msgstr "Валюта"
 msgid "Дані змінилися, картка оновлюється сама. Перевірте її й повторіть."
 msgstr "Дані змінилися, картка оновлюється сама. Перевірте її й повторіть."
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Дані залишилися у формі, спробуйте ще раз."
 msgstr "Дані залишилися у формі, спробуйте ще раз."
 
@@ -1560,7 +1567,7 @@ msgstr "Скасувати пропозицію {pendingPercent}%?"
 msgid "Вставте сюди текст резюме цілком"
 msgstr "Вставте сюди текст резюме цілком"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Схоже, цього користувача вже створено"
 msgstr "Схоже, цього користувача вже створено"
 
@@ -5263,6 +5270,7 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 #: apps/web/app/components/users/UserDialog.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
@@ -5490,6 +5498,7 @@ msgid "Зберегти зміни"
 msgstr "Зберегти зміни"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Проєкт (необов’язково)"
 msgstr "Проєкт (необов’язково)"
 
@@ -5588,7 +5597,8 @@ msgstr "PDF"
 msgid "Не вдалося завантажити неприв’язані записи."
 msgstr "Не вдалося завантажити неприв’язані записи."
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Цей email уже зайнятий"
 msgstr "Цей email уже зайнятий"
 
@@ -5678,7 +5688,7 @@ msgstr "Вкладку можна закрити — розпізнавання 
 msgid "Сторона"
 msgstr "Сторона"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Текст залишився в редакторі. Спробуйте ще раз."
 msgstr "Текст залишився в редакторі. Спробуйте ще раз."
 
@@ -6386,6 +6396,7 @@ msgstr "Дохід з проєкту"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Тип команди"
 msgstr "Тип команди"
 
@@ -6522,6 +6533,7 @@ msgstr "Потрібне посилання https:// без логіна й па
 msgid "Пошук користувачів"
 msgstr "Пошук користувачів"
 
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
 msgid "Відкрити профіль"
@@ -6590,6 +6602,7 @@ msgstr "Немає доступу до цієї черги"
 msgid "Покинути"
 msgstr "Покинути"
 
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
@@ -7421,6 +7434,7 @@ msgid "Дата реєстрації: {0}"
 msgstr "Дата реєстрації: {0}"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Своя команда"
 msgstr "Своя команда"
 
@@ -7562,7 +7576,7 @@ msgstr "Форма співпраці: <0>Не вказано</0>"
 msgid "Файли завантажено"
 msgstr "Файли завантажено"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Нічого не створено, введене залишилось у формі."
 msgstr "Нічого не створено, введене залишилось у формі."
 
@@ -7584,6 +7598,10 @@ msgstr "Відновити з архіву {name}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "(до отримання: {0})"
 msgstr "(до отримання: {0})"
+
+#: apps/web/app/components/users/user-dialog/requests.ts
+msgid "Не вдалося завантажити курс валют. Спробуйте ще раз або вкажіть суму в USD."
+msgstr "Не вдалося завантажити курс валют. Спробуйте ще раз або вкажіть суму в USD."
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
@@ -7853,6 +7871,7 @@ msgstr "Власник"
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/lib/nav-model.ts
 msgid "Команда"
 msgstr "Команда"
@@ -8017,6 +8036,10 @@ msgstr "Не вдалося завантажити документ"
 msgid "Загальні фільтри: senior, віддалено, нові"
 msgstr "Загальні фільтри: senior, віддалено, нові"
 
+#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+msgid "Запит ще виконується, закриття його не скасує. Згодом перевірте список."
+msgstr "Запит ще виконується, закриття його не скасує. Згодом перевірте список."
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Усі вакансії показано: {shown}"
 msgstr "Усі вакансії показано: {shown}"
@@ -8106,6 +8129,10 @@ msgstr "джерело заблоковано політикою"
 msgid "Натисніть {managerKeys} — відкриється менеджер закладок. Натисніть «⋮» угорі праворуч → «Додати нову закладку»."
 msgstr "Натисніть {managerKeys} — відкриється менеджер закладок. Натисніть «⋮» угорі праворуч → «Додати нову закладку»."
 
+#: apps/web/app/components/users/UserDialog.tsx
+msgid "Запит на створення вже надіслано, тому email, роль і команду тут не змінити. Потрібен інший email? Закрийте форму й створіть нового користувача."
+msgstr "Запит на створення вже надіслано, тому email, роль і команду тут не змінити. Потрібен інший email? Закрийте форму й створіть нового користувача."
+
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 msgid "Відхилити пропозицію щодо частки"
 msgstr "Відхилити пропозицію щодо частки"
@@ -8145,7 +8172,7 @@ msgstr "Поля заповнено зі сторінки {prefillHost}. Пер�
 msgid "Список"
 msgstr "Список"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Нічого не створено: користувач з email {email} уже є. Введене залишилось у формі."
 msgstr "Нічого не створено: користувач з email {email} уже є. Введене залишилось у формі."
 
@@ -8361,7 +8388,7 @@ msgid "Збір запускається за розкладом"
 msgstr "Збір запускається за розкладом"
 
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Не вдалося зберегти контракт"
 msgstr "Не вдалося зберегти контракт"
 
@@ -8584,13 +8611,17 @@ msgstr "Запис зникне з цієї співбесіди та повер
 msgid "Очікують вашого рішення"
 msgstr "Очікують вашого рішення"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Профіль збережено, але частку менеджера не збережено"
 msgstr "Профіль збережено, але частку менеджера не збережено"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Невідомо, чи дропа створено"
 msgstr "Невідомо, чи дропа створено"
+
+#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+msgid "Користувача вже створено. Незбережені зміни на цьому кроці буде втрачено."
+msgstr "Користувача вже створено. Незбережені зміни на цьому кроці буде втрачено."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Звільнено {date}. Причина: {reason}"
@@ -8682,7 +8713,7 @@ msgstr "Архівовано {archived}"
 msgid "Частка за замовчуванням тепер {percent}%"
 msgstr "Частка за замовчуванням тепер {percent}%"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Не вдалося створити користувача"
 msgstr "Не вдалося створити користувача"
 
@@ -8705,6 +8736,10 @@ msgstr "Проєкти ↓"
 #: apps/web/app/components/ui/share-slider.tsx
 msgid "компанії"
 msgstr "компанії"
+
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Його має {name} (архів)."
+msgstr "Його має {name} (архів)."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 msgid "Підтвердити виплату"
@@ -9438,7 +9473,7 @@ msgstr " · до сплати {0}"
 msgid "Не вдалося відновити документ. Спробуйте ще раз"
 msgstr "Не вдалося відновити документ. Спробуйте ще раз"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Не вдалося створити дропа"
 msgstr "Не вдалося створити дропа"
 
@@ -9823,6 +9858,7 @@ msgid "Архів порожній"
 msgstr "Архів порожній"
 
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
+#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "Особистий email (необов’язково)"
 msgstr "Особистий email (необов’язково)"
 
@@ -9886,7 +9922,7 @@ msgstr "Проєкт буде створено на основі цієї спі
 msgid "Створено: {0}"
 msgstr "Створено: {0}"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Відповідь не надійшла. Введене залишилось у формі. Другого користувача з цим email створити не можна: якщо його вже створено, «Спробувати ще раз» це покаже."
 msgstr "Відповідь не надійшла. Введене залишилось у формі. Другого користувача з цим email створити не можна: якщо його вже створено, «Спробувати ще раз» це покаже."
 
@@ -10750,7 +10786,7 @@ msgstr "Документ відновлено"
 msgid "Маржа: {0}%"
 msgstr "Маржа: {0}%"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Не вдалося зберегти зміни"
 msgstr "Не вдалося зберегти зміни"
 
@@ -10871,7 +10907,7 @@ msgstr "Створити дропа"
 msgid "Скинути прив’язку"
 msgstr "Скинути прив’язку"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Нічого не створено. {email} уже використовує інший користувач. Введене залишилось у формі."
 msgstr "Нічого не створено. {email} уже використовує інший користувач. Введене залишилось у формі."
 
@@ -10891,7 +10927,7 @@ msgstr "Дохід сеньйора (неоплачена частка)"
 msgid "{blocked} заблоковано"
 msgstr "{blocked} заблоковано"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Не вдалося позначити контракт готовим до підписання"
 msgstr "Не вдалося позначити контракт готовим до підписання"
 
@@ -11684,7 +11720,7 @@ msgstr "Динаміка за місяцями"
 msgid "Не заповнено"
 msgstr "Не заповнено"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Невідомо, чи зміни збережено"
 msgstr "Невідомо, чи зміни збережено"
 
@@ -11806,7 +11842,7 @@ msgstr "Усі власники"
 msgid "{0, plural, one {# без доходу} few {# без доходу} many {# без доходу} other {# без доходу}}"
 msgstr "{0, plural, one {# без доходу} few {# без доходу} many {# без доходу} other {# без доходу}}"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Спробуйте зберегти частку ще раз"
 msgstr "Спробуйте зберегти частку ще раз"
 
@@ -12465,7 +12501,7 @@ msgstr "Готових медіафайлів ще немає."
 msgid "Свою роль змінити не можна"
 msgstr "Свою роль змінити не можна"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Нічого не створено. {email} або особистий email {personalEmail} уже використовує інший користувач. Введене залишилось у формі."
 msgstr "Нічого не створено. {email} або особистий email {personalEmail} уже використовує інший користувач. Введене залишилось у формі."
 
@@ -13164,6 +13200,7 @@ msgid "Шаблон не налаштовано"
 msgstr "Шаблон не налаштовано"
 
 #: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/UserDialog.tsx
 msgid "Далі"
 msgstr "Далі"
 
@@ -13374,7 +13411,7 @@ msgstr "Заповніть факти вручну або завантажте �
 msgid "Зміна шаблону запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попередній шаблон."
 msgstr "Зміна шаблону запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попередній шаблон."
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Створити без особистого email"
 msgstr "Створити без особистого email"
 
@@ -13949,6 +13986,7 @@ msgstr "Показати в списку"
 
 #: apps/web/app/components/user-profile/LanguageSection.tsx
 #: apps/web/app/components/user-profile/LanguageSection.tsx
+#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "Мова інтерфейсу"
@@ -15233,7 +15271,7 @@ msgstr "Шукаємо…"
 msgid "{0} з {1}"
 msgstr "{0} з {1}"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Адреса вже належить іншому користувачу"
 msgstr "Адреса вже належить іншому користувачу"
 
@@ -15332,7 +15370,7 @@ msgstr "{0, plural, one {# команда доступна.} few {# команд
 msgid "Освіта {n}"
 msgstr "Освіта {n}"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 #: apps/web/app/components/users/UserDialog.tsx
 msgid "Почати з іншим email"
 msgstr "Почати з іншим email"
@@ -15587,7 +15625,7 @@ msgstr "Змінити оформлення можна після перевір
 msgid "Єдиний HR у системі"
 msgstr "Єдиний HR у системі"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Невідомо, чи користувача створено"
 msgstr "Невідомо, чи користувача створено"
 
@@ -15640,6 +15678,7 @@ msgid "Скільки чистого прибутку отримує менед�
 msgstr "Скільки чистого прибутку отримує менеджер"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
+#: apps/web/app/components/users/section.tsx
 #: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 msgid "Не вказано"
@@ -16717,7 +16756,7 @@ msgstr "Вкажіть назву змінної для форми"
 msgid "zod-error.VARIABLE_VALUE_TOO_LONG"
 msgstr "Значення змінної не може перевищувати 2000 символів"
 
-#: apps/web/app/components/users/UserDialog.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Сервер відхилив запит."
 msgstr "Сервер відхилив запит."
 

@@ -95,12 +95,7 @@ function Harness({
   })
   return (
     <>
-      <FinanceSection
-        form={form}
-        isCreate={isCreate}
-        editingUser={editingUser}
-        exchangeRates={undefined}
-      />
+      <FinanceSection form={form} isCreate={isCreate} editingUser={editingUser} />
       <button data-testid="to-drop" onClick={() => form.setFieldValue('role', 'DROP')} />
       <button data-testid="to-junior" onClick={() => form.setFieldValue('role', 'JUNIOR')} />
       <button

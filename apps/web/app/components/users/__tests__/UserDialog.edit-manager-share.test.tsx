@@ -33,6 +33,7 @@ beforeEach(async () => {
 
 const session = vi.hoisted(() => ({ role: 'ADMIN' }))
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'viewer-1', role: session.role, displayName: 'Viewer' } }),
 }))
 
@@ -43,6 +44,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })

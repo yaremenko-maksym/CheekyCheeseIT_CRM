@@ -33,7 +33,10 @@ beforeEach(async () => {
 
 const MANAGER_SESSION = { id: 'manager-1', role: 'MANAGER', displayName: 'Manager' }
 const session = vi.hoisted(() => ({ user: null as object | null }))
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: session.user }) }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: session.user }),
+  isStillSignedInAs: async () => true,
+}))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
@@ -42,6 +45,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })

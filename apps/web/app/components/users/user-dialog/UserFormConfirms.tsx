@@ -9,7 +9,7 @@ import type { MoneyChange } from './money-changes'
 const LEAVE = msg({ message: 'Вийти', context: 'leave a form without saving' })
 
 /** What closing the form loses. */
-export type LeaveReason = 'create' | 'edit' | 'contract' | 'unknown'
+export type LeaveReason = 'create' | 'created' | 'edit' | 'contract' | 'unknown' | 'writing'
 
 export function LeaveConfirm({
   open,
@@ -25,14 +25,19 @@ export function LeaveConfirm({
   onLeave: () => void
 }) {
   const { i18n } = useLingui()
-  const unknown = reason === 'unknown'
+  // Nothing is lost by the close, but the outcome is not known yet.
+  const unknown = reason === 'unknown' || reason === 'writing'
   return (
     <ConfirmCard
       open={open}
       title={unknown ? <Trans>Закрити форму?</Trans> : <Trans>Вийти без збереження?</Trans>}
       description={
-        unknown ? (
+        reason === 'unknown' ? (
           <Trans>Ще невідомо, чи створено {email}. Перевірте список, коли він оновиться.</Trans>
+        ) : reason === 'writing' ? (
+          <Trans>Запит ще виконується, закриття його не скасує. Згодом перевірте список.</Trans>
+        ) : reason === 'created' ? (
+          <Trans>Користувача вже створено. Незбережені зміни на цьому кроці буде втрачено.</Trans>
         ) : reason === 'create' ? (
           <Trans>Користувача не створено. Введені дані буде втрачено.</Trans>
         ) : reason === 'contract' ? (

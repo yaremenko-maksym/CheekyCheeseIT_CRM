@@ -3,9 +3,17 @@ import { useEffect, useRef } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TeamDto } from '@crm/shared'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
-import { formatAmount } from '@/lib/format-amount'
-import { parseStrictAmount } from '@/lib/utils'
+import { salaryText } from './money-changes'
 import type { UserFormValue } from './requests'
+
+/** What the server has of the user that this form created. */
+export interface CreatedUser {
+  id: string
+  /** The salary that was saved. */
+  salaryUsd: number | null | undefined
+  /** The share in force: a changed one waits for the senior's answer. */
+  seniorSharePercent: number
+}
 
 /** The email may break before «@» only, never inside a word. */
 function Email({ value }: { value: string }) {
@@ -22,10 +30,12 @@ function Email({ value }: { value: string }) {
 /** «Користувача створено»: what was created, and that the contract is a step of its own. */
 export function CreateResult({
   value,
+  created,
   teams,
   noTemplate,
 }: {
   value: UserFormValue
+  created: CreatedUser
   /** The drop team a SENIOR joined is one of them. */
   teams: readonly Pick<TeamDto, 'id' | 'name'>[] | undefined
   /** The role has no active contract template. */
@@ -45,10 +55,10 @@ export function CreateResult({
     [t`Роль`, i18n._(ROLE_LABEL_MESSAGES[value.role])],
     ['Email', <Email key="email" value={value.email} />],
     senior
-      ? [t`Частка`, `${value.seniorSharePercent}%`]
+      ? [t`Частка`, `${created.seniorSharePercent}%`]
       : [
           t`Місячна зарплата`,
-          formatAmount(parseStrictAmount(String(value.monthlySalary)), value.salaryCurrency),
+          salaryText(value.monthlySalary, value.salaryCurrency, created.salaryUsd),
         ],
     ...(joined ? [[t`Команда дропа`, joined.name] satisfies [string, string]] : []),
     [t`Контракт`, t`Не додано`],

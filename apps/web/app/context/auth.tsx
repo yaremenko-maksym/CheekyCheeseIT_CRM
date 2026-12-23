@@ -67,6 +67,23 @@ const isAuthMe = (q: Query) => q.queryKey[0] === 'auth' && q.queryKey[1] === 'me
 const REVALIDATE_TIMEOUT_MS = 3000 // a hung check counts as a network failure, not a blocked navigation
 
 /**
+ * Is `userId` still who the session cookie signs requests for? Asked before a write that follows an
+ * earlier one, because the cookie may have changed since (a sign-in in another tab). Another answer
+ * lands in `auth/me`, so `watchSessionOwner` purges the old account's data. Rejects when the check
+ * itself got no answer: then nobody knows, and nothing may be sent.
+ */
+export async function isStillSignedInAs(
+  queryClient: QueryClient,
+  userId: string | undefined,
+): Promise<boolean> {
+  const current = await fetchMe(REVALIDATE_TIMEOUT_MS)
+  if (current?.id === userId) return true
+  await queryClient.cancelQueries({ queryKey: AUTH_ME_KEY, exact: true })
+  queryClient.setQueryData(AUTH_ME_KEY, current)
+  return false
+}
+
+/**
  * PR #1330 CR-H-1: every scoped query key derives from the `auth/me` user, so ANY answer that
  * changes its id (the revalidator below, a refetch on reconnect or remount, `invalidateQueries`,
  * an outside `setQueryData`) purges every other query and the persisted copy, synchronously,

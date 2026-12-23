@@ -121,6 +121,13 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  // happy-dom computes no layout; users-form-guards.spec.ts looks for both actions at 568x320.
+  it('M-3: the body prefers 240 px and gives way on a short window', () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
+    renderDialog(makeUser({}))
+    expect(screen.getByTestId('archive-body')).toHaveClass('h-60', 'min-h-0', 'flex-initial')
+  })
+
   it('SPEC-H-1: the sr-only accessible description names the user being archived', async () => {
     // CI Mutation Gate (@crm/web) survivor, PR #718 round C (COPY-L-4):
     // round C replaced the static `<Trans>Архівування користувача</Trans>`

@@ -10,7 +10,13 @@ const TEAMS = [
   { id: 't2', name: 'Схід' },
 ]
 
-function show(over: Partial<UserFormValue>, teams: typeof TEAMS | undefined = TEAMS) {
+const CREATED = { id: 'u-9', salaryUsd: 1000, seniorSharePercent: 26 }
+
+function show(
+  over: Partial<UserFormValue>,
+  teams: typeof TEAMS | undefined = TEAMS,
+  created = CREATED,
+) {
   const value = {
     ...buildUserDialogDefaults(null, { hrOnly: false }),
     displayName: 'Дарина Ярошенко',
@@ -18,7 +24,7 @@ function show(over: Partial<UserFormValue>, teams: typeof TEAMS | undefined = TE
     monthlySalary: '1000',
     ...over,
   }
-  render(<CreateResult value={value} teams={teams} noTemplate={false} />, {
+  render(<CreateResult value={value} created={created} teams={teams} noTemplate={false} />, {
     wrapper: I18nTestProvider,
   })
   return screen
@@ -48,6 +54,12 @@ describe('CreateResult', () => {
     expect(rows[4]?.[1]).toBe('Не додано')
   })
 
+  it('a salary in another currency stands with the USD amount that was saved', () => {
+    const over = { monthlySalary: '48000', salaryCurrency: 'UAH' } as const
+    const salary = show(over, TEAMS, { ...CREATED, salaryUsd: 1156.63 })[3]?.[1]
+    expect(salary).toMatch(/48 ?000.*\(.*1 ?156[.,]63.*\)/)
+  })
+
   it('takes the focus, but not from Tab', () => {
     show({})
     const heading = screen.getByRole('heading', { name: 'Користувача створено' })
@@ -62,7 +74,8 @@ describe('CreateResult', () => {
 
   it('a SENIOR: his share, and the drop team he joined', () => {
     const joined = { role: 'SENIOR', teamMode: 'JOIN_DROP_TEAM', dropTeamId: 't2' } as const
-    expect(show({ ...joined, seniorSharePercent: 26 }).slice(3, 5)).toEqual([
+    // The share in force, not the one in the form: a changed one waits for the senior.
+    expect(show({ ...joined, seniorSharePercent: 50 }).slice(3, 5)).toEqual([
       ['Частка', '26%'],
       ['Команда дропа', 'Схід'],
     ])
@@ -79,9 +92,10 @@ describe('CreateResult', () => {
         ...buildUserDialogDefaults(null, { hrOnly: false }),
         ...(over as Partial<UserFormValue>),
       }
-      render(<CreateResult value={value} teams={undefined} noTemplate={false} />, {
-        wrapper: I18nTestProvider,
-      })
+      render(
+        <CreateResult value={value} created={CREATED} teams={undefined} noTemplate={false} />,
+        { wrapper: I18nTestProvider },
+      )
     }
     expect(screen.queryByText('Команда дропа')).toBeNull()
   })

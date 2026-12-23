@@ -48,6 +48,7 @@ const { address, navigateMock, apiGet, apiDelete, dialog } = vi.hoisted(() => {
 })
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({
     user: { id: 'viewer-1', role: 'ADMIN', displayName: 'Viewer' },
     isLoading: false,
@@ -59,6 +60,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
   const { useSyncExternalStore } = await import('react')
   return {
     ...real,
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => navigateMock,
     Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
     createFileRoute: () => (options: unknown) => ({

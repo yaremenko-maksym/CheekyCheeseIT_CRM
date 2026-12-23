@@ -1,3 +1,5 @@
+import { i18n } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
 import type { z } from 'zod'
 import type { AdminUpdateUserDto, CreateDropDto, CreateUserDto, UserProfileDto } from '@crm/shared'
 import {
@@ -14,6 +16,8 @@ import {
   buildCreateDropPayload,
   buildCreateUserPayload,
   buildEditUpdatePayload,
+  computeMonthlySalaryUsd,
+  isSalaryChanged,
   managerShareChange,
   type CreateUserPayloadDeps,
   type EditUserPayloadDeps,
@@ -37,7 +41,12 @@ export type CreateRequest =
 export type EditRequest = AdminUpdateUserDto & { managerSharePercent?: number | undefined }
 
 /** What blocks the form, by field, or the request it sends. */
-export type Checked<T> = { issues: FormIssues; request: T | null }
+export type Checked<T> = {
+  issues: FormIssues
+  request: T | null
+  /** The salary has no USD amount yet: its exchange rate is missing. */
+  rateMissing: boolean
+}
 
 /** The first issue of every field, in the viewer's language. */
 function schemaIssues(error: z.ZodError | undefined): FormIssues {
@@ -63,16 +72,35 @@ const personRules = (value: UserFormValue) => ({
   phone: phoneError(value.phone),
 })
 
-function checked<T>(issues: FormIssues, request: T | undefined): Checked<T> {
-  return { issues, request: Object.keys(issues).length > 0 ? null : (request ?? null) }
+/** The rate query ended without rates: the message then says to try again, not to wait. */
+type RateDeps = { ratesFailed?: boolean }
+
+/** H-2: an amount in UAH or EUR has no value to save until its rate is there. */
+const rateError = (ratesFailed: boolean | undefined) =>
+  i18n._(
+    ratesFailed
+      ? msg`Не вдалося завантажити курс валют. Спробуйте ще раз або вкажіть суму в USD.`
+      : msg`Курс валют ще завантажується. Зачекайте або вкажіть суму в USD.`,
+  )
+
+function checked<T>(issues: FormIssues, request: T | undefined, rateMissing: boolean): Checked<T> {
+  const blocked = Object.keys(issues).length > 0
+  return { issues, request: blocked ? null : (request ?? null), rateMissing }
 }
 
 /** The create request, checked by the schema the API uses for the same viewer. */
 export function createRequest(
   value: UserFormValue,
-  { managerViewer, ...deps }: CreateUserPayloadDeps & { managerViewer: boolean },
+  { managerViewer, ...deps }: CreateUserPayloadDeps & RateDeps & { managerViewer: boolean },
 ): Checked<CreateRequest> {
   const { role } = value
+  // Paid by a share: a salary typed under another role is neither on the screen nor sent.
+  const salaried = role !== 'SENIOR' && role !== 'DROP' && role !== 'MANAGER'
+  const salaryError = salaried ? monthlySalaryError(role, value.monthlySalary) : undefined
+  const rateMissing =
+    salaried &&
+    !salaryError &&
+    computeMonthlySalaryUsd({ ...value, exchangeRates: deps.exchangeRates }) === undefined
   const joinsDropTeam = role === 'SENIOR' && value.teamMode === 'JOIN_DROP_TEAM'
   const rules = broken({
     ...personRules(value),
@@ -83,7 +111,7 @@ export function createRequest(
       translateZodCode('HR_REQUIRED_MIN'),
     dropTeamId: joinsDropTeam && !value.dropTeamId && translateZodCode('DROP_TEAM_ID_REQUIRED'),
     technicalRoles: seniorRolesError(role, value.technicalRoles),
-    monthlySalary: monthlySalaryError(role, value.monthlySalary),
+    monthlySalary: rateMissing ? rateError(deps.ratesFailed) : salaryError,
     managerSharePercent: role === 'MANAGER' && managerShareError(value.managerSharePercent),
   })
   if (role === 'DROP') {
@@ -93,6 +121,7 @@ export function createRequest(
     return checked<CreateRequest>(
       { ...schemaIssues(result.error), ...rules },
       result.data && { kind: 'drop', body: result.data },
+      rateMissing,
     )
   }
   // The MANAGER schema strips what he may not set (requisites, personal email).
@@ -102,6 +131,7 @@ export function createRequest(
   return checked<CreateRequest>(
     { ...schemaIssues(result.error), ...rules },
     result.data && { kind: 'user', body: result.data },
+    rateMissing,
   )
 }
 
@@ -111,19 +141,27 @@ export function editRequest(
   {
     canSetManagerShare,
     ...deps
-  }: EditUserPayloadDeps & { editingUser: UserProfileDto; canSetManagerShare: boolean },
+  }: EditUserPayloadDeps & RateDeps & { editingUser: UserProfileDto; canSetManagerShare: boolean },
 ): Checked<EditRequest> {
   const user = deps.editingUser
   // The PATCH sends no role, so the stored role decides the salary and the manager share; the role
   // picked in the form only decides which of the money fields is on the screen.
   const paidByShare = value.role === 'SENIOR' || value.role === 'DROP'
+  const salaryError = paidByShare
+    ? undefined
+    : monthlySalaryError(user.role, value.monthlySalary, user)
+  const rateMissing =
+    !paidByShare &&
+    !salaryError &&
+    isSalaryChanged(value, user) &&
+    computeMonthlySalaryUsd({ ...value, exchangeRates: deps.exchangeRates }) === undefined
   const rules = broken({
     ...personRules(value),
     technicalRoles: seniorRolesError(value.role, value.technicalRoles, {
       role: user.role,
       technicalRoles: user.technicalRoles ?? [],
     }),
-    monthlySalary: !paidByShare && monthlySalaryError(user.role, value.monthlySalary, user),
+    monthlySalary: rateMissing ? rateError(deps.ratesFailed) : salaryError,
     managerSharePercent:
       !paidByShare &&
       user.role === 'MANAGER' &&
@@ -135,5 +173,24 @@ export function editRequest(
     { ...schemaIssues(result.error), ...rules },
     // The manager share has its own ADMIN-only endpoint; only a changed value is sent.
     result.data && { ...result.data, managerSharePercent: managerShareChange(value, user) },
+    rateMissing,
   )
+}
+
+/**
+ * The request over every state the server may be in: a write without an answer may have landed, so
+ * a field put back to its old value is a change against that write and must be sent too.
+ */
+export function mergeEdits(
+  first: Checked<EditRequest>,
+  ...others: Checked<EditRequest>[]
+): Checked<EditRequest> {
+  const all = [first, ...others]
+  const blocked = all.find(({ request }) => !request)
+  if (blocked) return blocked
+  const sent = all.flatMap(({ request }) => Object.entries(request ?? {}))
+  return {
+    ...first,
+    request: Object.fromEntries(sent.filter(([, value]) => value !== undefined)),
+  }
 }

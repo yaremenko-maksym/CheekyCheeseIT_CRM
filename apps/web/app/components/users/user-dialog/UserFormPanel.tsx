@@ -102,8 +102,8 @@ export interface UserFormPanelProps {
   /** Unsaved input: a press outside the docked panel asks before it does anything. */
   dirty: boolean
   title: string
-  /** The accessible name says more than the short visible title. */
-  description: string
+  /** The accessible name: it says more than the short visible title. */
+  name: string
   closeLabel: string
   /** For screen readers while `busy`. */
   status: string | null
@@ -123,8 +123,8 @@ export function UserFormPanel({
   busy,
   docked,
   dirty,
-  title,
-  description,
+  title: shortTitle,
+  name,
   closeLabel,
   status,
   back,
@@ -147,6 +147,12 @@ export function UserFormPanel({
     primary.onClick()
   }
 
+  const title = (
+    <>
+      <span aria-hidden>{shortTitle}</span>
+      <span className="sr-only">{name}</span>
+    </>
+  )
   const announced = (
     <div role="status" className="sr-only">
       {status}
@@ -175,7 +181,6 @@ export function UserFormPanel({
           detents={['full']}
           closeLabel={closeLabel}
           title={title}
-          description={description}
           footer={footer}
         >
           <div data-testid="user-dialog" onKeyDown={onKeyDown}>
@@ -192,7 +197,6 @@ export function UserFormPanel({
           focus={focus}
           onKeyDown={onKeyDown}
           title={title}
-          description={description}
           lead={
             <DialogPrimitive.Close
               aria-disabled={busy || undefined}
@@ -229,7 +233,6 @@ export function UserFormPanel({
         focus={focus}
         onKeyDown={onKeyDown}
         title={title}
-        description={description}
         trail={
           <>
             <kbd
@@ -300,7 +303,6 @@ function PanelContent({
   focus,
   onKeyDown,
   title,
-  description,
   lead,
   trail,
   footer,
@@ -309,8 +311,7 @@ function PanelContent({
   beside: boolean
   focus: ReturnType<typeof useReturnFocus>
   onKeyDown: (e: React.KeyboardEvent) => void
-  title: string
-  description: string
+  title: React.ReactNode
   lead?: React.ReactNode
   trail?: React.ReactNode
   footer: React.ReactNode
@@ -323,6 +324,7 @@ function PanelContent({
       )}
       <DialogPrimitive.Content
         data-testid="user-dialog"
+        aria-describedby={undefined}
         onKeyDown={onKeyDown}
         onOpenAutoFocus={focus.onOpenAutoFocus}
         onCloseAutoFocus={focus.onCloseAutoFocus}
@@ -352,9 +354,6 @@ function PanelContent({
           <DialogPrimitive.Title className="text-[17px] font-semibold">
             {title}
           </DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">
-            {description}
-          </DialogPrimitive.Description>
           {trail ? <div className="ml-auto flex items-center gap-2">{trail}</div> : null}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-4">

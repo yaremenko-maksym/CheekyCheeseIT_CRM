@@ -49,7 +49,6 @@ function Harness({
         form={form}
         isCreate={isCreate}
         editingUser={null}
-        exchangeRates={undefined}
         {...(canSetManagerShare !== 'omit' && { canSetManagerShare })}
       />
       <button data-testid="to-manager" onClick={() => form.setFieldValue('role', 'MANAGER')} />

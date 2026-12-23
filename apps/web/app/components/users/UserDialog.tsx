@@ -7,36 +7,54 @@ import type { UserProfileDto } from '@crm/shared'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useEmployeeContract } from '@/components/user-profile/contract/useEmployeeContract'
 import { useAuth } from '@/context/auth'
-import { useReloadGuard } from '@/hooks/use-reload-guard'
-import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
+import { getApiErrorCode } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { CreateWizardStepper } from './CreateWizardStepper'
 import { FormIssuesContext, type FormIssues } from './form-issues'
+import { LockNote } from './section'
 import { ContactsSection } from './user-dialog/ContactsSection'
 import { ContractDataSection } from './user-dialog/ContractDataSection'
 import { ContractStep } from './user-dialog/ContractStep'
-import { CreateResult } from './user-dialog/CreateResult'
+import { CreateResult, type CreatedUser } from './user-dialog/CreateResult'
 import { firstBrokenStep, issuesUpTo, type CreateStep } from './user-dialog/create-steps'
 import { FinanceSection } from './user-dialog/FinanceSection'
 import { FormAlert } from './user-dialog/FormAlert'
 import { buildUserDialogDefaults, isFormChanged } from './user-dialog/form-defaults'
+import {
+  addressesOf,
+  ContractFailure,
+  CreateFailureAlert,
+  EditFailureAlert,
+  EmailHolderNotice,
+} from './user-dialog/FormFailures'
 import { IdentitySection, RoleField } from './user-dialog/IdentitySection'
 import { moneyChanges, type MoneyChange } from './user-dialog/money-changes'
 import { PaymentRequisitesSection } from './user-dialog/PaymentRequisitesSection'
-import { createRequest, editRequest, type EditRequest } from './user-dialog/requests'
+import {
+  createRequest,
+  editRequest,
+  mergeEdits,
+  type EditRequest,
+  type UserFormValue,
+} from './user-dialog/requests'
 import { TeamSection } from './user-dialog/TeamSection'
 import { TechStackSection } from './user-dialog/TechStackSection'
+import { useArchivedHolder } from './user-dialog/useArchivedHolder'
 import { useEditingUser } from './user-dialog/useEditingUser'
 import { useTeamSelection } from './user-dialog/useTeamSelection'
 import { useUserDialogData } from './user-dialog/useUserDialogData'
 import {
-  ContractNotReadyError,
   createFailure,
   isUnknownOutcome,
-  ManagerShareNotSavedError,
   useUserDialogMutations,
 } from './user-dialog/useUserDialogMutations'
-import { EmailConfirm, LeaveConfirm, MoneyConfirm } from './user-dialog/UserFormConfirms'
+import {
+  EmailConfirm,
+  LeaveConfirm,
+  MoneyConfirm,
+  type LeaveReason,
+} from './user-dialog/UserFormConfirms'
 import { UserFormPanel, type PanelAction } from './user-dialog/UserFormPanel'
 
 type CommonProps = {
@@ -95,11 +113,23 @@ const CONTROLS =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'min-w-0 space-y-6 max-lg:[&_input:not([type=range])]:h-11 max-lg:[&_[role=combobox]]:h-11 max-lg:[&_[role=radio]]:min-h-11'
 
+/** What the server has, as far as this form knows: a change is judged against it (H-1). */
+interface Saved {
+  user: UserProfileDto | null
+  values: UserFormValue
+  hrIds: string[]
+}
+
+/** The saved values of a user this form created, in the shape an edit is judged by. */
+const asStored = (id: string, values: UserFormValue) =>
+  ({ ...values, id }) as unknown as UserProfileDto
+
 type Confirm =
   { kind: 'leave' } | { kind: 'email' | 'money'; request: EditRequest; money: MoneyChange[] }
 
 /**
- * Create: three steps with one POST at the end, then the result and, on demand, the contract.
+ * Create: three steps with one POST at the end, then the result and, on demand, the contract. The
+ * way back leads to the same steps; from there every «Далі» with changes is one PATCH.
  * Edit: one form; a changed email and changed money are confirmed before the PATCH.
  */
 function UserForm({
@@ -118,6 +148,8 @@ function UserForm({
   const { t } = useLingui()
   const navigate = useNavigate()
   const { user: me } = useAuth()
+  // Whoever opened the form; a later write asks that it is still they who send it.
+  const [viewerId] = useState(me?.id)
   const isEdit = listUser !== null
   const isCreate = !isEdit
   const isAdmin = me?.role === 'ADMIN'
@@ -150,69 +182,119 @@ function UserForm({
   const [step, setStep] = useState<CreateStep>(1)
   /** The last step «Далі» was pressed on; the issues up to it are shown and follow every change. */
   const [checkedStep, setCheckedStep] = useState<0 | CreateStep>(0)
-  const [createdUserId, setCreatedUserId] = useState<string | null>(null)
-  const [onContract, setOnContract] = useState(false)
+  const [created, setCreated] = useState<CreatedUser | null>(null)
+  const createdUserId = created?.id ?? null
+  /** After the create: its result, the contract, or the steps again. */
+  const [screen, setScreen] = useState<'steps' | 'result' | 'contract'>('steps')
+  // Asked once, on purpose: the first load of a contract creates its draft.
+  const [contractAsked, setContractAsked] = useState(false)
   const [typedContract, setTypedContract] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
 
-  const contract = useEmployeeContract(onContract && createdUserId ? createdUserId : undefined)
+  const contract = useEmployeeContract(contractAsked && created ? created.id : undefined)
   const noTemplate = getApiErrorCode(contract.error) === 'CONTRACT_TEMPLATE_MISSING'
 
   const { createMutation, contractMutation, updateMutation } = useUserDialogMutations({
     managerViewer,
-    editingId: listUser?.id,
+    viewerId,
     createdUserId,
-    onCreated: setCreatedUserId,
+    onCreated: (id, { request, values, hrIds }) => {
+      setCreated({
+        id,
+        salaryUsd: 'monthlySalary' in request.body ? request.body.monthlySalary : undefined,
+        seniorSharePercent: values.seniorSharePercent,
+      })
+      markSaved({ user: asStored(id, values), values, hrIds })
+      setScreen('result')
+    },
+    onSaved: ({ seniorSharePercent }, { userId, request, values, hrIds }) => {
+      setCreated((was) => ({
+        id: userId,
+        salaryUsd: request.monthlySalary === undefined ? was?.salaryUsd : request.monthlySalary,
+        seniorSharePercent,
+      }))
+      markSaved({ user: asStored(userId, values), values, hrIds })
+      goOn()
+    },
+    onMaybeSaved: ({ userId, values, hrIds }) =>
+      setMaybeSaved((all) => [
+        ...all,
+        { user: { ...saved.user, ...asStored(userId, values) }, values, hrIds },
+      ]),
     onClose,
   })
 
-  const initial = buildUserDialogDefaults(editingUser, { hrOnly })
-  const form = useForm({ defaultValues: initial })
+  const [saved, setSaved] = useState<Saved>(() => ({
+    user: editingUser,
+    values: buildUserDialogDefaults(editingUser, { hrOnly }),
+    hrIds: [],
+  }))
+  /** What unanswered saves may have written since: a field is unchanged only if it equals all of it. */
+  const [maybeSaved, setMaybeSaved] = useState<Saved[]>([])
+  const markSaved = (next: Saved) => {
+    setSaved(next)
+    setMaybeSaved([])
+    setHrTouched(false)
+  }
+  const form = useForm({ defaultValues: saved.values })
   const value = useStore(form.store, (s) => s.values)
-  const changed = isFormChanged(value, initial) || hrTouched
+  const changed = isFormChanged(value, saved.values) || hrTouched || maybeSaved.length > 0
 
   // The full profile fills what the list row does not carry (requisites, salary, legal data).
   useEffect(() => {
-    form.reset(initial)
+    if (fullProfileLoadedId === null) return
+    const values = buildUserDialogDefaults(editingUser, { hrOnly })
+    form.reset(values)
+    markSaved({ user: editingUser, values, hrIds: [] })
     // Only when the profile lands: a reset on another change would wipe what was typed since.
   }, [fullProfileLoadedId])
 
   // ── What blocks the form, and what the last request ended with ────────────
   const body = useRef<HTMLDivElement>(null)
-  const checkEdit = () =>
-    editingUser &&
-    editRequest(value, {
-      editingUser,
-      hrIds: team.selectedHrIds,
-      exchangeRates: data.exchangeRates,
-      seededTeam: team.seededTeamRef.current,
-      canSetManagerShare: isAdmin,
-    })
+  const rates = { exchangeRates: data.exchangeRates, ratesFailed: data.ratesFailed }
+  const checkEdit = () => {
+    const against = ({ user, hrIds }: Saved, seededTeam: { hrIds: string[] } | null = { hrIds }) =>
+      editRequest(value, {
+        ...rates,
+        editingUser: user as UserProfileDto,
+        hrIds: team.selectedHrIds,
+        seededTeam,
+        canSetManagerShare: isAdmin,
+      })
+    if (!saved.user) return null
+    return mergeEdits(
+      created ? against(saved) : against(saved, team.seededTeamRef.current),
+      ...maybeSaved.map((one) => against(one)),
+    )
+  }
   const checkCreate = (from = value) =>
-    createRequest(from, {
-      hrIds: team.selectedHrIds,
-      exchangeRates: data.exchangeRates,
-      managerViewer,
-    })
+    createRequest(from, { ...rates, hrIds: team.selectedHrIds, managerViewer })
+  /** After the create too the form must stay one that could be created: a PATCH clears nothing. */
+  const current = isCreate ? checkCreate() : checkEdit()
 
   const failure = createMutation.isError
     ? createFailure(createMutation.error, createMutation.variables.afterUnknown)
     : null
   // A refused address is news only while it is the one in the form.
   const otherAddresses =
-    createMutation.isError && createMutation.variables.addresses !== addressesOf(value)
+    createMutation.isError && addressesOf(createMutation.variables.values) !== addressesOf(value)
   const shownFailure =
     otherAddresses && (failure === 'email-taken' || failure === 'address-taken') ? null : failure
   const emailRefused =
     // Stryker disable next-line ConditionalExpression: equivalent, without an error there is no refusal either; it narrows `variables`
     updateMutation.isError &&
     ['email-taken', 'address-taken'].includes(createFailure(updateMutation.error, false)) &&
-    updateMutation.variables.email === value.email
+    updateMutation.variables.request.email === value.email.trim()
 
+  const rateRetry =
+    current?.rateMissing && (data.ratesFailed || data.ratesRetried)
+      ? { run: data.retryRates, pending: !data.ratesFailed }
+      : undefined
   const issues: FormIssues = {
-    ...(checkedStep !== 0 &&
-      // Stryker disable next-line OptionalChaining: equivalent, an edit always has its user; the type does not say so
-      (isCreate ? issuesUpTo(checkCreate().issues, checkedStep) : checkEdit()?.issues)),
+    // Stryker disable next-line OptionalChaining: equivalent, an edit always has its user; the type does not say so
+    ...(checkedStep !== 0 && current && issuesUpTo(current.issues, isEdit ? 3 : checkedStep)),
+    // Said at once: without the rate the amount in USD beside the field is missing too.
+    ...(rateRetry && { monthlySalary: current?.issues.monthlySalary }),
     ...(emailRefused && { email: t`Цей email уже зайнятий. Введіть інший` }),
   }
 
@@ -222,8 +304,17 @@ function UserForm({
   const contractChanged =
     // Stryker disable next-line OptionalChaining: equivalent, there is a typed text only over a loaded one
     typedContract !== null && typedContract !== contract.data?.bodyMarkdown
-  const dirty = createdUserId ? contractChanged : changed && failure !== 'exists'
-  useReloadGuard(open && (dirty || busy), 'dirty-form')
+  const dirty = contractChanged || (changed && failure !== 'exists')
+  const leaving = useLeaveGuard(open && (dirty || busy))
+
+  const archived = useArchivedHolder(
+    value.email,
+    (shownFailure === 'email-taken' && !managerViewer) || emailRefused,
+  )
+  const holder = archived && {
+    name: archived.displayName,
+    onOpen: () => void navigate({ to: '/profile/$userId', params: { userId: archived.id } }),
+  }
 
   const showFirstIssue = () => requestAnimationFrame(() => focusFirstInvalid(body.current))
 
@@ -233,7 +324,8 @@ function UserForm({
     if (checked.request) {
       createMutation.mutate({
         request: checked.request,
-        addresses: addressesOf(from),
+        values: from,
+        hrIds: team.selectedHrIds,
         afterUnknown: false,
       })
       return
@@ -243,13 +335,21 @@ function UserForm({
     showFirstIssue()
   }
 
+  const goOn = () => {
+    if (step === 3) setScreen('result')
+    else setStep((step + 1) as CreateStep)
+  }
+
   const next = () => {
     setCheckedStep(step)
-    if (firstBrokenStep(issuesUpTo(checkCreate().issues, step)) === null) {
-      setStep((step + 1) as CreateStep)
-    } else {
+    if (firstBrokenStep(issuesUpTo(checkCreate().issues, step)) !== null) {
       showFirstIssue()
+      return
     }
+    // A later step that is still broken is saved from there, together with this one.
+    const request = created && changed && checkCreate().request ? checkEdit()?.request : null
+    if (request) confirmMoney(request, moneyOf(request))
+    else goOn()
   }
 
   const createWithoutPersonal = () => {
@@ -273,13 +373,19 @@ function UserForm({
     setCheckedStep(3)
     // Stryker disable next-line OptionalChaining: equivalent, an edit always has its user; the type does not say so
     const request = checkEdit()?.request
-    if (!request || !editingUser || emailRefused) {
+    if (!request || emailRefused) {
       showFirstIssue()
       return
     }
-    const money = moneyChanges(request, value, editingUser)
+    const money = moneyOf(request)
     if (request.email !== undefined) setConfirm({ kind: 'email', request, money })
     else confirmMoney(request, money)
+  }
+  // «Було» is what the server has now, which may be newer than what the form started from.
+  const moneyOf = (request: EditRequest) => {
+    const user = created ? saved.user : editingUser
+    // Stryker disable next-line ConditionalExpression,ArrayDeclaration: equivalent, a request exists only for a user; the type does not say so
+    return user ? moneyChanges(request, value, user) : []
   }
   const confirmMoney = (request: EditRequest, money: MoneyChange[]) => {
     if (money.length > 0) {
@@ -287,7 +393,16 @@ function UserForm({
       return
     }
     setConfirm(null)
-    updateMutation.mutate(request)
+    // Stryker disable next-line ConditionalExpression: equivalent, a request exists only for a user; it narrows the type
+    if (!saved.user) return
+    updateMutation.mutate({
+      userId: saved.user.id,
+      request,
+      values: value,
+      hrIds: team.selectedHrIds,
+      created: created !== null,
+      afterUnknown: updateMutation.isError && isUnknownOutcome(updateMutation.error),
+    })
   }
 
   const endContract = (ready: boolean) =>
@@ -299,26 +414,42 @@ function UserForm({
     else onClose()
   }
 
+  const leaveReason: LeaveReason = busy
+    ? 'writing'
+    : contractChanged
+      ? 'contract'
+      : created
+        ? 'created'
+        : isEdit
+          ? 'edit'
+          : failure === 'unknown'
+            ? 'unknown'
+            : 'create'
+
   const showInList = () => {
     onClose()
     void navigate({ to: '/users', search: { q: value.email, status: 'all' } })
   }
 
   // ── Footer ────────────────────────────────────────────────────────────────
-  const onResult = createdUserId !== null && (!onContract || noTemplate)
+  const onContract = screen === 'contract' && !noTemplate
+  const onResult = screen !== 'steps' && !onContract
   const lastStep = isCreate && (managerViewer || step === 3)
   let primary: PanelAction
   let secondary: PanelAction | undefined
   if (onResult) {
-    primary = { label: <Trans>Готово</Trans>, onClick: onClose, testId: 'user-create-done' }
+    primary = { label: <Trans>Готово</Trans>, onClick: requestClose, testId: 'user-create-done' }
     if (!noTemplate) {
       secondary = {
         label: <Trans>Додати контракт</Trans>,
-        onClick: () => setOnContract(true),
+        onClick: () => {
+          setContractAsked(true)
+          setScreen('contract')
+        },
         testId: 'user-create-add-contract',
       }
     }
-  } else if (createdUserId) {
+  } else if (onContract) {
     const ready = contractMutation.variables?.ready
     const waiting = contract.data === undefined || busy
     primary = {
@@ -334,6 +465,13 @@ function UserForm({
       testId: 'wizard-save-draft-btn',
       pending: contractMutation.isPending && !ready,
       disabled: waiting,
+    }
+  } else if (created) {
+    primary = {
+      label: <Trans>Далі</Trans>,
+      onClick: next,
+      testId: 'wizard-next-btn',
+      pending: updateMutation.isPending,
     }
   } else if (isEdit) {
     primary = {
@@ -376,12 +514,17 @@ function UserForm({
   } else {
     primary = { label: <Trans>Далі</Trans>, onClick: next, testId: 'wizard-next-btn' }
   }
+  const goBack = () => {
+    if (onContract) setScreen('result')
+    else if (onResult) setScreen('steps')
+    else setStep((step - 1) as CreateStep)
+  }
   const back: PanelAction | undefined =
     // Only a create has steps after the first.
-    !createdUserId && !managerViewer && step > 1 && shownFailure !== 'exists'
+    screen !== 'steps' || (!managerViewer && step > 1 && shownFailure !== 'exists')
       ? {
           label: <Trans>Назад</Trans>,
-          onClick: () => setStep((step - 1) as CreateStep),
+          onClick: goBack,
           testId: 'wizard-back-btn',
           disabled: busy,
         }
@@ -389,8 +532,7 @@ function UserForm({
 
   const on = (at: CreateStep) => isEdit || managerViewer || step === at
   const sections = { form, isCreate }
-  // Stryker disable next-line ObjectLiteral,StringLiteral: equivalent, a create asks neither of the two questions that read it
-  const stored = editingUser ?? { displayName: '', email: '' }
+  const stored = editingUser ?? saved.values
 
   return (
     <>
@@ -401,12 +543,10 @@ function UserForm({
         docked={docked}
         dirty={dirty}
         title={isCreate ? t`Створення` : t`Редагувати`}
-        description={isCreate ? t`Новий користувач` : t`Редагувати користувача`}
+        name={isCreate ? t`Новий користувач` : t`Редагувати користувача`}
         // After a request has been sent there is nothing left to cancel.
         closeLabel={
-          createdUserId || busy || failure !== null || updateMutation.isError
-            ? t`Закрити`
-            : t`Скасувати`
+          created || busy || failure !== null || updateMutation.isError ? t`Закрити` : t`Скасувати`
         }
         status={busy ? (createMutation.isPending ? t`Створюємо` : t`Зберігаємо`) : null}
         back={back}
@@ -414,9 +554,14 @@ function UserForm({
         primary={primary}
       >
         <div ref={body}>
-          {onResult ? (
-            <CreateResult value={value} teams={data.dropTeamsForJoin} noTemplate={noTemplate} />
-          ) : createdUserId ? (
+          {onResult && created ? (
+            <CreateResult
+              value={value}
+              created={created}
+              teams={data.dropTeamsForJoin}
+              noTemplate={noTemplate}
+            />
+          ) : onContract ? (
             <>
               {contractMutation.isError ? (
                 <ContractFailure
@@ -442,6 +587,7 @@ function UserForm({
                   drop={value.role === 'DROP'}
                   email={value.email}
                   personalEmail={value.role === 'DROP' ? '' : value.personalEmail}
+                  holder={holder}
                   onOtherEmail={startWithOtherEmail}
                   onWithoutPersonal={createWithoutPersonal}
                 />
@@ -449,6 +595,7 @@ function UserForm({
               {updateMutation.isError && !emailRefused ? (
                 <EditFailureAlert key={updateMutation.submittedAt} error={updateMutation.error} />
               ) : null}
+              {emailRefused && holder ? <EmailHolderNotice holder={holder} /> : null}
               {loadFailed ? (
                 <FormAlert
                   testId="user-edit-load-failed"
@@ -467,8 +614,21 @@ function UserForm({
               {isCreate && !managerViewer ? <CreateWizardStepper current={step} /> : null}
               {/* Every step stays mounted, so what was typed and its messages survive «Назад». */}
               <fieldset disabled={frozen} className={CONTROLS}>
+                {created && step < 3 ? (
+                  <LockNote>
+                    <Trans>
+                      Запит на створення вже надіслано, тому email, роль і команду тут не змінити.
+                      Потрібен інший email? Закрийте форму й створіть нового користувача.
+                    </Trans>
+                  </LockNote>
+                ) : null}
                 <div hidden={!on(1)} className="space-y-6">
-                  <IdentitySection {...sections} hideTitle={isCreate} managerViewer={managerViewer}>
+                  <IdentitySection
+                    {...sections}
+                    hideTitle={isCreate}
+                    managerViewer={managerViewer}
+                    locked={created !== null}
+                  >
                     {isEdit ? (
                       <RoleField
                         {...sections}
@@ -481,7 +641,12 @@ function UserForm({
                 </div>
                 <div hidden={!on(2)} className="space-y-6">
                   {isCreate ? (
-                    <RoleField {...sections} hrOnly={hrOnly} managerViewer={managerViewer} />
+                    <RoleField
+                      {...sections}
+                      hrOnly={hrOnly}
+                      managerViewer={managerViewer}
+                      locked={created !== null}
+                    />
                   ) : null}
                   {isCreate && value.role === 'DROP' ? (
                     <p
@@ -506,6 +671,7 @@ function UserForm({
                         {...sections}
                         canSetManagerShare={isAdmin}
                         editingUser={editingUser}
+                        rateRetry={rateRetry}
                       />
                       {managerViewer ? null : <PaymentRequisitesSection form={form} />}
                     </>
@@ -525,20 +691,17 @@ function UserForm({
       </UserFormPanel>
 
       <LeaveConfirm
-        open={open && confirm?.kind === 'leave'}
-        reason={
-          createdUserId
-            ? 'contract'
-            : isEdit
-              ? // Stryker disable next-line StringLiteral: equivalent, `edit` is the reason the question falls back to
-                'edit'
-              : failure === 'unknown'
-                ? 'unknown'
-                : 'create'
-        }
+        open={open && (confirm?.kind === 'leave' || leaving.status === 'blocked')}
+        reason={leaveReason}
         email={value.email}
-        onStay={() => setConfirm(null)}
-        onLeave={onClose}
+        onStay={() => {
+          setConfirm(null)
+          leaving.reset?.()
+        }}
+        onLeave={() => {
+          onClose()
+          leaving.proceed?.()
+        }}
       />
       <EmailConfirm
         open={open && confirm?.kind === 'email'}
@@ -578,169 +741,15 @@ function UserForm({
       vacantDropTeams: data.vacantDropTeams,
       availableJuniorProjects: data.availableJuniorProjects,
       juniorActiveProjects: data.juniorActiveProjects,
-      onClose: requestClose,
+      locked: created
+        ? {
+            dropTeam: data.dropTeamsForJoin?.find((one) => one.id === value.dropTeamId)?.name,
+            project: projectName(data.projects?.find((one) => one.id === value.projectId)),
+          }
+        : undefined,
     }
   }
 }
 
-function CreateFailureAlert({
-  failure,
-  error,
-  drop,
-  email,
-  personalEmail,
-  onOtherEmail,
-  onWithoutPersonal,
-}: {
-  failure: NonNullable<ReturnType<typeof createFailure>>
-  error: unknown
-  drop: boolean
-  email: string
-  personalEmail: string
-  onOtherEmail: () => void
-  onWithoutPersonal: () => void
-}) {
-  const { t } = useLingui()
-  if (failure === 'exists') {
-    return (
-      <FormAlert
-        tone="notice"
-        testId="user-create-exists"
-        title={<Trans>Схоже, цього користувача вже створено</Trans>}
-      >
-        <Trans>
-          Користувач з email {email} уже є в списку. Перевірте його, перш ніж створювати ще раз.
-        </Trans>
-      </FormAlert>
-    )
-  }
-  if (failure === 'unknown') {
-    return (
-      <FormAlert
-        testId="user-create-unknown"
-        title={
-          drop ? (
-            <Trans>Невідомо, чи дропа створено</Trans>
-          ) : (
-            <Trans>Невідомо, чи користувача створено</Trans>
-          )
-        }
-      >
-        <Trans>
-          Відповідь не надійшла. Введене залишилось у формі. Другого користувача з цим email
-          створити не можна: якщо його вже створено, «Спробувати ще раз» це покаже.
-        </Trans>
-      </FormAlert>
-    )
-  }
-  if (failure === 'email-taken') {
-    return (
-      <FormAlert testId="user-create-email-taken" title={<Trans>Цей email уже зайнятий</Trans>}>
-        <Trans>
-          Нічого не створено: користувач з email {email} уже є. Введене залишилось у формі.
-        </Trans>
-      </FormAlert>
-    )
-  }
-  if (failure === 'address-taken') {
-    return (
-      <FormAlert
-        testId="user-create-address-taken"
-        title={<Trans>Адреса вже належить іншому користувачу</Trans>}
-        actions={[
-          {
-            label: <Trans>Почати з іншим email</Trans>,
-            onClick: onOtherEmail,
-            testId: 'user-create-other-email',
-          },
-          ...(personalEmail
-            ? [
-                {
-                  label: <Trans>Створити без особистого email</Trans>,
-                  onClick: onWithoutPersonal,
-                  testId: 'user-create-without-personal',
-                },
-              ]
-            : []),
-        ]}
-      >
-        {personalEmail ? (
-          <Trans>
-            Нічого не створено. {email} або особистий email {personalEmail} уже використовує інший
-            користувач. Введене залишилось у формі.
-          </Trans>
-        ) : (
-          <Trans>
-            Нічого не створено. {email} уже використовує інший користувач. Введене залишилось у
-            формі.
-          </Trans>
-        )}
-      </FormAlert>
-    )
-  }
-  return (
-    <FormAlert
-      testId="user-create-failed"
-      title={
-        drop ? (
-          <Trans>Не вдалося створити дропа</Trans>
-        ) : (
-          <Trans>Не вдалося створити користувача</Trans>
-        )
-      }
-    >
-      {getApiErrorMessage(error, t`Сервер відхилив запит.`)}{' '}
-      <Trans>Нічого не створено, введене залишилось у формі.</Trans>
-    </FormAlert>
-  )
-}
-
-/** Both addresses of a request: a refusal of them is over once either is changed. */
-function addressesOf(value: { email: string; personalEmail: string }): string {
-  return `${value.email} ${value.personalEmail}`
-}
-
-function EditFailureAlert({ error }: { error: unknown }) {
-  const { t } = useLingui()
-  if (error instanceof ManagerShareNotSavedError) {
-    return (
-      <FormAlert
-        testId="user-edit-share-failed"
-        title={<Trans>Профіль збережено, але частку менеджера не збережено</Trans>}
-      >
-        {getApiErrorMessage(error.original, t`Спробуйте зберегти частку ще раз`)}
-      </FormAlert>
-    )
-  }
-  if (isUnknownOutcome(error)) {
-    return (
-      <FormAlert testId="user-edit-unknown" title={<Trans>Невідомо, чи зміни збережено</Trans>}>
-        <Trans>Відповідь не надійшла. Введене залишилось у формі, збережіть ще раз.</Trans>
-      </FormAlert>
-    )
-  }
-  return (
-    <FormAlert testId="user-edit-failed" title={<Trans>Не вдалося зберегти зміни</Trans>}>
-      {getApiErrorMessage(error, t`Дані залишилися у формі, спробуйте ще раз.`)}
-    </FormAlert>
-  )
-}
-
-function ContractFailure({ error }: { error: unknown }) {
-  const { t } = useLingui()
-  return error instanceof ContractNotReadyError ? (
-    <FormAlert
-      testId="user-contract-ready-failed"
-      title={<Trans>Не вдалося позначити контракт готовим до підписання</Trans>}
-    >
-      {getApiErrorMessage(error.original, t`Текст збережено як чернетку. Спробуйте ще раз.`)}
-    </FormAlert>
-  ) : (
-    <FormAlert
-      testId="user-contract-save-failed"
-      title={<Trans>Не вдалося зберегти контракт</Trans>}
-    >
-      {getApiErrorMessage(error, t`Текст залишився в редакторі. Спробуйте ще раз.`)}
-    </FormAlert>
-  )
-}
+const projectName = (project: { companyName: string; name: string } | undefined) =>
+  project && `${project.companyName}: ${project.name}`

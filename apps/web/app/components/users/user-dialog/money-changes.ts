@@ -26,9 +26,21 @@ function salary(amount: unknown, currency: string | null | undefined): string | 
   return Number.isNaN(value) ? null : formatAmount(value, currency ?? 'USD')
 }
 
+/** The salary as typed and, for another currency, the USD amount that the request carries. */
+export function salaryText(
+  amount: unknown,
+  currency: string,
+  usd: number | null | undefined,
+): string | null {
+  const typed = salary(amount, currency)
+  return typed === null || usd == null || currency === 'USD'
+    ? typed
+    : `${typed} (${formatAmount(usd, 'USD')})`
+}
+
 /**
  * The money of an edit that this save writes over: what a person is paid and where to. Read from the
- * request, so a value that is not sent is not listed; the salary shows as typed, not as converted.
+ * request, so a value that is not sent is not listed.
  */
 export function moneyChanges(
   request: EditRequest,
@@ -50,7 +62,7 @@ export function moneyChanges(
       'monthlySalary',
       msg`Місячна зарплата`,
       salary(user.monthlySalary, user.salaryCurrency),
-      salary(value.monthlySalary, value.salaryCurrency),
+      salaryText(value.monthlySalary, value.salaryCurrency, request.monthlySalary),
     )
   }
   if (request.seniorSharePercent !== undefined) {

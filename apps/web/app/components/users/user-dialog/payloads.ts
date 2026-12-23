@@ -12,6 +12,7 @@ import type { Currency } from '@/components/ui/amount-currency-input'
 import { hasRealPhone } from '@/lib/format-phone'
 import { parseStrictAmount } from '@/lib/utils'
 import { type Role, normalizeTelegram } from '../constants'
+import { DEFAULT_DROP_SHARE_PERCENT } from './form-defaults'
 import type { SeededTeamSnapshot } from './useTeamSelection'
 import { convertAmount } from '@/routes/_authenticated/finance/constants'
 import { defaultPaymentMethod, type ExchangeRates } from './validation'
@@ -66,18 +67,34 @@ export type CreateUserFormValue = {
   registrationAddress: string
 }
 
-/** Convert the salary field to USD if needed. Backend stores USD numeric. */
+/**
+ * The salary field in USD, which is what the backend stores. `null`: there is no amount to send;
+ * `undefined`: there is one, but no rate to convert it with, so it must not be sent at all.
+ */
 export function computeMonthlySalaryUsd(args: {
   monthlySalary: unknown
   salaryCurrency: Currency
   exchangeRates: ExchangeRates | undefined
-}): number | null {
+}): number | null | undefined {
   const { monthlySalary, salaryCurrency, exchangeRates } = args
   const num = parseStrictAmount(String(monthlySalary))
   if (!isFinite(num) || num < 0) return null
-  // No usable rate: NaN, which the form and the schema refuse. The typed number would be saved as USD,
-  // and `null` would clear the salary.
-  return Number((convertAmount(num, salaryCurrency, 'USD', exchangeRates) ?? NaN).toFixed(2))
+  const usd = convertAmount(num, salaryCurrency, 'USD', exchangeRates)
+  return usd === null ? undefined : Number(usd.toFixed(2))
+}
+
+/** Does the form hold another salary than `user`? The same amount in other digits is no change. */
+export function isSalaryChanged(
+  value: { monthlySalary: unknown; salaryCurrency: Currency },
+  user: Pick<UserProfileDto, 'monthlySalary' | 'salaryCurrency'> | null,
+): boolean {
+  const now = String(value.monthlySalary ?? '').trim()
+  const was = String(user?.monthlySalary ?? '').trim()
+  if (now === '' || was === '') return now !== was
+  return (
+    parseStrictAmount(now) !== parseStrictAmount(was) ||
+    value.salaryCurrency !== (user?.salaryCurrency ?? 'USD')
+  )
 }
 
 /** Everything the CREATE payload closes over beyond the form `value`. */
@@ -281,7 +298,7 @@ export type EditUserFormValue = {
 
 /** Everything the EDIT payload closes over beyond the form `value`. */
 export type EditUserPayloadDeps = CreateUserPayloadDeps & {
-  /** SERVER snapshot — change-detection compares against this, never the form's initial. */
+  /** The user the form was seeded with: money that still equals it stays off the wire (H-1). */
   editingUser: UserProfileDto | null
   /** The senior's team as seeded from the server (`useTeamSelection`); null until seeded. */
   seededTeam: SeededTeamSnapshot | null
@@ -359,7 +376,10 @@ export function buildEditUpdatePayload(
     // The field renders and submits fine, but nothing carried the new
     // value to the PATCH body, so admin edits never persisted.
     ...(isDrop && {
-      dropSharePercent: value.dropSharePercent,
+      ...(!!editingUser &&
+        value.dropSharePercent !== (editingUser.dropSharePercent ?? DEFAULT_DROP_SHARE_PERCENT) && {
+          dropSharePercent: value.dropSharePercent,
+        }),
     }),
     // DROP has no salary field in the finance section (Section 4 renders
     // SENIOR-slider / DROP-slider / salary-field, mutually exclusive) —
@@ -368,7 +388,8 @@ export function buildEditUpdatePayload(
     ...(!isSenior &&
       value.role !== 'DROP' &&
       // the PATCH sends no role, so the stored role decides (a MANAGER has no salary)
-      (editingUser?.role ?? value.role) !== 'MANAGER' && {
+      (editingUser?.role ?? value.role) !== 'MANAGER' &&
+      isSalaryChanged(value, editingUser) && {
         monthlySalary: value.monthlySalary
           ? computeMonthlySalaryUsd({
               monthlySalary: value.monthlySalary,

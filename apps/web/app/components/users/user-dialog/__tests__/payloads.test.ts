@@ -9,7 +9,7 @@ import {
   type CreateUserFormValue,
   type EditUserFormValue,
 } from '../payloads'
-import { adminUpdateUserSchema, type UserProfileDto } from '@crm/shared'
+import type { UserProfileDto } from '@crm/shared'
 import type { Currency } from '@/components/ui/amount-currency-input'
 import type { ExchangeRates } from '../validation'
 
@@ -52,21 +52,14 @@ describe('computeMonthlySalaryUsd', () => {
     expect(run('9'.repeat(400), 'USD', RATES)).toBeNull()
   })
 
-  it.each(['USD', 'USDT'] as const)('needs no rate for %s', (currency) => {
-    expect(run('1500.75', currency)).toBe(1500.75)
-  })
-
-  // Never the typed number (40 000 UAH is not 40 000 USD), and never null: null clears the stored salary.
-  it.each([
-    ['EUR', undefined],
-    ['UAH', undefined],
-    ['EUR', { ...RATES, eurUah: '0' }],
-    ['UAH', { ...RATES, usdUah: '0' }],
-  ] as const)('%s with rates %j is NaN, which the request schema refuses', (currency, rates) => {
-    const monthlySalary = run('40000', currency, rates)
-    expect(monthlySalary).toBeNaN()
-    expect(adminUpdateUserSchema.safeParse({ monthlySalary }).success).toBe(false)
-    expect(adminUpdateUserSchema.safeParse({ monthlySalary: 40000 }).success).toBe(true)
+  it('without a rate a UAH or EUR amount has no value, and USD / USDT need none', () => {
+    expect(run('48000', 'UAH')).toBeUndefined()
+    expect(run('48000', 'EUR')).toBeUndefined()
+    expect(run('48000', 'EUR', { ...RATES, usdUah: '' })).toBeUndefined()
+    expect(run('48000', 'EUR', { ...RATES, eurUah: '0' })).toBeUndefined()
+    expect(run('48000', 'UAH', { ...RATES, usdUah: '0' })).toBeUndefined()
+    expect(run('1500.555', 'USD')).toBe(1500.56)
+    expect(run('1500', 'USDT')).toBe(1500)
   })
 
   it('stringifies non-string input (number) before parsing', () => {
@@ -485,13 +478,12 @@ describe('buildCreateUserPayload', () => {
       })
     })
 
-    it('never sends the raw number when no rates are loaded', () => {
+    it('sends no salary when there is no rate to convert it with', () => {
       const payload = buildCreateUserPayload(
         makeValue({ role: 'HR', monthlySalary: '1500', salaryCurrency: 'EUR' }),
         { hrIds: [], exchangeRates: undefined },
       )
-      expect(payload.monthlySalary).toBeNaN()
-      expect(payload.salaryCurrency).toBe('USD')
+      expect(payload.monthlySalary).toBeUndefined()
     })
 
     it('an unparseable non-blank salary yields monthlySalary undefined but keeps salaryCurrency', () => {
@@ -1127,10 +1119,10 @@ describe('buildEditUpdatePayload', () => {
   })
 
   it('non-SENIOR: blank salary sends null (clear), still with salaryCurrency USD', () => {
-    const p = buildEditUpdatePayload(
-      makeEditValue({ role: 'JUNIOR', monthlySalary: '' }),
-      EDIT_DEPS,
-    )
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'JUNIOR', monthlySalary: '' }), {
+      ...EDIT_DEPS,
+      editingUser: { ...SNAPSHOT, monthlySalary: '100.00' } as UserProfileDto,
+    })
     expect(p.monthlySalary).toBeNull()
     expect(p.salaryCurrency).toBe('USD')
   })

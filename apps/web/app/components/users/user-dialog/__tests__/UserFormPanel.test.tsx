@@ -22,7 +22,7 @@ function panel({ children, ...props }: Partial<UserFormPanelProps> = {}) {
         docked
         dirty={false}
         title="Створення"
-        description="Новий користувач"
+        name="Новий користувач"
         closeLabel="Скасувати"
         status={null}
         primary={{ label: 'Далі', onClick: onPrimary, testId: 'primary' }}
