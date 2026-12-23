@@ -170,7 +170,6 @@ export class JobSourceCollector {
   private async createSuggestions(postings: JobPosting[]): Promise<number> {
     if (postings.length === 0) return 0
     const seniorIds = await this.findEligibleSeniorIds()
-    if (seniorIds.length === 0) return 0
 
     let inserted = 0
     for (const seniorId of seniorIds) {
@@ -251,12 +250,12 @@ export class JobSourceCollector {
     for (let attempt = 1; attempt <= CHARGE_BUDGET_MAX_ATTEMPTS; attempt += 1) {
       const state = budgetStateOf(current)
       const budget = resolveBudget(state, now)
-      if (!budget.limited) return
 
       if (budget.exhausted) {
         throw new JobSourceBudgetExhaustedError(current.type, budget.limit ?? 0, budget.resetsAt)
       }
 
+      // No limit: `exhausted` is never true and there is nothing to write.
       const next = spendBudget(state, now)
       if (!next) return
 
