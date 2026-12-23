@@ -1213,6 +1213,9 @@ production container, database, volume or compose project.
 - **`schema_newer_than_backup`** (`not_run`): a declared table is missing, but
   the backup is older than the deployed schema change. Re-run the drill after
   the next nightly backup; if it still reports the table missing, it is `bad`.
+  The schema time is the merge, not the deploy: a `bad tables_missing` that
+  names only a table added since the last deploy before the backup is that
+  gap; it clears on the next nightly backup.
 - **First drill after this lands:** start it by hand (command above). If it
   reports `core_empty` for a table that is legitimately empty in production,
   remove that table from `DEFAULT_CORE_TABLES` in the script; do not ignore

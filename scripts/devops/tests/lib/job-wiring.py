@@ -3,6 +3,7 @@
 
   job-wiring.py <workflow.yml> --anchor RE [--require RE]... [--forbid RE]...
                 [--top-require RE]... [--step-require 'STEP_RE::RE']...
+                [--require-line LITERAL]...
 
 Splits the file into jobs (keys indented two spaces under `jobs:`), drops
 comment lines, and picks the job whose text matches --anchor (the step that
@@ -10,6 +11,9 @@ must not disappear). Fails when no job matches, when a --require does not
 match that job, when a --forbid does, or when a --top-require does not match
 the text before `jobs:` (triggers, concurrency), or when the first step
 (`      - ` item) of that job matching STEP_RE lacks RE. Regexes are MULTILINE.
+--require-line pins a whole line verbatim (leading/trailing blanks ignored) and
+fails unless it occurs exactly once in the job, so changing or duplicating the
+line is caught, not only deleting it.
 A text check, not a YAML parser: enough to fail when a step or a guard
 condition is deleted, which is what a wiring test is for.
 """
@@ -26,6 +30,7 @@ def main() -> int:
     ap.add_argument("--forbid", action="append", default=[])
     ap.add_argument("--top-require", action="append", default=[])
     ap.add_argument("--step-require", action="append", default=[])
+    ap.add_argument("--require-line", action="append", default=[])
     a = ap.parse_args()
     try:
         lines = open(a.workflow, encoding="utf-8").read().splitlines()
@@ -63,6 +68,11 @@ def main() -> int:
     for rx in a.require:
         if not re.search(rx, text, flags):
             print(f"FAIL: job '{name}' lacks /{rx}/")
+            bad += 1
+    for lit in a.require_line:
+        n = len(re.findall(r"(?m)^[ \t]*" + re.escape(lit.strip()) + r"[ \t]*$", text))
+        if n != 1:
+            print(f"FAIL: job '{name}' has line {lit.strip()!r} {n} times, not once")
             bad += 1
     steps = re.split(r"(?m)^(?=      - )", text)
     for pair in a.step_require:

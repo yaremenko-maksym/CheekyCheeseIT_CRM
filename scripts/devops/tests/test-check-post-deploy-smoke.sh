@@ -215,8 +215,22 @@ assert_red "a non-hex EXPECTED_COMMIT refuses to run" --contains "EXPECTED_COMMI
 # The smoke is worthless if the job that runs it is deleted or loses its
 # guard condition; these cases fail the guard-test suite when that happens.
 DEPLOY_YML="$REPO_ROOT/.github/workflows/deploy.yml"
+# Every line the verdict or the alert reads, pinned verbatim: a changed,
+# duplicated or deleted line is red (one mutated copy per pin below).
+mapfile -t SMOKE_PINS <<'PINS'
+name: Post-deploy smoke
+needs: [build, deploy]
+if: ${{ needs.deploy.result == 'success' }}
+timeout-minutes: 10
+contents: read
+EXPECTED_COMMIT: ${{ needs.build.outputs.image_tag }}
+SMOKE_ALLOW_UNKNOWN_COMMIT: ${{ inputs.image_tag != '' && '1' || '' }}
+run: python3 scripts/devops/check-post-deploy-smoke.py
+PINS
 smoke_wiring() {
-  python3 "$LIB_DIR/job-wiring.py" "$1" \
+  local pin args=()
+  for pin in "${SMOKE_PINS[@]}"; do args+=(--require-line "$pin"); done
+  python3 "$LIB_DIR/job-wiring.py" "$1" "${args[@]}" \
     --anchor '^\s+run: python3 scripts/devops/check-post-deploy-smoke\.py\s*$' \
     --require '^    needs: \[[^]]*\bdeploy\b[^]]*\]' \
     --require "^    if: \\$\\{\\{ needs\\.deploy\\.result == 'success' \\}\\}" \
@@ -248,5 +262,14 @@ assert_red "wiring: a smoke job handed a secret is red" --contains "secrets" \
 sed "s/inputs.image_tag != '' \&\& '1'/'1'/" "$DEPLOY_YML" >"$WS/always-unknown.yml"
 assert_red "wiring: a smoke that always accepts an unknown commit is red" \
   --contains "SMOKE_ALLOW_UNKNOWN_COMMIT" -- smoke_wiring "$WS/always-unknown.yml"
+# One mutated copy per pinned line; each must be red on its own.
+assert_green "every pinned line of the smoke job can be mutated on its own" \
+  -- python3 "$LIB_DIR/mutate-line.py" "$DEPLOY_YML" smoke "$WS/smoke-pins" "${SMOKE_PINS[@]}"
+i=0
+for pin in "${SMOKE_PINS[@]}"; do
+  i=$((i + 1))
+  assert_red "wiring: pinned line changed: $pin" --contains "FAIL" \
+    -- smoke_wiring "$WS/smoke-pins/$i.yml"
+done
 
 guard_test_summary "check-post-deploy-smoke"

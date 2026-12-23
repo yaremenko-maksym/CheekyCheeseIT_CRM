@@ -133,10 +133,15 @@ else
   # else. `set -a` so plain KEY=value lines in the file become env for the
   # `aws` invocation below without listing each var by name (aws CLI reads
   # AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY from env automatically).
-  set -a
+  # Errors while sourcing are hidden (they can quote a line of the file); a
+  # failed line ends as not_configured below, like a missing variable.
+  ENV_BAD=0
+  trap 'ENV_BAD=1' ERR
+  set +eu -a
   # shellcheck disable=SC1090  # dynamic path by design (VPS-local config file)
-  . "$CRM_BACKUP_ENV_FILE"
-  set +a
+  . "$CRM_BACKUP_ENV_FILE" 2>/dev/null
+  set -eu +a
+  trap - ERR
 
   MISSING=""
   for var in S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_REGION; do
@@ -147,6 +152,11 @@ else
   if [ -n "$MISSING" ]; then
     # Variable NAMES only (never values) — safe to log, useful to fix.
     echo "check-backup-freshness: ${CRM_BACKUP_ENV_FILE} is missing required var(s): ${MISSING}" >&2
+    emit not_configured none n/a
+    exit 0
+  fi
+  if [ "$ENV_BAD" = 1 ]; then
+    echo "check-backup-freshness: ${CRM_BACKUP_ENV_FILE} has a line that does not parse" >&2
     emit not_configured none n/a
     exit 0
   fi

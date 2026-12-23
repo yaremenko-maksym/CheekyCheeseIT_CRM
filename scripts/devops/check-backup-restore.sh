@@ -312,6 +312,7 @@ for tool in docker aws gzip python3 df timeout flock find; do
 done
 
 # One drill at a time: fd 9 stays open, so the lock lasts until the drill exits.
+umask 077
 exec 9>>"$DRILL_LOCK_FILE" || result not_run lock_failed
 flock -n 9 || result not_run busy
 
@@ -319,10 +320,15 @@ flock -n 9 || result not_run busy
 #    stale variable cannot stand in for a missing line.
 [ -f "$CRM_BACKUP_ENV_FILE" ] || result not_run not_configured
 unset S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_REGION S3_ENDPOINT
-set -a
+# Errors while sourcing are hidden (they can quote a line of the file) and a
+# failed line ends the drill as not_configured, like a missing variable.
+ENV_BAD=0
+trap 'ENV_BAD=1' ERR
+set +eu -a
 # shellcheck disable=SC1090
-. "$CRM_BACKUP_ENV_FILE"
-set +a
+. "$CRM_BACKUP_ENV_FILE" 2>/dev/null
+set -eu +a
+trap - ERR
 # The env file also holds the database password; the drill never needs it.
 unset POSTGRES_PASSWORD
 for var in S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_REGION; do
@@ -331,6 +337,10 @@ for var in S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_REGION; do
     result not_run not_configured
   fi
 done
+if [ "$ENV_BAD" = 1 ]; then
+  echo "check-backup-restore: ${CRM_BACKUP_ENV_FILE} has a line that does not parse" >&2
+  result not_run not_configured
+fi
 AWS_EXTRA_ARGS=()
 if [ -n "${S3_ENDPOINT:-}" ]; then
   AWS_EXTRA_ARGS+=(--endpoint-url "${S3_ENDPOINT}")
@@ -356,12 +366,12 @@ find "$DRILL_TMP_ROOT" -maxdepth 1 -type d -name 'crm-restore-drill.*' -user "$(
   -mmin +$((WATCHDOG_AFTER / 60 + 1)) -exec rm -rf -- {} + 2>/dev/null || true
 LEFT_RE='^crm-restore-drill-([0-9]+)-[0-9]+$'
 for n in $(docker ps -a --filter 'name=^crm-restore-drill-' --format '{{.Names}}' 2>/dev/null || true); do
-  if [[ "$n" =~ $LEFT_RE ]] && [ $((START - BASH_REMATCH[1])) -gt "$WATCHDOG_AFTER" ]; then
+  if [[ "$n" =~ $LEFT_RE ]] && [ $((START - 10#${BASH_REMATCH[1]})) -gt "$WATCHDOG_AFTER" ]; then
     docker rm -f -v "$n" >/dev/null 2>&1 || true
   fi
 done
 for n in $(docker volume ls -q --filter 'name=^crm-restore-drill-' 2>/dev/null || true); do
-  if [[ "$n" =~ $LEFT_RE ]] && [ $((START - BASH_REMATCH[1])) -gt "$WATCHDOG_AFTER" ]; then
+  if [[ "$n" =~ $LEFT_RE ]] && [ $((START - 10#${BASH_REMATCH[1]})) -gt "$WATCHDOG_AFTER" ]; then
     docker volume rm "$n" >/dev/null 2>&1 || true
   fi
 done
@@ -408,8 +418,7 @@ MEM_AVAILABLE_MB=$(awk '/^MemAvailable:/ { print int($2 / 1024); exit }' "$MEMIN
 [[ "$MEM_AVAILABLE_MB" =~ ^[0-9]+$ ]] || { MEM_AVAILABLE_MB=none; result not_run memory_unreadable; }
 [ "$MEM_AVAILABLE_MB" -ge "$DRILL_MEM_MIN_MB" ] || result not_run low_memory
 
-# 5. download into a private temp dir and test the archive.
-umask 077
+# 5. download into a private temp dir and test the archive (umask 077 is set above).
 WORK="$(mktemp -d "${DRILL_TMP_ROOT%/}/crm-restore-drill.XXXXXX")"
 chmod 700 "$WORK"
 # A detached watchdog removes the container, the volume and the dump if this
@@ -417,13 +426,14 @@ chmod 700 "$WORK"
 # Started before the download, so the dump is covered too. Values go in as
 # arguments, never spliced into the command text.
 # An empty environment with a fixed PATH: nothing from the env file reaches it.
+# fd 9 (the drill lock) is closed for it, so its sleep never holds the lock.
 # shellcheck disable=SC2016
 WATCHDOG_BODY='sleep "$1"; docker rm -f -v "$2"; docker volume rm "$2"; rm -rf -- "$3"'
 WATCHDOG_ENV=(env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin)
 if command -v setsid >/dev/null 2>&1; then
-  setsid "${WATCHDOG_ENV[@]}" sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" >/dev/null 2>&1 </dev/null &
+  setsid "${WATCHDOG_ENV[@]}" sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" 9>&- >/dev/null 2>&1 </dev/null &
 else
-  nohup "${WATCHDOG_ENV[@]}" sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" >/dev/null 2>&1 </dev/null &
+  nohup "${WATCHDOG_ENV[@]}" sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" 9>&- >/dev/null 2>&1 </dev/null &
 fi
 WATCHDOG_PID=$!
 DUMP="$WORK/dump.sql.gz"
@@ -528,6 +538,10 @@ fi
 
 # A1 (F4): a declared table missing from a backup taken before the deployed
 # schema change is explained by the backup's age: not_run, never bad.
+# Limit: SCHEMA_EPOCH is the merge time, but a table reaches production at
+# deploy. A backup taken between the two reports a new table as tables_missing
+# (bad). No margin: one wide enough for a weekly deploy would turn every missing
+# table into not_run for a week, and both verdicts alert anyway.
 schema_newer=0
 if [[ "$BACKUP_EPOCH" =~ ^[0-9]+$ ]] && [ -n "$SCHEMA_EPOCH" ] && [ "$BACKUP_EPOCH" -lt "$SCHEMA_EPOCH" ]; then
   schema_newer=1

@@ -82,11 +82,13 @@ printf "/dev/fake 99999999 1 %s 1%% /\n" "$kb"'
 # background like setsid would (the drill kills it by PID on exit).
 guard_test_shim "$SHIMS" setsid '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_SETSID_LOG"
+if { : >&9; } 2>/dev/null; then echo "fd 9 open" >>"$FAKE_SETSID_LOG.fd9"; fi
 exec "$@"'
 
 # flock is util-linux too: the shim answers busy when FAKE_FLOCK_RC says so.
 guard_test_shim "$SHIMS" flock '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG.flock"
+umask >"$FAKE_DOCKER_LOG.umask"
 exit "${FAKE_FLOCK_RC:-0}"'
 
 cat >"$WS/backup.env" <<'EOF'
@@ -120,7 +122,7 @@ drill() {
   : >"$WS/aws.log"
   : >"$WS/leak.log"
   : >"$WS/setsid.log"
-  rm -f "$WS/verify.sql"
+  rm -f "$WS/verify.sql" "$WS/setsid.log.fd9" "$LOG.umask"
   env PATH="$SHIMS/bin:$PATH" \
     FAKE_LEAK_LOG="$WS/leak.log" FAKE_SETSID_LOG="$WS/setsid.log" FAKE_VERIFY_SQL="$WS/verify.sql" \
     MEMINFO_FILE="$WS/meminfo" DRILL_LOCK_FILE="$WS/drill.lock" \
@@ -207,6 +209,10 @@ assert_green "ok run: POSTGRES_PASSWORD from the env file never reaches docker o
 assert_green "ok run: the watchdog starts with an empty environment and a fixed PATH" \
   -- grep -q -- "^env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c " "$WS/setsid.log"
 assert_green "ok run: the drill holds a non-blocking lock" -- grep -qx -- "-n 9" "$LOG.flock"
+assert_green "ok run: the watchdog does not inherit the lock fd" -- test ! -e "$WS/setsid.log.fd9"
+assert_green "both watchdog launch lines close the lock fd" -- \
+  bash -c "[ \"\$(grep -cE '^ *(setsid|nohup) .*9>&- ' '$DRILL')\" = 2 ]"
+assert_green "ok run: the lock file is opened under umask 077" -- grep -qx "0077" "$LOG.umask"
 assert_green "ok run: the verify query sent is the one --verify-sql prints (the one CI runs for real)" \
   -- bash -c "DECLARED_TABLES=projects,transactions,users CORE_TABLES=users,projects,transactions \
     bash '$DRILL' --verify-sql | diff -q - '$WS/verify.sql'"
@@ -225,6 +231,10 @@ assert_green "empty bucket: not_run no_backup" \
   --contains "STATUS=not_run" --contains "REASON=no_backup" -- drill FAKE_NO_BACKUP=1
 assert_green "another drill holds the lock: not_run busy, nothing else runs" \
   --contains "STATUS=not_run" --contains "REASON=busy" -- drill FAKE_FLOCK_RC=1
+{ cat "$WS/backup.env"; echo "SENTINEL_MALFORMED_LINE oops"; } >"$WS/malformed.env"
+assert_green "a malformed env-file line: not_run not_configured, its text never printed" \
+  --contains "STATUS=not_run" --contains "REASON=not_configured" \
+  --not-contains "SENTINEL_MALFORMED_LINE" -- drill CRM_BACKUP_ENV_FILE="$WS/malformed.env"
 assert_green "busy: no container started, nothing downloaded" \
   -- bash -c "! grep -q '^run ' '$LOG' && ! grep -q 's3 cp' '$WS/aws.log'"
 assert_green "low memory: not_run low_memory before any container" \
@@ -247,7 +257,7 @@ assert_green "postgres never gets ready: not_run container_failed" \
 assert_green "container_failed run still cleans up by exact name" -- cleaned
 assert_green "restore cut off by the wall-clock limit: not_run timeout" \
   --contains "STATUS=not_run" --contains "REASON=timeout" \
-  -- drill FAKE_RESTORE_SLEEP=20 DRILL_LIMIT_SECONDS=3
+  -- drill FAKE_RESTORE_SLEEP=20 DRILL_LIMIT_SECONDS=7
 assert_green "timeout run still cleans up by exact name" -- cleaned
 assert_green "connection lost mid-restore (psql exit 2): not_run restore_interrupted" \
   --contains "STATUS=not_run" --contains "REASON=restore_interrupted" -- drill FAKE_RESTORE_RC=2
@@ -273,6 +283,9 @@ assert_green "sweep: a fresh drill temp dir and another dir are kept" \
   -- test -d "$WS/tmp/crm-restore-drill.NEWdir" -a -d "$WS/tmp/keep-me"
 assert_green "sweep: the drill itself still runs: STATUS=ok" -- grep -q "STATUS=ok" "$WS/sweep.out"
 assert_green "sweep: never a prune" -- bash -c "! grep -q prune '$LOG'"
+drill FAKE_PS_NAMES="crm-restore-drill-0999-1" FAKE_VOL_NAMES="crm-restore-drill-0999-1" >"$WS/sweep0.out"
+assert_green "sweep: a leftover name with a leading zero is read as decimal, the drill goes on" \
+  -- bash -c "grep -q 'STATUS=ok' '$WS/sweep0.out' && grep -qx 'rm -f -v crm-restore-drill-0999-1' '$LOG' && grep -qx 'volume rm crm-restore-drill-0999-1' '$LOG'"
 rm -rf "$WS/tmp/crm-restore-drill.NEWdir" "$WS/tmp/keep-me"
 
 # ── the backup is bad (bad) ───────────────────────────────────────────────────
@@ -408,8 +421,59 @@ assert_green "lister: the real repo schema declares tables (smoke on the live tr
 # The drill is worthless if its step, its schedule or its alert is deleted;
 # these cases fail the guard-test suite when that happens.
 DRILL_YML="$REPO_ROOT/.github/workflows/restore-drill.yml"
+# Every line the verdict or the alert reads, pinned verbatim: a changed,
+# duplicated or deleted line is red (one mutated copy per pin below).
+mapfile -t DRILL_PINS <<'PINS'
+if: ${{ github.ref == 'refs/heads/main' }}
+timeout-minutes: 70
+issues: write
+PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
+fetch-depth: 0
+id: prep
+commit="$(curl -fsS --max-time 20 --retry 2 https://app.cheekycheese.tech/api/health | jq -r '.commit // empty')"
+git archive "$sha" apps/api/src/database | tar -x -C "$dir"
+tables="$(bash scripts/devops/check-backup-restore.sh --list-declared-tables "$dir/apps/api/src/database")"
+schema_epoch="$(git log -1 --first-parent --format=%ct "$sha" -- apps/api/src/database)"
+echo "sha=$sha"
+echo "tables=$tables"
+echo "schema_epoch=$schema_epoch"
+id: drill_copy
+if: ${{ steps.prep.outcome == 'success' }}
+source: 'scripts/devops/check-backup-restore.sh'
+target: '/opt/crm'
+id: drill_ssh
+if: ${{ steps.prep.outcome == 'success' && steps.drill_copy.outcome == 'success' }}
+DECLARED_TABLES: ${{ steps.prep.outputs.tables }}
+SCHEMA_EPOCH: ${{ steps.prep.outputs.schema_epoch }}
+envs: DECLARED_TABLES,SCHEMA_EPOCH
+command_timeout: 60m
+capture_stdout: true
+script: timeout -k 120 3000 bash /opt/crm/scripts/devops/check-backup-restore.sh
+id: drill_status
+PREP_OUTCOME: ${{ steps.prep.outcome }}
+COPY_OUTCOME: ${{ steps.drill_copy.outcome }}
+SSH_OUTCOME: ${{ steps.drill_ssh.outcome }}
+SSH_STDOUT: ${{ steps.drill_ssh.outputs.stdout }}
+run: bash scripts/devops/check-backup-restore.sh --interpret
+id: channel
+PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+PUBLIC_REPO: ${{ github.repository }}
+run: ./scripts/devops/resolve-alert-channel.sh
+GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+ALERT_REPO: ${{ steps.channel.outputs.repo }}
+RESULT: ${{ steps.drill_status.outputs.verdict == 'ok' && 'success' || 'failure' }}
+FAILED_LEGS: ${{ format('{0} {1}', steps.drill_status.outputs.verdict || 'unknown', steps.drill_status.outputs.detail) }}
+COMMIT_SHA: ${{ steps.prep.outputs.sha || github.sha }}
+RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+KIND: restore-drill
+run: ./scripts/devops/post-merge-alert.sh
+VERDICT: ${{ steps.drill_status.outputs.verdict }}
+if [ "$VERDICT" != "ok" ]; then
+PINS
 drill_wiring() {
-  python3 "$LIB_DIR/job-wiring.py" "$1" \
+  local pin args=()
+  for pin in "${DRILL_PINS[@]}"; do args+=(--require-line "$pin"); done
+  python3 "$LIB_DIR/job-wiring.py" "$1" "${args[@]}" \
     --anchor '^\s+script: timeout -k [0-9]+ [0-9]+ bash /opt/crm/scripts/devops/check-backup-restore\.sh\s*$' \
     --top-require "^    - cron: '[0-9]+ [0-9]+ [0-9]+ \\* \\*'" \
     --require "source: 'scripts/devops/check-backup-restore\\.sh'" \
@@ -472,6 +536,15 @@ open(sys.argv[3], "w", encoding="utf-8").write("".join(steps))
 PY
   assert_red "wiring: the '$step' step without if: always() is red" --contains "always" \
     -- drill_wiring "$WS/m-always.yml"
+done
+# One mutated copy per pinned line; each must be red on its own.
+assert_green "every pinned line of the drill job can be mutated on its own" \
+  -- python3 "$LIB_DIR/mutate-line.py" "$DRILL_YML" drill "$WS/drill-pins" "${DRILL_PINS[@]}"
+i=0
+for pin in "${DRILL_PINS[@]}"; do
+  i=$((i + 1))
+  assert_red "wiring: pinned line changed: $pin" --contains "FAIL" \
+    -- drill_wiring "$WS/drill-pins/$i.yml"
 done
 
 guard_test_summary "check-backup-restore"

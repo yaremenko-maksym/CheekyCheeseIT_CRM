@@ -189,6 +189,15 @@ assert_red_signal "ambient AWS creds in the caller's env do NOT make an incomple
   --not-contains "STATUS=fresh" \
   -- run_guard_with_ambient_creds "$FRESH_SHIM" "$INCOMPLETE_ENV_FILE"
 
+# A malformed line in the config file: its text never reaches the job log, and
+# the verdict is not_configured even though the four variables are set.
+{ cat "$ENV_FILE"; echo "SENTINEL_MALFORMED_LINE oops"; } >"$WS/malformed.env"
+assert_red_signal "a malformed config line -> not_configured, its text never printed" \
+  --contains "STATUS=not_configured" \
+  --not-contains "SENTINEL_MALFORMED_LINE" \
+  --not-contains "STATUS=fresh" \
+  -- run_guard "$FRESH_SHIM" "$WS/malformed.env"
+
 # The other half of that same fix — see run_guard_recording_args's comment for
 # why this needs the invocation and not the verdict.
 assert_green "an inherited S3_ENDPOINT never reaches the S3 query when the config omits it" \
