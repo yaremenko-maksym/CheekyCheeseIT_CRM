@@ -678,6 +678,7 @@ describe('the preview', () => {
     )
     fireEvent.click(screen.getByTestId('preview-dialog-refresh'))
     expect(await screen.findByText(LOADING)).toBeInTheDocument()
+    expect(screen.queryByTitle(/contract-preview/)).not.toBeInTheDocument()
     expect(screen.queryByText(FAILED)).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('preview-dialog-close'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

@@ -111,6 +111,8 @@ describe('/admin/contracts', () => {
     api.get.mockRejectedValue(refused(500))
     await act(() => client.refetchQueries({ queryKey: ['contract-templates-all'] }))
     expect(client.getQueryState(['contract-templates-all'])?.status).toBe('error')
+    // The page hears of it a tick later.
+    await act(() => new Promise((done) => setTimeout(done, 5)))
     expect(screen.getByRole('table')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })

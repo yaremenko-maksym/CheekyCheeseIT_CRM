@@ -21,30 +21,33 @@ const LOADING: Pdf = { url: null, failed: false }
 function TemplatePdf({ body, role }: { body: string; role: ContractTargetRole }) {
   const [pdf, setPdf] = useState(LOADING)
   const [sent] = useState(body)
-  useEffect(() => {
-    const request = new AbortController()
-    let url: string | null = null
-    api
-      .post<Blob>(
-        '/contracts/templates/preview-pdf',
-        { bodyMarkdown: sent, role },
-        { responseType: 'blob', signal: request.signal },
-      )
-      .then((res) => {
-        if (request.signal.aborted) return
-        url = URL.createObjectURL(res.data)
-        setPdf({ url, failed: false })
-      })
-      .catch(() => {
-        // Stryker disable next-line ConditionalExpression: seen only when development mounts twice
-        if (!request.signal.aborted) setPdf({ url: null, failed: true })
-      })
-    return () => {
-      request.abort()
-      if (url) URL.revokeObjectURL(url)
-    }
+  useEffect(
+    () => {
+      const request = new AbortController()
+      let url: string | null = null
+      api
+        .post<Blob>(
+          '/contracts/templates/preview-pdf',
+          { bodyMarkdown: sent, role },
+          { responseType: 'blob', signal: request.signal },
+        )
+        .then((res) => {
+          if (request.signal.aborted) return
+          url = URL.createObjectURL(res.data)
+          setPdf({ url, failed: false })
+        })
+        .catch(() => {
+          // Stryker disable next-line ConditionalExpression: seen only when development mounts twice
+          if (!request.signal.aborted) setPdf({ url: null, failed: true })
+        })
+      return () => {
+        request.abort()
+        if (url) URL.revokeObjectURL(url)
+      }
+    },
     // Stryker disable next-line ArrayDeclaration: neither changes while this is on the page
-  }, [sent, role])
+    [sent, role],
+  )
   return (
     <PdfPreview
       blobUrl={pdf.url}

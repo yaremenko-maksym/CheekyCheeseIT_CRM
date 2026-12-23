@@ -35,13 +35,16 @@ export function useTemplatePublish(role: ContractTargetRole) {
 
   // Stryker disable next-line BooleanLiteral: the effect sets it before anything reads it
   const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
+  useEffect(
+    () => {
+      mounted.current = true
+      return () => {
+        mounted.current = false
+      }
+    },
     // Stryker disable next-line ArrayDeclaration: any constant list runs once
-  }, [])
+    [],
+  )
 
   const query = useQuery<ContractTemplateRow | null>({
     queryKey: templateKey(role),
