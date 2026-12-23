@@ -2,7 +2,7 @@
  * "Download" of a document on the card, the row and in the details, against a mocked HTTP client:
  * which endpoint is asked, what is saved or opened, and that a failure says so.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   RouterProvider,
@@ -25,6 +25,7 @@ import { api } from '@/lib/axios'
 import { DocumentCard } from '../document-card'
 import { DocumentRow } from '../document-row'
 import { DocumentDetailDialog } from '../document-detail-dialog'
+import { useDocumentDownload } from '@/hooks/use-document-download'
 
 const OWNER_ID = '00000000-0000-0000-0000-000000000002'
 const DOC_ID = '00000000-0000-0000-0000-000000000003'
@@ -65,6 +66,7 @@ const contract: Document = {
   mimeType: 'application/pdf',
   source: 'employee_contract',
 }
+const pdf: Document = { ...image, originalName: 'Act.pdf', mimeType: 'application/pdf' }
 
 const VIEWS = [
   ['card', 'document-download', (doc: Document) => <DocumentCard doc={doc} viewer={admin} />],
@@ -101,7 +103,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function clickDownload(view: React.ReactElement, testId: string, before = () => {}) {
+async function show(view: React.ReactElement, testId: string) {
   // The hook asks for a URL twice before it gives up; the test does not wait between.
   const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
   const router = createRouter({
@@ -115,7 +117,11 @@ async function clickDownload(view: React.ReactElement, testId: string, before = 
       </QueryClientProvider>
     </I18nTestProvider>,
   )
-  const button = await screen.findByTestId(testId)
+  return screen.findByTestId(testId)
+}
+
+async function clickDownload(view: React.ReactElement, testId: string, before = () => {}) {
+  const button = await show(view, testId)
   await waitFor(() => {
     expect(button).toBeEnabled()
     expect(button).not.toHaveAttribute('aria-disabled')
@@ -159,6 +165,18 @@ describe.each(VIEWS)('download from the %s', (_name, testId, view) => {
     await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
   })
 
+  it('a refusal after a success opens nothing, the old link neither', async () => {
+    get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
+    const button = await clickDownload(view(image), testId)
+    await waitFor(() => expect(open).toHaveBeenCalledOnce())
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    get.mockRejectedValue(new Error('404'))
+    fireEvent.click(button)
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED))
+    expect(open).toHaveBeenCalledOnce()
+  })
+
   it('sends one request while it waits, and the button can keep the focus', async () => {
     get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
     const button = await clickDownload(view(image), testId, () => {
@@ -188,4 +206,56 @@ it('a contract cannot be asked for twice while it is on its way', async () => {
   expect(button).toBeEnabled()
   fireEvent.click(button)
   expect(get).toHaveBeenCalledTimes(1)
+})
+
+it.each([VIEWS[0], VIEWS[1]])(
+  'the %s asks for no file before a click',
+  async (_name, testId, view) => {
+    await show(view(image), testId)
+    expect(get).not.toHaveBeenCalled()
+  },
+)
+
+it('without a document there is nothing to ask for', async () => {
+  const { result } = renderHook(() => useDocumentDownload(null, ''), {
+    wrapper: ({ children }) => (
+      <I18nTestProvider>
+        <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+      </I18nTestProvider>
+    ),
+  })
+  await act(() => result.current.download())
+  expect(get).not.toHaveBeenCalled()
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+describe('details with a preview', () => {
+  const [, testId, details] = VIEWS[2]
+
+  beforeEach(() => {
+    get.mockResolvedValue({ data: { url: 'https://files.test/file', expiresAt: '' } })
+  })
+
+  it.each([
+    ['a PDF is saved from it', pdf, ['blob:contract Act.pdf'], 0],
+    ['an image is asked for again', image, [], 1],
+  ])('loaded: %s', async (_case, doc, files, opened) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('file')))
+    await clickDownload(details(doc), testId, () => {
+      expect(URL.createObjectURL).toHaveBeenCalledOnce()
+    })
+
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(opened))
+    expect(saved).toEqual(files)
+  })
+
+  it.each([
+    ['the download of a PDF waits for it', pdf, true],
+    ['the download of an image does not', image, false],
+  ])('still loading: %s', async (_case, doc, waits) => {
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => undefined)))
+    const button = await show(details(doc), testId)
+    await waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+    expect(button).toHaveProperty('disabled', waits)
+  })
 })
