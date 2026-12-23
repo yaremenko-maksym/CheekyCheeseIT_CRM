@@ -117,6 +117,6 @@ export function jsonValid(route: Route, schema: ZodLike, body: unknown, status =
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
-export function noContent(route: Route) {
-  return route.fulfill({ status: 204, body: '' })
+export function noContent(route: Route, status = 204) {
+  return route.fulfill({ status, body: '' })
 }

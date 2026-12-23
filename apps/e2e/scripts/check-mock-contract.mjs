@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url'
 
 const E2E_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE = path.join(E2E_ROOT, 'scripts/mock-contract-baseline.json')
-// The helper module defines jsonOk / jsonValid; its own fulfill is not a mock.
-const EXCLUDED_FILES = new Set(['tests/fixtures/route-helpers.ts'])
+// No file is exempt: tests/fixtures/route-helpers.ts is counted too, pinned at the calls its
+// jsonOk / jsonValid / noContent definitions make, so a new raw helper there raises its count.
 const EXCLUDED_DIRS = new Set(['node_modules', 'playwright-report', 'test-results', 'blob-report'])
 const UPDATE_CMD = 'node apps/e2e/scripts/check-mock-contract.mjs --update'
 const CALL_RE = /(\.fulfill|(?<![\w$.])jsonOk)\s*\(/y
@@ -182,7 +182,7 @@ export function listFiles(dir = '') {
   return readdirSync(path.join(E2E_ROOT, dir), { withFileTypes: true }).flatMap((e) => {
     const rel = dir ? `${dir}/${e.name}` : e.name
     if (e.isDirectory()) return EXCLUDED_DIRS.has(e.name) ? [] : listFiles(rel)
-    return e.name.endsWith('.ts') && !EXCLUDED_FILES.has(rel) ? [rel] : []
+    return e.name.endsWith('.ts') ? [rel] : []
   })
 }
 

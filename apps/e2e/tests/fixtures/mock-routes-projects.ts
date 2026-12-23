@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { USERS, ALL_USERS, PROJECTS, INTERVIEWS, type MockUser } from './mock-data'
-import { API_RE, jsonOk, jsonValid, noContent } from './route-helpers'
+import { API_RE, jsonValid, noContent } from './route-helpers'
 import {
   projectCredentialSchema,
   revealResponseSchema,
@@ -62,20 +62,22 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
       avatarUrl: null,
     })
   })
+  // project-members.service addMember returns void: Nest answers 201 with an empty body.
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/members`), (r) =>
-    r.request().method() === 'DELETE' ? noContent(r) : jsonOk(r, PROJECTS[0], 201),
+    noContent(r, r.request().method() === 'DELETE' ? 204 : 201),
   )
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)$`), (r) => {
     if (r.request().method() === 'DELETE') return noContent(r)
     if (r.request().method() === 'GET') return jsonValid(r, projectDetailSchema, PROJECTS[0])
-    return jsonOk(r, { ...PROJECTS[0], ...(JSON.parse(r.request().postData() ?? '{}') as object) })
+    // PATCH answers mapProject (a ProjectDto), not the request echoed back.
+    return jsonValid(r, projectSchema, PROJECTS[0])
   })
   // Round 5: honor the `?archived=true|false` filter so the new «Все/Активные/Архив»
   // tabs return the expected slice of fixture projects. PROJECTS[0] is active
   // (archivedAt = null) and PROJECTS[1] is archived (archivedAt = timestamp).
   await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), (r) => {
     if (r.request().method() === 'POST') {
-      return jsonOk(r, { ...PROJECTS[0], id: 'new-project-id' }, 201)
+      return jsonValid(r, projectSchema, PROJECTS[0], 201)
     }
     const url = new URL(r.request().url())
     const archived = url.searchParams.get('archived') === 'true'
@@ -177,17 +179,16 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   })
 
   // Interviews
+  // interviews.service create / update / move all answer Promise<InterviewDto>.
   await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)/move`), (r) =>
-    jsonOk(r, { ...INTERVIEWS[0], stage: 'ENGLISH_CHECK' }),
+    jsonValid(r, interviewSchema, { ...INTERVIEWS[0], stage: 'ENGLISH_CHECK' }),
   )
   await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)$`), (r) =>
-    r.request().method() === 'DELETE'
-      ? noContent(r)
-      : jsonOk(r, { ...INTERVIEWS[0], ...(JSON.parse(r.request().postData() ?? '{}') as object) }),
+    r.request().method() === 'DELETE' ? noContent(r) : jsonValid(r, interviewSchema, INTERVIEWS[0]),
   )
   await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
-      ? jsonOk(r, { ...INTERVIEWS[0], id: 'new-interview-id' }, 201)
+      ? jsonValid(r, interviewSchema, INTERVIEWS[0], 201)
       : jsonValid(r, interviewSchema.array(), INTERVIEWS),
   )
 

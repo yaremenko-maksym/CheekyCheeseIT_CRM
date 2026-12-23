@@ -6,7 +6,6 @@ import {
   DROP_TEAM_VACANT,
   DROP_TEAM,
   ALL_TEAMS,
-  toMember,
   type MockUser,
 } from './mock-data'
 import { buildAdminViewingUser, buildSelfView } from './view-builders'
@@ -94,6 +93,9 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   )
 
   // Users — register specific sub-routes before the generic one
+  // Raw, schema rejects the real answer: every user write (PATCH me, me/requisites, :id, unarchive,
+  // POST /users) answers the raw `users` row, which carries keys userProfileSchema does not
+  // declare (googleId, locale, adminUntil, createdById, updatedAt, pendingSeniorSharePercent).
   // /users/me — profile shell expects UserWithPermissionsResponse shape
   await page.route(`${API_GLOB}/users/me`, (r) =>
     r.request().method() === 'PATCH'
@@ -102,10 +104,6 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   )
   // /users/me/requisites — PATCH for self requisites update
   await page.route(`${API_GLOB}/users/me/requisites`, (r) =>
-    jsonOk(r, { ...user, ...(JSON.parse(r.request().postData() ?? '{}') as object) }),
-  )
-  // /users/:id/role — PATCH for admin role change
-  await page.route(new RegExp(`${API_RE}/users/([^/?]+)/role$`), (r) =>
     jsonOk(r, { ...user, ...(JSON.parse(r.request().postData() ?? '{}') as object) }),
   )
   // /users/:id/archive-impact — used by ArchiveConfirmDialog to populate warning text
@@ -161,7 +159,8 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     return jsonOk(r, { ...target, archivedAt: null })
   })
 
-  // /users/:id/team — used by UserDialog Edit to seed the HR selection
+  // /users/:id/team — used by UserDialog Edit to seed the HR selection. Raw, no schema: the API
+  // answers TeamMemberPreview[], an interface local to apps/api.
   await page.route(new RegExp(`${API_RE}/users/([^/?]+)/team$`), (r) =>
     jsonOk(r, [
       {
@@ -194,11 +193,9 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     // GET — return UserWithPermissionsResponse; viewer is `user`, target is `found`
     return jsonValid(r, userWithPermissionsResponseSchema, buildAdminViewingUser(found))
   })
-  // Drop role - phase 1 (AC1): POST /api/users/drops creates a DROP user
-  // AND atomically provisions a drop-team. Response shape per spec:
-  // `{ user, team: { id, ... }, members }` — frontend navigates to
-  // `/team/<team.id>` on success (UserDialog.createDropMutation
-  // — unified dialog after task-fix-drop-unify-dialog).
+  // Drop role - phase 1 (AC1): POST /api/users/drops creates a DROP user AND atomically
+  // provisions a drop-team. Raw, no schema for the envelope: drop-creation.service answers
+  // `{ user, teamId }` (the raw row + the new team's id), the shape sent here.
   await page.route(new RegExp(`${API_RE}/users/drops$`), (r) => {
     if (r.request().method() !== 'POST') return r.fallback()
     const body = JSON.parse(r.request().postData() ?? '{}') as Record<string, unknown>
@@ -209,13 +206,7 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
       displayName: (body.displayName as string) ?? USERS.drop.displayName,
       dropSharePercent: (body.dropSharePercent as number) ?? 5,
     }
-    const newTeam = {
-      ...DROP_TEAM_VACANT,
-      id: 'drop-team-new-id',
-      name: `${newUser.displayName} Drop Team`,
-      members: [{ ...toMember(newUser), leftAt: null }],
-    }
-    return jsonOk(r, { user: newUser, team: newTeam, members: newTeam.members }, 201)
+    return jsonOk(r, { user: newUser, teamId: DROP_TEAM_VACANT.id }, 201)
   })
 
   // Drop role - phase 1 (AC7): POST /api/users/me/rejoin-team — teamless
@@ -243,11 +234,13 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     }
     const url = new URL(r.request().url())
     const archived = url.searchParams.get('archived') === 'true'
-    // For the mock: archived list is empty unless explicitly testing archived flows
+    // For the mock: archived list is empty unless explicitly testing archived flows. Raw, schema
+    // rejects the real answer: findAll sends raw rows (+ availability), not userProfileSchema items.
     return jsonOk(r, archived ? [] : ALL_USERS)
   })
 
-  // Teams
+  // Teams. Raw, no schema: PATCH /teams/:id and rotate-senior answer a TEAM_RESPONSE_COLUMNS row
+  // (no `members`, has `managerId`), which teamSchema (the read shape) does not describe.
   // Drop role - phase 1 (AC4): rotate-senior on a drop-team. Register
   // BEFORE the generic `/teams/:id` matcher so PATCH on the rotate path
   // doesn't accidentally hit the team-update handler.
@@ -259,8 +252,9 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     const team = ALL_TEAMS.find((t) => t.id === teamId) ?? DROP_TEAM
     return jsonOk(r, team)
   })
+  // team-membership.util addTeamMember returns void: Nest answers 201 with an empty body.
   await page.route(new RegExp(`${API_RE}/teams/([^/?]+)/members`), (r) =>
-    r.request().method() === 'DELETE' ? noContent(r) : jsonOk(r, TEAMS[0], 201),
+    noContent(r, r.request().method() === 'DELETE' ? 204 : 201),
   )
   await page.route(new RegExp(`${API_RE}/teams/([^/?]+)$`), (r) => {
     const teamId = r.request().url().split('/').at(-1)
@@ -273,11 +267,8 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
         ? jsonValid(r, teamSchema, team)
         : jsonOk(r, { ...team, ...(JSON.parse(r.request().postData() ?? '{}') as object) })
   })
-  await page.route(`${API_GLOB}/teams`, (r) =>
-    r.request().method() === 'POST'
-      ? jsonOk(r, { ...TEAMS[0], id: 'new-team-id', name: 'New Team' }, 201)
-      : jsonValid(r, teamSchema.array(), TEAMS),
-  )
+  // No web caller sends POST /teams, so only the list is mocked.
+  await page.route(`${API_GLOB}/teams`, (r) => jsonValid(r, teamSchema.array(), TEAMS))
   // The user dialog seeds a SENIOR edit from live and archived teams (PR #1571 CR-M-1); the glob
   // above does not match a query string. The fixture has no archived teams, so the list is the same.
   await page.route(`${API_GLOB}/teams?archived=all`, (r) => jsonValid(r, teamSchema.array(), TEAMS))
