@@ -180,3 +180,6 @@ production needs an owner decision on access and is not part of this PR.
   `enforcedBy` check rather than loosening it to any class found in a source file.
 - A1 (D): the walker-vs-served comparison ignores the automatic HEAD twin of a served GET; any other served
   route the walker does not see needs a named `NON_HANDLER_ROUTES` entry with a reason.
+- A1 (D): an exception is `openToAnySignedIn` only when it serves public data or only the caller's own rows
+  keyed by the session id, with no role or identity branch; any role-scoped answer (an empty list included)
+  keeps an `enforcedBy`. An `enforcedBy` equal to the handler itself requires a `provenBy` spec.

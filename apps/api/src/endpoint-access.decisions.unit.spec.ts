@@ -89,13 +89,14 @@ const PUBLIC_HANDLERS: Readonly<Record<string, string>> = {
  * `reason` says who may call the handler and what they get. `enforcedBy` is the function whose body
  * makes that decision: `Class.method` on a class in the AppModule graph, or `file.function` for a
  * module-level function, `file` being the source basename without `.ts` (`team-access.util`).
- * `provenBy` (optional) is a spec under `apps/api/src` that already proves the refusal.
+ * `provenBy` is a spec under `apps/api/src` that already proves the refusal; it is required when
+ * `enforcedBy` is the handler itself, since then no other function backs the reason.
+ * `openToAnySignedIn` marks a handler that refuses no signed-in caller by design: it serves public
+ * data, or only the caller's own rows keyed by the session id, with no role or identity branch.
  */
-type AccessException = {
-  reason: string
-  enforcedBy: `${string}.${string}`
-  provenBy?: string
-}
+type AccessException =
+  | { reason: string; enforcedBy: `${string}.${string}`; provenBy?: string }
+  | { reason: string; openToAnySignedIn: true }
 
 const CREDENTIALS_REASON =
   'project credentials: ADMIN, the MANAGER of the live project, a JUNIOR active member, an HR whose scope covers it; else 403 (404 for a missing project, or for a non-ACTIVE one unless ADMIN or the MANAGER whose live project it is)'
@@ -103,12 +104,13 @@ const CREDENTIALS_REASON =
 const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   'AuthController.me': {
     reason: 'any signed-in role reads its own session row (session id)',
-    enforcedBy: 'AuthController.me',
+    openToAnySignedIn: true,
   },
   'AuthController.stopImpersonating': {
     reason:
-      'only a session whose signed JWT carries impersonatorId, and only back to an origin that is still an ADMIN',
+      'only a session whose signed JWT carries impersonatorId (400 otherwise), and only back to an origin that is still an ADMIN',
     enforcedBy: 'AuthController.stopImpersonating',
+    provenBy: 'auth/auth.impersonation.integration.spec.ts',
   },
   'BalanceController.getAdmin': {
     reason: 'an ADMIN reads only his own balance; every other caller 403',
@@ -123,8 +125,10 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
     enforcedBy: 'BalanceService.assertCanReadTotalEarned',
   },
   'ContractTemplatesController.current': {
-    reason: 'ADMIN any role, every other caller only the template of his own role (403 otherwise)',
+    reason:
+      'ADMIN any role, every other caller only the template of his own role (403 otherwise); an unknown role 400',
     enforcedBy: 'ContractTemplatesController.current',
+    provenBy: 'endpoint-access.handler-refusals.unit.spec.ts',
   },
   'CredentialsController.create': {
     reason: CREDENTIALS_REASON,
@@ -176,7 +180,7 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   'DocumentsController.upload': {
     reason:
       'assertCanUpload decides by role, category and owner; a MANAGER goes through assertManagerMayUpload instead (owner, transaction or project in their scope); else 403',
-    enforcedBy: 'document-upload-rbac.util.assertCanUpload',
+    enforcedBy: 'DocumentsService.upload',
   },
   'EmployeeContractsController.get': {
     reason:
@@ -204,7 +208,7 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'FinanceSummaryController.getExchangeRate': {
     reason: 'any signed-in role: public NBU exchange rates, no user data',
-    enforcedBy: 'FinanceSummaryController.getExchangeRate',
+    openToAnySignedIn: true,
   },
   'InvoicesController.detail': {
     reason: 'ADMIN, the counterparty, or a MANAGER for a row in his scope; else 403',
@@ -216,7 +220,8 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
     enforcedBy: 'InvoiceQueryService.listInvoices',
   },
   'InvoicesController.sign': {
-    reason: 'only the counterparty of the transaction (INVOICE_NOT_COUNTERPARTY 403 otherwise)',
+    reason:
+      'only the counterparty of the transaction (INVOICE_NOT_COUNTERPARTY 403 otherwise); refused under impersonation',
     enforcedBy: 'InvoicesService.signInvoice',
   },
   'LegendsController.addEntry': {
@@ -242,15 +247,15 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'NotificationsController.getPreferences': {
     reason: 'any signed-in role, keyed by the caller session id',
-    enforcedBy: 'NotificationPreferencesService.listForUser',
+    openToAnySignedIn: true,
   },
   'NotificationsController.list': {
     reason: 'any signed-in role, keyed by the caller session id',
-    enforcedBy: 'NotificationsService.listForUser',
+    openToAnySignedIn: true,
   },
   'NotificationsController.markAllRead': {
     reason: 'any signed-in role, keyed by the caller session id',
-    enforcedBy: 'NotificationsService.markAllRead',
+    openToAnySignedIn: true,
   },
   'NotificationsController.markRead': {
     reason:
@@ -260,19 +265,20 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'NotificationsController.updatePreferences': {
     reason: 'any signed-in role, keyed by the caller session id; refused under impersonation',
-    enforcedBy: 'NotificationPreferencesService.updateForUser',
+    enforcedBy: 'NotificationsController.updatePreferences',
+    provenBy: 'notifications/notifications.controller.spec.ts',
   },
   'OnboardingContractController.getForSigning': {
     reason: 'any signed-in role reads only his own READY_TO_SIGN contract (session id)',
-    enforcedBy: 'EmployeeContractsService.getReadyForSigning',
+    openToAnySignedIn: true,
   },
   'OnboardingContractController.getOwnPdf': {
     reason: 'any signed-in role renders only his own READY_TO_SIGN contract (session id)',
-    enforcedBy: 'EmployeeContractsService.getReadyForSigning',
+    openToAnySignedIn: true,
   },
   'OnboardingController.status': {
     reason: 'any signed-in role reads his own onboarding status (session id and role)',
-    enforcedBy: 'OnboardingService.getStatus',
+    openToAnySignedIn: true,
   },
   'PayoutRequestsController.findAll': {
     reason: 'ADMIN all; a SENIOR or DROP only his own rows; any other role reads nothing',
@@ -303,8 +309,8 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'ProjectsController.approveDraft': {
     reason:
-      'Only an invited approver with a live approval row can answer; refused under impersonation.',
-    enforcedBy: 'ApprovalsService.assertRespondable',
+      'Only an invited approver with a live approval row can answer; the decision is bound to the session user; refused under impersonation.',
+    enforcedBy: 'ProjectDraftService.approveDraft',
   },
   'ProjectsController.approveSeniorShareChange': {
     reason:
@@ -317,7 +323,7 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'ProjectsController.create': {
     reason:
-      'ADMIN, HR or MANAGER only; finance fields and manager staffing checked in the service.',
+      "ADMIN, HR or MANAGER only (403 otherwise); finance fields by role; an HR held to his teams' seniors; a MANAGER's staffing checked.",
     enforcedBy: 'ProjectsService.create',
   },
   'ProjectsController.findAll': {
@@ -341,8 +347,8 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'ProjectsController.rejectDraft': {
     reason:
-      'Only an invited approver with a live approval row can answer; refused under impersonation.',
-    enforcedBy: 'ApprovalsService.assertRespondable',
+      'Only an invited approver with a live approval row can answer; the decision is bound to the session user; refused under impersonation.',
+    enforcedBy: 'ProjectDraftService.rejectDraft',
   },
   'ProjectsController.rejectSeniorShareChange': {
     reason:
@@ -441,7 +447,7 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'SignedContractsController.findMine': {
     reason: 'any signed-in role lists his own signed contracts (session id)',
-    enforcedBy: 'SignedContractsService.findMine',
+    openToAnySignedIn: true,
   },
   'SignedContractsController.findOne': {
     reason: 'ADMIN or the row owner; else 403',
@@ -449,7 +455,7 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'SignedContractsController.getMyContractStatus': {
     reason: 'any signed-in role reads his own contract status (session id)',
-    enforcedBy: 'EmployeeContractsService.getMyStatus',
+    openToAnySignedIn: true,
   },
   'SignedContractsController.sign': {
     reason:
@@ -482,12 +488,12 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   'TelemetryController.reportError': {
     reason:
       'Any signed-in user reports an error; the row is stamped with the caller from the session and the body is schema-parsed and rate-limited.',
-    enforcedBy: 'TelemetryController.reportError',
+    openToAnySignedIn: true,
   },
   'TelemetryController.reportEvents': {
     reason:
       'Any signed-in user reports events; rows carry a salted hash of the caller id and the role, are schema-parsed and rate-limited, and a failed write is swallowed.',
-    enforcedBy: 'TelemetryController.reportEvents',
+    openToAnySignedIn: true,
   },
   'TosController.accept': {
     reason:
@@ -497,7 +503,7 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   'TosController.current': {
     reason:
       'any signed-in role reads the active Terms of Service text (onboarding step, no user data)',
-    enforcedBy: 'TosService.getCurrent',
+    openToAnySignedIn: true,
   },
   'TransactionsController.attachReceipt': {
     reason: 'ADMIN on any row, the author on their own; MANAGER held to his scope.',
@@ -537,20 +543,21 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'UsersController.approveSeniorShareChange': {
     reason:
-      'Only an invited approver with a live approval row can answer; refused under impersonation.',
-    enforcedBy: 'ApprovalsService.assertRespondable',
+      'Only an invited approver with a live approval row can answer; the decision is bound to the session user; refused under impersonation.',
+    enforcedBy: 'SeniorShareChangeService.approveSeniorShareChange',
   },
   'UsersController.cancelSeniorShareChange': {
     reason: 'ADMIN, or a MANAGER who may write this user.',
     enforcedBy: 'SeniorShareChangeService.cancelSeniorShareChange',
   },
   'UsersController.findAll': {
-    reason: 'ADMIN, HR or MANAGER only; MANAGER narrowed to his own users.',
+    reason: 'ADMIN, HR or MANAGER only (403 otherwise); MANAGER narrowed to his own users.',
     enforcedBy: 'UsersController.findAll',
+    provenBy: 'users/users-list-rbac.spec.ts',
   },
   'UsersController.getMe': {
     reason: 'Self only: the profile of the session user.',
-    enforcedBy: 'UsersController.getMe',
+    openToAnySignedIn: true,
   },
   'UsersController.getProfile': {
     reason: 'Any role; 403 when the per-target view permissions grant the viewer no tab.',
@@ -558,7 +565,7 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'UsersController.getSalaryMeta': {
     reason: 'Self only: salary meta of the session user.',
-    enforcedBy: 'UsersController.getSalaryMeta',
+    openToAnySignedIn: true,
   },
   'UsersController.getUserTeam': {
     reason:
@@ -568,26 +575,33 @@ const ACCESS_EXCEPTIONS: Readonly<Record<string, AccessException>> = {
   },
   'UsersController.rejectSeniorShareChange': {
     reason:
-      'Only an invited approver with a live approval row can answer; refused under impersonation.',
-    enforcedBy: 'ApprovalsService.assertRespondable',
+      'Only an invited approver with a live approval row can answer; the decision is bound to the session user; refused under impersonation.',
+    enforcedBy: 'SeniorShareChangeService.rejectSeniorShareChange',
   },
   'UsersController.rejoinTeam': {
-    reason: 'SENIOR only, on their own account.',
+    reason: 'SENIOR only (403 otherwise), on their own account.',
     enforcedBy: 'UsersController.rejoinTeam',
+    provenBy: 'endpoint-access.handler-refusals.unit.spec.ts',
   },
   'UsersController.updateMe': {
-    reason: 'Self only: writes the session user.',
-    enforcedBy: 'UsersController.updateMe',
+    reason:
+      'Self only: writes the session user; technical roles only for a SENIOR (400 otherwise).',
+    enforcedBy: 'UsersService.updateProfile',
   },
   'UsersController.updateMeRequisites': {
-    reason: 'Self only; SENIOR and ADMIN limited to USDT requisites.',
+    reason: 'Self only; SENIOR and ADMIN limited to USDT requisites (403 otherwise).',
     enforcedBy: 'UsersController.updateMeRequisites',
+    provenBy: 'endpoint-access.handler-refusals.unit.spec.ts',
   },
   'VacanciesController.getResumePreviewUrl': {
     reason: 'Vacancy staff only; a MANAGER only on his own vacancy.',
     enforcedBy: 'ApplicationsService.getResumePreviewUrl',
   },
 }
+
+const ENFORCED = Object.entries(ACCESS_EXCEPTIONS).flatMap(([key, e]) =>
+  'enforcedBy' in e ? [[key, e] as const] : [],
+)
 
 const handlers = collectHandlers(AppModule)
 type H = (typeof handlers)[number]
@@ -690,7 +704,7 @@ describe('endpoint access decisions (audit §D1, §D2)', () => {
   })
 
   it('every enforcedBy names a function that exists', () => {
-    const broken = Object.entries(ACCESS_EXCEPTIONS).flatMap(([key, e]) => {
+    const broken = ENFORCED.flatMap(([key, e]) => {
       const why = unresolved(e.enforcedBy)
       return why ? [`${key}: enforcedBy '${e.enforcedBy}' — ${why}`] : []
     })
@@ -698,13 +712,19 @@ describe('endpoint access decisions (audit §D1, §D2)', () => {
   })
 
   it('every provenBy points at a spec file that exists', () => {
-    const missing = Object.entries(ACCESS_EXCEPTIONS)
-      .filter(([, e]) => e.provenBy !== undefined)
+    const missing = ENFORCED.filter(([, e]) => e.provenBy !== undefined)
       .filter(
         ([, e]) => !/\.spec\.ts$/.test(e.provenBy!) || !existsSync(join(__dirname, e.provenBy!)),
       )
       .map(([key, e]) => `${key}: provenBy '${e.provenBy}' is not a spec under apps/api/src`)
     expect(missing, `provenBy values in ${EXCEPTIONS_FILE}`).toEqual([])
+  })
+
+  it('an entry that names its own handler as enforcedBy also names a provenBy spec', () => {
+    const unproven = ENFORCED.filter(([key, e]) => e.enforcedBy === key && !e.provenBy).map(
+      ([key]) => `${key}: enforcedBy is the handler itself; add provenBy or openToAnySignedIn`,
+    )
+    expect(unproven, `self-named entries in ${EXCEPTIONS_FILE} without a proof`).toEqual([])
   })
 
   it('every enforced @Roles list matches the reviewed pin', () => {
