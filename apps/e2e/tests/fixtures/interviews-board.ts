@@ -109,7 +109,7 @@ export async function mockBoard(page: Page, initial: Card[] = INTERVIEWS): Promi
     if (request.method() === 'DELETE') {
       board.deletes.push(id)
       board.cards = board.cards.filter((c) => c.id !== id)
-      return noContent(route)
+      return noContent(route, 200) // the API answers DELETE with 200 and an empty body
     }
     if (request.method() === 'PATCH') {
       const body = request.postDataJSON() as Record<string, unknown>

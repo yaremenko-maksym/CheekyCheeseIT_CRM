@@ -142,7 +142,7 @@ test.describe('Interviews v2 — phone', () => {
     await page.route(new RegExp(`${API_RE}/interview-recordings/${recordingId}/link$`), (r) => {
       linkBody = r.request().postDataJSON()
       unmatched = []
-      return noContent(r)
+      return noContent(r, 200) // the API returns the recording; the web app ignores the body
     })
 
     await page.goto('/interviews/unmatched')
