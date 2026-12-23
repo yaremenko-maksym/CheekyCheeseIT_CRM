@@ -8,7 +8,7 @@ import { assertOnAtMostOneRegularTeam } from '../teams/team-membership.util'
 import { payoutRequests, userEmails, users, type User } from '../database/schema'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 import type { DrizzleTx } from '../database/types'
-import { assertEmailAvailable } from './user-emails.util'
+import { assertEmailAvailable, writeUserEmailOrConflict } from './user-emails.util'
 import {
   assertAdminTargetEditableForRoleChange,
   assertAdminTargetEditableForUpdate,
@@ -233,7 +233,7 @@ export class AdminUserUpdateService {
         const walletOwner = 'walletUsdtErc20' in set ? await lockWalletOwnerRow(tx, id) : undefined
         // Backlog 442: before the UPDATE, so its locked read sees the values this write replaces.
         await markResumeRecheckNeeded(tx, id, set)
-        const u = await updateUserRow(tx, id, existing, set)
+        const u = await writeUserEmailOrConflict(() => updateUserRow(tx, id, existing, set))
         await assertAdminWalletUnlocked(tx, walletOwner, set.walletUsdtErc20 ?? null)
 
         // task-pending-share (position 5): a requested base-share change opens

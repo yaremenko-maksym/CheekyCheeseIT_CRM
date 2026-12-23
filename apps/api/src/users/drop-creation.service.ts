@@ -111,7 +111,9 @@ export class DropCreationService {
       const insertValues = buildDropInsertValues(data)
       if (managerId) insertValues.createdById = managerId
 
-      const rows = await tx.insert(users).values(insertValues).returning()
+      const rows = await this.emailHelpers.writeUserEmailOrConflict(() =>
+        tx.insert(users).values(insertValues).returning(),
+      )
       const created = rows[0]
       if (!created) throw new Error('Failed to create drop user')
 
