@@ -187,12 +187,14 @@ export function DocumentsDeskTable({
             <tr data-testid="documents-section" className="border-t border-border/80">
               <th
                 scope="rowgroup"
-                colSpan={showOwner ? 6 : 5}
+                // «Розмір» has its own cell below: a span over a hidden column would add an empty one.
+                colSpan={showOwner ? 5 : 4}
                 className="px-3 pb-1.5 pt-2.5 text-left text-xs font-medium uppercase leading-4 tracking-wide text-muted-foreground"
               >
                 {i18n._(SECTION_MESSAGES[section.category])}
                 <span className="ml-2 tabular-nums">{section.total}</span>
               </th>
+              <td className={SIZE_CELL} />
             </tr>
             {section.docs.map((doc) => (
               <DeskRow

@@ -29,7 +29,7 @@ test.beforeAll(async () => {
 // Тестовые данные
 // ---------------------------------------------------------------------------
 
-const PDF_DOC_ID = 'pdf-doc-e2e-test-1'
+const PDF_DOC_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-000000000001'
 const CONTRACT_USER_ID = USERS.senior.id
 
 /** Создаёт Document DTO для загруженного PDF. */

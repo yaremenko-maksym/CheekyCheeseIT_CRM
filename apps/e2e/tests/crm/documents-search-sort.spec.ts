@@ -270,6 +270,8 @@ test.describe('requests', () => {
     await page.goto('/documents')
     await expect(rowsOf(page)).toHaveCount(3)
 
+    const left = async () => (await page.getByTestId('documents-search').boundingBox())!.x
+    const before = await left()
     const chooser = page.waitForEvent('filechooser')
     await page.getByTestId('documents-upload-button').click()
     const picked = await chooser
@@ -285,6 +287,8 @@ test.describe('requests', () => {
     })
     const add = page.getByTestId('upload-submit')
     await expect(add).toHaveText(assertInCatalog(uk, 'Додати'))
+    // The panel takes its room on the right; the list keeps its left edge.
+    expect(await left()).toBe(before)
     await add.dblclick()
     await expect(add).toBeHidden()
     await expect(rowsOf(page)).toHaveCount(4)
@@ -299,11 +303,9 @@ test('a long list: pages on a desktop, «show more» on a phone', async ({ page 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/documents')
   await expect(rowsOf(page)).toHaveCount(50)
-  await page
-    .getByTestId('documents-pager')
-    .getByRole('button', { name: assertInCatalog(uk, 'Наступна сторінка') })
-    .click()
-  await expect(page.getByTestId('documents-shown')).toHaveText('З 51 до 100 із 120')
+  const pager = page.getByTestId('documents-pager')
+  await pager.getByRole('button', { name: assertInCatalog(uk, 'Наступна сторінка') }).click()
+  await expect(pager.getByRole('status')).toHaveText('З 51 до 100 із 120')
   await page.setViewportSize({ width: 375, height: 800 })
   await expect(rowsOf(page)).toHaveCount(50)
   await page.getByRole('button', { name: 'Показати ще 50' }).click()
@@ -341,11 +343,26 @@ test('geometry, touch size and contrast on every width', async ({ page }) => {
   ])
   await page.goto('/documents')
   const root = page.getByTestId('documents-page')
-  await expect(rowsOf(page).first()).toBeVisible()
+  const row = rowsOf(page).first()
+  await expect(row).toBeVisible()
   await onEveryWidth(page, 'documents-list', root, async (width) => {
-    if (width >= 1024) return
+    // The header, the section and the rows share one right edge: no empty column.
+    if (width >= 1024) {
+      const [table, menu] = await Promise.all([
+        page.getByTestId('documents-list-view').boundingBox(),
+        row.getByTestId('document-row-menu').boundingBox(),
+      ])
+      expect(table!.x + table!.width - menu!.x - menu!.width).toBeLessThanOrEqual(12)
+      return
+    }
+    // The name button covers its whole row, so the row is measured instead of it.
+    expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const small = await root.evaluate((el) =>
-      [...el.querySelectorAll<HTMLElement>('button, input:not([type=file]), a[href]')]
+      [
+        ...el.querySelectorAll<HTMLElement>(
+          'button:not([data-testid=document-row-title]), input:not([type=file]), a[href]',
+        ),
+      ]
         .map((node) => ({ node, box: node.getBoundingClientRect() }))
         .filter(({ box }) => box.width > 1 && (box.height < 44 || box.width < 44))
         .map(

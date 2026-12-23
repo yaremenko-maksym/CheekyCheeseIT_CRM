@@ -389,15 +389,17 @@ export function DocumentsPage({
     <div
       data-testid="documents-page"
       aria-busy={pending || undefined}
-      className={cn(
-        'flex h-full flex-col',
-        // Room for the panel that stands beside the list (480 px at the window's right edge).
-        (previewOpen || upload?.open) && 'min-[90rem]:pr-[480px]',
-      )}
+      className="flex h-full flex-col"
     >
       {live}
       {desk ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4">
+        <div
+          className={cn(
+            'flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4',
+            // Room for the panel beside the list: its 480 px and the 4 px gutter of this width.
+            (previewOpen || upload?.open) && 'min-[90rem]:pr-[484px]',
+          )}
+        >
           <h1 className="sr-only">
             <Trans>Документи</Trans>
           </h1>

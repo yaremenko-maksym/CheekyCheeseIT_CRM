@@ -339,7 +339,7 @@ test.describe('PR-2: category filter', () => {
     const filterTrigger = page.getByTestId('documents-category-filter')
     await filterTrigger.click()
 
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Категорія: договори') }).click()
+    await page.getByRole('option', { name: assertInCatalog(uk, 'Договори') }).click()
     await expect(page).toHaveURL(/[?&]category=CONTRACT/)
     await expect(page.getByTestId('document-row')).toHaveCount(2)
     const badges = page.getByTestId('document-status-badge')
