@@ -145,17 +145,24 @@ else
       "${S3_REGION:-}" "${S3_ENDPOINT:-}" end
   )"
   [ $? = 0 ] || ENV_BAD=1
+  # Plain reads, not mapfile (bash 4 only). Six lines, the last one `end`;
+  # more lines that still end in `end` mean a value holds a newline.
+  { IFS= read -r S3_BUCKET; IFS= read -r AWS_ACCESS_KEY_ID; IFS= read -r AWS_SECRET_ACCESS_KEY
+    IFS= read -r S3_REGION; IFS= read -r S3_ENDPOINT; IFS= read -r ENV_END
+    IFS= read -r -d '' ENV_REST; } <<<"$ENV_OUT"
+  if [ "$ENV_END" != end ] || [ -n "$ENV_REST" ]; then
+    if [ "$ENV_BAD" = 0 ] && [ "${ENV_OUT##*$'\n'}" = end ]; then ENV_BAD=2; else ENV_BAD=1; fi
+    S3_BUCKET="" AWS_ACCESS_KEY_ID="" AWS_SECRET_ACCESS_KEY="" S3_REGION="" S3_ENDPOINT=""
+  fi
   set -e
-  mapfile -t ENV_VALS <<<"$ENV_OUT"
-  if [ "${#ENV_VALS[@]}" != 6 ] || [ "${ENV_VALS[5]:-}" != end ]; then ENV_BAD=1; ENV_VALS=(); fi
-  S3_BUCKET="${ENV_VALS[0]:-}"
-  AWS_ACCESS_KEY_ID="${ENV_VALS[1]:-}"
-  AWS_SECRET_ACCESS_KEY="${ENV_VALS[2]:-}"
-  S3_REGION="${ENV_VALS[3]:-}"
-  S3_ENDPOINT="${ENV_VALS[4]:-}"
-  unset ENV_OUT ENV_VALS
+  unset ENV_OUT ENV_END ENV_REST
   # aws reads the key pair from the environment; the rest go in as arguments.
   export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+  if [ "$ENV_BAD" = 2 ]; then
+    echo "check-backup-freshness: a value in ${CRM_BACKUP_ENV_FILE} spans more than one line" >&2
+    emit not_configured none n/a
+    exit 0
+  fi
   if [ "$ENV_BAD" = 1 ]; then
     echo "check-backup-freshness: ${CRM_BACKUP_ENV_FILE} has a line that does not parse" >&2
     emit not_configured none n/a
