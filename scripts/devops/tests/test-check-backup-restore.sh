@@ -282,4 +282,42 @@ assert_red "lister: a missing schema.ts is red" -- bash "$DRILL" --list-declared
 assert_green "lister: the real repo schema declares tables (smoke on the live tree)" \
   -- bash "$DRILL" --list-declared-tables "$REPO_ROOT/apps/api/src/database"
 
+# ── wiring: restore-drill.yml runs the drill monthly and alerts on it ─────────
+# The drill is worthless if its step, its schedule or its alert is deleted;
+# these cases fail the guard-test suite when that happens.
+DRILL_YML="$REPO_ROOT/.github/workflows/restore-drill.yml"
+drill_wiring() {
+  python3 "$LIB_DIR/job-wiring.py" "$1" \
+    --anchor '^\s+script: timeout -k [0-9]+ [0-9]+ bash /opt/crm/scripts/devops/check-backup-restore\.sh\s*$' \
+    --top-require "^    - cron: '[0-9]+ [0-9]+ [0-9]+ \\* \\*'" \
+    --require "source: 'scripts/devops/check-backup-restore\\.sh'" \
+    --require 'fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo' \
+    --require 'capture_stdout: true' \
+    --require 'envs: DECLARED_TABLES' \
+    --require 'run: bash scripts/devops/check-backup-restore\.sh --interpret' \
+    --require 'KIND: restore-drill' \
+    --require 'run: \./scripts/devops/post-merge-alert\.sh' \
+    --require 'if \[ "\$VERDICT" != "ok" \]' \
+    --require '^      contents: read\s*$' \
+    --forbid '^    environment:' \
+    --forbid 'AWS_SECRET_ACCESS_KEY|S3_BUCKET'
+}
+assert_green "restore-drill.yml wires the drill, its schedule and its alert" -- drill_wiring "$DRILL_YML"
+
+grep -v 'bash /opt/crm/scripts/devops/check-backup-restore.sh' "$DRILL_YML" >"$WS/no-drill.yml"
+assert_red "wiring: a workflow without the drill step is red" --contains "no job runs" \
+  -- drill_wiring "$WS/no-drill.yml"
+grep -v -- "- cron:" "$DRILL_YML" >"$WS/no-cron.yml"
+assert_red "wiring: a drill workflow without its schedule is red" --contains "cron" \
+  -- drill_wiring "$WS/no-cron.yml"
+grep -v 'KIND: restore-drill' "$DRILL_YML" >"$WS/no-alert.yml"
+assert_red "wiring: a drill workflow without its alert is red" --contains "restore-drill" \
+  -- drill_wiring "$WS/no-alert.yml"
+grep -v 'if \[ "\$VERDICT" != "ok" \]' "$DRILL_YML" >"$WS/no-fail.yml"
+assert_red "wiring: a drill workflow that never turns red is red" --contains "VERDICT" \
+  -- drill_wiring "$WS/no-fail.yml"
+sed 's|          KIND: restore-drill|          KIND: restore-drill\n          AWS_SECRET_ACCESS_KEY: ${{ secrets.X }}|' "$DRILL_YML" >"$WS/with-s3.yml"
+assert_red "wiring: backup credentials handed to the workflow are red" --contains "AWS_SECRET" \
+  -- drill_wiring "$WS/with-s3.yml"
+
 guard_test_summary "check-backup-restore"
