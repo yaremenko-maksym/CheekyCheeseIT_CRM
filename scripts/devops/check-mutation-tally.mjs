@@ -19,14 +19,26 @@
  *
  * THE RULE THAT MATTERS MOST is the last one:
  *
- *   sweep cancelled/skipped   → cancelled   (a run the next merge superseded is
- *                               not a finding; post-merge-alert.sh no-ops)
- *   sweep leg failed          → failure     (a package with no report: "nothing was
+ *   sweep skipped             → cancelled   (the sweep never started; post-merge-alert.sh
+ *                               no-ops)
+ *   sweep leg failed/cancelled → failure    (a package not verified: "nothing was
  *                               verified for <package>", loudest; every package
- *                               reported: the survivors decide the reason)
+ *                               verified: the survivors decide the reason). A
+ *                               leg that hits `timeout-minutes` ends as
+ *                               `cancelled`, and with `cancel-in-progress: false`
+ *                               nothing else cancels a running sweep but a
+ *                               hand, so `cancelled` alerts too (PR #1769).
+ *   sweep green, a package unverified → failure (CR-L-3, PR #1769)
  *   sweep green, 0 reports    → failure     ← this one
  *   survivors > 0             → failure
+ *   not verified > 0          → failure     (incomplete, never a survivor)
  *   survivors == 0            → success     (any open alert issue is closed)
+ *
+ * A package is UNVERIFIED when it has no report at all, or when its leg failed
+ * at a step before the sweep: such a leg never measured the package, and a
+ * report it uploaded is not the package's (the gate self-check's fixture report
+ * was counted as @crm/web survivors, PR #1769 CR-H-1). Its reports are not
+ * counted.
  *
  * A Survived mutant with `testsCompleted: 0` is a tool failure on the first
  * pass (backlog #122, shared rule in lib/mutation-classify.mjs). It is NOT
@@ -34,8 +46,13 @@
  * a leg whose retry found a real survivor still exits 0. So the tally reads the
  * gate's `*.retry.json` too and gives one verdict per mutant, like the gate: a
  * tool failure the retry KILLED (or timed out) is counted as a tool failure and
- * is not red; any other tool failure (the retry survived it, reported zero
- * tests again, or wrote no report) is counted as a survivor.
+ * is not red; one the retry ran tests against and that survived is a survivor;
+ * one the retry did not test (zero tests again, or no retry report) is NOT
+ * VERIFIED: red, counted on its own in `detail`, never a survivor (CR-M-1).
+ *
+ * Outputs: `result=`, `detail=`, `reason=` (incomplete | survivors | cancelled
+ * | clean), `missing_packages=` (the unverified packages), `survivors=` and
+ * `not_verified=` (numbers, so the workflow parses no prose).
  *
  * "All legs green and no evidence produced" must never read as a clean night.
  * That is the precise shape of every defect this whole task exists to fix: a
@@ -65,10 +82,19 @@ if (!root) {
 
 // `ToolFailure` — a Survived mutant no test ran against on the first pass
 // (backlog #122, shared lib/mutation-classify.mjs) that the gate's isolated
-// retry then killed. A tool failure the retry did not kill is a `Survived`.
-const counts = { Survived: 0, ToolFailure: 0, Killed: 0, Timeout: 0, NoCoverage: 0, Ignored: 0 }
-let reportFiles = 0
-let unreadable = 0
+// retry then killed. A tool failure the retry ran tests against and did not
+// kill is a `Survived`. `NotVerified` — a tool failure the retry did not run a
+// test against either (zero tests again, or no retry report): nothing was
+// checked, so it is red but never counted as a survivor (PR #1769, CR-M-1).
+const ZERO_COUNTS = {
+  Survived: 0,
+  ToolFailure: 0,
+  NotVerified: 0,
+  Killed: 0,
+  Timeout: 0,
+  NoCoverage: 0,
+  Ignored: 0,
+}
 
 /**
  * The four packages mutation-nightly.yml's matrix runs, by the exact report
@@ -77,7 +103,7 @@ let unreadable = 0
  * rather than imported from that module; the alert job runs this script from
  * a full checkout, but the reports it reads are DOWNLOADED artifacts). Used
  * ONLY to name which leg(s) produced no evidence at all when the sweep did
- * not complete — see `missingPackages` below. If a fifth package is ever
+ * not complete — see `unverifiedPackages` below. If a fifth package is ever
  * added to `PACKAGES` in mutation-gate.mjs, add it here too.
  */
 const EXPECTED_REPORTS = new Map([
@@ -86,12 +112,27 @@ const EXPECTED_REPORTS = new Map([
   ['-crm-api.report.json', '@crm/api'],
   ['-crm-web.report.json', '@crm/web'],
 ])
-const seenReportBasenames = new Set()
-// First-pass zero-test mutants, and the mutants a retry killed, by the gate's
+// Every report and retry file, per package (its basename without `.report.json`
+// / `.retry.json`), so a package whose leg never reached its sweep can be left
+// out whole (see `unverifiedPackages`), and identity keys never meet across
+// packages.
+const perPackage = new Map()
+function packageState(stem) {
+  if (!perPackage.has(stem)) {
+    perPackage.set(stem, {
+      counts: { ...ZERO_COUNTS },
+      firstPass: [],
+      retryKilled: new Set(),
+      retrySurvived: new Set(),
+      reports: 0,
+      unreadable: 0,
+    })
+  }
+  return perPackage.get(stem)
+}
+// First-pass zero-test mutants, and the retry's verdicts, by the gate's
 // identity key (mutation-gate.mjs `mutantKey`: file, full span, mutator,
 // replacement — Stryker's ids are per-run, so ids never match across runs).
-const firstPassToolFailures = []
-const retryKilled = new Set()
 const mutantKey = (file, m) =>
   `${file}|${m.location?.start?.line}:${m.location?.start?.column}-${m.location?.end?.line}:${m.location?.end?.column}|${m.mutatorName}|${m.replacement ?? ''}`
 
@@ -106,11 +147,14 @@ function walk(dir) {
     if (entry.name.endsWith('.retry.json')) {
       // Evidence about first-pass tool failures only; not a report of its own.
       // An unreadable retry report clears nothing, so its tool failures stay red.
+      const state = packageState(entry.name.slice(0, -'.retry.json'.length))
       try {
         const retry = JSON.parse(readFileSync(full, 'utf8'))
         for (const [file, f] of Object.entries(retry.files ?? {})) {
           for (const m of f.mutants ?? []) {
-            if (classifyMutant(m) === 'killed') retryKilled.add(mutantKey(file, m))
+            const kind = classifyMutant(m)
+            if (kind === 'killed') state.retryKilled.add(mutantKey(file, m))
+            else if (kind === 'survived') state.retrySurvived.add(mutantKey(file, m))
           }
         }
       } catch {
@@ -119,22 +163,21 @@ function walk(dir) {
       continue
     }
     if (!entry.name.endsWith('.report.json')) continue
-    seenReportBasenames.add(entry.name)
+    const state = packageState(entry.name.slice(0, -'.report.json'.length))
     let report
     try {
       report = JSON.parse(readFileSync(full, 'utf8'))
     } catch {
       // A truncated report is not "no survivors" — it is a report we cannot
       // read, and it has to push the verdict towards red, not away from it.
-      unreadable++
+      state.unreadable++
       continue
     }
-    reportFiles++
+    state.reports++
     for (const [file, entry2] of Object.entries(report.files ?? {})) {
       for (const mutant of entry2.mutants ?? []) {
-        if (classifyMutant(mutant) === 'tool-failure')
-          firstPassToolFailures.push(mutantKey(file, mutant))
-        else if (mutant.status in counts) counts[mutant.status]++
+        if (classifyMutant(mutant) === 'tool-failure') state.firstPass.push(mutantKey(file, mutant))
+        else if (mutant.status in state.counts) state.counts[mutant.status]++
       }
     }
   }
@@ -142,20 +185,13 @@ function walk(dir) {
 
 walk(root)
 // After the walk: a retry file may sort before or after its report.
-for (const key of firstPassToolFailures) {
-  if (retryKilled.has(key)) counts.ToolFailure++
-  else counts.Survived++
+for (const state of perPackage.values()) {
+  for (const key of state.firstPass) {
+    if (state.retryKilled.has(key)) state.counts.ToolFailure++
+    else if (state.retrySurvived.has(key)) state.counts.Survived++
+    else state.counts.NotVerified++
+  }
 }
-
-// Display names of packages with NO report at all (the leg failed before
-// `mutation-gate.mjs` ever wrote one — e.g. the initial dry run was red, or
-// an earlier step like `Gate self-check` failed first) — task-mutation-gate
-// nightly-alert-fidelity, 2026-09-03. Only meaningful, and only computed, for
-// the messaging below: it does not change `result`/`detail`/`reason`, which
-// were already correctly red for exactly this case before this existed.
-const missingPackages = [...EXPECTED_REPORTS.entries()]
-  .filter(([basename]) => !seenReportBasenames.has(basename))
-  .map(([, name]) => name)
 
 const sweep = (process.env.SWEEP_RESULT || 'success').trim()
 // `<package>: <step name>` per failed leg, one per line (the workflow's jobs-API step).
@@ -163,12 +199,51 @@ const failedSteps = (process.env.FAILED_STEPS || '')
   .split('\n')
   .map((line) => line.trim())
   .filter(Boolean)
+// The sweep step's name in mutation-nightly.yml; keep the two in step. A leg
+// that failed at any OTHER step never ran its sweep, so a report it uploaded is
+// not the package's: the self-check's fixture report was counted as @crm/web
+// survivors (PR #1769, CR-H-1).
+const SWEEP_STEP = 'Full mutation sweep'
+const failedBeforeSweep = new Set(
+  failedSteps
+    .map((line) => [line.slice(0, line.indexOf(': ')), line.slice(line.indexOf(': ') + 2)])
+    .filter(([pkg, step]) => pkg && step !== SWEEP_STEP)
+    .map(([pkg]) => pkg),
+)
+
+const nameOf = (stem) => EXPECTED_REPORTS.get(`${stem}.report.json`) ?? stem
+// Display names of the packages with nothing verified — task-mutation-gate
+// nightly-alert-fidelity, 2026-09-03, widened by PR #1769: no report file at
+// all (the leg failed before `mutation-gate.mjs` wrote one), or a leg that
+// failed before its sweep step. Their reports, if any, are not counted below.
+const unverifiedPackages = [...EXPECTED_REPORTS.entries()]
+  .filter(([basename, name]) => {
+    const state = perPackage.get(basename.slice(0, -'.report.json'.length))
+    return !state || state.reports + state.unreadable === 0 || failedBeforeSweep.has(name)
+  })
+  .map(([, name]) => name)
+
+const counts = { ...ZERO_COUNTS }
+let reportFiles = 0
+let unreadable = 0
+for (const [stem, state] of perPackage) {
+  if (unverifiedPackages.includes(nameOf(stem))) continue
+  reportFiles += state.reports
+  unreadable += state.unreadable
+  for (const status of Object.keys(counts)) counts[status] += state.counts[status]
+}
+
 const killed = counts.Killed + counts.Timeout
 // Appended to `detail` only when non-zero, so a night without them reads as before.
 const toolFailureNote =
   counts.ToolFailure > 0
     ? `, ${counts.ToolFailure} tool failure(s) (zero tests on the first pass, killed on the retry)`
     : ''
+const notVerifiedNote =
+  counts.NotVerified > 0 ? `, ${counts.NotVerified} not verified (zero tests on both passes)` : ''
+const counted =
+  `${counts.Survived} surviving mutant(s) across ${reportFiles} report(s); ` +
+  `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed${notVerifiedNote}${toolFailureNote}`
 
 let result
 let detail
@@ -192,24 +267,23 @@ let detail
 // directly.
 let reason
 
-if (sweep === 'cancelled' || sweep === 'skipped') {
+const unverifiedNote = unverifiedPackages.length > 0 ? ` for ${unverifiedPackages.join(', ')}` : ''
+
+if (sweep === 'skipped') {
   result = 'cancelled'
   detail = `sweep was ${sweep} — not a finding`
   reason = 'cancelled'
 } else if (sweep !== 'success') {
-  // A failed leg used to make the whole night read "nothing was verified", even when three of
-  // four packages had reported and the alert hid their survivors. Now: a package with no report
-  // is named as unverified (still `incomplete`, the loudest state); when every package reported,
-  // the survivors decide, and the failed step rides along in `detail` either way.
+  // `failure`, or `cancelled`: a leg that hits its `timeout-minutes` ends as
+  // cancelled, and with `cancel-in-progress: false` only a hand cancels a
+  // running sweep, so a cancelled sweep alerts (PR #1769). An unverified
+  // package is named (`incomplete`, the loudest state); when every package was
+  // verified, the survivors decide, and the failed step rides along either way.
   result = 'failure'
   const stepsNote = failedSteps.length > 0 ? ` (first failing step: ${failedSteps.join('; ')})` : ''
-  const counted =
-    `${counts.Survived} surviving mutant(s) across ${reportFiles} report(s); ` +
-    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed${toolFailureNote}`
-  if (missingPackages.length > 0 || unreadable > 0 || reportFiles === 0) {
-    const unverified = missingPackages.length > 0 ? ` for ${missingPackages.join(', ')}` : ''
+  if (unverifiedPackages.length > 0 || unreadable > 0 || reportFiles === 0) {
     detail =
-      `sweep did not complete (result=${sweep}) — nothing was verified${unverified}${stepsNote}` +
+      `sweep did not complete (result=${sweep}) — nothing was verified${unverifiedNote}${stepsNote}` +
       (reportFiles > 0 ? `; the packages that did report: ${counted}` : '') +
       (unreadable > 0 ? `; ${unreadable} report(s) could not be parsed` : '')
     reason = 'incomplete'
@@ -217,7 +291,7 @@ if (sweep === 'cancelled' || sweep === 'skipped') {
     detail = `${counted}; a sweep leg still failed (result=${sweep})${stepsNote}`
     reason = 'survivors'
   } else {
-    detail = `every package reported and nothing survived, but a sweep leg failed (result=${sweep})${stepsNote}`
+    detail = `every package reported and nothing survived, but a sweep leg failed (result=${sweep})${stepsNote}; ${counted}`
     reason = 'incomplete'
   }
 } else if (unreadable > 0) {
@@ -228,12 +302,19 @@ if (sweep === 'cancelled' || sweep === 'skipped') {
   result = 'failure'
   detail = `every sweep leg reported success but produced NO report files in '${root}' — nothing was actually measured`
   reason = 'incomplete'
+} else if (unverifiedPackages.length > 0) {
+  // A green sweep with a package missing is not green (PR #1769, CR-L-3).
+  result = 'failure'
+  detail = `every sweep leg reported success, but nothing was verified${unverifiedNote}; the packages that did report: ${counted}`
+  reason = 'incomplete'
 } else if (counts.Survived > 0) {
   result = 'failure'
-  detail =
-    `${counts.Survived} surviving mutant(s) across ${reportFiles} report(s); ` +
-    `${killed} killed, ${counts.NoCoverage} never executed, ${counts.Ignored} suppressed${toolFailureNote}`
+  detail = counted
   reason = 'survivors'
+} else if (counts.NotVerified > 0) {
+  result = 'failure'
+  detail = `no surviving mutants, but ${counts.NotVerified} mutant(s) were never tested on either pass; ${counted}`
+  reason = 'incomplete'
 } else {
   result = 'success'
   detail =
@@ -249,7 +330,10 @@ console.log(`reason=${reason}`)
 // GITHUB_OUTPUT key and an explicitly empty one are NOT the same to a
 // workflow `env:` expression) when every expected package reported, which is
 // the common case and must not print a stray "()" in the alert body.
-console.log(`missing_packages=${missingPackages.join(', ')}`)
+console.log(`missing_packages=${unverifiedPackages.join(', ')}`)
+// Numbers for the night summary, so no step parses `detail` prose (PR #1769, SO-1).
+console.log(`survivors=${counts.Survived}`)
+console.log(`not_verified=${counts.NotVerified}`)
 // stderr, not stdout: the workflow appends stdout to $GITHUB_OUTPUT, where a
 // line that is not `key=value` fails the step. stderr still lands in the log.
 console.error(`tool failures: ${counts.ToolFailure}`)

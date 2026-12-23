@@ -642,7 +642,13 @@ jobs:
                    (if ($run.conclusion // "") == "" then "in progress" else "no night summary (\($run.conclusion))" end)
                  elif $s.result == "success" then "\($what) clean"
                  elif $s.reason == "survivors" then "\($what): \($s.survivors) survivors"
-                 elif $s.reason == "incomplete" then "\($what): incomplete, nothing verified"
+                 elif $s.reason == "incomplete" then
+                   # Name what was not verified; the other packages may still have survivors (PR #1769).
+                   "\($what): incomplete, "
+                   + (if ($s.missing // "") != "" then "not verified: \($s.missing)"
+                      elif ($s.not_verified // 0) > 0 then "\($s.not_verified) mutant(s) not verified"
+                      else "a sweep leg failed" end)
+                   + (if ($s.survivors // 0) > 0 then "; \($s.survivors) survivors in the rest" else "" end)
                  else "\($what): \($s.result)" end) as $night
               | "| \($run.createdAt[0:10]) | \($night) | \($run.url) |"' >> /tmp/mutation-rows.md
           done

@@ -36,10 +36,12 @@ on:
         required: false
         default: ''
 
-# Never two sweeps at once; a running one is not cancelled, because a sweep that
-# is 80% done is worth more than a fresh one that starts over.
+# Never two sweeps of one ref at once; a running one is not cancelled, because a
+# sweep that is 80% done is worth more than a fresh one that starts over. Per ref,
+# so a branch dispatch cannot take the single pending slot of the group and
+# replace a queued nightly on main (PR #1769, SR-L-2).
 concurrency:
-  group: mutation-nightly
+  group: mutation-nightly-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -183,8 +185,11 @@ jobs:
           MUTATION_ROTATION: ${{ matrix.package.rotate && steps.rotation.outputs.value || '' }}
         run: node scripts/devops/mutation-gate.mjs --full
 
+      # Only a leg that reached its sweep uploads: an earlier step's leftovers are not the
+      # package's report (the self-check's fixture report was counted as @crm/web, PR #1769
+      # CR-H-1). A sweep that failed or timed out still uploads what it wrote.
       - name: Upload mutation report
-        if: always()
+        if: always() && steps.sweep.outcome != 'skipped'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-report-${{ matrix.package.slug }}
@@ -305,6 +310,7 @@ jobs:
     needs: sweep
     if: always()
     permissions:
+      contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
       actions: read # the jobs API: which leg failed, at which step
     env:
@@ -329,19 +335,22 @@ jobs:
           path: downloaded-reports
 
       # One verdict out of every leg.
-      #   cancelled / skipped   → `cancelled`, which post-merge-alert.sh treats as
-      #                           a no-op. A sweep the next one superseded is not
-      #                           a finding.
-      #   any leg failed        → failure. A package with no report reads "nothing was
-      #                           verified for <package> (first failing step: ...)",
-      #                           the loudest state; if every package reported, the
-      #                           survivors decide the wording and the failed step is
-      #                           named beside them.
+      #   skipped               → `cancelled`, which post-merge-alert.sh treats as
+      #                           a no-op: the sweep never started.
+      #   any leg failed or     → failure. A leg that hits `timeout-minutes` ends as
+      #   cancelled               `cancelled`, and with `cancel-in-progress: false`
+      #                           only a hand cancels a running sweep, so it alerts.
+      #                           A package with no report, or whose leg failed before
+      #                           its sweep step, reads "nothing was verified for
+      #                           <package> (first failing step: ...)", the loudest
+      #                           state; if every package was verified, the survivors
+      #                           decide the wording and the failed step is named.
       #   survivors > 0         → failure ("tests that cannot fail exist")
-      #   green with 0 reports  → failure too. "Everything passed and produced no
-      #                           evidence" is the shape of every bug this repo
+      #   green, a package with → failure too. "Everything passed and produced no
+      #   no report, or 0 reports evidence" is the shape of every bug this repo
       #                           has been chasing all week; it must never read as
       #                           a clean night.
+      #   not verified > 0      → failure (zero tests on both passes; never a survivor)
       #   all green, 0 survivors→ success, and any open issue is closed
       # Which package broke, and at which step, for the alert text. Read-only; an API
       # error leaves the list empty and the tally keeps its generic wording.
@@ -463,13 +472,16 @@ jobs:
           LABEL: ${{ steps.coverage.outputs.label }}
           RESULT: ${{ steps.tally.outputs.result }}
           REASON: ${{ steps.tally.outputs.reason }}
-          DETAIL: ${{ steps.tally.outputs.detail }}
+          # Numbers and names from the tally, not parsed out of its prose (PR #1769, SO-1).
+          SURVIVORS: ${{ steps.tally.outputs.survivors }}
+          NOT_VERIFIED: ${{ steps.tally.outputs.not_verified }}
+          MISSING: ${{ steps.tally.outputs.missing_packages }}
         run: |
           mkdir -p night-summary
-          survivors=$(printf '%s' "$DETAIL" | sed -n 's/^\([0-9][0-9]*\) surviving mutant.*/\1/p')
           jq -n --arg label "${LABEL:-unknown}" --arg result "$RESULT" --arg reason "$REASON" \
-            --arg survivors "${survivors:-0}" \
-            '{label: $label, result: $result, reason: $reason, survivors: ($survivors | tonumber)}' \
+            --arg survivors "${SURVIVORS:-0}" --arg not_verified "${NOT_VERIFIED:-0}" --arg missing "$MISSING" \
+            '{label: $label, result: $result, reason: $reason, survivors: ($survivors | tonumber),
+              not_verified: ($not_verified | tonumber), missing: $missing}' \
             > night-summary/night-summary.json
           cat night-summary/night-summary.json
 

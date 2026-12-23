@@ -27,7 +27,10 @@ trap 'rm -rf "$WS"' EXIT
 # StrykerJS-shaped report and echoes the directory to tally. Every mutant
 # carries `testsCompleted: 1`, as real Stryker reports do for a Survived one;
 # the pseudo-status `Survived0` writes a Survived mutant with
-# `testsCompleted: 0` — a tool failure (backlog #122).
+# `testsCompleted: 0` — a tool failure (backlog #122). The report carries
+# @crm/shared's real basename, and each of the other three packages gets one
+# Killed mutant of its own: since PR #1769 (CR-L-3) a green night with a
+# package missing is red, which is not what these count-only cases test.
 new_reports() {
   local name="$1"
   shift
@@ -47,7 +50,11 @@ new_reports() {
       printf '{"id":"%s","mutatorName":"ConditionalExpression","replacement":"true","status":"%s","testsCompleted":%s,"location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}' "$status$RANDOM" "$status" "$tests"
     done
     printf ']}}}\n'
-  } >"$root/shared.report.json"
+  } >"$root/-crm-shared.report.json"
+  local other
+  for other in inference api web; do
+    printf '{"schemaVersion":"1.0","files":{"src/%s.ts":{"language":"typescript","source":"","mutants":[{"id":"k%s","mutatorName":"ConditionalExpression","replacement":"true","status":"Killed","testsCompleted":1,"location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}]}}}\n' "$other" "$RANDOM" >"$root/-crm-$other.report.json"
+  done
   printf '%s' "$WS/$name"
 }
 
@@ -58,7 +65,7 @@ new_retry() {
   local tests=1
   [ "$2" = "Survived0" ] && tests=0
   printf '{"schemaVersion":"1.0","files":{"src/thing.ts":{"language":"typescript","source":"","mutants":[{"id":"retry%s","mutatorName":"ConditionalExpression","replacement":"true","status":"%s","testsCompleted":%s,"location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}]}}}\n' \
-    "$RANDOM" "${2%0}" "$tests" >"$1/mutation-report-shared/shared.retry.json"
+    "$RANDOM" "${2%0}" "$tests" >"$1/mutation-report-shared/-crm-shared.retry.json"
 }
 
 ALL_KILLED="$(new_reports all-killed Killed Killed Timeout)"
@@ -129,14 +136,21 @@ assert_green "a first-pass zero-test mutant the retry KILLED is a tool failure, 
   --contains "reason=clean" \
   -- node "$GUARD" "$TF_RETRY_KILLED"
 
-assert_red_signal "zero tests on the retry too: still unverified, counted as a survivor" \
+# PR #1769 (CR-M-1): a mutant no test ran against on either pass is NOT
+# VERIFIED — red, counted on its own, and never named as a survivor.
+assert_red_signal "zero tests on the retry too: not verified, red, and not a survivor" \
   --contains "result=failure" \
-  --contains "reason=survivors" \
+  --contains "reason=incomplete" \
+  --contains "1 not verified (zero tests on both passes)" \
+  --contains "survivors=0" \
+  --contains "not_verified=1" \
   -- node "$GUARD" "$TF_RETRY_ZERO"
 
-assert_red_signal "no retry report at all: the tool failure is a survivor" \
+assert_red_signal "no retry report at all: the tool failure is not verified, not a survivor" \
   --contains "result=failure" \
-  --contains "reason=survivors" \
+  --contains "reason=incomplete" \
+  --contains "1 not verified" \
+  --contains "survivors=0" \
   -- node "$GUARD" "$TF_NO_RETRY"
 
 assert_red_signal "a real survivor beside a tool failure: survivors 1, tool failures 1" \
@@ -166,13 +180,22 @@ assert_red_signal "reports exist but cannot be parsed — unverified, not clean"
 
 assert_red_signal "a failed sweep leg is red even when the reports it did upload are clean" \
   --contains "result=failure" \
-  --contains "nothing was verified" \
+  --contains "but a sweep leg failed (result=failure)" \
   --contains "reason=incomplete" \
   -- env SWEEP_RESULT=failure node "$GUARD" "$ALL_KILLED"
 
-assert_green "a cancelled sweep is a no-op, not a finding" \
+assert_green "a skipped sweep is a no-op, not a finding" \
   --contains "result=cancelled" \
   --contains "reason=cancelled" \
+  -- env SWEEP_RESULT=skipped node "$GUARD" "$ALL_KILLED"
+
+# PR #1769: a leg that hits `timeout-minutes` ends as `cancelled`, and with
+# `cancel-in-progress: false` only a hand cancels a running sweep, so a
+# cancelled sweep alerts.
+assert_red_signal "a cancelled sweep (a timed-out leg) alerts, it is not a no-op" \
+  --contains "result=failure" \
+  --contains "result=cancelled)" \
+  --not-contains "reason=cancelled" \
   -- env SWEEP_RESULT=cancelled node "$GUARD" "$ALL_KILLED"
 
 # task-mutation-gate nightly-alert-fidelity, 2026-09-03 — `reason` and
@@ -247,5 +270,51 @@ assert_green "FAILED_STEPS does not change a green night" \
   --contains "result=success" \
   --not-contains "first failing step" \
   -- env FAILED_STEPS="@crm/api: Full mutation sweep" node "$GUARD" "$ALL_FOUR"
+
+# PR #1769 (CR-H-1 + SPEC-M-1): exactly what a web leg whose self-check failed
+# uploaded before the fix — the vacuum proof's arm-4 report (8 Survived mutants,
+# tests ran) left at reports/mutation/-crm-web.report.json. The leg never ran its
+# sweep, so that report is not @crm/web's and its survivors are not counted.
+CRH1="$(new_named_reports cr-h-1 -crm-shared.report.json -crm-inference.report.json -crm-api.report.json)"
+mkdir -p "$CRH1/mutation-report-web"
+{
+  printf '{"schemaVersion":"1.0","files":{"apps/web/src/components/ui/markdown-message.tsx":{"language":"typescript","source":"","mutants":['
+  for i in 1 2 3 4 5 6 7 8; do
+    [ "$i" = 1 ] || printf ','
+    printf '{"id":"%s","mutatorName":"ArrowFunction","replacement":"() => undefined","status":"Survived","testsCompleted":2,"location":{"start":{"line":%s,"column":1},"end":{"line":%s,"column":9}}}' "$i" "$i" "$i"
+  done
+  printf ']}}}\n'
+} >"$CRH1/mutation-report-web/-crm-web.report.json"
+
+assert_red_signal "a leg that failed at its self-check: the fixture report it left is not @crm/web's survivors" \
+  --contains "reason=incomplete" \
+  --contains "missing_packages=@crm/web" \
+  --contains "nothing was verified for @crm/web" \
+  --contains "survivors=0" \
+  --not-contains "reason=survivors" \
+  -- env SWEEP_RESULT=failure FAILED_STEPS="$WEB_STEP" node "$GUARD" "$CRH1"
+
+# PR #1769 (CR-L-3): every leg green, one package with no report — not green.
+assert_red_signal "a green sweep with a package's report missing is red, and names it" \
+  --contains "result=failure" \
+  --contains "reason=incomplete" \
+  --contains "every sweep leg reported success, but nothing was verified for @crm/web" \
+  --contains "missing_packages=@crm/web" \
+  -- node "$GUARD" "$THREE_OF_FOUR"
+
+# PR #1769 (SO-2 + SO-1): survivors in three of four packages; the count is a
+# number of its own, so the night summary parses no prose.
+THREE_SURVIVED="$(STATUS=Survived new_named_reports three-survived -crm-shared.report.json -crm-inference.report.json -crm-api.report.json)"
+assert_red_signal "three of four packages with one survivor each: the count is 3 and survivors=3" \
+  --contains "reason=incomplete" \
+  --contains "3 surviving mutant(s) across 3 report(s)" \
+  --contains "survivors=3" \
+  --contains "missing_packages=@crm/web" \
+  -- env SWEEP_RESULT=failure FAILED_STEPS="$WEB_STEP" node "$GUARD" "$THREE_SURVIVED"
+
+assert_green "a clean night prints survivors=0 and not_verified=0" \
+  --contains "survivors=0" \
+  --contains "not_verified=0" \
+  -- node "$GUARD" "$ALL_FOUR"
 
 guard_test_summary "test-check-mutation-tally.sh"

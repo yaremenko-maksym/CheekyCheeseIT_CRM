@@ -594,7 +594,9 @@ drives the verdict alone (`--arm4-verdict <report.json> <expected>`, no Stryker)
 with fixture reports. Its negative control: a vacuum test that kills one mutant
 stays red.
 
-The proof restores every file it touches, including on Ctrl-C, and runs nightly
+The proof restores every file it touches, including on Ctrl-C, deletes the arms'
+report (`reports/mutation/-crm-web.report.json`) so no leg can upload it as the
+package's, rejects a non-numeric expected count in `--arm4-verdict`, and runs nightly
 in the `@crm/web` sweep leg so it cannot rot.
 
 ## The nightly alert
@@ -647,13 +649,38 @@ as `FAILED_STEPS`. Three cases:
 - Every package reported, nothing survived, and a leg failed: still red, as
   `incomplete`.
 
+**What counts as verified (PR #1769).**
+
+- A package whose leg failed at a step before `Full mutation sweep` is not
+  verified, even if it uploaded a report: that report is not the package's. Its
+  counts are left out, and the alert names the package. The upload step also runs
+  only when the sweep step ran, and the self-check deletes its fixture report on
+  exit. Before this, a web leg whose self-check failed uploaded the arm-4 report,
+  and the night counted its 8 survivors as `@crm/web`.
+- A green sweep with a package's report missing is `incomplete`, not green. A
+  `packages` dispatch input that runs fewer than four packages therefore reads red:
+  it is a debug tool, not a night.
+- A mutant with zero tests on the first pass and on the retry (or with no retry
+  report) is **not verified**: red, counted on its own in `detail`, never a
+  survivor. The tally prints `survivors=<n>` and `not_verified=<n>`. The night
+  summary stores them with `missing`, and the Monday digest names what was not
+  verified.
+- A `cancelled` sweep alerts. A leg that hits `timeout-minutes` ends as
+  `cancelled` (no run of this repo has timed out yet, so this is the documented
+  behaviour, not an observed one). With `cancel-in-progress: false`, nothing else
+  cancels a running sweep, so a manual cancel alerts too. Only a `skipped` sweep is
+  a no-op.
+- The concurrency group is per ref (`mutation-nightly-<ref>`), so a branch
+  dispatch never takes the pending slot of a queued nightly on `main`.
+
 **Dispatching the nightly on a branch.** No job pins `ref: main`. The checkout
 follows the triggering ref: `main` for the schedule, the chosen branch for a
 `workflow_dispatch`. A fix to the sweep can therefore be proven before merge:
 `gh workflow run mutation-nightly.yml --ref <branch> -f rotation=1/100`. Off
 `main`:
 
-- both alerts run with `DRY_RUN=1` and print their `gh` calls;
+- both alerts run with `DRY_RUN=1` and print their `gh` calls, and a title that
+  says "on main" names the branch instead;
 - `TELEMETRY_ISSUES_PAT` is replaced by an empty string, and `GH_TOKEN` cannot
   pick it;
 - the night summary is not written;

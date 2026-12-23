@@ -149,8 +149,9 @@ arm4_verdict() {
 }
 
 if [ "${1:-}" = "--arm4-verdict" ]; then
-  [ $# -eq 3 ] || {
-    echo "usage: $0 --arm4-verdict <report.json> <expected-mutants>" >&2
+  # A non-numeric count would make `expected - timeout` an arithmetic error, not a verdict.
+  [ $# -eq 3 ] && [[ "$3" =~ ^[0-9]+$ ]] || {
+    echo "usage: $0 --arm4-verdict <report.json> <expected-mutants (a whole number)>" >&2
     exit 2
   }
   arm4_verdict "$2" "$3"
@@ -197,6 +198,11 @@ restore() {
   cp "$BACKUP/test" "$TEST_FILE"
   for i in "${!NEWER_DEFENCE_TESTS[@]}"; do cp "$BACKUP/newer-$i" "${NEWER_DEFENCE_TESTS[$i]}"; done
   rm -rf "$BACKUP"
+  # The arms' report is a fixture's, not the package's: left behind, a leg whose
+  # self-check failed uploaded it as `mutation-report-web` and the nightly tally
+  # counted the vacuum test's survivors as @crm/web (PR #1769, CR-H-1). The
+  # evidence of this script is its log.
+  rm -f "$REPORT"
 }
 # A signal must STOP the script after restoring: otherwise later steps (the
 # `rm -f` of NEWER_DEFENCE_TESTS, the vacuum fixture copy) run with no backup.
