@@ -76,16 +76,30 @@ export interface RecordErrorInput {
  * short names in the last group count only as a whole word, so `author` and `compass` are kept.
  */
 const SECRET_META_KEY =
-  /pass(?:word|phrase|wd|code)|token|secret|authorization|cookie|credential|bearer|jwt|(?:api|private)[^a-z]*key|(?<![a-z])(?:pwd|pass|auth|otp|session[^a-z]*id)(?![a-z])/i
+  /pass(?:word|phrase|wd|code)|token|secret|authorization|cookie|credential|bearer|jwt|(?:api|private|access)[^a-z]*key|(?<![a-z])(?:pwd|pass|auth|otp|session[^a-z]*id)(?![a-z])/i
 
 /** A flag (`cookiesEnabled`) and a number that counts (`tokenCount`, `maxTokens`) hold no secret. */
 const isFlagOrCount = (key: string, value: unknown): boolean =>
   typeof value === 'boolean' || (typeof value === 'number' && /(?:count|tokens)$/i.test(key))
 
+/** `accessKey` and `OTPCode` as separate words. */
+const splitWords = (key: string): string =>
+  key.replace(/(?<=[a-z\d])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, ' ')
+
+/** An object or array that is already JSON text is opened, so its keys are checked as well. */
+function openJson(value: unknown): unknown {
+  if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    return value
+  }
+}
+
 const dropSecret = (key: string, value: unknown): unknown =>
-  SECRET_META_KEY.test(key.replace(/([a-z\d])([A-Z])/g, '$1 $2')) && !isFlagOrCount(key, value)
+  SECRET_META_KEY.test(splitWords(key)) && !isFlagOrCount(key, value)
     ? '[redacted]'
-    : value
+    : openJson(value)
 
 /** Bounded JSON text. A value JSON cannot hold (cyclic, a bigint, nested too deep) loses only itself. */
 function toJsonText(value: unknown): string | undefined {
@@ -97,20 +111,27 @@ function toJsonText(value: unknown): string | undefined {
 }
 
 /**
- * Strings are redacted and bounded like `message`, and so are the keys. An object or array is stored
- * as its bounded JSON text, so nothing nested skips the redaction. Numbers, booleans and null pass
- * through. The value of a key that names a secret is dropped at any depth.
+ * Strings are redacted and bounded like `message`, and so are the keys, except that a key of one plain
+ * word (`cookiesEnabled`) stays. Keys that end up equal are numbered, so no entry is lost. An object or
+ * array is stored as its bounded JSON text, so nothing nested skips the redaction. Numbers, booleans
+ * and null pass through. The value of a key that names a secret is dropped at any depth.
  */
 function sanitizeMeta(meta: Record<string, unknown>): Record<string, unknown> {
+  const uses = new Map<string, number>()
   return Object.fromEntries(
     Object.entries(meta).map(([key, raw]) => {
+      const name = /^[\w-]+$/.test(key)
+        ? key.slice(0, META_VALUE_MAX_LENGTH)
+        : sanitizeAndTruncate(key, META_VALUE_MAX_LENGTH)
+      const use = (uses.get(name) ?? 0) + 1
+      uses.set(name, use)
       const value = dropSecret(key, raw)
       const flat =
         (typeof value === 'object' && value !== null) || typeof value === 'bigint'
           ? toJsonText(value)
           : value
       return [
-        sanitizeAndTruncate(key, META_VALUE_MAX_LENGTH),
+        use === 1 ? name : `${name} (${use})`,
         typeof flat === 'string' ? sanitizeAndTruncate(flat, META_VALUE_MAX_LENGTH) : flat,
       ]
     }),

@@ -12,10 +12,22 @@
  */
 import type { FastifyRequest } from 'fastify'
 
-const INVITE_TOKEN_PATH = /(\/api\/auth\/invite\/)[0-9a-f]{64}/
+const INVITE_TOKEN_PATH = /(\/api\/auth\/invite\/)[0-9a-f]{64}/g
+const ENCODED_PRINTABLE = /%(?:[2-6][\dA-F]|7[\dA-E])/gi
 
+const redactPlain = (url: string): string => url.replace(INVITE_TOKEN_PATH, '$1[redacted]')
+
+/**
+ * Redacts every invite token in `url`. The router decodes `%XX` before it matches a route, so a link
+ * with encoded characters is live too: a text that holds one is returned decoded and redacted.
+ */
 export function redactInviteTokenFromUrl(url: string): string {
-  return url.replace(INVITE_TOKEN_PATH, '$1[redacted]')
+  const plain = redactPlain(url)
+  const decoded = plain.replace(ENCODED_PRINTABLE, (code) =>
+    String.fromCharCode(parseInt(code.slice(1), 16)),
+  )
+  const redacted = redactPlain(decoded)
+  return redacted === decoded ? plain : redacted
 }
 
 /**

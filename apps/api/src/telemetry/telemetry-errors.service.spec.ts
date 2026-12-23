@@ -193,6 +193,10 @@ describe('TelemetryErrorsService.recordError', () => {
       'api.key',
       'privateKey',
       'private_key',
+      'accessKey',
+      'AWSAccessKey',
+      'OTPCode',
+      'userOTPCode',
     ],
   ])('drops the value of the key %s', async (key) => {
     const { db, calls } = makeDb()
@@ -227,6 +231,68 @@ describe('TelemetryErrorsService.recordError', () => {
     expect((calls[0]!.values as { meta: unknown }).meta).toEqual({
       ...meta,
       ...{ otpSent: '[redacted]', tokens: '[redacted]', countToken: '[redacted]' },
+    })
+  })
+
+  it('keeps every entry: a flag about cookies, two address keys, two keys with one long prefix', async () => {
+    const { db, calls } = makeDb()
+    const long = 'k'.repeat(META_VALUE_MAX_LENGTH)
+
+    await new TelemetryErrorsService(db).recordError({
+      source: 'API',
+      message: 'boom',
+      meta: {
+        cookiesEnabled: true,
+        ctx: { cookiesEnabled: true, cookieCount: 3, step: 4 },
+        ...{ 'a@example.com': 1, 'b@example.com': 2, 'c@example.com': 3 },
+        ...{ [`${long}a`]: 4, [`${long}b`]: 5 },
+      },
+    })
+
+    expect((calls[0]!.values as { meta: unknown }).meta).toEqual({
+      cookiesEnabled: true,
+      ctx: '{"cookiesEnabled":true,"cookieCount":3,"step":4}',
+      ...{ '[redacted]': 1, '[redacted] (2)': 2, '[redacted] (3)': 3 },
+      ...{ [long]: 4, [`${long} (2)`]: 5 },
+    })
+  })
+
+  it('checks the keys of an object that is already JSON text, at any depth', async () => {
+    const { db, calls } = makeDb()
+    const body = JSON.stringify({ pwd: 'bare-value', step: 1 })
+
+    await new TelemetryErrorsService(db).recordError({
+      source: 'API',
+      message: 'boom',
+      meta: {
+        body: ` ${body}`,
+        list: `[${body}]`,
+        nested: { body },
+        broken: '{"step":',
+        plain: '1',
+      },
+    })
+
+    expect((calls[0]!.values as { meta: unknown }).meta).toEqual({
+      body: '{"pwd":"[redacted]","step":1}',
+      list: '[{"pwd":"[redacted]","step":1}]',
+      nested: '{"body":{"pwd":"[redacted]","step":1}}',
+      broken: '{"step":',
+      plain: '1',
+    })
+  })
+
+  it('redacts a JWT at the start of a line inside a nested value', async () => {
+    const { db, calls } = makeDb()
+
+    await new TelemetryErrorsService(db).recordError({
+      source: 'API',
+      message: 'boom',
+      meta: { nested: { body: 'line\neyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.c2ln' } },
+    })
+
+    expect((calls[0]!.values as { meta: unknown }).meta).toEqual({
+      nested: '{"body":"line\\n[redacted]"}',
     })
   })
 

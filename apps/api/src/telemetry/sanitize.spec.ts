@@ -120,6 +120,16 @@ describe('sanitizeText: an invite link', () => {
       `/login?next=%2Fapi%2Fauth%2Finvite%2F${token}&a=1 %2fapi%2fauth%2finvite%2f${token}`,
       '/login?next=/api/auth/invite/[redacted]&a=1 /api/auth/invite/[redacted]',
     ],
+    [
+      'one encoded character, which the router decodes, next to a plain link',
+      `/api/auth/%69nvite/${token} /api/auth/invite/%30${token.slice(1)} /api/auth/invite/${token}`,
+      '/api/auth/invite/[redacted] /api/auth/invite/[redacted] /api/auth/invite/[redacted]',
+    ],
+    [
+      'a plain link; other encoded text stays as it was',
+      `/api/auth/invite/${token}?next=%2Fcb`,
+      '/api/auth/invite/[redacted]?next=%2Fcb',
+    ],
   ])('loses its one-time token: %s', (_name, input, expected) => {
     expect(sanitizeText(input)).toBe(expected)
   })
@@ -157,6 +167,29 @@ describe('sanitizeText: Basic credentials, a bare JWT, token and API key pairs',
     ['x-api-key: abcdefg1 sent', 'x-[redacted] sent'],
     ['token  =  1abcdefg', '[redacted]'],
     ['Incorrect API key: sk-ab/c+12.rest', 'Incorrect [redacted]'],
+
+    ['Basic "dXNlcjpwYXNz" sent', '[redacted]" sent'],
+    ["Basic: 'dXNlcjpwYXNz'", "[redacted]'"],
+    ['{\\"Basic\\":\\"dXNlcjpwYXNz\\"}', '{\\"[redacted]\\"}'],
+    ['auth=Basic%20dXNlcjpwYXNz&x=1', 'auth=[redacted]&x=1'],
+    ['Basic%3A%22dXNlcjpwYXNz%22', '[redacted]%22'],
+    ['password: Basic dXNlcjpwYXNz sent', '[redacted] sent'],
+    ['?q=%22password%22%3A%22hunter%22 sent', '?q=%22[redacted] sent'],
+    ['?q=password%3Dhunter%27 sent', '?q=[redacted] sent'],
+    ['?q=password%27%20hunter sent', '?q=[redacted] sent'],
+
+    // A Google access token: the dot stands in its first 8 characters.
+    ['access_token: ya29.a0Af sent', 'access_[redacted] sent'],
+    ['access_token: abcdefghijklmnopqrst sent', 'access_[redacted] sent'],
+    ['token=.secret123 {"token":"$ecret"}', '[redacted] {"[redacted]"}'],
+    ['?q=%7B%22token%22%3A%22hunter%22 sent', '?q=%7B%22[redacted] sent'],
+    ['?q=%22token%22%3A%20%22hunter sent', '?q=%22[redacted] sent'],
+    [
+      'client_secret=hunter access-key=k accessKey: "k"',
+      'client_[redacted] [redacted] [redacted]"',
+    ],
+    // Only the whole word is a literal.
+    ['token=nullable token=trueish', '[redacted] [redacted]'],
   ])('redacts %s', (input, expected) => {
     expect(sanitizeText(input)).toBe(expected)
   })
@@ -180,6 +213,11 @@ describe('sanitizeText: Basic credentials, a bare JWT, token and API key pairs',
     'apiKey: Required',
     '{"token":null,"max_tokens":40960000}',
     '(token) => token === expected && token=>next',
+    'token=undefined, csrfToken=null&token=true {"token":"false"} token=null',
+    'token==expected token=[object Object]',
+    'invalid token: a string of 19 chars',
+    'invalid token: abcdefghijklmnopqrs',
+    '{"cookiesEnabled":true,"cookieCount":3,"hasCookies":false}',
   ])('keeps %s', (text) => {
     expect(sanitizeText(text)).toBe(text)
   })
@@ -207,6 +245,12 @@ describe('sanitizeText: every pattern stays linear', () => {
     ['token, repeated', fill('token')],
     ['token, repeated with a colon', fill('token:')],
     ['API key, repeated', fill('api-key-')],
+    ['token, encoded spaces', `token%22%3A${fill('%20')}`],
+    ['Basic, encoded spaces', `Basic${fill('%20')}`],
+    ['password, spaces', `password${fill(' ')}`],
+    ['password, encoded quotes', `password${fill('%22')}`],
+    ['cookie flags in one word', `${fill('cookie')}":true}`],
+    ['cookie flags', fill('"cookie":1,')],
   ])('%s', (_name, input) => {
     const startedAt = performance.now()
     sanitizeText(input)
