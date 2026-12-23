@@ -177,8 +177,10 @@ function RecordingRow({
               <RecordingDuration durationMs={recording.durationMs} />
             </span>
           )}
-          {/* Stryker disable next-line LogicalOperator: a set provider prints the same text either way (a bare text run in this flex line is an anonymous flex item like the span), and a missing one only adds an empty span with no text */}
-          {recording.provider && <span>{recording.provider}</span>}
+          {
+            // Stryker disable next-line LogicalOperator: a set provider prints the same text either way (a bare text run in this flex line is an anonymous flex item like the span), and a missing one only adds an empty span with no text
+            recording.provider && <span>{recording.provider}</span>
+          }
         </p>
         <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
           <span>{transcriptPending ? t`Транскрипт обробляється` : t`Транскрипт готовий`}</span>

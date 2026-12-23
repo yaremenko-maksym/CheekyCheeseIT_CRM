@@ -66,8 +66,17 @@ function CardBody({
         {interview.companyName}
       </p>
       <ResubmittedMark interview={interview} />
-      {/* Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it */}
-      {showSenior && <p className={cn(line, 'mt-1')}>{interview.seniorName}</p>}
+      {showSenior && (
+        <p
+          className={cn(
+            line,
+            // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+            'mt-1',
+          )}
+        >
+          {interview.seniorName}
+        </p>
+      )}
       {hrName && (
         <p className={line}>
           <Trans>HR {hrName}</Trans>

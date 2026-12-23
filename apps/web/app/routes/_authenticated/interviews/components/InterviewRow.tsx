@@ -56,8 +56,14 @@ export function InterviewRow({
     // «Дзвінок» and «Дії» stay separate, focusable siblings above it (no nested interactive elements).
     // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
     <div className={cn('relative', ROW_GRID)}>
-      {/* Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it */}
-      <span aria-hidden="true" className={cn(TILE, 'text-sm font-semibold uppercase')}>
+      <span
+        aria-hidden="true"
+        className={cn(
+          TILE,
+          // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+          'text-sm font-semibold uppercase',
+        )}
+      >
         {interview.companyName.charAt(0)}
       </span>
       <button
@@ -136,8 +142,13 @@ export function InterviewRow({
 export function InterviewRowSkeleton(): React.JSX.Element {
   return (
     <div data-testid="interview-row-skeleton" className={ROW_GRID}>
-      {/* Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it */}
-      <Skeleton className={cn(TILE, 'border-0')} />
+      <Skeleton
+        className={cn(
+          TILE,
+          // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+          'border-0',
+        )}
+      />
       <Skeleton className="col-start-2 row-start-1 h-4 w-3/5" />
       <Skeleton className="col-start-3 row-start-1 h-4 w-16 justify-self-end" />
       <Skeleton className="col-start-2 row-start-2 mt-2 h-3 w-2/5" />
