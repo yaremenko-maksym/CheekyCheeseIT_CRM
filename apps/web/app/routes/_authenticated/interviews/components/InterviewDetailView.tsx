@@ -35,6 +35,7 @@ export interface InterviewDetailViewProps {
 
 // Touch targets: 44 px under 1024, 24 px+ on desktop. The negative margin cancels the cell's py-2.5,
 // so a row with a control is as tall as a text row (the frames draw even rows).
+// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
 const TARGET = '-my-2.5 min-h-11 lg:min-h-9'
 
 function filled(value: string | null | undefined): string | null {
@@ -74,6 +75,7 @@ function KeyValueGrid({ rows }: { rows: Row[] }): React.JSX.Element {
 function NotesBlock({ text }: { text: string }): React.JSX.Element {
   const id = useId()
   const textRef = useRef<HTMLParagraphElement>(null)
+  // Stryker disable next-line BooleanLiteral: the layout effect below measures and overwrites it before the first paint, so no reader ever sees the initial value
   const [overflows, setOverflows] = useState(false)
   const [expanded, setExpanded] = useState(false)
 
@@ -81,6 +83,7 @@ function NotesBlock({ text }: { text: string }): React.JSX.Element {
   // sheet remounts on a device-class change); add a ResizeObserver if a resize inside a class matters.
   useLayoutEffect(() => {
     const el = textRef.current
+    // Stryker disable next-line ConditionalExpression: the <p> renders unconditionally, so the ref is always set when a layout effect runs; `el` -> true cannot differ (the `el` -> false sibling is killed by the overflow tests)
     if (el) setOverflows(el.scrollHeight > el.clientHeight)
   }, [text])
 
@@ -149,6 +152,7 @@ export function InterviewDetailView({
       // The name reads «Стадія Технічна»: the row label plus the value.
       aria-labelledby={`${id}-stage-label ${id}-stage-value`}
       className={cn(
+        // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
         'inline-flex items-center gap-1 rounded-sm text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         TARGET,
       )}
@@ -162,12 +166,37 @@ export function InterviewDetailView({
 
   const hrName = filled(interview.hrName)
   const rows: Row[] = [
-    { key: 'stage', label: t`Стадія`, value: stageValue, labelId: `${id}-stage-label` },
-    ...(seniorName ? [{ key: 'senior', label: t`Сеньйор`, value: seniorName }] : []),
-    ...(hrName ? [{ key: 'hr', label: t`HR`, value: hrName }] : []),
+    {
+      // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+      key: 'stage',
+      label: t`Стадія`,
+      value: stageValue,
+      labelId: `${id}-stage-label`,
+    },
+    ...(seniorName
+      ? [
+          {
+            // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+            key: 'senior',
+            label: t`Сеньйор`,
+            value: seniorName,
+          },
+        ]
+      : []),
+    ...(hrName
+      ? [
+          {
+            // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+            key: 'hr',
+            label: t`HR`,
+            value: hrName,
+          },
+        ]
+      : []),
     ...(vacancyHref
       ? [
           {
+            // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
             key: 'vacancy',
             label: t`Вакансія`,
             value: (
@@ -176,6 +205,7 @@ export function InterviewDetailView({
                 target="_blank"
                 rel="noreferrer"
                 className={cn(
+                  // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                   'inline-flex items-center rounded-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   TARGET,
                 )}
@@ -189,26 +219,82 @@ export function InterviewDetailView({
     ...(
       [
         // Raw value, as the current sheet's select shows the IT_DOMAINS entries.
-        ['domain', t`Домен`, filled(interview.notesDomain)],
-        ['stack', t`Стек технологій`, filled(interview.notesTechStack)],
-        ['pay', t`Тип оплати`, filled(interview.notesPaymentType)],
-        ['team', t`Розмір команди`, filled(interview.notesTeamSize)],
-        ['benefits', t`Бенефіти`, filled(interview.notesBenefits)],
-        ['corpTech', t`Корпоративна техніка`, filled(interview.notesCorpTech)],
-        ['salaryReview', t`Перегляд зарплати`, filled(interview.notesSalaryReview)],
+        [
+          // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+          'domain',
+          t`Домен`,
+          filled(interview.notesDomain),
+        ],
+        [
+          // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+          'stack',
+          t`Стек технологій`,
+          filled(interview.notesTechStack),
+        ],
+        [
+          // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+          'pay',
+          t`Тип оплати`,
+          filled(interview.notesPaymentType),
+        ],
+        [
+          // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+          'team',
+          t`Розмір команди`,
+          filled(interview.notesTeamSize),
+        ],
+        [
+          // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+          'benefits',
+          t`Бенефіти`,
+          filled(interview.notesBenefits),
+        ],
+        [
+          // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+          'corpTech',
+          t`Корпоративна техніка`,
+          filled(interview.notesCorpTech),
+        ],
+        [
+          // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+          'salaryReview',
+          t`Перегляд зарплати`,
+          filled(interview.notesSalaryReview),
+        ],
       ] satisfies [string, string, string | null][]
     ).flatMap(([key, label, value]) => (value ? [{ key, label, value }] : [])),
     {
+      // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
       key: 'created',
       label: t`Створено`,
+      // Stryker disable next-line StringLiteral: '' names no style, and Intl's default for uk-UA and en-GB (the only tags formatDate maps) renders the same dd.mm.yyyy today
       value: formatDate(interview.createdAt, locale, 'shortYYYY'),
     },
   ]
 
   const confirmRows: Row[] = [
-    { key: 'company', label: t`Компанія`, value: interview.companyName },
-    ...(seniorName ? [{ key: 'senior', label: t`Сеньйор`, value: seniorName }] : []),
-    { key: 'stage', label: t`Стадія`, value: stageLabel },
+    {
+      // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+      key: 'company',
+      label: t`Компанія`,
+      value: interview.companyName,
+    },
+    ...(seniorName
+      ? [
+          {
+            // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+            key: 'senior',
+            label: t`Сеньйор`,
+            value: seniorName,
+          },
+        ]
+      : []),
+    {
+      // Stryker disable next-line StringLiteral: a React key only; any value distinct from its siblings renders the same rows
+      key: 'stage',
+      label: t`Стадія`,
+      value: stageLabel,
+    },
   ]
 
   async function confirmDelete(): Promise<void> {
@@ -232,6 +318,7 @@ export function InterviewDetailView({
         {isResubmitted(interview) && (
           <span
             className={cn(
+              // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
               'inline-flex rounded-md border px-1.5 py-0.5 text-xs',
               STAGE_BADGE_COLORS.SUBMITTED,
             )}

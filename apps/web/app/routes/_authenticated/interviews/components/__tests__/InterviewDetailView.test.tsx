@@ -345,3 +345,166 @@ describe('InterviewDetailView — delete', () => {
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
   })
 })
+
+describe('InterviewDetailView — the rows a reader gets', () => {
+  const bare = interview({
+    seniorName: null,
+    hrName: null,
+    vacancyUrl: null,
+    callUrl: null,
+    notesDomain: null,
+    notesTechStack: null,
+    notesTeamSize: null,
+    notesPaymentType: null,
+  })
+  const labels = (scope: HTMLElement = document.body) =>
+    within(scope)
+      .getAllByRole('term')
+      .map((term) => term.textContent)
+
+  it('lists exactly the filled rows, in the frame order', () => {
+    // catches: an empty row (a label-less <dt>) added for a missing senior, HR, vacancy or note
+    renderView()
+    expect(labels()).toEqual([
+      'Стадія',
+      'Сеньйор',
+      'HR',
+      'Вакансія',
+      'Домен',
+      'Стек технологій',
+      'Тип оплати',
+      'Розмір команди',
+      'Створено',
+    ])
+  })
+
+  it('a bare interview has only Стадія and Створено', () => {
+    // catches: the optional rows leaving an empty row behind when their value is missing
+    renderView({ interview: bare })
+    expect(labels()).toEqual(['Стадія', 'Створено'])
+  })
+
+  it('the confirm grid of a bare interview has only Компанія and Стадія', async () => {
+    // catches: an empty row in the confirm grid when there is no senior to show
+    renderView({ interview: bare })
+    await userEvent.click(screen.getByRole('button', { name: 'Видалити співбесіду' }))
+    expect(labels(await screen.findByRole('alertdialog'))).toEqual(['Компанія', 'Стадія'])
+  })
+
+  it('Створено reads the short date with the year, and nothing else', () => {
+    // catches: another date format (a substring match would pass a longer one)
+    renderView()
+    expect(rowValue('Створено')?.textContent).toBe(formatDate(CREATED_AT, 'uk', 'shortYYYY'))
+  })
+
+  it('a reader with no call and no edit right gets no empty action row', () => {
+    // catches: the action row rendered empty (a blank gap above the grid)
+    renderView({ interview: bare, canEdit: false })
+    const heading = screen.getByRole('heading', { level: 2 })
+    expect(heading.parentElement?.nextElementSibling?.tagName).toBe('DL')
+  })
+})
+
+describe('InterviewDetailView — long notes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function mockOverflow(scroll: number, client: number) {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(scroll)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(client)
+  }
+
+  const MASK = '[mask-image:linear-gradient(to_bottom,black_45%,transparent)]'
+
+  it('is a region named «Загальні нотатки»', () => {
+    // catches: the section losing its aria-labelledby link to the heading
+    renderView({ interview: interview({ notesGeneral: 'notes body' }) })
+    expect(screen.getByRole('region', { name: 'Загальні нотатки' })).toHaveTextContent('notes body')
+  })
+
+  it('«Читати повністю» controls the notes paragraph', async () => {
+    // catches: aria-controls pointing at no element
+    mockOverflow(200, 60)
+    renderView({ interview: interview({ notesGeneral: 'long text' }) })
+    const more = await screen.findByRole('button', { name: 'Читати повністю' })
+    const text = screen.getByText('long text')
+    expect(text.id).not.toBe('')
+    expect(more).toHaveAttribute('aria-controls', text.id)
+  })
+
+  it('a text exactly as tall as three lines gets no «Читати повністю»', () => {
+    // catches: an overflow test that counts a text that fits as overflowing
+    mockOverflow(60, 60)
+    renderView({ interview: interview({ notesGeneral: 'three lines' }) })
+    expect(screen.queryByRole('button', { name: 'Читати повністю' })).not.toBeInTheDocument()
+  })
+
+  it('a new text is measured again', () => {
+    // catches: the measurement running only once, so a longer note after a save cannot be expanded
+    mockOverflow(40, 60)
+    const props: InterviewDetailViewProps = {
+      interview: interview({ notesGeneral: 'short' }),
+      showSenior: true,
+      canEdit: true,
+      canMove: true,
+      canDelete: true,
+      onEdit: vi.fn(),
+      onStageClick: vi.fn(),
+      onDelete: vi.fn(),
+    }
+    const view = render(<InterviewDetailView {...props} />, { wrapper: I18nTestProvider })
+    expect(screen.queryByRole('button', { name: 'Читати повністю' })).not.toBeInTheDocument()
+    vi.restoreAllMocks()
+    mockOverflow(200, 60)
+    view.rerender(
+      <InterviewDetailView {...props} interview={interview({ notesGeneral: 'long text' })} />,
+    )
+    expect(screen.getByRole('button', { name: 'Читати повністю' })).toBeInTheDocument()
+  })
+
+  it('an overflowing note is clamped and faded until expanded', async () => {
+    // catches: the clamp or the fade missing, or kept after «Читати повністю»
+    mockOverflow(200, 60)
+    renderView({ interview: interview({ notesGeneral: 'long text' }) })
+    const text = screen.getByText('long text')
+    expect(text).toHaveClass('line-clamp-3', MASK)
+    await userEvent.click(screen.getByRole('button', { name: 'Читати повністю' }))
+    expect(text).not.toHaveClass('line-clamp-3')
+    expect(text).not.toHaveClass(MASK)
+  })
+
+  it('a note that fits is clamped but not faded', () => {
+    // catches: the fade drawn over a note that shows in full
+    mockOverflow(40, 60)
+    renderView({ interview: interview({ notesGeneral: 'short' }) })
+    expect(screen.getByText('short')).toHaveClass('line-clamp-3')
+    expect(screen.getByText('short')).not.toHaveClass(MASK)
+  })
+})
+
+describe('InterviewDetailView — a running delete', () => {
+  async function pressDelete() {
+    renderView({ onDelete: vi.fn(() => new Promise<void>(() => {})) })
+    await userEvent.click(screen.getByRole('button', { name: 'Видалити співбесіду' }))
+    const dialog = await screen.findByRole('alertdialog')
+    return within(dialog).getByRole('button', { name: 'Видалити' })
+  }
+
+  it('Escape does not close the confirm while the delete runs', async () => {
+    // catches: the confirm closing mid-delete, so its result has nowhere to show
+    await userEvent.click(await pressDelete())
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('«Видалити» shows a spinner only while the delete runs', async () => {
+    // catches: a spinner shown before the press, or none while waiting
+    const confirm = await pressDelete()
+    // eslint-disable-next-line testing-library/no-node-access -- the aria-hidden spinner has no role, name or testid
+    const spinner = () => confirm.querySelector('svg')
+    expect(spinner()).toBeNull()
+    await userEvent.click(confirm)
+    expect(spinner()).not.toBeNull()
+  })
+})
