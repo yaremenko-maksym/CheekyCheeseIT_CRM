@@ -183,4 +183,36 @@ assert_red "missing EXPECTED_COMMIT refuses to run" --contains "EXPECTED_COMMIT"
 assert_red "a non-hex EXPECTED_COMMIT refuses to run" --contains "EXPECTED_COMMIT" \
   -- smoke 'EXPECTED_COMMIT=abc1234;x'
 
+# ── wiring: deploy.yml runs the smoke after a successful deploy ───────────────
+# The smoke is worthless if the job that runs it is deleted or loses its
+# guard condition; these cases fail the guard-test suite when that happens.
+DEPLOY_YML="$REPO_ROOT/.github/workflows/deploy.yml"
+smoke_wiring() {
+  python3 "$LIB_DIR/job-wiring.py" "$1" \
+    --anchor '^\s+run: python3 scripts/devops/check-post-deploy-smoke\.py\s*$' \
+    --require '^    needs: \[[^]]*\bdeploy\b[^]]*\]' \
+    --require "^    if: \\$\\{\\{ needs\\.deploy\\.result == 'success' \\}\\}" \
+    --require '^      contents: read\s*$' \
+    --require 'EXPECTED_COMMIT: \$\{\{ needs\.build\.outputs\.image_tag \}\}' \
+    --forbid 'secrets\.' \
+    --forbid '^    environment:' \
+    --forbid '^      (issues|packages|pull-requests|id-token): write'
+}
+assert_green "deploy.yml wires the smoke job after deploy, credential-free" -- smoke_wiring "$DEPLOY_YML"
+
+grep -v 'check-post-deploy-smoke.py' "$DEPLOY_YML" >"$WS/no-smoke.yml"
+assert_red "wiring: a deploy.yml without the smoke step is red" --contains "no job runs" \
+  -- smoke_wiring "$WS/no-smoke.yml"
+sed "s/    if: \${{ needs.deploy.result == 'success' }}//" "$DEPLOY_YML" >"$WS/no-if.yml"
+assert_red "wiring: a smoke job without its deploy-succeeded condition is red" \
+  --contains "needs\\.deploy\\.result" -- smoke_wiring "$WS/no-if.yml"
+python3 - "$DEPLOY_YML" "$WS/with-secret.yml" <<'PY'
+import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+s = s.replace("          SMOKE_ALLOW_UNKNOWN_COMMIT:", "          TOKEN: ${{ secrets.VPS_SSH_KEY }}\n          SMOKE_ALLOW_UNKNOWN_COMMIT:", 1)
+open(sys.argv[2], "w", encoding="utf-8").write(s)
+PY
+assert_red "wiring: a smoke job handed a secret is red" --contains "secrets" \
+  -- smoke_wiring "$WS/with-secret.yml"
+
 guard_test_summary "check-post-deploy-smoke"
