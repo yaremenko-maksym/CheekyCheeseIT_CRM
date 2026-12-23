@@ -1,4 +1,4 @@
-import type { Route } from '@playwright/test'
+import { expect, type Route } from '@playwright/test'
 
 // ---------------------------------------------------------------------------
 // API route matching — origin-agnostic
@@ -92,8 +92,11 @@ function keyDrift(sent: unknown, parsed: unknown, at: string, out: string[]): st
 /**
  * Validated JSON mock: the body must be what the real API could return. It is parsed with the
  * same `@crm/shared` schema the API/web use; a missing field, a wrong enum value, a wrong type or a
- * key the schema does not know throws, naming the route and the field. The ORIGINAL body is sent,
- * never the parsed one, so a schema default or strip cannot silently repair a wrong mock.
+ * key the schema does not know is a soft failure of the running test, naming the route and the
+ * field. Soft, not a throw: a throw in a route handler is not a test failure (the request just
+ * hangs), while `expect.soft` fails the current test from any page (a `browser.newPage()` one too)
+ * and in any spec, whichever `test` it imports. The ORIGINAL body is still sent, never the parsed
+ * one, so a schema default or strip cannot silently repair a wrong mock, and the request never hangs.
  * 4xx/5xx bodies go through `apiErrorEnvelopeSchema`.
  */
 export function jsonValid(route: Route, schema: ZodLike, body: unknown, status = 200) {
@@ -104,33 +107,14 @@ export function jsonValid(route: Route, schema: ZodLike, body: unknown, status =
         (i) =>
           `$${i.path.map((p) => (typeof p === 'number' ? `[${p}]` : `.${String(p)}`)).join('')}: ${i.message}`,
       )
-  if (problems.length > 0) {
-    const req = route.request()
-    const msg = `E2E mock contract broken for ${req.method()} ${new URL(req.url()).pathname} (status ${status}):\n  ${problems.join('\n  ')}`
-    recordMockContractError(req, msg)
-    throw new Error(msg)
-  }
+  const req = route.request()
+  expect
+    .soft(
+      problems,
+      `E2E mock contract broken for ${req.method()} ${new URL(req.url()).pathname} (status ${status})`,
+    )
+    .toEqual([])
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-}
-
-// A throw inside a route handler is not reliably a test failure (the request may just hang), so the
-// message is also recorded per page and rethrown by `assertMockContract` after the test body.
-const contractErrors = new WeakMap<object, string[]>()
-
-function recordMockContractError(req: ReturnType<Route['request']>, msg: string) {
-  let page: object
-  try {
-    page = req.frame().page()
-  } catch {
-    return // a service-worker request has no frame; the throw above still reports it
-  }
-  contractErrors.set(page, [...(contractErrors.get(page) ?? []), msg])
-}
-
-/** Throws every mock-contract error recorded on `page`; the mocked fixtures call it after `use`. */
-export function assertMockContract(page: object) {
-  const errors = contractErrors.get(page)
-  if (errors?.length) throw new Error(errors.join('\n\n'))
 }
 
 export function noContent(route: Route) {

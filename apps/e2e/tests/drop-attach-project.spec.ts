@@ -22,7 +22,7 @@ import { test, expect, PROJECTS, USERS } from './fixtures'
 // Fixture project shapes
 // ---------------------------------------------------------------------------
 
-const PROJECT_ID = PROJECTS[0]!.id // 'project-1-id'
+const PROJECT_ID = PROJECTS[0]!.id
 const DROP = USERS.drop
 
 /** Active project with NO drop assigned. */

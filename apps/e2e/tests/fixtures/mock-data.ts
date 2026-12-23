@@ -255,8 +255,9 @@ export function toMember<
 
 /**
  * A team roster row as `GET /teams` sends it (team-mapping.util `mapRosterMember`): a uuid row id,
- * `phone` / `telegram`, and no `leftAt` (only active members are sent). The row id reuses the user
- * id with a different first digit, a mock-only uuid.
+ * `phone` / `telegram`, and `leftAt: null`: only active members are sent, and the mapper always
+ * writes the key (`teamMemberSchema.leftAt` is nullable and optional, so null passes). The row id
+ * reuses the user id with a different first digit, a mock-only uuid.
  */
 function teamMember(
   user: Parameters<typeof toMember>[0] & { phone: string | null; telegram: string | null },
@@ -266,6 +267,7 @@ function teamMember(
     id: `e${user.id.slice(1)}`,
     phone: user.phone,
     telegram: user.telegram,
+    leftAt: null,
   }
 }
 
@@ -331,7 +333,7 @@ export const ALL_TEAMS = [...TEAMS, DROP_TEAM, DROP_TEAM_VACANT]
 // than CLOSED to preserve archive-flow test coverage.
 export const PROJECTS = [
   {
-    id: 'project-1-id',
+    id: 'd1000000-0000-4000-8000-000000000001',
     name: 'AI Platform v2',
     companyName: 'TechCorp AI',
     domain: 'AI',
@@ -370,7 +372,7 @@ export const PROJECTS = [
     members: [],
   },
   {
-    id: 'project-2-id',
+    id: 'd1000000-0000-4000-8000-000000000002',
     name: 'EdTech Portal',
     companyName: 'LearnFast Ltd',
     domain: 'EdTech',
@@ -380,12 +382,12 @@ export const PROJECTS = [
     seniorName: USERS.senior.displayName,
     rate: 3000,
     currency: 'USD',
-    // Same reason as project-1-id above.
+    // Same reason as the first project above.
     seniorSharePercentOverride: null as number | null,
     seniorSharePercentDefault: 26,
     sharePercent: null,
     startDate: '2023-06-01T00:00:00.000Z',
-    // SPEC-H-2: same as project-1-id — a completed, closed project (hence
+    // SPEC-H-2: same as the first project — a completed, closed project (hence
     // archivedAt set) is still 'ACTIVE' by status; DRAFT/REJECTED is a
     // separate axis from archival (business spec §4.2 — never mixed).
     status: 'ACTIVE' as const,
@@ -410,7 +412,7 @@ export const PROJECTS = [
 
 export const INTERVIEWS = [
   {
-    id: 'interview-1-id',
+    id: 'c1000000-0000-4000-8000-000000000001',
     seniorId: USERS.senior.id,
     seniorName: USERS.senior.displayName,
     hrId: USERS.hr.id,
@@ -422,6 +424,7 @@ export const INTERVIEWS = [
     stage: 'HR_SCREEN',
     position: 0,
     notesDomain: null,
+    notesCorpTech: null,
     notesTechStack: null,
     notesTeamSize: null,
     notesBenefits: null,
@@ -432,7 +435,7 @@ export const INTERVIEWS = [
     updatedAt: '2024-02-01T00:00:00.000Z',
   },
   {
-    id: 'interview-2-id',
+    id: 'c1000000-0000-4000-8000-000000000002',
     seniorId: USERS.senior.id,
     seniorName: USERS.senior.displayName,
     hrId: USERS.hr.id,
@@ -443,7 +446,8 @@ export const INTERVIEWS = [
     scheduledAt: null,
     stage: 'TECH_INTERVIEW',
     position: 0,
-    notesDomain: 'AI / fintech',
+    notesDomain: 'AI / ML',
+    notesCorpTech: null,
     notesTechStack: 'React, Node.js',
     notesTeamSize: '5 devs',
     notesBenefits: null,
@@ -454,7 +458,7 @@ export const INTERVIEWS = [
     updatedAt: '2024-02-10T00:00:00.000Z',
   },
   {
-    id: 'interview-3-id',
+    id: 'c1000000-0000-4000-8000-000000000003',
     seniorId: USERS.senior.id,
     seniorName: USERS.senior.displayName,
     hrId: USERS.hr.id,
@@ -466,6 +470,7 @@ export const INTERVIEWS = [
     stage: 'HIRED',
     position: 0,
     notesDomain: null,
+    notesCorpTech: null,
     notesTechStack: null,
     notesTeamSize: null,
     notesBenefits: null,
@@ -476,7 +481,7 @@ export const INTERVIEWS = [
     updatedAt: '2024-01-20T00:00:00.000Z',
   },
   {
-    id: 'interview-4-id',
+    id: 'c1000000-0000-4000-8000-000000000004',
     seniorId: USERS.senior.id,
     seniorName: USERS.senior.displayName,
     hrId: USERS.hr.id,
@@ -488,6 +493,7 @@ export const INTERVIEWS = [
     stage: 'FINAL_INTERVIEW',
     position: 0,
     notesDomain: null,
+    notesCorpTech: null,
     notesTechStack: null,
     notesTeamSize: null,
     notesBenefits: null,

@@ -4,6 +4,8 @@ import { API_RE, jsonOk, jsonValid } from './route-helpers'
 import { adminSummarySchema } from '../../../../packages/shared/src/schemas/admin'
 import { cashPartiesResponseSchema } from '../../../../packages/shared/src/schemas/finance/cash-parties'
 import { salaryPartsResponseSchema } from '../../../../packages/shared/src/schemas/finance/income'
+import { salaryRecipientsResponseSchema } from '../../../../packages/shared/src/schemas/finance/salary-recipients'
+import { transactionSchema } from '../../../../packages/shared/src/schemas/finance/transaction'
 import {
   financeSummarySchema,
   seniorSummarySchema,
@@ -26,7 +28,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
       ? jsonOk(r, { id: 'tx-new', status: 'PENDING' }, 201)
-      : jsonOk(r, []),
+      : jsonValid(r, transactionSchema.array(), []),
   )
   await page.route(new RegExp(`${API_RE}/payout-requests/([^/?]+)/pay$`), (r) =>
     jsonOk(r, { id: r.request().url().split('/').at(-2), status: 'PAID' }),
@@ -247,7 +249,9 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
     jsonValid(r, cashPartiesResponseSchema, [{ id: MAKSYM_ID, displayName: 'Maksym Yaremenko' }]),
   )
   // Owner 2026-12-20: whom a MANAGER may pay a salary (id + displayName + role). Default: nobody.
-  await page.route(new RegExp(`${API_RE}/finance/salary-recipients$`), (r) => jsonOk(r, []))
+  await page.route(new RegExp(`${API_RE}/finance/salary-recipients$`), (r) =>
+    jsonValid(r, salaryRecipientsResponseSchema, []),
+  )
   await page.route(new RegExp(`${API_RE}/finance/expenses/hints(\\?.*)?$`), (r) =>
     jsonOk(r, { projects: [], users: [] }),
   )

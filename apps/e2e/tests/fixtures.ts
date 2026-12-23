@@ -28,7 +28,7 @@ export {
   buildSelfView,
 } from './fixtures/view-builders'
 
-export { API_GLOB, API_RE, assertMockContract } from './fixtures/route-helpers'
+export { API_GLOB, API_RE } from './fixtures/route-helpers'
 
 export { mockAuthAs, test, expect, dismissDialog, BOOKMARKLET_USED } from './fixtures/mock-auth'
 

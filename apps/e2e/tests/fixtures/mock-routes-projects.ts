@@ -2,8 +2,13 @@ import type { Page } from '@playwright/test'
 import { USERS, ALL_USERS, PROJECTS, INTERVIEWS, type MockUser } from './mock-data'
 import { API_RE, jsonOk, jsonValid, noContent } from './route-helpers'
 import {
+  projectCredentialSchema,
+  revealResponseSchema,
+} from '../../../../packages/shared/src/schemas/credentials'
+import {
   boardSeniorSchema,
   hrSummarySchema,
+  interviewSchema,
 } from '../../../../packages/shared/src/schemas/interviews'
 import { legendResponseSchema, legendSchema } from '../../../../packages/shared/src/schemas/legends'
 import {
@@ -66,11 +71,7 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/credentials/([^/?]+)/reveal$`), (r) => {
     if (r.request().method() !== 'GET') return r.fallback()
     // Default reveal returns 200 with a placeholder — tests override per-credential.
-    return r.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ password: 'mock-password' }),
-    })
+    return jsonValid(r, revealResponseSchema, { password: 'mock-password' })
   })
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/credentials/([^/?]+)$`), (r) => {
     if (r.request().method() === 'DELETE') return r.fulfill({ status: 204, body: '' })
@@ -83,8 +84,7 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
     return r.fallback()
   })
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/credentials$`), (r) => {
-    if (r.request().method() === 'GET')
-      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
+    if (r.request().method() === 'GET') return jsonValid(r, projectCredentialSchema.array(), [])
     if (r.request().method() === 'POST')
       return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({}) })
     return r.fallback()
@@ -96,10 +96,11 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   // documents/contracts mocks above). /entries sub-route before the generic.
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/legend/entries$`), (r) =>
     r.request().method() === 'POST'
-      ? jsonOk(
+      ? jsonValid(
           r,
+          legendSchema,
           {
-            id: 'legend-1-id',
+            id: 'f1000000-0000-4000-8000-000000000001',
             projectId: r.request().url().split('/').slice(-3, -2)[0],
             fullName: 'Alexander Petrenko',
             dateOfBirth: null,
@@ -124,7 +125,7 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
     if (r.request().method() === 'GET') return jsonValid(r, legendResponseSchema, null)
     if (r.request().method() === 'PUT') {
       return jsonValid(r, legendSchema, {
-        id: 'legend-1-id',
+        id: 'f1000000-0000-4000-8000-000000000001',
         projectId: r.request().url().split('/').slice(-2, -1)[0],
         fullName: 'Alexander Petrenko',
         dateOfBirth: null,
@@ -154,7 +155,7 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
   await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
       ? jsonOk(r, { ...INTERVIEWS[0], id: 'new-interview-id' }, 201)
-      : jsonOk(r, INTERVIEWS),
+      : jsonValid(r, interviewSchema.array(), INTERVIEWS),
   )
 
   // Meeting Recorder UI mounts inside the interview detail sheet and fetches
