@@ -119,6 +119,10 @@ Goal: a mock that the real API could not return fails the test.
   non-empty core tables, destroy it. Dump content and row data never reach logs or artifacts.
 - F5. Any scheduled workflow red for more than 2 days opens one issue in the telemetry repository, updated
   in place, naming the workflow and the first red run.
+- F6. Follow-up: every job with its own `permissions:` block that runs `actions/checkout` lists
+  `contents: read`, and `check-actions-pinned-sha.py` fails on the next job that does not.
+- F7. Follow-up (CR-M-1 of PR #1765): `check-schema-ddl-parity.py` fails, not only warns, on a removed table
+  whose FOREIGN KEY references a table the schema still declares.
 
 ## G. Money writes: replay and concurrency
 
@@ -167,6 +171,36 @@ production needs an owner decision on access and is not part of this PR.
   (identity and generated columns count as having one) on a table Drizzle declares fails; a UNIQUE or
   PRIMARY KEY index or constraint on a declared table is a visible warning; everything else is a listed
   notice.
+- A1 (F1): references to the two deleted workflows are fixed outside the DevOps zone only as comments and
+  table rows (`.claude/agents/devops.md`, `.claude/agents/project-state.md`, `.claude/hooks/lib/cmdscan.py`,
+  `scripts/devops/tests/test-pre-bash-live-db-guard.sh`, `.husky/pre-push`). Two are left: a comment and a test
+  title in `apps/api/src/database/seed-db-guard*.ts` (Coder zone; an edit there starts the Mutation Gate), and
+  the PM-era wake-up prompts in `scripts/pm/wakeup-prompts/` (Master zone; the whole template is obsolete).
+  Backlog, lessons and dated docs keep the old names as history.
+- A1 (F1): `owner-verdict-merge.yml` listened for a workflow named `E2E Tests`, which only `e2e.yml` had. The
+  required `E2E Tests` check is a job in `ci.yml`, whose completion already starts that run, so the name is
+  dropped from its list.
+- A1 (F6): the check lives in `check-actions-pinned-sha.py`, which already reads every workflow file in the
+  guard tests, and is line-based like the rest of it. A job without its own block inherits the workflow block
+  and is checked against it. The `mutation-nightly.yml` `alert` job gets the line PR #1769 also adds, so the
+  check is green on `main` whichever PR lands first.
+- A1 (F7): every FOREIGN KEY into a declared table fails, `ON DELETE CASCADE` and `SET NULL` included: the
+  leftover table still constrains the declared one (a cascade deletes its rows unseen), and the remedy is the
+  same hand-written DROP in every case.
+- A1 (F5): the host is `audit-nightly.yml` (daily; it already holds the alert channel and `issues: write`), so
+  an alert lands up to a day after the 2-day mark. If `audit-nightly.yml` itself stops running, nothing
+  reports it: that one blind spot is accepted.
+- A1 (F5): only `schedule` runs count. Red is failure, timed_out or startup_failure; green is success;
+  cancelled, skipped, neutral and unfinished runs are neither. A red streak younger than 2 days began after a
+  green run, so it counts as green again and closes an open issue.
+- A1 (F5): "not running" is a disabled workflow, or a newest scheduled run (with none, the workflow's creation)
+  older than the cron interval plus 2 days. The interval is an upper bound per cron (month field set: 366
+  days, day of month: 31, day of week: 7, hour: 1 day, else 1 hour), the shortest across the workflow's crons.
+- A1 (F5): the newest 200 scheduled runs are read; a red streak that fills all of them is reported from its
+  oldest fetched run. The issues carry their own label `scheduled-workflow-health`, one per workflow by exact
+  title, so the check never touches another alert's issue.
+- A1 (F5): an unhealthy workflow does not fail the step (the issue is the alert; a red host would report
+  itself as well). Any failed GitHub call fails it, and a workflow whose read failed keeps its issue as it is.
 - A1 (D): JUNIOR is in no `@Roles` list, so the D4 check "every role is onboarded and passes the guards"
   proves JUNIOR on `NotificationsController.list`, a handler with no `@Roles` behind no OnboardingGuard
   bypass path.

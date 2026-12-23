@@ -42,23 +42,23 @@ RED = {"failure", "timed_out", "startup_failure"}
 LABEL = "scheduled-workflow-health"
 TITLE = "Scheduled workflow unhealthy: {}"
 
-SCHEDULE_RE = re.compile(r"^(\s*)schedule:\s*(?:#.*)?$")
-CRON_RE = re.compile(r"^\s*-\s*cron:\s*['\"]([^'\"]+)['\"]")
+SCHEDULE_RE = re.compile(r"^(\s*)schedule:(.*)$")
+CRON_RE = re.compile(r"""^\s*-\s*cron:\s*(['"]?)([^'"#]+?)\1\s*(?:#.*)?$""")
 
 
 def discover():
-    """{file: [cron, ...]} for every workflow file with a schedule: block."""
-    found = {}
+    """({file: [cron, ...]}, [files whose schedule: key gave no cron])."""
+    found, unparsed = {}, []
     for name in sorted(os.listdir(WORKFLOWS_DIR)):
         if not name.endswith((".yml", ".yaml")):
             continue
         with open(os.path.join(WORKFLOWS_DIR, name), encoding="utf-8") as f:
             lines = f.read().splitlines()
-        crons, indent = [], None
+        crons, indent, has_key = [], None, False
         for line in lines:
             m = SCHEDULE_RE.match(line)
             if m:
-                indent = len(m.group(1))
+                has_key, indent = True, len(m.group(1))
                 continue
             if indent is None or not line.strip() or line.lstrip().startswith("#"):
                 continue
@@ -67,10 +67,12 @@ def discover():
                 continue
             c = CRON_RE.match(line)
             if c:
-                crons.append(c.group(1))
+                crons.append(c.group(2))
         if crons:
             found[name] = crons
-    return found
+        elif has_key:
+            unparsed.append(name)
+    return found, unparsed
 
 
 def interval(cron):
@@ -159,12 +161,14 @@ def main():
         return 2
     read_token = os.environ.get("READ_TOKEN") or None
     now = int(os.environ.get("NOW_EPOCH") or time.time())
-    workflows = discover()
-    if not workflows:
+    workflows, unparsed = discover()
+    for name in unparsed:
+        print(f"::error::check-scheduled-workflows: {name} has a schedule: key but no cron this check can read; it is not monitored")
+    if not workflows and not unparsed:
         print(f"::error::check-scheduled-workflows: no workflow with schedule: under {WORKFLOWS_DIR}")
         return 2
 
-    failed = False
+    failed = bool(unparsed)
     verdicts = {}
     for name, crons in workflows.items():
         try:
@@ -178,7 +182,8 @@ def main():
         runs.sort(key=lambda r: r["createdAt"], reverse=True)
         verdict, line, body = judge(name, crons, meta, runs, now)
         print(line)
-        verdicts[name] = (verdict, body, runs[0]["url"] if runs else "")
+        green = next((r["url"] for r in runs if r.get("conclusion") == "success"), "")
+        verdicts[name] = (verdict, body, green)
 
     try:
         issues = json.loads(gh(["issue", "list", "--repo", alert_repo, "--label", LABEL, "--state", "open",
@@ -196,7 +201,7 @@ def main():
         except RuntimeError:
             pass
 
-    for name, (verdict, body, newest_url) in verdicts.items():
+    for name, (verdict, body, green_url) in verdicts.items():
         title = TITLE.format(name)
         issue = open_by_title.get(title)
         try:
@@ -210,7 +215,7 @@ def main():
                 print(f"issue #{issue['number']} for {name} unchanged")
             elif verdict == "healthy" and issue:
                 gh(["issue", "close", str(issue["number"]), "--repo", alert_repo,
-                    "--comment", f"`.github/workflows/{name}` is green again: {newest_url}"])
+                    "--comment", f"`.github/workflows/{name}` is green again: {green_url}"])
                 print(f"closed issue #{issue['number']} for {name}")
         except RuntimeError as e:
             print(f"::error::check-scheduled-workflows: {name}: issue update failed: {e}")

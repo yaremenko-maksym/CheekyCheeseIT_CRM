@@ -114,9 +114,13 @@ assert_green "closed with a comment" \
 # ── red inside the 2-day grace ───────────────────────────────────────────────
 new_case grace
 runs "[$(r 3 failure 2026-12-20T04:17:00Z),$(r 2 failure 2026-12-19T04:17:00Z),$(r 1 success 2026-12-18T04:17:00Z)]"
-assert_green "red for 1 day 8 hours is not reported yet" \
-  --contains "nightly.yml: healthy" --not-contains "opened issue" \
+printf '[{"number":12,"title":"%s","body":"x"}]' "$TITLE" >"$CASE/gh/issues.json"
+assert_green "red for 1 day 8 hours is not reported yet; the green run since the alert closes it" \
+  --contains "nightly.yml: healthy" --contains "closed issue #12" --not-contains "opened issue" \
   -- check
+assert_green "the close comment links the green run, not the newest (red) one" \
+  --contains "green again: https://example.invalid/runs/1" --not-contains "runs/3" \
+  -- cat "$CASE/gh/calls.log"
 
 # ── timed_out and startup_failure are red; a window with no green at all ─────
 new_case timedout
@@ -184,12 +188,24 @@ name: Nightly
 on:
   schedule:
     - cron: '0 7 * * 1'
-    - cron: '0 * * * *'
+    - cron: 0 * * * * # unquoted
 jobs: {}
 YML
 runs "[$(r 1 success 2026-12-17T07:00:00Z)]"
 assert_green "the most frequent cron sets the interval: hourly + weekly, 3 days silent = not running" \
   --contains "nightly.yml: not running" \
+  -- check
+
+new_case flowstyle
+cat >"$CASE/.github/workflows/flow.yml" <<'YML'
+name: Flow
+on:
+  schedule: [{ cron: '0 1 * * *' }]
+jobs: {}
+YML
+runs "[$(r 1 success 2026-12-20T04:17:00Z)]"
+assert_red "a schedule: key this check cannot read is an error, not an unmonitored workflow" \
+  --contains "::error::" --contains "flow.yml" --contains "nightly.yml: healthy" \
   -- check
 
 # ── a failed GitHub call makes the run red and touches no issue ──────────────
