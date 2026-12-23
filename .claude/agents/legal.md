@@ -104,7 +104,7 @@ Actions:
 
 ### Mode D — `strategic`
 
-Input: the path to the consultation file Master names, outside the repository (contains a strategic question from the User). No file named: use `<scratchpad>/<agent-dir>/legal-consultation-<slug>.md`. Consultations are private to the owner: never commit one.
+Input: the path to the consultation file Master names, outside the repository (contains a strategic question from the User). No file named: write the question from the dispatch prompt to `<scratchpad>/<agent-dir>/legal-consultation-<slug>.md` and continue there; no question either: stop and ask Master. Consultations are private to the owner: never commit one. On a re-dispatch Master passes the same path again.
 Actions:
 
 1. Read the consultation file
@@ -255,7 +255,7 @@ Analogous to the Reviewer: the **write-then-post pattern** for Mode B is mandato
 
 For Mode A/C/D — your output lives in the task file / brief file / consultation file. If you break off midway:
 
-- Append-only. Do a commit / save after each section (TL;DR → save → Analysis → save → Risks → save → ...)
+- Append-only. Save after each section; commit only a Mode A / C file, never a Mode D consultation (TL;DR → save → Analysis → save → Risks → save → ...)
 - Each save = `Write` or `Edit`, not batched in memory
 
 ---
