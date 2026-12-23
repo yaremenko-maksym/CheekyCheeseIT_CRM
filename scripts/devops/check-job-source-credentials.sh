@@ -2,6 +2,11 @@
 # check-job-source-credentials.sh — proves five newly-provisioned job-board API
 # credentials actually work, by making ONE minimal real request per service.
 #
+# Since task-audit-hardening F2 the scheduled credential check is the provider
+# canary (apps/api/src/provider-canary, docs/runbooks/provider-canary.md). This
+# script stays as the LOCAL fixture-capture tool (CAPTURE_DIR, read by
+# apps/api/src/job-sourcing/providers/sources/__fixtures__/trim-keyed-captures.mjs).
+#
 # WHY (task-verify-job-source-credentials, 2026-08-11): the owner created five
 # repo secrets (JOOBLE_API_KEY, ADZUNA_APP_ID, ADZUNA_APP_KEY, CAREERJET_AFFID,
 # RAPIDAPI_KEY) and nobody had verified any of them actually authenticate. "The
@@ -26,7 +31,8 @@
 # was reachable but rejected the credential, or returned something this
 # script could not make sense of. Every one of these is "the workflow step
 # should be considered red"; the workflow's continue-on-error steps rely on
-# the exit code alone (see .github/workflows/verify-job-source-credentials.yml)
+# the exit code alone (the retired verify-job-source-credentials.yml; the
+# scheduled check is now the provider canary, docs/runbooks/provider-canary.md)
 # — the distinction between 1 and 2 is for a human reading the log, not for
 # control flow.
 #

@@ -1,0 +1,62 @@
+# Provider canary — what a red run means and who acts
+
+The provider canary calls each external provider once, through the production client code, with a
+read-only request. It validates the answer with the production schema. Code:
+`apps/api/src/provider-canary/`. Workflows:
+
+- `.github/workflows/provider-canary.yml`: daily. Etherscan (USDT explorer), Jev, Cloudflare Workers
+  AI, OpenRouter (free model only), and the keyed job sources Jooble, Reed, Adzuna, Careerjet,
+  web3.career and Findwork.
+- `.github/workflows/provider-canary-weekly.yml`: weekly, Monday. JSearch (RapidAPI) and TheirStack.
+  These two have small monthly quotas, and a daily request would eat into what production needs.
+
+Each provider runs as its own step, with its own timeout and only its own secrets. One provider
+failing never hides another. The last step, **Verdict**, prints every result and fails the job if
+any provider failed, or if no provider was checked at all.
+
+## Reading the Verdict step
+
+The log is public, so it shows only classes, never a provider's message, a body, a header or a URL.
+
+| Line                               | Meaning                                                                                                                                              | Who acts                                                                                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OK <id> (items: N)`               | The production client got an answer and the production schema accepted it                                                                            | nobody                                                                                                                                                               |
+| `NOT CHECKED <id>: secret missing` | The Actions secret is absent or blank. **Not a pass.** It does not fail the job alone, but production is probably missing the same key               | owner: add the secret, or confirm the provider is retired                                                                                                            |
+| `FAILED <id>: rejected`            | The provider refused the credential (401/403, a ban signal, an anti-bot challenge)                                                                   | owner: rotate or re-issue the key, check the account                                                                                                                 |
+| `FAILED <id>: rate_limited`        | 429 or the provider's own rate-limit answer. Counted as a failure: a one-off clears before the alert fires, a persistent one means the quota is gone | owner: check the quota or plan. If only the canary is hit, re-run it later                                                                                           |
+| `FAILED <id>: unreachable`         | DNS, TLS or connection failure                                                                                                                       | re-run once; if it persists, check the provider's status page. Owner if the provider is gone                                                                         |
+| `FAILED <id>: timeout`             | No answer within the step's own limit                                                                                                                | as `unreachable`                                                                                                                                                     |
+| `FAILED <id>: provider_error`      | The provider answered with a 5xx or another non-auth error status                                                                                    | re-run once; persistent = provider-side outage, watch it                                                                                                             |
+| `FAILED <id>: schema_mismatch`     | The provider answered, but the production schema rejected it. **Production is failing the same way**                                                 | coder: fix the production adapter or schema (`apps/api/src/job-sourcing/providers/sources/`, `apps/api/src/inference/`, `apps/api/src/finance/etherscan.service.ts`) |
+| `FAILED <id>: empty`               | A valid answer with nothing in it, where one item is always expected (a fixed public transaction, a broad job query, a free model in the catalogue)  | coder to look first: a query, filter or model choice drifted. Owner if the provider dropped a free tier                                                              |
+| `FAILED <id>: unexpected`          | An error of a kind the canary does not classify                                                                                                      | coder: reproduce with the unit specs, then add a class                                                                                                               |
+| `FAILED <id>: no_result`           | The provider step wrote no result: it crashed, was cancelled, or its output was garbled                                                              | devops: read that step's own log                                                                                                                                     |
+| `FAILED no provider was checked`   | Every secret is missing. A canary that looked at nothing is a failure, never a pass                                                                  | devops/owner: the secrets were removed or renamed                                                                                                                    |
+
+## How a red run reaches someone
+
+There is no separate alert. `audit-nightly.yml` runs `scripts/devops/check-scheduled-workflows.py`,
+which finds every workflow with a `schedule:`. It opens or updates the `scheduled-workflow-health`
+issue when a workflow has been red for more than 2 days, or has not run within its interval plus
+2 days. So:
+
+- A daily red is alerted after about 2 days of red runs. A one-off red that clears the next day is
+  not alerted.
+- A weekly red stays red until the next Monday, so it is always alerted.
+
+## Re-running
+
+Actions → **Provider canary** (or **Provider canary (weekly)**) → **Run workflow** on `main`. The job
+runs only from `main`, never on a pull request. After rotating a key, run it once by hand rather than
+wait for the schedule.
+
+The first real run happens after the PR that added the canary is merged, through
+`workflow_dispatch`. The unit specs never call a real provider.
+
+## Cost
+
+One request per provider per run (Etherscan: up to 3 calls against one fixed public transaction;
+Cloudflare: up to 2). The AI checks use only free models; OpenRouter is guarded to models whose id
+ends in `:free` and whose price is zero. The job sources spend 1 request a day against their 50/day
+budgets, and JSearch and TheirStack 4–5 a month (see the weekly workflow's header). The canary's
+requests are not counted by the production quota meter.
