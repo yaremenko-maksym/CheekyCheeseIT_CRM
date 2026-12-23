@@ -64,26 +64,43 @@ vi.mock('@tanstack/react-router', async (orig) => {
   }
 })
 
+// the desktop board: one layout is mounted per device class, and these tests pin the desktop one
+vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => 'desktop' }))
+vi.mock('../use-wide-screen', () => ({ useWideScreen: () => false }))
+vi.mock('@/lib/meeting-recorder-api', () => ({
+  useUnmatchedInterviewRecordings: () => ({ data: undefined }),
+}))
+
 vi.mock('../components/KanbanColumn', () => ({
+  KanbanBoard: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   KanbanColumn: ({
     stage,
     interviews,
     onCardClick,
     canDrag,
+    isLoading,
   }: {
     stage: string
     interviews: InterviewDto[]
     onCardClick: (i: InterviewDto) => void
-    canDrag: boolean
-  }) => (
-    <div data-testid={`column-${stage}`} data-can-drag={String(canDrag)}>
-      {interviews.map((i) => (
-        <button key={i.id} onClick={() => onCardClick(i)}>
-          {i.companyName}
-        </button>
-      ))}
-    </div>
-  ),
+    canDrag: boolean | ((i: InterviewDto) => boolean)
+    isLoading?: boolean
+  }) =>
+    isLoading ? (
+      <div className="animate-pulse" />
+    ) : (
+      <div data-testid={`column-${stage}`}>
+        {interviews.map((i) => (
+          <button
+            key={i.id}
+            data-can-drag={String(typeof canDrag === 'function' ? canDrag(i) : canDrag)}
+            onClick={() => onCardClick(i)}
+          >
+            {i.companyName}
+          </button>
+        ))}
+      </div>
+    ),
   InterviewCardStatic: () => null,
 }))
 
@@ -95,11 +112,12 @@ vi.mock('../components/InterviewDetailSheet', () => ({
       data-can-view-recordings={String(p.canViewRecordings)}
       data-can-delete={String(p.canDelete)}
       data-can-move={String(p.canMove)}
-      data-can-move-terminal={String(p.canMoveTerminal)}
-      data-can-create-project={String(p.canCreateProject)}
     />
   ),
 }))
+
+vi.mock('../components/StagePicker', () => ({ StagePicker: () => null }))
+vi.mock('../components/HireConfirmDialog', () => ({ HireConfirmDialog: () => null }))
 
 vi.mock('../components/CreateInterviewDialog', () => ({
   CreateInterviewDialog: ({ seniors }: { seniors: { id: string; displayName: string }[] }) => (
@@ -148,6 +166,9 @@ vi.mock('@/lib/axios', () => ({
       if (url.startsWith('/interviews?') && board.interviews === 'fail')
         return Promise.reject(new Error('interviews are down'))
       const seniorId = new URLSearchParams(url.split('?')[1]).get('seniorId')
+      // the union of the readable boards: both seniors' cards
+      if (url.startsWith('/interviews?') && seniorId === 'all')
+        return Promise.resolve({ data: [makeInterview(OWN), makeInterview(SHARED)] })
       if (url.startsWith('/interviews?') && seniorId)
         return Promise.resolve({ data: [makeInterview(seniorId)] })
       return Promise.resolve({ data: [] })
@@ -186,6 +207,12 @@ async function openCard(name: string) {
 }
 
 const NEW_INTERVIEW = /Нова співбесіда/
+const LOAD_ERROR = 'Не вдалося завантажити співбесіди'
+const RETRY = 'Спробувати ще раз'
+
+/** Whether the card's drag handle is on, read from the column stub. */
+const dragOf = async (name: string) =>
+  (await screen.findByRole('button', { name })).getAttribute('data-can-drag')
 
 beforeEach(async () => {
   await loadCatalog('uk')
@@ -200,20 +227,17 @@ beforeEach(async () => {
 describe('/interviews — MANAGER on his exclusive senior', () => {
   it('gets the board selector, the create button and drag', async () => {
     renderBoard('MANAGER', OWN)
-    expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
+    expect(await dragOf('Own Co')).toBe('true')
     expect(screen.getByRole('combobox')).toHaveValue(OWN)
     expect(screen.getByRole('button', { name: NEW_INTERVIEW })).toBeInTheDocument()
-    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'true')
   })
 
-  it('opens a card he may edit and move, but not delete or turn into a project', async () => {
+  it('opens a card he may edit and move, but not delete', async () => {
     renderBoard('MANAGER', OWN)
     const sheet = await openCard('Own Co')
     expect(sheet).toHaveAttribute('data-can-edit', 'true')
     expect(sheet).toHaveAttribute('data-can-move', 'true')
-    expect(sheet).toHaveAttribute('data-can-move-terminal', 'true')
     expect(sheet).toHaveAttribute('data-can-delete', 'false')
-    expect(sheet).toHaveAttribute('data-can-create-project', 'false')
     // the recordings list API does not admit a MANAGER
     expect(sheet).toHaveAttribute('data-can-view-recordings', 'false')
   })
@@ -230,9 +254,8 @@ describe('/interviews — MANAGER on his exclusive senior', () => {
 describe('/interviews — MANAGER on a shared senior (read-only)', () => {
   it('sees the board but no create button and no drag', async () => {
     renderBoard('MANAGER', SHARED)
-    expect(await screen.findByRole('button', { name: 'Shared Co' })).toBeInTheDocument()
+    expect(await dragOf('Shared Co')).toBe('false')
     expect(screen.queryByRole('button', { name: NEW_INTERVIEW })).not.toBeInTheDocument()
-    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'false')
   })
 
   it('opens a card with every write control off', async () => {
@@ -240,7 +263,6 @@ describe('/interviews — MANAGER on a shared senior (read-only)', () => {
     const sheet = await openCard('Shared Co')
     expect(sheet).toHaveAttribute('data-can-edit', 'false')
     expect(sheet).toHaveAttribute('data-can-move', 'false')
-    expect(sheet).toHaveAttribute('data-can-move-terminal', 'false')
     expect(sheet).toHaveAttribute('data-can-delete', 'false')
   })
 
@@ -251,24 +273,71 @@ describe('/interviews — MANAGER on a shared senior (read-only)', () => {
   })
 })
 
+// «усі»: one board holds cards of seniors he writes and of seniors he only reads, so every write
+// control follows the card's own senior, never the board.
+describe('/interviews — MANAGER on all his boards at once', () => {
+  it('opens on «усі» and drags only the cards of his exclusive seniors', async () => {
+    renderBoard('MANAGER')
+    expect(await dragOf('Own Co')).toBe('true')
+    expect(await dragOf('Shared Co')).toBe('false')
+    expect(screen.getByRole('combobox')).toHaveValue('all')
+    expect(api.get).toHaveBeenCalledWith('/interviews?seniorId=all')
+  })
+
+  it('edits and moves a card of his own senior, and only reads a shared one', async () => {
+    renderBoard('MANAGER')
+    const own = await openCard('Own Co')
+    expect(own).toHaveAttribute('data-can-edit', 'true')
+    expect(own).toHaveAttribute('data-can-move', 'true')
+    expect(own).toHaveAttribute('data-can-delete', 'false')
+
+    const shared = await openCard('Shared Co')
+    expect(shared).toHaveAttribute('data-can-edit', 'false')
+    expect(shared).toHaveAttribute('data-can-move', 'false')
+    expect(shared).toHaveAttribute('data-can-delete', 'false')
+  })
+
+  it('creates only for his exclusive seniors', async () => {
+    renderBoard('MANAGER')
+    await userEvent.setup().click(await screen.findByRole('button', { name: NEW_INTERVIEW }))
+    const list = screen.getByTestId('create-dialog-seniors')
+    expect(within(list).getByText('Own Senior')).toBeInTheDocument()
+    expect(within(list).queryByText('Shared Senior')).not.toBeInTheDocument()
+  })
+
+  it('with no senior of his own gets no create button and no drag', async () => {
+    board.seniors = SENIORS.map((s) => ({ ...s, canWrite: false }))
+    renderBoard('MANAGER')
+    expect(await dragOf('Own Co')).toBe('false')
+    expect(await dragOf('Shared Co')).toBe('false')
+    expect(screen.queryByRole('button', { name: NEW_INTERVIEW })).not.toBeInTheDocument()
+  })
+})
+
 describe('/interviews — other roles keep their rights', () => {
-  it('HR keeps drag, delete and project creation', async () => {
+  it('HR keeps drag, edit, move and delete', async () => {
     renderBoard('HR', SHARED)
     const sheet = await openCard('Shared Co')
-    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'true')
+    expect(await dragOf('Shared Co')).toBe('true')
     expect(screen.getByRole('combobox')).toHaveValue(SHARED)
     expect(sheet).toHaveAttribute('data-can-edit', 'true')
     expect(sheet).toHaveAttribute('data-can-move', 'true')
     expect(sheet).toHaveAttribute('data-can-delete', 'true')
-    expect(sheet).toHaveAttribute('data-can-create-project', 'true')
     expect(sheet).toHaveAttribute('data-can-view-recordings', 'true')
+  })
+
+  it('HR on «усі» drags every card', async () => {
+    renderBoard('HR')
+    expect(await dragOf('Own Co')).toBe('true')
+    expect(await dragOf('Shared Co')).toBe('true')
+    expect(screen.getByRole('combobox')).toHaveValue('all')
   })
 
   it('SENIOR edits and moves his own board but neither drags nor deletes', async () => {
     renderBoard('SENIOR')
     const sheet = await openCard('Shared Co')
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'false')
+    expect(await dragOf('Shared Co')).toBe('false')
     expect(sheet).toHaveAttribute('data-can-edit', 'true')
     expect(sheet).toHaveAttribute('data-can-move', 'true')
     expect(sheet).toHaveAttribute('data-can-delete', 'false')
@@ -292,7 +361,7 @@ describe('/interviews — the board picker and the seniors list per role', () =>
     renderBoard('ADMIN', SHARED)
     const sheet = await openCard('Shared Co')
     expect(screen.getByRole('combobox')).toHaveValue(SHARED)
-    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'true')
+    expect(await dragOf('Shared Co')).toBe('true')
     expect(sheet).toHaveAttribute('data-can-move', 'true')
   })
 
@@ -330,25 +399,32 @@ describe('/interviews — the board picker and the seniors list per role', () =>
   })
 })
 
-describe('/interviews — the board waits for the seniors list it is built from', () => {
-  const ASKING = ['ADMIN', 'HR', 'MANAGER'] as const
-  const RETRY = 'Повторити'
+// A MANAGER's write rights come from the seniors list, so only his board waits for it. ADMIN and HR
+// write everywhere: their board does not wait for the selector's list, nor hide when it fails.
+describe('/interviews — the MANAGER board waits for the seniors list his rights come from', () => {
   const boardOnScreen = () => screen.queryByTestId('column-SUBMITTED') !== null
   const settled = () => waitFor(() => expect(skeletonOnScreen()).toBe(false))
 
-  it.each(ASKING)('%s sees a skeleton, never empty columns, while the list loads', async (role) => {
+  it('MANAGER sees a skeleton, never empty columns, while the list loads', async () => {
     board.seniors = null
-    renderBoard(role)
+    renderBoard('MANAGER')
     expect(boardOnScreen()).toBe(false)
     await expectRoutePendingPhases()
     expect(boardOnScreen()).toBe(false)
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it.each(['ADMIN', 'HR'] as const)('%s sees the cards while the list loads', async (role) => {
+    board.seniors = null
+    renderBoard(role)
+    expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('an offline list (request paused, not sent) is still a skeleton, not empty columns', async () => {
     onlineManager.setOnline(false)
     try {
-      renderBoard('ADMIN')
+      renderBoard('MANAGER')
       await expectRoutePendingPhases()
       expect(boardOnScreen()).toBe(false)
     } finally {
@@ -356,38 +432,46 @@ describe('/interviews — the board waits for the seniors list it is built from'
     }
   })
 
-  it.each(ASKING)(
-    '%s gets the error when the list fails, and the retry opens the board',
-    async (role) => {
-      board.seniorsFail = true
-      renderBoard(role)
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Не вдалося завантажити співбесіди.',
-      )
-      expect(boardOnScreen()).toBe(false)
-      expect(skeletonOnScreen()).toBe(false)
+  it('MANAGER gets the error when the list fails, and the retry opens the board', async () => {
+    board.seniorsFail = true
+    renderBoard('MANAGER')
+    expect(await screen.findByRole('alert')).toHaveTextContent(LOAD_ERROR)
+    expect(boardOnScreen()).toBe(false)
+    expect(skeletonOnScreen()).toBe(false)
 
-      board.seniorsFail = false
-      await userEvent.setup().click(screen.getByRole('button', { name: RETRY }))
-      expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
+    board.seniorsFail = false
+    await userEvent.setup().click(screen.getByRole('button', { name: RETRY }))
+    expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each(['ADMIN', 'HR'] as const)('%s keeps the board when the list fails', async (role) => {
+    board.seniorsFail = true
+    const { qc } = renderBoard(role)
+    await waitFor(() =>
+      expect(qc.getQueryState(['interviews', 'seniors'])).toMatchObject({ status: 'error' }),
+    )
+    expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each(['ADMIN', 'HR', 'MANAGER'] as const)(
+    '%s with a list that loaded empty keeps the normal board',
+    async (role) => {
+      board.seniors = []
+      renderBoard(role)
+      expect(await screen.findByTestId('column-SUBMITTED')).toBeInTheDocument()
       expect(screen.queryByRole('alert')).toBeNull()
+      expect(skeletonOnScreen()).toBe(false)
     },
   )
-
-  it.each(ASKING)('%s with a list that loaded empty keeps the normal empty board', async (role) => {
-    board.seniors = []
-    renderBoard(role)
-    expect(await screen.findByTestId('column-SUBMITTED')).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(skeletonOnScreen()).toBe(false)
-  })
 
   it.each([
     ['a list with seniors', SENIORS],
     ['an empty list', []],
-  ])('a failed refetch over %s keeps the board', async (_name, cached) => {
+  ])('a failed refetch over %s keeps the MANAGER board', async (_name, cached) => {
     board.seniorsFail = true
-    const { qc } = renderBoard('ADMIN', undefined, cached)
+    const { qc } = renderBoard('MANAGER', undefined, cached)
     void qc.refetchQueries({ queryKey: ['interviews', 'seniors'] })
     await waitFor(() =>
       expect(qc.getQueryState(['interviews', 'seniors'])).toMatchObject({ status: 'error' }),
@@ -397,7 +481,7 @@ describe('/interviews — the board waits for the seniors list it is built from'
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('a board named in the URL does not wait for the list, nor hide when the list fails', async () => {
+  it('an ADMIN board named in the URL does not wait for the list, nor hide when it fails', async () => {
     board.seniors = null
     const { unmount } = renderBoard('ADMIN', OWN)
     expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
@@ -434,7 +518,7 @@ describe('/interviews — the board waits for the interviews themselves', () => 
   const cardOf = (role: (typeof EVERYONE)[number]) => (role === 'SENIOR' ? 'Shared Co' : 'Own Co')
   const keyOf = (role: (typeof EVERYONE)[number]) => [
     'interviews',
-    role === 'SENIOR' ? 'viewer-1' : OWN,
+    role === 'SENIOR' ? 'viewer-1' : 'all',
   ]
   const boardOnScreen = () => screen.queryByTestId('column-SUBMITTED') !== null
   const interviewCalls = () =>
@@ -465,14 +549,12 @@ describe('/interviews — the board waits for the interviews themselves', () => 
     async (role) => {
       board.interviews = 'fail'
       renderBoard(role)
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Не вдалося завантажити співбесіди.',
-      )
+      expect(await screen.findByRole('alert')).toHaveTextContent(LOAD_ERROR)
       expect(boardOnScreen()).toBe(false)
       expect(skeletonOnScreen()).toBe(false)
 
       board.interviews = 'ok'
-      await userEvent.setup().click(screen.getByRole('button', { name: 'Повторити' }))
+      await userEvent.setup().click(screen.getByRole('button', { name: RETRY }))
       expect(await screen.findByRole('button', { name: cardOf(role) })).toBeInTheDocument()
       expect(screen.queryByRole('alert')).toBeNull()
     },
