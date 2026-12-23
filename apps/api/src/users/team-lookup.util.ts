@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull, ne, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, isNull, ne, type SQL } from 'drizzle-orm'
 import type { ScopeDb } from '../common/manager-scope'
 import { teamMembers, teams } from '../database/schema'
 
@@ -55,10 +55,11 @@ export function seniorEditTeamId(db: Db, seniorId: string): Promise<string | nul
 }
 
 /**
- * The drop team of a DROP for the archive cascade and its preview: a live one first, else an
- * archived one, so a re-archive after an unarchive meets the archived team and is refused by
- * `archiveDropTeam` (TEAM_ALREADY_ARCHIVED), as on main (SO-R2-4/6).
+ * The drop team of a DROP for the archive cascade, its preview and the pair-unarchive: a live one
+ * first (Postgres sorts its null date first), else the one archived last. A drop restored without his team (before the pair-unarchive covered
+ * drops) meets the archived team on a re-archive and is refused by `archiveDropTeam`
+ * (TEAM_ALREADY_ARCHIVED) until the pair is restored (SO-R2-4/6).
  */
 export function dropTeamIdOf(db: Db, dropId: string): Promise<string | null> {
-  return firstTeamOf(db, dropId, eq(teams.type, 'DROP'), [asc(isNotNull(teams.archivedAt))])
+  return firstTeamOf(db, dropId, eq(teams.type, 'DROP'), [desc(teams.archivedAt)])
 }

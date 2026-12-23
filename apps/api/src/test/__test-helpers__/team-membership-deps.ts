@@ -91,6 +91,7 @@ export function makeDeps(opts: {
     where?: SQL
     lock?: string
     lockOf?: unknown
+    order?: unknown
   }> = []
   const txQueue = [...(opts.txRows ?? [])]
   const txSelect = vi.fn((fields?: Record<string, unknown>) => ({
@@ -114,7 +115,10 @@ export function makeDeps(opts: {
           // Awaited directly (`assertSeniorOnNoActiveTeam` on the tx, round 7, SO-R6-E1).
           then: rows.then.bind(rows),
           for: lockRows,
-          orderBy: () => ({ for: lockRows }),
+          orderBy: (order: unknown) => {
+            s.order = order
+            return { for: lockRows }
+          },
           limit: () => rows,
         }
       }

@@ -173,6 +173,19 @@ describe('createUser team staff — HR actor self-only', () => {
     await create(h, { actorRole: 'ADMIN', actorId: 'admin-1', hrIds: ['hr-1', 'hr-2'] })
     expect(memberIds(h.log)).toEqual(['user-new', 'hr-1', 'hr-2'])
   })
+
+  // Postgres reads a uuid in any case as one value, so one HR in two spellings is one HR.
+  it('an HR may name themself in another letter case', async () => {
+    const h = withStaff()
+    await create(h, { ...hr, hrIds: ['HR-9'] })
+    expect(memberIds(h.log)).toEqual(['user-new', 'hr-9'])
+  })
+
+  it('ADMIN: one HR in two letter cases joins once', async () => {
+    const h = withStaff()
+    await create(h, { actorRole: 'ADMIN', actorId: 'admin-1', hrIds: ['hr-1', 'HR-1'] })
+    expect(memberIds(h.log)).toEqual(['user-new', 'hr-1'])
+  })
 })
 
 describe('SR-M-2 pin — HR sets the base share at creation (0..100)', () => {

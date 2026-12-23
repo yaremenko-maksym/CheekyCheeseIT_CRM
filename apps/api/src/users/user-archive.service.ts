@@ -279,7 +279,7 @@ export class UserArchiveService {
   }
 
   /**
-   * Restore an archived user. SENIOR restoration is paired with their team —
+   * Restore an archived user. A SENIOR or a DROP comes back together with his team —
    * projects remain archived; HR/Acc team_members.leftAt is NOT restored.
    * For HR/Acc/Junior/Admin — only the user row is restored, memberships stay closed.
    */
@@ -345,63 +345,62 @@ export class UserArchiveService {
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     // #1615 g3: a MANAGER brings back only a user whose team(s) are his, under the row lock.
     if (actor?.role === 'MANAGER') await assertUnarchiveCascadeInScope({ db: tx }, actor.id, id)
-    if (!user.archivedAt) throw apiError('USER_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
 
-    const now = new Date()
-    const previousArchivedAt = user.archivedAt
-
-    await tx.update(users).set({ archivedAt: null, updatedAt: now }).where(eq(users.id, id))
-
-    await this.auditLogService.record(
-      {
-        actorId,
-        targetId: id,
-        action: 'user_unarchived',
-        // Stryker disable next-line OptionalChaining: equivalent mutant — `user.archivedAt` was
-        // checked non-null a few lines up (`USER_NOT_ARCHIVED` throw), so `previousArchivedAt`
-        // can never be nullish here and `?.` vs `.` is unobservable.
-        changes: { archivedAt: { before: previousArchivedAt?.toISOString() ?? null, after: null } },
-      },
-      tx,
-    )
-
-    if (user.role === 'SENIOR') {
-      // Pair-unarchive: also unarchive the team via senior's team_member row.
-      // We require `leftAt IS NULL` because senior's own membership is the
-      // permanent identity link and stays active even while archived. A row
-      // with `leftAt != NULL` would be stale data we shouldn't follow.
-      // Review round 3 on PR #1559 (SO-R2-3): his archived regular team, never a drop team.
-      const teamId = await seniorRegularTeamId(tx, id, true)
-      if (teamId) {
-        const team = await tx
+    // Pair-unarchive: the team follows its paired user, found by his ACTIVE membership (it stays
+    // active while he is archived; a row with `leftAt` is stale). SENIOR: his archived regular team,
+    // never a drop team (review round 3 on PR #1559, SO-R2-3). DROP: his drop team, and
+    // `dropTeamIdOf` answers a live one first, so he never ends up on two live ones.
+    const teamId =
+      user.role === 'SENIOR'
+        ? await seniorRegularTeamId(tx, id, true)
+        : user.role === 'DROP'
+          ? await dropTeamIdOf(tx, id)
+          : null
+    const team = teamId
+      ? await tx
           .select()
           .from(teams)
           .where(eq(teams.id, teamId))
           .then((rows) => rows[0])
-        if (team?.archivedAt) {
-          const teamPreviousArchivedAt = team.archivedAt
-          await tx
-            .update(teams)
-            .set({ archivedAt: null, updatedAt: now })
-            .where(eq(teams.id, team.id))
-          await this.teamAuditLogService.record(
-            {
-              actorId,
-              targetId: team.id,
-              action: 'team_unarchived',
-              changes: {
-                archivedAt: { before: teamPreviousArchivedAt.toISOString(), after: null },
-              },
-            },
-            tx,
-          )
-        }
-      }
-      // Projects intentionally stay archived (admin re-unarchives them
-      // separately, with cascade if needed — see ProjectsService.unarchive).
-      // HR team_members.leftAt was never touched by archive() in
-      // the first place (task-archive-pending-modal AC9) — nothing to restore.
+      : undefined
+    const userArchivedAt = user.archivedAt
+    const teamArchivedAt = team?.archivedAt
+    // A drop restored before his team followed him is active on an archived team, and his archive
+    // answers TEAM_ALREADY_ARCHIVED. For him the restore completes the pair.
+    if (!userArchivedAt && !(user.role === 'DROP' && teamArchivedAt)) {
+      throw apiError('USER_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
     }
+
+    const now = new Date()
+
+    if (userArchivedAt) {
+      await tx.update(users).set({ archivedAt: null, updatedAt: now }).where(eq(users.id, id))
+      await this.auditLogService.record(
+        {
+          actorId,
+          targetId: id,
+          action: 'user_unarchived',
+          changes: { archivedAt: { before: userArchivedAt.toISOString(), after: null } },
+        },
+        tx,
+      )
+    }
+
+    if (team && teamArchivedAt) {
+      await tx.update(teams).set({ archivedAt: null, updatedAt: now }).where(eq(teams.id, team.id))
+      await this.teamAuditLogService.record(
+        {
+          actorId,
+          targetId: team.id,
+          action: 'team_unarchived',
+          changes: { archivedAt: { before: teamArchivedAt.toISOString(), after: null } },
+        },
+        tx,
+      )
+    }
+    // Projects intentionally stay archived (admin re-unarchives them separately, with cascade if
+    // needed: `ProjectsService.unarchive`). The archive never closed the HR memberships
+    // (task-archive-pending-modal AC9); the senior a drop archive detached is added again by hand.
   }
 
   /**
@@ -438,6 +437,16 @@ export class UserArchiveService {
     return rows as ArchivePendingTransaction[]
   }
 
+  /** The active HRs of a team: the archive previews name this number as HR, so nobody else counts. */
+  private async activeHrCount(teamId: string): Promise<number> {
+    const hrs = await this.db.db
+      .select({ userId: teamMembers.userId })
+      .from(teamMembers)
+      .innerJoin(users, eq(users.id, teamMembers.userId))
+      .where(and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt), eq(users.role, 'HR')))
+    return hrs.length
+  }
+
   /**
    * Returns the cascade impact summary the UI shows before the admin confirms archive.
    * Shape varies by role — see ArchiveImpact union in @crm/shared.
@@ -470,17 +479,7 @@ export class UserArchiveService {
           where: eq(teams.id, seniorTeamId),
         })
         teamName = team?.name ?? null
-        const others = await this.db.db
-          .select({ userId: teamMembers.userId })
-          .from(teamMembers)
-          .where(
-            and(
-              eq(teamMembers.teamId, seniorTeamId),
-              isNull(teamMembers.leftAt),
-              ne(teamMembers.userId, id),
-            ),
-          )
-        hrAccountantsOnTeam = others.length
+        hrAccountantsOnTeam = await this.activeHrCount(seniorTeamId)
       }
       const seniorProjects = await this.db.db
         .select({ id: projects.id, name: projects.name })
@@ -542,17 +541,7 @@ export class UserArchiveService {
           where: eq(teams.id, dropTeamId),
         })
         teamName = team?.name ?? null
-        const others = await this.db.db
-          .select({ userId: teamMembers.userId })
-          .from(teamMembers)
-          .where(
-            and(
-              eq(teamMembers.teamId, dropTeamId),
-              isNull(teamMembers.leftAt),
-              ne(teamMembers.userId, id),
-            ),
-          )
-        hrAccountantsOnTeam = others.length
+        hrAccountantsOnTeam = await this.activeHrCount(dropTeamId)
       }
       const dropProjects = await this.db.db
         .select({ id: projects.id, name: projects.name })
@@ -588,8 +577,8 @@ export class UserArchiveService {
 
   /**
    * Soft-archive a DROP user with the full cascade:
-   *  - Drop-team → archived (HR/Accountant detached).
-   *  - Drop-projects → archived (project_members.leftAt set).
+   *  - Drop-team → archived. Its HR stay members (task-archive-pending-modal AC9).
+   *  - Drop-projects → archived. Their JUNIORs stay members too.
    *  - Active SENIOR (if any) → DETACHED from team_members but user row
    *    stays active. Becomes "teamless"; controller layer guards their
    *    sensitive endpoints (interviews → 403, projects → empty).
@@ -658,8 +647,7 @@ export class UserArchiveService {
    * well as on his own drop team. Returns the drop team (`dropTeamIdOf`) for the archive cascade,
    * and closes every active membership of the drop on a non-DROP team with an audit row, the way
    * the HR / MANAGER branch of `archive` does. A drop-team row is never closed, live or archived
-   * (round 3, SO-R2-4): `archiveDropTeam` and the pair-unarchive rely on it, and a re-archive meets
-   * the archived drop team and is refused there, as on main.
+   * (round 3, SO-R2-4): `archiveDropTeam` and the pair-unarchive find the pair by it.
    */
   private async leaveOtherTeamsOfDrop(
     tx: DrizzleTx,

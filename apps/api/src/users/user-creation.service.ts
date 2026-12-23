@@ -356,7 +356,11 @@ export class UserCreationService {
    *   ADMIN keeps free choice among valid-role users.
    */
   private async assertTeamStaff(data: CreateUserInput): Promise<void> {
-    if (data.actorRole === 'HR' && (data.hrIds ?? []).some((id) => id !== data.actorId)) {
+    // The request accepts an uppercase uuid; the session id is lowercase.
+    if (
+      data.actorRole === 'HR' &&
+      (data.hrIds ?? []).some((id) => id.toLowerCase() !== data.actorId)
+    ) {
       throw apiError('HR_TEAM_SELF_ONLY', HttpStatus.FORBIDDEN)
     }
     await assertTeamStaffRoles(this.db.db, enrolledHrIds(data))
@@ -369,5 +373,7 @@ export class UserCreationService {
  * rejected anyone else); anyone else gets the requested list, de-duplicated.
  */
 function enrolledHrIds(data: CreateUserInput): string[] {
-  return data.actorRole === 'HR' ? [data.actorId] : [...new Set(data.hrIds ?? [])]
+  return data.actorRole === 'HR'
+    ? [data.actorId]
+    : [...new Set((data.hrIds ?? []).map((id) => id.toLowerCase()))]
 }

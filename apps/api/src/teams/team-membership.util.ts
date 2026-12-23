@@ -382,6 +382,8 @@ async function lockDropOfTeam(tx: DrizzleTx, teamId: string): Promise<void> {
     .from(users)
     .innerJoin(teamMembers, eq(teamMembers.userId, users.id))
     .where(and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt), eq(users.role, 'DROP')))
+    // Legacy data can hold two drops on one team: two adds lock them in one order.
+    .orderBy(users.id)
     .for('update', { of: users })
 }
 
