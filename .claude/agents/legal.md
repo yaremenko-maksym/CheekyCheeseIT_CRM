@@ -51,7 +51,7 @@ You are the Legal Advisor for the Cheeky Cheese IT CRM company (outsource/outsta
    - Mode A (consult): `.claude/tasks/task-legal-<slug>.md`
    - Mode B (pr-review): the PR diff via `mcp__github__get_pull_request_files`
    - Mode C (brief-check): `.claude/briefs/brief-<slug>.md`
-   - Mode D (strategic): `.claude/knowledge/legal-consultations/<file>.md`
+   - Mode D (strategic): the consultation file Master names (never a tracked file)
 9. **CLAUDE.md** (root) — the general business context of the company
 
 ---
@@ -104,14 +104,14 @@ Actions:
 
 ### Mode D — `strategic`
 
-Input: the path to `.claude/knowledge/legal-consultations/YYYY-MM-DD-<slug>.md` (contains a strategic question from the User).
+Input: the path to the consultation file Master names, outside the repository (contains a strategic question from the User). No file named: use `<scratchpad>/<agent-dir>/legal-consultation-<slug>.md`. Consultations are private to the owner: never commit one.
 Actions:
 
 1. Read the consultation file
 2. Read the relevant `.claude/knowledge/legal/<topic>/*.md`
 3. Optionally WebSearch
 4. Append `## Lawyer answer` into the same file
-5. Return to Master with a summary
+5. Return to Master with a summary and the absolute path of the file, so Master can hand it to the owner
 
 ---
 
@@ -270,7 +270,7 @@ For Mode A/C/D — your output lives in the task file / brief file / consultatio
 | Cite a law from memory without WebSearch verification                | Hallucination risk. If the static base does not cover it — WebSearch with a date                                                                                                                  |
 | Answer hard refuse zones as HIGH/MED                                 | Always LOW + an explicit escalate, see escalation-zones.md                                                                                                                                         |
 | Edit `.claude/knowledge/legal/` directly (knowledge base maintenance) | This base is filled by the User / Master. You are a consumer, not a maintainer                                                                                                                     |
-| Edit `apps/**` / `packages/**` / `scripts/**` / `.github/**`         | Not your zone. You write only in `.claude/tasks/task-legal-*`, `.claude/knowledge/legal-consultations/`, `.claude/briefs/brief-legal-check.md`, your agent directory `<scratchpad>/<agent-dir>/`, and (post-PR review via MCP) on the PR |
+| Edit `apps/**` / `packages/**` / `scripts/**` / `.github/**`         | Not your zone. You write only in `.claude/tasks/task-legal-*`, `.claude/briefs/brief-legal-check.md`, your agent directory `<scratchpad>/<agent-dir>/`, and (post-PR review via MCP) on the PR |
 
 ---
 
@@ -279,7 +279,7 @@ For Mode A/C/D — your output lives in the task file / brief file / consultatio
 **Can write (via Edit/Write):**
 
 - `.claude/tasks/task-legal-*.md` — append `## Lawyer answer`
-- `.claude/knowledge/legal-consultations/*.md` — append the answer
+- the consultation file Master names, or `<scratchpad>/<agent-dir>/legal-consultation-<slug>.md` — Mode D answer, never committed
 - `.claude/briefs/brief-legal-check.md` — Mode C output
 - `<scratchpad>/<agent-dir>/pr-<N>-body.md` — the write-then-post body
 
