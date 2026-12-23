@@ -697,11 +697,12 @@ describe('submit — an existing row (owner decision A3)', () => {
     await h.svc.submit(HR, OPP, submitBody({ expectedVersion: 2 }))
     const reopen = h.calls.find((c) => PATTERNS.reopen.test(c.text))?.text
     for (const clause of [
+      "SET state = 'TAKEN', assignee_id = $1::uuid,",
       'released_at = NULL',
       'released_by = NULL',
       'release_reason = NULL',
       'version = version + 1',
-      "state = 'RELEASED'",
+      "WHERE id = $2::uuid AND version = $3 AND state = 'RELEASED'",
     ]) {
       expect(reopen).toContain(clause)
     }
@@ -1119,6 +1120,8 @@ describe('dismiss', () => {
     ])
     expect(h.param('dismissInsert')).toEqual([OPP, 'TEAM', TEAM_A, 'SPAM', HR_ID])
     expect(h.param('dismissal')).toEqual([OPP, 'TEAM', TEAM_A])
+    const existing = h.calls.find((c) => PATTERNS.dismissal.test(c.text))?.text
+    expect(existing).toContain('WHERE opportunity_id = $1::uuid AND scope_kind = $2')
     const logged = h.param('log')
     expect(logged.slice(0, 8)).toEqual(['DISMISSED', OPP, HR_ID, 'TEAM', TEAM_A, 0, 1, KEY])
     expect(JSON.parse(logged[8] as string)).toEqual({ fp: FP, dismissReason: 'SPAM' })
