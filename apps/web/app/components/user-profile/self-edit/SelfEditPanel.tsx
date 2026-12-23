@@ -12,6 +12,7 @@ import { NameField } from '@/components/users/user-dialog/IdentitySection'
 import { moneyChanges } from '@/components/users/user-dialog/money-changes'
 import { PaymentRequisitesSection } from '@/components/users/user-dialog/PaymentRequisitesSection'
 import { TechStackSection } from '@/components/users/user-dialog/TechStackSection'
+import { isStillSignedInAs } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { SectionEditPanel, type SectionSave } from '../SectionEditPanel'
 import {
@@ -60,9 +61,12 @@ export function SelfEditPanel({
   }
   const prepare = (): SectionSave | null => {
     if (!request) return null
+    const isMoney = request.path === '/users/me/requisites'
     const previous = request.path === '/users/me' ? previousValues(request.body, stored) : null
     return {
       target: user.id,
+      // `me` is whoever the cookie names: another tab may have signed in someone else.
+      mayGo: isMoney ? () => isStillSignedInAs(qc, user.id) : undefined,
       send: () => write(request),
       undo: previous ? () => write({ path: '/users/me', body: previous }) : undefined,
       saved: savedMessage(request),

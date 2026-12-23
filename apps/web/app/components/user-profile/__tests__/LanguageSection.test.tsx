@@ -15,12 +15,13 @@
  * from `@/lib/i18n`, the SAME instance `activateLocale` mutates), wrapped
  * in `I18nProvider`, mirroring `i18n-smoke.test.tsx` / `i18n.test.tsx`.
  */
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { I18nProvider } from '@lingui/react'
 import type { ReactNode } from 'react'
 import { i18n } from '@/lib/i18n'
+import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 import { LanguageSection } from '../LanguageSection'
 
 const invalidateMock = vi.fn()
@@ -64,6 +65,7 @@ function Providers({ children }: { children: ReactNode }) {
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  clearSnackbars()
   // Drains any focus request / locale-confirmation marker a PREVIOUS test's
   // `choose()` call queued — both `pendingFocusLocale` and
   // `confirmedUserLocale` (`@/lib/i18n`) are module-level singletons, not
@@ -359,5 +361,48 @@ describe('LanguageSection', () => {
     // is.
     render(<LanguageSection current="en" />, { wrapper: Providers })
     expect(screen.getByTestId('locale-option-en')).not.toHaveFocus()
+  })
+
+  describe('«Скасувати» after a change', () => {
+    const feedback = () => renderHook(() => useVisibleFeedback()).result.current
+    const switchToEn = async () => {
+      vi.mocked(api.patch).mockResolvedValue({ data: {} })
+      render(<LanguageSection current="uk" />, { wrapper: Providers })
+      await userEvent.click(screen.getByTestId('locale-option-en'))
+      await waitFor(() => expect(feedback()).toHaveLength(1))
+      expect(feedback()[0]?.message.message).toBe('Мову інтерфейсу змінено')
+    }
+    const undo = () => {
+      const run = feedback()[0]?.action?.run
+      return act(async () => run?.())
+    }
+
+    it('brings the previous language back with one write', async () => {
+      await switchToEn()
+      await undo()
+      expect(api.patch).toHaveBeenCalledTimes(2)
+      expect(api.patch).toHaveBeenLastCalledWith('/users/me', { locale: 'uk' })
+      await waitFor(() => expect(i18n.locale).toBe('uk'))
+      expect(isLocaleConfirmedByUser('uk')).toBe(true)
+      expect(invalidateMock).toHaveBeenCalledTimes(2)
+    })
+
+    it('a failed one says so in the language of the page', async () => {
+      await switchToEn()
+      vi.mocked(api.patch).mockRejectedValueOnce(new Error('network error'))
+      await undo()
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'Could not change the interface language. Try again',
+      )
+      expect(i18n.locale).toBe('en')
+    })
+
+    it('the next change spends the older one', async () => {
+      await switchToEn()
+      vi.mocked(api.patch).mockRejectedValueOnce(new Error('network error'))
+      await userEvent.click(screen.getByTestId('locale-option-en'))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      expect(feedback()).toHaveLength(0)
+    })
   })
 })

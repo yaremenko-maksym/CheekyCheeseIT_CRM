@@ -13,12 +13,14 @@ import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 import { SelfEditPanel } from '../SelfEditPanel'
 import type { SelfEditGroup } from '../self-request'
 
-const { http, blocker, toastError } = vi.hoisted(() => ({
+const { http, blocker, toastError, sameUser } = vi.hoisted(() => ({
+  sameUser: vi.fn(),
   http: { patch: vi.fn() },
   blocker: vi.fn(),
   toastError: vi.fn(),
 }))
 vi.mock('@/lib/axios', () => ({ api: http }))
+vi.mock('@/context/auth', () => ({ isStillSignedInAs: sameUser }))
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
@@ -87,6 +89,7 @@ beforeEach(async () => {
   http.patch.mockReset().mockResolvedValue({ data: {} })
   blocker.mockReset().mockReturnValue({ status: 'idle' })
   toastError.mockReset()
+  sameUser.mockReset().mockResolvedValue(true)
   onClose.mockReset()
   sessionStorage.clear()
   await loadCatalog('uk')
@@ -369,6 +372,23 @@ describe('requisites', () => {
     // Money has no undo: the way back is the same confirm.
     expect(feedback()[0]?.action).toBeUndefined()
     expect(cachedUser().walletUsdtErc20).toBe(NEW_WALLET)
+  })
+
+  it.each([
+    ['another person is signed in by now', () => Promise.resolve(false)],
+    ['nobody can say who is signed in', () => Promise.reject(new Error('offline'))],
+  ])('%s: nothing is sent, and it can be tried again', async (_, answer) => {
+    sameUser.mockImplementationOnce(answer)
+    open('requisites')
+    type(/^Гаманець USDT/, NEW_WALLET)
+    await save()
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти зміну' }))
+    expect(await screen.findByTestId('section-edit-error')).toBeInTheDocument()
+    expect(sameUser).toHaveBeenCalledWith(client, `u${seq}`)
+    expect(http.patch).not.toHaveBeenCalled()
+    await save()
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти зміну' }))
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
   })
 
   it('a label alone moves no money and asks nothing', async () => {

@@ -9,8 +9,12 @@ import { FormAlert } from '@/components/users/user-dialog/FormAlert'
 import type { MoneyChange } from '@/components/users/user-dialog/money-changes'
 import { LeaveConfirm, MoneyConfirm } from '@/components/users/user-dialog/UserFormConfirms'
 import { UserFormPanel } from '@/components/users/user-dialog/UserFormPanel'
+import {
+  isUnknownOutcome,
+  NotSentError,
+} from '@/components/users/user-dialog/useUserDialogMutations'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
-import { getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { dismissUndoOf, feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
 import { mayStillRun, sendRequest } from '@/lib/user-writes'
@@ -19,6 +23,8 @@ import { mayStillRun, sendRequest } from '@/lib/user-writes'
 export interface SectionSave {
   /** Two requests to one target never run at once; an older «Скасувати» of it is spent. */
   target: string
+  /** Asked before the send; `false` or a failure means nothing is sent. */
+  mayGo?: (() => Promise<boolean>) | undefined
   send: () => Promise<unknown>
   /** The write that brings the previous value back; none where the API cannot. */
   undo?: (() => Promise<unknown>) | undefined
@@ -51,6 +57,7 @@ export function useSectionSave() {
   }
 
   const save = async (one: SectionSave): Promise<boolean> => {
+    if (one.mayGo && !(await one.mayGo().catch(() => false))) throw new NotSentError(false)
     dismissUndoOf(one.target)
     if (!(await run(one, one.send))) return false
     const { undo, saved: message, target: subject } = one
@@ -158,7 +165,7 @@ export function SectionEditPanel({
         }}
       >
         <div ref={body}>
-          {held > 0 || (mutation.isError && hasNoAnswer(mutation.error)) ? (
+          {held > 0 || (mutation.isError && isUnknownOutcome(mutation.error)) ? (
             <FormAlert
               // Every press says why again.
               key={held}

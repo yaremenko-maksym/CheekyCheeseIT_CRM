@@ -72,7 +72,11 @@ test.describe('Profile self-edit: one section at a time', () => {
     await mockAuthAs(page, USERS.admin)
     await page.route(`${API_GLOB}/users/me`, (r) =>
       r.request().method() === 'PATCH'
-        ? r.fulfill({ status: 500, body: '{"message":"internal error"}' })
+        ? r.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: '{"message":"refused"}',
+          })
         : r.fulfill({
             status: 200,
             contentType: 'application/json',
