@@ -45,17 +45,21 @@ Owner: autotest. Branch: `test/audit-e-mock-contract`. Zone: `apps/e2e/**` + thi
   `expect.soft` fails the current test for any page (fixture page, `browser.newPage()`, extra
   contexts) and for specs that import `test` straight from `@playwright/test`. The per-page error
   record, `assertMockContract` and the `page` fixture override are gone.
-- A1: all four shared route files (`mock-routes-core/projects/finance/misc.ts`) are migrated where a
-  schema exists; they are installed for every mocked spec. Mutation echoes and routes without a
-  response schema in `@crm/shared` stay raw, are listed in the PR, and are held by the ratchet.
-  Single-spec inline mocks stay raw too (task boundary).
+- A1 (fix round 3, owner decision): in the four shared route files (`mock-routes-core/projects/finance/misc.ts`),
+  installed for every mocked spec, every live route whose answer has an `@crm/shared` schema goes
+  through `jsonValid`, mutations included, with the body the service returns (read in the controller,
+  service and mapper; no request echo; real UUID fixtures). A mock with no web or E2E caller is deleted.
+  The only reason left for a raw call there is "no schema that accepts the real answer"; each such call
+  has a row in the PR table and is held by the ratchet. Single-spec inline mocks stay raw (task boundary).
+- A1 (fix round 3): a write that returns no body (`addMember` on projects and teams) answers through
+  `noContent(route, status)`, an empty body, which the ratchet does not count.
 - A1: a route is migrated only when `@crm/shared` has its response schema; no schema is written and
   no schema is changed. A schema gap found on the way is named in the PR, not fixed
   (`userProfileSchema` lacks `updatedAt`, which `GET /users/:id` sends, and the `GET /users` list
   also sends `updatedAt` and `hasActiveProject`, so that list stays raw).
 - A1 (fix round 1, CR-M-4 / SPEC-M-3): the ratchet counts every `.fulfill(` call and every `jsonOk(`
-  call in all TypeScript under `apps/e2e` (except `route-helpers.ts`, `node_modules`, generated
-  output), unless the call is visibly not JSON (a non-JSON `contentType`, or status 204). Strings,
+  call in all TypeScript under `apps/e2e` (except `node_modules` and generated output; since fix round 3
+  `route-helpers.ts` is counted and pinned at 3), unless the call is visibly not JSON (a non-JSON `contentType`, or status 204). Strings,
   template literals, regex literals and comments are skipped, so a `)` inside them does not end a
   call. Known limit: a local helper that wraps `fulfill` counts once, at its definition.
 - A1 (fix round 1): `--update` only lowers or removes a pin. Raising a pin or adding a file is a hand
@@ -76,9 +80,9 @@ Owner: autotest. Branch: `test/audit-e-mock-contract`. Zone: `apps/e2e/**` + thi
   options object exempts a call; the same keys nested inside `json`/`body` or inside a comment do not.
 - A1 (fix round 2, item 6): the ratchet's entry check compares real paths (`realpathSync`) of
   `process.argv[1]` and the module file, so it runs through a symlinked checkout.
-- A1 (fix round 2, item 7): `apps/e2e/tests/mock-contract-negative.spec.ts` serves a body that breaks
-  its schema through `jsonValid` and is marked `test.fail()`, so CI goes red if a contract mismatch
-  ever stops failing the test.
+- A1 (fix round 3, CR-H-1 / CR-M-2): the control pair lives in `apps/e2e/tests/documents-pdf-preview.spec.ts`,
+  which CI already shards, so no `ci.yml` edit. A valid body must pass and a schema-breaking body is
+  marked `test.fail()`, on the same page and flow; if the page never opens, the valid twin fails.
 - A1 (fix round 2, item 8): the baseline holds per-file pins only; the unread `total` is gone.
 - A1 (fix round 2): the `PROJECTS` and `INTERVIEWS` fixtures carry every key the services send
   (`projectSchema` nullable fields; `resubmitted`, `createdProjectId`), with `createdProjectId`
