@@ -4744,6 +4744,11 @@ msgstr "You're signed in as another employee — only they can accept the terms.
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_VERSION_CHANGED"
+msgstr "The terms have just been updated, so your confirmation was not saved. Read the new version and confirm it"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.USER_ALREADY_ARCHIVED"
 msgstr "The user is already archived"
 

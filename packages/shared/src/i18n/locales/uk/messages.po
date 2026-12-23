@@ -4744,6 +4744,11 @@ msgstr "Ви увійшли як інший співробітник — при�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_VERSION_CHANGED"
+msgstr "Умови щойно оновили, тому ваше підтвердження не збережено. Прочитайте нову версію й підтвердьте її"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.USER_ALREADY_ARCHIVED"
 msgstr "Користувача вже заархівовано"
 

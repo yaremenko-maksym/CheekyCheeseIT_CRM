@@ -158,7 +158,10 @@ describe('AcceptTosStep', () => {
       rerender(<AcceptTosStep />)
 
       await accept()
-      expect(api.post).toHaveBeenCalledWith('/tos/accept', { userId: 'test-user-id' })
+      expect(api.post).toHaveBeenCalledWith('/tos/accept', {
+        userId: 'test-user-id',
+        tosVersionId: 'tos-1',
+      })
       await waitFor(() => expect(toast.success).toHaveBeenCalled())
       expect(invalidate).not.toHaveBeenCalled()
     })
@@ -207,6 +210,7 @@ describe('AcceptTosStep', () => {
           ),
         )
         expect(invalidate).toHaveBeenCalledTimes(asked)
+        expect(api.get).toHaveBeenCalledTimes(1)
         expect(toast.success).not.toHaveBeenCalled()
       },
     )
@@ -223,6 +227,32 @@ describe('AcceptTosStep', () => {
         ),
       )
       expect(invalidate).not.toHaveBeenCalled()
+    })
+
+    it('TOS_VERSION_CHANGED: says it, loads the newer text and asks for it with an empty tick', async () => {
+      vi.mocked(api.post).mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'TOS_VERSION_CHANGED', message: 'x' },
+        },
+      })
+      render(<AcceptTosStep />, { wrapper })
+      await screen.findByTestId('accept-tos-checkbox')
+      vi.mocked(api.get).mockResolvedValue({ data: { ...TOS_VERSION, id: 'tos-2', version: 2 } })
+
+      await accept()
+      await waitFor(() => expect(screen.getByTestId('accept-tos-checkbox')).not.toBeChecked())
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        i18n._(API_ERROR_MESSAGES.TOS_VERSION_CHANGED),
+        undefined,
+      )
+      expect(invalidate).not.toHaveBeenCalled()
+
+      await accept()
+      expect(api.post).toHaveBeenLastCalledWith('/tos/accept', {
+        userId: 'test-user-id',
+        tosVersionId: 'tos-2',
+      })
     })
   })
 

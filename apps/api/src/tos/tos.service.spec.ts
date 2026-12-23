@@ -2,7 +2,7 @@ import { ConflictException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import { TosService } from './tos.service'
 import type { DatabaseService } from '../database/database.service'
-import { tosAcceptances, userAuditLog } from '../database/schema'
+import { tosAcceptances, tosVersions, userAuditLog } from '../database/schema'
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -248,6 +248,7 @@ describe('TosService', () => {
           userAgent: 'vt',
           impersonatorId: null,
           openedByUserId: 'senior-1',
+          tosVersionId: undefined,
         }),
       ).rejects.toThrow()
     })
@@ -267,6 +268,7 @@ describe('TosService', () => {
         userAgent: 'curl',
         impersonatorId: null,
         openedByUserId: 'senior-1',
+        tosVersionId: undefined,
       })
 
       expect(result.id).toBe('new-acceptance')
@@ -286,6 +288,7 @@ describe('TosService', () => {
         userAgent: null,
         impersonatorId: null,
         openedByUserId: 'senior-1',
+        tosVersionId: undefined,
       })
 
       // accept() must not open a transaction — the whole point of ON CONFLICT DO NOTHING
@@ -305,6 +308,7 @@ describe('TosService', () => {
         userAgent: 'ua',
         impersonatorId: null,
         openedByUserId: 'senior-1',
+        tosVersionId: undefined,
       })
 
       // Must return the existing row, NOT throw
@@ -325,6 +329,7 @@ describe('TosService', () => {
             userAgent: 'vt',
             impersonatorId: 'admin-1',
             openedByUserId: 'senior-1',
+            tosVersionId: undefined,
           }),
           // task-i18n-stage2-task5: apiError() returns a plain HttpException,
           // not `instanceof ForbiddenException` — asserted by status below.
@@ -349,6 +354,7 @@ describe('TosService', () => {
             userAgent: 'vt',
             impersonatorId: 'admin-1',
             openedByUserId: 'senior-1',
+            tosVersionId: undefined,
           }),
         ).rejects.toMatchObject({
           status: 403,
@@ -365,6 +371,7 @@ describe('TosService', () => {
           userAgent: null,
           impersonatorId: null,
           openedByUserId: undefined,
+          tosVersionId: undefined,
           ...extra,
         })
 
@@ -390,6 +397,58 @@ describe('TosService', () => {
         await expect(
           accept(makeDb(), { impersonatorId: 'admin-1', openedByUserId: 'senior-2' }),
         ).rejects.toMatchObject({ status: 403 })
+      })
+    })
+
+    describe('the version that was on the screen', () => {
+      /** `shown`: what the locked read of that version finds while it is active. */
+      const setup = (shown: object[], rows: object[]) => {
+        const mockDb = makeDb({ existingAcceptance: makeAcceptance({ id: 'accepted-before' }) })
+        const lock = vi.fn().mockResolvedValue(shown)
+        const values = vi.fn(() => ({
+          onConflictDoNothing: () => ({ returning: () => Promise.resolve(rows) }),
+        }))
+        const select = vi.fn(() => ({ from: () => ({ where: () => ({ for: lock }) }) }))
+        const tx = {
+          select,
+          insert: () => ({ values }),
+        }
+        mockDb.db.transaction.mockImplementation((fn: (t: unknown) => Promise<unknown>) => fn(tx))
+        const running = new TosService(mockDb as unknown as DatabaseService).accept({
+          userId: 'senior-1',
+          ip: null,
+          userAgent: null,
+          impersonatorId: null,
+          openedByUserId: 'senior-1',
+          tosVersionId: 'tos-shown',
+        })
+        return { mockDb, select, lock, values, running }
+      }
+
+      it('is the one that is recorded, under a lock that a publication waits for', async () => {
+        const row = makeAcceptance({ id: 'new-acceptance' })
+        const { mockDb, select, lock, values, running } = setup([{ id: 'tos-shown' }], [row])
+        expect(await running).toEqual(row)
+        // Not the whole row: the text of the terms can be 100 kB.
+        expect(select).toHaveBeenCalledExactlyOnceWith({ id: tosVersions.id })
+        expect(lock).toHaveBeenCalledExactlyOnceWith('share')
+        expect(values).toHaveBeenCalledWith(expect.objectContaining({ tosVersionId: 'tos-shown' }))
+        expect(mockDb.db.insert).not.toHaveBeenCalled()
+      })
+
+      it('accepted before: the same row is returned', async () => {
+        const { running } = setup([{ id: 'tos-shown' }], [])
+        expect(await running).toMatchObject({ id: 'accepted-before' })
+      })
+
+      it('no longer active: 409 TOS_VERSION_CHANGED, nothing written', async () => {
+        const { mockDb, values, running } = setup([], [])
+        await expect(running).rejects.toMatchObject({
+          status: 409,
+          response: expect.objectContaining({ code: 'TOS_VERSION_CHANGED' }),
+        })
+        expect(values).not.toHaveBeenCalled()
+        expect(mockDb.db.insert).not.toHaveBeenCalled()
       })
     })
   })

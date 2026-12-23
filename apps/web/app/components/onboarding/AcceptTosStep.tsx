@@ -46,7 +46,7 @@ export function AcceptTosStep() {
 
   const acceptMutation = useMutation<void, Error, void>({
     mutationFn: async () => {
-      await api.post('/tos/accept', { userId: openedByUserId })
+      await api.post('/tos/accept', { userId: openedByUserId, tosVersionId: acceptedId })
     },
     onSuccess: async () => {
       toast.success(t`Умови використання прийнято`)
@@ -57,7 +57,8 @@ export function AcceptTosStep() {
     },
     onError: (err: unknown) => {
       sent.current = false
-      const accountChanged = getApiErrorCode(err) === 'TOS_ACCEPT_ACCOUNT_CHANGED'
+      const code = getApiErrorCode(err)
+      const accountChanged = code === 'TOS_ACCEPT_ACCOUNT_CHANGED'
       toast.error(
         getApiErrorMessage(err, t`Не вдалося прийняти Умови використання`),
         // It asks to check who is signed in: the header with that name stays in view.
@@ -65,6 +66,9 @@ export function AcceptTosStep() {
       )
       // The page still names the old account: ask who is signed in now.
       if (accountChanged) invalidate()
+      if (code === 'TOS_VERSION_CHANGED') {
+        void queryClient.invalidateQueries({ queryKey: ['tos-current'] })
+      }
     },
   })
 
