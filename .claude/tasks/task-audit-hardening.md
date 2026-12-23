@@ -139,7 +139,7 @@ Goal: a mock that the real API could not return fails the test.
 - F9. Follow-up (round 4 reviews of #1806): the restore drill and its wiring guard harden. The guard matches
   the final step of `restore-drill.yml` whole by its name, the smoke job of `deploy.yml` allows no
   step-level `if:`, and the guard tests read their pin lists without `mapfile`. The drill script's
-  interpreter needs exactly one verdict line, the env reader does not hold the lock, the backup credentials
+  interpreter needs one distinct verdict line, the env reader does not hold the lock, the backup credentials
   reach only the two `aws` calls (through their `budget` wrapper), and the exit path always cleans up and prints its one verdict line.
 
 ## G. Money writes: replay and concurrency
@@ -211,6 +211,30 @@ inside the cascade transaction that already reopens a paid share.
 - J5. A red signal is true: the post-merge alert does not fire for a run that the next merge cancelled.
 - J6. The `Verdict: APPROVE` line of a security review does not satisfy the Flow Gate `Review` step and does
   not lift a code-reviewer's `Verdict: BLOCK` (seen on PR #1820); its `Verdict: BLOCK` still counts.
+
+## M. Runner selection
+
+### M1. Every job picks its runner through a repository variable
+
+Changing the runner pool, and changing it back, is a change of repository variables, not a PR. With
+the variables unset every job runs where it runs today.
+
+1. Two repository variables, both unset: `CI_RUNNER` for jobs that use no secret except the read-only
+   default token, `CI_RUNNER_TRUSTED` for jobs that use a repository secret or a write-scoped
+   `GITHUB_TOKEN`.
+2. Form: `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (or `vars.CI_RUNNER_TRUSTED`); a job that
+   pins `ubuntu-24.04` keeps it as the default. No composite action, reusable workflow or setup job.
+3. A job whose literal `runs-on:` an existing guard test pins on purpose stays literal, listed with its
+   reason and its pin file in the guard's allow-list; `restore-drill.yml` and its guards are unchanged.
+4. `scripts/devops/check-runner-variable.py` and its test fail on a `runs-on:` that is neither form nor
+   allow-listed, on a secret-using or write-scoped job on `CI_RUNNER`, and on a stale allow-list entry;
+   each rule has a red case, there is a green case, and the test proves the guard read a non-zero number
+   of jobs. It runs in `quality_core` and its test in `guard_tests`.
+5. No change to ports, Postgres, Docker names or browser installs.
+
+Before either variable is set: runners of the trusted pool are single-use; a job whose cache or
+artifact a trusted job consumes is trusted too, or the trusted job uses its own cache scope; the
+trusted jobs that check out a pull request are reviewed one by one.
 
 ## Assumptions
 
@@ -341,3 +365,7 @@ inside the cascade transaction that already reopens a paid share.
 - A1 (H): a direct edit of the reopened derivative row itself (not through the income cascade) is out of scope and unchanged; a manual settle with nothing owed still closes it.
 - A1 (H): no new web text. The preview's amounts and remainder match the save; the existing overpayment text in the cascade preview stays true (the overpaid part is not paid back); no "will close" marker is added to the preview in this PR; confirmed by Master 2026-12-23; the marker is a J4 backlog candidate.
 - A1 (H): the currency-mismatch integration test sets the mismatched pair directly in the scratch DB, because no API path produces it on a PENDING reopened row.
+- A1 (M1): a job with no `permissions:` block at job or workflow level counts as write-scoped in the guard, because the repository default token scope is a setting outside the repository; on `CI_RUNNER` the guard names the fix, `permissions: contents: read`. The five jobs that had no block (`ci.yml` `integration`, `e2e`, `e2e_summary`, `mutation_summary`; `check-skill-registry.yml` `check`) now have job-level `permissions: contents: read` and use `CI_RUNNER`. The repository default is `read`, so their token scope does not grow; no step in them calls the API with the token beyond reading the repository (checkout, the paths filter that `quality_core` runs with the same scope; the cache and artifact actions do not use `GITHUB_TOKEN`), and the three summary jobs only read `needs` results.
+- A1 (M1): the Flow Gate jobs (`flow-gate.yml` `gate` and `owner_verdict`, `flow-gate-relay.yml` `relay`) use `CI_RUNNER_TRUSTED` although they hold no secret and no write scope, because they decide whether a PR can merge. The guard allows `CI_RUNNER_TRUSTED` for any job and does not enforce this choice.
+- A1 (M1): a guard-test pin counts for the allow-list when the pin file has the job's literal `runs-on:` line; the guard checks the line, not which test case reads it.
+- A1 (M1): the guard reads workflows line by line (no YAML parser, like the neighbouring guards). A `permissions:` value it cannot read counts as write, a line under `jobs:` that is not a job fails, any reusable-workflow call fails, and so do a YAML anchor or alias and a quoted or spaced `runs-on`, `permissions`, `uses` or `secrets` key; block scalar text (`run: |`) is not checked for those.
