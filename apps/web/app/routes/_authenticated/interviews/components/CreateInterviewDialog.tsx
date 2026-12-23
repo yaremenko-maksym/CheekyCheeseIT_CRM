@@ -291,26 +291,43 @@ export function CreateInterviewDialog({
         </form.Field>
 
         {!isSenior && seniors.length > 0 && (
-          <form.Field name="seniorId">
-            {(field) => (
-              <div className="space-y-2">
-                <Label htmlFor={ids.senior} className="text-muted-foreground">
-                  <Trans>Сеньйор</Trans>
-                </Label>
-                <Select value={field.state.value} onValueChange={field.handleChange}>
-                  <SelectTrigger id={ids.senior} className={cn(FIELD, SELECT_TRIGGER)}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {seniors.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.displayName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+          <form.Field
+            name="seniorId"
+            // the board «Сеньйор: усі» opens the form without a senior: the viewer picks one
+            validators={{ onSubmit: ({ value }) => (value ? undefined : t`Оберіть сеньйора`) }}
+          >
+            {(field) => {
+              const error = field.state.meta.errors[0]
+              return (
+                <div className="space-y-2">
+                  <Label
+                    htmlFor={ids.senior}
+                    className={cn('text-muted-foreground', error && 'text-destructive')}
+                  >
+                    <Trans>Сеньйор</Trans>
+                  </Label>
+                  <Select value={field.state.value} onValueChange={field.handleChange}>
+                    <SelectTrigger
+                      id={ids.senior}
+                      aria-required="true"
+                      aria-invalid={error ? true : undefined}
+                      aria-describedby={error ? `${ids.senior}-error` : undefined}
+                      className={cn(FIELD, SELECT_TRIGGER, error && FIELD_ERROR)}
+                    >
+                      <SelectValue placeholder={t`Оберіть сеньйора`} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {seniors.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.displayName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FieldError id={`${ids.senior}-error`} error={error} />
+                </div>
+              )
+            }}
           </form.Field>
         )}
 

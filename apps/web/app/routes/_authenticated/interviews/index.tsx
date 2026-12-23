@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -98,7 +98,8 @@ function InterviewsPage() {
   const canMoveCard = (card: InterviewDto) => canWriteSenior(card.seniorId)
   const canDragCard = (card: InterviewDto) => !isSenior && canWriteSenior(card.seniorId)
 
-  const asksInterviews = !!boardSeniorId && !isJunior
+  // only a known role asks: no stray `seniorId=all` before the user (or the DROP redirect) is known
+  const asksInterviews = isSenior ? !!user?.id : asksSeniors
   const interviewsQuery = useQuery<InterviewDto[]>({
     queryKey: boardQueryKey,
     queryFn: () =>
@@ -140,10 +141,16 @@ function InterviewsPage() {
     [byStage],
   )
 
-  // The phone stage opens on the first active stage with a card, picked once per board load.
-  const [stageChoice, setStageChoice] = useState<InterviewStage | null>(null)
-  if (stageChoice === null && interviewsQuery.isSuccess) setStageChoice(pickDefaultStage(byStage))
-  const stage = stageChoice ?? 'SUBMITTED'
+  // The phone stage opens on the first active stage with a card, picked once per board: the choice is
+  // stored with its board, so a senior switch picks again only once the new board's answer is in.
+  const [stageChoice, setStageChoice] = useState<{
+    board: string
+    stage: InterviewStage
+  } | null>(null)
+  if (interviewsQuery.isSuccess && stageChoice?.board !== boardSeniorId) {
+    setStageChoice({ board: boardSeniorId, stage: pickDefaultStage(byStage) })
+  }
+  const stage = stageChoice?.board === boardSeniorId ? stageChoice.stage : 'SUBMITTED'
 
   // CR-L-5: only the id is kept; the card is read from the board query, so a move or a save shows at once.
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -155,6 +162,7 @@ function InterviewsPage() {
     ? (interviews.find((i) => i.id === hireState.id) ?? hireState.snapshot)
     : null
   const [hirePending, setHirePending] = useState(false)
+  const hireInFlight = useRef(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [rejoinDialogOpen, setRejoinDialogOpen] = useState(false)
 
@@ -162,7 +170,6 @@ function InterviewsPage() {
 
   function setSeniorFilter(value: string) {
     setSelectedId(null)
-    setStageChoice(null)
     void navigate({ to: '/interviews', search: { seniorId: value }, replace: true })
   }
 
@@ -204,14 +211,19 @@ function InterviewsPage() {
 
   function confirmHire() {
     const request = hireRequest()
-    if (!request) return
+    // the ref, not the state: a double click lands before the pending render
+    if (!request || hireInFlight.current) return
+    hireInFlight.current = true
     setHirePending(true)
     hire(request)
       .then(() => {
         void queryClient.invalidateQueries({ queryKey: ['projects'] })
         setHireState(null)
       }, onHireError)
-      .finally(() => setHirePending(false))
+      .finally(() => {
+        hireInFlight.current = false
+        setHirePending(false)
+      })
   }
 
   if (isJunior) {
@@ -371,9 +383,7 @@ function InterviewsPage() {
             <StageChips
               value={stage}
               counts={counts}
-              onChange={(s) => {
-                setStageChoice(s)
-              }}
+              onChange={(s) => setStageChoice({ board: boardSeniorId, stage: s })}
             />
             <div className="px-4 sm:px-0">{content}</div>
             {canCreate && (
@@ -425,10 +435,8 @@ function InterviewsPage() {
           open={createOpen}
           onClose={() => setCreateOpen(false)}
           seniors={writableSeniors}
-          // «усі» preselects the first senior the viewer may write for; the form shows the choice
-          defaultSeniorId={
-            isSenior ? (user?.id ?? '') : allMode ? (writableSeniors[0]?.id ?? '') : boardSeniorId
-          }
+          // «усі» opens the form without a senior: its required field asks for one
+          defaultSeniorId={isSenior ? (user?.id ?? '') : allMode ? '' : boardSeniorId}
           isSenior={isSenior}
         />
       )}

@@ -22,7 +22,7 @@ const SENIORS = [
   { id: 'senior-2', displayName: 'Оксана Мельник' },
 ]
 
-function renderDialog({ isSenior = true, onClose = vi.fn() } = {}) {
+function renderDialog({ isSenior = true, onClose = vi.fn(), defaultSeniorId = 'senior-1' } = {}) {
   const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   const invalidate = vi.spyOn(qc, 'invalidateQueries')
   render(
@@ -32,7 +32,7 @@ function renderDialog({ isSenior = true, onClose = vi.fn() } = {}) {
           open
           onClose={onClose}
           seniors={SENIORS}
-          defaultSeniorId="senior-1"
+          defaultSeniorId={defaultSeniorId}
           isSenior={isSenior}
         />
       </I18nTestProvider>
@@ -154,6 +154,17 @@ describe('CreateInterviewDialog — senior field', () => {
     // catches: dropping the senior picker for HR/ADMIN in the new layout
     renderDialog({ isSenior: false })
     expect(screen.getByLabelText('Сеньйор')).toHaveTextContent('Андрій Кравчук')
+  })
+
+  it('opened from «Сеньйор: усі» without a senior, asks for one and sends nothing', async () => {
+    // catches: the «усі» board filing an interview with an empty seniorId (or on a guessed board)
+    const { onClose } = renderDialog({ isSenior: false, defaultSeniorId: '' })
+    fireEvent.change(screen.getByLabelText(/Назва компанії/), { target: { value: 'Acme' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Створити' }))
+    expect(await screen.findByText('Оберіть сеньйора', { selector: 'p' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Сеньйор')).toHaveAttribute('aria-invalid', 'true')
+    expect(api.post).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
 
