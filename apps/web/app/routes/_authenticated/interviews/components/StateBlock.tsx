@@ -21,6 +21,7 @@ export function StateBlock({
     <div
       role={role}
       data-testid={testId}
+      // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
       className={cn('flex flex-col items-center gap-1 px-4 py-12 text-center', className)}
     >
       <span

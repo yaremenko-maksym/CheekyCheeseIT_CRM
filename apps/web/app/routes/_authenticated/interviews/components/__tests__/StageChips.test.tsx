@@ -52,6 +52,8 @@ describe('StageChips', () => {
     expect(radios).toHaveLength(10)
     expect(screen.getByRole('radio', { name: 'Надіслано 0' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Архів 9' })).toBeInTheDocument()
+    // the label and its count read as two words, not «Надіслано0»
+    expect(screen.getByRole('radio', { name: /Надіслано/ }).textContent).toBe('Надіслано 0')
   })
 
   it('marks only the value chip as checked', () => {
@@ -67,6 +69,7 @@ describe('StageChips', () => {
     const tabbable = screen.getAllByRole('radio').filter((r) => r.tabIndex === 0)
     expect(tabbable).toHaveLength(1)
     expect(tabbable[0]).toHaveAccessibleName(/Англійська/)
+    expect(screen.getAllByRole('radio').filter((r) => r.tabIndex === -1)).toHaveLength(9)
   })
 
   it('ArrowRight selects the next stage, moves focus to it and scrolls it into view', async () => {
@@ -99,11 +102,34 @@ describe('StageChips', () => {
     expect(onChange).toHaveBeenLastCalledWith('ARCHIVED')
   })
 
+  it('ArrowUp selects the previous stage and ArrowDown the next one', async () => {
+    // catches: the vertical arrows of the APG radiogroup moving the wrong way
+    const user = userEvent.setup()
+    const onChange = renderChips('ENGLISH_CHECK')
+    screen.getByRole('radio', { name: /Англійська/ }).focus()
+    await user.keyboard('{ArrowUp}')
+    expect(onChange).toHaveBeenLastCalledWith('HR_SCREEN')
+    await user.keyboard('{ArrowDown}')
+    expect(onChange).toHaveBeenLastCalledWith('ENGLISH_CHECK')
+  })
+
+  it('ignores keys that are not arrows, Home or End', async () => {
+    // catches: typing in the chip row jumping to a stage
+    const user = userEvent.setup()
+    const onChange = renderChips('ENGLISH_CHECK')
+    screen.getByRole('radio', { name: /Англійська/ }).focus()
+    await user.keyboard('x')
+    await user.keyboard('{PageDown}')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('scrolls the stage picked by the page into view, without moving focus', () => {
     // catches: a default stage late in the row that opens off-screen on a phone
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     renderChips('OFFER_RECEIVED')
     expect(scroll.mock.contexts).toEqual([screen.getByRole('radio', { checked: true })])
+    // nearest: a chip already in view does not make the page or the row jump
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
     expect(document.body).toHaveFocus()
     scroll.mockRestore()
   })

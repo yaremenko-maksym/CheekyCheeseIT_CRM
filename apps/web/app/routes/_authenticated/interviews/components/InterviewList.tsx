@@ -20,6 +20,7 @@ const SKELETON_ROWS = 5
 
 /** Divider inset to the text column (tile + gap), as in the frames; the last row keeps its line too. */
 const ITEM =
+  // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
   "relative after:absolute after:right-0 after:bottom-0 after:left-[46px] after:h-px after:bg-border after:content-[''] min-[360px]:after:left-[52px]"
 
 export function InterviewList({

@@ -373,3 +373,83 @@ describe('the re-submitted mark (backlog 468)', () => {
     expect(screen.queryByText('Подано повторно')).toBeNull()
   })
 })
+
+describe('the card flags and the column state', () => {
+  const beta = {
+    ...card(null, null),
+    id: '44444444-4444-4444-8444-444444444444',
+    companyName: 'Beta',
+  }
+
+  it('keeps room for «Дії» beside the company only on a card that has the menu', async () => {
+    // catches: the name running under the «Дії» button, or a gap reserved on a card without one
+    await loadCatalog('uk')
+    renderColumn({
+      interviews: [card(null, null), beta],
+      canMove: (c) => c.companyName === 'Acme',
+      onMove: () => {},
+    })
+    expect(screen.getByText('Acme')).toHaveClass('pr-7')
+    expect(screen.getByText('Beta')).not.toHaveClass('pr-7')
+  })
+
+  it('the drag overlay card reserves no «Дії» room and hides the senior by default', async () => {
+    // catches: the overlay card shifted by a menu slot it never has, or the senior shown on the own board
+    await loadCatalog('uk')
+    render(<InterviewCardStatic interview={card(null, null)} />, { wrapper: I18nTestProvider })
+    expect(screen.getByText('Acme')).not.toHaveClass('pr-7')
+    expect(screen.queryByText('Sen Ior')).toBeNull()
+  })
+
+  it('highlights only the selected card and keeps only its «Дії» shown at rest', async () => {
+    // catches: the open card not highlighted, every card highlighted, or every «Дії» shown at rest
+    await loadCatalog('uk')
+    renderColumn({ interviews: [card(null, null), beta], selectedId: beta.id, onMove: () => {} })
+    // eslint-disable-next-line testing-library/no-node-access -- the card surface around the button has no role or testid
+    expect(cardEl('Beta').parentElement).toHaveClass('bg-accent')
+    // eslint-disable-next-line testing-library/no-node-access -- the card surface around the button has no role or testid
+    expect(cardEl('Acme').parentElement).not.toHaveClass('bg-accent')
+    expect(screen.getByRole('button', { name: 'Дії: Beta' })).toHaveClass('opacity-100')
+    expect(screen.getByRole('button', { name: 'Дії: Acme' })).not.toHaveClass('opacity-100')
+  })
+
+  it('a draggable card outside a drag context ignores Space and arrows without an error', async () => {
+    // catches: the key handler calling a drag listener that a card outside a DndContext does not have
+    await loadCatalog('uk')
+    const errors: unknown[] = []
+    const onError = (event: ErrorEvent) => errors.push(event.error)
+    window.addEventListener('error', onError)
+    try {
+      const { onCardClick } = renderColumn()
+      fireEvent.keyDown(cardEl(), { key: ' ', code: 'Space' })
+      fireEvent.keyDown(cardEl(), { key: 'ArrowDown', code: 'ArrowDown' })
+      expect(onCardClick).not.toHaveBeenCalled()
+      expect(errors).toEqual([])
+    } finally {
+      window.removeEventListener('error', onError)
+    }
+  })
+
+  it('a static card does not open on an arrow key', async () => {
+    // catches: any key opening the card, so arrow scrolling jumps into the detail
+    await loadCatalog('uk')
+    const { onCardClick } = renderColumn({ canDrag: false })
+    fireEvent.keyDown(cardEl(), { key: 'ArrowDown', code: 'ArrowDown' })
+    expect(onCardClick).not.toHaveBeenCalled()
+  })
+
+  it('marks the card list busy only while it loads', async () => {
+    // catches: screen readers told the column is loading after the cards arrived, or never told
+    await loadCatalog('uk')
+    const { unmount } = render(
+      <KanbanColumn stage="HR_SCREEN" interviews={[]} onCardClick={() => {}} isLoading />,
+      { wrapper: I18nTestProvider },
+    )
+    const loadingColumn = screen.getByRole('listitem', { name: 'HR-скринінг' })
+    expect(within(loadingColumn).getByRole('list')).toHaveAttribute('aria-busy', 'true')
+    unmount()
+    renderColumn()
+    const column = screen.getByRole('listitem', { name: 'HR-скринінг' })
+    expect(within(column).getByRole('list')).not.toHaveAttribute('aria-busy')
+  })
+})

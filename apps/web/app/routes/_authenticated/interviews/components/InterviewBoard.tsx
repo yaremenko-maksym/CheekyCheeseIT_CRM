@@ -33,10 +33,8 @@ const kanbanKeyboardCoordinateGetter: KeyboardCoordinateGetter = (
   // Collect column droppable ids — stage ids are UPPER_SNAKE_CASE strings.
   const stageIds: string[] = []
   droppableRects.forEach((_rect, id) => {
-    if (typeof id === 'string' && /^[A-Z][A-Z_]*$/.test(id)) stageIds.push(id)
+    if (/^[A-Z][A-Z_]*$/.test(String(id))) stageIds.push(String(id))
   })
-
-  if (stageIds.length === 0) return undefined
 
   // Sort columns left-to-right by rect center x.
   const sorted = stageIds.sort((a, b) => {
@@ -57,6 +55,7 @@ const kanbanKeyboardCoordinateGetter: KeyboardCoordinateGetter = (
       const r = droppableRects.get(id)
       if (!r) return best
       const dist = Math.abs(curX - (r.left + r.width / 2))
+      // Stryker disable next-line StringLiteral: best is always an index of sorted, so the fallback id is never read
       const bestR = droppableRects.get(sorted[best] ?? '')
       const bestDist = bestR ? Math.abs(curX - (bestR.left + bestR.width / 2)) : Infinity
       return dist < bestDist ? idx : best
@@ -68,9 +67,9 @@ const kanbanKeyboardCoordinateGetter: KeyboardCoordinateGetter = (
       ? Math.min(currentIdx + 1, sorted.length - 1)
       : Math.max(currentIdx - 1, 0)
 
-  const targetId = sorted[nextIdx]
-  if (!targetId) return undefined
-  const rect = droppableRects.get(targetId)
+  // Without any column nextIdx falls outside sorted; the fallback id then finds no rect either.
+  // Stryker disable next-line StringLiteral: the fallback id only has to miss every droppable, and any non-stage text misses
+  const rect = droppableRects.get(sorted[nextIdx] ?? '')
   if (!rect) return undefined
 
   // Return a point in the lower portion of the target column (80% down).

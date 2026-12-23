@@ -30,9 +30,11 @@ export interface InterviewRowProps {
  * -mr-3: on a phone «Дії» sits 4 px from the edge, which leaves the text column its width.
  */
 const ROW_GRID =
+  // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
   'grid min-h-16 grid-cols-[36px_minmax(0,1fr)_88px_44px] grid-rows-[auto_auto] items-start gap-x-2.5 -mr-3 py-3 sm:mr-0 min-[360px]:gap-x-3 min-[360px]:grid-cols-[40px_minmax(0,1fr)_96px_44px]'
 
 const TILE =
+  // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
   'col-start-1 row-span-2 row-start-1 flex size-9 items-center justify-center rounded-lg border border-border bg-card min-[360px]:size-10'
 
 export function InterviewRow({
@@ -52,7 +54,9 @@ export function InterviewRow({
   return (
     // The open button's ::after stretches over this box, so the whole row opens the interview while
     // «Дзвінок» and «Дії» stay separate, focusable siblings above it (no nested interactive elements).
+    // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
     <div className={cn('relative', ROW_GRID)}>
+      {/* Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it */}
       <span aria-hidden="true" className={cn(TILE, 'text-sm font-semibold uppercase')}>
         {interview.companyName.charAt(0)}
       </span>
@@ -61,7 +65,9 @@ export function InterviewRow({
         onClick={() => onOpen(interview)}
         className={cn(
           'col-start-2 row-start-1 text-left text-base font-medium leading-[22px] [overflow-wrap:anywhere]',
+          // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
           "after:absolute after:inset-0 after:rounded-md after:content-['']",
+          // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
           'focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring',
         )}
       >
@@ -78,6 +84,7 @@ export function InterviewRow({
           {isResubmitted(interview) ? (
             <span
               className={cn(
+                // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                 'inline-flex rounded-md border px-1.5 py-0.5 text-xs',
                 STAGE_BADGE_COLORS.SUBMITTED,
               )}
@@ -94,6 +101,7 @@ export function InterviewRow({
             className={cn(
               // -my-3 py-3: a 44 px touch target inside the 20 px line.
               'relative -my-3 inline-flex shrink-0 items-center gap-1 py-3 text-primary',
+              // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
               'rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             )}
           >
@@ -128,6 +136,7 @@ export function InterviewRow({
 export function InterviewRowSkeleton(): React.JSX.Element {
   return (
     <div data-testid="interview-row-skeleton" className={ROW_GRID}>
+      {/* Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it */}
       <Skeleton className={cn(TILE, 'border-0')} />
       <Skeleton className="col-start-2 row-start-1 h-4 w-3/5" />
       <Skeleton className="col-start-3 row-start-1 h-4 w-16 justify-self-end" />

@@ -86,6 +86,16 @@ describe('InterviewList', () => {
     expect(screen.queryByRole('button', { name: /^Дії/ })).not.toBeInTheDocument()
   })
 
+  it('asks canMove per card and offers «Дії» only on the cards it allows', () => {
+    // catches: a per-card rule (e.g. a SENIOR moving only own cards) applied to every row alike
+    renderList({
+      interviews: [card(), card({ id: 'b', companyName: 'Bluefin Health' })],
+      canMove: (interview) => interview.companyName === 'Bluefin Health',
+    })
+    expect(screen.getByRole('button', { name: 'Дії: Bluefin Health' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Дії: Northwind Pay' })).not.toBeInTheDocument()
+  })
+
   it('opens the interview when the row is clicked', async () => {
     // catches: a row that looks tappable but does nothing (or opens the wrong card)
     const user = userEvent.setup()
