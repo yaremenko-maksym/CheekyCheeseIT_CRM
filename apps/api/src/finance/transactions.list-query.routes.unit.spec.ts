@@ -7,8 +7,8 @@ import { ZodExceptionFilter } from '../zod-exception.filter'
 import { TransactionsController } from './transactions.controller'
 import { TransactionsService } from './transactions.service'
 
-/** #1667: the list filters lower-case the ids, so a repeated parameter (an array) must not pass. */
-describe('GET /api/transactions id filters over HTTP', () => {
+/** #1667: a repeated parameter arrives as an array and must not reach the list filters. */
+describe('GET /api/transactions filters over HTTP', () => {
   let app: NestFastifyApplication
   const findAll = vi.fn(async () => [])
 
@@ -31,15 +31,33 @@ describe('GET /api/transactions id filters over HTTP', () => {
 
   const list = (query: string) => app.inject({ method: 'GET', url: `/api/transactions?${query}` })
 
-  it.each(['seniorId', 'projectId'])('a repeated %s is a 400', async (name) => {
+  const NAMES = ['type', 'status', 'projectId', 'seniorId', 'month', 'includeDeleted']
+
+  it.each(NAMES)('a repeated %s is a 400', async (name) => {
     expect((await list(`${name}=a&${name}=b`)).statusCode).toBe(400)
     expect(findAll).not.toHaveBeenCalled()
   })
 
-  it('single ids reach the service, absent ones stay absent', async () => {
-    expect((await list('seniorId=a&projectId=b')).statusCode).toBe(200)
-    expect(findAll).toHaveBeenLastCalledWith(undefined, { seniorId: 'a', projectId: 'b' })
+  it.each(NAMES)('%s[] is a 400', async (name) => {
+    expect((await list(`${name}[]=a`)).statusCode).toBe(400)
+    expect(findAll).not.toHaveBeenCalled()
+  })
+
+  it('single values reach the service, absent ones stay absent', async () => {
+    const query = 'type=SALARY&status=PAID&projectId=b&seniorId=a&month=2026-12&includeDeleted=true'
+    expect((await list(query)).statusCode).toBe(200)
+    expect(findAll).toHaveBeenLastCalledWith(undefined, {
+      type: 'SALARY',
+      status: 'PAID',
+      projectId: 'b',
+      seniorId: 'a',
+      month: '2026-12',
+      includeDeleted: true,
+    })
+    expect((await list('includeDeleted=false')).statusCode).toBe(200)
+    expect(findAll).toHaveBeenLastCalledWith(undefined, { includeDeleted: false })
     expect((await list('')).statusCode).toBe(200)
-    expect(findAll).toHaveBeenLastCalledWith(undefined, {})
+    // Strict: `toHaveBeenLastCalledWith` takes `{ projectId: undefined }` for `{}`.
+    expect(findAll.mock.lastCall).toStrictEqual([undefined, {}])
   })
 })

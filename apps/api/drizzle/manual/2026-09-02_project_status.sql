@@ -66,6 +66,9 @@
 -- times, on every deploy, forever.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- -----------------------------------------------------------------------------
 -- 1. Enum (guarded CREATE for idempotency — Postgres has no
 --    `CREATE TYPE IF NOT EXISTS`, same idiom as 2026-09-01_approvals.sql).

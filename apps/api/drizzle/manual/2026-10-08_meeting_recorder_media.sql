@@ -1,3 +1,6 @@
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- Phase 2 media control-plane schema; additive, applied separately from deployed Phase 1.
 -- One artifact per logical transfer; multiple upload attempts per artifact.
 BEGIN;

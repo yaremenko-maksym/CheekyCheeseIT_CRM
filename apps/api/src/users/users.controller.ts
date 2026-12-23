@@ -176,6 +176,9 @@ export class UsersController {
       ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
       // A MANAGER may be created without a legal name (createUserSchema exempts him); the key is then left out.
       ...(dto.legalFullName !== undefined && { legalFullName: dto.legalFullName }),
+      ...(dto.registrationAddress !== undefined && {
+        registrationAddress: dto.registrationAddress,
+      }),
       // task-i18n-stage2 (Task 3).
       ...(dto.locale !== undefined && { locale: dto.locale }),
       actorRole: currentUser.role,

@@ -60,6 +60,9 @@
 -- EXISTS`) — safe to re-run on every deploy, forever.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- -----------------------------------------------------------------------------
 -- 1. Delivery state. QUEUED -> SENT, or QUEUED -> FAILED after the attempt
 --    ceiling. No SENDING — see the header for why the claim is a lease.

@@ -6220,6 +6220,10 @@ msgstr "Creating a transaction"
 msgid "Ще немає документів"
 msgstr "No documents yet"
 
+#: apps/web/app/components/user-profile/self-edit/ProfileEditFields.tsx
+msgid "Не збережено: введіть повний номер телефону"
+msgstr "Not saved: enter a full phone number"
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
@@ -7885,10 +7889,6 @@ msgstr "Write only the number, for example 1000.50 or 1 000.50: no minus or curr
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Документ підписано"
 msgstr "Document signed"
-
-#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
-msgid "Натисніть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
-msgstr "Click the “To CRM” bookmark. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Правка суми цього рядка заборонена, причина нижче"
@@ -9627,7 +9627,9 @@ msgstr "Vacancy link"
 msgid "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
 msgstr "Your access to the CRM has been turned off. If this is a mistake, contact an admin."
 
+#. placeholder {0}: i18n.number(Math.floor(salaryLimit(salaryCurrency)))
 #. placeholder {0}: i18n.number(VACANCY_SALARY_MAX)
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Сума не може перевищувати {0}"
 msgstr "Amount cannot exceed {0}"
@@ -15289,6 +15291,10 @@ msgstr "Create media token"
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 msgid "Скільки чистого прибутку отримує менеджер"
 msgstr "How much of the net profit the manager receives"
+
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Запустіть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
+msgstr "Run the “To CRM” bookmark. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgid "Не вказано"

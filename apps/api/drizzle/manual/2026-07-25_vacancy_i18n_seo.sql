@@ -41,6 +41,9 @@
 -- Idempotent: `ADD COLUMN IF NOT EXISTS` — safe to re-run.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 ALTER TABLE vacancies
   ADD COLUMN IF NOT EXISTS translations       jsonb,
   ADD COLUMN IF NOT EXISTS skills              text[],

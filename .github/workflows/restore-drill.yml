@@ -1,0 +1,164 @@
+# Monthly backup restore drill (audit F4). check-backup-freshness.sh proves a
+# backup object exists and is recent; this proves the newest one RESTORES into
+# the same Postgres image and holds the tables the deployed commit declares.
+#
+# The drill runs ON THE VPS over SSH, the way the backup-freshness check does:
+# the backups-scoped credentials live only in /etc/crm-backup.env on the VPS and
+# never become a GitHub secret. Everything the drill does (throwaway container,
+# limits, cleanup by exact name, output contract) is documented in
+# scripts/devops/check-backup-restore.sh; runbook: docs/runbooks/deployment.md,
+# section "Post-deploy smoke and restore drill".
+#
+# Three results, not one bit: ok closes the alert; bad (the backup itself is
+# broken) and not_run (the drill could not prove anything) both open or comment
+# on it, and both turn this run red. Nothing here is ever "skipped green".
+#
+# Time (A1 (F4)): 05:13 UTC on the 2nd. Clear of the 03:00 nightly backup, the
+# Sunday 03:00 deploy, the 02:17 / 02:41 / 04:17 nightlies, the hourly :00
+# digest, the :07/:37 watch, :23 freshness and :11 Cloudflare checks.
+name: Restore drill (monthly)
+
+on:
+  schedule:
+    - cron: '13 5 2 * *'
+  workflow_dispatch:
+
+concurrency:
+  group: restore-drill
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    name: Restore drill
+    # Only main's copy of the script is ever sent to the VPS.
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      # Only for the github.token fallback when TELEMETRY_ISSUES_PAT does not work
+      # (the alert then lands in this repo), same as the other scheduled alerts.
+      issues: write
+    env:
+      PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
+    steps:
+      - name: Checkout (full history, to read the deployed commit's schema)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      # The table list comes from the Drizzle schema of the commit production
+      # reports, not from main and not from a hard-coded number. Any failure here
+      # becomes verdict not_run (prep_failed) in the interpret step. schema_epoch
+      # = when that schema last changed on main (first-parent commit time): a
+      # backup older than it may lack a new table without being broken.
+      - name: Resolve the deployed commit and its declared tables
+        id: prep
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          commit="$(curl -fsS --max-time 20 --retry 2 https://app.cheekycheese.tech/api/health | jq -r '.commit // empty')"
+          if ! [[ "$commit" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::/api/health did not report a commit sha"
+            exit 1
+          fi
+          sha="$(git rev-parse --verify --quiet "${commit}^{commit}")" || {
+            echo "::error::deployed commit is not in this repository's history"
+            exit 1
+          }
+          dir="$RUNNER_TEMP/deployed"
+          mkdir -p "$dir"
+          git archive "$sha" apps/api/src/database | tar -x -C "$dir"
+          tables="$(bash scripts/devops/check-backup-restore.sh --list-declared-tables "$dir/apps/api/src/database")"
+          schema_epoch="$(git log -1 --first-parent --format=%ct "$sha" -- apps/api/src/database)"
+          [[ "$schema_epoch" =~ ^[0-9]+$ ]] || { echo "::error::no schema commit time"; exit 1; }
+          echo "declared tables: $(printf '%s' "$tables" | tr ',' '\n' | grep -c .)"
+          {
+            echo "sha=$sha"
+            echo "tables=$tables"
+            echo "schema_epoch=$schema_epoch"
+          } >> "$GITHUB_OUTPUT"
+
+      # Same scp-action pattern as deploy.yml's script copies; the drill script
+      # is copied here, not by deploy.yml's copy-compose step, so the deploy
+      # and rollback file lists stay untouched (A1 (F4)).
+      - name: Copy the drill script to the VPS via SCP
+        id: drill_copy
+        if: ${{ steps.prep.outcome == 'success' }}
+        continue-on-error: true
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'scripts/devops/check-backup-restore.sh'
+          target: '/opt/crm'
+
+      # The script enforces its own wall-clock budget (DRILL_LIMIT_SECONDS) and
+      # always prints a STATUS line; the outer timeout is the backstop if the
+      # script itself hangs, and the script's trap cleans up on its TERM.
+      - name: Run the restore drill on the VPS (SSH)
+        id: drill_ssh
+        if: ${{ steps.prep.outcome == 'success' && steps.drill_copy.outcome == 'success' }}
+        continue-on-error: true
+        uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.3
+        env:
+          DECLARED_TABLES: ${{ steps.prep.outputs.tables }}
+          SCHEMA_EPOCH: ${{ steps.prep.outputs.schema_epoch }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: DECLARED_TABLES,SCHEMA_EPOCH
+          command_timeout: 60m
+          capture_stdout: true
+          script: timeout -k 120 3000 bash /opt/crm/scripts/devops/check-backup-restore.sh
+
+      # prep and copy failures get their own detail (prep_failed / copy_failed).
+      - name: Interpret the drill result
+        id: drill_status
+        if: always()
+        env:
+          PREP_OUTCOME: ${{ steps.prep.outcome }}
+          COPY_OUTCOME: ${{ steps.drill_copy.outcome }}
+          SSH_OUTCOME: ${{ steps.drill_ssh.outcome }}
+          SSH_STDOUT: ${{ steps.drill_ssh.outputs.stdout }}
+        run: bash scripts/devops/check-backup-restore.sh --interpret
+
+      - name: Resolve alert channel
+        id: channel
+        if: always()
+        env:
+          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          PUBLIC_REPO: ${{ github.repository }}
+        run: ./scripts/devops/resolve-alert-channel.sh
+
+      # Body = run metadata + the allow-listed verdict detail only (counts,
+      # booleans, table names): post-merge-alert.sh's channel boundary. An empty
+      # verdict (the interpret step never ran) is a failure, not a pass.
+      - name: Open / update / close the alert issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          ALERT_REPO: ${{ steps.channel.outputs.repo }}
+          RESULT: ${{ steps.drill_status.outputs.verdict == 'ok' && 'success' || 'failure' }}
+          FAILED_LEGS: ${{ format('{0} {1}', steps.drill_status.outputs.verdict || 'unknown', steps.drill_status.outputs.detail) }}
+          COMMIT_SHA: ${{ steps.prep.outputs.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KIND: restore-drill
+        run: ./scripts/devops/post-merge-alert.sh
+
+      - name: Fail the run unless the drill verdict is ok
+        if: always()
+        env:
+          VERDICT: ${{ steps.drill_status.outputs.verdict }}
+        run: |
+          if [ "$VERDICT" != "ok" ]; then
+            echo "::error::restore drill verdict: ${VERDICT:-unknown}"
+            exit 1
+          fi

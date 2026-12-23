@@ -50,6 +50,9 @@
 -- EXISTS, and a data-type guard around the enum conversion — safe to re-run.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- -----------------------------------------------------------------------------
 -- 1. transaction_type += DROP_PENDING_PAYOUT
 --    ALTER TYPE ... ADD VALUE cannot run inside a transaction block, so keep it
@@ -70,14 +73,26 @@ END $$;
 -- -----------------------------------------------------------------------------
 -- 3. drop-share override + DROP_INCOME snapshot columns (nullable, additive)
 -- -----------------------------------------------------------------------------
-ALTER TABLE projects
-  ADD COLUMN IF NOT EXISTS drop_share_percent_override integer;
-ALTER TABLE project_finance_settings
-  ADD COLUMN IF NOT EXISTS drop_share_percent_override integer;
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS drop_share_percent integer;
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS drop_share_percent_source varchar(16);
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND (table_name, column_name) IN (
+               ('projects', 'drop_share_percent_override'),
+               ('project_finance_settings', 'drop_share_percent_override'),
+               ('transactions', 'drop_share_percent'),
+               ('transactions', 'drop_share_percent_source'))) < 4 THEN
+    ALTER TABLE projects
+      ADD COLUMN IF NOT EXISTS drop_share_percent_override integer;
+    ALTER TABLE project_finance_settings
+      ADD COLUMN IF NOT EXISTS drop_share_percent_override integer;
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS drop_share_percent integer;
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS drop_share_percent_source varchar(16);
+  END IF;
+END $$;
 
 -- -----------------------------------------------------------------------------
 -- 4. C13 FAIL-LOUD guard — abort if a non-GamingTec project carries a value that
@@ -148,10 +163,26 @@ BEGIN
   END IF;
 END $$;
 
-ALTER TABLE projects ALTER COLUMN payment_type SET DEFAULT 'FOP';
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'projects'
+                AND column_name = 'payment_type' AND column_default IS NULL) THEN
+    ALTER TABLE projects ALTER COLUMN payment_type SET DEFAULT 'FOP';
+  END IF;
+END $$;
 -- Backfill any residual NULLs (should be none after step 5) then enforce.
 UPDATE projects SET payment_type = 'FOP' WHERE payment_type IS NULL;
-ALTER TABLE projects ALTER COLUMN payment_type SET NOT NULL;
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'projects'
+                AND column_name = 'payment_type' AND is_nullable = 'YES') THEN
+    ALTER TABLE projects ALTER COLUMN payment_type SET NOT NULL;
+  END IF;
+END $$;
 
 -- =============================================================================
 -- VERIFY (after applying):

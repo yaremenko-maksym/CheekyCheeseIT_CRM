@@ -63,11 +63,7 @@ export function ArchiveUserDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <CrmDialogContent
-        maxWidth="sm:max-w-lg"
-        // Stryker disable next-line ArrowFunction: `open` above is a hardcoded `true` literal — this component only leaves the DOM when the PARENT stops rendering it (on `onClose`), never via Radix's own open-state transition; Radix's FocusScope only dispatches `onCloseAutoFocus` on that internal open→closed unmount path, which this component's shape never exercises, and jsdom/RTL cannot trigger it without reimplementing Radix's dismissal internals.
-        onCloseAutoFocus={(e) => e.preventDefault()}
-      >
+      <CrmDialogContent maxWidth="sm:max-w-lg">
         <CrmDialogHeader>
           <DialogTitle className="text-destructive">
             <Trans>Архівувати користувача</Trans>

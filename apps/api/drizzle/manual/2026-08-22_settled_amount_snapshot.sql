@@ -101,14 +101,25 @@
 -- settle-snapshot mechanism).
 -- =============================================================================
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS settled_amount numeric(18, 6);
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS settled_currency currency;
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'transactions'
+         AND column_name IN ('settled_amount', 'settled_currency', 'settled_share_percent')) < 3 THEN
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS settled_amount numeric(18, 6);
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS settled_share_percent integer;
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS settled_currency currency;
+
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS settled_share_percent integer;
+  END IF;
+END $$;
 
 DO $$
 BEGIN

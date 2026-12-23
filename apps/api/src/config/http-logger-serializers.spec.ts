@@ -34,6 +34,35 @@ describe('redactInviteTokenFromUrl', () => {
   })
 })
 
+describe('redactInviteTokenFromUrl: every form of the link', () => {
+  const token = '0123456789abcdef'.repeat(4)
+  const encode = (text: string) =>
+    [...text].map((char) => `%${char.charCodeAt(0).toString(16)}`).join('')
+
+  it.each([
+    ['two links', `/api/auth/invite/${token}?next=/api/auth/invite/${token}`, 2],
+    ['encoded slashes', `/login?next=%2Fapi%2fauth%2Finvite%2F${token}`, 1],
+    ['another letter case', `/API/Auth/%49nvite/${token.toUpperCase()}`, 1],
+    ['every character encoded', encode(`/api/auth/invite/${token}`), 1],
+    ['every character encoded in capitals', encode(`/API/AUTH/INVITE/${token.toUpperCase()}`), 1],
+  ])('%s', (_name, url, links) => {
+    const result = redactInviteTokenFromUrl(url)
+    expect(result.split('[redacted]')).toHaveLength(links + 1)
+    expect(result).not.toMatch(/[\da-f]{64}|(?:%\w\w){64}/i)
+  })
+
+  it('changes nothing but the token', () => {
+    expect(redactInviteTokenFromUrl(`/a%20b?n=%2Fapi%2Fauth%2Finvite%2F${token}&c=%26d`)).toBe(
+      '/a%20b?n=%2Fapi%2Fauth%2Finvite%2F[redacted]&c=%26d',
+    )
+  })
+
+  it('keeps an encoded run that is no hash', () => {
+    const url = `/api/auth/invite/${encode('g'.repeat(64))}`
+    expect(redactInviteTokenFromUrl(url)).toBe(url)
+  })
+})
+
 // SR-M-10 (security-review PR #623 round 4): `createRedactingReqSerializer`
 // itself had NO coverage at all — only the pure `redactInviteTokenFromUrl`
 // helper it wraps was tested directly. Exercises the ACTUAL serializer
@@ -60,6 +89,13 @@ describe('createRedactingReqSerializer', () => {
       remoteAddress: '203.0.113.5',
       remotePort: 54321,
     })
+  })
+
+  it('redacts a link with an encoded character, which the router serves too', () => {
+    const url = `/api/auth/%69nvite/${'d'.repeat(64)}`
+    expect(createRedactingReqSerializer()(makeRequest({ url })).url).toBe(
+      '/api/auth/%69nvite/[redacted]',
+    )
   })
 
   it('leaves an unrelated url untouched', () => {

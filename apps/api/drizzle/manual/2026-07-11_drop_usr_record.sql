@@ -30,6 +30,9 @@
 -- database where the column is already gone is a safe no-op.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 ALTER TABLE users DROP COLUMN IF EXISTS usr_record;
 
 -- =============================================================================

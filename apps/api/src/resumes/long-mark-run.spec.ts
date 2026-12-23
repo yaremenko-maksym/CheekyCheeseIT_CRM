@@ -1,5 +1,5 @@
-import { normaliseContactText, stackTokens } from '@crm/shared'
-import { describe, expect, it } from 'vitest'
+import { foldAccents, normaliseContactText, stackTokens } from '@crm/shared'
+import { describe, expect, it, vi } from 'vitest'
 import { sentencesOf } from '../job-sourcing/funnel/layer1.text'
 import { computeContentHash, type HashableFields } from '../job-sourcing/normalize/content-hash'
 import { canonicalNativeId } from '../job-sourcing/normalize/identity-key'
@@ -69,6 +69,22 @@ describe('a long run of combining marks', () => {
     expect(redactContacts(`${contact} ${marks} x`, ctx)).not.toMatch(letters)
     expect(redactContacts(`x${marks} ${contact}`, ctx)).not.toMatch(letters)
     expect(redactContacts(`${contact}${marks} x`, ctx)).not.toMatch(letters)
+  })
+
+  it.each<[string, (text: string) => unknown]>([
+    ['foldAccents', (t) => foldAccents(t)],
+    ['scanContacts', (t) => scanContacts(t, ctx)],
+  ])('%s reads the order of the marks once, not for each letter', (_, read) => {
+    // 31 different marks on every letter: each letter is a long run of its own
+    const letter = 'a' + Array.from({ length: 31 }, (_, i) => String.fromCharCode(768 + i)).join('')
+    const calls = (letters: number) => {
+      const normalize = vi.spyOn(String.prototype, 'normalize')
+      read(letter.repeat(letters))
+      const count = normalize.mock.calls.length
+      normalize.mockRestore()
+      return count
+    }
+    expect((calls(40) - calls(20)) / 20).toBeLessThan(200)
   })
 
   it('hashes as the same text with its marks in canonical order', () => {
