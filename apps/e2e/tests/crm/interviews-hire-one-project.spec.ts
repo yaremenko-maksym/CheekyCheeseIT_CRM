@@ -7,7 +7,7 @@
  * detail sheet, and ADMIN then counts the projects of that company. Cancel moves nothing.
  */
 import { test, expect } from '../fixtures'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -55,6 +55,17 @@ async function openSheet(page: Page, seniorId: string, companyName: string) {
   return sheet
 }
 
+/** The redesigned detail: its «Стадія» row opens the stage picker, which offers «Найнято». */
+async function pickHired(page: Page, sheet: Locator) {
+  await sheet
+    .getByRole('button', { name: new RegExp(`^${assertInCatalog(uk, 'Стадія')} `) })
+    .click()
+  await page
+    .getByRole('dialog', { name: assertInCatalog(uk, 'Перемістити на стадію') })
+    .getByRole('button', { name: assertInCatalog(uk, 'Найнято'), exact: true })
+    .click()
+}
+
 /** ADMIN's view: drafts are listed for ADMIN only. */
 async function projectsOf(page: Page, companyName: string) {
   await loginViaApi(page, SEED_ADMIN_EMAIL)
@@ -75,7 +86,7 @@ test.describe('QA-M-40: one hire makes one project (real stack)', () => {
     const { seniorId, interview } = await interviewForHr(page, company)
 
     const sheet = await openSheet(page, seniorId, company)
-    await sheet.getByRole('button', { name: assertInCatalog(uk, 'Найнято') }).click()
+    await pickHired(page, sheet)
     const dialog = page.getByTestId('create-project-from-hired-dialog')
     await expect(dialog).toBeVisible()
     await dialog.getByTestId('amount-currency-amount-input').fill('1500')
@@ -95,7 +106,7 @@ test.describe('QA-M-40: one hire makes one project (real stack)', () => {
     const { seniorId, interview } = await interviewForHr(page, company)
 
     const sheet = await openSheet(page, seniorId, company)
-    await sheet.getByRole('button', { name: assertInCatalog(uk, 'Найнято') }).click()
+    await pickHired(page, sheet)
     const dialog = page.getByTestId('create-project-from-hired-dialog')
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
