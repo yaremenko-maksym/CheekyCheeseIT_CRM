@@ -236,7 +236,8 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     const text = async () => 'Senior backend engineer, Go and PostgreSQL, ten years. '.repeat(3)
     await faulted(id, () => service.runExtraction(row.id, null, text))
     expect((await rowOf(id))?.facts?.experience[0]?.technologies).toEqual(['Kafka'])
-    await q(`UPDATE senior_resumes SET status = 'QUEUED' WHERE id = $1`, [row.id])
+    const requeue = `UPDATE senior_resumes SET status = 'QUEUED', extraction_run_id = NULL WHERE id = $1`
+    await q(requeue, [row.id])
     await service.runExtraction(row.id, null, text)
     expect((await rowOf(id))?.facts?.skills).toEqual(['Go', 'Kafka'])
     expect(await dirty(id)).toEqual(RESUME_MARK)
@@ -310,14 +311,16 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
       slow.release()
       const err = await slow.answer
       expect(err?.getStatus()).toBe(409)
-      expect(err?.getResponse()).toMatchObject({ code: 'RESUME_VERIFICATION_BUSY' })
+      expect(err?.getResponse()).toMatchObject({ code: 'RESUME_SOURCE_REPLACED' })
       expect(remove.mock.calls).toEqual([[slow.key]])
       expect(await rowOf(id)).toMatchObject({ sourceS3Key: winner, status: 'FAILED' })
 
-      // A run of the superseded source that starts late must not take the newer queue entry.
-      await q(`UPDATE senior_resumes SET status = 'QUEUED' WHERE id = $1`, [row.id])
+      // A run of a superseded queue entry that starts late must not take the newer one.
+      const requeue = `UPDATE senior_resumes SET status = 'QUEUED', extraction_run_id = $2 WHERE id = $1`
+      await q(requeue, [row.id, randomUUID()])
       const load = vi.fn(async () => '')
-      await service.runExtraction(row.id, sourceS3Key, load)
+      await service.runExtraction(row.id, null, load)
+      await service.runExtraction(row.id, randomUUID(), load)
       expect(load).not.toHaveBeenCalled()
       expect((await rowOf(id))?.status).toBe('QUEUED')
     },
@@ -334,6 +337,73 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     expect(remove.mock.calls).toEqual([[slow.key]])
     expect(await rowOf(id)).toBeUndefined()
   })
+
+  it.each([
+    ['FOR SHARE', 'drops'],
+    ['FOR UPDATE', 'drops'],
+    ['FOR SHARE', 'stays'],
+  ])(
+    'uploadSource: the write waits behind %s and the connection %s: the row never names a deleted object',
+    async (lock, connection) => {
+      const id = await senior(`upload-lost-${lock}-${connection}`)
+      const row = await resumeOf(id, { sourceS3Key: 'src-old' })
+      upload.mockClear()
+      remove.mockClear()
+      // One connection of its own, so the test can cut exactly the one that carries the UPDATE.
+      const own = new Pool({
+        connectionString: process.env['DATABASE_URL'],
+        ...(connection === 'stays' ? { options: '-c lock_timeout=300' } : {}),
+      })
+      own.on('error', () => undefined)
+      const sockets = new Map<number, { destroy(): void }>()
+      own.on('connect', (client) => {
+        const { processID, connection: wire } = client as unknown as {
+          processID: number
+          connection: { stream: { destroy(): void } }
+        }
+        sockets.set(processID, wire.stream)
+      })
+      const ownDb = Object.assign(Object.create(DatabaseService.prototype) as DatabaseService, {
+        pool: own,
+        db: drizzle(own, { schema }),
+      })
+      const uploader = Object.create(service, { db: { value: ownDb } }) as SeniorResumesService
+      const waiting = async () => {
+        const { rows } = await q(
+          `SELECT pid FROM pg_stat_activity WHERE pid = ANY($1) AND wait_event_type = 'Lock'`,
+          [[...sockets.keys()]],
+        )
+        expect(rows).toHaveLength(1)
+        return rows[0].pid as number
+      }
+      const holder = await pool.connect()
+      try {
+        await holder.query('BEGIN')
+        await holder.query(`SELECT 1 FROM senior_resumes WHERE id = $1 ${lock}`, [row.id])
+        const answer = uploader.uploadSource(hr, id, file).then(
+          () => 'stored',
+          () => 'failed',
+        )
+        if (connection === 'drops') {
+          const pid = await vi.waitFor(waiting, { timeout: 10_000, interval: 20 })
+          sockets.get(pid)?.destroy()
+        }
+        expect(await answer).toBe('failed')
+      } finally {
+        await holder.query('COMMIT')
+        holder.release()
+        await own.end()
+      }
+      const key = upload.mock.calls[0]?.[0]
+      // After the drop nobody waits for the UPDATE any more, and it lands all the same.
+      const lands = connection === 'drops'
+      await vi.waitFor(
+        async () => expect((await rowOf(id))?.sourceS3Key).toBe(lands ? key : 'src-old'),
+        { timeout: 10_000, interval: 20 },
+      )
+      expect(remove.mock.calls).toEqual(lands ? [] : [[key]])
+    },
+  )
 
   /** A tailored row of `userId` on a fresh opportunity (C3): `cols` and their SQL `values`. */
   async function tailored(userId: string, cols: string, values: string): Promise<void> {

@@ -719,6 +719,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql \
             apps/api/drizzle/manual/2026-12-21_company_details.sql \
             apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql \
+            apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql \
             apps/api/drizzle/manual/2026-12-23_manager_payout_idempotency.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
@@ -728,7 +729,7 @@ jobs:
             if git cat-file -e "${TARGET}:${FILE}" 2>/dev/null; then
               echo "    found ${FILE}"
             else
-              echo "::error::Rollback target '${TARGET}' is missing '${FILE}' — the deploy pipeline treats this file as unconditionally present (it was added to main by a commit newer than the rollback target). Deploying this target as-is would have write-env and copy-compose reach the VPS successfully, then have the deploy job's SSH script hard-fail on this exact file deep into a ~25-step script, after write-env already renamed .env.production's IMAGE_TAG and copy-compose already copied everything that DOES exist at this commit."
+              echo "::error::Rollback target '${TARGET}' is missing '${FILE}' — the deploy pipeline treats this file as unconditionally present (it was added to main by a commit newer than the rollback target). Without this check, write-env would write this target's IMAGE_TAG to .env.production on the VPS, while copy-compose stops on this file and copies nothing."
               MISSING=1
             fi
           done
@@ -1525,6 +1526,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-19_interviews_resubmitted_at.sql
             apps/api/drizzle/manual/2026-12-21_company_details.sql
             apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql
+            apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql
             apps/api/drizzle/manual/2026-12-23_manager_payout_idempotency.sql
             apps/api/drizzle/manual/2026-10-04_multiple_salary_transactions_prepare.sql
             apps/api/drizzle/manual/2026-10-04_multiple_salary_transactions_activate.sql

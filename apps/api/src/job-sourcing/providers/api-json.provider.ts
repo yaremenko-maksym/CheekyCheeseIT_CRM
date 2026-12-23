@@ -1,15 +1,11 @@
-import { createHash } from 'node:crypto'
 import { Logger } from '@nestjs/common'
 import type { JobSourceType } from '@crm/shared'
 import { z, type ZodType } from 'zod'
 import {
   ALLOWLISTED_BYTE_CAP_SOURCES,
-  ALLOWLISTED_MAX_RESPONSE_BYTES_CEILING,
   DEFAULT_MAX_BYTES,
-  MAX_RESPONSE_BYTES_CEILING,
   NEAR_CAP_WARNING_RATIO,
 } from '../http/bounded-fetch'
-import { SourcePayloadTooLargeError, listGoneCode } from '../http/source-errors'
 import { isSendableValidator } from '../http/stored-validators'
 import { isRunFenced } from '../ownership/run-ownership'
 import { type SourceObservation } from '../normalize/observation'
@@ -21,12 +17,9 @@ import {
   buildCollectionBatch,
   buildInvalidSample,
   buildRequestReport,
-  type CachedResponse,
   type CollectionBatch,
   type CollectionContext,
   type CollectionCounts,
-  type CollectionErrorCode,
-  collectionCodeOf,
   decideCheckpoint,
   type FetchRequest,
   type InvalidSample,
@@ -41,7 +34,6 @@ import {
   cursorPositionSchema,
   type SourceConfigFields,
   type Validated,
-  type SourceCoverageScope,
   type StopReason,
   type ValidatedCheckpoint,
 } from './reporting-provider'
@@ -52,7 +44,28 @@ import type {
   PagedSourceSpec,
   ApiJsonSourceSpec,
 } from './api-json.types'
-import { observePage, type PageCounts } from './api-json.observe'
+import { observePage } from './api-json.observe'
+import { responseCacheKey } from './api-json.credential-cache-key'
+import {
+  emptyAttemptCounts,
+  keepPageCounts,
+  discardPageCounts,
+  widenScope,
+  reportedUrl,
+  buildPageRequest,
+  decodePage,
+  conditionalHeaders,
+  readIncurred,
+  assertByteCap,
+  withByteCap,
+  readCostOrFlag,
+  failureOfThrown,
+  classifyStatus,
+  type PageAdvance,
+  type PageAttemptFailure,
+} from './api-json.page-attempt'
+
+export { CACHE_SLOT_RE, CacheSlotError, assertCacheSlot } from './api-json.credential-cache-key'
 
 export { AdapterIdentityCollisionError, OBSERVE_TURN_BUDGET_MS } from './api-json.observe'
 
@@ -123,386 +136,8 @@ export const baseSourceConfigSchema = z.object({
   window: z.object({ from: z.coerce.date(), to: z.coerce.date() }).nullable().default(null),
 })
 
-const emptyAttemptCounts = (): CollectionCounts => ({
-  raw: 0,
-  normalized: 0,
-  invalid: 0,
-  quarantined: 0,
-  discarded: 0,
-})
-
-/**
- * WHERE ONE PAGE'S DISPOSITIONS JOIN THE ATTEMPT'S, in two functions because there are two
- * answers and the difference is one line.
- *
- * `observePage` used to increment the attempt's counts in place, which meant the choice was made
- * before its outcome was known: items observed on a page that then failed stayed counted as
- * `normalized` while their observations were thrown away, so `counts.normalized` and
- * `observations.length` disagreed on exactly the pages that failed (CR-M-5 = SPEC-M-3). A page's
- * counts are PROVISIONAL until the page lands, and "lands" means its `savePage` resolved — not
- * merely that its items parsed.
- *
- * WHY TWO FUNCTIONS RATHER THAN ONE WITH A `'KEPT' | 'DISCARDED'` PARAMETER: the mutation gate
- * reported the parameter's two call sites as surviving mutants, and it was right. `'DISCARDED'`
- * mutated to `''` behaves identically, because the only value the function tested for was
- * `'KEPT'` — so the union had one observable member and one catch-all, which is a boolean wearing
- * a vocabulary. Suppressing that would have hidden a shape that invites a third member nothing
- * would branch on. Split, there is no argument to get wrong and both lines that differ are
- * reachable and asserted.
- */
-function addReceived(total: CollectionCounts, page: PageCounts): void {
-  // Unaffected by which of the two follows: we did receive these items, and the reason each was
-  // refused does not change because the page later failed.
-  total.raw += page.raw
-  total.invalid += page.invalid
-  total.quarantined += page.quarantined
-}
-
-/** The page landed. Its observations are in the batch, so they are what the batch `normalized`. */
-function keepPageCounts(total: CollectionCounts, page: PageCounts): void {
-  addReceived(total, page)
-  total.normalized += page.normalized
-}
-
-/** The page did not land. Its observations were thrown away, so they are `discarded`. */
-function discardPageCounts(total: CollectionCounts, page: PageCounts): void {
-  addReceived(total, page)
-  total.discarded += page.normalized
-}
-
-function widenScope(scope: SourceCoverageScope, overlapMs: number): SourceCoverageScope {
-  if (scope.window === null) return scope
-  return {
-    ...scope,
-    window: {
-      from: new Date(scope.window.from.getTime() - overlapMs),
-      to: scope.window.to,
-    },
-  }
-}
-
-type BuiltPageRequest =
-  | { ok: true; value: PageRequest }
-  | { ok: false; code: 'PARSE_DRIFT' | 'ADAPTER_INVARIANT'; message: string }
-
-/**
- * What happens after a page has been observed — decided BEFORE the page is persisted, because the
- * decision includes whether the provider's next cursor is usable at all, and that must be known
- * before it is written to the database (SR-H-3).
- *
- * A union rather than three nullable locals. The nullable form is what produced two branches no
- * input could enter and three separate `at.page + 1` sites; here each arm carries exactly the
- * fields its own case needs, so the compiler supplies `request` and `cursor` on the arm that has
- * them and no caller has to re-check a condition already settled.
- */
-type PageAdvance =
-  /**
-   * The trail continues, and the next request is already built and known good.
-   *
-   * `position` is the PARSED checkpoint position, not one assembled again later: the cursor was
-   * validated against `resumePositionSchema` before the adapter was handed it, and carrying the
-   * parsed value is what keeps the thing we store and the thing we checked from being two
-   * different objects (SR-M-2).
-   */
-  | {
-      kind: 'CONTINUE'
-      cursor: string
-      target: PageTarget
-      request: PageRequest
-      position: Extract<ResumePosition, { kind: 'CURSOR' }>
-    }
-  /** The provider returned a cursor the adapter cannot build a request from. */
-  | { kind: 'UNUSABLE_CURSOR'; page: number; message: string }
-  /** The provider's inventory ran out. */
-  | { kind: 'EXHAUSTED' }
-
-/** What a report says this page's URL was. */
-function reportedUrl(page: PageRequest): string {
-  return page.reportUrl ?? page.request.url
-}
-
-/**
- * Ask the adapter for a page request, and treat a throw as data.
- *
- * Called in TWO places, which is the point. Once for the page about to be fetched, and once for
- * the page a cursor would lead to — BEFORE that cursor is persisted. A cursor the adapter cannot
- * build a request from is unusable, and persisting it makes every later attempt reject before any
- * fetch, with nothing in the batch to say why.
- */
-function buildPageRequest<TConfig extends SourceConfigFields, TEnvelope, TItem>(
-  spec: PagedSourceSpec<TConfig, TEnvelope, TItem>,
-  config: TConfig,
-  at: PageTarget,
-): BuiltPageRequest {
-  try {
-    const value = spec.pageRequest(config, at)
-    // Checked here, BEFORE the meter is reserved, rather than where the key is built: a throw
-    // there would leave a reservation with nothing to resolve it.
-    // Stryker disable next-line ConditionalExpression: assertCacheSlot(undefined) passes, since RegExp#test reads it as "undefined", a valid slot.
-    if (value.cacheKey !== undefined) assertCacheSlot(value.cacheKey)
-    return { ok: true, value }
-  } catch (error) {
-    return {
-      ok: false,
-      code: error instanceof CacheSlotError ? 'ADAPTER_INVARIANT' : 'PARSE_DRIFT',
-      message: error instanceof Error ? error.message : 'the page request could not be built',
-    }
-  }
-}
-
-/**
- * Decode a body through the adapter's slot, and treat a throw as data — the same guard
- * `buildPageRequest` gives `pageRequest`.
- *
- * `decodeEnvelope` is contracted to RETURN a refusal, and both shipped decoders are total, so this
- * is latent today. But it was the only adapter slot left unguarded, and a throw from it rejected
- * `collectPages` outright: no batch, and every page already persisted went unreported (CR-M-1). A
- * decoder that throws has broken its own contract, so it is `ADAPTER_INVARIANT` — the code for
- * "our adapter is wrong", not the provider's drift.
- */
-function decodePage<TConfig extends SourceConfigFields, TEnvelope, TItem>(
-  spec: PagedSourceSpec<TConfig, TEnvelope, TItem>,
-  bodyText: string,
-): DecodedEnvelope<TEnvelope> {
-  try {
-    return spec.decodeEnvelope(bodyText)
-  } catch (error) {
-    return {
-      ok: false,
-      code: 'ADAPTER_INVARIANT',
-      message: `decodeEnvelope threw outside its contract: ${error instanceof Error ? error.message : 'a non-Error value'}`,
-    }
-  }
-}
-
-/**
- * The request headers that revalidate a cached response — one per validator the entry holds.
- *
- * A validator that is absent sends NO header rather than an empty one: `If-None-Match: ` with no
- * value is a malformed precondition. The loop writes an entry only when a validator arrived, but
- * the cache is a port and an entry with none can still come back from it; the caller treats an
- * empty result as "nothing cached", so such an entry never licenses a 304.
- *
- * A validator is a value that can be SENT, judged by `isSendableValidator` (`stored-validators.ts`),
- * the same rule the run checkpoint applies. Absent and empty are the same answer: an empty
- * `Last-Modified` used to be stored and replayed as `if-modified-since: ""` — exactly the malformed
- * precondition the comment above promised never to send, because the check it relied on was
- * `!== undefined` and an empty header is defined (CR-M-3). A value past its field's bound, or with
- * bytes illegal in a header (CR/LF, non-ASCII), is refused the same way (backlog 296): a host chose
- * it, and it would otherwise be persisted and replayed into our own next request. Used on BOTH
- * sides — what is worth storing and what is sent — so the two cannot disagree about what a
- * validator is.
- */
-function conditionalHeaders(cached: CachedResponse): Record<string, string> {
-  const headers: Record<string, string> = {}
-  if (isSendableValidator(cached.etag, 'etag')) headers['if-none-match'] = cached.etag
-  // Stryker disable next-line StringLiteral: isSendableValidator tests `field === 'etag'`, so any other field string gets the same Last-Modified bound.
-  if (isSendableValidator(cached.lastModified, 'lastModified')) {
-    headers['if-modified-since'] = cached.lastModified
-  }
-  return headers
-}
-
-/**
- * What a cache SLOT may be: a short lowercase label (backlog 297). The slot is stored in clear in
- * front of the request digest, and unlike the digest it is not one-way, so a slot an adapter built
- * by interpolation (a query string, a token, a signed URL) would store that value readably. The
- * charset excludes everything such a value needs (`? = / @ . %`, upper case), and the length bound
- * keeps a label a label. Anything the request varies on belongs in the request, where the digest
- * covers it.
- */
-export const CACHE_SLOT_RE = /^[a-z0-9:_-]{1,64}$/
-
-/** An adapter built a cache slot outside `CACHE_SLOT_RE`: a programming error, never data. */
-export class CacheSlotError extends Error {
-  constructor(slot: string) {
-    // The slot itself is NOT in the message: it may be the very credential the rule keeps out.
-    super(
-      `adapter invariant: a cache slot must match ${String(CACHE_SLOT_RE)} (got ${slot.length} characters)`,
-    )
-    this.name = 'CacheSlotError'
-  }
-}
-
-export function assertCacheSlot(slot: string): void {
-  if (!CACHE_SLOT_RE.test(slot)) throw new CacheSlotError(slot)
-}
-
-/**
- * The key a page's response is cached under: the adapter's slot, and a digest of the REQUEST.
- *
- * WHY THE REQUEST AND NOT A LIST OF FIELDS (SR-H-1). The key used to be whatever the adapter named,
- * and the feed base named `[type, board, config version, page, cursor]` — five true fields, and
- * incomplete in exactly the dimension that mattered: two sources on one board under
- * `query=python` and `query=java` shared a key, a 304 on the second replayed the first's body, and
- * the batch reported SUCCEEDED with the wrong postings stored. Every enumeration of "what makes
- * two requests different" is one request parameter away from that defect, so the key is built from
- * what actually goes on the wire: method, URL (query and window live there), headers and body —
- * plus the spec's `type` and `adapterVersion`, so a redeployed mapping never revalidates a body
- * fetched for the old one. Two requests that differ in anything the provider can see cannot share
- * an entry.
- *
- * It is the request BEFORE the loop adds its own validators; those are what a cached entry
- * supplies, not what identifies it.
- *
- * A DIGEST, not the request verbatim: the request carries credentials (an `authorization` header,
- * an API key in the URL), and a cache key is stored. The slot stays readable in front of it so an
- * operator can still tell which page an entry belongs to.
- *
- * Two requests that are the same to the provider but spelled differently (header order, `GET` vs an
- * omitted method) get two entries. That costs a refetch, never a wrong body.
- *
- * THE WHOLE REQUEST OBJECT IS HASHED, NOT A LIST OF ITS FIELDS (CR-M-1 = SR-M-2). It used to be
- * `[type, adapterVersion, method, url, headers, body]` — an enumeration of the four fields
- * `FetchRequest` happens to have today, which is the very thing the paragraph above says is one
- * parameter away from SR-H-1. A fifth field (a per-source timeout, a redirect policy — anything the
- * provider can see) would have stayed out of the key with nothing failing.
- *
- * WHICH MECHANISM KEEPS IT CLOSED, and why it cannot silently pass: NEITHER a typecheck nor review
- * attentiveness, but CONSTRUCTION — a new field is part of `request`, so it enters the digest
- * whether or not anyone remembers it. There is no enumeration left to keep in sync, so there is no
- * exhaustiveness probe here either: under whole-object hashing such a probe would assert something
- * that cannot be false, which is the decoration this round is about. What a reader could still undo
- * is the whole-object hash itself, so THAT is what has a test —
- * `keys on a request field the digest never enumerated` sends a request carrying a field outside
- * `FetchRequest` and asserts the key changes; it fails the moment the body goes back to a field
- * list.
- *
- * WHAT THE DIGEST DOES NOT COVER, and the consequence (CR-M-4 = SR-M-5). It is `JSON.stringify`
- * of the request, so a future field that does not serialise faithfully is NOT a safe failure. A
- * KEY COLLISION means two different requests share one cache entry, and a 304 on that entry replays
- * the OTHER request's body — the SR-H-1 harm this digest exists to prevent, not a refetch. It is
- * reachable for any field that affects the response: a stream body or a redirect-policy object
- * renders identically for two different values, so two requests that should fetch different bodies
- * get one key. A BigInt or a cycle does not collide, it THROWS, so the failure for a non-plain field
- * is a throw or a wrong body, never a benign extra fetch. Nothing exercises this today: every
- * `FetchRequest` field is a plain string. The exposure is the next field someone adds, so a field
- * that is not plain JSON must be given an explicit, faithful serialisation here before it is added
- * to `FetchRequest`.
- */
-function responseCacheKey(
-  slot: string,
-  spec: { readonly type: JobSourceType; readonly adapterVersion: string },
-  request: FetchRequest,
-): string {
-  const digest = createHash('sha256')
-    .update(JSON.stringify([spec.type, spec.adapterVersion, request]))
-    .digest('hex')
-  return JSON.stringify([slot, digest])
-}
-
-/**
- * The cost an adapter read off a successful response, or `undefined` for "charge the whole
- * reservation". Only an integer in `0..reserved` is believed: a cost past the reservation is
- * drift in the adapter's reading, and settling it at face value would either be refused by the
- * store (leaving the hold unresolved) or, worse, understate what the page was reserved at.
- * Falling back to the whole reservation cannot overspend the reservation; it does NOT make a
- * billing basis safe, in either direction. A reading inside `0..reserved` is always believed, so a
- * wrong-but-in-range reading is settled at face value and frees the difference.
- */
-function readIncurred(
-  read: (bodyText: string) => number | null,
-  bodyText: string,
-  reserved: number,
-): number | undefined {
-  const amount = read(bodyText)
-  if (!isWholeNumber(amount)) return undefined
-  if (amount < 0 || amount > reserved) return undefined
-  // The store cannot record a USED reservation of zero (its `used_settled` CHECK), so a free
-  // request is reported as the smallest cost it can hold.
-  return Math.max(amount, 1)
-}
-
-/** `Number.isSafeInteger` as a type guard: false for null, undefined, NaN, fractions and huge values. */
-function isWholeNumber(value: number | null): value is number {
-  return Number.isSafeInteger(value)
-}
-
 // Stryker disable next-line StringLiteral: the logger context is a cosmetic label in log output only; no behaviour depends on it, so there is nothing to assert
 const logger = new Logger('JobSourcePages')
-
-/**
- * A source's declared response cap must be a whole number of bytes the transport will accept:
- * refused here, with nothing yet reserved or sent, rather than discovered as a failed fetch.
- * Allow-listed sources (Arbeitnow, owner decision 2026-11-20) may declare up to 24 MiB
- * (ALLOWLISTED_MAX_RESPONSE_BYTES_CEILING); every other source remains capped at 10 MiB.
- */
-export function assertByteCap(maxBytes: number, sourceType?: JobSourceType): void {
-  const ceiling =
-    // Stryker disable next-line ConditionalExpression: type narrowing only; ALLOWLISTED_BYTE_CAP_SOURCES[undefined] is undefined, so the outcome is identical
-    sourceType !== undefined && ALLOWLISTED_BYTE_CAP_SOURCES[sourceType] !== undefined
-      ? ALLOWLISTED_MAX_RESPONSE_BYTES_CEILING
-      : MAX_RESPONSE_BYTES_CEILING
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > ceiling) {
-    throw new Error(`invalid maxBytes: ${maxBytes} (must be 1..${ceiling})`)
-  }
-}
-
-/**
- * The request as the transport must see it. A cap equal to the transport's own default is NOT
- * attached: it would change nothing, and every current caller keeps the request it had.
- */
-function withByteCap(request: FetchRequest, maxBytes: number): FetchRequest {
-  return maxBytes === DEFAULT_MAX_BYTES ? request : { ...request, maxBytes }
-}
-
-/** A cost hook that threw: our adapter is wrong, not the network. */
-class CostHookError extends Error {
-  constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : 'the cost hook threw a non-Error value')
-  }
-}
-
-function readCostOrFlag(
-  read: ((bodyText: string) => number | undefined) | undefined,
-  bodyText: string,
-): number | undefined {
-  try {
-    return read?.(bodyText)
-  } catch (error) {
-    throw new CostHookError(error)
-  }
-}
-
-/** A throw out of the fetch seam, as a page failure. */
-function failureOfThrown(error: unknown, aborted: boolean): PageAttemptFailure {
-  // A programming error in an adapter is `ADAPTER_INVARIANT`, which no retry policy acts on; it
-  // must never wear the code of a network blink.
-  if (error instanceof CostHookError) {
-    return { code: 'ADAPTER_INVARIANT', message: error.message, status: null }
-  }
-  // The transport refused the body at its cap and kept none of it: say so, not "network".
-  if (error instanceof SourcePayloadTooLargeError) {
-    return { code: 'PAYLOAD_TOO_LARGE', message: error.message, status: null }
-  }
-  // T7: a refusal of the production context already names its cause (NOT_MARKED_SENT, ...).
-  const coded = collectionCodeOf(error)
-  if (coded !== null) return { code: coded, message: (error as Error).message, status: null }
-  return {
-    code: aborted ? 'CANCELLED' : 'TRANSIENT_NETWORK',
-    message: error instanceof Error ? error.message : 'the request failed',
-    status: null,
-  }
-}
-
-/** HTTP status -> our typed code. Classified from the STATUS, never from the body text. */
-function classifyStatus(status: number): CollectionErrorCode | null {
-  if (status >= 200 && status < 300) return null
-  if (status === 304) return null
-  if (status === 401 || status === 403) return 'ACCESS_POLICY'
-  if (status === 429) return 'RATE_LIMIT'
-  // No separate 5xx branch: it returned exactly what the fall-through returns, so it was four
-  // mutants no test could ever distinguish. A 5xx and a 4xx differ in RETRY policy, which is Task
-  // 2.2's and reads the status from the report — not in how this seam classifies them.
-  // Every request of this loop is a LIST page, so a 410 says the source itself is gone (342b).
-  return listGoneCode(status) ?? 'UPSTREAM'
-}
-
-interface PageAttemptFailure {
-  code: CollectionErrorCode
-  message: string
-  status: number | null
-}
 
 /**
  * Collect every page the bounds allow, and report what happened.

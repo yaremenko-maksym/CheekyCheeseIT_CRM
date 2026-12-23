@@ -7,8 +7,8 @@
  * rate-limit is enforced at the controller (`@RelaxableThrottle`, not here)
  * → honeypot → Zod field validation (400, via `ZodExceptionFilter`) →
  * Turnstile (422 — see review round 1 MED-2 below) → Resend-configured
- * check (503) → ADMIN recipient lookup → sanitize → send (with retry) →
- * 502 + telemetry log on final failure.
+ * check (503) → active ADMIN recipient lookup → sanitize → send (with retry) →
+ * telemetry log for a letter that failed, 502 when no letter was accepted.
  *
  * The submitted request is NEVER persisted to the database (owner decision
  * #2) — this service's only durable side effect is a `telemetry_errors` row
@@ -31,16 +31,18 @@
  *     it before interpolation, so it can never inject markup into an
  *     ADMIN's mail client.
  */
-import {
-  BadGatewayException,
-  Injectable,
-  Logger,
-  ServiceUnavailableException,
-  UnprocessableEntityException,
-} from '@nestjs/common'
+import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { eq } from 'drizzle-orm'
-import { contactRequestSchema } from '@crm/shared'
+import {
+  contactRequestSchema,
+  createI18n,
+  LOCALES,
+  renderMessage,
+  resolveLocale,
+  type Locale,
+} from '@crm/shared'
+import { activeAdminWhere } from '../common/active-admins'
+import { apiError } from '../common/api-error'
 import { escapeHtml } from '../common/escape-html'
 import { stripCrlf } from '../common/strip-crlf'
 import type { Env } from '../config/env'
@@ -48,6 +50,7 @@ import { DatabaseService } from '../database/database.service'
 import { users } from '../database/schema'
 import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
 import { TurnstileService } from '../vacancies/turnstile.service'
+import { CONTACT_EMAIL_MESSAGES as M } from './contact-email-messages'
 import { sendWithRetry } from './mailer-retry.util'
 import { ResendMailerService, type SendEmailInput } from './resend-mailer.service'
 
@@ -101,89 +104,116 @@ export class ContactService {
     // check itself needs a retry" vs "fix this field").
     const turnstileOk = await this.turnstile.verify(fields.turnstileToken, remoteIp)
     if (!turnstileOk) {
-      throw new UnprocessableEntityException('Проверка Turnstile не пройдена — попробуйте ещё раз')
+      throw apiError('APPLICATION_TURNSTILE_FAILED', HttpStatus.UNPROCESSABLE_ENTITY)
     }
 
     // ---- 4. RESEND_API_KEY not provisioned yet — graceful degrade ----
     if (!this.mailer.isConfigured) {
-      throw new ServiceUnavailableException(
-        `Форма отправки временно недоступна — напишите нам на ${this.publicEmail}`,
-      )
+      throw apiError('CONTACT_FORM_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE, {
+        email: this.publicEmail,
+      })
     }
 
-    // ---- 5. Recipients: every ADMIN user ----
+    // ---- 5. Recipients: every active ADMIN user ----
     const admins = await this.db.db
-      .select({ email: users.email })
+      .select({ email: users.email, locale: users.locale })
       .from(users)
-      .where(eq(users.role, 'ADMIN'))
+      .where(activeAdminWhere())
     if (admins.length === 0) {
       this.logger.error(
         'submit(): no ADMIN recipients found in DB — cannot deliver contact request',
       )
-      throw new BadGatewayException(
-        `Не удалось отправить заявку — напишите нам на ${this.publicEmail}`,
-      )
+      throw apiError('CONTACT_SEND_FAILED', HttpStatus.BAD_GATEWAY, { email: this.publicEmail })
     }
-    const recipients = admins.map((a) => a.email)
 
     // ---- 6. Sanitize + compose (see module doc security notes) ----
     const name = stripCrlf(fields.name)
     const company = fields.company ? stripCrlf(fields.company) : undefined
     const email = stripCrlf(fields.email)
-    const subject = stripCrlf(`Заявка с сайта — ${name}${company ? `, ${company}` : ''}`)
+    const letters = LOCALES.map((locale) => ({
+      locale,
+      input: {
+        to: admins.filter((a) => resolveLocale([a.locale]) === locale).map((a) => a.email),
+        ...this.compose(locale, { name, company, email, message: fields.message }),
+        replyTo: email,
+      },
+    })).filter(({ input }) => input.to.length > 0)
+
+    // ---- 7. Send (with retry), one letter per recipient locale ----
+    // One accepted letter is a delivered request: a 502 would make the visitor send it again.
+    // A send that rejects (its telemetry write failed) counts as not delivered.
+    const delivered = await Promise.all(
+      letters.map(({ locale, input }) => this.sendWithRetry(locale, input).catch(() => undefined)),
+    )
+    if (!delivered.some(Boolean)) {
+      throw apiError('CONTACT_SEND_FAILED', HttpStatus.BAD_GATEWAY, { email: this.publicEmail })
+    }
+
+    return { ok: true }
+  }
+
+  /** The letter in the recipients' locale; the visitor's own values stay as typed. */
+  private compose(
+    locale: Locale,
+    visitor: { name: string; company: string | undefined; email: string; message: string },
+  ): Pick<SendEmailInput, 'subject' | 'text' | 'html'> {
+    const i18n = createI18n(locale)
+    const { name, company, email, message } = visitor
+    const nameLabel = renderMessage(i18n, M.nameLabel)
+    const companyLabel = renderMessage(i18n, M.companyLabel)
+    const messageLabel = renderMessage(i18n, M.messageLabel)
+    const subject = stripCrlf(
+      company
+        ? renderMessage(i18n, M.subjectWithCompany, { name, company })
+        : renderMessage(i18n, M.subject, { name }),
+    )
 
     const text = [
-      `Имя: ${name}`,
-      company ? `Компания: ${company}` : null,
+      `${nameLabel}: ${name}`,
+      company ? `${companyLabel}: ${company}` : null,
       `Email: ${email}`,
       '',
-      fields.message,
+      message,
     ]
       .filter((line): line is string => line !== null)
       .join('\n')
 
     const html = [
-      `<p><strong>Имя:</strong> ${escapeHtml(name)}</p>`,
-      company ? `<p><strong>Компания:</strong> ${escapeHtml(company)}</p>` : '',
+      `<p><strong>${escapeHtml(nameLabel)}:</strong> ${escapeHtml(name)}</p>`,
+      company ? `<p><strong>${escapeHtml(companyLabel)}:</strong> ${escapeHtml(company)}</p>` : '',
       `<p><strong>Email:</strong> ${escapeHtml(email)}</p>`,
-      '<p><strong>Сообщение:</strong></p>',
-      `<p>${escapeHtml(fields.message).replace(/\n/g, '<br />')}</p>`,
+      `<p><strong>${escapeHtml(messageLabel)}:</strong></p>`,
+      `<p>${escapeHtml(message).replace(/\n/g, '<br />')}</p>`,
     ]
       .filter(Boolean)
       .join('\n')
 
-    // ---- 7. Send (with retry) ----
-    await this.sendWithRetry({ to: recipients, subject, text, html, replyTo: email })
-
-    return { ok: true }
+    return { subject, text, html }
   }
 
   /**
-   * The shared retry loop (`sendWithRetry` in `./mailer-retry.util`). On total
-   * failure: log via `TelemetryErrorsService` (so a repeated-delivery-
-   * failure shows up in the telemetry digest an assistant reads — task
-   * §Ретрай) then throw 502 with the same visitor-facing fallback copy as
-   * every other failure mode in this service.
+   * The shared retry loop (`sendWithRetry` in `./mailer-retry.util`); true once the
+   * provider accepted the letter. On total failure: log via `TelemetryErrorsService`
+   * (so a repeated-delivery-failure shows up in the telemetry digest an assistant
+   * reads — task §Ретрай).
    */
-  private async sendWithRetry(input: SendEmailInput): Promise<void> {
+  private async sendWithRetry(locale: Locale, input: SendEmailInput): Promise<boolean> {
     const failureReason = await sendWithRetry(
       () => this.mailer.send(input),
       this.logger,
       'submit()',
     )
-    if (failureReason === null) return
+    if (failureReason === null) return true
 
-    // PII note: never log the visitor's name/email/message — only the
-    // body-free failure reason from `safeErrorReason` and the fixed route string.
+    // PII note: never log the visitor's name/email/message — only the letter's locale,
+    // the body-free failure reason from `safeErrorReason` and the fixed route string.
+    this.logger.error(`submit(): the ${locale} letter was not delivered: ${failureReason}`)
     await this.telemetry.recordError({
       source: 'API',
       message: 'Contact form email delivery failed after retries',
       route: '/api/public/contact',
-      meta: { reason: failureReason },
+      meta: { reason: failureReason, locale },
     })
-
-    throw new BadGatewayException(
-      `Не удалось отправить заявку — напишите нам на ${this.publicEmail}`,
-    )
+    return false
   }
 }

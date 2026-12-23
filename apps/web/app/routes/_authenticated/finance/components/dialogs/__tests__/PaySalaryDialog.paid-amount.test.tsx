@@ -65,6 +65,7 @@ vi.mock('../../../api', () => ({
   },
 }))
 
+import { api } from '@/lib/axios'
 import { PaySalaryDialog } from '../PaySalaryDialog'
 
 /** Salary owed in UAH; the dialog's default payment currency is USDT. */
@@ -166,6 +167,28 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
     // The USDT peg line is what the shared input renders for a USDT payment —
     // proof the conversion hint is wired, not re-implemented here.
     expect(await screen.findByText('1 USDT = 1 USD')).toBeInTheDocument()
+  })
+
+  it('without a rate the field is emptied, not left with the hryvnia figure as USDT', async () => {
+    const get = vi.mocked(api.get)
+    const served = get.getMockImplementation()!
+    get.mockImplementation((url: string) =>
+      url.includes('/finance/exchange-rate') ? Promise.reject(new Error('no rate')) : served(url),
+    )
+    try {
+      renderDialog()
+      const pick = async (from: string, to: string) => {
+        const trigger = screen.getAllByRole('combobox').find((el) => el.textContent === from)
+        fireEvent.click(trigger!)
+        fireEvent.click(await screen.findByRole('option', { name: to }))
+      }
+      await pick('USDT', 'UAH')
+      await waitFor(() => expect(amountInput().value).toBe('30000.00'))
+      await pick('UAH', 'USDT')
+      await waitFor(() => expect(amountInput().value).toBe(''))
+    } finally {
+      get.mockImplementation(served)
+    }
   })
 
   it('omits the conversion row when paying a USD obligation in USDT (1:1 relabel)', async () => {

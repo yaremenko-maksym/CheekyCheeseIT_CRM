@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { withSalaryFloor } from './money'
 
 /**
  * task-vacancies-api — public vacancies (landing) + admin CRUD (CRM).
@@ -180,7 +181,7 @@ export type VacancySeoFields = z.infer<typeof vacancySeoFieldsSchema>
 // (Lighthouse-gated bundle) — exactly the "one barrel pulls in all 28 CRM
 // domains" regression `packages/shared/src/public.ts`'s own doc comment
 // documents (PR #421 RCA). A short, independently-declared enum here keeps
-// this file's import graph self-contained (`zod` only, as before).
+// this file's import graph self-contained (`zod` and `./money`, itself `zod` only).
 // ---------------------------------------------------------------------------
 
 export const VACANCY_SALARY_PERIODS = ['HOUR', 'DAY', 'WEEK', 'MONTH', 'YEAR'] as const
@@ -238,8 +239,8 @@ const SALARY_AMOUNT_MAX = 10_000_000
  * сервис"defense-in-depth this module already uses for RBAC re-checks.
  */
 export const createVacancySalaryFieldsSchema = z.object({
-  salaryMin: z.number().positive().max(SALARY_AMOUNT_MAX),
-  salaryMax: z.number().positive().max(SALARY_AMOUNT_MAX),
+  salaryMin: withSalaryFloor(z.number().positive().max(SALARY_AMOUNT_MAX)),
+  salaryMax: withSalaryFloor(z.number().positive().max(SALARY_AMOUNT_MAX)),
   salaryCurrency: vacancySalaryCurrencySchema,
   salaryPeriod: vacancySalaryPeriodSchema,
 })
