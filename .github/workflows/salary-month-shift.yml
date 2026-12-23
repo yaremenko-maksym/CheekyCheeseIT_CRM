@@ -27,7 +27,7 @@ jobs:
   # ── Single SSH job: dry-run always; apply only when confirmed ─────────────
   shift-salary-months:
     name: Shift salary_month on VPS
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     environment: production
 
     steps:

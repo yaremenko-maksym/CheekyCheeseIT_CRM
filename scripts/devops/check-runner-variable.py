@@ -72,16 +72,34 @@ RUNS_ON_RE = re.compile(r"^    runs-on:(?P<v>.*)$")
 CALL_RE = re.compile(r"""^    uses:\s*['"]?(?P<ref>[^'"\s#]*)""")
 LOCAL_CALL_RE = re.compile(r"^\./\.github/workflows/(?P<file>[^/@]+)$")
 EXPR_RE = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
-SECRETS_RE = re.compile(r"\bsecrets\b")
-GITHUB_TOKEN_RE = re.compile(r"\bsecrets\s*\.\s*GITHUB_TOKEN\b")
+# Expression context names are case-insensitive (`SECRETS.X` works), so the scan is too.
+SECRETS_RE = re.compile(r"\bsecrets\b", re.IGNORECASE)
+GITHUB_TOKEN_RE = re.compile(r"\bsecrets\s*\.\s*GITHUB_TOKEN\b", re.IGNORECASE)
 INHERIT_RE = re.compile(r"^\s+secrets:\s*inherit\s*(?:#.*)?$", re.MULTILINE)
+SCOPE_RE = re.compile(r"""^\s*['"]?[A-Za-z-]+['"]?\s*:\s*(?P<q>['"]?)(?P<v>[A-Za-z]+)(?P=q)\s*(?:#.*)?$""")
+READ_ONLY = ("read", "none")
+
+
+def is_comment(line):
+    return line.lstrip().startswith("#")
 
 
 def uses_secret(lines):
+    """Scans every line, comment-looking ones too: inside a `run: |` block a `#` line is
+    shell text, and the runner still expands a `${{ secrets.X }}` written there."""
     text = "\n".join(lines)
     if INHERIT_RE.search(text):
         return True
     return any(SECRETS_RE.search(GITHUB_TOKEN_RE.sub("", e)) for e in EXPR_RE.findall(text))
+
+
+def scopes_write(entries):
+    """Fail closed: read-only only when every entry is `<scope>: read|none`."""
+    for e in entries:
+        m = SCOPE_RE.match(e)
+        if not m or m.group("v") not in READ_ONLY:
+            return True
+    return False
 
 
 def perms_write(lines, indent):
@@ -93,27 +111,35 @@ def perms_write(lines, indent):
         if not m:
             continue
         v = m.group("v").split("#", 1)[0].strip()
-        if v:  # write-all / read-all / {} / { contents: read }
-            found = v == "write-all" or bool(re.search(r":\s*write\b", v))
-            continue
-        block = []
-        for l in lines[i + 1:]:
-            if l.strip() and len(l) - len(l.lstrip()) <= indent:
-                break
-            block.append(l)
-        found = any(re.search(r":\s*['\"]?write['\"]?\s*(?:#.*)?$", l) for l in block)
+        if v in ("read-all", "{}"):
+            found = False
+        elif v.startswith("{") and v.endswith("}"):  # { contents: read, ... }
+            found = scopes_write([s for s in v[1:-1].split(",") if s.strip()])
+        elif v:  # write-all, or anything this guard does not read
+            found = True
+        else:
+            block = []
+            for l in lines[i + 1:]:
+                if not l.strip() or is_comment(l):
+                    continue
+                if len(l) - len(l.lstrip()) <= indent:
+                    break
+                block.append(l)
+            found = scopes_write(block)
     return found
 
 
 def split(text):
-    """(workflow-level lines, {job id: job lines}) with comment lines dropped."""
-    lines = [l for l in text.splitlines() if not l.lstrip().startswith("#")]
-    top, jobs, cur, in_jobs = [], {}, None, False
-    for line in lines:
+    """(workflow-level lines, {job id: job lines}, structure errors).
+
+    Comment lines stay in the bucket they sit in (the secret scan reads them) but never
+    open or close a job."""
+    top, jobs, errors, cur, in_jobs = [], {}, [], None, False
+    for line in text.splitlines():
         if JOBS_RE.match(line):
             in_jobs, cur = True, None
             continue
-        if line.strip() and not line.startswith(" "):
+        if line.strip() and not is_comment(line) and not line.startswith(" "):
             in_jobs = False  # a top-level key, before or after jobs:
         if not in_jobs:
             top.append(line)
@@ -122,9 +148,13 @@ def split(text):
         if m:
             cur = m.group(1)
             jobs[cur] = []
-        elif cur is not None:
+            continue
+        structural = line.strip() and not is_comment(line)
+        if structural and (cur is None or len(line) - len(line.lstrip()) <= 2):
+            errors.append("line {!r} under `jobs:` is not a job this guard can read".format(line.strip()[:80]))
+        if cur is not None:
             jobs[cur].append(line)
-    return top, jobs
+    return top, jobs, errors
 
 
 def main():
@@ -133,8 +163,10 @@ def main():
     parsed, fails = {}, []
     for name in files:
         with open(os.path.join(WORKFLOWS_DIR, name), encoding="utf-8") as f:
-            parsed[name] = split(f.read())
-        if not parsed[name][1]:
+            top, jobs, errors = split(f.read())
+        parsed[name] = (top, jobs)
+        fails += ["{}: {}".format(name, e) for e in errors]
+        if not jobs:
             fails.append("{}: no job found under `jobs:`".format(name))
 
     # Pass 1: reusable-workflow calls. A local callee handed a secret uses one everywhere.

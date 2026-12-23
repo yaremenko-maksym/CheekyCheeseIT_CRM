@@ -22,7 +22,7 @@ permissions:
 jobs:
   ledger_concurrency:
     name: Ledger concurrency (1000 iterations)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read

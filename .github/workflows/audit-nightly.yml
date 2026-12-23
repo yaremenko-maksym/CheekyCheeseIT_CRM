@@ -33,7 +33,7 @@ permissions:
 jobs:
   audit:
     name: Nightly pnpm audit (full gate)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     # The guard's own retry budget is ~19 min worst case (registry unreachable).
     timeout-minutes: 30
     permissions:
