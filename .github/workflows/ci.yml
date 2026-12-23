@@ -3087,6 +3087,7 @@ jobs:
       github.event_name != 'pull_request' &&
       (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main')
     permissions:
+      contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
     env:
       # PRIVATE repo — same channel as telemetry-digest.yml, which is what the

@@ -299,6 +299,7 @@ jobs:
     needs: sweep
     if: always()
     permissions:
+      contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
     env:
       # Private repo — the same channel telemetry-digest.yml and ci.yml's
