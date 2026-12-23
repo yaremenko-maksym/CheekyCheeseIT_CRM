@@ -173,12 +173,11 @@ if [ "${1:-}" = "--interpret" ]; then
   SSH_STDOUT="${SSH_STDOUT:-}"
   # `|| true`: grep finding nothing must not end the script under pipefail
   # before a verdict is written (the interpret-backup-freshness.sh incident).
-  # Exactly one STATUS line counts; zero or several is not_run.
-  status_lines="$(printf '%s\n' "$SSH_STDOUT" | grep -c '^STATUS=' || true)"
-  status=""
-  if [ "$status_lines" = 1 ]; then
-    status="$(printf '%s\n' "$SSH_STDOUT" | grep '^STATUS=' | cut -d= -f2- || true)"
-  fi
+  # The SSH action returns the drill's output twice, so equal STATUS lines count
+  # as one. No STATUS line, or lines that differ, is not_run.
+  statuses="$(printf '%s\n' "$SSH_STDOUT" | grep '^STATUS=' | sort -u || true)"
+  status="${statuses#STATUS=}"
+  [[ "$statuses" != *$'\n'* ]] || status=""
   detail=""
   for key in STATUS REASON AGE_HOURS DECLARED_TABLES RESTORED_TABLES MISSING_TABLES \
     MISSING_NAMES CORE_EMPTY SQLSTATE DISK_FREE_MB DISK_NEED_MB MEM_AVAILABLE_MB IO_PRIORITY; do
@@ -207,7 +206,7 @@ if [ "${1:-}" = "--interpret" ]; then
       detail="unexpected STATUS ${detail}"
     fi
     [ -z "$status" ] && detail="no STATUS line (ssh step ${SSH_OUTCOME:-unknown})"
-    [ "$status_lines" -gt 1 ] && detail="more than one STATUS line (ssh step ${SSH_OUTCOME:-unknown})"
+    [[ "$statuses" == *$'\n'* ]] && detail="STATUS lines differ (ssh step ${SSH_OUTCOME:-unknown})"
   fi
   out="${GITHUB_OUTPUT:-/dev/stdout}"
   {
