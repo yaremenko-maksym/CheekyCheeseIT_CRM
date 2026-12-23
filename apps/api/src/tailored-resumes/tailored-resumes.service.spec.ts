@@ -1,4 +1,4 @@
-import { HttpException } from '@nestjs/common'
+import { HttpException, Logger } from '@nestjs/common'
 import { EMPTY_RESUME_CONTENT, type SessionUser } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
@@ -674,11 +674,54 @@ describe('list (batch GET)', () => {
     const read = db.sqls.findIndex((q) => /FROM senior_resumes/.test(q))
     expect(db.sqls[read]).toMatch(/verification_status = 'VERIFIED'/)
     expect(db.params[read]).toEqual([JSON.stringify([S1, S2])])
-    const stored = db.params.filter((_, i) => /^UPDATE senior_resumes/.test(db.sqls[i] ?? ''))
-    expect(stored).toEqual([
-      [true, S1, '2026-12-01 10:00:00+00'],
-      [false, S2, '2026-12-02 10:00:00+00'],
+    const updates = db.sqls.filter((q) => /^UPDATE senior_resumes/.test(q))
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toMatch(
+      /s\.verified_at = a\.verified_at\s+FOR NO KEY UPDATE OF s SKIP LOCKED/,
+    )
+    expect(db.params[db.sqls.indexOf(updates[0]!)]).toEqual([
+      JSON.stringify([
+        { user_id: S1, verified_at: '2026-12-01 10:00:00+00', latin: true },
+        { user_id: S2, verified_at: '2026-12-02 10:00:00+00', latin: false },
+      ]),
     ])
+  })
+
+  it('CR-L-1: a base that left VERIFIED before its text was read is not verified, not NON_ENGLISH', async () => {
+    const { svc, db } = make({ people: [person({ text_latin: null })], texts: [] })
+    visibleSeniors.mockResolvedValueOnce([S1])
+    const rows = await svc.list(hr, OPP, { seniorIds: [S1] })
+    expect(rows.map((r) => r.eligibility)).toEqual(['NO_VERIFIED_RESUME'])
+    expect(db.sqls.some((q) => /^UPDATE/.test(q))).toBe(false)
+  })
+
+  it.each([
+    {
+      name: 'a database error, wrapped by drizzle',
+      error: Object.assign(new Error('Failed query: secret'), {
+        cause: Object.assign(new Error('secret'), { code: '42501', severity: 'ERROR' }),
+      }),
+      code: '42501',
+    },
+    { name: 'an error without a SQLSTATE', error: new Error('secret'), code: undefined },
+  ])('CR-L-2: the answer is given although it cannot be stored: $name', async ({ error, code }) => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const { svc, db } = make({
+      people: [person({ text_latin: null })],
+      texts: [{ user_id: S1, content, verified_at: '2026-12-01 10:00:00+00' }],
+    })
+    const answer = db.execute.getMockImplementation()!
+    db.execute.mockImplementation(async (query) => {
+      if (/^UPDATE/.test(dialect.sqlToQuery(query).sql)) throw error
+      return answer(query)
+    })
+    visibleSeniors.mockResolvedValueOnce([S1])
+    const rows = await svc.list(hr, OPP, { seniorIds: [S1] })
+    expect(rows.map((r) => r.eligibility)).toEqual(['READY'])
+    expect(warn.mock.calls).toEqual([
+      [JSON.stringify({ event: 'TAILORED_TEXT_LATIN_NOT_STORED', userIds: [S1], code })],
+    ])
+    warn.mockRestore()
   })
 
   it('an unverified base or a missing one is never read for its text', async () => {

@@ -76,7 +76,11 @@ export function useCreateTransactionMutation({
    */
   const freezeAttempt = () => {
     const keyType =
-      type === 'EXPENSE' || (type === 'ADMIN_INCOME' && !isSelectedProjectUsdt) ? type : null
+      type === 'EXPENSE' ||
+      type === 'MANAGER_PAYOUT' ||
+      (type === 'ADMIN_INCOME' && !isSelectedProjectUsdt)
+        ? type
+        : null
     const createKey = keyType && createKeys.current[keyType]
     const send = async () => {
       const amt = parseStrictAmount(amount)
@@ -206,6 +210,7 @@ export function useCreateTransactionMutation({
           receiptExternalUrl,
           notes: notes || null,
           txDate: txDate || null,
+          idempotencyKey: createKey!.key,
         })
       }
       throw new Error('Unknown type')

@@ -442,7 +442,12 @@ describe('salary-parts schemas (SR-795-M-1)', () => {
 
 // Manager-role plan PR 7b part 3: the ADMIN-only MANAGER_PAYOUT write.
 describe('createManagerPayoutSchema', () => {
-  const base = { receiverId: UUID, amount: 10, receiptExternalUrl: EXPLORER_LINK }
+  const base = {
+    receiverId: UUID,
+    amount: 10,
+    receiptExternalUrl: EXPLORER_LINK,
+    idempotencyKey: UUID2,
+  }
 
   it('defaults to USDT, so a plain (non-explorer) link is refused', () => {
     const parsed = createManagerPayoutSchema.parse(base)
@@ -459,9 +464,10 @@ describe('createManagerPayoutSchema', () => {
   })
 
   it('requires a receipt, a uuid receiver and a positive amount', () => {
-    expect(createManagerPayoutSchema.safeParse({ receiverId: UUID, amount: 10 }).success).toBe(
-      false,
-    )
+    expect(
+      createManagerPayoutSchema.safeParse({ receiverId: UUID, amount: 10, idempotencyKey: UUID2 })
+        .success,
+    ).toBe(false)
     expect(createManagerPayoutSchema.safeParse({ ...base, receiverId: 'nope' }).success).toBe(false)
     expect(createManagerPayoutSchema.safeParse({ ...base, amount: 0 }).success).toBe(false)
   })
@@ -491,6 +497,11 @@ describe.each([
   [
     'admin-transfer',
     createAdminTransferSchema,
+    { amount: 10, currency: 'USD', receiverId: UUID2, receiptExternalUrl: PLAIN_LINK },
+  ],
+  [
+    'manager-payout',
+    createManagerPayoutSchema,
     { amount: 10, currency: 'USD', receiverId: UUID2, receiptExternalUrl: PLAIN_LINK },
   ],
 ] as const)('%s create idempotency key', (_route, schema, payload) => {

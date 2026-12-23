@@ -134,6 +134,13 @@ const FILES: ManualFile[] = [
       'project_members_user_idx',
     ],
   },
+  {
+    file: '2026-12-23_manager_payout_idempotency.sql',
+    table: 'transactions',
+    singleTransaction: true,
+    indexes: ['uq_transactions_manager_payout_idempotency_key'],
+    setup: 'ALTER TABLE transactions ADD COLUMN idempotency_key uuid',
+  },
 ]
 
 let pool: Pool
@@ -218,7 +225,8 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
       CREATE SCHEMA ${SCHEMA};
       CREATE TYPE transaction_type AS ENUM (
         'SALARY', 'DIVIDEND_TO_ADMIN', 'ADMIN_INCOME', 'SENIOR_INCOME', 'DROP_INCOME',
-        'DROP_PENDING_PAYOUT', 'PAYOUT_DROP', 'EXPENSE', 'ADMIN_TRANSFER', 'COMPANY_DEPOSIT');
+        'DROP_PENDING_PAYOUT', 'PAYOUT_DROP', 'EXPENSE', 'ADMIN_TRANSFER', 'COMPANY_DEPOSIT',
+        'MANAGER_PAYOUT');
       CREATE TABLE users (id uuid PRIMARY KEY);
       CREATE TABLE projects (id uuid PRIMARY KEY);
       CREATE TABLE job_opportunities (id uuid PRIMARY KEY);

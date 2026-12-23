@@ -36,6 +36,16 @@ describe('eligibilityOf', () => {
     ).toBe('NO_VERIFIED_RESUME')
   })
 
+  it('a VERIFIED base whose text was not found any more → NO_VERIFIED_RESUME, before the name', () => {
+    expect(
+      eligibilityOf({
+        ...ready,
+        base: { verificationStatus: 'VERIFIED', textLatin: undefined },
+        displayName: 'Іван Петренко',
+      }),
+    ).toBe('NO_VERIFIED_RESUME')
+  })
+
   it('Cyrillic display name → NON_LATIN_NAME, before any field check', () => {
     expect(
       eligibilityOf({ ...withContent({ summary: 'Інженер' }), displayName: 'Іван Петренко' }),
