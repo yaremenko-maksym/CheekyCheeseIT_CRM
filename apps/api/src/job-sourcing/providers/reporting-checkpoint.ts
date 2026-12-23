@@ -49,7 +49,7 @@ export type ResumePosition =
   /**
    * The trail continues. The next attempt resumes at `page + 1` by handing `cursor` back to the
    * provider. A cursor only reaches this shape after the adapter has successfully BUILT a request
-   * from it — see `api-json.provider.ts`, where an unusable cursor becomes a `RESTART` instead of
+   * from it — see `api-json.collect-pages.ts`, where an unusable cursor becomes a `RESTART` instead of
    * being stored and replayed into the same rejection forever.
    *
    * A page-numbered provider is not a separate variant: its "cursor" is the page token it returns

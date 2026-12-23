@@ -193,7 +193,7 @@ function harness(opts: {
   cacheSeed?: Record<string, CachedResponse>
   policyVersion?: number
   /** The response cache is down. READ and WRITE are separate options because their consequences
-   * are deliberately different — see the comment on `cache.put` in `api-json.provider.ts`. */
+   * are deliberately different — see the comment on `cache.put` in `api-json.collect-pages.ts`. */
   cacheGetThrows?: boolean
   cachePutThrows?: boolean
   /** `markSent` rejects: the store could not record that the request was about to leave. */
