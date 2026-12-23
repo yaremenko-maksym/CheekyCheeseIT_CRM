@@ -57,6 +57,7 @@ describe('GET /api/transactions filters over HTTP', () => {
     expect((await list('includeDeleted=false')).statusCode).toBe(200)
     expect(findAll).toHaveBeenLastCalledWith(undefined, { includeDeleted: false })
     expect((await list('')).statusCode).toBe(200)
-    expect(findAll).toHaveBeenLastCalledWith(undefined, {})
+    // Strict: `toHaveBeenLastCalledWith` takes `{ projectId: undefined }` for `{}`.
+    expect(findAll.mock.lastCall).toStrictEqual([undefined, {}])
   })
 })
