@@ -51,7 +51,8 @@ Owner: autotest. Branch: `test/audit-e-mock-contract`. Zone: `apps/e2e/**` + thi
   Single-spec inline mocks stay raw too (task boundary).
 - A1: a route is migrated only when `@crm/shared` has its response schema; no schema is written and
   no schema is changed. A schema gap found on the way is named in the PR, not fixed
-  (`userProfileSchema` lacks `updatedAt`, which `GET /users/:id` sends).
+  (`userProfileSchema` lacks `updatedAt`, which `GET /users/:id` sends, and the `GET /users` list
+  also sends `updatedAt` and `hasActiveProject`, so that list stays raw).
 - A1 (fix round 1, CR-M-4 / SPEC-M-3): the ratchet counts every `.fulfill(` call and every `jsonOk(`
   call in all TypeScript under `apps/e2e` (except `route-helpers.ts`, `node_modules`, generated
   output), unless the call is visibly not JSON (a non-JSON `contentType`, or status 204). Strings,
@@ -71,3 +72,19 @@ Owner: autotest. Branch: `test/audit-e-mock-contract`. Zone: `apps/e2e/**` + thi
 - A1: a schema that documents a shape the API does not send is not used for that route (`contractMeDtoSchema`
   describes `GET /contracts/me`, but the controller returns signed-contract rows, so the mock is checked
   against `signedContractSchema.array()`).
+- A1 (fix round 2, item 5): only a `contentType` or `status` at the top level of the `fulfill`
+  options object exempts a call; the same keys nested inside `json`/`body` or inside a comment do not.
+- A1 (fix round 2, item 6): the ratchet's entry check compares real paths (`realpathSync`) of
+  `process.argv[1]` and the module file, so it runs through a symlinked checkout.
+- A1 (fix round 2, item 7): `apps/e2e/tests/mock-contract-negative.spec.ts` serves a body that breaks
+  its schema through `jsonValid` and is marked `test.fail()`, so CI goes red if a contract mismatch
+  ever stops failing the test.
+- A1 (fix round 2, item 8): the baseline holds per-file pins only; the unread `total` is gone.
+- A1 (fix round 2): the `PROJECTS` and `INTERVIEWS` fixtures carry every key the services send
+  (`projectSchema` nullable fields; `resubmitted`, `createdProjectId`), with `createdProjectId`
+  set only on the HIRED interview.
+- A1 (fix round 2): `GET /transactions/:id` answers one fixed transaction with a UUID id, not the URL id,
+  because several specs use non-UUID ids such as `tx-1` that the real API would refuse with 400.
+- A1 (fix round 2): the API has no `GET /documents/:id`; the shared mock branch still answers a valid
+  `documentSchema` body in case a spec reaches it. `GET /projects/:id` is checked against
+  `projectDetailSchema` (web reads it as `ProjectDetailDto`).
