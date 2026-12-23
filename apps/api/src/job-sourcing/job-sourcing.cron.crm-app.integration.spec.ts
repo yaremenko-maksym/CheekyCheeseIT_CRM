@@ -12,7 +12,8 @@ import {
 import { jobSources } from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { DouRssProvider } from './dou.provider'
-import { JobSourcingService, POSTING_RETENTION_DAYS } from './job-sourcing.service'
+import { JobSourcingService } from './job-sourcing.service'
+import { POSTING_RETENTION_DAYS } from './retention'
 
 /**
  * JobSourcingCronService's database work against a REAL database, AS `crm_app`

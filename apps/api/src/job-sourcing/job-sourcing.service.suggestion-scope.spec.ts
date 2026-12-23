@@ -13,7 +13,8 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 
-import { JobSourcingService, SUGGESTIONS_PAGE_SIZE } from './job-sourcing.service'
+import { JobSourcingService } from './job-sourcing.service'
+import { SUGGESTIONS_PAGE_SIZE, loadSuggestionRows } from './job-sourcing.suggestions'
 import { JobSourceRegistry } from './registry/job-source-registry'
 
 vi.mock('./dirty-producers')
@@ -57,10 +58,7 @@ const whereParams = (calls: { method: string; args: unknown[] }[], nth: number):
 describe('loadSuggestionRows — scoped by the query itself (backlog #40)', () => {
   it('binds the senior id and status NEW next to the id list', async () => {
     const h = recordingDb([[]])
-    const service = newService(h.db) as unknown as {
-      loadSuggestionRows(seniorId: string, ids: string[]): Promise<unknown[]>
-    }
-    await service.loadSuggestionRows(SENIOR_ID, [IN_SCOPE, OTHER_SENIORS])
+    await loadSuggestionRows(h.db as never, SENIOR_ID, [IN_SCOPE, OTHER_SENIORS])
     const params = whereParams(h.calls, 0)
     expect(params).toEqual(expect.arrayContaining([IN_SCOPE, OTHER_SENIORS, SENIOR_ID, 'NEW']))
     // The rendered where ANDs all three, so an out-of-scope id cannot pass on the id list alone.
@@ -74,10 +72,7 @@ describe('loadSuggestionRows — scoped by the query itself (backlog #40)', () =
 
   it('an empty id list reads nothing', async () => {
     const h = recordingDb([])
-    const service = newService(h.db) as unknown as {
-      loadSuggestionRows(seniorId: string, ids: string[]): Promise<unknown[]>
-    }
-    expect(await service.loadSuggestionRows(SENIOR_ID, [])).toEqual([])
+    expect(await loadSuggestionRows(h.db as never, SENIOR_ID, [])).toEqual([])
     expect(h.calls).toEqual([])
   })
 
@@ -95,10 +90,8 @@ describe('loadSuggestionRows — scoped by the query itself (backlog #40)', () =
     internals['assertCanAccessSenior'] = vi.fn(async () => SENIOR_ID)
     vi.spyOn(service, 'buildExclusionSet').mockResolvedValue([])
     vi.spyOn(service, 'getSeniorStack').mockResolvedValue([])
-    const load = vi.fn(async () => [])
-    internals['loadSuggestionRows'] = load
     await service.listSuggestions(SENIOR_ID, ADMIN)
-    expect(load).toHaveBeenCalledWith(SENIOR_ID, [IN_SCOPE])
+    expect(whereParams(h.calls, 1)).toEqual([IN_SCOPE, SENIOR_ID, 'NEW'])
   })
 
   it('an unranked queue loads only one page of full rows in pass 2, freshest first', async () => {
@@ -119,10 +112,12 @@ describe('loadSuggestionRows — scoped by the query itself (backlog #40)', () =
     internals['assertCanAccessSenior'] = vi.fn(async () => SENIOR_ID)
     vi.spyOn(service, 'buildExclusionSet').mockResolvedValue([])
     vi.spyOn(service, 'getSeniorStack').mockResolvedValue([])
-    const load = vi.fn(async () => [])
-    internals['loadSuggestionRows'] = load
     const result = await service.listSuggestions(SENIOR_ID, ADMIN)
-    expect(load).toHaveBeenCalledWith(SENIOR_ID, ids.slice(0, SUGGESTIONS_PAGE_SIZE))
+    expect(whereParams(h.calls, 1)).toEqual([
+      ...ids.slice(0, SUGGESTIONS_PAGE_SIZE),
+      SENIOR_ID,
+      'NEW',
+    ])
     // `total` still counts every visible row, not only the loaded page.
     expect(result.total).toBe(ids.length)
   })

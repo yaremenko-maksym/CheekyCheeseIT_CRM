@@ -8,17 +8,14 @@ import {
   Optional,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { and, desc, eq, inArray, isNull, lt, notExists, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type {
   CreateJobExclusionDto,
   JobCollectionFailureDto,
   JobCollectionResultDto,
   JobCollectionRunDto,
   JobExclusionDto,
-  JobMeterUnit,
-  JobMeterWindow,
   JobSourceDto,
-  JobSourceMeterDto,
   JobSourceTriggerMode,
   JobSuggestionDto,
   JobSuggestionListDto,
@@ -26,14 +23,7 @@ import type {
   SessionUser,
   UpdateJobSuggestionStatusDto,
 } from '@crm/shared'
-import {
-  budgetState,
-  canonicalStackKeywords,
-  jobHealthStateSchema,
-  normalizeCompanyName,
-  resolveBudget,
-  stackMatchScore,
-} from '@crm/shared'
+import { canonicalStackKeywords, normalizeCompanyName } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { DEFAULT_JOB_MATCH_THRESHOLD, type Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
@@ -49,7 +39,7 @@ import {
   users,
 } from '../database/schema'
 import type { DouRssProvider } from './dou.provider'
-import { deriveProjectExclusions, findMatchingExclusion, manualExclusionDto } from './filtering'
+import { deriveProjectExclusions, manualExclusionDto } from './filtering'
 import {
   assertManagerSourcingAccess,
   managerReadsAnyOf,
@@ -64,15 +54,16 @@ import { apiError } from '../common/api-error'
 import { markExclusionDirty } from './dirty-producers'
 import { DETAIL_FETCH, enqueueDirty } from './ownership/dirty-work.store'
 import { detailFetchTargets, loadOpportunity } from './runtime/recompute-inputs'
-import { productionLedgerCatalog, sourceDeadlines } from './runtime/production-catalog'
-import { type BudgetedSource, JobSourceCollector, budgetStateOf } from './job-sourcing.collector'
+import { productionLedgerCatalog } from './runtime/production-catalog'
+import { type BudgetedSource, JobSourceCollector } from './job-sourcing.collector'
+import { mapSuggestion, readRankedQueue } from './job-sourcing.suggestions'
+import { readSourceList } from './job-sourcing.source-list'
 import { JobSourceRegistry } from './registry/job-source-registry'
 import { type TypeFilter, sourceAcceptsTrigger, typePassesFilter } from './scheduling/due-policy'
 import { resolveRegistry } from './registry/production-registry'
-import { JobRunLedger, inheritedCheckpoint } from './ownership/job-run-ledger'
+import { JobRunLedger } from './ownership/job-run-ledger'
 import { AUTH_PAUSE_CODE } from './ownership/ledger-policy'
-import { latestHealthTransitions } from './health/latest-transitions'
-import { VACANCY_RETENTION_DAYS, vacancyRetentionEnabled } from './retention'
+import { purgeStalePostings } from './retention'
 
 /**
  * Job sourcing — task-job-sourcing-slice1.
@@ -89,82 +80,6 @@ import { VACANCY_RETENTION_DAYS, vacancyRetentionEnabled } from './retention'
  * The role SET is gated by `@Roles` on the controller; the per-senior SCOPE is
  * decided here, in one place (`assertCanAccessSenior`).
  */
-
-/** How long a posting nobody applied to is kept: the owner's 60-day vacancy limit (2026-11-25). */
-export const POSTING_RETENTION_DAYS = VACANCY_RETENTION_DAYS
-/** The legacy purge's limit before the 60-day decision; kept while `VACANCY_RETENTION_ENABLED` is off. */
-export const LEGACY_POSTING_RETENTION_DAYS = 90
-/** Page size for a senior's queue — the modal shows one at a time. */
-export const SUGGESTIONS_PAGE_SIZE = 20
-
-/**
- * How many of the freshest suggestions are RANKED on one request.
- *
- * Security review MED-3. Scoring reads the whole description, and the queue is
- * unbounded: the feed adds ~25 postings a day and retention keeps them 90 days,
- * so a senior who never triages accumulates a couple of thousand NEW rows.
- *
- * MEASURED end to end against a real Postgres, 2250 NEW suggestions × 20 KB of
- * description, median of five runs on the same data and the same machine —
- * before and after are the SAME code path with only this window changed:
- *
- *     ranking every visible row (the previous behaviour)   3217 ms
- *     ranking the freshest 200 (this window)                306 ms
- *
- * Three seconds is not a slow endpoint — it is the single-threaded event loop
- * blocked for three seconds, i.e. the whole API unavailable to every other
- * request, because one senior opened a modal.
- *
- * The window bounds the WORK, not the queue: `total` stays exact (it is computed
- * from a cheap projection that never touches `description_md`), the page cap
- * already limited what is displayed, and the senior works down the queue as
- * before. The trade-off is honest and bounded: a vacancy older than the freshest
- * 200 visible ones is not ranked on this request, so a superb match from two
- * months ago waits its turn instead of jumping the queue.
- *
- * The exact fix — canonical match tokens computed ONCE at ingest and stored on
- * the posting — is the right long-term answer and is noted in the PR as
- * follow-up; it needs a column, a backfill and prod DDL, which is more than this
- * change should carry.
- */
-export const SUGGESTION_RANKING_WINDOW = 200
-
-type SuggestionRow = {
-  id: string
-  seniorId: string
-  status: 'NEW' | 'APPLIED' | 'REJECTED'
-  statusChangedAt: Date | null
-  createdAt: Date
-  statusChangedByName: string | null
-  posting: JobPosting
-}
-
-/**
- * Task 7.5: one `sourceOperationalFacts` row's meter cells as the DTO slice. A cell of the wrong
- * type (no joined meter gives NULLs; `cost_unit` is the join's presence marker) means "no meter"
- * rather than a half-filled one the response schema would reject.
- */
-function meterOf(r: Record<string, unknown>): JobSourceMeterDto | null {
-  const { cost_unit: unit, meter_window: window } = r
-  const used = r['meter_used']
-  const reserved = r['meter_reserved']
-  const uncertain = r['meter_uncertain']
-  if (typeof unit !== 'string' || typeof window !== 'string') return null
-  if (typeof used !== 'number' || typeof reserved !== 'number' || typeof uncertain !== 'number') {
-    return null
-  }
-  const limit = r['meter_limit']
-  const resetsAtMs = r['meter_resets_at_ms']
-  return {
-    unit: unit as JobMeterUnit,
-    window: window as JobMeterWindow,
-    limit: typeof limit === 'number' ? limit : null,
-    used,
-    reserved,
-    uncertain,
-    resetsAt: typeof resetsAtMs === 'number' ? new Date(resetsAtMs).toISOString() : null,
-  }
-}
 
 @Injectable()
 export class JobSourcingService {
@@ -496,34 +411,6 @@ export class JobSourcingService {
     return canonicalStackKeywords(skills.filter((s): s is string => typeof s === 'string'))
   }
 
-  private mapSuggestion(
-    row: SuggestionRow,
-    match: { score: number | null; matched: string[] } = { score: null, matched: [] },
-  ): JobSuggestionDto {
-    return {
-      id: row.id,
-      seniorId: row.seniorId,
-      status: row.status,
-      statusChangedAt: row.statusChangedAt?.toISOString() ?? null,
-      statusChangedByName: row.statusChangedByName,
-      createdAt: row.createdAt.toISOString(),
-      matchScore: match.score,
-      matchedKeywords: match.matched,
-      posting: {
-        id: row.posting.id,
-        sourceType: row.posting.sourceType,
-        externalId: row.posting.externalId,
-        url: row.posting.url,
-        title: row.posting.title,
-        companyName: row.posting.companyName,
-        location: row.posting.location,
-        descriptionMd: row.posting.descriptionMd,
-        publishedAt: row.posting.publishedAt?.toISOString() ?? null,
-        collectedAt: row.posting.collectedAt.toISOString(),
-      },
-    }
-  }
-
   /**
    * The senior's queue: NEW suggestions, RANKED BY STACK MATCH, with the CURRENT
    * exclusion set applied on read.
@@ -562,119 +449,7 @@ export class JobSourcingService {
       this.getSeniorStack(seniorId),
     ])
 
-    // PASS 1 — the cheap projection (MED-3).
-    //
-    // Everything the EXCLUSION rules and the honest `total` need, and nothing
-    // else. `description_md` is deliberately absent: it is the big column (up to
-    // ~20 KB a row) and pulling it for a couple of thousand rows to then discard
-    // all but twenty is both the transfer cost and the scoring cost this pass
-    // exists to avoid.
-    const candidates = await this.db.db
-      .select({
-        id: jobSuggestions.id,
-        companyName: jobPostings.companyName,
-        title: jobPostings.title,
-        url: jobPostings.url,
-        sourceType: jobPostings.sourceType,
-      })
-      .from(jobSuggestions)
-      .innerJoin(jobPostings, eq(jobSuggestions.postingId, jobPostings.id))
-      .where(and(eq(jobSuggestions.seniorId, seniorId), eq(jobSuggestions.status, 'NEW')))
-      // Freshness order is still the base ordering — it decides ties within the
-      // same score, and it is the WHOLE ordering when there is no stack.
-      .orderBy(desc(jobPostings.publishedAt), desc(jobPostings.collectedAt))
-
-    const visible = candidates.filter((row) => findMatchingExclusion(row, exclusions) === null)
-    const threshold = this.matchThreshold()
-    // Exact, because pass 1 saw every row.
-    const total = visible.length
-
-    if (visible.length === 0) {
-      return { items: [], lowMatch: [], lowMatchCount: 0, total, threshold, stackKeywords }
-    }
-
-    // PASS 2 — full rows, for the bounded set we might actually show.
-    // Unranked queues need only one page; ranked queues need the window.
-    const wanted = stackKeywords.length === 0 ? SUGGESTIONS_PAGE_SIZE : SUGGESTION_RANKING_WINDOW
-    const rows = await this.loadSuggestionRows(
-      seniorId,
-      visible.slice(0, wanted).map((r) => r.id),
-    )
-
-    if (stackKeywords.length === 0) {
-      return {
-        items: rows.slice(0, SUGGESTIONS_PAGE_SIZE).map((row) => this.mapSuggestion(row)),
-        lowMatch: [],
-        lowMatchCount: 0,
-        total,
-        threshold,
-        stackKeywords: [],
-      }
-    }
-
-    const scored = rows.map((row) => {
-      const match = stackMatchScore(
-        { title: row.posting.title, body: row.posting.descriptionMd },
-        stackKeywords,
-      )
-      return { row, score: match.score, matched: match.matched }
-    })
-
-    // Sort by score, keeping the freshness order inside a score band. `sort` is
-    // stable in every engine we run on (ES2019+), so the ORDER BY above survives
-    // as the tiebreak instead of being re-derived here.
-    const ranked = [...scored].sort((a, b) => b.score - a.score)
-
-    const above = ranked.filter((entry) => entry.score >= threshold)
-    const below = ranked.filter((entry) => entry.score < threshold)
-
-    const toDto = (entry: (typeof ranked)[number]) =>
-      this.mapSuggestion(entry.row, { score: entry.score, matched: entry.matched })
-
-    return {
-      items: above.slice(0, SUGGESTIONS_PAGE_SIZE).map(toDto),
-      lowMatch: below.slice(0, SUGGESTIONS_PAGE_SIZE).map(toDto),
-      // The COUNT is the full number of DEMOTED suggestions, not the page — the
-      // counter must not under-report what the threshold collapsed just because
-      // the array is capped. Suggestions beyond the ranking window are not
-      // counted here because they were not judged at all; they remain in `total`,
-      // which the dialog shows as «Осталось: N», so nothing disappears silently.
-      lowMatchCount: below.length,
-      total,
-      threshold,
-      stackKeywords,
-    }
-  }
-
-  /**
-   * Full suggestion rows (description included) for an explicit id list. Scoped by itself to the
-   * senior's NEW suggestions (backlog #40), so the query does not rest on the caller's filtering; a
-   * suggestion answered between the two passes drops out here instead of flashing once.
-   */
-  private async loadSuggestionRows(seniorId: string, ids: string[]): Promise<SuggestionRow[]> {
-    if (ids.length === 0) return []
-    const rows = await this.db.db
-      .select({
-        id: jobSuggestions.id,
-        seniorId: jobSuggestions.seniorId,
-        status: jobSuggestions.status,
-        statusChangedAt: jobSuggestions.statusChangedAt,
-        createdAt: jobSuggestions.createdAt,
-        statusChangedByName: users.displayName,
-        posting: jobPostings,
-      })
-      .from(jobSuggestions)
-      .innerJoin(jobPostings, eq(jobSuggestions.postingId, jobPostings.id))
-      .leftJoin(users, eq(jobSuggestions.statusChangedBy, users.id))
-      .where(
-        and(
-          inArray(jobSuggestions.id, ids),
-          eq(jobSuggestions.seniorId, seniorId),
-          eq(jobSuggestions.status, 'NEW'),
-        ),
-      )
-      .orderBy(desc(jobPostings.publishedAt), desc(jobPostings.collectedAt))
-    return rows
+    return readRankedQueue(this.db, seniorId, exclusions, stackKeywords, this.matchThreshold())
   }
 
   async updateStatus(
@@ -726,7 +501,7 @@ export class JobSourcingService {
       .then((r) => r[0])
 
     if (!row) throw new NotFoundException('Предложение не найдено')
-    return this.mapSuggestion(row)
+    return mapSuggestion(row)
   }
 
   /**
@@ -955,62 +730,9 @@ export class JobSourcingService {
     return { results, failures, sourcingNotice: await readSourcingNotice(this.db.db) }
   }
 
-  /**
-   * Drop postings older than `POSTING_RETENTION_DAYS` that no senior has
-   * ANSWERED. Without this the table only ever grows: the feed adds ~25 rows a
-   * day forever, and a stale ad is worse than no ad.
-   *
-   * A posting is kept when any senior applied to it (their application history)
-   * OR rejected it (deleting that row would let the vacancy be re-collected and
-   * re-offered — see the AC4 note on the query below). Only postings nobody
-   * ever decided on are dropped. Queue postings HR has taken (IN_PROGRESS) or
-   * dismissed (DISMISSED) are kept too — see `shouldKeepPosting` in retention.ts,
-   * the unit-level twin of this predicate.
-   */
+  /** The daily retention pass over the legacy store: `purgeStalePostings` in retention.ts. */
   async purgeStalePostings(now: Date = new Date()): Promise<number> {
-    // SR-M-3: the kill switch restores the limit this purge had before vacancy retention.
-    const days = vacancyRetentionEnabled() ? POSTING_RETENTION_DAYS : LEGACY_POSTING_RETENTION_DAYS
-    const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
-
-    // Code review round 3 — AC4 hole. This used to keep only APPLIED postings.
-    // A REJECTED suggestion cascades away with its posting (`ON DELETE
-    // CASCADE`), so after 90 days the vacancy could be collected again, find no
-    // suggestion row, and be offered to the same senior a second time — the
-    // exact "уже отклонённое не показывать повторно" promise, broken by the
-    // retention job rather than by the filter. Anything the senior has ANSWERED
-    // (applied or rejected) is a decision we must not forget.
-    //
-    // C-08 (r5 §1.4): this is a CORRELATED `NOT EXISTS`, not a `NOT IN` over a
-    // materialised id list. The previous shape read every APPLIED/REJECTED posting
-    // id into the API process and sent them all back as bind parameters, which grows
-    // without bound in the size of `job_suggestions` — the one table here that only
-    // ever grows, since a decision is exactly what retention must never forget. The
-    // predicate is UNCHANGED: keep a posting when any senior applied to it OR
-    // rejected it, and the `queue_status = 'NEW'` clause keeps IN_PROGRESS and
-    // DISMISSED. `shouldKeepPosting` in retention.ts is the unit-level twin of these
-    // three clauses; the two mirror each other and must move together.
-    const decidedBySenior = this.db.db
-      .select({ decided: sql`1` })
-      .from(jobSuggestions)
-      .where(
-        and(
-          eq(jobSuggestions.postingId, jobPostings.id),
-          inArray(jobSuggestions.status, ['APPLIED', 'REJECTED']),
-        ),
-      )
-
-    const deleted = await this.db.db
-      .delete(jobPostings)
-      .where(
-        and(
-          lt(jobPostings.collectedAt, cutoff),
-          eq(jobPostings.queueStatus, 'NEW'),
-          notExists(decidedBySenior),
-        ),
-      )
-      .returning({ id: jobPostings.id })
-
-    return deleted.length
+    return purgeStalePostings(this.db, now)
   }
 
   /**
@@ -1023,116 +745,7 @@ export class JobSourcingService {
    */
   async listSources(actor: SessionUser, now: Date = new Date()): Promise<JobSourceDto[]> {
     this.assertCanManageSources(actor)
-    // Backlog 421: a stable order (the ADMIN source page's), so a toggled source keeps its place.
-    const rows = await this.db.db.select().from(jobSources).orderBy(jobSources.type, jobSources.id)
-    if (rows.length === 0) return []
-    const facts = await this.sourceOperationalFacts()
-    // The same latest-TRANSITION read the ADMIN source page uses, so both show one state.
-    const health = await latestHealthTransitions(
-      this.db.db,
-      rows.map((r) => r.id),
-    )
-    return rows.map((row) => {
-      const budget = resolveBudget(budgetStateOf(row), now)
-      const fact = facts.get(row.id)
-      const deadlines = sourceDeadlines(row.type, row.manifestId)
-      return {
-        id: row.id,
-        type: row.type,
-        enabled: row.enabled,
-        triggerMode: row.triggerMode,
-        lastCollectedAt: row.lastCollectedAt?.toISOString() ?? null,
-        // `minIntervalHours` dropped from the DTO in U7 (stale since U1b); the cadence is now on the
-        // ADMIN source page as a profile summary (JobSourceAdminService.listSourceHealth).
-        disabledReason: row.disabledReason,
-        budget: {
-          // Stated, not inferred by the client (MED-4).
-          state: budgetState(budget),
-          limit: budget.limited ? (budget.limit ?? null) : null,
-          window: budget.window,
-          used: budget.used,
-          remaining: budget.remaining,
-          resetsAt: budget.resetsAt?.toISOString() ?? null,
-        },
-        // r5 Task 6.5: the operational facts the ADMIN switch panel shows (additive DTO fields).
-        readiness: row.readiness,
-        readinessReason: row.readinessReason,
-        adminState: row.adminState,
-        lastAttemptAt: row.lastAttemptAt?.toISOString() ?? null,
-        lastSuccessAt: row.lastSuccessAt?.toISOString() ?? null,
-        lastNonemptyAt: row.lastNonemptyAt?.toISOString() ?? null,
-        nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null,
-        cooldownUntil: row.cooldownUntil?.toISOString() ?? null,
-        consecutiveFailures: row.consecutiveFailures,
-        lastErrorCode: row.lastErrorCode,
-        hostPausedUntil: fact?.hostPausedUntil ?? null,
-        hostPauseReason: fact?.hostPauseReason ?? null,
-        costUnit: fact?.costUnit ?? null,
-        resumeCheckpoint: fact?.resumeCheckpoint ?? false,
-        meter: fact?.meter ?? null,
-        policyUntil: deadlines.policyUntil,
-        authUntil: deadlines.authUntil,
-        // A drifted DB value maps to null rather than failing the whole list's response schema.
-        healthState: jobHealthStateSchema.safeParse(health.get(row.id)?.toState).data ?? null,
-      }
-    })
-  }
-
-  /**
-   * r5 Task 6.5: per source, the facts that live off the row — its host's ban pause while in
-   * force, its meter's unit, and whether the next run would resume from a stored checkpoint: the
-   * ledger's own `inheritedCheckpoint` (the "Crash resume" rule) is not `{}`. One query; instants
-   * as epoch ms (driver parsing of timestamptz is not relied on).
-   *
-   * Task 7.5 meter cells: a window reset happens in place and only on the meter's next write, so
-   * once `resets_at` has passed the stored `used` belongs to the previous window — it is projected
-   * as 0 and the elapsed reset instant as null. `reserved` and `uncertain` are not reset by the roll
-   * and are shown as stored. Counters are bigint, hence `::float8` (a string otherwise).
-   */
-  private async sourceOperationalFacts(): Promise<
-    Map<
-      string,
-      {
-        hostPausedUntil: string | null
-        hostPauseReason: string | null
-        costUnit: JobMeterUnit | null
-        resumeCheckpoint: boolean
-        meter: JobSourceMeterDto | null
-      }
-    >
-  > {
-    const { rows } = await this.db.db.execute(sql`
-      SELECT s.id,
-             CASE WHEN h.paused_until > clock_timestamp()
-                  THEN (extract(epoch FROM h.paused_until) * 1000)::float8 END AS paused_until_ms,
-             CASE WHEN h.paused_until > clock_timestamp() THEN h.pause_reason END AS pause_reason,
-             m.unit::text AS cost_unit,
-             m.window_kind::text AS meter_window,
-             m.limit_amount::float8 AS meter_limit,
-             CASE WHEN m.resets_at IS NOT NULL AND m.resets_at <= clock_timestamp() THEN 0 ELSE m.used::float8 END AS meter_used,
-             m.reserved::float8 AS meter_reserved,
-             m.uncertain::float8 AS meter_uncertain,
-             CASE WHEN m.resets_at > clock_timestamp() THEN (extract(epoch FROM m.resets_at) * 1000)::float8 END AS meter_resets_at_ms,
-             ${inheritedCheckpoint(sql`s.id`, sql`s.config_version`, sql`true`)} <> '{}'::jsonb
-               AS resume_checkpoint
-        FROM job_sources s
-        LEFT JOIN job_source_hosts h ON h.host_key = s.host_key
-        LEFT JOIN job_account_meters m ON m.id = s.account_meter_id`)
-    return new Map(
-      rows.map((r) => [
-        String(r['id']),
-        {
-          hostPausedUntil:
-            typeof r['paused_until_ms'] === 'number'
-              ? new Date(r['paused_until_ms']).toISOString()
-              : null,
-          hostPauseReason: typeof r['pause_reason'] === 'string' ? r['pause_reason'] : null,
-          costUnit: typeof r['cost_unit'] === 'string' ? (r['cost_unit'] as JobMeterUnit) : null,
-          resumeCheckpoint: r['resume_checkpoint'] === true,
-          meter: meterOf(r),
-        },
-      ]),
-    )
+    return readSourceList(this.db, now)
   }
 
   /** Exposed for the integration test's setup path. */
