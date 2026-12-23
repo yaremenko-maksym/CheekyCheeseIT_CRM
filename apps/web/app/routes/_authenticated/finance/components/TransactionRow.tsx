@@ -321,6 +321,8 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         onKeyDown={
           onClick
             ? (e) => {
+                // A key pressed on a button inside the row belongs to that button.
+                if (e.target !== e.currentTarget) return
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
                   onClick(tx)
