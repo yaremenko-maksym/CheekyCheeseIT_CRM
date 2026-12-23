@@ -3075,8 +3075,15 @@ jobs:
     name: Post-merge Alert
     runs-on: ubuntu-latest
     needs: [quality, integration, e2e_summary, mutation_summary, timing_specs]
-    # `always()` so the job still runs when a leg failed. Guarded to main +
-    # non-PR so PR runs and feature-branch dispatches never open alerts.
+    # `!cancelled()`, not `always()`: the job still runs when a leg failed, and is
+    # skipped when the whole run was cancelled (`cancel-in-progress` on the next
+    # merge). The aggregators `quality` / `e2e_summary` / `mutation_summary` keep
+    # `always()` as required contexts, so in a cancelled run they fail on their
+    # `cancelled` legs; with `always()` here that read as a red main (audit J1).
+    # A leg cut by its own `timeout-minutes` does not cancel the run, so it still
+    # alerts through its aggregator. Pinned by
+    # scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh.
+    # Guarded to main + non-PR so PR runs and feature-branch dispatches never open alerts.
     #
     # Третье условие (review PR #441, MED) закрывает расцепление «какой код
     # исполняется» и «какие гарды проверяются»: `github.ref` на диспатче — это
@@ -3088,9 +3095,9 @@ jobs:
     # контрибьютору недоступно), но blast-radius скомпрометированного
     # агентского доступа включал бы телеметрийный PAT.
     if: >-
-      always() && github.ref == 'refs/heads/main' &&
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
       github.event_name != 'pull_request' &&
-      (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main')
+      (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main') }}
     permissions:
       contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
@@ -3110,8 +3117,10 @@ jobs:
       # Roll the five legs (quality, integration, e2e, mutation, timing) into one verdict.
       #   any failure            → failure (alert)
       #   all success            → success (close any open alert)
-      #   anything else          → neither; a run cancelled by the next merge's
-      #                            `cancel-in-progress` is NOT a red main.
+      #   anything else          → neither (inconclusive). A run cancelled by the
+      #                            next merge's `cancel-in-progress` is NOT a red
+      #                            main, and never gets here: the job-level
+      #                            `!cancelled()` skips it.
       - name: Aggregate post-merge result
         id: agg
         env:

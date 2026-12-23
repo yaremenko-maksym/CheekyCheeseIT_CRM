@@ -158,25 +158,32 @@ issue попадает в бэктиках и обрезанной до 120 си
 
 **Состояния** (ровно один открытый issue по метке `ci-main-broken`):
 
-| Результат прогона       | Открытый issue есть | Действие                    |
-| ----------------------- | ------------------- | --------------------------- |
-| `failure`               | нет                 | создать issue               |
-| `failure`               | есть                | комментарий (без дубля)     |
-| `success`               | есть                | закрыть с комментарием      |
-| `success`               | нет                 | ничего                      |
-| `cancelled` / `skipped` | —                   | ничего + `::warning` (ниже) |
+| Результат прогона       | Открытый issue есть | Действие                     |
+| ----------------------- | ------------------- | ---------------------------- |
+| `failure`               | нет                 | создать issue                |
+| `failure`               | есть                | комментарий (без дубля)      |
+| `success`               | есть                | закрыть с комментарием       |
+| `success`               | нет                 | ничего                       |
+| `cancelled` / `skipped` | —                   | ничего + `::warning` (ниже)  |
+| whole run cancelled     | —                   | job skipped (`!cancelled()`) |
 
 Job дополнительно падает при `failure`, чтобы красный main был виден и в
 Actions UI, а не только issue'й.
 
-**Про `inconclusive`.** Сюда попадает не только штатная отмена по
-`cancel-in-progress` (следующий мерж обгонит прогон и провалидирует
-надмножество — это нормально), но и инфра-сбои: job не стартовал, раннер умер,
-docker-pull таймаут на `Initialize containers` (был прецедент —
-[[project_stale_main_and_ci_infra_failures]]). Во втором случае main остался
-**не провалидированным**, а issue не откроется. Поэтому шаг печатает
-`::warning` с командой перезапуска — молчание тут выглядело бы как «всё
-хорошо».
+**A run cancelled as a whole** (`cancel-in-progress` on the next merge, which
+validates the superset) never reaches the verdict: the job's `if:` is
+`!cancelled()`, not `always()`. With `always()` it did run, and the aggregators
+`quality` / `e2e_summary` / `mutation_summary` (kept on `always()` as required
+contexts) had already failed on their `cancelled` legs, so every superseded run
+opened a false alert (audit J1). A single leg cut by its own `timeout-minutes`
+does not cancel the run and still alerts through its aggregator.
+
+**About `inconclusive`.** In a run that was not cancelled, this means an
+infrastructure failure: a job did not start, a runner died, a docker pull timed
+out on `Initialize containers` (precedent:
+[[project_stale_main_and_ci_infra_failures]]). Then main is **not validated**
+and no issue opens, so the step prints a `::warning` with the rerun command:
+silence here would read as "all good".
 
 ### 4.1 Локальная проверка скрипта (dry-run)
 
@@ -251,7 +258,9 @@ task-infra-silent-failures (2026-08-01) добавил `.github/workflows/deploy
   `ci-refs/heads/main`: следующий мерж отменяет незавершённый post-merge
   прогон. Промежуточный коммит остаётся невалидированным, но валидируется
   надмножество — актуальный main. Поэтому `cancelled` в алерте трактуется как
-  «ничего не делать»: отменённый прогон ≠ красный main.
+  «ничего не делать»: отменённый прогон ≠ красный main. The alert job enforces
+  this with `if: !cancelled()` (skipped in a cancelled run), pinned by
+  `scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh`.
 - **Рекурсии нет.** `ci.yml` больше вообще ничего не диспатчит: единственный
   диспатч живёт в `auto-merge-on-label.yml`, который работает на
   `pull_request: labeled` и в post-merge прогонах не участвует.
