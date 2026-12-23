@@ -6,6 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
+// `'short'` differs from no style only by its UTC zone, so on a UTC machine only the call shows it.
+vi.mock('@crm/shared', async (original) => {
+  const actual = await original<typeof import('@crm/shared')>()
+  return { ...actual, formatDate: vi.fn(actual.formatDate) }
+})
 vi.mock('@/lib/axios', () => ({ api: { get } }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, params }: { children: ReactNode; params: { projectId: string } }) => (
@@ -14,6 +19,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 vi.mock('@/components/projects/ProjectLogo', () => ({ ProjectLogo: () => null }))
 
+import { formatDate } from '@crm/shared'
 import { ProjectsTab } from '../ProjectsTab'
 
 const project = (over: object) => ({
@@ -58,6 +64,11 @@ describe('ProjectsTab', () => {
     expect(screen.getByRole('region', { name: 'Історія (1)' })).toContainElement(gamma!)
     expect(alpha).toHaveTextContent('АльфаПриклад, fintechз 14.01.20251 500,00 USDАктивний')
     expect(gamma).toHaveTextContent('ГаммаПриклад14.01.2025 – 01.06.20251 500,00 USDВ архіві')
+    expect(new Set(vi.mocked(formatDate).mock.calls.map(([, , style]) => style))).toEqual(
+      new Set(['short']),
+    )
+    expect(screen.getByText('Активний')).toHaveClass('text-emerald-400')
+    expect(screen.getByText('В архіві')).not.toHaveClass('text-emerald-400')
   })
 
   it('none of either is said for each', async () => {
@@ -67,9 +78,20 @@ describe('ProjectsTab', () => {
     expect(screen.getByText('Немає завершених проєктів')).toBeInTheDocument()
   })
 
+  it('says neither "none" nor "failed" while it loads', () => {
+    get.mockReturnValue(new Promise(() => {}))
+    open()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('Немає активних проєктів')).not.toBeInTheDocument()
+  })
+
   it('a JUNIOR shows the one he is on, without the history', async () => {
     get.mockResolvedValue({
-      data: [project({ id: 'old', archivedAt: '2025-06-01T00:00:00.000Z' }), project({})],
+      data: [
+        project({ id: 'old', archivedAt: '2025-06-01T00:00:00.000Z' }),
+        project({}),
+        project({ id: 'second' }),
+      ],
     })
     open('JUNIOR')
     expect(await screen.findByRole('link')).toHaveAttribute('href', 'alpha')

@@ -107,6 +107,7 @@ function ProjectRow({ p }: { p: ProjectListItem }) {
           <Badge
             variant="outline"
             className={cn(
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               'text-xs',
               !p.archivedAt && 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400',
             )}

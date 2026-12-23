@@ -13,6 +13,7 @@ import { EmailText, RecordField, RecordFields, RecordSection } from '../RecordSe
 type Props = { user: UserProfileDto; permissions: ViewPermissions }
 
 const LINK =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 export function ContactFields({ user, action }: { user: UserProfileDto; action?: ReactNode }) {
@@ -49,7 +50,11 @@ export function ContactFields({ user, action }: { user: UserProfileDto; action?:
         )}
         <RecordField label={<Trans>Телефон</Trans>}>
           {hasRealPhone(user.phone) && (
-            <a href={`tel:${user.phone}`} className={`${LINK} tabular-nums`}>
+            <a
+              href={`tel:${user.phone}`}
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              className={`${LINK} tabular-nums`}
+            >
               {user.phone}
             </a>
           )}

@@ -32,8 +32,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
   return {
     ...actual,
-    Link: ({ children, ...props }: { children?: ReactNode; to?: string }) => (
-      <a href={props.to ?? '#'}>{children}</a>
+    Link: ({ children, params }: { children?: ReactNode; params: { userId?: string } }) => (
+      <a href={params.userId ?? '#'}>{children}</a>
     ),
   }
 })
@@ -56,6 +56,18 @@ beforeEach(() => loadCatalog('uk'))
 describe('TeamTab — honest empty state', () => {
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('says nothing about the team while it loads', () => {
+    getMock.mockReturnValueOnce(new Promise(() => {}))
+    renderTab('u-1')
+    expect(screen.queryByText('Немає даних про склад команди')).not.toBeInTheDocument()
+  })
+
+  it('a member leads to his own profile', async () => {
+    getMock.mockResolvedValueOnce({ data: [{ id: 'u-2', role: 'JUNIOR', displayName: 'Марко' }] })
+    renderTab('u-1')
+    expect(await screen.findByRole('link')).toHaveAttribute('href', 'u-2')
   })
 
   it('shows the honest empty-state copy when the roster is empty', async () => {

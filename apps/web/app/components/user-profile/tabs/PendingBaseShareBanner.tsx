@@ -15,7 +15,6 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useApproveSeniorShareChange, useRejectSeniorShareChange } from '@/hooks/use-user-profile'
-import { cn } from '@/lib/utils'
 
 /** In the button's own padding, so neither the label nor the width moves. */
 const Spinner = () => (
@@ -131,7 +130,7 @@ export function PendingBaseShareBanner({
             </Button>
             <Button
               variant="destructive"
-              className={cn('h-11 lg:pointer-fine:h-9', reject.isPending && 'cursor-default')}
+              className="h-11 aria-disabled:cursor-default lg:pointer-fine:h-9"
               onClick={() =>
                 !reject.isPending &&
                 reject.mutate(reason, {
