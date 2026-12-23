@@ -631,9 +631,10 @@ function contactCheck(displayName: string, telegram: string | null | undefined):
       parts.map((part) => escapeRegExp(foldAccents(part).text)).join(CONTACT_NAME_GAP),
     )
   const handle = normaliseTelegramHandle(telegram && normaliseContactText(telegram).text)
-  // Any `@`s in front (`@@h`, `x@h`) still hit. A handle equal to a skill word flags that word
-  // too: availability, not a leak.
-  const handleSource = handle ? `@*${escapeRegExp(handle)}` : null
+  // An `@` in front (`@@h`, `x@h`) is an edge, so the source has no `@*`: that is quadratic on a long
+  // run of `@` (backlog 458). A handle equal to a skill word flags that word too: availability, not
+  // a leak.
+  const handleSource = handle ? escapeRegExp(handle) : null
   // Main's check, on the NFC text: no lookbehind (it throws on Safari < 16.4), so `(?:^|…)` in front.
   // Its handle arm is a guarantee, not a second detector: the own check above flags every text it
   // flags on all inputs tried (for `ivan_dev`, each code point up to U+20000, U+3001–U+F8FF skipped,
@@ -651,7 +652,7 @@ function contactCheck(displayName: string, telegram: string | null | undefined):
   const rawHandle = normaliseTelegramHandle(telegram)
   const rawHandleTest = rawHandle
     ? // Stryker disable next-line StringLiteral: the `'i'` flag is masked by the own check, see the note above; the empty-template form is killed when applied by hand (22 tests fail)
-      new RegExp(`(?:^|\\W)@*${escapeRegExp(rawHandle)}(?:$|\\W)`, 'i')
+      new RegExp(`(?:^|\\W)${escapeRegExp(rawHandle)}(?:$|\\W)`, 'i')
     : null
   return (raw) => {
     // Strip the characters of INVISIBLE_PATTERN, then NFKC per cluster, as the API scan does.
