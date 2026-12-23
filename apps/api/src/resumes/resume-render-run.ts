@@ -9,6 +9,7 @@ import { encodeResumeMessage, resolveResumeHeader } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import { seniorResumes, type SeniorResume, type User } from '../database/schema'
 import type { S3Service } from '../documents/s3.service'
+import { isS3NoSuchKey } from '../documents/s3-not-found.util'
 import {
   headerContacts,
   ResumeRenderError,
@@ -40,7 +41,7 @@ export const renderedPdfPrefix = (userId: string, resumeId: string): string =>
   `senior-resumes/${userId}/pdf/${resumeId}-`
 
 /** The stored `pdf_render_error` of a failed upload: says nothing about the render input. */
-export const RENDER_STORAGE_FAILED = encodeResumeMessage('RESUME_RENDER_STORAGE_FAILED')
+const RENDER_STORAGE_FAILED = encodeResumeMessage('RESUME_RENDER_STORAGE_FAILED')
 
 export class ResumeRenderRuns {
   constructor(
@@ -336,5 +337,59 @@ export class ResumeRenderRuns {
       phone: user?.phone ?? null,
       telegram: user?.telegram ?? null,
     }
+  }
+
+  /** The live PDF of `row`, or why it is not ready; a stale one is queued for a render. */
+  async renderedPdf(
+    row: SeniorResume,
+    target: ResumeOwner,
+  ): Promise<
+    | { ready: true; pdfBuffer: Buffer; displayName: string }
+    | { ready: false; status: 'QUEUED' | 'RUNNING' | 'FAILED'; message: string | null }
+  > {
+    const wanted = this.typst.fingerprint(this.renderInputFor(row, target))
+    // A Typst failure records the failed input's fingerprint and clears pdfS3Key; a row failed
+    // before that change may still hold the OLDER key, so a matching fingerprint does not vouch for
+    // it. A storage failure records nothing about the input: its fingerprint and key belong together.
+    const inputFailed =
+      row.pdfRenderStatus === 'FAILED' && row.pdfRenderError !== RENDER_STORAGE_FAILED
+    if (row.pdfS3Key && row.pdfFingerprint === wanted && !inputFailed) {
+      const pdfBuffer = await this.s3.getObject(row.pdfS3Key).catch((error: unknown) => {
+        if (isS3NoSuchKey(error)) return null
+        throw error
+      })
+      if (pdfBuffer) {
+        return {
+          ready: true,
+          pdfBuffer,
+          displayName: resolveResumeHeader(target, row.header).displayName,
+        }
+      }
+      // Backlog 447: the row says ready but the object is gone, so it is re-rendered below.
+    }
+
+    // A queued render, or one running and younger than the stuck-render cutoff, is left alone:
+    // re-queuing disowns it on every poll (backlog 459). If its input has changed since, the first
+    // poll after it lands sees the older fingerprint and queues the new one.
+    if (row.pdfRenderStatus === 'QUEUED') return { ready: false, status: 'QUEUED', message: null }
+    if (this.renderIsFresh(row)) return { ready: false, status: 'RUNNING', message: null }
+
+    if (inputFailed && row.pdfFingerprint === wanted) {
+      return { ready: false, status: 'FAILED', message: row.pdfRenderError }
+    }
+
+    // Stale or never built — make sure something is working on it.
+    await this.enqueueRender(row.id, target)
+    return { ready: false, status: 'QUEUED', message: null }
+  }
+
+  /** RUNNING and started, or claimed if not yet started, within STUCK_RENDER_TIMEOUT_MS. */
+  private renderIsFresh(row: SeniorResume): boolean {
+    const since = row.pdfRenderStartedAt ?? row.pdfRenderClaimedAt
+    return (
+      row.pdfRenderStatus === 'RUNNING' &&
+      since !== null &&
+      since.getTime() >= Date.now() - STUCK_RENDER_TIMEOUT_MS
+    )
   }
 }

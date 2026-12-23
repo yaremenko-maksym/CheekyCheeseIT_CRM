@@ -88,13 +88,7 @@ import {
   sanitizeFileName,
 } from './resume-sanitize'
 import { headerFromUpload, ownHeaderOverrides } from './resume-header-extraction'
-import {
-  RENDER_STORAGE_FAILED,
-  renderedPdfPrefix,
-  ResumeRenderRuns,
-  STUCK_RENDER_TIMEOUT_MS,
-  type ResumeOwner,
-} from './resume-render-run'
+import { renderedPdfPrefix, ResumeRenderRuns, type ResumeOwner } from './resume-render-run'
 
 export { STUCK_RENDER_CLAIM_TIMEOUT_MS, STUCK_RENDER_TIMEOUT_MS } from './resume-render-run'
 
@@ -273,50 +267,7 @@ export class SeniorResumesService {
     const row = await this.findRow(targetUserId)
     if (!row) throw noResume()
 
-    const wanted = this.typst.fingerprint(this.renders.renderInputFor(row, target))
-    // A Typst failure records the failed input's fingerprint and clears pdfS3Key; a row failed
-    // before that change may still hold the OLDER key, so a matching fingerprint does not vouch for
-    // it. A storage failure records nothing about the input: its fingerprint and key belong together.
-    const inputFailed =
-      row.pdfRenderStatus === 'FAILED' && row.pdfRenderError !== RENDER_STORAGE_FAILED
-    if (row.pdfS3Key && row.pdfFingerprint === wanted && !inputFailed) {
-      const pdfBuffer = await this.s3.getObject(row.pdfS3Key).catch((error: unknown) => {
-        if (isS3NoSuchKey(error)) return null
-        throw error
-      })
-      if (pdfBuffer) {
-        return {
-          ready: true,
-          pdfBuffer,
-          displayName: resolveResumeHeader(target, row.header).displayName,
-        }
-      }
-      // Backlog 447: the row says ready but the object is gone, so it is re-rendered below.
-    }
-
-    // A queued render, or one running and younger than the stuck-render cutoff, is left alone:
-    // re-queuing disowns it on every poll (backlog 459). If its input has changed since, the first
-    // poll after it lands sees the older fingerprint and queues the new one.
-    if (row.pdfRenderStatus === 'QUEUED') return { ready: false, status: 'QUEUED', message: null }
-    if (this.renderIsFresh(row)) return { ready: false, status: 'RUNNING', message: null }
-
-    if (inputFailed && row.pdfFingerprint === wanted) {
-      return { ready: false, status: 'FAILED', message: row.pdfRenderError }
-    }
-
-    // Stale or never built — make sure something is working on it.
-    await this.enqueueRender(row.id, target)
-    return { ready: false, status: 'QUEUED', message: null }
-  }
-
-  /** RUNNING and started, or claimed if not yet started, within STUCK_RENDER_TIMEOUT_MS. */
-  private renderIsFresh(row: SeniorResume): boolean {
-    const since = row.pdfRenderStartedAt ?? row.pdfRenderClaimedAt
-    return (
-      row.pdfRenderStatus === 'RUNNING' &&
-      since !== null &&
-      since.getTime() >= Date.now() - STUCK_RENDER_TIMEOUT_MS
-    )
+    return this.renders.renderedPdf(row, target)
   }
 
   /**
