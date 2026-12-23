@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useImperativeHandle, useRef, useState } from 'react'
 import type * as React from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
@@ -30,6 +30,8 @@ import { RecordingDetailDialog } from './RecordingDetailDialog'
 import { RecordingSummarySection } from './RecordingSummarySection'
 import { refreshBoardSeniorsOnNotExclusive } from '../use-board-seniors'
 
+export type LeaveInterviewDetail = (next: () => void) => void
+
 export interface InterviewDetailSheetProps {
   /** The live card; the page reads it by id from the board query on every render. */
   interview: InterviewDto
@@ -40,6 +42,8 @@ export interface InterviewDetailSheetProps {
    *  'inline': a non-modal <aside> the page puts beside the board at >= 1440 px (480 px wide, full height, border-l). */
   presentation: 'sheet' | 'inline'
   onClose: () => void
+  /** The page runs a card or board switch through it: a dirty form asks first, then `next` runs. */
+  leaveRef?: React.Ref<LeaveInterviewDetail>
   /** The Стадія button of the read view; the page opens its stage list / hire flow. */
   onStageClick: () => void
   showSenior: boolean
@@ -276,6 +280,7 @@ function InterviewDetail({
   boardQueryKey,
   presentation,
   onClose,
+  leaveRef,
   onStageClick,
   showSenior,
   canEdit,
@@ -291,6 +296,8 @@ function InterviewDetail({
   const [recordingId, setRecordingId] = useState<string | null>(null)
   const [recorderNestedDialogOpen, setRecorderNestedDialogOpen] = useState(false)
   const closeAfterSave = useRef(false)
+  // What the unsaved-changes dialog runs once it is answered: the close, or the page's switch.
+  const afterLeave = useRef(onClose)
   const recordingsHeadingRef = useRef<HTMLHeadingElement>(null)
   // Above the presentation, so a breakpoint swap does not refetch the list.
   const recordingsQuery = useInterviewRecordings(interview.id, canViewRecordings)
@@ -328,7 +335,7 @@ function InterviewDetail({
       setMode('view')
       if (closeAfterSave.current) {
         closeAfterSave.current = false
-        onClose()
+        afterLeave.current()
       }
     },
     onError: (error) => {
@@ -366,12 +373,16 @@ function InterviewDetail({
     setMode('view')
   }
 
-  function requestClose() {
+  function requestLeave(next: () => void) {
     // A nested dialog may bubble a close to the sheet; it is ignored while one is open.
-    if (confirmUnsaved || recordingId !== null || recorderNestedDialogOpen) return
-    if (mode === 'edit' && form.state.isDirty) setConfirmUnsaved(true)
-    else onClose()
+    if (saving || confirmUnsaved || recordingId !== null || recorderNestedDialogOpen) return
+    if (mode === 'edit' && form.state.isDirty) {
+      afterLeave.current = next
+      setConfirmUnsaved(true)
+    } else next()
   }
+  const requestClose = () => requestLeave(onClose)
+  useImperativeHandle(leaveRef, () => requestLeave)
 
   const content = (
     // grid: the view's own min-h-full resolves against a grid area, so its delete row sits at the bottom.
@@ -522,7 +533,7 @@ function InterviewDetail({
               data-testid="discard-button"
               onClick={() => {
                 setConfirmUnsaved(false)
-                onClose()
+                afterLeave.current()
               }}
             >
               <Trans>Не зберігати</Trans>

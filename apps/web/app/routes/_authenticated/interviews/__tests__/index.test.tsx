@@ -686,6 +686,24 @@ describe('/interviews — a drag and its drop slot', () => {
     )
     expect(seen.columns.REJECTED).toEqual(['i-1'])
   })
+
+  it('another card opens only through the open detail, which may ask about unsaved text', async () => {
+    serve([card('i-1'), card('i-2')])
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('open-i-1'))
+    const leave = vi.fn<(next: () => void) => void>()
+    const { leaveRef } = seen.detail as { leaveRef: { current: typeof leave | null } }
+    leaveRef.current = leave
+
+    await user.click(screen.getByTestId('open-i-1'))
+    expect(leave).not.toHaveBeenCalled()
+    await user.click(screen.getByTestId('open-i-2'))
+    const detail = () => screen.getByTestId('interview-detail-sheet-stub')
+    expect(detail()).toHaveAttribute('data-id', 'i-1')
+    act(() => leave.mock.calls[0]?.[0]())
+    expect(detail()).toHaveAttribute('data-id', 'i-2')
+  })
 })
 
 // QA-M-40: a hire made two projects. The dialog opens BEFORE the move; ADMIN and HR fill the project and

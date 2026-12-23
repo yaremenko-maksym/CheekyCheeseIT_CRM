@@ -27,7 +27,7 @@ import { CreateInterviewDialog } from './components/CreateInterviewDialog'
 import { CreateProjectFromHiredDialog } from './components/CreateProjectFromHiredDialog'
 import { HireConfirmDialog } from './components/HireConfirmDialog'
 import { InterviewBoard } from './components/InterviewBoard'
-import { InterviewDetailSheet } from './components/InterviewDetailSheet'
+import { InterviewDetailSheet, type LeaveInterviewDetail } from './components/InterviewDetailSheet'
 import { InterviewList } from './components/InterviewList'
 import { ALL_SENIORS, SeniorFilter } from './components/SeniorFilter'
 import { StageChips } from './components/StageChips'
@@ -156,6 +156,10 @@ function InterviewsPage() {
   // CR-L-5: only the id is kept; the card is read from the board query, so a move or a save shows at once.
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = selectedId ? (interviews.find((i) => i.id === selectedId) ?? null) : null
+  const leaveDetail = useRef<LeaveInterviewDetail>(null)
+  /** Beside the inline detail the board and the selector stay live: a dirty form asks before a switch. */
+  const afterDetail = (next: () => void) =>
+    leaveDetail.current ? leaveDetail.current(next) : next()
   const [pickerId, setPickerId] = useState<string | null>(null)
   const pickerCard = pickerId ? (interviews.find((i) => i.id === pickerId) ?? null) : null
   const [hireState, setHireState] = useState<HireState>(null)
@@ -170,8 +174,14 @@ function InterviewsPage() {
   const { move, hire } = useInterviewMove({ queryKey: boardQueryKey })
 
   function setSeniorFilter(value: string) {
-    setSelectedId(null)
-    void navigate({ to: '/interviews', search: { seniorId: value }, replace: true })
+    afterDetail(() => {
+      setSelectedId(null)
+      void navigate({ to: '/interviews', search: { seniorId: value }, replace: true })
+    })
+  }
+
+  function openCard(card: InterviewDto) {
+    if (card.id !== selectedId) afterDetail(() => setSelectedId(card.id))
   }
 
   function requestMove(card: InterviewDto, target: InterviewStage, position?: number) {
@@ -330,7 +340,7 @@ function InterviewsPage() {
         selectedId={selectedId}
         canDrag={canDragCard}
         canMove={canMoveCard}
-        onOpen={(card) => setSelectedId(card.id)}
+        onOpen={openCard}
         onMove={(card) => setPickerId(card.id)}
         onDrop={handleDrop}
       />
@@ -340,7 +350,7 @@ function InterviewsPage() {
         isLoading={routePending}
         showSenior={showSenior}
         canMove={canMoveCard}
-        onOpen={(card) => setSelectedId(card.id)}
+        onOpen={openCard}
         onMove={(card) => setPickerId(card.id)}
       />
     )
@@ -409,6 +419,7 @@ function InterviewsPage() {
           interview={selected}
           boardQueryKey={boardQueryKey}
           presentation={isDesktop && wide ? 'inline' : 'sheet'}
+          leaveRef={leaveDetail}
           onClose={() => setSelectedId(null)}
           onStageClick={() => setPickerId(selected.id)}
           showSenior={!isSenior}

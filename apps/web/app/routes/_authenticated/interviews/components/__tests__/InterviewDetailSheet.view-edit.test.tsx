@@ -3,7 +3,8 @@
  * edit form; a successful Save writes the card into the board and returns to the read view with
  * the form clean. The harness reads the card from the board query, as the page does.
  */
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { createRef } from 'react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
@@ -20,7 +21,11 @@ vi.mock('@/lib/axios', () => ({
 
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
-import { InterviewDetailSheet, type InterviewDetailSheetProps } from '../InterviewDetailSheet'
+import {
+  InterviewDetailSheet,
+  type InterviewDetailSheetProps,
+  type LeaveInterviewDetail,
+} from '../InterviewDetailSheet'
 
 const INTERVIEW = {
   id: '00000000-0000-4000-8000-0000000000c1',
@@ -77,6 +82,7 @@ function setup(options: Options = {}) {
     canMove: true,
     canDelete: true,
     canViewRecordings: false,
+    leaveRef: null,
     ...options,
   }
   const view = render(
@@ -204,6 +210,37 @@ describe('InterviewDetailSheet — save', () => {
     await user.click(within(confirm).getByTestId('discard-button'))
     expect(props.onClose).toHaveBeenCalledTimes(1)
     expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('a switch from the page: a clean detail lets it through, a dirty form asks first', async () => {
+    const leaveRef = createRef<LeaveInterviewDetail>()
+    const next = vi.fn()
+    const { user, props } = setup({ presentation: 'inline', leaveRef })
+    const company = await openEdit(user)
+    act(() => leaveRef.current?.(next))
+    expect(next).toHaveBeenCalledTimes(1)
+
+    await user.type(company, ' Labs')
+    act(() => leaveRef.current?.(next))
+    const confirm = await screen.findByTestId('confirm-unsaved-dialog')
+    expect(next).toHaveBeenCalledTimes(1)
+    await user.click(within(confirm).getByTestId('discard-button'))
+    expect(next).toHaveBeenCalledTimes(2)
+    expect(props.onClose).not.toHaveBeenCalled()
+  })
+
+  it('«Зберегти» in that question saves, then lets the switch through', async () => {
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: { ...INTERVIEW, companyName: 'Acme Labs' } })
+    const leaveRef = createRef<LeaveInterviewDetail>()
+    const next = vi.fn()
+    const { user, props } = setup({ presentation: 'inline', leaveRef })
+    await user.type(await openEdit(user), ' Labs')
+    act(() => leaveRef.current?.(next))
+    const confirm = await screen.findByTestId('confirm-unsaved-dialog')
+    await user.click(within(confirm).getByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(next).toHaveBeenCalledTimes(1))
+    expect(api.patch).toHaveBeenCalledTimes(1)
+    expect(props.onClose).not.toHaveBeenCalled()
   })
 })
 
