@@ -335,7 +335,7 @@ test.describe('AC3: виртуальный контракт — PDF превью
 
     // Для контракта нет кнопки скачать через S3 — это виртуальная запись
     // Проверяем что превью рендерится без ошибки
-    const errorState = page.getByTestId('document-pdf-preview-error')
+    const errorState = page.getByTestId('document-preview-failed')
     await expect(errorState).toHaveCount(0)
   })
 })

@@ -19,7 +19,10 @@ import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_RE } from '../fixtures'
 import { jsonValid } from '../fixtures/route-helpers'
 import { WIDTHS, lowContrast } from '../fixtures/screen-check'
-import { documentSchema } from '../../../../packages/shared/src/schemas/documents'
+import {
+  documentSchema,
+  presignedDownloadSchema,
+} from '../../../../packages/shared/src/schemas/documents'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
 import { recordNetwork, expectNoDuplicates } from '../../fixtures/network-log'
 
@@ -291,6 +294,15 @@ test.describe('requests', () => {
     await expect(add).toHaveText(assertInCatalog(uk, 'Додати'))
     // The panel takes its room on the right; the list keeps its left edge.
     expect(await left()).toBe(before)
+    // A filter under which nothing can be added takes neither the form nor its file away.
+    const pickCategory = async (name: string) => {
+      await page.getByTestId('documents-category-filter').click()
+      await page.getByRole('option', { name: assertInCatalog(uk, name), exact: true }).click()
+    }
+    await pickCategory('Чеки')
+    await expect(page.getByTestId('documents-empty-receipts')).toBeVisible()
+    await expect(add).toBeEnabled()
+    await pickCategory('Усі категорії')
     await add.dblclick()
     await expect(add).toBeHidden()
     await expect(rowsOf(page)).toHaveCount(4)
@@ -334,6 +346,93 @@ test('an ADMIN takes a delete back from the toast', async ({ page }) => {
   await expect(page.getByTestId('documents-search')).toBeFocused()
   await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
   await expect(rowsOf(page)).toHaveCount(3)
+})
+
+/** The list, and a delete of `held` that answers when `answer` is called; then the list is `after`. */
+async function holdDelete(page: Page, held: string, after: ReturnType<typeof makeDoc>[]) {
+  let docs = ALL_DOCS
+  let answer = () => {}
+  const answered = new Promise<void>((resolve) => (answer = resolve))
+  const deletes: string[] = []
+  await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) =>
+    jsonValid(r, documentSchema.array(), docs),
+  )
+  await page.route(new RegExp(`${API_RE}/documents/${held}$`), async (r) => {
+    deletes.push(r.request().method())
+    await answered
+    docs = after
+    return r.fallback()
+  })
+  return { answer, deletes }
+}
+
+test('a delete goes out once, and the document stays locked until the answer', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockAuthAs(page, USERS.admin)
+  const { answer, deletes } = await holdDelete(page, RESUME_A, [DOC_RESUME_B, DOC_SCAN])
+  await page.goto('/documents')
+  const row = page.getByRole('button', { name: 'Резюме Alpha.pdf', exact: true })
+  await row.click()
+  await page.getByTestId('document-detail-delete').dblclick()
+  await expect(page.getByTestId('document-detail')).toBeHidden()
+  await row.click()
+  const button = page.getByTestId('document-detail-delete')
+  await expect(button).toBeDisabled()
+  await expect(button).toHaveAttribute('aria-busy', 'true')
+  answer()
+  await expect(rowsOf(page)).toHaveCount(2)
+  expect(deletes).toEqual(['DELETE'])
+})
+
+for (const width of [375, 1024, 1440]) {
+  test(`${width}: a preview closes when its document leaves the list, the focus stays`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockAuthAs(page, USERS.admin)
+    const { answer } = await holdDelete(page, RESUME_B, [DOC_SCAN])
+    await page.goto('/documents')
+    await page.getByRole('button', { name: 'Дії: Резюме Beta.pdf' }).click()
+    await page.getByTestId('document-row-delete').click()
+    await expect(page.getByRole('menu')).toBeHidden()
+    await page.getByRole('button', { name: 'Резюме Alpha.pdf', exact: true }).click()
+    await expect(page.getByTestId('document-detail')).toBeVisible()
+    // The answer brings a list without either résumé: someone else removed the open one.
+    answer()
+    await expect(page.getByTestId('document-detail')).toBeHidden()
+    await expect(rowsOf(page)).toHaveCount(1)
+    await expect(page.getByText('Цей документ уже недоступний. Перегляд закрито')).toBeVisible()
+    await expect(page.getByTestId('documents-search')).toBeFocused()
+  })
+}
+
+test('«Відкрити» with a link that has run out opens a tab with a new one', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockAuthAs(page, USERS.admin)
+  await mockDocumentsList(page, ALL_DOCS)
+  const picture = 'https://files.example.test/scan'
+  let links = 0
+  await page.route(new RegExp(`${API_RE}/documents/${SCAN_X}/preview$`), (r) =>
+    jsonValid(r, presignedDownloadSchema, {
+      url: `${picture}?link=${++links}`,
+      // The first link is about to end; the one asked for at the press lives on.
+      expiresAt: new Date(Date.now() + (links === 1 ? 5_000 : 1_800_000)).toISOString(),
+    }),
+  )
+  await page.context().route(`${picture}*`, (r) =>
+    r.fulfill({
+      contentType: 'image/svg+xml',
+      headers: { 'access-control-allow-origin': '*' },
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"/>',
+    }),
+  )
+  await page.goto('/documents')
+  await page.getByRole('button', { name: 'Скан паспорта.jpg', exact: true }).click()
+  await expect(page.getByRole('img', { name: /Скан паспорта/ })).toBeVisible()
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Відкрити' }).click()
+  await (await popup).waitForURL(`${picture}?link=2`)
+  expect(links).toBe(2)
 })
 
 test('geometry, touch size and contrast on every width', async ({ page }) => {
