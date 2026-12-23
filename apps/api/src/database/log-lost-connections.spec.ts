@@ -59,4 +59,44 @@ describe('logLostConnections', () => {
       'Test pool client error: Connection terminated unexpectedly',
     ])
   })
+
+  // As pg-pool does it: 'acquire' first, then `release` is set, and a second call of it throws.
+  const checkOut = (pool: Pool, client: PoolClient) => {
+    pool.emit('acquire', client)
+    const release = vi.fn((err?: Error | boolean) => {
+      if (release.mock.calls.length > 1) throw new Error('Release called on client twice')
+      pool.emit('release', err as Error, client)
+    })
+    client.release = release
+    return release
+  }
+
+  it('a client lost while checked out is released at once, and the later release does nothing', () => {
+    const { pool, connect } = setUp()
+    const client = connect()
+    const release = checkOut(pool, client)
+    const err = fatal()
+
+    ;(client as unknown as EventEmitter).emit('error', err)
+    ;(client as unknown as EventEmitter).emit('error', closed())
+    expect(() => client.release()).not.toThrow()
+
+    expect(release.mock.calls).toEqual([[err]])
+  })
+
+  it('a client that is not checked out is not released: never used, or already returned', () => {
+    const { pool, connect } = setUp()
+    const unused = connect()
+    unused.release = vi.fn()
+    const returned = connect()
+    const release = checkOut(pool, returned)
+    returned.release()
+
+    for (const client of [unused, returned]) {
+      ;(client as unknown as EventEmitter).emit('error', fatal())
+    }
+
+    expect(unused.release).not.toHaveBeenCalled()
+    expect(release.mock.calls).toEqual([[]])
+  })
 })

@@ -60,19 +60,30 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(Number(next.rows[0].pid)).not.toBe(killedPid)
     })
 
-    it('a connection lost INSIDE a transaction fails that caller, not the process', () => {
+    // 11 losses per point, one more than the pool holds: a client that is never given back would
+    // leave no slot for the next query.
+    it('connections lost at any point of a transaction fail only those callers, and none is leaked', () => {
       const child = spawnSync(
         process.execPath,
         ['--import', 'tsx', 'src/database/__test-helpers__/lost-transaction-connection.child.ts'],
-        { encoding: 'utf8', timeout: 60_000 },
+        { encoding: 'utf8', timeout: 100_000 },
       )
 
       expect({ status: child.status, stderr: child.stderr }).toMatchObject({ status: 0 })
       const result = /^RESULT (.*)$/m.exec(child.stdout)?.[1] ?? 'null'
-      expect(JSON.parse(result)).toEqual({ killed: true, callerError: expect.any(String), next: 1 })
-      expect(child.stderr.match(/client error.*/g)).toEqual([
+      const survived = { killed: 11, rejected: 11, next: 1, inUse: 0 }
+      expect(JSON.parse(result)).toEqual({
+        begin: survived,
+        statement: survived,
+        betweenStatements: survived,
+        commit: survived,
+        rollback: survived,
+      })
+      const lines = child.stderr.match(/client error.*/g)
+      expect(lines).toHaveLength(5 * 11)
+      expect(lines).toContainEqual(
         expect.stringMatching(/^client error sqlstate=57P01: terminating connection/),
-      ])
-    }, 70_000)
+      )
+    }, 110_000)
   },
 )
