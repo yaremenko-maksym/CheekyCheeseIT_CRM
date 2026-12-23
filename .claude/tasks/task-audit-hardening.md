@@ -86,6 +86,22 @@ none. A new handler without a decision must fail a test.
 
 The guard's runtime behaviour does not change in this PR.
 
+## Assumptions — section D
+
+- A1: JUNIOR is in no `@Roles` list, so the D4 check "every role is onboarded and passes the guards"
+  proves JUNIOR on `NotificationsController.list`, a handler with no `@Roles` behind no OnboardingGuard
+  bypass path.
+- A1: widening a role list together with its pin keeps both specs green, by design. The reviewed signal
+  is the diff of `endpoint-roles.pin.json`, which every such change has to carry.
+- A1: the `@Public` handlers are pinned in the decisions spec (`PUBLIC_HANDLERS`, one reason each), not in
+  `endpoint-roles.pin.json`: a public route has no role list, and its reason is a reviewer's sentence.
+- A1: `enforcedBy` is `Class.method` or `file.function`, `file` being the source basename without `.ts`;
+  the check needs exactly one such file and a module-level `function` declaration in it.
+- A1: classes that a provider builds with `new` (outside the DI graph) are listed by name in the
+  `enforcedBy` check rather than loosening it to any class found in a source file.
+- A1: the walker-vs-served comparison ignores the automatic HEAD twin of a served GET; any other served
+  route the walker does not see needs a named `NON_HANDLER_ROUTES` entry with a reason.
+
 ## E. E2E mocks are checked against the API contract
 
 Goal: a mock that the real API could not return fails the test.
