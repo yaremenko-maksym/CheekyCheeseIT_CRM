@@ -234,6 +234,41 @@ describe('TelemetryErrorsService.recordError', () => {
     })
   })
 
+  // PR #1811, SR-L-2: the word split cuts these names, so the name as it is counts too.
+  it.each(['JWTs', 'TOKENs', 'SECRETs', 'PASSWORDs', 'APIKEYs', 'PAssword', 'SEcret'])(
+    'drops the value of the key %s, in capitals with a small ending or the other way round',
+    async (key) => {
+      const { db, calls } = makeDb()
+
+      await new TelemetryErrorsService(db).recordError({
+        source: 'API',
+        message: 'boom',
+        meta: { nested: { [key]: 'bare-value' }, [key]: 'bare-value' },
+      })
+
+      const { meta } = calls[0]!.values as { meta: Record<string, unknown> }
+      expect(meta[key]).toBe('[redacted]')
+      expect(JSON.stringify(meta)).not.toContain('bare-value')
+    },
+  )
+
+  it('gives an equal key the next free number, whichever entry comes first', async () => {
+    const { db, calls } = makeDb()
+    const addresses = { 'a@example.com': 1, 'b@example.com': 2 }
+
+    for (const meta of [
+      { ...addresses, '[redacted] (2)': 3 },
+      { '[redacted] (2)': 3, ...addresses, 'c@example.com': 4 },
+    ]) {
+      await new TelemetryErrorsService(db).recordError({ source: 'API', message: 'boom', meta })
+    }
+
+    expect(calls.map((call) => (call.values as { meta: unknown }).meta)).toEqual([
+      { '[redacted]': 1, '[redacted] (2)': 2, '[redacted] (2) (2)': 3 },
+      { '[redacted] (2)': 3, '[redacted]': 1, '[redacted] (3)': 2, '[redacted] (4)': 4 },
+    ])
+  })
+
   it('keeps every entry: a flag about cookies, two address keys, two keys with one long prefix', async () => {
     const { db, calls } = makeDb()
     const long = 'k'.repeat(META_VALUE_MAX_LENGTH)

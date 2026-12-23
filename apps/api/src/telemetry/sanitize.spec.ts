@@ -118,20 +118,36 @@ describe('sanitizeText: an invite link', () => {
     [
       'percent-encoded, in either case',
       `/login?next=%2Fapi%2Fauth%2Finvite%2F${token}&a=1 %2fapi%2fauth%2finvite%2f${token}`,
-      '/login?next=/api/auth/invite/[redacted]&a=1 /api/auth/invite/[redacted]',
+      '/login?next=%2Fapi%2Fauth%2Finvite%2F[redacted]&a=1 %2fapi%2fauth%2finvite%2f[redacted]',
     ],
     [
       'one encoded character, which the router decodes, next to a plain link',
       `/api/auth/%69nvite/${token} /api/auth/invite/%30${token.slice(1)} /api/auth/invite/${token}`,
-      '/api/auth/invite/[redacted] /api/auth/invite/[redacted] /api/auth/invite/[redacted]',
+      '/api/auth/%69nvite/[redacted] /api/auth/invite/[redacted] /api/auth/invite/[redacted]',
     ],
     [
       'a plain link; other encoded text stays as it was',
       `/api/auth/invite/${token}?next=%2Fcb`,
       '/api/auth/invite/[redacted]?next=%2Fcb',
     ],
+    [
+      'in another letter case, encoded and plain',
+      `%2FApi%2FAuth%2FInvite%2F${token} /API/auth/Invite/${token.toUpperCase()}`,
+      '%2FApi%2FAuth%2FInvite%2F[redacted] /API/auth/Invite/[redacted]',
+    ],
   ])('loses its one-time token: %s', (_name, input, expected) => {
     expect(sanitizeText(input)).toBe(expected)
+  })
+
+  // PR #1811, SR-M-1: the link was redacted by decoding the whole text, which cut the next secret.
+  it.each([
+    ['password=correct%20horse%26battery', '[redacted]'],
+    ['token=abc%2Ctail', '[redacted]'],
+    ['auth=Bearer abc%20tail', 'auth=[redacted]'],
+  ])('an encoded link does not shorten the next secret: %s', (secret, expected) => {
+    expect(sanitizeText(`/login?next=%2Fapi%2Fauth%2Finvite%2F${token}&${secret}`)).toBe(
+      `/login?next=%2Fapi%2Fauth%2Finvite%2F[redacted]&${expected}`,
+    )
   })
 
   it('keeps a hash that is no invite token', () => {
@@ -148,6 +164,7 @@ describe('sanitizeText: Basic credentials, a bare JWT, token and API key pairs',
     // "john:s3cret", "admin:secret", and the shortest one, "user:"
     ['basic  am9objpzM2NyZXQ=, retry', '[redacted], retry'],
     ['BASIC YWRtaW46c2VjcmV0', '[redacted]'],
+    [`Basic:${jwt} failed`, 'Basic:[redacted] failed'],
     ['Basic dXNlcjo=', '[redacted]'],
 
     [jwt, '[redacted]'],

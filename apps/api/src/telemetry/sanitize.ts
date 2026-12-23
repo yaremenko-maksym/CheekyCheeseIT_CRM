@@ -79,10 +79,11 @@ const TOKEN_PAIR_PATTERN =
 const REDACTION_PATTERNS: RegExp[] = [
   BEARER_PATTERN,
   COOKIE_HEADER_PATTERN,
+  // Before Basic: of `Basic: <jwt>` that one takes only the first part.
+  JWT_PATTERN,
   // Before the password: of `password: Basic <base64>` that one takes only the word "Basic".
   BASIC_PATTERN,
   PASSWORD_PATTERN,
-  JWT_PATTERN,
   TOKEN_PAIR_PATTERN,
   ENCODED_EMAIL_PATTERN,
 ]

@@ -96,8 +96,9 @@ function openJson(value: unknown): unknown {
   }
 }
 
+/** The split cuts a plural in capitals (`JWTs`, `PASSWORDs`), so the key is checked as it is too. */
 const dropSecret = (key: string, value: unknown): unknown =>
-  SECRET_META_KEY.test(splitWords(key)) && !isFlagOrCount(key, value)
+  (SECRET_META_KEY.test(key) || SECRET_META_KEY.test(splitWords(key))) && !isFlagOrCount(key, value)
     ? '[redacted]'
     : openJson(value)
 
@@ -112,7 +113,7 @@ function toJsonText(value: unknown): string | undefined {
 
 /**
  * Strings are redacted and bounded like `message`, and so are the keys, except that a key of one plain
- * word (`cookiesEnabled`) stays. Keys that end up equal are numbered, so no entry is lost. An object or
+ * word (`cookiesEnabled`) stays. Keys that end up equal get the next free number, so no entry is lost. An object or
  * array is stored as its bounded JSON text, so nothing nested skips the redaction. Numbers, booleans
  * and null pass through. The value of a key that names a secret is dropped at any depth.
  */
@@ -123,7 +124,13 @@ function sanitizeMeta(meta: Record<string, unknown>): Record<string, unknown> {
       const name = /^[\w-]+$/.test(key)
         ? key.slice(0, META_VALUE_MAX_LENGTH)
         : sanitizeAndTruncate(key, META_VALUE_MAX_LENGTH)
-      const use = (uses.get(name) ?? 0) + 1
+      let use = uses.get(name) ?? 0
+      let unique: string
+      do {
+        use += 1
+        unique = use === 1 ? name : `${name} (${use})`
+      } while (uses.has(unique))
+      uses.set(unique, 1)
       uses.set(name, use)
       const value = dropSecret(key, raw)
       const flat =
@@ -131,7 +138,7 @@ function sanitizeMeta(meta: Record<string, unknown>): Record<string, unknown> {
           ? toJsonText(value)
           : value
       return [
-        use === 1 ? name : `${name} (${use})`,
+        unique,
         typeof flat === 'string' ? sanitizeAndTruncate(flat, META_VALUE_MAX_LENGTH) : flat,
       ]
     }),
