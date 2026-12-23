@@ -316,7 +316,7 @@ describe('safeExternalHref (security-MED, PR #396 review)', () => {
 })
 
 // task-candidate-card-resume §3 — `safeTelegramHref` moved to
-// `@/lib/tg-url` (code-review round 2 — reused by UserProfileHeader.tsx/
+// `@/lib/tg-url` (code-review round 2 — reused by OverviewRecord.tsx/
 // UserRow.tsx too, which sit outside this module). Its tests moved with it
 // — see apps/web/app/lib/tg-url.test.ts.
 

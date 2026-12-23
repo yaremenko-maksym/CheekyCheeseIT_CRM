@@ -99,7 +99,7 @@ describe('FinanceTab — TYPE_OPTIONS/STATUS_OPTIONS render with the real label 
   it('renders without throwing — the real TYPE_LABEL_MESSAGES/STATUS_LABEL_MESSAGES maps feed the option lists', async () => {
     renderTab('SENIOR')
     await waitFor(() => {
-      expect(screen.getByPlaceholderText('Пошук…')).toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Пошук')).toBeInTheDocument()
     })
     // The two type/status filter Selects mount their (closed) triggers —
     // reaching this point at all proves TYPE_OPTIONS.map/STATUS_OPTIONS.map

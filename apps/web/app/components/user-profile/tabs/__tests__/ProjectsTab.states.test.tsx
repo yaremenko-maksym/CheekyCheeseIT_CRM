@@ -1,0 +1,89 @@
+/** The projects of a profile: which list, what a row says, and that a failure is not "none". */
+import type { ReactNode } from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const { get } = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('@/lib/axios', () => ({ api: { get } }))
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, params }: { children: ReactNode; params: { projectId: string } }) => (
+    <a href={params.projectId}>{children}</a>
+  ),
+}))
+vi.mock('@/components/projects/ProjectLogo', () => ({ ProjectLogo: () => null }))
+
+import { ProjectsTab } from '../ProjectsTab'
+
+const project = (over: object) => ({
+  id: 'alpha',
+  name: 'Альфа',
+  companyName: 'Приклад',
+  domain: null,
+  archivedAt: null,
+  startDate: '2025-01-14T00:00:00.000Z',
+  logoDocumentId: null,
+  logoExternalUrl: null,
+  rate: 1500,
+  currency: 'USD',
+  ...over,
+})
+const open = (role = 'SENIOR') =>
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <ProjectsTab userId="u1" role={role} />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  await loadCatalog('uk')
+})
+
+describe('ProjectsTab', () => {
+  it('sorts by state; a row carries the company, the dates, the rate and the state', async () => {
+    get.mockResolvedValue({
+      data: [
+        project({ domain: 'fintech' }),
+        project({ id: 'gamma', name: 'Гамма', archivedAt: '2025-06-01T00:00:00.000Z' }),
+      ],
+    })
+    open()
+    const [alpha, gamma] = await screen.findAllByRole('link')
+    expect(screen.getByRole('region', { name: 'Активні (1)' })).toContainElement(alpha!)
+    expect(screen.getByRole('region', { name: 'Історія (1)' })).toContainElement(gamma!)
+    expect(alpha).toHaveTextContent('АльфаПриклад, fintechз 14.01.20251 500,00 USDАктивний')
+    expect(gamma).toHaveTextContent('ГаммаПриклад14.01.2025 – 01.06.20251 500,00 USDВ архіві')
+  })
+
+  it('none of either is said for each', async () => {
+    get.mockResolvedValue({ data: [] })
+    open()
+    expect(await screen.findByText('Немає активних проєктів')).toBeInTheDocument()
+    expect(screen.getByText('Немає завершених проєктів')).toBeInTheDocument()
+  })
+
+  it('a JUNIOR shows the one he is on, without the history', async () => {
+    get.mockResolvedValue({
+      data: [project({ id: 'old', archivedAt: '2025-06-01T00:00:00.000Z' }), project({})],
+    })
+    open('JUNIOR')
+    expect(await screen.findByRole('link')).toHaveAttribute('href', 'alpha')
+    expect(screen.getByRole('region', { name: 'Поточний проєкт' })).toBeInTheDocument()
+  })
+
+  it('a failure says so and asks again on request', async () => {
+    get.mockRejectedValueOnce(new Error('down'))
+    open()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
+    expect(screen.queryByText('Немає активних проєктів')).toBeNull()
+    get.mockResolvedValue({ data: [project({})] })
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await waitFor(() => expect(screen.getByRole('link')).toBeInTheDocument())
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+})

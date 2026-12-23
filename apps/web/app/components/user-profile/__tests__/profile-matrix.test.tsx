@@ -105,7 +105,10 @@ const MATRIX: Row[] = [
         : ['overview', 'projects', 'team', 'requisites', 'documents', 'finance'],
     fields: [...OWN, 'salary'],
     sections: ['Огляд', 'Реквізити', 'Сповіщення'],
-    blocks: ['language', 'payMethod', 'personal', 'registered', 'salary', 'stack', 'tos'],
+    // The API never tells a JUNIOR about the terms, not even his own.
+    blocks: ['language', 'payMethod', 'personal', 'registered', 'salary', 'stack'].concat(
+      role === 'JUNIOR' ? [] : 'tos',
+    ),
   })),
   {
     viewer: 'DROP',
@@ -186,7 +189,7 @@ const MATRIX: Row[] = [
     tabs: ['overview', 'projects', 'team', 'interviews', 'resume'],
     fields: ['techStack', 'registrationDate'],
     sections: ['Огляд', 'Проєкти', 'Команда', 'Співбесіди', 'Резюме'],
-    blocks: ['board', 'registered', 'roles', 'tos'],
+    blocks: ['board', 'registered', 'roles'],
   },
   {
     viewer: 'HR',
@@ -194,7 +197,7 @@ const MATRIX: Row[] = [
     tabs: ['overview', 'projects', 'team'],
     fields: ['techStack', 'registrationDate', 'projectCredentials', 'editCredentials'],
     sections: ['Огляд', 'Проєкт', 'Команда'],
-    blocks: ['passwords', 'registered', 'stack', 'tos'],
+    blocks: ['passwords', 'registered', 'stack'],
   },
   {
     viewer: 'HR',
@@ -202,7 +205,7 @@ const MATRIX: Row[] = [
     tabs: ['overview', 'projects', 'team'],
     fields: ['techStack', 'registrationDate'],
     sections: ['Огляд', 'Проєкти', 'Команда'],
-    blocks: ['registered', 'stack', 'tos'],
+    blocks: ['registered', 'stack'],
   },
   {
     viewer: 'HR',
@@ -210,7 +213,7 @@ const MATRIX: Row[] = [
     tabs: ['overview', 'team'],
     fields: ['techStack', 'registrationDate'],
     sections: ['Огляд', 'Команда'],
-    blocks: ['registered', 'stack', 'tos'],
+    blocks: ['registered', 'stack'],
   },
   {
     // The API sends him the admin note; the page has never drawn it, and still does not.
@@ -220,7 +223,7 @@ const MATRIX: Row[] = [
     fields: ['techStack', 'registrationDate', 'adminNote', 'contractWrite'],
     actions: ['archive'],
     sections: ['Огляд', 'Фінанси', 'Документи', 'Контракт', 'Резюме'],
-    blocks: ['availability', 'board', 'registered', 'roles', 'tos'],
+    blocks: ['availability', 'board', 'registered', 'roles'],
   },
   {
     viewer: 'MANAGER',
@@ -228,7 +231,7 @@ const MATRIX: Row[] = [
     tabs: ['overview', 'finance', 'documents', 'contract'],
     fields: ['techStack', 'registrationDate', 'adminNote'],
     sections: ['Огляд', 'Фінанси', 'Документи', 'Контракт'],
-    blocks: ['registered', 'stack', 'tos'],
+    blocks: ['registered', 'stack'],
   },
 ]
 

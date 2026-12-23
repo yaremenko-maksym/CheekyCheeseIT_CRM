@@ -8,10 +8,10 @@ import {
   type SeniorAvailabilityDto,
 } from '@crm/shared'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
+import { RecordSection } from '@/components/user-profile/RecordSection'
 import { api } from '@/lib/axios'
 import { SeniorAvailabilityLabel } from './SeniorAvailabilityLabel'
 
@@ -40,16 +40,11 @@ export function SeniorAvailabilitySection({
         .then((r) => seniorAvailabilityResponseSchema.parse(r.data)),
   })
   return (
-    <Card data-testid="senior-availability-section">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">
-          <Trans>Доступність</Trans>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
+    <RecordSection title={<Trans>Доступність</Trans>} testId="senior-availability-section">
+      <div className="space-y-3 border-y border-border bg-card px-4 py-3 sm:border-b-0 sm:bg-transparent sm:px-0">
         {query.isPending && (
-          <p className="text-sm text-muted-foreground">
-            <Trans>Завантаження…</Trans>
+          <p className="text-[15px] leading-5 text-muted-foreground">
+            <Trans>Завантаження</Trans>
           </p>
         )}
         {query.isError && (
@@ -64,8 +59,8 @@ export function SeniorAvailabilitySection({
           ) : (
             <CurrentAvailability saved={query.data} />
           ))}
-      </CardContent>
-    </Card>
+      </div>
+    </RecordSection>
   )
 }
 
@@ -154,7 +149,7 @@ function AvailabilityForm({
         {(body) => (
           <Button
             type="submit"
-            size="sm"
+            className="h-11 lg:pointer-fine:h-9"
             disabled={body === null || save.isPending}
             data-testid="senior-availability-save"
           >
@@ -168,13 +163,16 @@ function AvailabilityForm({
 
 function CurrentAvailability({ saved }: { saved: SeniorAvailabilityDto | null }) {
   return (
-    <p className="text-sm" data-testid="senior-availability-current">
+    <p
+      className="text-base leading-[22px] sm:text-[15px] sm:leading-5"
+      data-testid="senior-availability-current"
+    >
       {saved === null ? (
         <span className="text-muted-foreground">
           <Trans>Не вказано</Trans>
         </span>
       ) : (
-        <SeniorAvailabilityLabel availability={saved} className="text-sm" />
+        <SeniorAvailabilityLabel availability={saved} className="text-[length:inherit]" />
       )}
     </p>
   )

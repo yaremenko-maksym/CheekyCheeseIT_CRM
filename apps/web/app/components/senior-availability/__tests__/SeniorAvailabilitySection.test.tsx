@@ -137,11 +137,11 @@ describe('SeniorAvailabilitySection', () => {
     let resolve: (v: { data: unknown }) => void = () => undefined
     vi.mocked(api.get).mockReturnValue(new Promise((r) => (resolve = r)))
     renderSection()
-    expect(await screen.findByText('Завантаження…')).toBeInTheDocument()
+    expect(await screen.findByText('Завантаження')).toBeInTheDocument()
     expect(screen.queryByTestId('senior-availability-save')).toBeNull()
     resolve({ data: { status: 'BUSY' } })
     expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
-    expect(screen.queryByText('Завантаження…')).toBeNull()
+    expect(screen.queryByText('Завантаження')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

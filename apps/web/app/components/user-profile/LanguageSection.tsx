@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import { LOCALES, type Locale } from '@crm/shared'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { RecordSection } from './RecordSection'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
@@ -135,14 +135,8 @@ export function LanguageSection({ current }: { current: Locale }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">
-          <Trans>Мова інтерфейсу</Trans>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {/* Wrapper carries the pending state instead of `disabled` on
+    <RecordSection title={<Trans>Мова інтерфейсу</Trans>}>
+      {/* Wrapper carries the pending state instead of `disabled` on
             `SegmentedToggle` (UX-M-2, PR #696 fix-round 2): a disabled
             button loses DOM focus to `<body>` in Chromium and it is never
             restored. `opacity-60` signals the wait visually; `aria-busy`
@@ -153,26 +147,25 @@ export function LanguageSection({ current }: { current: Locale }) {
             focus-loss on a second real mouse click during `pending`, just
             through a different mechanism. Clicks stay routed to the
             button; re-entry is guarded in `choose` above instead. */}
-        <div
-          ref={wrapperRef}
-          aria-busy={pending}
-          data-testid="locale-switcher-wrapper"
-          className={cn(pending && 'opacity-60')}
-        >
-          <SegmentedToggle
-            value={current}
-            onChange={choose}
-            options={LOCALES.map((locale) => ({
-              value: locale,
-              label: LOCALE_LABELS[locale],
-            }))}
-            ariaLabel={t`Мова інтерфейсу`}
-            testId="locale-option"
-            layoutId="locale-switcher"
-            className="w-fit"
-          />
-        </div>
-      </CardContent>
-    </Card>
+      <div
+        ref={wrapperRef}
+        aria-busy={pending}
+        data-testid="locale-switcher-wrapper"
+        className={cn(pending && 'opacity-60')}
+      >
+        <SegmentedToggle
+          value={current}
+          onChange={choose}
+          options={LOCALES.map((locale) => ({
+            value: locale,
+            label: LOCALE_LABELS[locale],
+          }))}
+          ariaLabel={t`Мова інтерфейсу`}
+          testId="locale-option"
+          layoutId="locale-switcher"
+          className="w-fit"
+        />
+      </div>
+    </RecordSection>
   )
 }

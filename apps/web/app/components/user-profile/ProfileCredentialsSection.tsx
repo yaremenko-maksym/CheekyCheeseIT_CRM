@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import { Check, Copy, Eye, EyeOff, ExternalLink, KeyRound, Loader2 } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, ExternalLink, Loader2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectCredential } from '@crm/shared'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useRevealUserCredential, useUserCredentials } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { stripProtocol } from '@/lib/strip-protocol'
+import { RecordSection } from './RecordSection'
 
 /**
  * task-junior-ut-round2 §6 — project credentials of a JUNIOR, shown in that
@@ -31,35 +30,28 @@ export function ProfileCredentialsSection({ userId }: ProfileCredentialsSectionP
   if (!isLoading && (credentials === null || isError)) return null
 
   return (
-    <Card data-testid="profile-credentials-section" className="border-border/40">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-          <KeyRound className="h-3.5 w-3.5" />
-          <Trans>Паролі проєкту</Trans>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <RecordSection title={<Trans>Паролі проєкту</Trans>} testId="profile-credentials-section">
+      <div className="border-y border-border bg-card px-4 sm:border-b-0 sm:bg-transparent sm:px-0">
         {isLoading ? (
-          <div className="space-y-2">
+          <div className="space-y-2 py-3">
             <Skeleton className="h-12 w-full rounded-md" />
             <Skeleton className="h-12 w-full rounded-md" />
           </div>
         ) : !credentials || credentials.length === 0 ? (
-          <p className="text-sm text-muted-foreground/60 italic">
+          <p className="py-3 text-[15px] leading-5 text-muted-foreground">
             <Trans>Немає збережених паролів</Trans>
           </p>
         ) : (
-          <ul className="space-y-1" data-testid="profile-credentials-list">
-            {credentials.map((cred, i) => (
+          <ul className="divide-y divide-border" data-testid="profile-credentials-list">
+            {credentials.map((cred) => (
               <li key={cred.id}>
-                {i > 0 && <Separator className="my-1" />}
                 <ProfileCredentialRow credential={cred} userId={userId} />
               </li>
             ))}
           </ul>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </RecordSection>
   )
 }
 
@@ -107,27 +99,24 @@ function ProfileCredentialRow({
   }
 
   return (
-    <div className="py-1.5" data-testid={`profile-credentials-item-${credential.id}`}>
+    <div className="py-3" data-testid={`profile-credentials-item-${credential.id}`}>
       <div className="flex items-start gap-2">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium truncate" title={credential.label}>
+          <p className="text-base leading-[22px] [overflow-wrap:anywhere] sm:text-[15px] sm:leading-5">
             {credential.label}
           </p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[13px] leading-5 text-muted-foreground">
             {credential.login && (
-              <span className="truncate max-w-[160px] sm:max-w-[240px]" title={credential.login}>
-                {credential.login}
-              </span>
+              <span className="[overflow-wrap:anywhere]">{credential.login}</span>
             )}
-            {credential.login && credential.url && <span aria-hidden>·</span>}
             {credential.url && (
               <a
                 href={credential.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 truncate max-w-[120px] sm:max-w-[180px] hover:text-foreground transition-colors"
+                className="inline-flex items-center gap-1 rounded-sm underline-offset-4 transition-colors [overflow-wrap:anywhere] hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
-                <span className="truncate">{stripProtocol(credential.url)}</span>
+                <span>{stripProtocol(credential.url)}</span>
                 <ExternalLink className="h-3 w-3 shrink-0" />
               </a>
             )}
@@ -153,7 +142,7 @@ function ProfileCredentialRow({
               </div>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground/50 tracking-widest font-mono mt-0.5">
+            <p className="text-sm text-muted-foreground tracking-widest font-mono mt-0.5">
               ••••••••
             </p>
           )}
@@ -165,7 +154,7 @@ function ProfileCredentialRow({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+            className="size-11 text-muted-foreground lg:pointer-fine:size-9 hover:text-foreground"
             aria-label={revealed ? t`Приховати пароль` : t`Показати пароль`}
             aria-pressed={revealed}
             disabled={reveal.isPending}
@@ -185,7 +174,7 @@ function ProfileCredentialRow({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              className="size-11 text-muted-foreground lg:pointer-fine:size-9 hover:text-foreground"
               aria-label={copied ? t`Скопійовано` : t`Копіювати пароль`}
               data-testid={`profile-credentials-copy-btn-${credential.id}`}
               onClick={() => void handleCopy()}

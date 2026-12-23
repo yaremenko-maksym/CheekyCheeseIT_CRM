@@ -1,8 +1,7 @@
 import { Fragment, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
-  Zap,
-  ChevronDown,
+  MoreHorizontal,
   Pencil,
   StickyNote,
   Archive,
@@ -144,10 +143,14 @@ export function AdminActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-1" data-testid="admin-actions-trigger">
-            <Zap className="h-4 w-4" />
-            <Trans>Дії</Trans>
-            <ChevronDown className="h-4 w-4" />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-11 shrink-0 self-start"
+            aria-label={t`Інші дії`}
+            data-testid="admin-actions-trigger"
+          >
+            <MoreHorizontal className="size-5" aria-hidden />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">

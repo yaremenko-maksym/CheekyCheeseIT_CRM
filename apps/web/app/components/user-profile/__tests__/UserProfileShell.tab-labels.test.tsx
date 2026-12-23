@@ -13,6 +13,7 @@
  *
  * Pattern mirrors UserProfileShell.notifications-tab.test.tsx (same mocks).
  */
+import type { ReactNode } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -20,6 +21,7 @@ import type { ViewPermissions } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   useNavigate: () => vi.fn(),
 }))
 
@@ -93,8 +95,9 @@ vi.mock('../contract/ContractTab', () => ({
     return <div data-testid="stub-contract" />
   },
 }))
-vi.mock('../UserProfileHeader', () => ({
-  UserProfileHeader: () => <div data-testid="stub-header" />,
+vi.mock('../ProfileIdentity', () => ({
+  ProfileIdentitySkeleton: () => <div data-slot="skeleton" />,
+  ProfileIdentity: () => <div data-testid="stub-header" />,
 }))
 vi.mock('../AvatarUploadDialog', () => ({ AvatarUploadDialog: () => null }))
 

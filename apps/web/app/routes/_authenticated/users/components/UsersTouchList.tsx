@@ -1,5 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from 'react'
-import { onlineManager } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -19,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ROLES, type Role } from '@/components/users/constants'
+import { useOnline } from '@/hooks/use-online'
 import { cn } from '@/lib/utils'
 import {
   hasActiveFilters,
@@ -93,10 +93,6 @@ const CHIP_LAYOUT =
 const SORT_LAYOUT =
   // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
   'flex shrink-0 items-center gap-1 rounded-full px-3 text-sm font-medium'
-
-const subscribeOnline = (onChange: () => void) => onlineManager.subscribe(onChange)
-const isOnline = () => onlineManager.isOnline()
-export const useOnline = (): boolean => useSyncExternalStore(subscribeOnline, isOnline)
 
 function StateBlock({
   title,

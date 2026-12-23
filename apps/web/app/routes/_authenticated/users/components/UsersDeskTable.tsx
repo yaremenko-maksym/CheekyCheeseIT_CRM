@@ -28,6 +28,7 @@ import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ROLES, type Role } from '@/components/users/constants'
 import { UserAvatar } from '@/components/users/UserAvatar'
+import { useOnline } from '@/hooks/use-online'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { useLocale } from '@/lib/i18n'
 import { useSearchShortcut } from '@/lib/shortcuts'
@@ -52,7 +53,6 @@ import {
   SORTS,
   UsersStateBlock,
   UsersStatusRadios,
-  useOnline,
   usersStateKind,
   useUsersCount,
 } from './UsersTouchList'

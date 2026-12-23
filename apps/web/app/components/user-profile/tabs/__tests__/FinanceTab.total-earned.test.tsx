@@ -276,7 +276,7 @@ describe('FinanceTab — filtered-empty state (M-5)', () => {
     // enabled before typing, or the keystrokes land on a disabled input and
     // `value` silently stays empty (TransactionRow is stubbed to `null`
     // above, so there is no row text to wait on instead).
-    const search = await screen.findByPlaceholderText('Пошук…')
+    const search = await screen.findByPlaceholderText('Пошук')
     await waitFor(() => expect(search).not.toBeDisabled())
     await user.type(search, 'zzz-no-such-transaction')
 

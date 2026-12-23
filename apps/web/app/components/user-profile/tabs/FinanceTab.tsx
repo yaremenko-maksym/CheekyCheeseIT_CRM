@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Search, Wallet, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Role, TransactionDto, TotalEarnedDto } from '@crm/shared'
@@ -213,29 +213,17 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   // of whether the row list is non-empty.
   const earnedCard =
     showTotalEarned && totalEarned ? (
-      <Card className="mb-3 border-primary/30 bg-primary/5" data-testid="total-earned-card">
-        <CardContent className="flex items-center justify-between gap-4 py-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Wallet className="h-4 w-4" aria-hidden />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                <Trans>Усього виплачено цій людині</Trans>
-              </p>
-              <p className="text-xs text-muted-foreground/70">
-                <Trans>Сума всіх виплат за весь час</Trans>
-              </p>
-            </div>
-          </div>
-          <span
-            className="text-2xl font-bold tabular-nums whitespace-nowrap"
-            data-testid="total-earned-amount"
-          >
-            {formatAmount(totalEarned.totalEarned, totalEarned.currency)}
-          </span>
-        </CardContent>
-      </Card>
+      <div className="mb-6" data-testid="total-earned-card">
+        <p className="text-[13px] leading-5 text-muted-foreground">
+          <Trans>Усього виплачено цій людині</Trans>
+        </p>
+        <p
+          className="text-[28px] leading-9 font-semibold tabular-nums"
+          data-testid="total-earned-amount"
+        >
+          {formatAmount(totalEarned.totalEarned, totalEarned.currency)}
+        </p>
+      </div>
     ) : null
 
   return (
@@ -250,15 +238,16 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
               <Input
                 type="search"
                 enterKeyHint="search"
-                className="h-8 pl-8 text-sm"
-                placeholder={t`Пошук…`}
+                className="h-11 pl-8 text-base lg:pointer-fine:h-9 lg:pointer-fine:text-sm"
+                placeholder={t`Пошук`}
+                aria-label={t`Пошук`}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 disabled={isLoading}
               />
             </div>
             <Select value={typeFilter} onValueChange={setTypeFilter} disabled={isLoading}>
-              <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
+              <SelectTrigger className="h-11 w-auto min-w-32 max-w-44 text-sm lg:pointer-fine:h-9">
                 <SelectValue placeholder={typeFilterPlaceholder} />
               </SelectTrigger>
               <SelectContent>
@@ -273,7 +262,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter} disabled={isLoading}>
-              <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
+              <SelectTrigger className="h-11 w-auto min-w-32 max-w-44 text-sm lg:pointer-fine:h-9">
                 <SelectValue placeholder={statusFilterPlaceholder} />
               </SelectTrigger>
               <SelectContent>

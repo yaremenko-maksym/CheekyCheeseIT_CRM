@@ -1,0 +1,198 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
+import { Trans, useLingui } from '@lingui/react/macro'
+import { CircleAlert, Lock, RefreshCw, UserX, WifiOff, type LucideIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+
+function Notice({
+  icon: Icon,
+  tone = 'text-muted-foreground',
+  title,
+  children,
+  action,
+  testId,
+}: {
+  icon: LucideIcon
+  tone?: string
+  title: ReactNode
+  children: ReactNode
+  action?: ReactNode
+  testId: string
+}) {
+  return (
+    <div data-testid={testId} className="px-4 py-7 sm:px-6">
+      <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-card">
+        <Icon className={`size-5 ${tone}`} aria-hidden />
+      </div>
+      <h1 className="mt-4 text-lg leading-6 font-semibold">{title}</h1>
+      <p className="mt-1 max-w-prose text-[15px] leading-5 text-muted-foreground">{children}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  )
+}
+
+const ACTION = 'h-11 px-5'
+
+/** Nothing about the person is said here, not even whose profile it is. */
+export function ProfileNoAccess() {
+  return (
+    <Notice
+      testId="profile-no-access"
+      icon={Lock}
+      title={<Trans>Немає доступу до профілю</Trans>}
+      action={
+        <Button asChild variant="secondary" className={ACTION}>
+          <Link to="/">
+            <Trans>На головну</Trans>
+          </Link>
+        </Button>
+      }
+    >
+      <Trans>Якщо він потрібен для роботи, напишіть адміністратору</Trans>
+    </Notice>
+  )
+}
+
+export function ProfileNotFound() {
+  return (
+    <Notice
+      testId="profile-not-found"
+      icon={UserX}
+      title={<Trans>Профіль не знайдено</Trans>}
+      action={
+        <Button asChild variant="secondary" className={ACTION}>
+          <Link to="/">
+            <Trans>На головну</Trans>
+          </Link>
+        </Button>
+      }
+    >
+      <Trans>Можливо, користувача заархівовано. Перевірте фільтр «Архів» у списку</Trans>
+    </Notice>
+  )
+}
+
+function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
+  return (
+    <Button
+      variant="secondary"
+      className={`${ACTION} aria-disabled:cursor-default`}
+      aria-disabled={retrying || undefined}
+      aria-busy={retrying || undefined}
+      onClick={() => !retrying && onRetry()}
+    >
+      <RefreshCw
+        aria-hidden
+        className={retrying ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+      />
+      <Trans>Спробувати ще раз</Trans>
+    </Button>
+  )
+}
+
+/** The profile was never loaded: with no connection it comes by itself, after an error on request. */
+export function ProfileLoadFailed({
+  online,
+  retrying,
+  onRetry,
+}: {
+  online: boolean
+  retrying: boolean
+  onRetry: () => void
+}) {
+  return (
+    <div role="alert">
+      <Notice
+        testId="profile-load-failed"
+        icon={online ? CircleAlert : WifiOff}
+        tone={online ? 'text-destructive' : 'text-amber-300'}
+        title={
+          online ? <Trans>Не вдалося завантажити профіль</Trans> : <Trans>Немає з’єднання</Trans>
+        }
+        action={<RetryButton retrying={retrying} onRetry={onRetry} />}
+      >
+        <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
+      </Notice>
+    </div>
+  )
+}
+
+/** Over a profile that is in the cache: it can be read, and what is saved now will not arrive. */
+export function ProfileOffline() {
+  return (
+    <p
+      role="status"
+      data-testid="profile-offline"
+      className="mb-4 flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-5"
+    >
+      <WifiOff aria-hidden className="size-4 shrink-0 text-amber-300" />
+      <Trans>Немає з’єднання. Показано збережені дані, зміни зараз зберегти не вдасться.</Trans>
+    </p>
+  )
+}
+
+export function SectionEmpty({ children }: { children: ReactNode }) {
+  return <p className="py-3 text-[15px] leading-5 text-muted-foreground">{children}</p>
+}
+
+/** The rows of a section did not come: that is not the same as there being none. */
+export function SectionFailed({ query }: { query: { refetch: () => Promise<unknown> } }) {
+  const [retrying, setRetrying] = useState(false)
+  return (
+    <div role="alert" className="space-y-3 py-3">
+      <p className="text-[15px] leading-5">
+        <Trans>Не вдалося завантажити дані. Спробуйте ще раз</Trans>
+      </p>
+      <RetryButton
+        retrying={retrying}
+        onRetry={() => {
+          setRetrying(true)
+          void query.refetch().finally(() => setRetrying(false))
+        }}
+      />
+    </div>
+  )
+}
+
+export function SectionRowsSkeleton() {
+  const { t } = useLingui()
+  return (
+    <div role="status" aria-label={t`Завантаження`} className="pt-11">
+      <div className="divide-y divide-border border-y border-border bg-card sm:rounded-xl sm:border-x">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="flex h-[58px] items-center gap-3 px-4">
+            <Skeleton className="size-10 rounded-full" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** The geometry of the overview, so nothing moves when the data is there. */
+export function OverviewSkeleton() {
+  return (
+    <div className="space-y-4" aria-hidden data-testid="profile-skeleton">
+      {[4, 2, 1].map((rows) => (
+        <div key={rows}>
+          <div className="flex h-11 items-center">
+            <Skeleton className="h-3 w-20" />
+          </div>
+          <div className="border-y border-border bg-card sm:border-b-0 sm:bg-transparent">
+            {Array.from({ length: rows }, (_, row) => (
+              <div
+                key={row}
+                className="ml-4 flex flex-col gap-2 border-t border-border py-3 pr-4 first:border-t-0 sm:ml-0 sm:h-[45px] sm:flex-row sm:items-center sm:gap-4 sm:py-0"
+              >
+                <Skeleton className="h-3 w-24 sm:mr-12" />
+                <Skeleton className="h-4 w-48" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}

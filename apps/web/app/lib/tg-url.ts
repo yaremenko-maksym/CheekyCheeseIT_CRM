@@ -5,7 +5,7 @@
  *   - a handle with @:     `@username`          → `https://t.me/username`
  *   - already a full URL:  `https://t.me/chat` → `https://t.me/chat` (pass-through)
  *
- * Mirrors the pattern used in `UserProfileHeader.tsx` and `UserRow.tsx`.
+ * Mirrors the pattern used in `OverviewRecord.tsx` and `UserRow.tsx`.
  */
 export function tgUrl(value: string): string {
   if (value.startsWith('https://')) return value
@@ -34,7 +34,7 @@ export function tgDisplay(value: string): string {
 // can fall back to plain, non-clickable text instead of building a link out
 // of arbitrary free text. Reused (not duplicated) across every telegram-link
 // call site that renders untrusted-ish input: CandidateCard.tsx (public
-// vacancy-apply form), UserProfileHeader.tsx / UserRow.tsx (CRM-internal
+// vacancy-apply form), OverviewRecord.tsx / UserRow.tsx (CRM-internal
 // user profile — lower risk, but the same guard closes the same class of
 // footgun rather than leaving one validated path next to unvalidated ones).
 // ---------------------------------------------------------------------------

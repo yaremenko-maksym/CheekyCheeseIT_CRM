@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { FileText } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import type { Document, SessionUser } from '@crm/shared'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DocumentList } from '@/components/documents/document-list'
 import { DocumentDetailDialog } from '@/components/documents/document-detail-dialog'
 import { useDocuments } from '@/hooks/use-documents'
+import { RecordSection } from '../RecordSection'
 
 interface DocumentsTabProps {
   userId: string
@@ -24,35 +24,32 @@ export function DocumentsTab({ userId, viewer }: DocumentsTabProps) {
   const [detailOpen, setDetailOpen] = useState(false)
 
   return (
-    <Card data-testid="profile-documents-tab">
-      <CardHeader>
-        <CardTitle>
-          <Trans>Документи</Trans>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <DocumentList
-          documents={data ?? []}
-          loading={isLoading}
-          viewer={viewer}
-          onOpen={(doc) => {
-            setDetailDoc(doc)
-            setDetailOpen(true)
-          }}
-          emptyState={
-            <div className="rounded border border-dashed py-8 text-center text-sm text-muted-foreground">
-              <FileText className="mx-auto mb-2 h-8 w-8 opacity-40" />
+    <RecordSection title={<Trans>Документи</Trans>} testId="profile-documents-tab">
+      <DocumentList
+        documents={data ?? []}
+        loading={isLoading}
+        viewer={viewer}
+        onOpen={(doc) => {
+          setDetailDoc(doc)
+          setDetailOpen(true)
+        }}
+        emptyState={
+          <div className="space-y-3 py-3 text-[15px] leading-5">
+            <span className="flex size-11 items-center justify-center rounded-xl border border-border bg-card">
+              <FileText className="size-5 text-muted-foreground" aria-hidden />
+            </span>
+            <p>
               <Trans>Тут з’являться документи профілю</Trans>
-            </div>
-          }
-        />
-        <DocumentDetailDialog
-          open={detailOpen}
-          onOpenChange={setDetailOpen}
-          doc={detailDoc}
-          viewer={viewer}
-        />
-      </CardContent>
-    </Card>
+            </p>
+          </div>
+        }
+      />
+      <DocumentDetailDialog
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        doc={detailDoc}
+        viewer={viewer}
+      />
+    </RecordSection>
   )
 }
