@@ -153,7 +153,7 @@ export function ActiveTransactionsTable({
                 </Link>
               )
             }
-            date={tx.txDate}
+            date={row.txDate}
             action={actionOf(tx)}
             testId={`tx-row-${tx.id}`}
             statusTestId={`tx-status-badge-${tx.status.toLowerCase()}`}
