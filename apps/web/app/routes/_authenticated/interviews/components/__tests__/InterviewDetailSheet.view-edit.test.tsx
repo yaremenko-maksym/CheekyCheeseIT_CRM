@@ -126,6 +126,15 @@ describe('InterviewDetailSheet — read view first', () => {
     expect(screen.queryByRole('button', { name: 'Редагувати' })).not.toBeInTheDocument()
   })
 
+  it('every field of the form has its visible label', async () => {
+    // catches: a field named only by its placeholder, or a select with no name at all (WCAG 1.3.1)
+    const { user } = setup()
+    await openEdit(user)
+    expect(screen.getByRole('textbox', { name: 'Компанія' })).toBeInTheDocument()
+    const fields = [...screen.getAllByRole('textbox'), ...screen.getAllByRole('combobox')]
+    for (const field of fields as HTMLInputElement[]) expect(field.labels).toHaveLength(1)
+  })
+
   it('canEdit=false has no «Редагувати»', async () => {
     setup({ canEdit: false })
     expect(await screen.findByRole('heading', { name: 'Acme' })).toBeInTheDocument()

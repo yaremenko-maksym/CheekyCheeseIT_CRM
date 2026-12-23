@@ -115,6 +115,11 @@ function cardEl(company = 'Acme') {
   return screen.getByRole('button', { name: new RegExp(`^${company}`) })
 }
 
+/** The whole card surface: its button plus the date and the call link beside it. */
+function surfaceOf(company: string) {
+  return within(cardEl(company).closest<HTMLElement>('[role="listitem"]')!)
+}
+
 describe('KanbanColumn — call URL scheme allow-list (SR-M-1)', () => {
   it('renders no link at all for javascript:/data: URLs', async () => {
     // catches: an unsafe vacancy or call URL rendered as a clickable href (XSS via javascript:)
@@ -131,6 +136,14 @@ describe('KanbanColumn — call URL scheme allow-list (SR-M-1)', () => {
     expect(call).toHaveAttribute('href', 'http://meet.example/2')
     expect(call).toHaveAttribute('target', '_blank')
     expect(call).toHaveAttribute('rel', expect.stringContaining('noreferrer'))
+  })
+
+  it('keeps «Дзвінок» outside the card button', async () => {
+    // catches: a link nested in role=button, which screen readers flatten to text (WCAG 4.1.2)
+    await loadCatalog('uk')
+    renderColumn({ interviews: [card(null, 'https://meet.example/2')] })
+    expect(screen.getByRole('link', { name: 'Дзвінок' })).toBeInTheDocument()
+    expect(within(cardEl()).queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('draws no vacancy link on the card (the detail keeps «Відкрити вакансію»)', async () => {
@@ -199,9 +212,17 @@ describe('the board card (frame list-1440)', () => {
         },
       ],
     })
-    expect(within(cardEl('Acme')).getByText('14.11.2026')).toBeInTheDocument()
-    expect(within(cardEl('Beta')).getByText(/^18\.11/)).toBeInTheDocument()
-    expect(within(cardEl('Beta')).queryByText('14.11.2026')).toBeNull()
+    expect(surfaceOf('Acme').getByText('14.11.2026')).toBeInTheDocument()
+    expect(surfaceOf('Beta').getByText(/^18\.11/)).toBeInTheDocument()
+    expect(surfaceOf('Beta').queryByText('14.11.2026')).toBeNull()
+  })
+
+  it('a click on the date, outside the button, opens the card once', async () => {
+    // catches: only the button part of the card reacting to the pointer
+    await loadCatalog('uk')
+    const { onCardClick } = renderColumn()
+    fireEvent.click(surfaceOf('Acme').getByText('01.01.2026'))
+    expect(onCardClick).toHaveBeenCalledTimes(1)
   })
 
   it('a static card opens on click, Enter and Space', async () => {

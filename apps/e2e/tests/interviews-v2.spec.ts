@@ -109,7 +109,7 @@ test.describe('Interviews v2 — desktop board', () => {
     const sheet = await openDetail(page, 'Acme Corp')
 
     // Read view: no form fields, the edit entry point instead.
-    const company = sheet.getByRole('textbox', { name: L('Назва компанії') })
+    const company = sheet.getByRole('textbox', { name: L('Компанія') })
     await expect(company).toHaveCount(0)
     await expect(sheet.getByRole('link', { name: L('Відкрити вакансію') })).toHaveAttribute(
       'href',
@@ -132,7 +132,7 @@ test.describe('Interviews v2 — desktop board', () => {
 
     const again = await openDetail(page, 'Acme Corp')
     await again.getByRole('button', { name: L('Редагувати') }).click()
-    await again.getByRole('textbox', { name: L('Назва компанії') }).fill('Acme Holdings')
+    await again.getByRole('textbox', { name: L('Компанія') }).fill('Acme Holdings')
     await detail.getByRole('button', { name: L('Зберегти'), exact: true }).click()
     await expect(page.getByText(L('Співбесіду збережено'))).toBeVisible()
     expect(board.edits).toHaveLength(1)

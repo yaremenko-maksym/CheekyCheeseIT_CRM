@@ -727,7 +727,7 @@ test.describe('Interviews (Kanban) page', () => {
       // Make the form dirty (the redesigned detail opens read-only; «Редагувати» shows the form)
       await sheet.getByRole('button', { name: assertInCatalog(uk, 'Редагувати') }).click()
       await sheet
-        .getByRole('textbox', { name: assertInCatalog(uk, 'Назва компанії') })
+        .getByRole('textbox', { name: assertInCatalog(uk, 'Компанія') })
         .fill('Changed Corp')
 
       // Close via Escape → should show unsaved-changes dialog, NOT close sheet

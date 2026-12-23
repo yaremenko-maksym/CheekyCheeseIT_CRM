@@ -39,7 +39,7 @@ function ResubmittedMark({ interview }: { interview: InterviewDto }) {
   )
 }
 
-/** What a card shows (frame list-1440): company, senior, HR, date and the call link. */
+/** What a card shows (frame list-1440): company, senior, HR; `CardMeta` holds the last line. */
 function CardBody({
   interview,
   showSenior,
@@ -49,9 +49,7 @@ function CardBody({
   showSenior: boolean
   reserveActions?: boolean
 }) {
-  const locale = useLocale()
   const hrName = interview.hrName
-  const callHref = interview.callUrl ? safeHttpUrl(interview.callUrl) : null
   const line = 'mt-0.5 text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]'
 
   return (
@@ -72,28 +70,36 @@ function CardBody({
           <Trans>HR {hrName}</Trans>
         </p>
       )}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <span className="tabular-nums text-muted-foreground">
-          {formatInterviewWhen(interview, locale)}
-        </span>
-        {callHref && (
-          <a
-            href={callHref}
-            target="_blank"
-            rel="noreferrer"
-            // the card around the link opens the detail; the link only joins the call
-            onClick={(event) => event.stopPropagation()}
-            className={cn(
-              'inline-flex min-h-6 items-center gap-1 rounded-sm text-primary',
-              'hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            )}
-          >
-            <Video aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <Trans>Дзвінок</Trans>
-          </a>
-        )}
-      </div>
     </>
+  )
+}
+
+/** The date and the call link. Beside the card's button: a button may not hold a link (WCAG 4.1.2). */
+function CardMeta({ interview }: { interview: InterviewDto }) {
+  const locale = useLocale()
+  const callHref = interview.callUrl ? safeHttpUrl(interview.callUrl) : null
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <span className="tabular-nums text-muted-foreground">
+        {formatInterviewWhen(interview, locale)}
+      </span>
+      {callHref && (
+        <a
+          href={callHref}
+          target="_blank"
+          rel="noreferrer"
+          // the card around the link opens the detail; the link only joins the call
+          onClick={(event) => event.stopPropagation()}
+          className={cn(
+            'inline-flex min-h-6 items-center gap-1 rounded-sm text-primary',
+            'hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          )}
+        >
+          <Video aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          <Trans>Дзвінок</Trans>
+        </a>
+      )}
+    </div>
   )
 }
 
@@ -154,10 +160,20 @@ export function InterviewCard({
   selected?: boolean
   onMove?: () => void
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
     id: interview.id,
     disabled: !draggable,
   })
+  // the pointer grabs the whole card, the keyboard only its button
+  const { onKeyDown: onDragKeyDown, ...pointerListeners } = listeners ?? {}
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -166,11 +182,9 @@ export function InterviewCard({
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // keys pressed on a control inside the card (the call link) are not the card's
-    if (event.target !== event.currentTarget) return
     // Space picks the card up; Enter opens it, unless it is in the air (then Enter drops it)
     if (draggable && (isDragging || event.key !== 'Enter')) {
-      listeners?.onKeyDown?.(event)
+      onDragKeyDown?.(event)
       return
     }
     if (event.key === 'Enter' || event.key === ' ') {
@@ -184,20 +198,27 @@ export function InterviewCard({
     // drag listeners or the card's onClick
     <div ref={setNodeRef} style={style} className="group/card relative">
       <div
-        {...(draggable ? attributes : { role: 'button', tabIndex: 0 })}
-        {...(draggable ? listeners : {})}
-        aria-current={selected ? 'true' : undefined}
+        {...(draggable ? pointerListeners : {})}
+        // a click anywhere on the card opens it; the button inside is its keyboard and AT twin
         onClick={onClick}
-        onKeyDown={onKeyDown}
         className={cn(
           CARD_CLASS,
-          'min-h-6 cursor-pointer select-none transition-colors duration-150',
+          'cursor-pointer select-none transition-colors duration-150',
           'hover:border-border hover:bg-accent/40',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'has-[[role=button]:focus-visible]:ring-2 has-[[role=button]:focus-visible]:ring-ring',
           selected && SELECTED_CLASS,
         )}
       >
-        <CardBody interview={interview} showSenior={showSenior} reserveActions={!!onMove} />
+        <div
+          ref={setActivatorNodeRef}
+          {...(draggable ? attributes : { role: 'button', tabIndex: 0 })}
+          aria-current={selected ? 'true' : undefined}
+          onKeyDown={onKeyDown}
+          className="min-h-6 focus-visible:outline-none"
+        >
+          <CardBody interview={interview} showSenior={showSenior} reserveActions={!!onMove} />
+        </div>
+        <CardMeta interview={interview} />
       </div>
       {onMove && <CardActions onMove={onMove} visible={selected} title={interview.companyName} />}
     </div>
@@ -216,6 +237,7 @@ export function InterviewCardStatic({
   return (
     <div className={cn(CARD_CLASS, 'cursor-grabbing select-none opacity-95 shadow-2xl')}>
       <CardBody interview={interview} showSenior={showSenior} />
+      <CardMeta interview={interview} />
     </div>
   )
 }

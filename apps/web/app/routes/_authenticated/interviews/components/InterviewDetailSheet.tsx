@@ -113,6 +113,7 @@ function FieldRow({
   /** task-mobile-keyboards.md — set 'url' for a link field (vacancyUrl) to get the right mobile keyboard + anti-autocorrect attrs. */
   inputType?: 'url'
 }): React.JSX.Element {
+  const id = useId()
   return (
     <form.Field
       name={name}
@@ -127,9 +128,12 @@ function FieldRow({
         const hasError = field.state.meta.isTouched && field.state.meta.errors.length > 0
         return (
           <div className="space-y-1">
-            <Label className={cn('text-xs', hasError && 'text-destructive')}>{label}</Label>
+            <Label htmlFor={id} className={cn('text-xs', hasError && 'text-destructive')}>
+              {label}
+            </Label>
             {textarea ? (
               <Textarea
+                id={id}
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
@@ -139,6 +143,7 @@ function FieldRow({
               />
             ) : (
               <Input
+                id={id}
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
@@ -162,6 +167,7 @@ function FieldRow({
 
 function InterviewEditForm({ form }: { form: InterviewForm }): React.JSX.Element {
   const { t } = useLingui()
+  const domainId = useId()
   return (
     <div className="flex flex-col gap-4">
       <div className="space-y-3">
@@ -192,10 +198,11 @@ function InterviewEditForm({ form }: { form: InterviewForm }): React.JSX.Element
         <form.Field name="notesDomain">
           {(field) => (
             <div className="space-y-1">
-              <Label className="text-xs">
+              <Label htmlFor={domainId} className="text-xs">
                 <Trans>Домен</Trans>
               </Label>
               <select
+                id={domainId}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
