@@ -3,7 +3,12 @@
  * list refetch are both deferred here, so each phase of the guard is observable.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { msg } from '@lingui/core/macro'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -144,6 +149,19 @@ describe('a restore that did not go through', () => {
       holdsValues: false,
     })
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('offline it fails at once and is not sent after a reconnect (H-4)', async () => {
+    onlineManager.setOnline(false)
+    try {
+      post.mockRejectedValue(new Error('Network Error'))
+      expect(await press()).toMatchObject({ state: 'unknown' })
+      onlineManager.setOnline(true)
+      await settle()
+      expect(post).toHaveBeenCalledTimes(1)
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('is sent again from there, and a success ends it', async () => {

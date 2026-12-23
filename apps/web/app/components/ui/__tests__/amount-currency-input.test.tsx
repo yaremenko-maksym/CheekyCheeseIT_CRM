@@ -7,7 +7,7 @@
  * and text it cannot read is explained under the field.
  */
 import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -197,6 +197,28 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     )
     // eslint-disable-next-line testing-library/no-node-access -- the skeleton has no role or test id
     expect(document.querySelector('.animate-pulse')).toBeInTheDocument()
+  })
+
+  // V-3: the strip used to stay, coloured and empty.
+  it('the rate did not load: no strip at all, only while it is asked for', async () => {
+    let fail!: (reason: unknown) => void
+    mockApiGet.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AmountCurrencyInput
+          amount="10"
+          currency="EUR"
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('amount-currency-rate')).toBeInTheDocument()
+    fail(new Error('offline'))
+    await waitFor(() => expect(screen.queryByTestId('amount-currency-rate')).toBeNull())
   })
 })
 

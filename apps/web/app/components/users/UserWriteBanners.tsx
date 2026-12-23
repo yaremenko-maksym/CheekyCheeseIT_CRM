@@ -45,7 +45,7 @@ function Email({ children }: { children: string }) {
   ))
 }
 
-function Title({ write, name }: { write: Write; name: string }) {
+export function WriteTitle({ write, name }: { write: Write; name: string }) {
   const { kind, state, reloaded } = write
   // Stryker disable next-line StringLiteral: only a create after a reload has none, and its title does not name one
   const email = write.email ?? ''
@@ -104,9 +104,12 @@ function Title({ write, name }: { write: Write; name: string }) {
   return <Trans>Не вдалося позначити контракт готовим до підписання: {name}</Trans>
 }
 
-function Detail({ write }: { write: Write }) {
-  const { kind, state, reloaded, checkFailed, onOpen } = write
+export function WriteDetail({ write }: { write: Write }) {
+  const { kind, state, reloaded, checkFailed, stillRunning, onOpen } = write
   if (checkFailed) return <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans>
+  if (stillRunning && state === 'unknown') {
+    return <Trans>Сервер ще може обробляти запит. Перевірте ще раз за хвилину.</Trans>
+  }
   const form = kind === 'edit' || kind === 'contract' || kind === 'ready'
   if (!form) return null
   if (reloaded) {
@@ -267,10 +270,10 @@ export function UserWriteBanners({
               <Icon aria-hidden className={cn('mt-0.5 h-4 w-4 shrink-0', icon)} />
               <div className="min-w-0 [overflow-wrap:break-word]">
                 <p className="font-medium">
-                  <Title write={write} name={nameOf(write)} />
+                  <WriteTitle write={write} name={nameOf(write)} />
                 </p>
                 <p className="text-muted-foreground empty:hidden">
-                  <Detail write={write} />
+                  <WriteDetail write={write} />
                 </p>
               </div>
             </div>
@@ -310,7 +313,7 @@ export function UserWriteBanners({
         >
           <span className="min-w-0 flex-1 [overflow-wrap:break-word]">
             <Trans>
-              Ще {folded.length}: <Title write={folded[0]} name={nameOf(folded[0])} />
+              Ще {folded.length}: <WriteTitle write={folded[0]} name={nameOf(folded[0])} />
             </Trans>
           </span>
           <span className="font-medium text-primary">

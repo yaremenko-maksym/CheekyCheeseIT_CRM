@@ -2,6 +2,7 @@ import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Percent } from 'lucide-react'
 import {
+  MAX_TRANSACTION_AMOUNT,
   SALARY_AMOUNT_DECIMAL_PLACES,
   SALARY_REQUIRED_ROLES,
   type UserProfileDto,
@@ -11,6 +12,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { Button } from '@/components/ui/button'
 import { ShareSlider } from '@/components/ui/share-slider'
 import { translateZodCode } from '@/lib/axios-utils'
+import { convertAmount, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
 import { useFieldIssue } from '../form-issues'
 import { Field, Section, FieldNote } from '../section'
 import { NEW_SENIOR_SHARE_PERCENT } from './form-defaults'
@@ -29,6 +31,7 @@ interface FinanceSectionProps {
     | null
   /** ADMIN viewer: only he sees and sets a MANAGER's share of net profit (#1578 SR-H-1). */
   canSetManagerShare?: boolean
+  exchangeRates?: ExchangeRates | undefined
   /** The salary needs an exchange rate that did not load. */
   rateRetry?: { run: () => void; pending: boolean } | undefined
 }
@@ -44,6 +47,7 @@ export function FinanceSection({
   isCreate,
   editingUser,
   canSetManagerShare = false,
+  exchangeRates,
   rateRetry,
 }: FinanceSectionProps) {
   const { t } = useLingui()
@@ -216,6 +220,15 @@ export function FinanceSection({
                         currencyLabel={t`Валюта`}
                         placeholder="0"
                         maxDecimals={SALARY_AMOUNT_DECIMAL_PLACES}
+                        // The salary is limited in USD, after the conversion.
+                        maxAmount={
+                          convertAmount(
+                            MAX_TRANSACTION_AMOUNT,
+                            'USD',
+                            curField.state.value,
+                            exchangeRates,
+                          ) ?? Infinity
+                        }
                         error={salaryIssue}
                         errorTestId="user-monthly-salary-error"
                       />

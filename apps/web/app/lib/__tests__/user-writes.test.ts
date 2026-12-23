@@ -187,6 +187,16 @@ describe('a page reload', () => {
     expect(stored()).toBeNull()
   })
 
+  // H-1: the reloaded page must still know that the server may not be done.
+  it('keeps when the write was sent', async () => {
+    store.restoreWrites('admin-1')
+    store.putWrite(write({ sentAt: 1234 }))
+    await load()
+    store.restoreWrites('admin-1')
+    const { result } = renderHook(() => store.useWrites())
+    expect(result.current).toMatchObject([{ state: 'unknown', sentAt: 1234 }])
+  })
+
   it('does not keep what an open form already said, nor a user found by a check', () => {
     store.restoreWrites('admin-1')
     store.putWrite(write({ open: true, state: 'failed' }))
@@ -238,6 +248,36 @@ describe('a page reload', () => {
     expect(() => store.putWrite(write())).not.toThrow()
     expect(store.findWrite('w')).toBeDefined()
     spy.mockRestore()
+  })
+})
+
+// H-1: a second PATCH must not race one the server may still carry out.
+describe('an edit nobody knows the outcome of', () => {
+  it.each([
+    ['just sent', 0, true],
+    ['at 74.999 s', 74_999, true],
+    ['at 75 s', 75_000, false],
+  ])('the server may still work on it: %s, %i ms', (_, age, running) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+    expect(store.mayStillRun(write({ sentAt: 1_800_000_000_000 - age }))).toBe(running)
+    now.mockRestore()
+  })
+
+  it('nothing that was sent does not run', () => {
+    expect(store.mayStillRun(write())).toBe(false)
+    expect(store.mayStillRun(undefined)).toBe(false)
+  })
+
+  it.each<[Partial<Write>, boolean]>([
+    [{ state: 'pending' }, true],
+    [{ state: 'unknown' }, true],
+    [{ state: 'failed' }, false],
+    [{ state: 'unchanged' }, false],
+    [{ state: 'conflict' }, false],
+    [{ kind: 'archive' }, false],
+    [{ userId: 'u-2' }, false],
+  ])('%j holds the next edit of u-1: %s', (over, held) => {
+    expect(store.isUnsettledEdit(write(over), 'u-1')).toBe(held)
   })
 })
 

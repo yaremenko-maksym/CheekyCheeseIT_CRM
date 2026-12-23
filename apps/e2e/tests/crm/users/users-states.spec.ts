@@ -87,6 +87,8 @@ test.describe('Users: states of the form', () => {
       await expect(form(page).getByText(/Не вдалося завантажити курс валют/)).toBeVisible({
         timeout: 20_000,
       })
+      // Without a rate there is no strip for it (V-3).
+      await expect(page.getByTestId('amount-currency-rate')).toHaveCount(0)
       await retry.scrollIntoViewIfNeeded()
     })
   })
@@ -97,7 +99,12 @@ test.describe('Users: states of the form', () => {
     await create(page)
     await page.getByTestId('user-dialog-submit').click()
     await expect(page.getByTestId('user-create-result')).toBeVisible()
-    await onEveryWidth(page, 'create-result', form(page))
+    await onEveryWidth(page, 'create-result', form(page), async (width) => {
+      if (width >= 640) return
+      // Frame create-result-375: in the middle of the sheet, not of the column beside «Назад» (V-1).
+      const box = await page.getByTestId('user-create-add-contract').boundingBox()
+      expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - width / 2)).toBeLessThanOrEqual(1)
+    })
     await page.getByTestId('wizard-back-btn').click()
     await toStep(page, 1)
     await expect(page.getByTestId('user-form-lock-note')).toBeVisible()

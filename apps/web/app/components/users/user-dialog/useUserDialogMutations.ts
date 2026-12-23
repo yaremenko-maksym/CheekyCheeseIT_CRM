@@ -4,7 +4,7 @@ import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { employeeContractSchema, type UserProfileDto } from '@crm/shared'
 import type { MessageDescriptor } from '@lingui/core'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { contractKeys } from '@/components/user-profile/contract/useEmployeeContract'
 import { isStillSignedInAs } from '@/context/auth'
@@ -14,6 +14,7 @@ import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import {
   dropWrite,
   findWrite,
+  mayStillRun,
   patchWrite,
   putWrite,
   readAllUsers,
@@ -22,7 +23,7 @@ import {
 import { editOutcome } from './edit-outcome'
 import type { CreateRequest, EditRequest, UserFormValue } from './requests'
 
-/** The profile PATCH of an edit saved; only the manager-share PATCH after it failed. */
+/** The profile PATCH of an edit saved; the manager-share PATCH after it was refused or unanswered. */
 export class ManagerShareNotSavedError extends Error {
   constructor(readonly original: unknown) {
     super()
@@ -48,6 +49,7 @@ export class NotSentError extends Error {
 export class OtherViewerError extends Error {}
 
 export function isUnknownOutcome(error: unknown): boolean {
+  if (error instanceof ManagerShareNotSavedError) return isUnknownOutcome(error.original)
   return error instanceof NotSentError ? error.afterUnknown : hasNoAnswer(error)
 }
 
@@ -81,7 +83,6 @@ export interface EditSubmit {
   hrIds: string[]
   /** The user was created in this form: the save goes on to the next step instead of closing it. */
   created: boolean
-  afterUnknown: boolean
 }
 
 export interface ContractSubmit {
@@ -149,6 +150,12 @@ export function useUserDialogMutations({
     })
     if (!same) throw new OtherViewerError()
   }
+  const sentBefore = useRef(false)
+  /** The first send of a form is the press itself; every later one asks who is signed in now. */
+  const assertRepeated = async (afterUnknown: boolean) => {
+    if (sentBefore.current) await assertSameViewer(afterUnknown)
+    sentBefore.current = true
+  }
   const begin = (write: Pick<Write, 'kind' | 'userId' | 'name' | 'email'>) =>
     putWrite({
       ...write,
@@ -183,7 +190,7 @@ export function useUserDialogMutations({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async ({ request, afterUnknown }: CreateSubmit) => {
-      if (afterUnknown) await assertSameViewer(afterUnknown)
+      await assertRepeated(afterUnknown)
       if (request.kind === 'drop') {
         const res = await api.post<{ user: UserProfileDto; team?: { id: string } }>(
           '/users/drops',
@@ -323,24 +330,37 @@ export function useUserDialogMutations({
     }
   }
 
+  /** The profile part of an edit whose share has no answer: a retry sends the share alone (H-3). */
+  const profileSaved = useRef<{ body: string; user: UserProfileDto } | null>(null)
+  const markSent = () => patchWrite(writeId, { sentAt: Date.now() })
   const updateMutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     // task-manager-share-slider AC 3: a changed manager share goes through the existing ADMIN-only
     // setter after the profile PATCH (no second write path).
-    mutationFn: async ({ userId, request, created, afterUnknown }: EditSubmit) => {
+    mutationFn: async ({ userId, request }: EditSubmit) => {
       const { managerSharePercent, ...data } = request
-      if (created || afterUnknown) await assertSameViewer(afterUnknown)
-      const res = await api.patch<UserProfileDto>(`/users/${userId}`, data)
+      // Never after an unknown outcome: such a form stays shut until a check has settled it.
+      await assertRepeated(false)
+      const body = JSON.stringify(data)
+      let user = profileSaved.current?.body === body ? profileSaved.current.user : null
+      if (!user) {
+        profileSaved.current = null
+        markSent()
+        user = (await api.patch<UserProfileDto>(`/users/${userId}`, data)).data
+      }
       if (managerSharePercent !== undefined) {
         try {
           await assertSameViewer()
+          markSent()
           await api.patch(`/users/${userId}/manager-share`, { managerSharePercent })
         } catch (error) {
-          throw error instanceof OtherViewerError ? error : new ManagerShareNotSavedError(error)
+          if (error instanceof OtherViewerError) throw error
+          if (isUnknownOutcome(error)) profileSaved.current = { body, user }
+          throw new ManagerShareNotSavedError(error)
         }
       }
-      return res.data
+      return user
     },
     // PR #1611 round 1 (CR-M-2): a failed share PATCH comes after a saved profile PATCH, so the
     // lists refresh on any outcome, not only on success.
@@ -350,10 +370,9 @@ export function useUserDialogMutations({
     },
     onMutate: ({ userId, before }) => begin({ kind: 'edit', userId, name: before.displayName }),
     onError: (error, submit) => {
-      // The profile is saved, so there is nothing to find out: the next save sends the share again.
       const shareOnly = error instanceof ManagerShareNotSavedError
-      const unknown = !shareOnly && isUnknownOutcome(error)
-      end(error, unknown, () => checkEdited(submit))
+      const unknown = isUnknownOutcome(error)
+      end(error, unknown, () => checkEdited(submit, shareOnly))
       if (shareOnly || unknown) onMaybeSaved(submit)
     },
     onSuccess: (user, submit) => {
@@ -375,8 +394,14 @@ export function useUserDialogMutations({
     },
   })
 
-  const checkEdited = async (submit: EditSubmit) => {
-    const { userId, request, before } = submit
+  /** `shareOnly`: the profile is saved, so the manager share is all there is to find out. */
+  const checkEdited = async (submit: EditSubmit, shareOnly: boolean) => {
+    const { userId, before } = submit
+    const request = shareOnly
+      ? { managerSharePercent: submit.request.managerSharePercent }
+      : submit.request
+    // Judged by when the values are asked for: the write may land right after they were read.
+    const early = mayStillRun(findWrite(writeId))
     const { data } = await api.get<{ user: UserProfileDto }>(`/users/${userId}`)
     const outcome = editOutcome(request, before, data.user)
     return () => {
@@ -390,6 +415,10 @@ export function useUserDialogMutations({
           updateMutation.reset()
           onSaved(data.user, submit)
         } else onClose()
+        return
+      }
+      if (outcome === 'unchanged' && early) {
+        patchWrite(writeId, { stillRunning: true })
         return
       }
       patchWrite(writeId, { state: outcome })

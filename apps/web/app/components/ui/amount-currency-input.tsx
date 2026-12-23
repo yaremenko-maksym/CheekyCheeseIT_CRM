@@ -226,9 +226,10 @@ export function AmountCurrencyInput({
         </div>
       )}
 
-      {/* Conversion hint for EUR/UAH/USD */}
+      {/* Conversion hint for EUR/UAH/USD; without a rate there is nothing to say */}
       {needsRate && (isFetching || rates) && (
         <div
+          data-testid="amount-currency-rate"
           className={cn(
             'flex items-center gap-2 rounded-md border px-3 py-2 text-xs',
             isFetching ? 'border-border/50' : 'border-blue-500/20 bg-blue-500/5 text-blue-400',

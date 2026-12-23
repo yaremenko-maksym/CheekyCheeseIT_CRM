@@ -159,6 +159,13 @@ describe('UserFormPanel', () => {
     expect(screen.getByTestId('second')).toBeInTheDocument()
   })
 
+  it('a way out that is not answered now cannot be pressed (H-5)', () => {
+    const { rerender } = render(panel({ closeDisabled: true }))
+    expect(screen.getByTestId('user-dialog-cancel')).toHaveAttribute('aria-disabled', 'true')
+    rerender(panel())
+    expect(screen.getByTestId('user-dialog-cancel')).not.toHaveAttribute('aria-disabled')
+  })
+
   it('a phone has the sheet, not the side panel', () => {
     setWidth(375)
     render(panel())

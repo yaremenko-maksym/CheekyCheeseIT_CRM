@@ -33,8 +33,10 @@ import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePend
 import { UserArchiveImpact, UserArchiveImpactSummary } from '@/components/archive/UserArchiveImpact'
 import { isPlainUserArchive, isUserArchiveImpact } from '@/hooks/use-archive'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { FormAlert } from './user-dialog/FormAlert'
+import { LeaveConfirm } from './user-dialog/UserFormConfirms'
 
 const archiveWriteId = (userId: string) => `archive-${userId}`
 
@@ -192,6 +194,20 @@ function ArchiveDialog({
       } else fail(sent.shown)
     },
   })
+
+  // With the dialog closed too: only this page tells how the archive ended (§2.9.5).
+  const leaving = useLeaveGuard(mutation.isPending)
+  const leaveConfirm = (
+    <LeaveConfirm
+      open={leaving.status === 'blocked'}
+      reason="writing"
+      email={user.email}
+      // Stryker disable next-line OptionalChaining: the question is open only while blocked, when `reset` exists
+      onStay={() => leaving.reset?.()}
+      // Stryker disable next-line OptionalChaining: the question is open only while blocked, when `proceed` exists
+      onLeave={() => leaving.proceed?.()}
+    />
+  )
 
   /** Without an impact the banner may send it again; the write asks for the impact first anyway. */
   const fail = (shown: UserImpact | undefined) => {
@@ -431,56 +447,62 @@ function ArchiveDialog({
 
   if (phone) {
     return (
-      <BottomSheet
-        open={open}
-        onOpenChange={handleClose}
-        closeLabel={closeLabel}
-        title={<Trans>Архівувати</Trans>}
-        description={description}
-        footer={submitButton}
-      >
-        {body}
-        {/* Always there, two lines high, and in view over a scrolled impact. */}
-        <div
-          role="status"
-          className={cn(
-            // Stryker disable next-line StringLiteral: layout only, the E2E measures the sheet
-            'sticky -bottom-4 mt-1 -mb-4 min-h-12 pb-2 text-sm text-amber-300',
-            mutation.data === 'changed' ? 'bg-card' : 'pointer-events-none',
-          )}
+      <>
+        <BottomSheet
+          open={open}
+          onOpenChange={handleClose}
+          closeLabel={closeLabel}
+          title={<Trans>Архівувати</Trans>}
+          description={description}
+          footer={submitButton}
         >
-          {status}
-        </div>
-      </BottomSheet>
+          {body}
+          {/* Always there, two lines high, and in view over a scrolled impact. */}
+          <div
+            role="status"
+            className={cn(
+              // Stryker disable next-line StringLiteral: layout only, the E2E measures the sheet
+              'sticky -bottom-4 mt-1 -mb-4 min-h-12 pb-2 text-sm text-amber-300',
+              mutation.data === 'changed' ? 'bg-card' : 'pointer-events-none',
+            )}
+          >
+            {status}
+          </div>
+        </BottomSheet>
+        {leaveConfirm}
+      </>
     )
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <CrmDialogContent maxWidth="sm:max-w-[520px]" data-testid="archive-confirm-dialog">
-        <CrmDialogHeader>
-          <DialogTitle>
-            <Trans>Архівувати користувача</Trans>
-          </DialogTitle>
-          <DialogDescription className="sr-only">{description}</DialogDescription>
-        </CrmDialogHeader>
-        {/* One height for every state: the impact arrives (or fails) without moving the buttons. A
+    <>
+      <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+        <CrmDialogContent maxWidth="sm:max-w-[520px]" data-testid="archive-confirm-dialog">
+          <CrmDialogHeader>
+            <DialogTitle>
+              <Trans>Архівувати користувача</Trans>
+            </DialogTitle>
+            <DialogDescription className="sr-only">{description}</DialogDescription>
+          </CrmDialogHeader>
+          {/* One height for every state: the impact arrives (or fails) without moving the buttons. A
             short window takes it from the body, never from the buttons. */}
-        <CrmDialogBody data-testid="archive-body" className="h-60 min-h-0 flex-initial pb-2">
-          {body}
-        </CrmDialogBody>
-        {/* Always there, two lines on a phone and one above it, so the notice moves nothing. */}
-        <div role="status" className="min-h-10 shrink-0 px-6 text-sm text-amber-300 sm:min-h-5">
-          {status}
-        </div>
-        {/* Two equal halves from a tablet up (owner 2026-12-06); stacked on a phone. */}
-        <CrmDialogFooter className="border-t-0 pb-6 sm:grid sm:grid-cols-2">
-          <Button variant="secondary" className="pointer-coarse:h-11" onClick={handleClose}>
-            {closeLabel}
-          </Button>
-          {submitButton}
-        </CrmDialogFooter>
-      </CrmDialogContent>
-    </Dialog>
+          <CrmDialogBody data-testid="archive-body" className="h-60 min-h-0 flex-initial pb-2">
+            {body}
+          </CrmDialogBody>
+          {/* Always there, two lines on a phone and one above it, so the notice moves nothing. */}
+          <div role="status" className="min-h-10 shrink-0 px-6 text-sm text-amber-300 sm:min-h-5">
+            {status}
+          </div>
+          {/* Two equal halves from a tablet up (owner 2026-12-06); stacked on a phone. */}
+          <CrmDialogFooter className="border-t-0 pb-6 sm:grid sm:grid-cols-2">
+            <Button variant="secondary" className="pointer-coarse:h-11" onClick={handleClose}>
+              {closeLabel}
+            </Button>
+            {submitButton}
+          </CrmDialogFooter>
+        </CrmDialogContent>
+      </Dialog>
+      {leaveConfirm}
+    </>
   )
 }

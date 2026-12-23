@@ -5,6 +5,7 @@ import {
   ContractNotReadyError,
   isUnknownOutcome,
   ManagerShareNotSavedError,
+  NotSentError,
   type CreateFailure,
 } from './useUserDialogMutations'
 
@@ -152,7 +153,9 @@ export function CreateFailureAlert({
         )
       }
     >
-      {getApiErrorMessage(error, t`Сервер відхилив запит.`)}{' '}
+      {error instanceof NotSentError
+        ? t`Перевірка не вдалася. Спробуйте ще раз.`
+        : getApiErrorMessage(error, t`Сервер відхилив запит.`)}{' '}
       <Trans>Нічого не створено, введене залишилось у формі.</Trans>
     </FormAlert>
   )
@@ -171,9 +174,17 @@ interface CheckedProps {
   checkFailed: boolean | undefined
 }
 
-const NoAnswer = ({ checkFailed }: { checkFailed: boolean | undefined }) =>
+const NoAnswer = ({
+  checkFailed,
+  stillRunning,
+}: {
+  checkFailed: boolean | undefined
+  stillRunning?: boolean | undefined
+}) =>
   checkFailed ? (
     <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans>
+  ) : stillRunning ? (
+    <Trans>Сервер ще може обробляти запит. Перевірте ще раз за хвилину.</Trans>
   ) : (
     <Trans>Відповідь не надійшла. Введене залишилось у формі.</Trans>
   )
@@ -194,26 +205,42 @@ export function ConflictNotice() {
   )
 }
 
-export function EditFailureAlert({ error, checked, checkFailed }: CheckedProps) {
+export function EditFailureAlert({
+  error,
+  checked,
+  checkFailed,
+  stillRunning,
+}: CheckedProps & {
+  /** The last check found nothing saved, but the server may not be done yet. */
+  stillRunning: boolean | undefined
+}) {
   const { t } = useLingui()
-  if (error instanceof ManagerShareNotSavedError) {
-    return (
-      <FormAlert
-        testId="user-edit-share-failed"
-        title={<Trans>Профіль збережено, але частку менеджера не збережено</Trans>}
-      >
-        {getApiErrorMessage(error.original, t`Спробуйте зберегти частку ще раз`)}
-      </FormAlert>
-    )
-  }
+  const shareOnly = error instanceof ManagerShareNotSavedError
   if (isUnknownOutcome(error) && !checked) {
     return (
       <FormAlert
         tone="unknown"
         testId="user-edit-unknown"
-        title={<Trans>Невідомо, чи зміни збережено</Trans>}
+        title={
+          shareOnly ? (
+            <Trans>Профіль збережено, але невідомо, чи збережено частку менеджера</Trans>
+          ) : (
+            <Trans>Невідомо, чи зміни збережено</Trans>
+          )
+        }
       >
-        <NoAnswer checkFailed={checkFailed} />
+        <NoAnswer checkFailed={checkFailed} stillRunning={stillRunning} />
+      </FormAlert>
+    )
+  }
+  if (shareOnly) {
+    const retry = t`Спробуйте зберегти частку ще раз`
+    return (
+      <FormAlert
+        testId="user-edit-share-failed"
+        title={<Trans>Профіль збережено, але частку менеджера не збережено</Trans>}
+      >
+        {checked ? retry : getApiErrorMessage(error.original, retry)}
       </FormAlert>
     )
   }

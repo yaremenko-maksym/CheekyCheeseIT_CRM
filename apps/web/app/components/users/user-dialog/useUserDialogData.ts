@@ -111,8 +111,9 @@ export function useUserDialogData({ open, isCreate, isEdit, editingUser }: UseUs
     allUsers,
     projects,
     exchangeRates: rates.data,
-    // Neither loaded nor on their way (offline a query is parked, which nobody can wait out).
-    ratesFailed: !rates.data && rates.fetchStatus !== 'fetching',
+    // Read only while the amount in the form has no usable rate: then none is on its way either
+    // (offline a query is parked, which nobody can wait out).
+    ratesFailed: rates.fetchStatus !== 'fetching',
     /** They failed before, so a new try is the person's own. */
     ratesRetried: rates.errorUpdateCount > 0,
     retryRates: () => void rates.refetch(),

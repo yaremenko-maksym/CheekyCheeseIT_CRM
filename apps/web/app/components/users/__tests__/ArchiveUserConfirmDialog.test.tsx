@@ -47,6 +47,14 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
+const { blocker } = vi.hoisted(() => ({
+  blocker: vi.fn((_: { disabled: boolean }): object => ({ status: 'idle' })),
+}))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  useBlocker: blocker,
+}))
+
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import { createQueryClient } from '@/lib/query-client'
@@ -1217,6 +1225,46 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     await act(async () => ok({ data: {} }))
     expect(await undoButton()).toBeInTheDocument()
     expect(findWrite(WRITE)).toBeUndefined()
+  })
+
+  // M-1, spec §2.9.5.
+  it.each([
+    ['done', true],
+    ['refused', false],
+  ])('the page is held while it runs, closed too, and let go once it is %s', async (_, works) => {
+    const held = () => blocker.mock.calls.at(-1)?.[0].disabled === false
+    const { ok, fail } = await closePending()
+    expect(held()).toBe(true)
+    await act(async () => (works ? ok({ data: {} }) : fail(REFUSED)))
+    await vi.waitFor(() => expect(held()).toBe(false))
+  })
+
+  it.each([1280, 375])('at %i leaving asks: stay keeps the page, close goes on', async (width) => {
+    const { happyDOM } = window as unknown as {
+      happyDOM: { setViewport(v: { width: number }): void }
+    }
+    happyDOM.setViewport({ width })
+    const blocked = { status: 'blocked', proceed: vi.fn(), reset: vi.fn() }
+    blocker.mockImplementation(({ disabled }) => (disabled ? { status: 'idle' } : blocked))
+    try {
+      del.mockReturnValueOnce(new Promise(() => {}))
+      renderPage()
+      fireEvent.click(screen.getByText('open'))
+      await screen.findByTestId('archive-plain-confirm')
+      expect(screen.queryByTestId('user-dialog-leave')).toBeNull()
+      fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+      expect(await screen.findByTestId('user-dialog-leave')).toHaveTextContent(
+        'Запит ще виконується, закриття його не скасує.',
+      )
+      fireEvent.click(screen.getByTestId('user-dialog-leave-safe'))
+      expect(blocked.reset).toHaveBeenCalledOnce()
+      expect(blocked.proceed).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('user-dialog-leave-act'))
+      expect(blocked.proceed).toHaveBeenCalledOnce()
+    } finally {
+      blocker.mockImplementation(() => ({ status: 'idle' }))
+      happyDOM.setViewport({ width: 1024 })
+    }
   })
 
   it('an answer for a closed dialog does not close another user’s one', async () => {

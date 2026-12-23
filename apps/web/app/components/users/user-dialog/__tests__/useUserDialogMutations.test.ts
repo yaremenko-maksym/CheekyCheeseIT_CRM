@@ -2,7 +2,7 @@
 import { createElement, type ReactNode } from 'react'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const { get, post, patch, toastSuccess, navigate, sameViewer } = vi.hoisted(() => ({
@@ -71,7 +71,6 @@ const edit = (request: object, over: Partial<EditSubmit> = {}) =>
     request,
     before: { displayName: 'X', monthlySalary: '1000' },
     created: false,
-    afterUnknown: false,
     ...over,
   }) as unknown as EditSubmit
 const text = (body: string | null, ready: boolean) => ({ body, ready, name: 'Ірина' })
@@ -81,6 +80,9 @@ const refusal = (status: number, code = 'X') =>
     response: { status, data: { statusCode: status, code, message: code } },
   })
 const LISTS = [['users-admin'], ['users'], ['teams']]
+const realNow = Date.now
+/** So long after the send that the server is done with it (H-1). */
+const later = () => vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 75_000)
 
 beforeEach(async () => {
   vi.resetAllMocks()
@@ -89,6 +91,7 @@ beforeEach(async () => {
   clearSnackbars()
   await loadCatalog('uk')
 })
+afterEach(() => vi.restoreAllMocks())
 
 describe('create', () => {
   it('a user who signs a contract: his id goes to the result, no toast, no close', async () => {
@@ -247,12 +250,20 @@ describe('who and when', () => {
     ['edit', (r) => r.current.updateMutation.mutateAsync(edit({ displayName: 'Y' }))],
     ['contract', (r) => r.current.contractMutation.mutateAsync(text('Т', true))],
   ]
+  /** The form was sent once and refused: a definite failure is followed by a question too (H-4). */
+  const sentOnce = async (r: Hook) => {
+    post.mockRejectedValueOnce(refusal(409))
+    await act(() => r.current.createMutation.mutateAsync(submit('user')).catch(() => {}))
+    expect(sameViewer).not.toHaveBeenCalled()
+    post.mockClear()
+  }
   const FOLLOWING: [string, (r: Hook) => Promise<unknown>][] = [
+    ['create after a refusal', (r) => r.current.createMutation.mutateAsync(submit('user'))],
+    ['edit after a refusal', (r) => r.current.updateMutation.mutateAsync(edit({}))],
     [
       'resent create',
       (r) => r.current.createMutation.mutateAsync(submit('user', {}, { afterUnknown: true })),
     ],
-    ['resent edit', (r) => r.current.updateMutation.mutateAsync(edit({}, { afterUnknown: true }))],
     [
       'PATCH after a create',
       (r) => r.current.updateMutation.mutateAsync(edit({}, { created: true })),
@@ -282,6 +293,7 @@ describe('who and when', () => {
     post.mockResolvedValue({ data: {} })
     patch.mockResolvedValue({ data: {} })
     const { result, client } = setup()
+    await sentOnce(result)
     await act(() => write(result))
     expect(sameViewer).toHaveBeenCalledExactlyOnceWith(client, 'admin-1')
     expect(post.mock.calls.length + patch.mock.calls.length).toBe(1)
@@ -290,6 +302,7 @@ describe('who and when', () => {
   it.each(FOLLOWING)('%s: another person is signed in, nothing is sent', async (_, write) => {
     sameViewer.mockResolvedValue(false)
     const { result, args } = setup()
+    await sentOnce(result)
     const error = await act(() => write(result).catch((e: unknown) => e))
     expect(error).toBeInstanceOf(OtherViewerError)
     expect(post).not.toHaveBeenCalled()
@@ -301,6 +314,7 @@ describe('who and when', () => {
   it.each(FOLLOWING)('%s: no answer to the question, nothing is sent', async (name, write) => {
     sameViewer.mockRejectedValue(new Error('offline'))
     const { result, args } = setup()
+    await sentOnce(result)
     const error = await act(() => write(result).catch((e: unknown) => e))
     expect(post).not.toHaveBeenCalled()
     expect(patch).not.toHaveBeenCalled()
@@ -314,9 +328,9 @@ describe('who and when', () => {
   it('the first create and the first save of an edit ask nothing', async () => {
     post.mockResolvedValue({ data: {} })
     patch.mockResolvedValue({ data: {} })
-    const { result } = setup()
-    await act(() => WRITES[0]![1](result))
-    await act(() => WRITES[2]![1](result))
+    const [create, edited] = [setup().result, setup().result]
+    await act(() => WRITES[0]![1](create))
+    await act(() => WRITES[2]![1](edited))
     expect(sameViewer).not.toHaveBeenCalled()
   })
 
@@ -493,12 +507,107 @@ describe('the entry of a write', () => {
     expect(findWrite(WRITE)).toBeUndefined()
   })
 
-  it('a refused manager share is a failure, whatever its cause: the profile is saved', async () => {
-    patch.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(NETWORK)
-    await run(setup(), ({ result }) =>
-      result.current.updateMutation.mutateAsync(edit({ managerSharePercent: 45 })),
+  describe('the manager share after a saved profile (H-3)', () => {
+    const data = edit(
+      { displayName: 'Y', managerSharePercent: 45 },
+      { before: { displayName: 'X', managerSharePercent: 30 } as never },
     )
-    expect(findWrite(WRITE)?.state).toBe('failed')
+    const share = ['/users/edit-1/manager-share', { managerSharePercent: 45 }]
+    const save = (view: Setup, sent = data) =>
+      run(view, ({ result }) => result.current.updateMutation.mutateAsync(sent))
+    const stored = (managerSharePercent: number, displayName = 'Y') =>
+      get.mockResolvedValue({ data: { user: { id: 'edit-1', displayName, managerSharePercent } } })
+
+    it.each([
+      ['refused', refusal(403), 'failed'],
+      ['no answer', NETWORK, 'unknown'],
+    ])('%s: %s', async (_, error, state) => {
+      patch.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(error)
+      await save(setup())
+      expect(findWrite(WRITE)?.state).toBe(state)
+    })
+
+    it('nobody could say who is signed in: it was not sent, so it is a failure', async () => {
+      patch.mockResolvedValue({ data: {} })
+      sameViewer.mockRejectedValue(new Error('offline'))
+      await save(setup())
+      expect(patch).toHaveBeenCalledOnce()
+      expect(findWrite(WRITE)?.state).toBe('failed')
+    })
+
+    it.each([
+      [45, undefined],
+      [30, 'unchanged'],
+      [50, 'conflict'],
+    ])('the check reads the stored share alone: %i is %s', async (percent, state) => {
+      patch.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(NETWORK)
+      // The name was changed by someone else since: that says nothing about the share.
+      stored(percent, 'Z')
+      await save(setup())
+      later()
+      await check()
+      expect(findWrite(WRITE)?.state).toBe(state)
+    })
+
+    it('a retry sends the share alone, and ends as a whole save', async () => {
+      const user = { displayName: 'Y', pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 }
+      patch.mockResolvedValueOnce({ data: user }).mockRejectedValueOnce(NETWORK)
+      const view = setup()
+      await save(view)
+      patch.mockClear()
+      patch.mockResolvedValue({ data: {} })
+      await save(view)
+      expect(patch.mock.calls).toEqual([share])
+      // The answer of the saved profile, not of the share.
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+        'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
+      )
+    })
+
+    it('a retry after a refusal sends both, as before', async () => {
+      patch.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(refusal(403))
+      const view = setup()
+      await save(view)
+      patch.mockClear()
+      patch.mockResolvedValue({ data: {} })
+      await save(view)
+      expect(patch.mock.calls).toEqual([['/users/edit-1', { displayName: 'Y' }], share])
+    })
+
+    it('a profile changed since goes with it, and so does the way back', async () => {
+      patch.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(NETWORK)
+      const view = setup()
+      await save(view)
+      patch.mockClear()
+      patch.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(refusal(403))
+      await save(view, edit({ displayName: 'W', managerSharePercent: 45 }))
+      patch.mockResolvedValue({ data: {} })
+      await save(view)
+      expect(patch.mock.calls).toEqual([
+        ['/users/edit-1', { displayName: 'W' }],
+        share,
+        ['/users/edit-1', { displayName: 'Y' }],
+        share,
+      ])
+    })
+
+    it('its age counts from its own send, not from the one of the profile', async () => {
+      let clock = realNow()
+      vi.spyOn(Date, 'now').mockImplementation(() => clock)
+      patch.mockImplementationOnce(async () => {
+        clock += 60_000
+        return { data: {} }
+      })
+      patch.mockRejectedValueOnce(NETWORK)
+      stored(30)
+      await save(setup())
+      clock += 74_999
+      await check()
+      expect(findWrite(WRITE)).toMatchObject({ state: 'unknown', stillRunning: true })
+      clock += 1
+      await check()
+      expect(findWrite(WRITE)?.state).toBe('unchanged')
+    })
   })
 
   it.each(['user', 'drop'] as const)(
@@ -590,9 +699,30 @@ describe('the entry of a write', () => {
       await waitFor(() => expect(result.current.updateMutation.isError).toBe(saved === 0))
     })
 
+    // H-1: the first PATCH may still land after the check has read the old values.
+    it('«nothing saved» is not believed while the server may be at it', async () => {
+      get.mockResolvedValue(profile('X'))
+      const { args } = await lostEdit({})
+      await check()
+      expect(findWrite(WRITE)).toMatchObject({ state: 'unknown', stillRunning: true })
+      expect(args.onUnchanged).not.toHaveBeenCalled()
+    })
+
+    it('the age counts at the question, not at its answer', async () => {
+      get.mockImplementation(async () => {
+        later()
+        return profile('X')
+      })
+      const { args } = await lostEdit({})
+      await check()
+      expect(findWrite(WRITE)).toMatchObject({ state: 'unknown', stillRunning: true })
+      expect(args.onUnchanged).not.toHaveBeenCalled()
+    })
+
     it('an edit that did not land keeps the typed values for another save', async () => {
       get.mockResolvedValue(profile('X'))
       const { args } = await lostEdit({})
+      later()
       await check()
       expect(findWrite(WRITE)?.state).toBe('unchanged')
       expect(args.onUnchanged).toHaveBeenCalledOnce()

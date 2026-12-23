@@ -103,6 +103,8 @@ export interface UserFormPanelProps {
   /** The accessible name: it says more than the short visible title. */
   name: string
   closeLabel: string
+  /** For now a request to close is not answered. */
+  closeDisabled?: boolean
   /** For screen readers while a request is in flight. */
   status: string | null
   back?: PanelAction | undefined
@@ -123,6 +125,7 @@ export function UserFormPanel({
   title: shortTitle,
   name,
   closeLabel,
+  closeDisabled,
   status,
   back,
   secondary,
@@ -157,20 +160,22 @@ export function UserFormPanel({
 
   if (device !== 'desktop') {
     const footer = (
-      <div className="flex gap-2" onKeyDown={onKeyDown}>
-        {back ? (
-          <ActionButton
-            action={back}
-            variant="secondary"
-            className="min-w-24 px-4 min-[22.5rem]:min-w-31"
-          />
-        ) : null}
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <ActionButton action={primary} className="w-full whitespace-normal px-3 leading-tight" />
-          {secondary ? (
-            <ActionButton action={secondary} variant="ghost" className="w-full" />
+      <div className="flex flex-col gap-2" onKeyDown={onKeyDown}>
+        <div className="flex gap-2">
+          {back ? (
+            <ActionButton
+              action={back}
+              variant="secondary"
+              className="min-w-24 px-4 min-[22.5rem]:min-w-31"
+            />
           ) : null}
+          <ActionButton
+            action={primary}
+            className="min-w-0 flex-1 whitespace-normal px-3 leading-tight"
+          />
         </div>
+        {/* Under both, so it stands in the middle of the footer. */}
+        {secondary ? <ActionButton action={secondary} variant="ghost" className="w-full" /> : null}
       </div>
     )
     if (device === 'mobile') {
@@ -260,6 +265,7 @@ export function UserFormPanel({
                     label: closeLabel,
                     onClick: onRequestClose,
                     testId: 'user-dialog-cancel',
+                    disabled: closeDisabled,
                   }
                 }
                 variant="ghost"

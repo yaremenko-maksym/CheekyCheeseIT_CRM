@@ -12,7 +12,7 @@ import { ArchiveUserConfirmDialog } from '@/components/users/ArchiveUserConfirmD
 import { cn } from '@/lib/utils'
 import { UserDialog } from '@/components/users/UserDialog'
 import { UserWriteBanners } from '@/components/users/UserWriteBanners'
-import { dropWrite } from '@/lib/user-writes'
+import { dropWrite, isUnsettledEdit, mayStillRun } from '@/lib/user-writes'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useLocale } from '@/lib/i18n'
@@ -61,10 +61,12 @@ function UsersPage() {
   // Old links keep working: the validated search already says `status=archived`; rewriting it
   // drops `archived` from the address bar without a history entry. Read from `window.location`
   // (the raw address), because the validated search no longer carries `archived`.
+  // Stryker disable ArrayDeclaration: equivalent, the router keeps one navigate for the route
   useEffect(() => {
     const raw = Object.fromEntries(new URLSearchParams(window.location.search))
     if (isLegacyArchivedLink(raw)) void navigate({ search: (prev) => prev, replace: true })
   }, [navigate])
+  // Stryker restore ArrayDeclaration
 
   if (!me) return null
 
@@ -236,11 +238,15 @@ function UsersPageContent({
     <UserWriteBanners
       className={className}
       users={users}
-      onOpenUser={({ id, kind, userId }) => {
-        dropWrite(id)
+      onOpenUser={(write) => {
+        const { id, kind, userId } = write
+        // Kept while the server may still save it: the edit form then waits for it (H-1).
+        if (!isUnsettledEdit(write, userId) || !mayStillRun(write)) dropWrite(id)
         const row = users?.find((user) => user.id === userId)
-        // Not in the list on the screen (filtered by status): the profile has the same actions.
-        if (!row) void navigate({ to: '/profile/$userId', params: { userId } })
+        // Not in the list on the screen (filtered by status), or not to be edited any more (archived
+        // meanwhile): the profile has what can be done.
+        if (!row || !getUserRowActions(row, meId).edit)
+          void navigate({ to: '/profile/$userId', params: { userId } })
         else if (kind === 'archive') openArchive(row)
         else openEdit(row)
       }}
@@ -254,7 +260,7 @@ function UsersPageContent({
         device={device}
         onCreate={openCreate}
         // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-        banners={banners('px-3 pt-2')}
+        banners={banners('px-4 pt-2')}
         {...listProps}
       />
     </div>

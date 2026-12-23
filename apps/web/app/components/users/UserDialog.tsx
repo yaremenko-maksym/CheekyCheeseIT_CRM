@@ -1,7 +1,8 @@
 import { useId, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
-import { useWrites } from '@/lib/user-writes'
+import { dropWrite, isUnsettledEdit, useWrites } from '@/lib/user-writes'
 import { UserForm } from './user-dialog/UserForm'
+import { WaitingEdit } from './user-dialog/WaitingEdit'
 
 type CommonProps = {
   onClose: () => void
@@ -30,12 +31,15 @@ export type UserDialogProps = CreateProps | EditProps
 interface Form {
   key: string
   user: UserProfileDto | null
+  /** An unsettled edit of this user whose form is not here: no new form before it is settled. */
+  waitsFor?: string | undefined
 }
 
 /**
  * The user form. Every open, and every other user, starts a fresh one; the last one stays while the
  * container slides out. A form closed with a write that is not settled stays mounted behind the
  * page, with everything typed in it, until its outcome is known or hidden (spec `users.md` §2.9.1).
+ * A user whose last edit is pending or unknown gets that edit again, never a second one (H-1).
  */
 export function UserDialog(props: UserDialogProps) {
   const { onClose, onReopen } = props
@@ -56,7 +60,9 @@ export function UserDialog(props: UserDialogProps) {
     // Stryker disable next-line ArithmeticOperator: equivalent, every open only needs a key of its own
     setOpens(opens + 1)
     setReopening(null)
-    const next = reopening ?? { key: `${host}-${opens}`, user }
+    const waitsFor = user ? writes.find((write) => isUnsettledEdit(write, user.id))?.id : undefined
+    const own = forms.find((form) => form.key === waitsFor)
+    const next = reopening ?? own ?? { key: `${host}-${opens}`, user, waitsFor }
     const waiting = forms.filter(
       // Stryker disable next-line ConditionalExpression: equivalent, a closed form kept longer than its write draws nothing
       (form) => form.key !== next.key && writes.some(({ id }) => id === form.key),
@@ -64,20 +70,36 @@ export function UserDialog(props: UserDialogProps) {
     setForms([...waiting, next])
   }
 
-  return forms.map((form) => (
-    <UserForm
-      key={form.key}
-      id={form.key}
-      open={open && form === current}
-      listUser={form.user}
-      hrOnly={props.hrOnly ?? false}
-      docked={props.docked ?? false}
-      onClose={onClose}
-      onReopen={() => {
-        setReopening(form)
-        // Stryker disable next-line OptionalChaining: equivalent, a page without it unmounts the closed form, and its banner has no «Відкрити»
-        onReopen?.(form.user)
-      }}
-    />
-  ))
+  return forms.map((form) => {
+    const { key, waitsFor } = form
+    const shared = { open: open && form === current, docked: props.docked ?? false, onClose }
+    if (waitsFor && form.user) {
+      return (
+        <WaitingEdit
+          key={key}
+          {...shared}
+          writeId={waitsFor}
+          user={form.user}
+          onStart={() => {
+            dropWrite(waitsFor)
+            setForms(forms.map((one) => (one === form ? { key, user: form.user } : one)))
+          }}
+        />
+      )
+    }
+    return (
+      <UserForm
+        key={key}
+        id={key}
+        {...shared}
+        listUser={form.user}
+        hrOnly={props.hrOnly ?? false}
+        onReopen={() => {
+          setReopening(form)
+          // Stryker disable next-line OptionalChaining: equivalent, a page without it unmounts the closed form, and its banner has no «Відкрити»
+          onReopen?.(form.user)
+        }}
+      />
+    )
+  })
 }

@@ -12,7 +12,7 @@ import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 
 // A stateful address: `navigate` applies the search updater and every `useSearch` reader re-renders,
 // so a control that fails to round-trip through the URL state is visible here.
-const { address, navigateMock, apiGet, apiDelete, dialog } = vi.hoisted(() => {
+const { address, navigateMock, apiGet, apiDelete, dialog, viewer } = vi.hoisted(() => {
   const listeners = new Set<() => void>()
   const address = {
     search: {} as Record<string, unknown>,
@@ -33,6 +33,7 @@ const { address, navigateMock, apiGet, apiDelete, dialog } = vi.hoisted(() => {
   })
   return {
     address,
+    viewer: { role: 'ADMIN' },
     navigateMock,
     apiGet: vi.fn(),
     apiDelete: vi.fn(),
@@ -52,7 +53,7 @@ const { address, navigateMock, apiGet, apiDelete, dialog } = vi.hoisted(() => {
 vi.mock('@/context/auth', () => ({
   isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({
-    user: { id: 'viewer-1', role: 'ADMIN', displayName: 'Viewer' },
+    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
     isLoading: false,
   }),
 }))
@@ -227,6 +228,7 @@ beforeEach(async () => {
   apiGet.mockResolvedValue({ data: [USER] })
   navigateMock.mockClear()
   address.search = {}
+  viewer.role = 'ADMIN'
   dialog.realArchive = false
   dialog.realEdit = false
   apiDelete.mockReset()
@@ -719,6 +721,30 @@ describe('/users on a phone: the controls round-trip through the address', () =>
 })
 
 // Spec §2.9.1: what a closed container left unsettled stands above the list on every layout.
+describe('/users: the way in', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'))
+
+  it.each([
+    ['?archived=true', [true]],
+    ['?status=archived', []],
+  ])('the address %s is rewritten without a history entry: %j', async (query, replaced) => {
+    window.history.replaceState(null, '', `/users${query}`)
+    address.search = { status: 'archived' }
+    renderRoute(375)
+    await screen.findByTestId('user-row-u-1')
+    const calls = navigateMock.mock.calls as unknown as [{ replace?: boolean }][]
+    expect(calls.map(([to]) => to.replace)).toEqual(replaced)
+    expect(address.search).toEqual({ status: 'archived' })
+  })
+
+  it('who is not an admin gets no list', () => {
+    viewer.role = 'HR'
+    renderRoute(375)
+    expect(screen.getByText('Доступ лише для адміністратора')).toBeInTheDocument()
+    expect(apiGet).not.toHaveBeenCalled()
+  })
+})
+
 describe('/users: the unsettled writes', () => {
   const put = (over: Partial<Write> = {}) =>
     putWrite({
@@ -779,6 +805,42 @@ describe('/users: the unsettled writes', () => {
     })
     expect(edit()).toBeNull()
   })
+
+  // M-2: the edit form of an archived person is reached by no other control.
+  it.each(['edit', 'contract', 'ready', 'archive'] as const)(
+    'a person who is archived now opens as a profile, not in the form: %s',
+    async (kind) => {
+      apiGet.mockResolvedValue({ data: [USER, ARCHIVED] })
+      put({ kind, userId: ARCHIVED.id })
+      renderRoute(375)
+      await screen.findByTestId('user-row-u-1')
+      navigateMock.mockImplementationOnce(() => {})
+      await press()
+      expect(navigateMock).toHaveBeenLastCalledWith({
+        to: '/profile/$userId',
+        params: { userId: ARCHIVED.id },
+      })
+      expect(edit()).toBeNull()
+      expect(findWrite('w')).toBeUndefined()
+    },
+  )
+
+  // H-1: the edit form then leads to that write instead of a second PATCH.
+  it.each([
+    ['unknown', 0, true],
+    ['unknown', 75_000, false],
+    ['failed', 0, false],
+  ] as const)(
+    '«Відкрити» of an edit that is %s, %i ms old, keeps it: %s',
+    async (state, age, kept) => {
+      put({ state, sentAt: Date.now() - age })
+      renderRoute(375)
+      await screen.findByTestId('user-row-u-1')
+      await press()
+      expect(edit()).toBeInTheDocument()
+      expect(Boolean(findWrite('w'))).toBe(kept)
+    },
+  )
 
   it('before the list came «Відкрити» leads to the profile', async () => {
     apiGet.mockReturnValue(new Promise(() => {}))

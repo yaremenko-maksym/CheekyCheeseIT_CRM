@@ -5,7 +5,6 @@
 import { test, expect, USERS } from './fixtures'
 
 const TABS = [
-  ['/users', 'users-status-tabs'],
   ['/team', 'team-status-tabs'],
   ['/projects', 'projects-status-tabs'],
   ['/documents', 'documents-status-tabs'],
@@ -43,9 +42,23 @@ for (const width of [320, 375, 768, 1024, 1280]) {
   })
 }
 
+// The redesigned users list has a radio group of chips instead of the shared toggle.
+for (const width of [320, 375, 768]) {
+  test(`${width}px: the status chips of the users list`, async ({ asAdmin: page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/users')
+    const chips = page.getByTestId('users-status-tabs').getByRole('radio')
+    await expect(chips).toHaveCount(3)
+    for (const chip of await chips.all()) {
+      const box = (await chip.boundingBox())!
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    }
+  })
+}
+
 test('a select shows a 2px ring for the keyboard', async ({ asAdmin: page }) => {
-  await page.goto('/users')
-  const select = page.getByTestId('users-sort-key')
+  await page.goto('/projects')
+  const select = page.getByTestId('projects-sort-key')
   const ring = () => select.evaluate((el) => getComputedStyle(el).boxShadow)
   await select.focus()
   await page.keyboard.press('Tab')

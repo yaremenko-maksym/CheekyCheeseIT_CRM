@@ -42,8 +42,8 @@ const onEveryWidth = (page: Page, name: string) =>
     const region = page.getByTestId('user-write-banners')
     // They stand off the edges of the page, not on them.
     const first = await region.locator('> *').first().boundingBox()
-    expect(first?.x).toBeGreaterThanOrEqual(12)
-    expect((first?.x ?? 0) + (first?.width ?? 0)).toBeLessThanOrEqual(width - 12)
+    expect(first?.x).toBeGreaterThanOrEqual(16)
+    expect((first?.x ?? 0) + (first?.width ?? 0)).toBeLessThanOrEqual(width - 16)
     const box = await page.getByTestId('user-write-hide').first().boundingBox()
     expect(box?.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
   })
@@ -68,6 +68,10 @@ const profileIs = (page: Page, over: object) =>
       ? json(route, { user: { ...JUNIOR, ...over }, permissions: {}, data: {} })
       : route.fallback(),
   )
+
+/** So long after the send that the server is done with the request (H-1). */
+const later = (page: Page) => page.clock.setFixedTime(new Date(Date.now() + 80_000))
+const STILL = 'Сервер ще може обробляти запит. Перевірте ще раз за хвилину.'
 
 test.describe('Users: a write closed before its answer', () => {
   test('a lost create: pending, unknown, not in the list, then again with every value', async ({
@@ -117,6 +121,40 @@ test.describe('Users: a write closed before its answer', () => {
     await expect(page.getByText('Зміни збережено: Junior Renamed')).toBeVisible()
     await expect(page.getByTestId('user-write-banners')).toHaveCount(0)
     await expect(dot(page)).toHaveCount(0)
+  })
+
+  // H-1: the first PATCH may still land after the check has read the old values.
+  test('a check too early keeps the form shut; the same person opens the same edit', async ({
+    asAdmin: page,
+  }) => {
+    const sent: string[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') sent.push(r.url())
+    })
+    const save = await closeEdit(page)
+    await page.getByTestId(`user-row-edit-${JUNIOR.id}`).click()
+    const name = page.getByTestId('user-dialog-name')
+    await expect(name).toHaveValue('Junior Renamed')
+    await expect(name).toBeDisabled()
+    save.end(lose)
+    await expect(page.getByTestId('user-edit-unknown')).toBeVisible()
+    await page.getByTestId('user-dialog-check').click()
+    await expect(page.getByTestId('user-edit-unknown')).toContainText(STILL)
+    await expect(name).toBeDisabled()
+    await checkScreen(page, 'edit-still-running', page.getByTestId('user-dialog'))
+
+    await page.getByTestId('user-dialog-cancel').click()
+    await page.getByTestId('user-dialog-leave-act').click()
+    await expect(banner(page, 'edit', 'unknown')).toContainText(STILL)
+    await onEveryWidth(page, 'banner-still-running')
+
+    await later(page)
+    await act(page).click()
+    await expect(banner(page, 'edit', 'unchanged')).toBeVisible()
+    await act(page).click()
+    await expect(name).toBeEnabled()
+    await expect(name).toHaveValue('Junior Renamed')
+    expect(sent).toHaveLength(1)
   })
 
   test('someone else changed the name meanwhile: compare, then save by hand', async ({
@@ -185,6 +223,12 @@ test.describe('Users: a write closed before its answer', () => {
     await page.getByTestId('archive-confirm-submit').click()
     await archive.sent
     await page.getByRole('button', { name: 'Закрити' }).last().click()
+    // Its outcome is told only here, so while it runs the way out asks (M-1).
+    await expect(banner(page, 'archive', 'pending')).toBeVisible()
+    await page.getByRole('link', { name: 'Проєкти' }).first().click()
+    await expect(page.getByTestId('user-dialog-leave')).toContainText('Запит ще виконується')
+    await page.getByTestId('user-dialog-leave-safe').click()
+    await expect(page).toHaveURL(/\/users$/)
     archive.end(lose)
     await expect(banner(page, 'archive', 'unknown')).toBeVisible()
     // Nothing typed waits here: the way out is free.
@@ -212,8 +256,45 @@ test.describe('Users: a write closed before its answer', () => {
     await expect(box).toContainText(JUNIOR.displayName)
     await expect(box).toContainText('Сторінку перезавантажено.')
     await onEveryWidth(page, 'banner-reloaded')
+    // The values are lost, so only the time is left to wait for (H-1).
     await act(page).click()
+    const waiting = page.getByTestId('user-edit-waiting')
+    await expect(waiting).toContainText('Невідомо, чи зміни збережено')
+    await page.getByTestId('user-dialog-open-fresh').click()
+    await expect(waiting).toContainText(STILL)
+    await checkScreen(page, 'edit-waiting', page.getByTestId('user-dialog'))
+    await later(page)
+    await page.getByTestId('user-dialog-open-fresh').click()
     await expect(page.getByTestId('user-dialog-name')).toHaveValue(JUNIOR.displayName)
+    await expect(page.getByTestId('user-dialog-name')).toBeEnabled()
+  })
+
+  // M-2: no other control of the screen opens the edit form of an archived person.
+  test('a restored edit of a person who is archived now leads to the profile', async ({
+    asAdmin: page,
+  }) => {
+    await page.route(/\/api\/users\?archived=all$/, (route) =>
+      json(
+        route,
+        ALL_USERS.map((user) =>
+          user.id === JUNIOR.id ? { ...user, archivedAt: '2026-12-20T10:00:00.000Z' } : user,
+        ),
+      ),
+    )
+    await page.goto('/users?status=all')
+    await page.evaluate(
+      ([viewer, userId]) =>
+        sessionStorage.setItem(
+          'users-writes',
+          JSON.stringify({ viewer, writes: [{ kind: 'edit', userId, failed: true }] }),
+        ),
+      [USERS.admin.id, JUNIOR.id] as const,
+    )
+    await page.reload()
+    await expect(banner(page, 'edit', 'failed')).toContainText(JUNIOR.displayName)
+    await act(page).click()
+    await expect(page).toHaveURL(new RegExp(`/profile/${JUNIOR.id}\\?`))
+    await expect(page.getByTestId('user-dialog')).toHaveCount(0)
   })
 
   test('three at once: two are shown, the third names itself', async ({ asAdmin: page }) => {

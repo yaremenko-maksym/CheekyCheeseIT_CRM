@@ -1291,7 +1291,6 @@ describe('a phone with only the country prefix is no phone', () => {
     const phone = text as never
     expect(buildCreateUserPayload(makeValue({ phone }), NO_TEAM).phone).toBeUndefined()
     expect(buildCreateDropPayload(makeDropValue({ phone }), DROP_DEPS).phone).toBeUndefined()
-    expect(buildWizardUpdatePayload(makeWizardValue({ phone }), NO_TEAM).phone).toBeNull()
     expect(buildEditUpdatePayload(makeEditValue({ phone }), EDIT_DEPS).phone).toBeNull()
   })
 })

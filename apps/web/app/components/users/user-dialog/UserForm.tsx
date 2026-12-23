@@ -53,12 +53,7 @@ import { useEditingUser } from './useEditingUser'
 import { useTeamSelection } from './useTeamSelection'
 import { fieldRefusals } from './server-issues'
 import { useUserDialogData } from './useUserDialogData'
-import {
-  createFailure,
-  isUnknownOutcome,
-  useUserDialogMutations,
-  type EditSubmit,
-} from './useUserDialogMutations'
+import { createFailure, useUserDialogMutations, type EditSubmit } from './useUserDialogMutations'
 import { EmailConfirm, LeaveConfirm, MoneyConfirm, type LeaveReason } from './UserFormConfirms'
 import { UserFormPanel, type PanelAction } from './UserFormPanel'
 
@@ -449,7 +444,6 @@ export function UserForm({
       values: value,
       hrIds: team.selectedHrIds,
       created: created !== null,
-      afterUnknown: updateMutation.isError && isUnknownOutcome(updateMutation.error),
     })
   }
 
@@ -462,7 +456,10 @@ export function UserForm({
     })
   }
 
+  // The page a MANAGER creates from has no banners and drops a closed form with its outcome (H-5).
+  const held = managerViewer && busy
   const requestClose = () => {
+    if (held) return
     // Closing cancels nothing and loses nothing: the outcome comes to the list.
     if (dirty && !busy) setConfirm({ kind: 'leave' })
     else onClose()
@@ -614,6 +611,7 @@ export function UserForm({
         closeLabel={
           created || busy || failure !== null || updateMutation.isError ? t`Закрити` : t`Скасувати`
         }
+        closeDisabled={held}
         status={busy ? (createMutation.isPending ? t`Створюємо` : t`Зберігаємо`) : null}
         back={back}
         secondary={secondary}
@@ -670,6 +668,7 @@ export function UserForm({
                     error={updateMutation.error}
                     checked={checked}
                     checkFailed={write?.checkFailed}
+                    stillRunning={write?.stillRunning}
                   />
                 ) : null}
                 {emailRefused && holder ? <EmailHolderNotice holder={holder} /> : null}
@@ -751,6 +750,7 @@ export function UserForm({
                           {...sections}
                           canSetManagerShare={isAdmin}
                           editingUser={editingUser}
+                          exchangeRates={data.exchangeRates}
                           rateRetry={rateRetry}
                         />
                         {managerViewer ? null : <PaymentRequisitesSection form={form} />}

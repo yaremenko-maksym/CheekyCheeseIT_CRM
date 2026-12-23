@@ -7,11 +7,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
-import { checkWrite, dropWrite, useWrites } from '@/lib/user-writes'
+import { checkWrite, dropWrite, putWrite, useWrites, type Write } from '@/lib/user-writes'
 import { UserDialog, type UserDialogProps } from '../UserDialog'
 
 const { session, navigate, toastSuccess, http, reloadGuard, blocker, sameUser } = vi.hoisted(
@@ -133,6 +133,12 @@ beforeEach(async () => {
   http.post.mockResolvedValue({ data: { id: CONTRACT.userId } })
   http.patch.mockResolvedValue({ data: OLEH_FULL })
 })
+
+afterEach(() => vi.restoreAllMocks())
+const realNow = Date.now
+/** So long after the last send that the server is done with it (H-1). */
+const later = () => vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 75_000)
+const STILL = 'Сервер ще може обробляти запит. Перевірте ще раз за хвилину.'
 
 function open(props: Partial<UserDialogProps> = {}) {
   const onClose = vi.fn()
@@ -485,6 +491,21 @@ describe('a create that failed', () => {
     expect(screen.getByTestId('user-create-failed')).toBeInTheDocument()
   })
 
+  it('a repeat that could not ask who is signed in: nothing was created', async () => {
+    http.post.mockRejectedValueOnce(refused(403, 'FORBIDDEN'))
+    open()
+    await createJunior()
+    await screen.findByTestId('user-create-failed')
+    sameUser.mockRejectedValueOnce(NO_ANSWER)
+    press('user-dialog-submit')
+    await waitFor(() =>
+      expect(screen.getByTestId('user-create-failed')).toHaveTextContent(
+        'Не вдалося створити користувачаПеревірка не вдалася. Спробуйте ще раз. Нічого не створено, введене залишилось у формі.',
+      ),
+    )
+    expect(http.post).toHaveBeenCalledTimes(1)
+  })
+
   it('a refusal without a reason: a general one', async () => {
     http.post.mockRejectedValueOnce(WORDLESS)
     open()
@@ -776,6 +797,33 @@ describe('the contract of the created user', () => {
   })
 })
 
+// H-5: the Teams page unmounts a closed form, and only the ADMIN's page has the banners.
+describe('a MANAGER creates', () => {
+  it('the form stays while the request runs, and shows its failure', async () => {
+    session.user = { id: 'm-1', role: 'MANAGER' }
+    let fail!: (reason: unknown) => void
+    http.post.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    const { onClose } = open()
+    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/finance/exchange-rate'))
+    type('user-dialog-name', 'Дарина Ярошенко')
+    type('user-dialog-email', 'daryna@example.com')
+    type('user-dialog-legal-full-name', 'Ярошенко Дарина Іванівна')
+    type('amount-currency-amount-input', '1000')
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.post).toHaveBeenCalledOnce())
+    expect(screen.getByTestId('user-dialog-cancel')).toHaveAttribute('aria-disabled', 'true')
+    press('dialog-close')
+    fireEvent.keyDown(screen.getByTestId('user-dialog-name'), { key: 'Escape' })
+    await settle()
+    expect(onClose).not.toHaveBeenCalled()
+    await act(async () => fail(refused(403, 'FORBIDDEN')))
+    expect(await screen.findByTestId('user-create-failed')).toBeInTheDocument()
+    press('user-dialog-cancel')
+    fireEvent.click(await screen.findByTestId('user-dialog-leave-act'))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+})
+
 describe('leaving', () => {
   it('an untouched form closes at once', () => {
     const { onClose } = open()
@@ -941,6 +989,7 @@ describe('edit', () => {
     // Until the server is asked there is nothing to change and nothing to send.
     expect(screen.getByTestId('user-dialog-name')).toBeDisabled()
     expect(screen.queryByTestId('user-dialog-submit')).toBeNull()
+    later()
     press('user-dialog-check')
     expect(await screen.findByTestId('user-edit-failed')).toHaveTextContent(
       'Дані залишилися у формі, спробуйте ще раз.',
@@ -1003,22 +1052,88 @@ describe('edit', () => {
     )
   })
 
-  it('a save after an unanswered one asks first who is signed in; no other save does', async () => {
+  it('every save after the first asks who is signed in, a refused one too (H-4)', async () => {
     http.patch.mockRejectedValueOnce(WORDLESS)
     openEdit()
     await ready()
     type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
     await screen.findByTestId('user-edit-failed')
+    expect(sameUser).not.toHaveBeenCalled()
     http.patch.mockRejectedValueOnce(NO_ANSWER)
     press('user-dialog-submit')
     await screen.findByTestId('user-edit-unknown')
-    expect(sameUser).not.toHaveBeenCalled()
+    expect(sameUser).toHaveBeenCalledTimes(1)
+    later()
     press('user-dialog-check')
     await screen.findByTestId('user-edit-failed')
     press('user-dialog-submit')
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(3))
-    expect(sameUser).toHaveBeenCalledOnce()
+    expect(sameUser).toHaveBeenCalledTimes(2)
+  })
+
+  it('its own form comes back at once, not through the page', async () => {
+    http.patch.mockReturnValueOnce(new Promise(() => {}))
+    const onReopen = vi.fn()
+    const { again, onClose } = openEdit({ onReopen })
+    await ready()
+    type('user-dialog-name', 'Олег Ткаченко')
+    press('user-dialog-submit')
+    await waitFor(() => expect(writes()).toMatchObject([{ state: 'pending' }]))
+    again({ user: null })
+    again({ user: OLEH })
+    expect(screen.getByTestId('user-dialog-name')).toHaveValue('Олег Ткаченко')
+    expect(onReopen).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('a check right after the send keeps the form shut: the server may still save it (H-1)', async () => {
+    http.patch.mockRejectedValueOnce(NO_ANSWER)
+    openEdit()
+    await ready()
+    type('user-dialog-name', 'Олег Ткаченко')
+    press('user-dialog-submit')
+    await screen.findByTestId('user-edit-unknown')
+    press('user-dialog-check')
+    await waitFor(() => expect(screen.getByTestId('user-edit-unknown')).toHaveTextContent(STILL))
+    expect(screen.getByTestId('user-dialog-name')).toBeDisabled()
+    expect(screen.queryByTestId('user-dialog-submit')).toBeNull()
+    later()
+    press('user-dialog-check')
+    await screen.findByTestId('user-edit-failed')
+    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
+    expect(screen.getByTestId('user-dialog-name')).toHaveValue('Олег Ткаченко')
+    expect(http.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('a manager share without an answer: a question, then the share alone again (H-3)', async () => {
+    const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
+    profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })
+    http.patch.mockResolvedValueOnce({ data: boss }).mockRejectedValueOnce(NO_ANSWER)
+    openEdit({ user: { ...OLEH, role: 'MANAGER' } } as Partial<UserDialogProps>)
+    await ready()
+    type('user-dialog-name', 'Олег Ткаченко')
+    const share = screen.getByRole('spinbutton', { name: 'Частка менеджера у відсотках' })
+    fireEvent.change(share, { target: { value: '45' } })
+    fireEvent.blur(share)
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    expect(await screen.findByTestId('user-edit-unknown')).toHaveTextContent(
+      'Профіль збережено, але невідомо, чи збережено частку менеджераВідповідь не надійшла.',
+    )
+    later()
+    press('user-dialog-check')
+    expect(await screen.findByTestId('user-edit-share-failed')).toHaveTextContent(
+      'Профіль збережено, але частку менеджера не збереженоСпробуйте зберегти частку ще раз',
+    )
+    http.patch.mockClear()
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    await waitFor(() => expect(http.patch).toHaveBeenCalled())
+    await settle()
+    expect(http.patch.mock.calls).toEqual([
+      ['/users/u1/manager-share', { managerSharePercent: 45 }],
+    ])
   })
 
   it('the old value typed back after a save without an answer is still a change', async () => {
@@ -1028,6 +1143,7 @@ describe('edit', () => {
     type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
     await screen.findByTestId('user-edit-unknown')
+    later()
     press('user-dialog-check')
     expect(await screen.findByTestId('user-edit-failed')).toHaveFocus()
     type('user-dialog-name', OLEH.displayName)
@@ -1418,6 +1534,7 @@ describe('the way back after the create', () => {
     press('wizard-next-btn')
     fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
     await screen.findByTestId('user-edit-unknown')
+    later()
     press('user-dialog-check')
     expect(await screen.findByTestId('user-edit-failed')).toBeInTheDocument()
     expect(screen.queryByTestId('user-edit-conflict')).toBeNull()
@@ -1717,7 +1834,10 @@ describe('a form closed with an unsettled write', () => {
       <QueryClientProvider client={client}>{page}</QueryClientProvider>
     )
     const view = render(ui(<Page />), { wrapper: I18nTestProvider })
-    return { leavePage: () => view.rerender(ui(null)) }
+    return {
+      leavePage: () => view.rerender(ui(null)),
+      comeBack: () => view.rerender(ui(<Page />)),
+    }
   }
   const go = (name: string) => fireEvent.click(screen.getByText(name))
   const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -1844,6 +1964,7 @@ describe('a form closed with an unsettled write', () => {
     await closed()
     expect(writes()).toMatchObject([{ state: 'unknown', open: false }])
 
+    later()
     await check()
     expect(writes()).toMatchObject([{ state: 'unchanged' }])
     reopen()
@@ -1864,6 +1985,177 @@ describe('a form closed with an unsettled write', () => {
     await waitFor(() => expect(name()).toBeEnabled())
     expect(name()).toHaveValue(OLEH.displayName)
     expect(screen.queryByTestId('user-edit-unknown')).toBeNull()
+  })
+
+  // H-1: never a second form, so never a second PATCH, for a person whose last edit is not settled.
+  it('opening the same person leads back to the edit that is not settled', async () => {
+    const { fail } = await closeEdit()
+    go('edit')
+    expect(await screen.findByTestId('user-dialog-name')).toHaveValue('Олег Ткаченко')
+    expect(name()).toBeDisabled()
+    expect(screen.getByTestId('user-dialog-submit')).toHaveAttribute('aria-busy', 'true')
+    press('user-dialog-cancel')
+    await closed()
+    await act(async () => fail(NO_ANSWER))
+    go('edit')
+    expect(await screen.findByTestId('user-edit-unknown')).toBeInTheDocument()
+    expect(name()).toHaveValue('Олег Ткаченко')
+    expect(writes()).toMatchObject([{ state: 'unknown', open: true }])
+    expect(http.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('a settled one holds nothing: the same person opens in a fresh form', async () => {
+    const { fail } = await closeEdit()
+    await act(async () => fail(refused(403, 'FORBIDDEN')))
+    go('edit')
+    await waitFor(() => expect(name()).toBeEnabled())
+    expect(name()).toHaveValue(OLEH.displayName)
+  })
+
+  describe('its form went with the page', () => {
+    const waiting = () => screen.findByTestId('user-edit-waiting')
+    const gone = async () => {
+      const page = await closeEdit()
+      page.leavePage()
+      page.comeBack()
+      go('edit')
+      return page
+    }
+
+    it('pending, then unknown: a check instead of a form; once saved it closes', async () => {
+      const { fail } = await gone()
+      expect(await waiting()).toHaveTextContent('Зберігаємо зміни: Олег Ткач')
+      expect(screen.getByRole('dialog', { name: 'Редагувати користувача' })).toBeInTheDocument()
+      expect(await waiting()).toHaveAttribute('role', 'status')
+      expect(screen.queryByTestId('user-dialog-name')).toBeNull()
+      expect(screen.getByTestId('user-dialog-check')).toHaveAttribute('aria-disabled', 'true')
+      await act(async () => fail(NO_ANSWER))
+      expect(await waiting()).toHaveTextContent('Невідомо, чи зміни збережено: Олег Ткач')
+
+      press('user-dialog-check')
+      expect(screen.getByTestId('user-dialog-check')).toHaveTextContent('Перевіряємо…')
+      expect(screen.getByTestId('user-dialog-check')).toHaveAttribute('aria-disabled', 'true')
+      await waitFor(async () => expect(await waiting()).toHaveTextContent(STILL))
+      expect(screen.getByTestId('user-dialog-check')).toHaveTextContent('Перевірити')
+
+      profileAnswer = profile({ displayName: 'Олег Ткаченко' })
+      press('user-dialog-check')
+      await closed()
+      expect(writes()).toEqual([])
+      expect(http.patch).toHaveBeenCalledTimes(1)
+      // The page is still there and opens the person anew.
+      go('edit')
+      await waitFor(() => expect(name()).toBeEnabled())
+    })
+
+    it('not saved: «Відкрити» starts a fresh form', async () => {
+      const { fail } = await gone()
+      await act(async () => fail(NO_ANSWER))
+      later()
+      press('user-dialog-check')
+      expect(await screen.findByTestId('user-dialog-open-fresh')).toHaveTextContent('Відкрити')
+      expect(await waiting()).toHaveTextContent('«Відкрити» покаже дані з сервера.')
+      press('user-dialog-open-fresh')
+      await waitFor(() => expect(name()).toBeEnabled())
+      expect(name()).toHaveValue(OLEH.displayName)
+      expect(writes()).toEqual([])
+    })
+
+    it('a form of someone else that waits is kept when the fresh one starts', async () => {
+      const page = await closeEdit()
+      page.leavePage()
+      page.comeBack()
+      const others = http.get.getMockImplementation()!
+      http.get.mockImplementation((url: string) =>
+        url === '/users/u2' ? profile(MARTA)() : others(url),
+      )
+      go('edit other')
+      await waitFor(() => expect(name()).toBeEnabled())
+      http.patch.mockReturnValueOnce(new Promise(() => {}))
+      type('user-dialog-name', 'Марта Лисенко')
+      press('user-dialog-submit')
+      await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
+      press('user-dialog-cancel')
+      await closed()
+
+      go('edit')
+      await waiting()
+      await act(async () => page.fail(refused(403, 'FORBIDDEN')))
+      press('user-dialog-open-fresh')
+      await waitFor(() => expect(name()).toHaveValue(OLEH.displayName))
+      press('user-dialog-cancel')
+      await closed()
+      go('edit other')
+      await waitFor(() => expect(name()).toHaveValue('Марта Лисенко'))
+    })
+
+    it('closing it settles nothing', async () => {
+      await gone()
+      await waiting()
+      press('user-dialog-cancel')
+      await closed()
+      expect(writes()).toMatchObject([{ state: 'pending' }])
+    })
+  })
+
+  describe('an edit without a form of this page', () => {
+    const put = (over: Partial<Write>) =>
+      act(() =>
+        putWrite({
+          id: 'gone',
+          kind: 'edit',
+          state: 'unknown',
+          userId: OLEH.id,
+          name: '',
+          open: false,
+          holdsValues: false,
+          ...over,
+        }),
+      )
+
+    it('after a reload only the time is waited for, then a fresh form', async () => {
+      openPage()
+      put({ reloaded: true, sentAt: Date.now() })
+      go('edit')
+      const alert = await screen.findByTestId('user-edit-waiting')
+      expect(alert).toHaveTextContent('Невідомо, чи зміни збережено: Олег Ткач')
+      press('user-dialog-open-fresh')
+      expect(alert).toHaveTextContent(STILL)
+      expect(screen.queryByTestId('user-dialog-name')).toBeNull()
+      later()
+      press('user-dialog-open-fresh')
+      await waitFor(() => expect(name()).toBeEnabled())
+      expect(writes()).toEqual([])
+    })
+
+    it('at 1440 it stands beside the list and does not guard it', async () => {
+      setDeviceClass('large')
+      put({})
+      open({ mode: 'edit', user: OLEH, open: undefined, docked: true } as Partial<UserDialogProps>)
+      const alert = await screen.findByTestId('user-edit-waiting')
+      expect(alert).toHaveAttribute('role', 'alert')
+      expect(screen.getByText('Редагувати')).toBeInTheDocument()
+      expect(screen.getByTestId('user-dialog-cancel')).toHaveTextContent('Закрити')
+      expect(screen.queryByTestId('user-dialog-guard')).toBeNull()
+    })
+
+    it('a form that waits in another container comes back itself', async () => {
+      openPage()
+      const onOpen = vi.fn()
+      put({ onOpen })
+      go('edit')
+      await waitFor(() => expect(onOpen).toHaveBeenCalledOnce())
+      await closed()
+      expect(writes()).toHaveLength(1)
+    })
+
+    it('of another person it holds nobody else', async () => {
+      openPage()
+      put({ userId: 'u2' })
+      go('edit')
+      await waitFor(() => expect(name()).toBeEnabled())
+      expect(screen.queryByTestId('user-edit-waiting')).toBeNull()
+    })
   })
 
   it('off the page the outcome is still told, without the form', async () => {

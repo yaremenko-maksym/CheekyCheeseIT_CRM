@@ -448,7 +448,10 @@ function useOneRestore(
 ) {
   const qc = useQueryClient()
   const mutationKey = unarchiveUserKey(userId)
-  const { mutate } = useMutation({ ...options, mutationKey })
+  // Offline a restore fails at once: a parked one would be sent after a reconnect, maybe by someone
+  // else.
+  // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+  const { mutate } = useMutation({ ...options, mutationKey, networkMode: 'always' })
   const isPending = useIsMutating({ mutationKey }) > 0
   return {
     isPending,

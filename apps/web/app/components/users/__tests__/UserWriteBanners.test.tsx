@@ -133,6 +133,15 @@ describe('what stands above the list', () => {
       { kind: 'archive', state: 'unknown', checkFailed: true },
       'Невідомо, чи користувача Ірина Лис архівованоПеревірка не вдалася. Спробуйте ще раз.',
     ],
+    [
+      { kind: 'edit', state: 'unknown', stillRunning: true },
+      'Невідомо, чи зміни збережено: Ірина ЛисСервер ще може обробляти запит. Перевірте ще раз за хвилину.',
+    ],
+    // What an earlier check said is over once the outcome is known.
+    [
+      { kind: 'edit', state: 'conflict', stillRunning: true },
+      'Профіль змінили, поки зберігалися ваші зміни: Ірина Лис',
+    ],
   ])('%#: %j', (over, text) => {
     put(over)
     show()
@@ -302,6 +311,19 @@ describe('«Приховати»', () => {
     await waitFor(() => expect(screen.getByRole('radio')).toHaveFocus())
   })
 
+  // V-4: run by hand, so a throw in the frame fails this test and not the whole run.
+  it('with neither banners nor a status filter left the focus goes nowhere, quietly', () => {
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0)
+    put()
+    show()
+    screen.getByTestId('users-status-tabs').removeAttribute('data-testid')
+    fireEvent.click(screen.getByTestId('user-write-hide'))
+    const [run] = frame.mock.calls.at(-1)!
+    frame.mockRestore()
+    expect(() => run(0)).not.toThrow()
+    expect(document.body).toHaveFocus()
+  })
+
   it('with typed values asks first', async () => {
     put({ holdsValues: true })
     show()
@@ -314,5 +336,7 @@ describe('«Приховати»', () => {
     fireEvent.click(screen.getByTestId('user-write-hide'))
     fireEvent.click(await screen.findByTestId('user-write-hide-confirm-act'))
     expect(findWrite('w')).toBeUndefined()
+    // The frame that moves the focus runs while the page is still there.
+    await waitFor(() => expect(screen.getByRole('radio')).toHaveFocus())
   })
 })

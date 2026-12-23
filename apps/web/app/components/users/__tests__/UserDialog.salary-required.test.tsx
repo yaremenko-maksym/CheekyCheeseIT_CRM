@@ -215,6 +215,61 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
   )
 })
 
+describe('UserDialog: what #1790 gave the salary field', () => {
+  const withRates = (rates: unknown) =>
+    vi
+      .mocked(useQuery)
+      .mockImplementation(({ queryKey }) =>
+        queryKey[0] === 'exchange-rate' ? loaded(rates) : loaded(),
+      )
+  const typeSalary = async (currency: string, text: string) => {
+    const user = userEvent.setup()
+    render(
+      <UserDialog
+        mode="edit"
+        user={{ ...storedJunior, salaryCurrency: currency } as never}
+        onClose={vi.fn()}
+      />,
+    )
+    await user.clear(salaryInput())
+    await user.type(salaryInput(), text)
+    return user
+  }
+  afterEach(() => {
+    vi.mocked(useQuery).mockReturnValue(loaded())
+  })
+
+  it('the hint for a two-way amount offers only what the salary takes', async () => {
+    await typeSalary('USD', '20.125')
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      'Напишіть 20125 або число, де не більше 2 знаків після крапки.',
+    )
+  })
+
+  // The limit is 500000 USD a month, so in UAH every two-way amount is below it.
+  it.each([
+    ['USD', '600 або суму до 500000.'],
+    ['EUR', '600 або суму до 454545.'],
+    ['UAH', '600000 або 600.'],
+  ])('the hint for 600,000 %s keeps to the salary limit', async (currency, offered) => {
+    withRates(RATES)
+    await typeSalary(currency, '600,000')
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      `Напишіть ${offered}`,
+    )
+  })
+
+  it('a loaded rate that is not usable is no rate: refused, with a way to ask again', async () => {
+    withRates({ ...RATES, usdUah: '0' })
+    await typeSalary('UAH', '40000')
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      'Не вдалося завантажити курс валют.',
+    )
+    expect(screen.getByTestId('user-salary-rate-retry')).toBeInTheDocument()
+    expect(mockPatch).not.toHaveBeenCalled()
+  })
+})
+
 describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
   it('QA-M-1: a save blocked by a cleared salary focuses the salary input and sends nothing', async () => {
     const user = userEvent.setup()
