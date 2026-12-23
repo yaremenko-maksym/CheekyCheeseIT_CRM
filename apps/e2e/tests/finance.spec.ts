@@ -661,7 +661,7 @@ test.describe('Finance — исправление REJECTED транзакции 
     await asSenior.getByTestId('tx-row-edit-tx-rejected-senior').click()
     await expect(asSenior.getByRole('dialog')).toBeVisible()
     await expect(
-      asSenior.getByRole('heading', { name: assertInCatalog(uk, 'Виправити транзакцію') }),
+      asSenior.getByRole('heading', { name: assertInCatalog(uk, 'Виправити дохід') }),
     ).toBeVisible()
   })
 
@@ -707,7 +707,7 @@ test.describe('Finance — редактирование транзакции (AD
     await asAdmin.getByTestId('tx-row-admin-edit-tx-pending-senior').click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
     await expect(
-      asAdmin.getByRole('heading', { name: assertInCatalog(uk, 'Редагувати транзакцію') }),
+      asAdmin.getByRole('heading', { name: assertInCatalog(uk, 'Редагування') }),
     ).toBeVisible()
   })
 
@@ -1103,6 +1103,7 @@ test.describe('Finance — правка суммы оплаченной зарп
     )
     await expect(dialog.getByTestId('admin-edit-save')).toBeEnabled()
     await dialog.getByTestId('admin-edit-save').click()
+    await asAdmin.getByTestId('edit-confirm-money-save').click()
     const body = (await saved).postDataJSON() as { amount: number; cascadeVersion?: string }
     expect(body.amount).toBe(48867)
     expect(body.cascadeVersion).toBe('src:tx-salary-paid:v1')

@@ -166,7 +166,7 @@ test.describe('PR-3 receipt replace — AC1: SENIOR resubmit flow', () => {
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     const uk = await loadMessages('uk')
-    await expect(dialog.getByText(assertInCatalog(uk, 'Виправити транзакцію'))).toBeVisible()
+    await expect(dialog.getByText(assertInCatalog(uk, 'Виправити дохід'))).toBeVisible()
 
     // Switch to URL mode and enter new receipt URL
     await dialog.getByTestId('receipt-input-mode-url').click()

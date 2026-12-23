@@ -100,7 +100,7 @@ function AttachReceiptForm({
           tx={base}
           receipt={receipt}
           onChange={(next) => patch({ receipt: next })}
-          // The receipt endpoint takes a link only for USDT.
+          // For a USDT row the receipt endpoint takes a link and no file.
           isExplorerOnly={base.currency === 'USDT'}
           isRemovable={false}
           error={errors.of('receipt')}

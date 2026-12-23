@@ -583,7 +583,9 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
       .fill('https://drive.example.com/attach-1.pdf')
     await sheet.getByTestId('attach-receipt-sheet-submit').click()
     await expect(sheet).not.toBeVisible()
-    await expect(page.getByText(assertInCatalog(uk, 'Чек прикріплено'))).toBeVisible()
+    await expect(
+      page.getByText(assertInCatalog(uk, 'Чек прикріплено. {what}').split('.')[0]!),
+    ).toBeVisible()
 
     // Second click — now a REPLACE (existing receipt) → confirm dialog gate.
     await openRowMenu(page, salaryTx.id)
@@ -597,11 +599,13 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
       .fill('https://drive.example.com/attach-2.pdf')
     await sheet2.getByTestId('attach-receipt-sheet-submit').click()
 
-    const confirm = page.getByTestId('attach-receipt-confirm-replace')
+    const confirm = page.getByTestId('attach-receipt-confirm')
     await expect(confirm).toBeVisible()
-    await confirm.getByTestId('attach-receipt-confirm-submit').click()
+    await confirm.getByTestId('attach-receipt-confirm-act').click()
     await expect(confirm).not.toBeVisible()
-    await expect(page.getByText(assertInCatalog(uk, 'Чек замінено'))).toBeVisible()
+    await expect(
+      page.getByText(assertInCatalog(uk, 'Чек замінено. {what}').split('.')[0]!),
+    ).toBeVisible()
   })
 
   // Note: `canAttachReceipt` allows the author on ANY non-PAID row regardless

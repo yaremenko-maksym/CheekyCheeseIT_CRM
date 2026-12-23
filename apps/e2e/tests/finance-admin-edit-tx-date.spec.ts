@@ -194,9 +194,9 @@ test.describe('Finance — admin edit of the transaction date (ADMIN)', () => {
     await dialog.getByTestId('admin-edit-save').click()
 
     const uk = await loadMessages('uk')
-    // COPY-LOW-1: the message is shown once, inline under the reason field (announced via
-    // role=alert); the bottom submit-error banner is not rendered for this code.
-    const message = uk['api-error.FINANCE_TX_DATE_EDIT_REASON_REQUIRED']!
+    // The form knows the window itself, so nothing is sent. The message is shown once, inline under
+    // the reason field (announced via role=alert).
+    const message = assertInCatalog(uk, 'Вкажіть причину зміни дати')
     const reasonInput = dialog.getByTestId('admin-edit-tx-date-reason-input')
     await expect(dialog.getByTestId('admin-edit-tx-date-reason-error')).toHaveText(message)
     await expect(dialog.getByRole('alert')).toHaveCount(1)
@@ -205,15 +205,12 @@ test.describe('Finance — admin edit of the transaction date (ADMIN)', () => {
       'role',
       'alert',
     )
-    await expect(dialog.locator('#admin-edit-submit-error')).toHaveCount(0)
     await expect(dialog.getByText(message)).toHaveCount(1)
     await expect(reasonInput).toHaveAttribute('aria-invalid', 'true')
     await expect(reasonInput).toBeFocused()
     await expect(dialog.getByText(REASON_REQUIRED_MESSAGE)).toHaveCount(0)
     await expect(dialog).toBeVisible()
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).toMatchObject({ txDate: OUT_OF_WINDOW_DAY })
-    expect(patches[0]).not.toHaveProperty('backdateReason')
+    expect(patches).toHaveLength(0)
   })
 
   test('the same older day WITH a reason saves and sends the trimmed reason', async ({
