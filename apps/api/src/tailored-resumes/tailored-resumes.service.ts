@@ -27,7 +27,7 @@ import { apiError } from '../common/api-error'
 import { isS3NoSuchKey } from '../documents/s3-not-found.util'
 import { DEFAULT_TAILORED_RESUME_DAILY_TEAM_CAP, type Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
-import { findPgError, isDeadlock } from '../database/pg-errors'
+import { findErrorCode, isDeadlock } from '../database/pg-errors'
 import type { DrizzleTx } from '../database/types'
 import { S3Service } from '../documents/s3.service'
 import { DETAIL_FETCH } from '../job-sourcing/ownership/dirty-work.store'
@@ -544,7 +544,7 @@ export class TailoredResumesService {
         JSON.stringify({
           event: 'TAILORED_TEXT_LATIN_NOT_STORED',
           userIds: found.map((f) => f.user_id),
-          code: findPgError(error)?.['code'],
+          code: findErrorCode(error, /./) ?? undefined,
         }),
       )
     }

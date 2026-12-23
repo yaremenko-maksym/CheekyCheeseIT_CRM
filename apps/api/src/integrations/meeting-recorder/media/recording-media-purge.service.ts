@@ -320,11 +320,16 @@ export class RecordingMediaPurgeService {
   }
 
   /**
-   * Each run takes the next batch in id order, and the run after a short batch starts over. So
+   * Each run takes the next batch in id order, and the run after the last batch starts over. So
    * artifacts that keep failing never hide the others: with N pending, one full pass takes
-   * floor(N / limit) + 1 runs.
+   * ceil(N / limit) runs.
    */
   async retryPendingPurges(now: Date = new Date()): Promise<number> {
+    const purgingAfter = (id: string | null) =>
+      and(
+        eq(recordingMediaArtifacts.status, 'purging'),
+        id === null ? undefined : gt(recordingMediaArtifacts.id, id),
+      )
     const pending = await this.db.db
       .select({
         id: recordingMediaArtifacts.id,
@@ -333,21 +338,21 @@ export class RecordingMediaPurgeService {
         storageKey: recordingMediaArtifacts.storageKey,
       })
       .from(recordingMediaArtifacts)
-      .where(
-        and(
-          eq(recordingMediaArtifacts.status, 'purging'),
-          this.retryCursor === null ? undefined : gt(recordingMediaArtifacts.id, this.retryCursor),
-        ),
-      )
+      .where(purgingAfter(this.retryCursor))
       .orderBy(asc(recordingMediaArtifacts.id))
       .limit(RECORDING_MEDIA_PURGE_RETRY_LIMIT)
 
     // Moved before the work, so a run that throws half-way does not pin the next one to this batch.
     this.retryCursor = pending[RECORDING_MEDIA_PURGE_RETRY_LIMIT - 1]?.id ?? null
     if (this.retryCursor !== null) {
-      this.logger.log(
-        `Meeting Recorder media purge retry: limit of ${RECORDING_MEDIA_PURGE_RETRY_LIMIT} reached, the next run goes on after artifact ${this.retryCursor}`,
-      )
+      const left = await this.db.db.$count(recordingMediaArtifacts, purgingAfter(this.retryCursor))
+      if (left > 0) {
+        this.logger.log(
+          `Meeting Recorder media purge retry: limit of ${RECORDING_MEDIA_PURGE_RETRY_LIMIT} reached, ${left} left, the next run goes on after artifact ${this.retryCursor}`,
+        )
+      } else {
+        this.retryCursor = null
+      }
     }
 
     let completed = 0

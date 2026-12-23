@@ -5,6 +5,7 @@ import type { Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
 import { telemetryEvents } from '../database/schema'
 import { toPathname } from './route'
+import { toStorableText } from './sanitize'
 import { computeSessionHash } from './session-hash'
 
 /**
@@ -44,7 +45,8 @@ export class TelemetryEventsService {
       // errors.route/TelemetryExceptionFilter's route — a client SDK bug
       // could otherwise leak a query string into UX-event aggregates.
       route: toPathname(event.route),
-      target: event.target ?? null,
+      // One NUL would make Postgres refuse the whole batch.
+      target: event.target === undefined ? null : toStorableText(event.target),
       durationMs: event.durationMs ?? null,
     }))
 

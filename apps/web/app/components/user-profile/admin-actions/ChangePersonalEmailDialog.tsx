@@ -124,25 +124,6 @@ export function ChangePersonalEmailDialog({
     return null
   }
 
-  // Prevents Radix's default post-close focus-return so this dialog's own
-  // close cycle does not fight `AdminActionsMenu`'s dropdown-trigger focus
-  // handling. Not asserted directly: two independent harnesses were built
-  // to observe it (routing Escape through `AdminActionsMenu` itself, and a
-  // standalone toggle wrapper with a persistent trigger button, mirroring
-  // the working pattern `AdminActionsMenu.change-personal-email.test.tsx` uses for its OWN Radix
-  // DropdownMenu trigger) — hand-applying `() => undefined` here and
-  // re-running both showed no observable difference either way; happy-dom
-  // does not simulate Radix `FocusScope`'s restore-on-unmount closely
-  // enough for either harness to tell the two apart. Pulled out to a named
-  // const (rather than left inline on the JSX prop) specifically so this
-  // suppression comment can attach to a real line — Stryker's `// Stryker
-  // disable next-line` only recognises literal `//` comments immediately
-  // preceding the mutated line, which a `{/* JSX comment */}` sibling does
-  // NOT satisfy (verified: that form compiled fine but the mutant it was
-  // meant to silence still showed as SURVIVED).
-  // Stryker disable next-line ArrowFunction: unobservable in this test harness — see the comment above
-  const handleDialogCloseAutoFocus = (e: Event) => e.preventDefault()
-
   async function submit() {
     const err = validate()
     if (err) {
@@ -203,7 +184,7 @@ export function ChangePersonalEmailDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent onCloseAutoFocus={handleDialogCloseAutoFocus}>
+      <DialogContent>
         <DialogHeader>
           {/* COPY-M-10: title names the ACTION (matches ArchiveUserDialog's
               own house style), not the field — the field already has its

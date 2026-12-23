@@ -202,6 +202,59 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
     ).rejects.toMatchObject({ response: { code: 'MEDIA_RECORDING_PURGED' } })
     // Still `purging`, the marker `retryPendingPurges` looks for.
     expect(await artifactStatus()).toBe('purging')
+    // And no lease, which would hold the deletion back for two minutes.
+    const { rows } = await raw.query(
+      `SELECT status FROM recording_media_uploads
+        WHERE artifact_id IN (SELECT id FROM recording_media_artifacts WHERE connection_id = $1)`,
+      [CONNECTION_ID],
+    )
+    expect(rows).toEqual([{ status: 'uploading' }])
+  })
+
+  it('a completion claims its own upload only, not a stale one of another transfer', async () => {
+    const mine = await startTransfer()
+    const other = (await uploads.create(CONNECTION_ID, {
+      ...REQUEST,
+      clientTransferId: 'transfer-lock-order-2',
+    })) as { uploadId: string }
+    const otherId = other.uploadId.replace('upload_', '')
+    await raw.query(
+      `UPDATE recording_media_uploads
+          SET status = 'completing', updated_at = '2026-01-01T00:00:00Z' WHERE id = $1`,
+      [otherId],
+    )
+    storage.listParts.mockResolvedValue([{ ...PART, bytes: BYTES }])
+    storage.head.mockResolvedValueOnce(null)
+    storage.head.mockResolvedValue({ bytes: BYTES, mimeType: 'video/webm' })
+
+    await expect(uploads.complete(CONNECTION_ID, mine, { parts: [PART] })).resolves.toMatchObject({
+      state: 'ready',
+    })
+
+    const { rows } = await raw.query(
+      'SELECT status, updated_at FROM recording_media_uploads WHERE id = $1',
+      [otherId],
+    )
+    expect(rows).toEqual([{ status: 'completing', updated_at: new Date('2026-01-01T00:00:00Z') }])
+  })
+
+  it('a completion loses to a running one even while another transfer has a stale lease', async () => {
+    const mine = await startTransfer()
+    const other = (await uploads.create(CONNECTION_ID, {
+      ...REQUEST,
+      clientTransferId: 'transfer-lock-order-2',
+    })) as { uploadId: string }
+    await raw.query(
+      `UPDATE recording_media_uploads SET status = 'completing',
+              updated_at = CASE WHEN id = $1 THEN now() - interval '1 day' ELSE now() END
+        WHERE artifact_id IN (SELECT id FROM recording_media_artifacts WHERE connection_id = $2)`,
+      [other.uploadId.replace('upload_', ''), CONNECTION_ID],
+    )
+
+    await expect(uploads.complete(CONNECTION_ID, mine, { parts: [PART] })).rejects.toMatchObject({
+      response: { code: 'MEDIA_UPLOAD_COMPLETING' },
+    })
+    expect(storage.complete).not.toHaveBeenCalled()
   })
 
   it('a whole transfer and a new media token pass the foreign key lock of an open audit insert', async () => {

@@ -1,3 +1,6 @@
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- Durable meeting-recorder purge tombstones and retryable media cleanup state.
 BEGIN;
 

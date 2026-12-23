@@ -69,6 +69,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
   'CONTRACT_NOT_READY',
   'CONTRACT_TEXT_CHANGED',
+  'CONTRACT_SIGN_ACCOUNT_CHANGED',
   'CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
   'CONTRACT_UNFILLED_PLACEHOLDER',
   'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
@@ -161,6 +162,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: ['status'],
   CONTRACT_NOT_READY: [],
   CONTRACT_TEXT_CHANGED: [],
+  CONTRACT_SIGN_ACCOUNT_CHANGED: [],
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: ['keys'],
   CONTRACT_UNFILLED_PLACEHOLDER: ['fields', 'more', 'unsaved'],
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: ['source'],
@@ -354,6 +356,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.CONTRACT_TEXT_CHANGED',
     message:
       'Текст контракту змінився, поки сторінка була відкрита. Прочитайте нову версію та підпишіть її.',
+  },
+  CONTRACT_SIGN_ACCOUNT_CHANGED: /* i18n */ {
+    id: 'api-error.CONTRACT_SIGN_ACCOUNT_CHANGED',
+    message:
+      'У цьому браузері вже інший акаунт, тому контракт не підписано. Оновіть сторінку й перевірте, під ким ви увійшли',
   },
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: /* i18n */ {
     id: 'api-error.CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
@@ -605,6 +612,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
   CONTRACT_TEXT_CHANGED:
     'The contract text changed while this page was open. Read the new version and sign it.',
+  CONTRACT_SIGN_ACCOUNT_CHANGED:
+    'This browser is now signed in to another account, so the contract was not signed. Refresh the page and check who you are signed in as',
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
   CONTRACT_UNFILLED_PLACEHOLDER:
     "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark “[ВПИШИ: …]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",

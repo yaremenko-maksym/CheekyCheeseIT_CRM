@@ -2079,3 +2079,42 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           KIND: backup
         run: scripts/devops/post-merge-alert.sh
+
+  # ── Post-deploy smoke (audit F3) ──────────────────────────────────────────────
+  # Looks at production from OUTSIDE after a successful deploy: the public pages,
+  # GET /api/health reporting the deployed commit, a protected route answering
+  # 401 without a cookie, and every asset the served CRM index.html references.
+  # Everything the `deploy` job checks happens on the VPS against 127.0.0.1; this
+  # is the only check that crosses DNS + Cloudflare the way a user does, so it
+  # does not repeat deploy-stack-on-vps.sh. Details: the script's header.
+  #
+  # A JOB of its own (A1 (F3) in .claude/tasks/task-audit-hardening.md):
+  #   - a red smoke turns the Deploy run red, so deploy-alert.yml opens (or
+  #     keeps open) `deploy-broken` naming "Post-deploy smoke" as the failed leg;
+  #     a green Deploy would close a real alert instead;
+  #   - "Re-run failed jobs" re-runs only the smoke, never a second deploy;
+  #   - least privilege: no environment, no secrets, contents: read only.
+  # No automatic rollback: a red smoke is a signal for a human
+  # (docs/runbooks/deployment.md, "Post-deploy smoke and restore drill").
+  # A cancelled run skips this job (cancel-in-progress), and deploy-alert.yml
+  # ignores cancelled runs, so a cancellation never raises an alarm.
+  smoke:
+    name: Post-deploy smoke
+    runs-on: ubuntu-latest
+    needs: [build, deploy]
+    if: ${{ needs.deploy.result == 'success' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout (smoke script)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Smoke-check production from outside (no credentials)
+        env:
+          # The tag just deployed. On a normal run it is the short sha baked into
+          # the image as GIT_COMMIT; on a rollback it is the operator's tag, and an
+          # image older than the GIT_COMMIT build-arg may answer "unknown".
+          EXPECTED_COMMIT: ${{ needs.build.outputs.image_tag }}
+          SMOKE_ALLOW_UNKNOWN_COMMIT: ${{ inputs.image_tag != '' && '1' || '' }}
+        run: python3 scripts/devops/check-post-deploy-smoke.py

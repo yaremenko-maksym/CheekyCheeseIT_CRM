@@ -37,11 +37,13 @@ export const BEARER_PATTERN = /Bearer\s+\S+/gi
  * send every cookie on one `Cookie:` line, `; `-joined) left every pair
  * AFTER the first one — e.g. a JWT session cookie — completely unredacted.
  * `[^\n]*` consumes the rest of the LINE instead, so it never bleeds into a
- * following line of a multi-line stack trace.
+ * following line of a multi-line stack trace. A flag or a count in JSON
+ * (`"cookiesEnabled":true`) is no cookie, so it does not take the rest of the
+ * object with it.
  */
-export const COOKIE_HEADER_PATTERN = /cookie[^\n]*/gi
-/** `password=...` / `password: "..."` / `password='...'` in any casing. */
-export const PASSWORD_PATTERN = /password["':=\s]+\S+/gi
+export const COOKIE_HEADER_PATTERN = /cookie(?!\w{0,40}":(?:true|false|\d{1,9})[,}\]])[^\n]*/gi
+/** `password=...` / `password: "..."` / `password='...'` in any casing, also percent-encoded. */
+export const PASSWORD_PATTERN = /password(?:["':=\s]|%(?:2[027]|3[AD]))+\S+/gi
 
 /**
  * The shared linear-time address shape, for every hit. The match also takes the character before
@@ -56,28 +58,32 @@ const ENCODED_EMAIL_PATTERN = /[\w.+%-]{1,64}%40[\w.-]+/gi
  * `Basic <base64>`. Base64 of a `user:password` mixes the cases; the word after "Basic" in plain
  * text does not ("Basic plan", "Basic Authentication").
  */
-const BASIC_PATTERN = /(?:[Bb]asic|BASIC)\s+(?=[\w+/-]*[a-z])(?=[\w+/-]+[A-Z])[\w+/=-]{8,}/g
+const BASIC_PATTERN =
+  /(?:[Bb]asic|BASIC)(?:[\s:"'\\]|%2[027]|%3[Aa])+(?=[\w+/-]*[a-z])(?=[\w+/-]+[A-Z])[\w+/=-]{8,}/g
 
 /**
  * A JWT without `Bearer`. It must start where no word character stands before it (an encoded one,
- * `%3D`, is fine), so a long run has one start and stays linear.
+ * `%3D`, or the `\n` of a JSON text, is fine), so a long run has one start and stays linear.
  */
-const JWT_PATTERN = /(?<=^|[^\w-]|%[\dA-F]{2})eyJ[\w-]+\.[\w-]+\.[\w-]*/gi
+const JWT_PATTERN = /(?<=^|[^\w-]|%[\dA-F]{2}|\\[nrt])eyJ[\w-]+\.[\w-]+\.[\w-]*/gi
 
 /**
  * `token=...`, `"accessToken":"..."`, `api_key: ...`. Right after `=`, or in quotes, any value is
- * a secret. Otherwise it needs 8 characters and a digit, because "invalid token: expected string"
- * is plain text.
+ * a secret, but not a literal that explains an error (`token=undefined`) and not an opening bracket.
+ * Otherwise it needs 8 characters and a digit, or 20 characters, because "invalid token: expected
+ * string" is plain text.
  */
 const TOKEN_PAIR_PATTERN =
-  /(?:token|api[_ -]?key)\\*["']?(?:=|%3D|\s*[=:]\s*(?:\\*["']|(?=[\w+/-]*\d)(?=[\w+/-]{8})))[\w%+/-][^\s"'&,;\\]*/gi
+  /(?:token|secret|(?:api|access)[_ -]?key)(?:%22%3A(?:%20)*%22|\\*["']?(?:=|%3D|\s*[=:]\s*(?:\\*["']|(?=[\w.+/-]{20}|[\w.+/-]*\d)(?=[\w.+/-]{8}))))(?!(?:undefined|null|true|false)(?![^\s"'&,;\\)}\]]))[^\s"'&,;\\=<>()[\]{}][^\s"'&,;\\]*/gi
 
 const REDACTION_PATTERNS: RegExp[] = [
   BEARER_PATTERN,
   COOKIE_HEADER_PATTERN,
-  PASSWORD_PATTERN,
-  BASIC_PATTERN,
+  // Before Basic: of `Basic: <jwt>` that one takes only the first part.
   JWT_PATTERN,
+  // Before the password: of `password: Basic <base64>` that one takes only the word "Basic".
+  BASIC_PATTERN,
+  PASSWORD_PATTERN,
   TOKEN_PAIR_PATTERN,
   ENCODED_EMAIL_PATTERN,
 ]
@@ -105,23 +111,12 @@ export function toStorableText(input: string): string {
   return input.replace(/[\0\p{Cs}]/gu, '')
 }
 
-const ENCODED_INVITE_PATH = /%2Fapi%2Fauth%2Finvite%2F/gi
-
-/** `redactInviteTokenFromUrl` redacts one plain link, so the text is cut before every link. */
-function redactInviteTokens(input: string): string {
-  return input
-    .replace(ENCODED_INVITE_PATH, '/api/auth/invite/')
-    .split(/(?=\/api\/auth\/invite\/)/)
-    .map((piece) => redactInviteTokenFromUrl(piece))
-    .join('')
-}
-
 /**
  * Redacts every invite token, REDACTION_PATTERNS match and e-mail address in `input` with
  * `[redacted]`.
  */
 export function sanitizeText(input: string): string {
-  let result = redactInviteTokens(input)
+  let result = redactInviteTokenFromUrl(input)
   for (const pattern of REDACTION_PATTERNS) {
     result = result.replace(pattern, '[redacted]')
   }
