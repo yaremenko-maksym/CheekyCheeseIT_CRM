@@ -93,8 +93,8 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   )
 
   // Users — register specific sub-routes before the generic one
-  // Raw, schema rejects the real answer: the user writes (PATCH me, me/requisites, :id, unarchive,
-  // POST /users) answer the `users` row (some minus the manager share), which carries columns
+  // Raw, schema rejects the real answer: the user writes (PATCH me, me/requisites, PATCH and
+  // DELETE :id, unarchive, POST /users) answer the `users` row (some minus the manager share), which carries columns
   // userProfileSchema does not declare.
   // /users/me — profile shell expects UserWithPermissionsResponse shape
   await page.route(`${API_GLOB}/users/me`, (r) =>
@@ -187,8 +187,13 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   await page.route(new RegExp(`${API_RE}/users/([^/?]+)$`), (r) => {
     const id = r.request().url().split('/').at(-1)
     const found = ALL_USERS.find((u) => u.id === id) ?? user
-    if (r.request().method() === 'PATCH') {
-      return jsonOk(r, { ...found, ...(JSON.parse(r.request().postData() ?? '{}') as object) })
+    const method = r.request().method()
+    if (method === 'PATCH' || method === 'DELETE') {
+      return jsonOk(r, {
+        ...found,
+        ...(JSON.parse(r.request().postData() ?? '{}') as object),
+        ...(method === 'DELETE' && { archivedAt: '2026-01-01T00:00:00.000Z' }),
+      })
     }
     // GET — return UserWithPermissionsResponse; viewer is `user`, target is `found`
     return jsonValid(r, userWithPermissionsResponseSchema, buildAdminViewingUser(found))
@@ -253,17 +258,18 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     const team = ALL_TEAMS.find((t) => t.id === teamId) ?? DROP_TEAM
     return jsonOk(r, team)
   })
-  // team-membership.util addTeamMember returns void: Nest answers 201 with an empty body.
+  // addTeamMember and removeTeamMember return nothing: Nest answers POST 201, DELETE 200, no body.
   await page.route(new RegExp(`${API_RE}/teams/([^/?]+)/members`), (r) =>
-    noContent(r, r.request().method() === 'DELETE' ? 204 : 201),
+    noContent(r, r.request().method() === 'DELETE' ? 200 : 201),
   )
   await page.route(new RegExp(`${API_RE}/teams/([^/?]+)$`), (r) => {
     const teamId = r.request().url().split('/').at(-1)
     // Drop role - phase 1: search across senior + drop fixtures.
     const team = ALL_TEAMS.find((t) => t.id === teamId) ?? TEAMS[0]
 
+    // DELETE archives the team and answers findOne, the GET shape.
     return r.request().method() === 'DELETE'
-      ? noContent(r)
+      ? jsonValid(r, teamSchema, { ...team, archivedAt: '2026-01-01T00:00:00.000Z' })
       : r.request().method() === 'GET'
         ? jsonValid(r, teamSchema, team)
         : jsonOk(r, { ...team, ...(JSON.parse(r.request().postData() ?? '{}') as object) })

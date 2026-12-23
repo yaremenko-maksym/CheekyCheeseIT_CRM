@@ -62,12 +62,16 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
       avatarUrl: null,
     })
   })
-  // project-members.service addMember returns void: Nest answers 201 with an empty body.
+  // addMember and removeMember return nothing: Nest answers POST 201, DELETE 200, no body.
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)/members`), (r) =>
-    noContent(r, r.request().method() === 'DELETE' ? 204 : 201),
+    noContent(r, r.request().method() === 'DELETE' ? 200 : 201),
   )
   await page.route(new RegExp(`${API_RE}/projects/([^/?]+)$`), (r) => {
-    if (r.request().method() === 'DELETE') return noContent(r)
+    // DELETE archives the project and answers findOne, the GET shape.
+    if (r.request().method() === 'DELETE') {
+      const archived = { ...PROJECTS[0], archivedAt: '2026-01-01T00:00:00.000Z' }
+      return jsonValid(r, projectDetailSchema, archived)
+    }
     if (r.request().method() === 'GET') return jsonValid(r, projectDetailSchema, PROJECTS[0])
     // PATCH answers mapProject (a ProjectDto), not the request echoed back.
     return jsonValid(r, projectSchema, PROJECTS[0])
@@ -184,7 +188,9 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
     jsonValid(r, interviewSchema, { ...INTERVIEWS[0], stage: 'ENGLISH_CHECK' }),
   )
   await page.route(new RegExp(`${API_RE}/interviews/([^/?]+)$`), (r) =>
-    r.request().method() === 'DELETE' ? noContent(r) : jsonValid(r, interviewSchema, INTERVIEWS[0]),
+    r.request().method() === 'DELETE'
+      ? noContent(r, 200)
+      : jsonValid(r, interviewSchema, INTERVIEWS[0]),
   )
   await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
