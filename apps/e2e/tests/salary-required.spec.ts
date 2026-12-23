@@ -4,9 +4,20 @@
  * The create-user form marks the salary required for a JUNIOR / HR and refuses a submit without
  * one client-side, with the same message the API returns (`MONTHLY_SALARY_REQUIRED`). Mock-based:
  * the server-side refusal is proven by the API unit and real-DB specs, not here.
+ *
+ * The edit case at the end runs on the REAL stack (`loginViaApi`): it is about which salary is stored
+ * after two people edited one user. Scratch database only, never `crm_db`.
  */
 
-import { test, expect, API_RE } from './fixtures'
+import {
+  test,
+  expect,
+  API_RE,
+  REAL_API_BASE,
+  SEED_ADMIN_EMAIL,
+  VALID_USDT_WALLET,
+  loginViaApi,
+} from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 const REQUIRED = 'Вкажіть місячну зарплату більше нуля для джуніора та HR'
@@ -65,5 +76,55 @@ test.describe('Create user — monthly salary required for JUNIOR / HR', () => {
     await expect.poll(() => posts.length).toBe(1)
     expect(posts[0]).toMatchObject({ role: 'JUNIOR', email: 'junior-salary@cheekycheese.dev' })
     expect(Number(posts[0]?.['monthlySalary'])).toBeGreaterThan(0)
+  })
+})
+
+test.describe('Edit user — an untouched salary stays off the wire', () => {
+  test('a salary saved elsewhere while the form is open survives a name-only save', async ({
+    page,
+  }) => {
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+    const users = `${REAL_API_BASE}/api/users`
+    const created = await page.request.post(users, {
+      data: {
+        email: `e2e.salary.${suffix}@cheekycheese.dev`,
+        displayName: `Salary Edit ${suffix}`,
+        legalFullName: 'Джуніор Тестовий Іванович',
+        role: 'JUNIOR',
+        monthlySalary: 1000,
+        salaryCurrency: 'USD',
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: VALID_USDT_WALLET,
+      },
+    })
+    expect(created.status(), await created.text()).toBe(201)
+    const { id } = (await created.json()) as { id: string }
+
+    try {
+      await page.goto('/users')
+      await page.getByTestId(`user-row-edit-${id}`).click()
+      const dialog = page.getByTestId('user-dialog')
+      await expect(dialog.getByTestId('amount-currency-amount-input')).toHaveValue(/^1000/)
+
+      const elsewhere = await page.request.patch(`${users}/${id}`, {
+        data: { monthlySalary: 1200, salaryCurrency: 'USD' },
+      })
+      expect(elsewhere.status(), await elsewhere.text()).toBe(200)
+
+      await dialog.getByTestId('user-dialog-name').fill(`Renamed ${suffix}`)
+      await dialog.getByTestId('user-dialog-submit').click()
+      await expect(dialog).toHaveCount(0)
+
+      const stored = await page.request.get(`${users}/${id}`)
+      const { user } = (await stored.json()) as {
+        user: { displayName: string; monthlySalary: string }
+      }
+      expect(user.displayName).toBe(`Renamed ${suffix}`)
+      expect(Number(user.monthlySalary)).toBe(1200)
+    } finally {
+      const archived = await page.request.delete(`${users}/${id}`)
+      expect(archived.status(), 'cleanup: archive the created junior').toBeLessThan(400)
+    }
   })
 })

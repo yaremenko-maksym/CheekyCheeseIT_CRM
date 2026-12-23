@@ -2,7 +2,7 @@ import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Pencil, UserPlus } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import {
   adminUpdateUserSchema,
@@ -135,6 +135,16 @@ export function UserDialog(props: UserDialogProps) {
   } = useUserDialogData({ open, isCreate, isEdit, editingUser })
 
   // ── Mutations ────────────────────────────────────────────────────────────
+  // The user the form's values come from: what the person changed is judged against this one.
+  const [seededUser, setSeededUser] = useState(editingUser)
+  // One opening of the form: a new object after a close, a change of person or an unmount.
+  const openingRef = useRef({})
+  useLayoutEffect(
+    () => () => {
+      openingRef.current = {}
+    },
+    [editingUser?.id],
+  )
   const {
     createMutation,
     createDropMutation,
@@ -147,7 +157,8 @@ export function UserDialog(props: UserDialogProps) {
     setCreatedUserId,
     setCurrentStep,
     setHasContract,
-    editingUser,
+    // Only what was sent: a field someone else changed meanwhile must not become a change of ours.
+    onProfileSaved: (sent) => setSeededUser((seed) => ({ ...seed, ...sent }) as UserProfileDto),
     onClose: props.onClose,
     closeOnCreate: managerViewer,
   })
@@ -266,6 +277,8 @@ export function UserDialog(props: UserDialogProps) {
         // Edit
         const payload = buildEditUpdatePayload(value, {
           editingUser,
+          seededUser,
+          dropShareTouched: !!form.getFieldMeta('dropSharePercent')?.isDirty,
           hrIds,
           exchangeRates,
           seededTeam: seededTeamRef.current,
@@ -277,9 +290,12 @@ export function UserDialog(props: UserDialogProps) {
         }
         // The manager share has its own ADMIN-only endpoint; only a changed value is sent. A
         // non-ADMIN viewer never receives the stored share, so `managerShareChange` gives him none.
+        const opening = openingRef.current
         updateMutation.mutate({
           ...result.data,
-          managerSharePercent: managerShareChange(value, editingUser),
+          id: editingUser!.id,
+          stillOpen: () => openingRef.current === opening,
+          managerSharePercent: managerShareChange(value, editingUser, seededUser),
         })
       }
     },
@@ -307,7 +323,14 @@ export function UserDialog(props: UserDialogProps) {
   // ut-9: Email change warning. We delay the form-level update until the admin
   // confirms; cancel reverts the field to the original email.
   const [pendingEmailChange, setPendingEmailChange] = useState<string | null>(null)
-  const originalEmail = editingUser?.email ?? ''
+  // Stryker disable next-line StringLiteral: there is no seeded user only in create mode, where nothing reads the original email (the change warning is edit-only)
+  const originalEmail = seededUser?.email ?? ''
+
+  // `useForm` moves an untouched form to a refetched profile in its own layout effect, just before
+  // this one; a touched form keeps its values and so its seed.
+  useLayoutEffect(() => {
+    if (!form.state.isTouched) setSeededUser(editingUser)
+  }, [editingUser])
 
   // Re-seed form when editing user changes (dialog reopens for different user).
   // `form.reset(defaults)` is idiomatic TanStack Form re-seed — clears touched/dirty
@@ -320,6 +343,7 @@ export function UserDialog(props: UserDialogProps) {
       // them is undone by the next render of the untouched form.
       // Stryker disable next-line ObjectLiteral: `hrOnly` only feeds the role fallback for a null user; here `editingUser` is non-null (guarded above) so the role always comes from the user and the opts object is unobservable (and hrOnly is false in this mode-locked edit instance anyway)
       form.reset(buildUserDialogDefaults(editingUser, { hrOnly }))
+      setSeededUser(editingUser)
     }
     // Re-seed when the edited user changes AND when the full profile finishes
     // loading (slim list → full /:id). `fullProfileLoadedId` flips from null to
@@ -503,9 +527,7 @@ export function UserDialog(props: UserDialogProps) {
           form.setFieldValue('email', originalEmail)
           setPendingEmailChange(null)
         }}
-        // Stryker disable next-line ArrowFunction: equivalent mutant — Radix AlertDialogAction also fires onOpenChange(false), whose onDismiss clears the same state, so no assertion can tell a no-op onConfirm apart (kept verbatim from the pre-extraction handler)
         onConfirm={() => setPendingEmailChange(null)}
-        onDismiss={() => setPendingEmailChange(null)}
       />
     </>
   )

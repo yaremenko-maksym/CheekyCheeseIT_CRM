@@ -28,7 +28,6 @@ describe('EmailChangeWarningDialog (props)', () => {
         pendingEmailChange={null}
         onCancel={vi.fn()}
         onConfirm={vi.fn()}
-        onDismiss={vi.fn()}
       />,
     )
     expect(screen.queryByTestId('email-change-warning')).toBeNull()
@@ -41,7 +40,6 @@ describe('EmailChangeWarningDialog (props)', () => {
         pendingEmailChange=""
         onCancel={vi.fn()}
         onConfirm={vi.fn()}
-        onDismiss={vi.fn()}
       />,
     )
     expect(screen.queryByTestId('email-change-warning')).toBeNull()
@@ -54,7 +52,6 @@ describe('EmailChangeWarningDialog (props)', () => {
         pendingEmailChange="new@example.com"
         onCancel={vi.fn()}
         onConfirm={vi.fn()}
-        onDismiss={vi.fn()}
       />,
     )
     const dialog = screen.getByTestId('email-change-warning')
@@ -73,31 +70,25 @@ describe('EmailChangeWarningDialog (props)', () => {
         pendingEmailChange="new@example.com"
         onCancel={vi.fn()}
         onConfirm={vi.fn()}
-        onDismiss={vi.fn()}
       />,
     )
     expect(screen.getByTestId('email-change-warning')).toBeTruthy()
   })
 
-  it('confirm button fires onConfirm (not onCancel); Radix also closes via onDismiss', () => {
+  it('confirm button fires onConfirm only: Radix must not report its close as a cancel', () => {
     const onCancel = vi.fn()
     const onConfirm = vi.fn()
-    const onDismiss = vi.fn()
     render(
       <EmailChangeWarningDialog
         {...base}
         pendingEmailChange="new@example.com"
         onCancel={onCancel}
         onConfirm={onConfirm}
-        onDismiss={onDismiss}
       />,
     )
     fireEvent.click(screen.getByTestId('email-change-confirm'))
     expect(onConfirm).toHaveBeenCalledTimes(1)
     expect(onCancel).not.toHaveBeenCalled()
-    // Radix closes the AlertDialog on action click -> onOpenChange(false); the
-    // parent's dismiss is idempotent with its confirm (both clear pending).
-    expect(onDismiss).toHaveBeenCalledTimes(1)
   })
 
   it('cancel button fires onCancel (and not onConfirm)', () => {
@@ -109,7 +100,6 @@ describe('EmailChangeWarningDialog (props)', () => {
         pendingEmailChange="new@example.com"
         onCancel={onCancel}
         onConfirm={onConfirm}
-        onDismiss={vi.fn()}
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
@@ -117,22 +107,19 @@ describe('EmailChangeWarningDialog (props)', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
-  it('Escape dismisses via onDismiss only', () => {
+  it('Escape is a cancel', () => {
     const onCancel = vi.fn()
     const onConfirm = vi.fn()
-    const onDismiss = vi.fn()
     render(
       <EmailChangeWarningDialog
         {...base}
         pendingEmailChange="new@example.com"
         onCancel={onCancel}
         onConfirm={onConfirm}
-        onDismiss={onDismiss}
       />,
     )
     fireEvent.keyDown(screen.getByTestId('email-change-warning'), { key: 'Escape' })
-    expect(onDismiss).toHaveBeenCalledTimes(1)
-    expect(onCancel).not.toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledTimes(1)
     expect(onConfirm).not.toHaveBeenCalled()
   })
 })
@@ -157,7 +144,6 @@ function ParentHarness() {
           setPending(null)
         }}
         onConfirm={() => setPending(null)}
-        onDismiss={() => setPending(null)}
       />
     </>
   )
@@ -169,6 +155,13 @@ describe('EmailChangeWarningDialog (parent wiring)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     expect(screen.getByTestId('email-value').textContent).toBe('old@example.com')
     expect(screen.getByTestId('pending').textContent).toBe('none')
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+  })
+
+  it('Escape reverts the email field too', () => {
+    render(<ParentHarness />)
+    fireEvent.keyDown(screen.getByTestId('email-change-warning'), { key: 'Escape' })
+    expect(screen.getByTestId('email-value').textContent).toBe('old@example.com')
     expect(screen.queryByTestId('email-change-warning')).toBeNull()
   })
 

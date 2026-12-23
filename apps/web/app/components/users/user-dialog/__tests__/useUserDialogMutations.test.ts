@@ -4,7 +4,6 @@ import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { AxiosError } from 'axios'
-import type { UserProfileDto } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { postMock, patchMock, toastSuccess, toastError, navigateMock } = vi.hoisted(() => ({
@@ -35,7 +34,7 @@ function setup(over: Partial<Parameters<typeof useUserDialogMutations>[0]> = {})
     setCreatedUserId: vi.fn(),
     setCurrentStep: vi.fn(),
     setHasContract: vi.fn(),
-    editingUser: { id: 'edit-1' } as unknown as UserProfileDto,
+    onProfileSaved: vi.fn(),
     onClose: vi.fn(),
     ...over,
   }
@@ -44,6 +43,9 @@ function setup(over: Partial<Parameters<typeof useUserDialogMutations>[0]> = {})
   const hook = renderHook(() => useUserDialogMutations(args), { wrapper })
   return { args, invalidate, ...hook }
 }
+
+/** What an edit submit carries besides the PATCH body, from a form that is still open. */
+const EDIT = { id: 'edit-1', stillOpen: () => true }
 
 const keys = (spy: { mock: { calls: unknown[][] } }) =>
   spy.mock.calls.map((c) => (c[0] as { queryKey: unknown[] }).queryKey)
@@ -251,7 +253,12 @@ describe('useUserDialogMutations', () => {
       patchMock.mockResolvedValue({ data: {} })
       const { result, args, invalidate } = setup()
       const payload = { displayName: 'Y' } as never
-      await act(() => result.current.updateMutation.mutateAsync(payload))
+      await act(() =>
+        result.current.updateMutation.mutateAsync({
+          ...EDIT,
+          ...(payload as object),
+        } as never),
+      )
       expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', payload)
       expect(keys(invalidate)).toEqual([
         ['users-admin'],
@@ -266,13 +273,16 @@ describe('useUserDialogMutations', () => {
     // task-manager-share-slider AC 3: a changed manager share goes through the existing setter.
     it('a changed manager share is sent to PATCH /users/:id/manager-share after the profile', async () => {
       patchMock.mockResolvedValue({ data: {} })
-      const { result } = setup()
+      const { result, args } = setup()
       await act(() =>
         result.current.updateMutation.mutateAsync({
+          ...EDIT,
           displayName: 'Y',
           managerSharePercent: 45,
         } as never),
       )
+      // what was stored, without the share, which has its own request
+      expect(args.onProfileSaved).toHaveBeenCalledExactlyOnceWith({ displayName: 'Y' })
       expect(patchMock.mock.calls).toEqual([
         ['/users/edit-1', { displayName: 'Y' }],
         ['/users/edit-1/manager-share', { managerSharePercent: 45 }],
@@ -282,47 +292,30 @@ describe('useUserDialogMutations', () => {
     it('without a manager share change only the profile PATCH runs', async () => {
       patchMock.mockResolvedValue({ data: {} })
       const { result } = setup()
-      await act(() => result.current.updateMutation.mutateAsync({ displayName: 'Y' } as never))
+      await act(() =>
+        result.current.updateMutation.mutateAsync({ ...EDIT, displayName: 'Y' } as never),
+      )
       expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', { displayName: 'Y' })
     })
 
-    it('survives the dialog closing mid-PATCH: onSuccess sees editingUser === null', async () => {
-      let resolvePatch: (v: { data: object }) => void = () => {}
-      patchMock.mockReturnValue(new Promise((r) => (resolvePatch = r)))
-      const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-      const invalidate = vi.spyOn(client, 'invalidateQueries')
-      const base = {
-        queryClient: client,
-        createdUserId: null as string | null,
-        setCreatedUserId: vi.fn(),
-        setCurrentStep: vi.fn(),
-        setHasContract: vi.fn(),
-        onClose: vi.fn(),
-      }
-      const wrapper = ({ children }: { children: ReactNode }) =>
-        createElement(
-          I18nProvider,
-          { i18n },
-          createElement(QueryClientProvider, { client }, children),
-        )
-      const { result, rerender } = renderHook(
-        (editingUser: UserProfileDto | null) => useUserDialogMutations({ ...base, editingUser }),
-        { wrapper, initialProps: { id: 'edit-1' } as unknown as UserProfileDto | null },
+    it('a form that is no longer open keeps its seed and is not closed; the save is finished', async () => {
+      patchMock.mockResolvedValue({ data: {} })
+      const { result, args, invalidate } = setup()
+      await act(() =>
+        result.current.updateMutation.mutateAsync({
+          ...EDIT,
+          stillOpen: () => false,
+          managerSharePercent: 45,
+        } as never),
       )
-      let pending: Promise<unknown> = Promise.resolve()
-      act(() => {
-        pending = result.current.updateMutation.mutateAsync({ displayName: 'Y' } as never)
-      })
-      await waitFor(() =>
-        expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', expect.anything()),
-      )
-      rerender(null)
-      await act(async () => {
-        resolvePatch({ data: {} })
-        await pending
-      })
-      expect(keys(invalidate)).toContainEqual(['user-profile', undefined])
-      expect(base.onClose).toHaveBeenCalledOnce()
+      expect(patchMock.mock.calls.map(([url]) => url)).toEqual([
+        '/users/edit-1',
+        '/users/edit-1/manager-share',
+      ])
+      expect(keys(invalidate)).toContainEqual(['user-profile', 'edit-1'])
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+      expect(args.onProfileSaved).not.toHaveBeenCalled()
+      expect(args.onClose).not.toHaveBeenCalled()
     })
 
     it('announces a pending senior-share proposal instead of the plain toast', async () => {
@@ -330,7 +323,7 @@ describe('useUserDialogMutations', () => {
         data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
       })
       const { result, args } = setup()
-      await act(() => result.current.updateMutation.mutateAsync({} as never))
+      await act(() => result.current.updateMutation.mutateAsync({ ...EDIT } as never))
       expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
         'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
       )
@@ -340,7 +333,9 @@ describe('useUserDialogMutations', () => {
     it('on error toasts the save fallback and keeps the dialog open', async () => {
       patchMock.mockRejectedValue(axiosErr())
       const { result, args } = setup()
-      await act(() => result.current.updateMutation.mutateAsync({} as never).catch(() => {}))
+      await act(() =>
+        result.current.updateMutation.mutateAsync({ ...EDIT } as never).catch(() => {}),
+      )
       expect(toastError).toHaveBeenCalledExactlyOnceWith(SAVE_FALLBACK)
       expect(args.onClose).not.toHaveBeenCalled()
     })
@@ -355,7 +350,7 @@ describe('useUserDialogMutations', () => {
       const { result, args, invalidate } = setup()
       await act(() =>
         result.current.updateMutation
-          .mutateAsync({ displayName: 'Y', managerSharePercent: 45 } as never)
+          .mutateAsync({ ...EDIT, displayName: 'Y', managerSharePercent: 45 } as never)
           .catch(() => {}),
       )
       expect(keys(invalidate)).toEqual([
@@ -377,7 +372,7 @@ describe('useUserDialogMutations', () => {
       const { result } = setup()
       await act(() =>
         result.current.updateMutation
-          .mutateAsync({ displayName: 'Y', managerSharePercent: 45 } as never)
+          .mutateAsync({ ...EDIT, displayName: 'Y', managerSharePercent: 45 } as never)
           .catch(() => {}),
       )
       expect(toastError).toHaveBeenCalledExactlyOnceWith(
@@ -388,8 +383,11 @@ describe('useUserDialogMutations', () => {
 
     it('a failed profile PATCH still refreshes the lists', async () => {
       patchMock.mockRejectedValue(axiosErr())
-      const { result, invalidate } = setup()
-      await act(() => result.current.updateMutation.mutateAsync({} as never).catch(() => {}))
+      const { result, args, invalidate } = setup()
+      await act(() =>
+        result.current.updateMutation.mutateAsync({ ...EDIT } as never).catch(() => {}),
+      )
+      expect(args.onProfileSaved).not.toHaveBeenCalled()
       expect(keys(invalidate)).toEqual([
         ['users-admin'],
         ['users'],

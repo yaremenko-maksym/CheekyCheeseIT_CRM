@@ -481,10 +481,10 @@ describe('UserDialog — email-change confirmation dialog (edit mode)', () => {
     expect(emailInput).toHaveValue('new@example.dev')
   })
 
-  it('Escape dismisses the warning without reverting the email', async () => {
+  it('Escape reverts the email field to the original, as «Скасувати» does', async () => {
     const { user, emailInput } = await openWarning()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
-    expect(emailInput).toHaveValue('new@example.dev')
+    expect(emailInput).toHaveValue('old@example.dev')
   })
 })

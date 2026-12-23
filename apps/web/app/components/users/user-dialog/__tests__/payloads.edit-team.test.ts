@@ -43,6 +43,8 @@ const value = (over: Partial<EditUserFormValue> = {}): EditUserFormValue => ({
 
 const deps = (hrIds: string[], seededTeam: SeededTeamSnapshot = { hrIds: ['h1', 'h2'] }) => ({
   editingUser: SNAPSHOT,
+  seededUser: SNAPSHOT,
+  dropShareTouched: false,
   hrIds,
   exchangeRates: undefined,
   seededTeam,
