@@ -121,7 +121,7 @@ export async function readRankedQueue(
   // Exact, because pass 1 saw every row.
   const total = visible.length
 
-  // Stryker disable next-line ConditionalExpression,BlockStatement: loadSuggestionRows([]) sends no query, so without this return the answer and the queries are the same
+  // Stryker disable next-line ConditionalExpression,BlockStatement: loadSuggestionRows([]) sends no query, so without this return the answer and the queries are the same; the `true` mutant is silenced too, but the readRankedQueue tests catch it
   if (visible.length === 0) {
     return { items: [], lowMatch: [], lowMatchCount: 0, total, threshold, stackKeywords }
   }
