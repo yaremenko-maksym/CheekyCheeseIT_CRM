@@ -88,12 +88,19 @@ RUN pnpm --filter @crm/landing build
 # OLD containers keep serving traffic until the `docker compose up -d`
 # switchover in deploy.yml's deploy job, so hitting the real prod API here for
 # route data (e.g. published vacancy slugs) is safe.
+#
+# PRERENDER_ALLOW_NO_API defaults to EMPTY: the deploy build stays strict and
+# fails when the API is unreachable. Only PR CI (ci.yml `prod_images`) passes
+# `1` together with an unreachable non-production PRERENDER_API_ORIGIN, so a
+# production outage cannot turn a required PR check red. deploy.yml must never
+# pass it. It is handed to the build:prerender command only, not set as ENV.
 ARG PRERENDER_API_ORIGIN=https://cheekycheese.tech
 ENV PRERENDER_API_ORIGIN=$PRERENDER_API_ORIGIN
+ARG PRERENDER_ALLOW_NO_API=
 
 RUN if grep -q '"build:prerender"' apps/landing/package.json; then \
-      echo "==> build:prerender script found — running SEO prerender build"; \
-      pnpm --filter @crm/landing build:prerender; \
+      echo "==> build:prerender script found — running SEO prerender build (API origin: $PRERENDER_API_ORIGIN, allow-no-API: ${PRERENDER_ALLOW_NO_API:-unset})"; \
+      PRERENDER_ALLOW_NO_API="$PRERENDER_ALLOW_NO_API" pnpm --filter @crm/landing build:prerender; \
     else \
       echo "::warning::apps/landing/package.json has no build:prerender script yet (task-landing-seo-prerender not merged) — landing dist is CSR-only, no prerendered HTML in this image."; \
     fi

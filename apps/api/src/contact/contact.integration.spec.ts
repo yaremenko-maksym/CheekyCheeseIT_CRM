@@ -58,10 +58,12 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 const NS = 'c1d2e3f4-a5b6-4003' // dedicated namespace for THIS spec — no collision
 const TEST_ADMIN_EMAIL = `contact-integration-admin-${NS}@test.spec`
 const TEST_ADMIN_ID = `${NS}-aa00-000000000001`
-// manager-role plan PR 2: an active MANAGER is never a contact recipient (`WHERE role = 'ADMIN'`)
+// manager-role plan PR 2: an active MANAGER is never a contact recipient (the query asks for active ADMIN users)
 const TEST_MANAGER_EMAIL = `contact-integration-manager-${NS}@test.spec`
 const TEST_MANAGER_ID = `${NS}-aa00-000000000002`
-const TEST_USER_IDS = [TEST_ADMIN_ID, TEST_MANAGER_ID]
+const TEST_ARCHIVED_ADMIN_EMAIL = `contact-integration-archived-${NS}@test.spec`
+const TEST_ARCHIVED_ADMIN_ID = `${NS}-aa00-000000000003`
+const TEST_USER_IDS = [TEST_ADMIN_ID, TEST_MANAGER_ID, TEST_ARCHIVED_ADMIN_ID]
 
 const DUMMY_TURNSTILE_SECRET = '1x0000000000000000000000000000000AA'
 const VALID_TURNSTILE_TOKEN = 'any-token-accepted-by-dummy-secret'
@@ -275,6 +277,14 @@ describe.skipIf(!hasDatabaseUrl())('Contact — real backend integration', () =>
           role: 'MANAGER',
           googleId: `test-google-${TEST_MANAGER_ID}`,
         },
+        {
+          id: TEST_ARCHIVED_ADMIN_ID,
+          email: TEST_ARCHIVED_ADMIN_EMAIL,
+          displayName: 'Contact Integration Archived Admin',
+          role: 'ADMIN',
+          googleId: `test-google-${TEST_ARCHIVED_ADMIN_ID}`,
+          archivedAt: new Date(),
+        },
       ])
       .onConflictDoNothing()
   }, 30_000)
@@ -312,6 +322,7 @@ describe.skipIf(!hasDatabaseUrl())('Contact — real backend integration', () =>
     const lastInput = calls[calls.length - 1]![0] as SendEmailInput
     expect(lastInput.to).toContain(TEST_ADMIN_EMAIL)
     expect(lastInput.to).not.toContain(TEST_MANAGER_EMAIL)
+    expect(lastInput.to).not.toContain(TEST_ARCHIVED_ADMIN_EMAIL)
     expect(lastInput.replyTo).toBe(VALID_BODY.email)
     expect(lastInput.subject).toContain('Ivan Petrenko')
   })

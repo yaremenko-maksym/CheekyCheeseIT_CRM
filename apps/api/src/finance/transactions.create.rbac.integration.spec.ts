@@ -423,12 +423,22 @@ describe.skipIf(!hasDatabaseUrl())(
       ...RECEIPT,
     })
 
+    // Backlog 529: an ADMIN pays a MANAGER; the receiver must be a MANAGER.
+    const managerPayoutPayload = () => ({
+      receiverId: MANAGER_RECEIVER_ID,
+      amount: 300,
+      currency: 'USDT',
+      idempotencyKey: randomUUID(),
+      ...RECEIPT,
+    })
+
     const SENIOR_PROJECT_EXPENSE = { expenseScope: 'PROJECT', projectId: SENIOR_PROJECT_ID }
     // What ADMIN2 may submit himself, so that nothing before the key's creator check refuses him.
     const OWN_FOR_ADMIN2: Record<string, Record<string, unknown>> = {
       expense: {},
       'admin-income': { projectId: ADMIN2_PROJECT_ID },
       'admin-transfer': { receiverId: MANAGER_RECEIVER_ID },
+      'manager-payout': {},
     }
     // Relative to today: a fixed day would leave the 31-day window and start to need a reason.
     const kyivDaysAgo = (days: number) =>
@@ -456,6 +466,7 @@ describe.skipIf(!hasDatabaseUrl())(
         ['receiver', { receiverId: ADMIN2.id }],
       ],
       'admin-transfer': [...COMMON, ['receiver', { receiverId: MANAGER_RECEIVER_ID }]],
+      'manager-payout': [...COMMON, ['receiver', { receiverId: MANAGER_2.id }]],
     }
     // Company-account removal S2: company funding and the pool receiver are no longer valid
     // data, so the same key with them is a 400 at the schema, before the replay lookup (AC 1).
@@ -465,12 +476,14 @@ describe.skipIf(!hasDatabaseUrl())(
         ['receiver (company pool)', { receiverId: COMPANY_ACCOUNT_RECEIVER }, 'receiverId'],
       ],
       'admin-transfer': [],
+      'manager-payout': [],
     }
 
     describe.each([
       ['expense', 'EXPENSE', expensePayload],
       ['admin-income', 'ADMIN_INCOME', adminIncomePayload],
       ['admin-transfer', 'ADMIN_TRANSFER', adminTransferPayload],
+      ['manager-payout', 'MANAGER_PAYOUT', managerPayoutPayload],
     ] as const)('POST /transactions/%s idempotency', (route, type, makePayload) => {
       const url = `/api/transactions/${route}`
 
@@ -577,7 +590,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expect((await rowsForKey(payload.idempotencyKey)).map((r) => r.id)).toEqual([id])
       })
 
-      // admin-transfer has no company field: register nothing there (no skipped test).
+      // admin-transfer and manager-payout have no company field: register nothing (no skipped test).
       if (COMPANY_DATA[route].length > 0)
         it.each(COMPANY_DATA[route])(
           'the key with company %s is rejected by the schema (400), one row',
@@ -642,6 +655,7 @@ describe.skipIf(!hasDatabaseUrl())(
           expense: { expenseScope: 'PROJECT', projectId: ids.projectId },
           'admin-income': ids,
           'admin-transfer': { receiverId: ids.receiverId },
+          'manager-payout': { receiverId: MANAGER_2.id },
         }[route]
         const payload: Record<string, unknown> = { ...makePayload(), ...own }
         const first = await post(url, ADMIN, payload)
@@ -654,6 +668,45 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(replay.status, JSON.stringify(replay.json)).toBe(201)
         expect((replay.json as { id: string }).id).toBe((first.json as { id: string }).id)
       })
+    })
+
+    // Backlog 529: both creates pass the replay read before either inserts. The test holds the
+    // receiver row, so both wait on their FOR SHARE read and then insert together: only the
+    // partial unique index can turn the second insert into a replay.
+    it('POST /transactions/manager-payout: a held receiver lets two creates of one key race; one row', async () => {
+      const payload = managerPayoutPayload()
+      const holder = await _testPool!.connect()
+      let answers: Array<{ status: number; json: unknown }> = []
+      try {
+        await holder.query('BEGIN')
+        await holder.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [MANAGER_RECEIVER_ID])
+        const racing = Promise.all([
+          post('/api/transactions/manager-payout', ADMIN, payload),
+          post('/api/transactions/manager-payout', ADMIN, payload),
+        ])
+        let waiting = 0
+        for (let i = 0; i < 200 && waiting < 2; i++) {
+          await new Promise((r) => setTimeout(r, 25))
+          const { rows } = await holder.query<{ n: string }>(
+            `SELECT count(*) AS n FROM pg_stat_activity
+             WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid))`,
+          )
+          waiting = Number(rows[0]!.n)
+        }
+        expect(waiting).toBe(2)
+        await holder.query('COMMIT')
+        answers = await racing
+      } finally {
+        holder.release()
+      }
+      expect(answers.map((a) => a.status)).toEqual([201, 201])
+      const ids = answers.map((a) => (a.json as { id: string }).id)
+      expect(ids[1]).toBe(ids[0])
+      const rows = await dbSvc.db.query.transactions.findMany({
+        where: (t, { and, eq }) =>
+          and(eq(t.type, 'MANAGER_PAYOUT'), eq(t.idempotencyKey, payload.idempotencyKey)),
+      })
+      expect(rows.map((r) => r.id)).toEqual([ids[0]])
     })
 
     // The web form sends one of these three shapes (`expenseScopeFields`); older clients send none.

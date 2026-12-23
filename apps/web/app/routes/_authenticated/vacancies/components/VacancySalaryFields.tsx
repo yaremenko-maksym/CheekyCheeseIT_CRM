@@ -21,6 +21,7 @@
  * Shared by `VacancySheet` (create/edit) and `$vacancyId.tsx` (inline edit) —
  * same pattern as `VacancySeoFields`.
  */
+import { useId } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
@@ -81,9 +82,18 @@ function validateAmount(value: string): string | undefined {
 
 export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
   const { i18n } = useLingui()
+  const id = useId()
+  // A correction re-checks both fields (the maximum is compared with the minimum), but only
+  // where an error already shows: a first value is judged on blur.
+  // `!`: both fields below are always rendered together, so their meta exists.
+  const recheckErrors = () => {
+    for (const name of ['salaryMin', 'salaryMax']) {
+      if (form.getFieldMeta(name)!.errorMap.onBlur) void form.validateField(name, 'blur')
+    }
+  }
   return (
-    <div className="space-y-3">
-      <Label>
+    <div role="group" aria-labelledby={`${id}-title`} className="space-y-3">
+      <Label id={`${id}-title`}>
         <Trans>Вилка зарплати</Trans>
       </Label>
       <p className="text-xs text-muted-foreground">
@@ -93,13 +103,14 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
       <div className="grid grid-cols-2 gap-[14px]">
         <form.Field
           name="salaryMin"
+          listeners={{ onChange: recheckErrors }}
           validators={{ onBlur: ({ value }: { value: string }) => validateAmount(value) }}
         >
           {(field: AnyField) => {
             const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
             return (
               <div className="space-y-1.5">
-                <Label className={cn('text-xs', err && 'text-destructive')}>
+                <Label htmlFor={`${id}-min`} className={cn('text-xs', err && 'text-destructive')}>
                   <Trans>Мінімум</Trans>
                 </Label>
                 <Input
@@ -112,9 +123,16 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
                   onBlur={field.handleBlur}
                   placeholder="3000"
                   data-testid="vacancy-form-salary-min"
+                  id={`${id}-min`}
+                  aria-invalid={err ? true : undefined}
+                  aria-describedby={err ? `${id}-min-error` : undefined}
                   className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                 />
-                {err && <p className="text-xs text-destructive">{err}</p>}
+                {err && (
+                  <p id={`${id}-min-error`} role="alert" className="text-xs text-destructive">
+                    {err}
+                  </p>
+                )}
               </div>
             )
           }}
@@ -122,6 +140,7 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
 
         <form.Field
           name="salaryMax"
+          listeners={{ onChange: recheckErrors }}
           validators={{
             onBlur: ({ value }: { value: string }) => {
               const baseErr = validateAmount(value)
@@ -144,7 +163,7 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
             const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
             return (
               <div className="space-y-1.5">
-                <Label className={cn('text-xs', err && 'text-destructive')}>
+                <Label htmlFor={`${id}-max`} className={cn('text-xs', err && 'text-destructive')}>
                   <Trans>Максимум</Trans>
                 </Label>
                 <Input
@@ -157,9 +176,16 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
                   onBlur={field.handleBlur}
                   placeholder="5000"
                   data-testid="vacancy-form-salary-max"
+                  id={`${id}-max`}
+                  aria-invalid={err ? true : undefined}
+                  aria-describedby={err ? `${id}-max-error` : undefined}
                   className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                 />
-                {err && <p className="text-xs text-destructive">{err}</p>}
+                {err && (
+                  <p id={`${id}-max-error`} role="alert" className="text-xs text-destructive">
+                    {err}
+                  </p>
+                )}
               </div>
             )
           }}
@@ -170,11 +196,11 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
         <form.Field name="salaryCurrency">
           {(field: AnyField) => (
             <div className="space-y-1.5">
-              <Label className="text-xs">
+              <Label htmlFor={`${id}-currency`} className="text-xs">
                 <Trans>Валюта</Trans>
               </Label>
               <Select value={field.state.value} onValueChange={(v) => field.handleChange(v)}>
-                <SelectTrigger data-testid="vacancy-form-salary-currency">
+                <SelectTrigger id={`${id}-currency`} data-testid="vacancy-form-salary-currency">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -192,11 +218,11 @@ export function VacancySalaryFields({ form }: VacancySalaryFieldsProps) {
         <form.Field name="salaryPeriod">
           {(field: AnyField) => (
             <div className="space-y-1.5">
-              <Label className="text-xs">
+              <Label htmlFor={`${id}-period`} className="text-xs">
                 <Trans>Період</Trans>
               </Label>
               <Select value={field.state.value} onValueChange={(v) => field.handleChange(v)}>
-                <SelectTrigger data-testid="vacancy-form-salary-period">
+                <SelectTrigger id={`${id}-period`} data-testid="vacancy-form-salary-period">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

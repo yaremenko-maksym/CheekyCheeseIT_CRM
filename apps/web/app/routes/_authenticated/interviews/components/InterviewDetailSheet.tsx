@@ -1,12 +1,11 @@
 import { useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { useLingui, Trans } from '@lingui/react/macro'
-import type { InterviewDto, InterviewStage } from '@crm/shared'
+import type { HiredProjectDto, InterviewDto, InterviewStage } from '@crm/shared'
 import { updateInterviewSchema, IT_DOMAINS } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getUserFacingErrorMessage, translateZodIssue } from '@/lib/axios-utils'
@@ -39,6 +38,7 @@ import {
   getPrevStage,
   isResubmitted,
 } from '../constants'
+import { CreateProjectFromHiredDialog } from './CreateProjectFromHiredDialog'
 import { RecordingDetailDialog } from './RecordingDetailDialog'
 import { RecordingSummarySection } from './RecordingSummarySection'
 import { refreshBoardSeniorsOnNotExclusive } from '../use-board-seniors'
@@ -72,12 +72,9 @@ export function InterviewDetailSheet({
 }) {
   const { t, i18n } = useLingui()
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [confirmCreateProject, setConfirmCreateProject] = useState(false)
-  const [hiredInterview, setHiredInterview] = useState<InterviewDto | null>(null)
-
-  const [createdProjectId, setCreatedProjectId] = useState<string | null>(null)
+  // QA-M-40: the hire dialog opens before the move, for a role that creates the project.
+  const [hireDialogOpen, setHireDialogOpen] = useState(false)
   const [confirmUnsaved, setConfirmUnsaved] = useState(false)
   const [recordingId, setRecordingId] = useState<string | null>(null)
   const [recorderNestedDialogOpen, setRecorderNestedDialogOpen] = useState(false)
@@ -92,6 +89,10 @@ export function InterviewDetailSheet({
     void queryClient.invalidateQueries({ queryKey: ['interviews', interview.seniorId] })
     refreshBoardSeniorsOnNotExclusive(queryClient, error)
     toast.error(getUserFacingErrorMessage(error))
+    // CR-M-2: another hire made the project first; the list shows it, the dialog keeps the values.
+    if (getApiErrorCode(error) === 'INTERVIEW_PROJECT_ALREADY_EXISTS') {
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    }
     if (getApiErrorCode(error) === 'INTERVIEW_NOT_FOUND') {
       setConfirmDelete(false)
       if (!form.state.isDirty) onClose()
@@ -114,22 +115,28 @@ export function InterviewDetailSheet({
   })
 
   const moveMutation = useMutation({
-    mutationFn: (data: { stage: InterviewStage; position: number }) =>
-      api.patch<InterviewDto>(`/interviews/${interview.id}/move`, data).then((r) => r.data),
+    mutationFn: (data: {
+      stage: InterviewStage
+      position: number
+      project?: HiredProjectDto | undefined
+    }) => api.patch<InterviewDto>(`/interviews/${interview.id}/move`, data).then((r) => r.data),
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ['interviews'] })
       onSaved(updated)
-      if (updated.stage === 'HIRED' && canCreateProject) {
-        setHiredInterview(updated)
-        setCreatedProjectId(updated.createdProjectId ?? null)
-        setConfirmCreateProject(true)
-        void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      }
+      if (updated.stage === 'HIRED') void queryClient.invalidateQueries({ queryKey: ['projects'] })
     },
     onError: onRefused,
   })
 
-  async function handleMoveWithSave(stage: InterviewStage, position: number) {
+  /** A hire that creates a project asks for it first; a card that already has one moves plainly. */
+  const hireNeedsProject = canCreateProject && !interview.createdProjectId
+
+  /** Resolves the moved card, or null when the pre-save or the move failed (the user was told). */
+  async function handleMoveWithSave(
+    stage: InterviewStage,
+    position: number,
+    project?: HiredProjectDto,
+  ): Promise<InterviewDto | null> {
     if (form.state.isDirty) {
       // Any failed pre-save stops the move. A refusal also refreshes the selector; other failures reach telemetry.
       const saved = await api
@@ -156,9 +163,9 @@ export function InterviewDetailSheet({
             return false
           },
         )
-      if (!saved) return
+      if (!saved) return null
     }
-    moveMutation.mutate({ stage, position })
+    return moveMutation.mutateAsync({ stage, position, project }).catch(() => null)
   }
 
   const deleteMutation = useMutation({
@@ -276,7 +283,7 @@ export function InterviewDetailSheet({
       if (
         confirmDelete ||
         confirmUnsaved ||
-        confirmCreateProject ||
+        hireDialogOpen ||
         recordingId !== null ||
         recorderNestedDialogOpen
       )
@@ -384,7 +391,11 @@ export function InterviewDetailSheet({
                       variant="outline"
                       size="sm"
                       className="flex-1 text-xs text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/10"
-                      onClick={() => void handleMoveWithSave('HIRED', 0)}
+                      onClick={() =>
+                        hireNeedsProject
+                          ? setHireDialogOpen(true)
+                          : void handleMoveWithSave('HIRED', 0)
+                      }
                       disabled={moveMutation.isPending}
                     >
                       {i18n._(STAGE_LABEL_MESSAGES.HIRED)}
@@ -624,50 +635,15 @@ export function InterviewDetailSheet({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={confirmCreateProject}
-        onOpenChange={(v) => {
-          if (!v) setConfirmCreateProject(false)
-        }}
-      >
-        <DialogContent data-testid="confirm-create-project-dialog">
-          <DialogHeader>
-            <DialogTitle>
-              <Trans>Створити проєкт?</Trans>
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              <Trans>Проєкт буде створено на основі цієї співбесіди.</Trans>
-            </DialogDescription>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            <Trans>
-              Створити новий проєкт на основі співбесіди «{hiredInterview?.companyName}»?
-            </Trans>
-          </p>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              data-testid="cancel-button"
-              onClick={() => setConfirmCreateProject(false)}
-            >
-              <Trans>Ні</Trans>
-            </Button>
-            <Button
-              onClick={() => {
-                setConfirmCreateProject(false)
-                if (createdProjectId) {
-                  void navigate({
-                    to: '/projects/$projectId',
-                    params: { projectId: createdProjectId },
-                  })
-                }
-              }}
-            >
-              <Trans>Так, перейти</Trans>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {hireDialogOpen && (
+        <CreateProjectFromHiredDialog
+          open={hireDialogOpen}
+          onClose={() => setHireDialogOpen(false)}
+          seniorName={interview.seniorName}
+          companyName={form.state.values.companyName.trim() || interview.companyName}
+          onHire={(project) => handleMoveWithSave('HIRED', 0, project)}
+        />
+      )}
     </>
   )
 }

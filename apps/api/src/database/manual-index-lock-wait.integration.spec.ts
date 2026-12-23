@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Pool, type PoolClient } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { splitSqlStatements } from './manual-sql-statements'
 
@@ -18,8 +18,8 @@ import { splitSqlStatements } from './manual-sql-statements'
  * transaction is still open. With one long wait it finishes only after the file has failed.
  *
  * ISOLATION: own schema with stub tables; the real files run there through `search_path`. A second
- * schema later in the path has an index with every name, so a file that looks a name up along the
- * whole path finds the wrong one and builds nothing.
+ * schema later in the path has an index with every name and the table the salary file creates, so a
+ * file that looks a name up along the whole path finds the wrong one and builds nothing.
  */
 const DIR = join(__dirname, '..', '..', 'drizzle', 'manual')
 const SCHEMA = 'ddl_manual_index_lock_wait'
@@ -134,6 +134,13 @@ const FILES: ManualFile[] = [
       'project_members_user_idx',
     ],
   },
+  {
+    file: '2026-12-23_manager_payout_idempotency.sql',
+    table: 'transactions',
+    singleTransaction: true,
+    indexes: ['uq_transactions_manager_payout_idempotency_key'],
+    setup: 'ALTER TABLE transactions ADD COLUMN idempotency_key uuid',
+  },
 ]
 
 let pool: Pool
@@ -218,7 +225,8 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
       CREATE SCHEMA ${SCHEMA};
       CREATE TYPE transaction_type AS ENUM (
         'SALARY', 'DIVIDEND_TO_ADMIN', 'ADMIN_INCOME', 'SENIOR_INCOME', 'DROP_INCOME',
-        'DROP_PENDING_PAYOUT', 'PAYOUT_DROP', 'EXPENSE', 'ADMIN_TRANSFER', 'COMPANY_DEPOSIT');
+        'DROP_PENDING_PAYOUT', 'PAYOUT_DROP', 'EXPENSE', 'ADMIN_TRANSFER', 'COMPANY_DEPOSIT',
+        'MANAGER_PAYOUT');
       CREATE TABLE users (id uuid PRIMARY KEY);
       CREATE TABLE projects (id uuid PRIMARY KEY);
       CREATE TABLE job_opportunities (id uuid PRIMARY KEY);
@@ -235,6 +243,7 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
       DROP SCHEMA IF EXISTS ${DECOY_SCHEMA} CASCADE;
       CREATE SCHEMA ${DECOY_SCHEMA};
       CREATE TABLE ${DECOY_SCHEMA}.decoy (v int);
+      CREATE TABLE ${DECOY_SCHEMA}.salary_month_initializations (v int);
       ${FILES.flatMap(({ indexes }) => indexes)
         .map((name) => `CREATE INDEX ${name} ON ${DECOY_SCHEMA}.decoy (v);`)
         .join('\n')}
@@ -434,6 +443,73 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
       deploy.release()
     }
   }, 40_000)
+
+  // Every retry block of every file. The deploy session holds an advisory lock the writer waits for,
+  // so the wait for the writer's table closes the cycle in any file, also one that locks one table.
+  it.each([
+    ...FILES.map((manual) => ({ manual, table: manual.table, drop: '' })),
+    {
+      manual: FILES.find(({ file }) => file.endsWith('_salary_transactions_prepare.sql'))!,
+      table: 'salary_month_initializations',
+      drop: 'DROP INDEX uq_salary_month_initializations_receiver_month',
+    },
+  ])(
+    '$manual.file: a deadlock on $table does not fail the file',
+    async ({ manual, table, drop }) => {
+      if (manual.setup) await pool.query(manual.setup)
+      const writer = await pool.connect()
+      const deploy = await pool.connect()
+      let onNotice = (_notice: { message?: string | undefined }): void => undefined
+      const retried = new Promise<void>((resolve) => {
+        onNotice = ({ message }) => {
+          if (message?.includes('trying again')) resolve()
+        }
+      })
+      deploy.on('notice', onNotice)
+      try {
+        if (drop) {
+          await applyFile(deploy, manual)
+          await pool.query(drop)
+        }
+        // Postgres aborts the session that finds the cycle first: the deploy.
+        await writer.query(`SET deadlock_timeout = '60s'`)
+        await deploy.query(`SET deadlock_timeout = '100ms'`)
+        await deploy.query('SELECT pg_advisory_lock(535)')
+        const { rows } = await writer.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+        await writer.query('BEGIN')
+        await writer.query(`LOCK TABLE ${table} IN ROW EXCLUSIVE MODE`)
+        const blocked = writer.query('SELECT pg_advisory_lock(535)')
+        blocked.catch(() => undefined)
+        await vi.waitFor(async () => {
+          const waits = await pool.query(
+            `SELECT 1 FROM pg_locks WHERE pid = $1 AND locktype = 'advisory' AND NOT granted`,
+            [rows[0]?.pid],
+          )
+          expect(waits.rowCount).toBe(1)
+        }, 10_000)
+
+        // The lock wait is longer than the statement timeout: only the deadlock ends the attempt.
+        const applied = applyFile(deploy, manual, '20s')
+        applied.catch(() => undefined)
+        await Promise.race([retried, applied])
+        await pool.query('SELECT pg_cancel_backend($1)', [rows[0]?.pid])
+        await expect(blocked).rejects.toMatchObject({ code: '57014' })
+        await writer.query('ROLLBACK')
+
+        await applied
+        expect(await indexNames()).toEqual([...manual.indexes].sort())
+      } finally {
+        deploy.off('notice', onNotice)
+        await deploy.query('SELECT pg_advisory_unlock_all()')
+        await deploy.query('RESET deadlock_timeout')
+        await writer.query('ROLLBACK')
+        await writer.query('RESET deadlock_timeout')
+        writer.release()
+        deploy.release()
+      }
+    },
+    40_000,
+  )
 
   it.each(FILES)('$file: an index that is not valid is reported', async (manual) => {
     // A failed CONCURRENTLY build is how Postgres leaves such an index behind. Only the name

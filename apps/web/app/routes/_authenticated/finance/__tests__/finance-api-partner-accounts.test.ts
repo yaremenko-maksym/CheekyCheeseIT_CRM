@@ -6,6 +6,7 @@
  * Mirrors `finance-api-salary-parts.test.ts`, including its static import: `vi.mock` is hoisted,
  * and a top-level dynamic import crashes Stryker's runner.
  */
+import type { CreateManagerPayoutDto } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const get = vi.fn()
@@ -66,9 +67,14 @@ describe('partnerAccountsApi.managerSummary', () => {
 
 describe('financeApi.createManagerPayout', () => {
   it('posts the payout to its own endpoint and returns the created transaction', async () => {
-    const body = { receiverId: ACCOUNT.userId, amount: 10, currency: 'USD' }
+    const body: CreateManagerPayoutDto = {
+      idempotencyKey: '00000000-0000-4000-8000-0000000000aa',
+      receiverId: ACCOUNT.userId,
+      amount: 10,
+      currency: 'USD',
+    }
     post.mockResolvedValue({ data: { id: 'tx-1' } })
-    await expect(financeApi.createManagerPayout(body as never)).resolves.toEqual({ id: 'tx-1' })
+    await expect(financeApi.createManagerPayout(body)).resolves.toEqual({ id: 'tx-1' })
     expect(post).toHaveBeenCalledWith('/transactions/manager-payout', body)
   })
 })

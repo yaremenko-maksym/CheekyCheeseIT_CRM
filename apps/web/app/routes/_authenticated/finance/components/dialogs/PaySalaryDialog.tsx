@@ -124,8 +124,8 @@ export function PaySalaryDialog({
   // edits the field themselves.
   useEffect(() => {
     if (amountTouched) return
-    if (expectedAmount === null) return
-    setAmountInput(expectedAmount.toFixed(2))
+    // No rate: empty, not the figure left from another currency (40 000 UAH would be paid as USDT).
+    setAmountInput(expectedAmount === null ? '' : expectedAmount.toFixed(2))
   }, [expectedAmount, amountTouched])
 
   // `parseStrictAmount`, NOT `parseFloat`: «1,000» (1000 or 1?) is NaN here and the field asks

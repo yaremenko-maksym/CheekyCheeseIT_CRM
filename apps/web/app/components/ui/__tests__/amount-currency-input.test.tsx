@@ -38,11 +38,15 @@ vi.mock('@/lib/axios', () => ({
 function AmountHarness({
   onAmountChange,
   wholeNumber,
+  error,
+  initialAmount = '',
 }: {
   onAmountChange: (v: string) => void
   wholeNumber: boolean
+  error?: string | undefined
+  initialAmount?: string | undefined
 }) {
-  const [amount, setAmount] = useState('')
+  const [amount, setAmount] = useState(initialAmount)
   return (
     <AmountCurrencyInput
       amount={amount}
@@ -53,15 +57,26 @@ function AmountHarness({
       }}
       onCurrencyChange={() => {}}
       wholeNumber={wholeNumber}
+      error={error}
     />
   )
 }
 
-function renderInput(onAmountChange: (v: string) => void, wholeNumber = false) {
+function renderInput(
+  onAmountChange: (v: string) => void,
+  wholeNumber = false,
+  error?: string,
+  initialAmount?: string,
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
-      <AmountHarness onAmountChange={onAmountChange} wholeNumber={wholeNumber} />
+      <AmountHarness
+        onAmountChange={onAmountChange}
+        wholeNumber={wholeNumber}
+        error={error}
+        initialAmount={initialAmount}
+      />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
@@ -178,6 +193,72 @@ describe('AmountCurrencyInput — wholeNumber', () => {
   })
 })
 
+describe('AmountCurrencyInput — a thousands group still being typed (CR-L-2)', () => {
+  const NOT_A_NUMBER = 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'
+
+  it('typing «1 000» never shows an error, neither its own nor the one of the caller', async () => {
+    const user = userEvent.setup()
+    renderInput(() => {}, false, 'Enter an amount')
+    const input = screen.getByTestId('amount-currency-amount-input')
+    await user.type(input, '1 ')
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter an amount')
+    for (const [key, text] of [
+      ['0', '1 0'],
+      ['0', '1 00'],
+    ] as const) {
+      await user.type(input, key)
+      expect(input).toHaveValue(text)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    }
+    await user.type(input, '0')
+    expect(input).toHaveValue('1 000')
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter an amount')
+  })
+
+  it.each([
+    ['blur', '{Tab}'],
+    ['Enter', '{Enter}'],
+  ])('an unfinished group is an error on %s, and typing on hides it again', async (_how, key) => {
+    const user = userEvent.setup()
+    renderInput(() => {})
+    const input = screen.getByTestId('amount-currency-amount-input')
+    await user.type(input, '1 0')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await user.keyboard(key)
+    expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
+    await user.type(input, '0')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a space before an unfinished group does not make it an error', async () => {
+    const user = userEvent.setup()
+    renderInput(() => {})
+    const input = screen.getByTestId('amount-currency-amount-input')
+    await user.type(input, ' 1 0')
+    expect(input).toHaveValue(' 1 0')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('moving the cursor inside an unfinished group does not make it an error', async () => {
+    const user = userEvent.setup()
+    renderInput(() => {})
+    await user.type(screen.getByTestId('amount-currency-amount-input'), '1 0{ArrowLeft}')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('an unfinished group nobody is typing is an error from the start', () => {
+    renderInput(() => {}, false, undefined, '1 0')
+    expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
+  })
+
+  it('other unreadable text is an error at once', async () => {
+    const user = userEvent.setup()
+    renderInput(() => {})
+    await user.type(screen.getByTestId('amount-currency-amount-input'), '-5')
+    expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
+  })
+})
+
 describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1)', () => {
   function renderWithError(error?: string, amount = '', currency: Currency = 'USDT') {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -209,11 +290,8 @@ describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1
     ['45,500', 'Суму «45,500» можна прочитати по-різному. Напишіть 45500 або 45,5.'],
     // Not «45.125» again: that is the text being refused.
     ['45.125', 'Суму «45.125» можна прочитати по-різному. Напишіть 45125 або 45.1250.'],
-    [
-      '12,345,678',
-      'Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти.',
-    ],
-    ['-5', 'Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти.'],
+    ['12,345,678', 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'],
+    ['-5', 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'],
   ])('%s is explained by the field itself, before the error of the caller', (amount, message) => {
     const input = renderWithError('Enter an amount', amount)
     expect(input).toHaveAttribute('aria-invalid', 'true')
@@ -234,6 +312,11 @@ describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1
     renderWithError(error, amount, 'EUR')
     await screen.findByText('1 EUR = 1.0843 USD')
     expect(screen.queryAllByText(/≈/)).toHaveLength(hints)
+  })
+
+  it('is announced when it appears', () => {
+    renderWithError('Enter an amount')
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter an amount')
   })
 
   it('carries no invalid state and no description without an error', () => {

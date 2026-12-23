@@ -11,7 +11,7 @@ import {
   type EditUserFormValue,
   type WizardUpdateFormValue,
 } from '../payloads'
-import type { UserProfileDto } from '@crm/shared'
+import { adminUpdateUserSchema, type UserProfileDto } from '@crm/shared'
 import type { Currency } from '@/components/ui/amount-currency-input'
 import type { ExchangeRates } from '../validation'
 
@@ -54,8 +54,21 @@ describe('computeMonthlySalaryUsd', () => {
     expect(run('9'.repeat(400), 'USD', RATES)).toBeNull()
   })
 
-  it('passes the number through unrounded when no exchange rates are loaded', () => {
-    expect(run('1500.555', 'UAH')).toBe(1500.555)
+  it.each(['USD', 'USDT'] as const)('needs no rate for %s', (currency) => {
+    expect(run('1500.75', currency)).toBe(1500.75)
+  })
+
+  // Never the typed number (40 000 UAH is not 40 000 USD), and never null: null clears the stored salary.
+  it.each([
+    ['EUR', undefined],
+    ['UAH', undefined],
+    ['EUR', { ...RATES, eurUah: '0' }],
+    ['UAH', { ...RATES, usdUah: '0' }],
+  ] as const)('%s with rates %j is NaN, which the request schema refuses', (currency, rates) => {
+    const monthlySalary = run('40000', currency, rates)
+    expect(monthlySalary).toBeNaN()
+    expect(adminUpdateUserSchema.safeParse({ monthlySalary }).success).toBe(false)
+    expect(adminUpdateUserSchema.safeParse({ monthlySalary: 40000 }).success).toBe(true)
   })
 
   it('stringifies non-string input (number) before parsing', () => {
@@ -474,12 +487,12 @@ describe('buildCreateUserPayload', () => {
       })
     })
 
-    it('uses the raw number when no rates are loaded', () => {
+    it('never sends the raw number when no rates are loaded', () => {
       const payload = buildCreateUserPayload(
         makeValue({ role: 'HR', monthlySalary: '1500', salaryCurrency: 'EUR' }),
         { hrIds: [], exchangeRates: undefined },
       )
-      expect(payload.monthlySalary).toBe(1500)
+      expect(payload.monthlySalary).toBeNaN()
       expect(payload.salaryCurrency).toBe('USD')
     })
 
@@ -944,12 +957,12 @@ describe('buildWizardUpdatePayload', () => {
     expect(payload.monthlySalary).toBe(108.54)
   })
 
-  it('non-SENIOR salary passes through unconverted when exchange rates are not loaded', () => {
+  it('non-SENIOR salary is never sent unconverted when exchange rates are not loaded', () => {
     const payload = buildWizardUpdatePayload(
       makeWizardValue({ monthlySalary: '1500.555', salaryCurrency: 'UAH' }),
       { hrIds: [], exchangeRates: undefined },
     )
-    expect(payload.monthlySalary).toBe(1500.555)
+    expect(payload.monthlySalary).toBeNaN()
   })
 
   it('non-SENIOR salary that is truthy but invalid resolves to null', () => {

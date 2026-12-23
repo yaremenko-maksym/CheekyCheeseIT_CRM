@@ -63,7 +63,7 @@ async function observe(items: unknown[], over: Partial<Spec> = {}) {
     (page, reason) => samples.push(`${page} ${reason}`),
     spec.limits,
   )
-  return { result, samples }
+  return { result, samples, presence }
 }
 
 describe('observePage', () => {
@@ -123,5 +123,30 @@ describe('observePage', () => {
       entryCauses: new Map([['IDENTITY_COLLISION', 2]]),
     })
     expect(samples).toEqual(['1 QUARANTINED: IDENTITY_COLLISION'])
+  })
+
+  it('accepts a page whose quarantined share is exactly the allowed ratio', async () => {
+    const { result } = await observe([item('a'), item('b')], {
+      entryQuarantine: { causeOf: ({ id }) => (id === 'a' ? 'BAD' : null), maxRatio: 0.5 },
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      counts: { raw: 2, normalized: 1, invalid: 0, quarantined: 1 },
+    })
+  })
+
+  it('counts an item that is not an open vacancy as not open, without an identity', async () => {
+    const { result, presence } = await observe([item('a')], {
+      mapItem: ({ url, title }) => ({
+        namespace: 'test',
+        nativeId: null,
+        url,
+        title,
+        companyName: 'Acme',
+        notOpenVacancy: true,
+      }),
+    })
+    expect(result).toMatchObject({ ok: true, counts: { raw: 1, normalized: 0, quarantined: 1 } })
+    expect(presence).toEqual({ quarantined: [], notOpen: 1 })
   })
 })

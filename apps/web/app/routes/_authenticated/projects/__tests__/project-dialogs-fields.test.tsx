@@ -6,7 +6,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ProjectDetailDto } from '@crm/shared'
+import type { InterviewDto, ProjectDetailDto } from '@crm/shared'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -138,9 +138,15 @@ const DIALOGS = [
           <CreateProjectFromHiredDialog
             open
             onClose={onClose}
-            seniorId={SENIOR_ID}
             seniorName="Sen One"
             companyName="Acme"
+            // QA-M-40: the hire carries the values; a refused move answers null, as the board does.
+            onHire={(project) =>
+              send('/interviews/int-1/move', project).then(
+                () => ({ createdProjectId: 'proj-1' }) as InterviewDto,
+                () => null,
+              )
+            }
           />
         </QueryClientProvider>,
         { wrapper: I18nTestProvider },

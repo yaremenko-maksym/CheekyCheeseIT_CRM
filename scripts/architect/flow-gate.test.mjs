@@ -637,6 +637,8 @@ test('a security BLOCK on a diff outside every zone fails the gate until a later
   assert.equal(blocked.pass, false)
   // flow-gate-reviews.sh turns an edited review into this BLOCK, so the text must name the edit too
   assert.match(failureFor(blocked, 'Security-Review'), /edited after posting/)
+  // the "required by" part, for an edited APPROVE on a diff outside every zone
+  assert.match(failureFor(blocked, 'Security-Review'), /BLOCK is posted, or a review was edited/)
   const cleared = run(block, rv('Security Review: APPROVE', { at: '2026-10-21T12:00:00Z' }))
   assert.equal(cleared.pass, true)
   // a code-reviewer BLOCK is not a security verdict
