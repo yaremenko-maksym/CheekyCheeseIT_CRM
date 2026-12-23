@@ -6,7 +6,8 @@ import type { DatabaseService } from '../database/database.service'
 import type { HrAccessService } from '../common/hr-access.service'
 import type { DouRssProvider } from './dou.provider'
 import { JobSourceBudgetExhaustedError } from './source-budget.error'
-import { JobSourcingService, type BudgetedSource } from './job-sourcing.service'
+import { JobSourcingService } from './job-sourcing.service'
+import type { BudgetedSource } from './job-sourcing.collector'
 import { BRIDGE_FLAG_VALUES, bridgeConfig, fakeBridgeLedger } from './bridge-flag.test-helper'
 import type { JobRunLedger } from './ownership/job-run-ledger'
 import { JobSourceRunBusyError } from './ownership/legacy-run-claim'
@@ -427,8 +428,8 @@ describe('Compat barrier — the flag is read once and the OFF branch touches on
   it('flag ON dispatches to the bridge entry point; OFF does not', async () => {
     const on = recordingService(bridgeConfig(true)).service
     const off = recordingService(bridgeConfig(false)).service
-    const viaBridgeOn = vi.spyOn(on as never, 'collectViaBridge')
-    const viaBridgeOff = vi.spyOn(off as never, 'collectViaBridge')
+    const viaBridgeOn = vi.spyOn(on['collector'] as never, 'collectViaBridge')
+    const viaBridgeOff = vi.spyOn(off['collector'] as never, 'collectViaBridge')
 
     await expect(on.collectSource(dayRow())).rejects.toThrow(/0 usable postings/)
     await expect(off.collectSource(dayRow())).rejects.toThrow(/0 usable postings/)
