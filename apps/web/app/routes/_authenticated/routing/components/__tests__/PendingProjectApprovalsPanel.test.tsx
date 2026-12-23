@@ -100,8 +100,9 @@ function pendingItem(overrides: PendingItemOverrides): PendingItem {
   } as unknown as PendingItem
 }
 
-// The dashboard asks and hands the answer over.
-const Panel = () => (
+// The dashboard asks and hands the answer over. A plain call: as a component it would be memoized and
+// keep the first `mockState`.
+const panel = () => (
   <PendingProjectApprovalsPanel
     items={mockState as unknown as ReturnType<typeof usePendingItems>}
     columns={4}
@@ -110,11 +111,7 @@ const Panel = () => (
 
 function renderPanel() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={qc}>
-      <Panel />
-    </QueryClientProvider>,
-  )
+  return render(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
 }
 
 beforeEach(async () => {
@@ -131,6 +128,19 @@ describe('PendingProjectApprovalsPanel', () => {
     expect(screen.getByTestId('pending-project-approvals-error')).toHaveTextContent(
       'Не вдалося перевірити, чи чекає на вас рішення щодо проєкту. Оновіть сторінку.',
     )
+  })
+
+  it('a failed refresh keeps the cards: the reason being typed in one must survive it', async () => {
+    mockState = { ...mockState, mine: [pendingItem({ subjectId: 'p1' })] }
+    const { rerender } = renderPanel()
+    await userEvent.click(screen.getByTestId('project-approval-reject-p1'))
+    await userEvent.type(screen.getByTestId('project-approval-reject-reason'), 'Дорого')
+
+    mockState = { ...mockState, isError: true }
+    rerender(<QueryClientProvider client={new QueryClient()}>{panel()}</QueryClientProvider>)
+    expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue('Дорого')
+    expect(screen.getByTestId('pending-project-approval-p1')).toBeInTheDocument()
+    expect(screen.queryByTestId('pending-project-approvals-error')).not.toBeInTheDocument()
   })
 
   it('empty (nothing pending): renders nothing — no "all clear" noise on every dashboard load', () => {
@@ -195,6 +205,38 @@ describe('PendingProjectApprovalsPanel', () => {
   })
 })
 
+describe('PendingProjectApprovalsPanel: focus after the card has left', () => {
+  const act1 = async () => {
+    mockState = { ...mockState, mine: [pendingItem({ subjectId: 'p1' })] }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <div id="app-content" tabIndex={-1} data-testid="content">
+          <button type="button">Інше</button>
+          {panel()}
+        </div>
+      </QueryClientProvider>,
+    )
+    await userEvent.click(screen.getByTestId('project-approval-approve-p1'))
+    const [, options] = mockApprove.mock.calls[0] as [string, { onSuccess?: (d: unknown) => void }]
+    return () => act(() => options.onSuccess?.({ status: 'ACTIVE' }))
+  }
+
+  it('goes to the content of the page, not to the top of the document', async () => {
+    const answer = await act1()
+    answer()
+    expect(screen.queryByTestId('pending-project-approval-p1')).not.toBeInTheDocument()
+    expect(screen.getByTestId('content')).toHaveFocus()
+  })
+
+  it('stays where the viewer has moved it meanwhile', async () => {
+    const answer = await act1()
+    const other = screen.getByRole('button', { name: 'Інше' })
+    act(() => other.focus())
+    answer()
+    expect(other).toHaveFocus()
+  })
+})
+
 describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
   it('hides ONLY the acted-on item immediately, without the mocked `mine` array ever changing', async () => {
     const user = userEvent.setup()
@@ -240,7 +282,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <Panel />
+        {panel()}
       </QueryClientProvider>,
     )
     // Simulate: item was dismissed, then vanished from a fresh fetch, then
@@ -249,21 +291,13 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     // returning item is visible again, not hidden forever.
     mockState = { ...mockState, mine: [], dataUpdatedAt: 2 }
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    rerender(
-      <QueryClientProvider client={qc}>
-        <Panel />
-      </QueryClientProvider>,
-    )
+    rerender(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
     mockState = {
       ...mockState,
       mine: [pendingItem({ subjectId: 'p1', titleParams: { projectName: 'Acme Corp' } })],
       dataUpdatedAt: 3,
     }
-    rerender(
-      <QueryClientProvider client={qc}>
-        <Panel />
-      </QueryClientProvider>,
-    )
+    rerender(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
     expect(screen.getByText('Проєкт «Acme Corp»')).toBeInTheDocument()
   })
 
@@ -279,11 +313,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
       dataUpdatedAt: 1,
     }
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { rerender } = render(
-      <QueryClientProvider client={qc}>
-        <Panel />
-      </QueryClientProvider>,
-    )
+    const { rerender } = render(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
 
     await act(async () => {
       await user.click(screen.getByTestId('project-approval-approve-p1'))
@@ -298,11 +328,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     // `dismissedIds` state is preserved): p1 stays hidden, it does not
     // reappear just because a refetch happened.
     mockState = { ...mockState, dataUpdatedAt: 2 }
-    rerender(
-      <QueryClientProvider client={qc}>
-        <Panel />
-      </QueryClientProvider>,
-    )
+    rerender(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
 
     expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
     expect(screen.getByText('Проєкт «TechFlow Solutions»')).toBeInTheDocument()

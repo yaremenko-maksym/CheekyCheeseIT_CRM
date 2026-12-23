@@ -50,15 +50,16 @@ export function DropDashboard() {
   const retry = () => {
     void summaryQuery.refetch()
     if (projectsQuery.isError) void projectsQuery.refetch()
+    if (pendingItems.isError) pendingItems.refetch()
   }
-  const busy = summaryQuery.isFetching || projectsQuery.isFetching
+  const busy = summaryQuery.isFetching || projectsQuery.isFetching || pendingItems.isFetching
 
   const shown = loading ? undefined : summary
   const figures = (
     <HomeSection
       title={<Trans>Зведення</Trans>}
       trailing={
-        (summaryQuery.isRefetchError || projectsQuery.isError) &&
+        (summaryQuery.isRefetchError || projectsQuery.isError || pendingItems.isRefetchError) &&
         !loading && <HomeStale testId="drop-stale" onRetry={retry} busy={busy} />
       }
     >

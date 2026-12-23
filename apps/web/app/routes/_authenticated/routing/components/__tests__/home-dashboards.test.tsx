@@ -339,6 +339,25 @@ describe('Home of SENIOR', () => {
   })
 })
 
+describe.each([
+  ['SENIOR', SeniorDashboard, 'senior'],
+  ['DROP', DropDashboard, 'drop'],
+] as const)('Home of %s: the decisions could not be refreshed', (_role, Dashboard, prefix) => {
+  it('says so beside the figures; the retry asks for them', async () => {
+    const client = show(Dashboard)
+    await screen.findByTestId(`${prefix}-kpi-grid`)
+    answers['/pending'] = FAIL
+    await act(() => client.refetchQueries())
+    const stale = await screen.findByTestId(`${prefix}-stale`)
+
+    answers['/pending'] = { mine: [], proposedByMe: [] }
+    requests = []
+    await userEvent.click(within(stale).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(stale).not.toBeInTheDocument())
+    expect(requests).toContain('/pending')
+  })
+})
+
 it('Home of HR: the figures', async () => {
   show(HRDashboard)
   expect(await tile('kpi-open-interviews')).toBe('Відкриті співбесіди5В активних стадіях')

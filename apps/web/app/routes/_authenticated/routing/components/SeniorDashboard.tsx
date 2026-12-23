@@ -34,14 +34,18 @@ export function SeniorDashboard() {
   const loading = summaryQuery.isLoading || pendingItems.isLoading || work.query.isLoading
   const { showSkeleton } = useRoutePending(loading)
   const failed = hasFailed(summaryQuery)
-  const retry = () => void summaryQuery.refetch()
+  const retry = () => {
+    void summaryQuery.refetch()
+    if (pendingItems.isError) pendingItems.refetch()
+  }
+  const busy = summaryQuery.isFetching || pendingItems.isFetching
 
   const figures = (
     <HomeSection
       title={<Trans>Зведення</Trans>}
       trailing={
-        summaryQuery.isRefetchError && (
-          <HomeStale testId="senior-stale" onRetry={retry} busy={summaryQuery.isFetching} />
+        (summaryQuery.isRefetchError || pendingItems.isRefetchError) && (
+          <HomeStale testId="senior-stale" onRetry={retry} busy={busy} />
         )
       }
     >
@@ -103,7 +107,7 @@ export function SeniorDashboard() {
             onOpen={() => work.openPayout([])}
           />
           {failed || !summary ? (
-            <HomeError testId="senior-kpi-error" onRetry={retry} busy={summaryQuery.isFetching} />
+            <HomeError testId="senior-kpi-error" onRetry={retry} busy={busy} />
           ) : (
             <>
               <PendingProjectApprovalsPanel items={pendingItems} columns={3} />

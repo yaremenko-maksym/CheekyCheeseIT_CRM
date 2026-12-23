@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 
 import { resolveProposer } from '@/components/pending/pending-title'
 import { ProjectApprovalActions } from '@/components/projects/ProjectApprovalActions'
+import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import type { usePendingItems } from '@/hooks/use-pending-items'
 import { cn } from '@/lib/utils'
 import { HOME_BOX, HomeSection } from './HomeSection'
@@ -50,8 +51,16 @@ export function PendingProjectApprovalsPanel({
     // Keyed on the fetch, not on `pending`, which is a new array on every render.
   }, [dataUpdatedAt])
 
-  // Silence would say that nobody waits for the viewer.
-  if (isError)
+  // The pressed button leaves with its card: focus goes on from the page, not from the document top.
+  useEffect(() => {
+    if (dismissedIds.size > 0 && document.activeElement === document.body)
+      document.getElementById(SHELL_CONTENT_ID)?.focus({ preventScroll: true })
+  }, [dismissedIds])
+
+  const visible = pending.filter((item) => !dismissedIds.has(item.subjectId))
+  // Silence would say that nobody waits for the viewer. Cards already on screen stay: one may hold a
+  // reason half typed, and the dashboard says that the refresh failed.
+  if (isError && visible.length === 0)
     return (
       <p
         role="status"
@@ -64,7 +73,6 @@ export function PendingProjectApprovalsPanel({
       </p>
     )
 
-  const visible = pending.filter((item) => !dismissedIds.has(item.subjectId))
   if (visible.length === 0) return null
 
   const three = columns === 3
