@@ -8,6 +8,10 @@
 #   --interpret         read psql output on stdin and judge it (CI controls and
 #                       the guard test drive this mode directly).
 #   --list-invariants   print the invariant names declared in the .sql file.
+#   --lint-sql          check the .sql file's static shape (also run before every
+#                       VPS call): one READ ONLY transaction, both timeouts,
+#                       ON_ERROR_STOP, ROLLBACK last, the database check, no write /
+#                       DDL / side-effect keyword, markers == queries.
 #
 # Output contract (public): exactly ONE stdout line, `finance invariants verdict: <v>`,
 # v = ok | violations | not_run. `verdict=<v>` also goes to $GITHUB_OUTPUT.
@@ -50,6 +54,39 @@ NAME_RE='^[a-z_][a-z0-9_]*$'
 
 list_invariants() {
   sed -n 's/^-- invariant: \([a-z_][a-z0-9_]*\)[[:space:]]*$/\1/p' "$SQL_FILE" | sort
+}
+
+# lint_sql: the static shape every run depends on. Prints the first problem
+# and returns 1; silent and 0 when the file is fit to send.
+lint_sql() {
+  local code bare meta markers selects
+  [ -s "$SQL_FILE" ] || { echo "sql file missing or empty"; return 1; }
+  code="$(sed -e 's/--.*$//' "$SQL_FILE" | tr -d '\r' | grep -v '^[[:space:]]*$' || true)"
+  [ "$(grep -c '^BEGIN' <<<"$code" || true)" = 1 ] && grep -qx 'BEGIN TRANSACTION READ ONLY;' <<<"$code" ||
+    { echo "not exactly one BEGIN TRANSACTION READ ONLY"; return 1; }
+  grep -qx '\\set ON_ERROR_STOP 1' <<<"$code" || { echo "no ON_ERROR_STOP"; return 1; }
+  grep -qx "SET LOCAL statement_timeout = '[0-9]\{1,3\}s';" <<<"$code" || { echo "no statement_timeout"; return 1; }
+  grep -qx "SET LOCAL lock_timeout = '[0-9]\{1,3\}s';" <<<"$code" || { echo "no lock_timeout"; return 1; }
+  if grep -Ei '^[[:space:]]*(set|reset)[[:space:]]' <<<"$code" | grep -Eqv "^SET LOCAL (statement|lock)_timeout = "; then
+    echo "a SET other than the two timeouts"
+    return 1
+  fi
+  [ "$(tail -n 1 <<<"$code")" = 'ROLLBACK;' ] || { echo "last statement is not ROLLBACK"; return 1; }
+  grep -qF "current_database() = :'expected_db'" <<<"$code" || { echo "no database check"; return 1; }
+  meta="$(grep -o '\\[a-z!]*' <<<"$code" | sort -u | grep -Evx '\\(set|pset|if|else|endif|echo|gset)' || true)"
+  [ -z "$meta" ] || { echo "psql meta-command not allowed"; return 1; }
+  # Keywords are matched outside string literals, case-insensitively, as words.
+  bare="$(sed -e "s/'[^']*'//g" <<<"$code")"
+  if grep -Eiqw '(insert|update|delete|merge|upsert|create|alter|drop|truncate|grant|revoke|comment|copy|commit|end|abort|savepoint|release|prepare|execute|vacuum|analyze|reindex|cluster|refresh|lock|call|do|into|notify|listen|nextval|setval|set_config|pg_sleep|dblink|lo_import|lo_export|pg_terminate_backend|pg_cancel_backend|pg_advisory_lock|pg_advisory_xact_lock|pg_read_file|pg_write_file)' <<<"$bare"; then
+    echo "a write, DDL, transaction-control or side-effect keyword"
+    return 1
+  fi
+  markers="$(list_invariants)"
+  selects="$(grep -o "'INV|[^|']*|'" <<<"$code" | sed "s/^'INV|//; s/|'\$//" | sort)"
+  [ -n "$markers" ] || { echo "no invariant markers"; return 1; }
+  [ "$(sort -u <<<"$markers")" = "$markers" ] || { echo "duplicate invariant marker"; return 1; }
+  [ "$selects" = "$markers" ] || { echo "markers and INV queries differ"; return 1; }
+  return 0
 }
 
 # verdict <v> <detail>: the one public line, plus the private detail file.
@@ -103,6 +140,10 @@ case "${1:-}" in
     list_invariants
     exit 0
     ;;
+  --lint-sql)
+    lint_sql
+    exit $?
+    ;;
   --interpret)
     : "${SSH_RC?SSH_RC (exit code of the producer) is required}"
     interpret "$(cat)" "$SSH_RC"
@@ -126,7 +167,7 @@ done
 [[ "$VPS_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || verdict not_run "not_run: VPS_USER has an unexpected shape"
 PORT="${SSH_PORT:-22}"
 [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || verdict not_run "not_run: SSH_PORT has an unexpected shape"
-[ -s "$SQL_FILE" ] || verdict not_run "not_run: sql file missing"
+lint="$(lint_sql)" || verdict not_run "not_run: sql lint: ${lint}"
 
 printf '%s\n' "$VPS_SSH_KEY" >"$WORK/key"
 chmod 600 "$WORK/key"

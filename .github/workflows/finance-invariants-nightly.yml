@@ -1,0 +1,105 @@
+# Nightly read-only finance invariant check (audit H2). Runs
+# scripts/devops/finance-invariants.sql against the production database, inside
+# one READ ONLY transaction that ends in ROLLBACK; the queries, their cut-offs
+# and the output contract are documented in that file and in
+# scripts/devops/check-finance-invariants.sh. Runbook: docs/runbooks/deployment.md,
+# section "Nightly finance invariant check".
+#
+# Same channel and shape as restore-drill.yml (secrets, pinned host-key
+# fingerprint, alert issue through resolve-alert-channel.sh + post-merge-alert.sh,
+# a final step that fails the run on anything but ok), with one deliberate
+# difference: plain ssh instead of appleboy/ssh-action, so the remote output stays
+# in a file under $RUNNER_TEMP and never passes through a step output or `env:`.
+#
+# Public log: one line, `finance invariants verdict: ok | violations | not_run`.
+# Which invariant failed and how many rows go only to the private telemetry
+# issue; when the channel falls back to this public repo, the issue gets the
+# verdict word alone. not_run (no output, a missing invariant, ssh, timeout,
+# wrong database) is red, never green.
+#
+# Time (A1 (H2)): 04:47 UTC daily. Clear of the 03:00 nightly backup, the Sunday
+# 03:00 deploy, the 02:17 / 02:41 / 04:17 nightlies, the 05:13 monthly drill,
+# 05:43 canary, the hourly :00 digest, the :07/:37 watch, :23 freshness and :11
+# Cloudflare checks.
+name: Finance invariants (nightly)
+
+on:
+  schedule:
+    - cron: '47 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: finance-invariants
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Finance invariants
+    # Only main's copy of the SQL is ever sent to the VPS.
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Only for the github.token fallback when TELEMETRY_ISSUES_PAT does not work
+      # (the alert then lands in this repo), same as the other scheduled alerts.
+      issues: write
+    env:
+      PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
+      DETAIL_FILE: ${{ runner.temp }}/finance-invariants-detail
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Prints only the verdict line. The detail is written to $DETAIL_FILE.
+      - name: Check the finance invariants (read-only)
+        id: fi
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: bash scripts/devops/check-finance-invariants.sh
+
+      - name: Resolve alert channel
+        id: channel
+        if: always()
+        env:
+          PAT: ${{ secrets.TELEMETRY_ISSUES_PAT }}
+          PUBLIC_REPO: ${{ github.repository }}
+        run: ./scripts/devops/resolve-alert-channel.sh
+
+      # The detail is read from the file inside this shell, never through `env:`
+      # (an env value is printed in the job log), and only for the private repo.
+      - name: Open / update / close the alert issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          ALERT_REPO: ${{ steps.channel.outputs.repo }}
+          USE_PAT: ${{ steps.channel.outputs.use_pat }}
+          VERDICT: ${{ steps.fi.outputs.verdict }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KIND: finance-invariants
+        run: |
+          RESULT=failure
+          if [ "$VERDICT" = "ok" ]; then RESULT=success; fi
+          FAILED_LEGS="${VERDICT:-unknown}"
+          if [ "$USE_PAT" = "true" ] && [ "$ALERT_REPO" = "$PRIVATE_REPO" ] && [ -s "$DETAIL_FILE" ]; then
+            FAILED_LEGS="$(head -c 600 "$DETAIL_FILE")"
+          fi
+          RESULT="$RESULT" FAILED_LEGS="$FAILED_LEGS" ./scripts/devops/post-merge-alert.sh
+
+      - name: Fail the run unless the verdict is ok
+        if: always()
+        env:
+          VERDICT: ${{ steps.fi.outputs.verdict }}
+        run: |
+          if [ "$VERDICT" != "ok" ]; then
+            echo "::error::finance invariants verdict: ${VERDICT:-not_run}"
+            exit 1
+          fi

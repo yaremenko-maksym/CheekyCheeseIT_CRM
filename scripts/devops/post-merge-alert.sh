@@ -57,11 +57,15 @@
 #   RUN_URL      link to the Actions run
 # Optional env:
 #   KIND           ci (default) | deploy | backup | mutation | resume-perf |
-#                   signal-plus | audit | ledger-concurrency | restore-drill — selects title/body text below
+#                   signal-plus | audit | ledger-concurrency | restore-drill |
+#                   finance-invariants — selects title/body text below
 #                   (audit: .github/workflows/audit-nightly.yml, backlog 176)
 #                   (ledger-concurrency: .github/workflows/ledger-concurrency-nightly.yml, backlog 497)
 #                   (restore-drill: .github/workflows/restore-drill.yml, audit F4; FAILED_LEGS is the
 #                    drill verdict plus its allow-listed detail, never rows or object keys)
+#                   (finance-invariants: .github/workflows/finance-invariants-nightly.yml, audit H2;
+#                    FAILED_LEGS is the verdict, plus invariant names and counts only when the
+#                    channel is the private repo)
 #   FAILED_LEGS    human list of failed jobs, e.g. "quality, e2e" or "deploy";
 #                   for KIND=backup, the one-line freshness-check detail
 #                   (scripts/devops/check-backup-freshness.sh's `detail` output);
@@ -105,15 +109,15 @@
 #                   mutants-surviving for KIND=mutation, signal-plus-deploy-broken
 #                   for KIND=signal-plus, audit-main-red for KIND=audit,
 #                   ledger-concurrency-red for KIND=ledger-concurrency, restore-drill-red
-#                   for KIND=restore-drill)
+#                   for KIND=restore-drill, finance-invariants-red for KIND=finance-invariants)
 #   DRY_RUN        1 → print the gh commands instead of running them
 set -euo pipefail
 
 KIND="${KIND:-ci}"
 case "$KIND" in
-  ci | deploy | backup | mutation | resume-perf | signal-plus | audit | ledger-concurrency | restore-drill) ;;
+  ci | deploy | backup | mutation | resume-perf | signal-plus | audit | ledger-concurrency | restore-drill | finance-invariants) ;;
   *)
-    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|signal-plus|audit|ledger-concurrency|restore-drill) — refusing to guess which alert text to use" >&2
+    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|signal-plus|audit|ledger-concurrency|restore-drill|finance-invariants) — refusing to guess which alert text to use" >&2
     exit 2
     ;;
 esac
@@ -127,6 +131,7 @@ case "$KIND" in
   audit) LABEL="${LABEL:-audit-main-red}" ;;
   ledger-concurrency) LABEL="${LABEL:-ledger-concurrency-red}" ;;
   restore-drill) LABEL="${LABEL:-restore-drill-red}" ;;
+  finance-invariants) LABEL="${LABEL:-finance-invariants-red}" ;;
   *) LABEL="${LABEL:-ci-main-broken}" ;;
 esac
 DRY_RUN="${DRY_RUN:-0}"
@@ -183,6 +188,7 @@ case "$KIND" in
   audit) LABEL_DESC="Nightly pnpm audit gate red on main (new advisory or expired exception)" ;;
   ledger-concurrency) LABEL_DESC="Nightly 1000-iteration job-run ledger concurrency spec red on main" ;;
   restore-drill) LABEL_DESC="Monthly backup restore drill failed or could not run" ;;
+  finance-invariants) LABEL_DESC="Nightly read-only finance invariant check found violations or could not run" ;;
   *) LABEL_DESC="CI red on main after merge" ;;
 esac
 run_gh label create "$LABEL" --repo "$ALERT_REPO" \
@@ -402,6 +408,21 @@ if [ "$RESULT" = "failure" ]; then
       printf '3. Re-run with `gh workflow run restore-drill.yml --ref main`; the issue closes\n'
       printf '   automatically when a drill restores cleanly.\n'
     )
+  elif [ "$KIND" = "finance-invariants" ]; then
+    BODY=$(
+      printf '## Nightly finance invariant check is red\n\n'
+      printf '**Commit:** `%s`\n' "$COMMIT_SHA"
+      [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
+      printf '**Result:** %s\n' "$FAILED_LEGS"
+      printf '**Run:** %s\n\n' "$RUN_URL"
+      printf '`not_run` means the check proved nothing tonight (connection, host key, timeout,\n'
+      printf 'wrong database, incomplete output); `violations` names each invariant and its row\n'
+      printf 'count. Neither is a pass. The check only reads, in a read-only transaction.\n\n'
+      printf '## What to do\n\n'
+      printf '1. Follow `docs/runbooks/deployment.md`, section "Nightly finance invariant check".\n'
+      printf '2. Never correct a violation by editing production data from the job; find the writer.\n'
+      printf '3. The issue closes automatically on the next `ok` run.\n'
+    )
   elif [ "$KIND" = "resume-perf" ]; then
     BODY=$(
       printf '## Resume-extraction PDF content-stream guard упал без Stryker\n\n'
@@ -499,6 +520,7 @@ if [ "$RESULT" = "failure" ]; then
       audit) TITLE="🔐 Nightly pnpm audit red on main ($SHORT_SHA)" ;;
       ledger-concurrency) TITLE="🔁 Nightly ledger concurrency spec red on main ($SHORT_SHA)" ;;
       restore-drill) TITLE="🧯 Monthly backup restore drill red ($SHORT_SHA)" ;;
+      finance-invariants) TITLE="🧮 Nightly finance invariant check red ($SHORT_SHA)" ;;
       *) TITLE="🚨 CI красный на main ($SHORT_SHA)" ;;
     esac
   fi
@@ -542,6 +564,7 @@ if [ -n "$OPEN" ]; then
     resume-perf) RECOVERY_COMMENT="✅ Resume-extraction perf guard снова зелёный без Stryker (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     audit) RECOVERY_COMMENT="✅ The nightly pnpm audit gate is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     ledger-concurrency) RECOVERY_COMMENT="✅ The nightly 1000-iteration ledger concurrency spec is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    finance-invariants) RECOVERY_COMMENT="✅ The nightly finance invariant check is ok again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     restore-drill) RECOVERY_COMMENT="✅ The monthly restore drill restored the newest backup cleanly (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     signal-plus) RECOVERY_COMMENT="✅ Деплой signal-plus снова прошёл успешно (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     *) RECOVERY_COMMENT="✅ post-merge CI на \`main\` снова зелёный (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
