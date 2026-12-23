@@ -238,8 +238,8 @@ PINS
 # Pins catch a changed, duplicated or deleted pinned line. An added line is red
 # only when a forbid below matches it (each has a red case); any other added
 # line passes this check.
-# A step-level `if:` in any spelling: plain, quoted, spaced, or as the first
-# key on the step's dash line.
+# A step-level `if:` at the step-key indentation (8 spaces, as in deploy.yml):
+# plain, quoted, spaced, or as the first key on the step's dash line.
 SMOKE_IF_RX="^      [- ] [\"']?if[\"']?[ \\t]*:"
 SMOKE_ARGS=(--job smoke \
     --anchor '^\s+run: python3 scripts/devops/check-post-deploy-smoke\.py\s*$' \

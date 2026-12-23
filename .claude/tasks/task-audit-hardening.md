@@ -132,7 +132,7 @@ Goal: a mock that the real API could not return fails the test.
   the final step of `restore-drill.yml` whole by its name, the smoke job of `deploy.yml` allows no
   step-level `if:`, and the guard tests read their pin lists without `mapfile`. The drill script's
   interpreter needs exactly one verdict line, the env reader does not hold the lock, the backup credentials
-  reach only the two `aws` calls, and the exit path always cleans up and prints its one verdict line.
+  reach only the two `aws` calls (through their `budget` wrapper), and the exit path always cleans up and prints its one verdict line.
 
 ## G. Money writes: replay and concurrency
 

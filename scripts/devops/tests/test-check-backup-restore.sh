@@ -473,8 +473,21 @@ drill FAKE_PS_NAMES="crm-restore-drill-1000-11 crm-restore-drill-${NOW}-22 crm-r
   FAKE_VOL_NAMES="crm-restore-drill-1000-11 crm-restore-drill-${NOW}-22 crm_pgdata" >"$WS/sweep.out"
 assert_green "sweep: a stale drill container and volume are removed by exact name" \
   -- bash -c "grep -qx 'rm -f -v crm-restore-drill-1000-11' '$LOG' && grep -qx 'volume rm crm-restore-drill-1000-11' '$LOG'"
+# Exact names only: the drill's own name can start in the same second and its
+# random suffix with 22, so each name must end at a space or the line end.
+sweep_left_alone() {
+  ! grep -E "(rm|volume rm) .*(crm-restore-drill-${NOW}-22|crm-restore-drill-x|crm-postgres-1|crm_pgdata)( |\$)" "$1"
+}
 assert_green "sweep: a fresh drill name, a foreign name and production are left alone" \
-  -- bash -c "! grep -E '(rm|volume rm) .*(crm-restore-drill-${NOW}-22|crm-restore-drill-x|crm-postgres-1|crm_pgdata)' '$LOG'"
+  -- sweep_left_alone "$LOG"
+printf 'rm -f -v crm-restore-drill-%s-223975766\nvolume rm crm-restore-drill-%s-223975766\n' "$NOW" "$NOW" \
+  >"$WS/sweep-own.log"
+assert_green "sweep check: the drill's own name that begins like the fresh name passes" \
+  -- sweep_left_alone "$WS/sweep-own.log"
+printf 'rm -f -v crm-restore-drill-%s-22\n' "$NOW" >"$WS/sweep-fresh.log"
+assert_red "sweep check: removing the fresh drill name is red" -- sweep_left_alone "$WS/sweep-fresh.log"
+printf 'volume rm crm_pgdata\n' >"$WS/sweep-prod.log"
+assert_red "sweep check: removing the production volume is red" -- sweep_left_alone "$WS/sweep-prod.log"
 assert_green "sweep: a stale drill temp dir is removed" -- test ! -e "$WS/tmp/crm-restore-drill.OLDdir"
 assert_green "sweep: a fresh drill temp dir and another dir are kept" \
   -- test -d "$WS/tmp/crm-restore-drill.NEWdir" -a -d "$WS/tmp/keep-me"
