@@ -254,7 +254,7 @@ export const LEGACY_POSTING_RETENTION_DAYS = 90
  * OR rejected it (deleting that row would let the vacancy be re-collected and
  * re-offered — see the AC4 note on the query below). Only postings nobody
  * ever decided on are dropped. Queue postings HR has taken (IN_PROGRESS) or
- * dismissed (DISMISSED) are kept too — see `shouldKeepPosting` in retention.ts,
+ * dismissed (DISMISSED) are kept too — see `shouldKeepPosting` above,
  * the unit-level twin of this predicate.
  */
 export async function purgeStalePostings(db: DatabaseService, now: Date): Promise<number> {
@@ -277,7 +277,7 @@ export async function purgeStalePostings(db: DatabaseService, now: Date): Promis
   // ever grows, since a decision is exactly what retention must never forget. The
   // predicate is UNCHANGED: keep a posting when any senior applied to it OR
   // rejected it, and the `queue_status = 'NEW'` clause keeps IN_PROGRESS and
-  // DISMISSED. `shouldKeepPosting` in retention.ts is the unit-level twin of these
+  // DISMISSED. `shouldKeepPosting` above is the unit-level twin of these
   // three clauses; the two mirror each other and must move together.
   const decidedBySenior = db.db
     .select({ decided: sql`1` })
