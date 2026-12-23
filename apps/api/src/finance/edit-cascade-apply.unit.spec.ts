@@ -99,7 +99,7 @@ function planOf(...derivatives: DerivPlan[]): CascadePlan {
 
 type Op =
   | { kind: 'update'; table: string; set: Record<string, unknown>; sql: string; params: unknown[] }
-  | { kind: 'returning'; table: string }
+  | { kind: 'returning'; table: string; columns: string[] }
   | { kind: 'insert'; table: string; values: Record<string, unknown> }
 
 function compile(clause: unknown): { sql: string; params: unknown[] } {
@@ -137,8 +137,8 @@ function makeTx(
                 ? (opts.closeRows ?? [{ id: OBL1 }])
                 : (opts.derivativeRows ?? [{ id: D1 }])
           return {
-            returning: () => {
-              ops.push({ kind: 'returning', table: tableName(t) })
+            returning: (projection: Record<string, unknown> = {}) => {
+              ops.push({ kind: 'returning', table: tableName(t), columns: Object.keys(projection) })
               return Promise.resolve(rows)
             },
             then: (res: (v: unknown) => unknown) => Promise.resolve(rows).then(res),
@@ -489,7 +489,7 @@ describe('applyEditCascade — AC6: closed and underpaid → revert to awaiting 
       params: [OBL1, 'PAID'],
     })
     expect((claim as { set: { updatedAt: unknown } }).set.updatedAt).toBeInstanceOf(Date)
-    expect(ret).toEqual({ kind: 'returning', table: 'pending_obligations' })
+    expect(ret).toEqual({ kind: 'returning', table: 'pending_obligations', columns: ['id'] })
 
     const r = rewrite as Extract<Op, { kind: 'update' }>
     expect(r.table).toBe('transactions')
@@ -681,7 +681,10 @@ describe('applyEditCascade — audit H: a reopened share with nothing left to pa
     const { result, ops } = await apply(snapshotOf(reopenedSnap()), planOf(closePlan()))
 
     expect(ops).toHaveLength(5)
-    const [claim, , rewrite, , journal] = ops
+    const [claim, claimRet, rewrite, rewriteRet, journal] = ops
+    // Both claims read back the id: the count of returned rows is what proves each one landed.
+    expect(claimRet).toEqual({ kind: 'returning', table: 'pending_obligations', columns: ['id'] })
+    expect(rewriteRet).toEqual({ kind: 'returning', table: 'transactions', columns: ['id'] })
     expect(claim).toMatchObject({
       kind: 'update',
       table: 'pending_obligations',
@@ -860,7 +863,7 @@ describe('applyEditCascade — AC5: still-open obligation', () => {
     // Only amount + updatedAt: no status/type/percent/triplet rewrite.
     expect(Object.keys((obl as { set: object }).set).sort()).toEqual(['amount', 'updatedAt'])
     expect(Object.keys((txUpd as { set: object }).set).sort()).toEqual(['amount', 'updatedAt'])
-    expect(ret).toEqual({ kind: 'returning', table: 'transactions' })
+    expect(ret).toEqual({ kind: 'returning', table: 'transactions', columns: ['id'] })
     expect(journal).toEqual({
       kind: 'insert',
       table: 'transaction_audit_log',

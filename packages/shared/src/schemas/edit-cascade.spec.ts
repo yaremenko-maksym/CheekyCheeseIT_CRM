@@ -700,6 +700,13 @@ describe('resolveEditCascade — closesObligation (audit H, F3)', () => {
       100,
     ],
     ['the share was never paid (accumulator 0)', { settledAmount: 0 }, 100],
+    // A 0 % share leaves nothing to pay on a row nothing was paid on either:
+    // only the "something was paid" rule keeps it open.
+    [
+      'nothing was paid and nothing is owed (0 % share)',
+      { settledAmount: 0, sharePercent: 0 },
+      100,
+    ],
     ['the accumulator is in another currency', { settledCurrency: 'UAH' }, 100],
     ['the accumulator has no currency on record', { settledCurrency: null }, 100],
     ['there is no share snapshot', { sharePercent: null }, 100],
