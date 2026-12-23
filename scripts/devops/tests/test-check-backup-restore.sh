@@ -582,7 +582,7 @@ interp() {
 
 # An env file whose lines print to stdout and stderr: none of that text reaches
 # the drill's stdout, its stderr or the interpreted output, and its stray STATUS
-# line cannot become the verdict (the interpreter needs exactly one STATUS line).
+# line cannot become the verdict (the interpreter refuses STATUS lines that differ).
 cat "$WS/backup.env" >"$WS/noisy.env"
 cat >>"$WS/noisy.env" <<'EOF'
 echo "STATUS=ok"
@@ -600,12 +600,23 @@ assert_green "noisy env file: the interpreted verdict is the drill's, never ok" 
   --contains "verdict=not_run" --not-contains "verdict=ok" --not-contains "SENTINEL_ENV" \
   -- interp SSH_OUTCOME=success PREP_OUTCOME=success COPY_OUTCOME=success \
   "SSH_STDOUT=$(cat "$WS/noisy.out")"
-assert_green "interpret: two STATUS lines -> verdict=not_run, never ok" \
-  --contains "verdict=not_run" --contains "more than one STATUS line" --not-contains "verdict=ok" \
-  -- interp SSH_OUTCOME=success PREP_OUTCOME=success $'SSH_STDOUT=STATUS=ok\nREASON=none\nSTATUS=ok'
-assert_green "interpret: STATUS=ok then STATUS=bad -> verdict=not_run, never ok" \
-  --contains "verdict=not_run" --not-contains "verdict=ok" \
-  -- interp SSH_OUTCOME=success PREP_OUTCOME=success $'SSH_STDOUT=STATUS=ok\nSTATUS=bad'
+# The shape of a real run: the SSH action returns the whole block twice, then its
+# own banner twice.
+BANNER=$'===============================================\n✅ Successfully executed commands to all hosts.\n==============================================='
+twice() { printf '%s\n%s\n%s\n%s' "$1" "$1" "$BANNER" "$BANNER"; }
+assert_green "interpret: the action's doubled output with STATUS=ok -> verdict=ok" \
+  --contains "verdict=ok" --contains "RESTORED_TABLES=89" \
+  -- interp SSH_OUTCOME=success PREP_OUTCOME=success \
+  "SSH_STDOUT=$(twice $'STATUS=ok\nREASON=none\nRESTORED_TABLES=89\nMISSING_TABLES=0')"
+assert_green "interpret: the action's doubled output with STATUS=bad -> verdict=bad" \
+  --contains "verdict=bad" --contains "REASON=core_empty" --not-contains "verdict=ok" \
+  -- interp SSH_OUTCOME=success PREP_OUTCOME=success \
+  "SSH_STDOUT=$(twice $'STATUS=bad\nREASON=core_empty\nCORE_EMPTY=users')"
+for pair in $'STATUS=ok\nSTATUS=bad' $'STATUS=bad\nSTATUS=ok' $'STATUS=ok\nSTATUS='; do
+  assert_green "interpret: STATUS lines that differ (${pair//$'\n'/, }) -> verdict=not_run, never ok" \
+    --contains "verdict=not_run" --contains "STATUS lines differ" --not-contains "verdict=ok" \
+    -- interp SSH_OUTCOME=success PREP_OUTCOME=success "SSH_STDOUT=$(twice "$pair")"
+done
 assert_green "interpret: STATUS=ok + success -> verdict=ok" --contains "verdict=ok" \
   -- interp SSH_OUTCOME=success PREP_OUTCOME=success $'SSH_STDOUT=STATUS=ok\nREASON=none\nMISSING_TABLES=0'
 assert_green "interpret: STATUS=bad -> verdict=bad with reason in detail" \
