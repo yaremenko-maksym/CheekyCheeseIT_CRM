@@ -1464,6 +1464,10 @@ async function expectElapsed(promise: Promise<unknown>, expiresAt: string): Prom
   ])
 }
 
+/** The text of a statement as sent, whitespace collapsed. */
+const sent = (h: ReturnType<typeof harness>, statement: Statement): string | undefined =>
+  h.calls.find((c) => PATTERNS[statement].test(c.text))?.text.replace(/\s+/g, ' ')
+
 /** `grantRow` as executed, whitespace collapsed: the exact column list, no lock clause. */
 const GRANT_READ =
   'SELECT id, opportunity_id, team_id, assigned_by, evidence, policy_version, ' +
@@ -1538,6 +1542,10 @@ describe('grantTeamTriage (r5 Task 6.4b)', () => {
     expect(h.scopes.resolve).toHaveBeenCalledWith(ADMIN, undefined, h.tx)
     expect(h.param('team')).toEqual([TEAM_B])
     expect(h.param('grantUpsert')).toEqual([OPP, TEAM_B, ADMIN_ID, 'Fits the team', 2, 4, T2])
+    // A second grant renews the same row in full and raises its version.
+    expect(sent(h, 'grantUpsert')).toContain(
+      'ON CONFLICT (opportunity_id, team_id) DO UPDATE SET assigned_by = EXCLUDED.assigned_by, evidence = EXCLUDED.evidence, policy_version = EXCLUDED.policy_version, opportunity_revision = EXCLUDED.opportunity_revision, expires_at = EXCLUDED.expires_at, revoked_at = NULL, grant_version = job_opportunity_team_triage.grant_version + 1',
+    )
     expect(h.param('triageLog')).toEqual([
       'TRIAGE_GRANTED',
       OPP,
@@ -1729,6 +1737,9 @@ describe('revokeTeamTriage (r5 Task 6.4b)', () => {
       'invalidate',
     ])
     expect(h.param('grantRevoke')).toEqual(['No longer relevant', OPP, TEAM_B, 1])
+    expect(sent(h, 'grantRevoke')).toContain(
+      'WHERE opportunity_id = $2::uuid AND team_id = $3::uuid AND grant_version = $4 AND revoked_at IS NULL',
+    )
     expect(h.param('triageLog')).toEqual([
       'TRIAGE_REVOKED',
       OPP,
@@ -1840,6 +1851,7 @@ describe('subscribeTeamTriage (r5 Task 6.4b)', () => {
     ])
     expect(h.param('advisoryLock')).toEqual([0x74726961, `${TEAM_B}:SOFTWARE`])
     expect(h.param('subDuplicate')).toEqual([TEAM_B, 'SOFTWARE', SORTED, SORTED])
+    expect(sent(h, 'subDuplicate')).toContain('WHERE team_id = $1::uuid AND role_family = $2 AND')
     expect(h.param('subInsert')).toEqual([
       TEAM_B,
       'SOFTWARE',
@@ -2047,6 +2059,7 @@ describe('unsubscribeTeamTriage (r5 Task 6.4b)', () => {
     ])
     expect(h.param('subLock')).toEqual([SUB_ID])
     expect(h.param('subRevoke')).toEqual([ADMIN_ID, 'Team reshaped', SUB_ID, 1])
+    expect(sent(h, 'subRevoke')).toContain('WHERE id = $3::uuid AND revoked_at IS NULL AND')
     expect(h.param('triageLog')).toEqual([
       'TRIAGE_UNSUBSCRIBED',
       null,
