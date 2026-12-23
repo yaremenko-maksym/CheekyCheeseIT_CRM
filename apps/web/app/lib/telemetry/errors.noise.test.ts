@@ -153,6 +153,18 @@ describe('extension errors', () => {
       false,
     ],
     [
+      'a scheme that only ends with an extension scheme is not an extension',
+      'anchor end',
+      'Error: anchor end\n    at hook (x-chrome-extension://abc/i.js:1:1)',
+      false,
+    ],
+    [
+      'a scheme that only starts with an extension scheme is not an extension',
+      'anchor start',
+      'Error: anchor start\n    at hook (chrome-extension2://abc/i.js:1:1)',
+      false,
+    ],
+    [
       'CR-M-6: a message that starts with a newline and imitates a frame',
       '\n    at x (chrome-extension://abc/fake.js:1:1)',
       'Error: \n    at x (chrome-extension://abc/fake.js:1:1)\n    at <anonymous>',

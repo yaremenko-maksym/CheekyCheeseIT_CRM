@@ -138,4 +138,17 @@ describe('vite:preloadError handler', () => {
     await expect(viteDynamicImport(STALE_CHUNK)).rejects.toThrow('Unable to preload CSS')
     expect(reload).not.toHaveBeenCalled()
   })
+
+  it('does not reload when the guard cannot be written, or a blocked write would loop forever', async () => {
+    install({
+      getStorage: () => ({
+        getItem: () => null,
+        setItem: () => {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+        },
+      }),
+    })
+    await expect(viteDynamicImport(STALE_CHUNK)).rejects.toThrow('Unable to preload CSS')
+    expect(reload).not.toHaveBeenCalled()
+  })
 })
