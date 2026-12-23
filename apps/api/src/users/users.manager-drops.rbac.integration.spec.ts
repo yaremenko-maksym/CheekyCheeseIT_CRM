@@ -384,12 +384,12 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     // Round 4 (SR-R4-L-2): the slot guard ignores an archived drop team, and that stays correct
-    // because no path revives one: the only team unarchive is the SENIOR pair-unarchive, which
-    // restores his regular team only (`seniorRegularTeamId`), and a drop team has no senior left.
-    it('an archived drop team is never unarchived: 404 SENIOR_NOT_FOUND, still archived', async () => {
+    // because the pair-unarchive takes his live drop team before an archived one (`dropTeamIdOf`), so
+    // the old team of a drop who works on a new one is never revived.
+    it('the archived old team of a drop who is on a live one: 400 USER_NOT_ARCHIVED, still archived', async () => {
       const res = await app.call(app.admin, 'POST', `/api/teams/${DTEAM_OLD}/unarchive`)
-      expect(res.status, JSON.stringify(res.body)).toBe(404)
-      expect(codeOf(res.body)).toBe('SENIOR_NOT_FOUND')
+      expect(res.status, JSON.stringify(res.body)).toBe(400)
+      expect(codeOf(res.body)).toBe('USER_NOT_ARCHIVED')
       expect(await archivedAt('teams', DTEAM_OLD)).not.toBeNull()
       expect(await activeTeamMembers(DTEAM_N)).toEqual([DROP_N])
     })
