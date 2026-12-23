@@ -147,7 +147,7 @@ jobs:
           } >>"$GITHUB_OUTPUT"
 
       # Bounded: a check still running past the timeout gets a comment, and the completion of its
-      # own workflow (CI / E2E Tests) starts this workflow again and merges then. Waits on the
+      # own workflow (CI, which carries the required E2E Tests job, or Flow Gate) starts this workflow again and merges then. Waits on the
       # check runs of HEAD_SHA — the commit the verdict names — not on the PR's current head.
       - name: Wait for required checks
         id: wait_checks
@@ -208,7 +208,7 @@ jobs:
             next="A required check FAILED on this commit, so it will NOT merge automatically on this head. A fix is a new push, which needs a new owner verdict for the new head."
           else
             kind=pending
-            next="It merges automatically when the pending workflow (CI / E2E Tests / Flow Gate) completes green."
+            next="It merges automatically when the pending workflow (CI or Flow Gate) completes green."
           fi
           marker="<!-- owner-verdict-merge:$HEAD_SHA:$kind -->"
           if gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" --jq '.[].body' | grep -qF "$marker"; then

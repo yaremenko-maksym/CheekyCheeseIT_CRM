@@ -123,6 +123,9 @@ Goal: a mock that the real API could not return fails the test.
   `contents: read`, and `check-actions-pinned-sha.py` fails on the next job that does not.
 - F7. Follow-up (CR-M-1 of PR #1765): `check-schema-ddl-parity.py` fails, not only warns, on a removed table
   whose FOREIGN KEY references a table the schema still declares.
+- F8. Follow-up (job 158391600424 of #1766, 2026-12-23): the E2E job starts the API, web and landing servers
+  in the background without letting pnpm read the runner's per-step event file, so a server no longer dies
+  on a half-written copy of it.
 
 ## G. Money writes: replay and concurrency
 
@@ -194,13 +197,23 @@ production needs an owner decision on access and is not part of this PR.
   cancelled, skipped, neutral and unfinished runs are neither. A red streak younger than 2 days began after a
   green run, so it counts as green again and closes an open issue.
 - A1 (F5): "not running" is a disabled workflow, or a newest scheduled run (with none, the workflow's creation)
-  older than the cron interval plus 2 days. The interval is an upper bound per cron (month field set: 366
+  older than the cron interval plus 2 days. It is also a workflow whose newest conclusive scheduled run
+  (success or red) is older than that limit, whatever cancelled, skipped or unfinished runs sit on top (SR-M-1);
+  with no conclusive run among those read, the creation date decides the same way, and a younger workflow
+  gets no verdict. Healthy needs a conclusive run inside the limit. The interval is an upper bound per cron (month field set: 366
   days, day of month: 31, day of week: 7, hour: 1 day, else 1 hour), the shortest across the workflow's crons.
 - A1 (F5): the newest 200 scheduled runs are read; a red streak that fills all of them is reported from its
   oldest fetched run. The issues carry their own label `scheduled-workflow-health`, one per workflow by exact
-  title, so the check never touches another alert's issue.
+  title, so the check never touches another alert's issue. The label is declared in `.github/labels.yml`,
+  because `labels-sync.yml` deletes any undeclared label. An open issue for a workflow that is no longer
+  discovered (and did not fail to parse) is closed with a comment that it is no longer scheduled.
 - A1 (F5): an unhealthy workflow does not fail the step (the issue is the alert; a red host would report
-  itself as well). Any failed GitHub call fails it, and a workflow whose read failed keeps its issue as it is.
+  itself as well). Any failed GitHub call fails it, except `gh label create`, which is best effort (the label
+  usually exists already); a workflow whose read failed keeps its issue as it is.
+- A1 (F8): pnpm 7 reads `GITHUB_EVENT_PATH` as JSON at start when `GITHUB_ACTIONS` is set (bundled
+  `@yarnpkg/core` Configuration, to decide whether the repository is public). The three background
+  `nohup pnpm ... start` steps in `ci.yml` drop that one variable with `env -u`; the servers need nothing
+  from the event. No other workflow starts pnpm in the background.
 - A1 (D): JUNIOR is in no `@Roles` list, so the D4 check "every role is onboarded and passes the guards"
   proves JUNIOR on `NotificationsController.list`, a handler with no `@Roles` behind no OnboardingGuard
   bypass path.

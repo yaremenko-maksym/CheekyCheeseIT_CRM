@@ -151,6 +151,13 @@ sed "s/^    'DROP'\$/    'DROP',\n    'LEGACY'/" "$WS/head.sql" >"$WS/base-push-
 head_plus 'CREATE TABLE public.legacy_ref (' '    id uuid NOT NULL,' '    user_id uuid NOT NULL' ');' \
   'ALTER TABLE ONLY public.legacy_ref' '    ADD CONSTRAINT legacy_ref_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id);' \
   >"$WS/base-push-fk.sql"
+# The same with ON DELETE CASCADE / SET NULL: the leftover table still constrains users.
+for action in CASCADE 'SET NULL'; do
+  tag="$(printf '%s' "$action" | tr 'A-Z ' 'a-z-')"
+  head_plus "CREATE TABLE public.legacy_$tag (" '    id uuid NOT NULL,' '    user_id uuid' ');' \
+    "ALTER TABLE ONLY public.legacy_$tag" "    ADD CONSTRAINT legacy_${tag}_user_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE $action;" \
+    >"$WS/base-push-fk-$tag.sql"
+done
 head_plus 'CREATE TABLE public.legacy_parent (' '    id uuid NOT NULL' ');' \
   'CREATE TABLE public.legacy_child (' '    parent_id uuid NOT NULL' ');' \
   'ALTER TABLE ONLY public.legacy_child' '    ADD CONSTRAINT legacy_child_parent_fk FOREIGN KEY (parent_id) REFERENCES public.legacy_parent(id);' \
@@ -209,6 +216,14 @@ assert_red "removed table with a FOREIGN KEY into a declared table, no manual DR
   --contains "FOREIGN KEY" \
   --not-contains "~ ALTER TABLE ONLY public.legacy_ref ADD CONSTRAINT" \
   -- removed fk
+
+assert_red "removed table with a FOREIGN KEY ... ON DELETE CASCADE into a declared table -> blocked" \
+  --contains "x ALTER TABLE ONLY public.legacy_cascade ADD CONSTRAINT legacy_cascade_user_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE" \
+  -- removed fk-cascade
+
+assert_red "removed table with a FOREIGN KEY ... ON DELETE SET NULL into a declared table -> blocked" \
+  --contains "x ALTER TABLE ONLY public.legacy_set-null ADD CONSTRAINT legacy_set-null_user_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL" \
+  -- removed fk-set-null
 
 assert_green "removed table with a FOREIGN KEY into another removed table -> warning, not a failure" \
   --contains "~ ALTER TABLE ONLY public.legacy_child ADD CONSTRAINT legacy_child_parent_fk FOREIGN KEY" \

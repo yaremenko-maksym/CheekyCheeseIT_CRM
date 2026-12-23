@@ -6,12 +6,15 @@ trigger is checked against its scheduled runs on GitHub:
 
   red          the newest conclusive run is red (failure / timed_out /
                startup_failure) and the red streak began more than 2 days ago
-  not running  the workflow is disabled, or its newest scheduled run (or, with
-               no run at all, its creation) is older than its cron interval
-               plus 2 days
-  healthy      anything else with a conclusive run; a red streak younger than
-               2 days counts as healthy (it began after a green run)
-  no verdict   only cancelled / skipped / in-progress runs: neither red nor green
+  not running  the workflow is disabled; or its newest scheduled run, or its
+               newest conclusive (success or red) run, is older than its cron
+               interval plus 2 days (with no such run, its creation is)
+  healthy      a conclusive run inside that limit and no red streak older than
+               2 days; a younger red streak began after a green run
+  no verdict   no conclusive run, on a workflow younger than that limit
+
+Cancelled / skipped / neutral / unfinished runs are neither red nor green. An
+open issue whose workflow is no longer scheduled is closed.
 
 An unhealthy workflow gets one open issue in ALERT_REPO (stable title, edited in
 place only when its body changed); a healthy one has its open issue closed. The
@@ -133,15 +136,30 @@ def judge(name, crons, meta, runs, now):
         return "unhealthy", f"{name}: not running ({reason})", body
 
     conclusive = [r for r in runs if r.get("status") == "completed" and (r.get("conclusion") in RED or r.get("conclusion") == "success")]
-    if not conclusive:
-        return "unknown", f"{name}: no verdict (no conclusive scheduled run in the last {len(runs)})", None
     streak = []
     for r in conclusive:
         if r["conclusion"] == "success":
             break
         streak.append(r)
     if not streak or now - epoch(streak[-1]["createdAt"]) <= GRACE:
-        return "healthy", f"{name}: healthy", None
+        # SR-M-1: cancelled / skipped runs on top of an old success are not green.
+        last_done = conclusive[0] if conclusive else None
+        since = last_done["createdAt"] if last_done else meta["created_at"]
+        if now - epoch(since) <= every + GRACE:
+            if last_done:
+                return "healthy", f"{name}: healthy", None
+            return "unknown", f"{name}: no verdict (no conclusive scheduled run in the last {len(runs)})", None
+        done = f"{last_done['url']} ({last_done['createdAt']}, {last_done['conclusion']})" if last_done else f"none in the last {len(runs)}"
+        reason = f"no scheduled run finished with success or failure since {since}"
+        body = (
+            f"`{path}` is not running on schedule.\n\n"
+            f"- Reason: {reason}\n"
+            f"- Expected a scheduled run at least every {every // 3600} h\n"
+            f"- Newest conclusive scheduled run: {done}\n"
+            f"- Newest scheduled run: {newest['url']} ({newest['createdAt']}, {newest.get('conclusion') or newest.get('status')})\n\n"
+            "Closed automatically once the workflow is green again."
+        )
+        return "unhealthy", f"{name}: not running ({reason})", body
     first = streak[-1]
     # shortcut: a streak filling the whole fetched window is reported from its oldest fetched run.
     body = (
@@ -194,7 +212,9 @@ def main():
     open_by_title = {i["title"]: i for i in issues}
 
     if any(v == "unhealthy" for v, _, _ in verdicts.values()):
-        # Fails without label-create rights; issue create still works if the label exists.
+        # Best effort, the one call allowed to fail: without label-create rights the
+        # label must already exist (it is declared in .github/labels.yml), and
+        # issue create below fails loudly if it does not.
         try:
             gh(["label", "create", LABEL, "--repo", alert_repo, "--color", "b60205",
                 "--description", "Scheduled workflow red for more than 2 days or not running"])
@@ -219,6 +239,22 @@ def main():
                 print(f"closed issue #{issue['number']} for {name}")
         except RuntimeError as e:
             print(f"::error::check-scheduled-workflows: {name}: issue update failed: {e}")
+            failed = True
+
+    # An issue whose workflow file is gone or no longer has a schedule: key. A
+    # workflow whose read failed is still discovered, so its issue stays.
+    prefix = TITLE.format("")
+    known = set(workflows) | set(unparsed)
+    for title, issue in open_by_title.items():
+        name = title[len(prefix):]
+        if not title.startswith(prefix) or name in known:
+            continue
+        try:
+            gh(["issue", "close", str(issue["number"]), "--repo", alert_repo,
+                "--comment", f"`.github/workflows/{name}` is no longer scheduled: closed by check-scheduled-workflows.py."])
+            print(f"closed issue #{issue['number']} for {name} (no longer scheduled)")
+        except RuntimeError as e:
+            print(f"::error::check-scheduled-workflows: {name}: issue close failed: {e}")
             failed = True
     return 2 if failed else 0
 
