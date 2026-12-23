@@ -23,10 +23,13 @@ export function StageChips({ value, counts, onChange }: StageChipsProps): React.
   const { t, i18n } = useLingui()
   const chips = useRef(new Map<InterviewStage, HTMLButtonElement | null>())
 
+  const hasCounts = counts !== undefined
+
   // Also for the stage the page picks on load: it may lie outside the row's visible part.
+  // Again when the counts arrive: they widen every chip.
   useEffect(() => {
     chips.current.get(value)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [value])
+  }, [value, hasCounts])
 
   function select(stage: InterviewStage) {
     onChange(stage)

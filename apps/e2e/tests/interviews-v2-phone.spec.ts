@@ -69,9 +69,10 @@ test.describe('Interviews v2 — phone', () => {
 
     await expect(page.getByText('Acme Corp', { exact: true })).toHaveCount(0)
     await expect(chip(page, 'Англійська')).toHaveAccessibleName(`${L('Англійська')} 1`)
-    expect(board.moves).toEqual([
-      { id: 'interview-1-id', body: { stage: 'ENGLISH_CHECK', position: 0 } },
-    ])
+    // polled: the list changes before the request reaches the mock
+    await expect
+      .poll(() => board.moves)
+      .toEqual([{ id: 'interview-1-id', body: { stage: 'ENGLISH_CHECK', position: 0 } }])
 
     const toast = page
       .getByRole('status')
@@ -79,10 +80,9 @@ test.describe('Interviews v2 — phone', () => {
     await toast.getByRole('button', { name: L('Скасувати') }).click()
     await expect(page.getByText('Acme Corp', { exact: true })).toBeVisible()
     await expect(chip(page, 'HR-скринінг')).toHaveAccessibleName(`${L('HR-скринінг')} 1`)
-    expect(board.moves[1]).toEqual({
-      id: 'interview-1-id',
-      body: { stage: 'HR_SCREEN', position: 0 },
-    })
+    await expect
+      .poll(() => board.moves[1])
+      .toEqual({ id: 'interview-1-id', body: { stage: 'HR_SCREEN', position: 0 } })
   })
 
   test('a teamless SENIOR gets the team screen, not an empty board', async ({ page }) => {

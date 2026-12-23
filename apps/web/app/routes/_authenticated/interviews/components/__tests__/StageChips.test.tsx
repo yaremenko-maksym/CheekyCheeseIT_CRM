@@ -108,6 +108,18 @@ describe('StageChips', () => {
     scroll.mockRestore()
   })
 
+  it('scrolls the selected chip into view again when the counts arrive', () => {
+    // catches: the counts widening the chips before it and pushing the selected one off-screen
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    const { rerender } = render(<StageChips value="OFFER_RECEIVED" onChange={vi.fn()} />, {
+      wrapper: I18nTestProvider,
+    })
+    scroll.mockClear()
+    rerender(<StageChips value="OFFER_RECEIVED" counts={COUNTS} onChange={vi.fn()} />)
+    expect(scroll.mock.contexts).toEqual([screen.getByRole('radio', { checked: true })])
+    scroll.mockRestore()
+  })
+
   it('without counts names a chip by its stage alone', () => {
     // catches: a false «0» in every chip while the board loads or after it failed
     render(<StageChips value="SUBMITTED" onChange={vi.fn()} />, { wrapper: I18nTestProvider })

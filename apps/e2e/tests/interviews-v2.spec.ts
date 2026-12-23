@@ -155,14 +155,15 @@ test.describe('Interviews v2 — desktop board', () => {
     await expect(toast).toContainText(
       L('Перенесено на стадію «label»').replace('label', L('Англійська')),
     )
-    expect(board.moves).toEqual([
-      { id: 'interview-1-id', body: { stage: 'ENGLISH_CHECK', position: 0 } },
-    ])
+    // polled: the board changes before the request reaches the mock
+    await expect
+      .poll(() => board.moves)
+      .toEqual([{ id: 'interview-1-id', body: { stage: 'ENGLISH_CHECK', position: 0 } }])
 
     await toast.getByRole('button', { name: L('Скасувати') }).click()
     await expect(column(page, 'HR-скринінг').getByText('Acme Corp')).toBeVisible()
     await expect(column(page, 'Англійська').getByText('Acme Corp')).toHaveCount(0)
-    expect(board.moves).toHaveLength(2)
+    await expect.poll(() => board.moves).toHaveLength(2)
     expect(board.moves[1]).toEqual({
       id: 'interview-1-id',
       body: { stage: 'HR_SCREEN', position: 0 },
@@ -177,10 +178,10 @@ test.describe('Interviews v2 — desktop board', () => {
     await row.click()
     await pickStage(page, 'Фінальна')
     await expect(row).toHaveAccessibleName(`${L('Стадія')} ${L('Фінальна')}`)
-    expect(board.moves).toEqual([
-      // «Final Stage Corp» already sits in «Фінальна»: the card goes last, at 1.
-      { id: 'interview-1-id', body: { stage: 'FINAL_INTERVIEW', position: 1 } },
-    ])
+    // «Final Stage Corp» already sits in «Фінальна»: the card goes last, at 1.
+    await expect
+      .poll(() => board.moves)
+      .toEqual([{ id: 'interview-1-id', body: { stage: 'FINAL_INTERVIEW', position: 1 } }])
   })
 
   test('a failed move shows on the board first, then rolls back with an error', async ({
@@ -194,7 +195,7 @@ test.describe('Interviews v2 — desktop board', () => {
     // Optimistic: the card is in its new column while the request is still in flight.
     await expect(column(page, 'Англійська').getByText('Acme Corp')).toBeVisible()
     await expect(column(page, 'HR-скринінг').getByText('Acme Corp')).toHaveCount(0)
-    expect(board.moves).toHaveLength(1)
+    await expect.poll(() => board.moves).toHaveLength(1)
 
     // The refetch after the failure never answers: only the client's own snapshot can bring the card back.
     await page.route(new RegExp(`${API_RE}/interviews(\\?.*)?$`), (route) =>
@@ -277,7 +278,9 @@ test.describe('Interviews v2 — desktop board', () => {
 
     await confirm.getByRole('button', { name: L('Перемістити'), exact: true }).click()
     await expect(column(page, 'Найнято').getByText('Acme Corp')).toBeVisible()
-    expect(board.moves).toEqual([{ id: 'interview-1-id', body: { stage: 'HIRED', position: 1 } }])
+    await expect
+      .poll(() => board.moves)
+      .toEqual([{ id: 'interview-1-id', body: { stage: 'HIRED', position: 1 } }])
   })
 
   test('ADMIN delete asks first and removes the card', async ({ page }) => {
@@ -350,7 +353,6 @@ test.describe('Interviews v2 — network contract', () => {
     await expect(chips).toBeVisible()
     await expect(stages(page)).toHaveCount(0)
     await settled(page)
-    await page.evaluate(() => 0)
 
     expect(board.boardGets).toHaveLength(loaded)
   })
