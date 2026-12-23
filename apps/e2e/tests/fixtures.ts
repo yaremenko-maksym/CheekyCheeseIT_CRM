@@ -82,6 +82,7 @@ export {
 } from './fixtures/api-helpers/payout'
 
 export {
+  acceptTosViaAPI,
   onboardDropViaAPI,
   signContractAndAcceptTosViaAPI,
   declareUsdtIncomeViaAPI,

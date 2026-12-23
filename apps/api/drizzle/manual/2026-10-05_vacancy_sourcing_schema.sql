@@ -39,6 +39,9 @@
 --     -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \
 --     < apps/api/drizzle/manual/2026-10-05_vacancy_sourcing_schema.sql
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 ALTER TYPE job_source_type ADD VALUE IF NOT EXISTS 'REMOTEOK_API';
 ALTER TYPE job_source_type ADD VALUE IF NOT EXISTS 'REMOTIVE_API';
 ALTER TYPE job_source_type ADD VALUE IF NOT EXISTS 'HIMALAYAS_API';

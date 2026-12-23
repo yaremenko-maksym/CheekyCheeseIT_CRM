@@ -17,7 +17,9 @@ import {
 } from '@/hooks/use-job-queue'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { JobQueueCard } from '../JobQueueCard'
-import { grantRefusal, hasOpenSubmit, JOB_QUEUE_TOAST, useCardGate } from '../JobQueueActions'
+import { grantRefusal } from '../AdminMenus'
+import { hasOpenSubmit, useCardGate } from '../JobQueueActions'
+import { JOB_QUEUE_TOAST } from '../write-notices'
 import {
   cardFixture,
   idleContinuation,
@@ -2191,6 +2193,16 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
       'Бета',
     ])
     expect(screen.queryByText('Немає команд, яким можна призначити вакансію.')).toBeNull()
+  })
+
+  it('a team that came without its members is not offered, and the picker still opens', async () => {
+    const user = userEvent.setup()
+    get.mockResolvedValue({ data: [{ ...TEAMS[0], members: undefined }, TEAMS[1]] })
+    renderCard(ADMIN)
+    const dialog = await openAssign(user)
+    await user.click(within(dialog).getByRole('combobox', { name: 'Команда' }))
+    const options = within(await screen.findByRole('listbox')).getAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual(['Бета'])
   })
 
   it('COPY C2: no live team at all says so under the picker once loaded, not while loading; «Призначити» stays off', async () => {

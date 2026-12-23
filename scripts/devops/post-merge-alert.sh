@@ -57,9 +57,11 @@
 #   RUN_URL      link to the Actions run
 # Optional env:
 #   KIND           ci (default) | deploy | backup | mutation | resume-perf |
-#                   signal-plus | audit | ledger-concurrency — selects title/body text below
+#                   signal-plus | audit | ledger-concurrency | restore-drill — selects title/body text below
 #                   (audit: .github/workflows/audit-nightly.yml, backlog 176)
 #                   (ledger-concurrency: .github/workflows/ledger-concurrency-nightly.yml, backlog 497)
+#                   (restore-drill: .github/workflows/restore-drill.yml, audit F4; FAILED_LEGS is the
+#                    drill verdict plus its allow-listed detail, never rows or object keys)
 #   FAILED_LEGS    human list of failed jobs, e.g. "quality, e2e" or "deploy";
 #                   for KIND=backup, the one-line freshness-check detail
 #                   (scripts/devops/check-backup-freshness.sh's `detail` output);
@@ -102,15 +104,16 @@
 #                   deploy-broken for KIND=deploy, backup-stale for KIND=backup,
 #                   mutants-surviving for KIND=mutation, signal-plus-deploy-broken
 #                   for KIND=signal-plus, audit-main-red for KIND=audit,
-#                   ledger-concurrency-red for KIND=ledger-concurrency)
+#                   ledger-concurrency-red for KIND=ledger-concurrency, restore-drill-red
+#                   for KIND=restore-drill)
 #   DRY_RUN        1 → print the gh commands instead of running them
 set -euo pipefail
 
 KIND="${KIND:-ci}"
 case "$KIND" in
-  ci | deploy | backup | mutation | resume-perf | signal-plus | audit | ledger-concurrency) ;;
+  ci | deploy | backup | mutation | resume-perf | signal-plus | audit | ledger-concurrency | restore-drill) ;;
   *)
-    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|signal-plus|audit|ledger-concurrency) — refusing to guess which alert text to use" >&2
+    echo "::error::post-merge-alert.sh: unknown KIND='$KIND' (expected ci|deploy|backup|mutation|resume-perf|signal-plus|audit|ledger-concurrency|restore-drill) — refusing to guess which alert text to use" >&2
     exit 2
     ;;
 esac
@@ -123,6 +126,7 @@ case "$KIND" in
   signal-plus) LABEL="${LABEL:-signal-plus-deploy-broken}" ;;
   audit) LABEL="${LABEL:-audit-main-red}" ;;
   ledger-concurrency) LABEL="${LABEL:-ledger-concurrency-red}" ;;
+  restore-drill) LABEL="${LABEL:-restore-drill-red}" ;;
   *) LABEL="${LABEL:-ci-main-broken}" ;;
 esac
 DRY_RUN="${DRY_RUN:-0}"
@@ -178,6 +182,7 @@ case "$KIND" in
   signal-plus) LABEL_DESC="Deploy Signal Plus workflow red (build/push/SSH-deploy)" ;;
   audit) LABEL_DESC="Nightly pnpm audit gate red on main (new advisory or expired exception)" ;;
   ledger-concurrency) LABEL_DESC="Nightly 1000-iteration job-run ledger concurrency spec red on main" ;;
+  restore-drill) LABEL_DESC="Monthly backup restore drill failed or could not run" ;;
   *) LABEL_DESC="CI red on main after merge" ;;
 esac
 run_gh label create "$LABEL" --repo "$ALERT_REPO" \
@@ -380,6 +385,23 @@ if [ "$RESULT" = "failure" ]; then
       printf '2. Reproduce locally on a scratch database with T3_CONCURRENCY_ITERATIONS=1000.\n'
       printf '3. The issue closes automatically when the nightly run is green again.\n'
     )
+  elif [ "$KIND" = "restore-drill" ]; then
+    BODY=$(
+      printf '## Monthly backup restore drill is red\n\n'
+      printf '**Commit:** `%s`\n' "$COMMIT_SHA"
+      [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
+      printf '**Drill result:** %s\n' "$FAILED_LEGS"
+      printf '**Run:** %s\n\n' "$RUN_URL"
+      printf '`not_run` means the drill could not prove anything this month (configuration, disk,\n'
+      printf 'tooling, network or a timeout); `bad` means the newest backup did not restore or\n'
+      printf 'restored without the schema the deployed commit declares. Neither is a pass.\n'
+      printf 'Production was not touched by this run.\n\n'
+      printf '## What to do\n\n'
+      printf '1. Open the run above and read the STATUS / REASON lines of the drill step.\n'
+      printf '2. Follow `docs/runbooks/deployment.md`, section "Post-deploy smoke and restore drill".\n'
+      printf '3. Re-run with `gh workflow run restore-drill.yml --ref main`; the issue closes\n'
+      printf '   automatically when a drill restores cleanly.\n'
+    )
   elif [ "$KIND" = "resume-perf" ]; then
     BODY=$(
       printf '## Resume-extraction PDF content-stream guard упал без Stryker\n\n'
@@ -476,6 +498,7 @@ if [ "$RESULT" = "failure" ]; then
       signal-plus) TITLE="🚨 Деплой signal-plus упал ($SHORT_SHA)" ;;
       audit) TITLE="🔐 Nightly pnpm audit red on main ($SHORT_SHA)" ;;
       ledger-concurrency) TITLE="🔁 Nightly ledger concurrency spec red on main ($SHORT_SHA)" ;;
+      restore-drill) TITLE="🧯 Monthly backup restore drill red ($SHORT_SHA)" ;;
       *) TITLE="🚨 CI красный на main ($SHORT_SHA)" ;;
     esac
   fi
@@ -519,6 +542,7 @@ if [ -n "$OPEN" ]; then
     resume-perf) RECOVERY_COMMENT="✅ Resume-extraction perf guard снова зелёный без Stryker (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     audit) RECOVERY_COMMENT="✅ The nightly pnpm audit gate is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     ledger-concurrency) RECOVERY_COMMENT="✅ The nightly 1000-iteration ledger concurrency spec is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    restore-drill) RECOVERY_COMMENT="✅ The monthly restore drill restored the newest backup cleanly (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     signal-plus) RECOVERY_COMMENT="✅ Деплой signal-plus снова прошёл успешно (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     *) RECOVERY_COMMENT="✅ post-merge CI на \`main\` снова зелёный (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
   esac

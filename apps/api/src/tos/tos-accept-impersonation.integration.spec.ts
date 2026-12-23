@@ -188,6 +188,7 @@ describe.skipIf(!hasDatabaseUrl())('POST /tos/accept под имперсонац
       method: 'POST',
       url: '/api/tos/accept',
       cookies: { jwt: tokenFor(SENIOR) },
+      payload: { userId: SENIOR.id },
     })
 
     expect(res.statusCode).toBe(200)

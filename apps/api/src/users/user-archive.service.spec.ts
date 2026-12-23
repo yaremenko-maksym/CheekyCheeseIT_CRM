@@ -134,7 +134,7 @@ const SENIOR_TEAM_READ = (id: string, state: 'is null' | 'is not null'): Read =>
   join: TEAM_JOIN,
   where: `(${ACTIVE} and ("teams"."type" <> $2 and "teams"."archived_at" ${state}))`,
   params: [id, 'DROP'],
-  order: [BY_ID],
+  order: ['"teams"."archived_at" desc', BY_ID],
   limit: 1,
 })
 const DROP_TEAM_READ = (id: string): Read => ({
@@ -590,6 +590,31 @@ describe('UserArchiveService.unarchive / unarchivePairTx', () => {
     expect(teamAudit.record).not.toHaveBeenCalled()
   })
 
+  // PR #1798, CR-L-3: a team-side restore names its team; the pair of another team is refused.
+  it.each([
+    ['another team', [{ teamId: 't9' }], [[{ id: 't9', archivedAt }]]],
+    ['no team', [], []],
+  ])('a restore that names team t1 and finds %s: 409, nothing written', async (_n, found, rest) => {
+    const { svc, updates, audit } = makeService([[user('DROP', { archivedAt })], found, ...rest])
+    await expect(svc.unarchive('u1', 'a1', null, 't1')).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'TEAM_RESTORES_ANOTHER_TEAM' },
+    })
+    expect(updates).toHaveLength(0)
+    expect(audit.record).not.toHaveBeenCalled()
+  })
+
+  it('a restore that names the team the pair brings back goes through', async () => {
+    const { svc, updates } = makeService([
+      [user('DROP', { archivedAt })],
+      [{ teamId: 't9' }],
+      [{ id: 't9', archivedAt }],
+      [user('DROP')],
+    ])
+    await svc.unarchive('u1', 'a1', null, 't9')
+    expect(updates.map((u) => u.table)).toEqual([users, teams])
+  })
+
   // R10-L-1: the primitive writes rows, but marks nothing. Each caller (unarchive, the project
   // cascade) marks the senior after its own last row write, so the lock never comes before a row.
   it('unarchivePairTx alone marks no senior dirty, even for a SENIOR with an archived team', async () => {
@@ -744,6 +769,7 @@ describe('UserArchiveService.getArchiveImpact', () => {
           PENDING,
           [{ teamId: 't1' }],
           [{ userId: 'h1' }, { userId: 'h2' }],
+          ...(role === 'DROP' ? [[{ displayName: 'Ihor' }, { displayName: 'Olha' }]] : []),
           [
             { id: 'p1', name: 'Alpha' },
             { id: 'p2', name: 'Beta' },
@@ -784,6 +810,7 @@ describe('UserArchiveService.getArchiveImpact', () => {
         projectNames: ['Alpha', 'Beta'],
         juniorsAffected: 3,
         hrAccountantsOnTeam: 2,
+        ...(role === 'DROP' ? { detachedSeniorName: 'Ihor, Olha' } : {}),
         pendingTransactions: PENDING,
       })
     })
@@ -803,6 +830,7 @@ describe('UserArchiveService.getArchiveImpact', () => {
         projectNames: [],
         juniorsAffected: 0,
         hrAccountantsOnTeam: 0,
+        ...(role === 'DROP' ? { detachedSeniorName: null } : {}),
         pendingTransactions: PENDING,
       })
     })
@@ -816,6 +844,20 @@ describe('UserArchiveService.getArchiveImpact', () => {
       expect(out).toMatchObject({ teamName: null, hrAccountantsOnTeam: 1, juniorsAffected: 0 })
     })
   }
+
+  // PR #1798, CR-L-2: the senior a DROP archive detaches is the active one of that team.
+  it('DROP: reads the active senior of his team, null when there is none', async () => {
+    const svc = makeImpact([[user('DROP')], PENDING, [{ teamId: 't1' }], [], []], [undefined])
+    const out = await svc.getArchiveImpact('u1', admin)
+    expect(out).toHaveProperty('detachedSeniorName', null)
+    expect(svc.dbInner.select).toHaveBeenCalledWith({ displayName: users.displayName })
+    expect(svc.wheres.map((w) => sqlOf(w))).toContainEqual(
+      expect.objectContaining({
+        sql: '("team_members"."team_id" = $1 and "users"."role" = $2 and "team_members"."left_at" is null)',
+        params: ['t1', 'SENIOR'],
+      }),
+    )
+  })
 })
 
 describe('UserArchiveService.archiveDrop', () => {

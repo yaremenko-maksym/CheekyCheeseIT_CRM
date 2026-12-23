@@ -530,7 +530,7 @@ count.
 | `Task`            | always                                                                                                  | PR-body line `Task: <path or issue link>` (declared, not verified)                       |
 | `Plan`            | always                                                                                                  | PR-body line `Plan: <where>`                                                             |
 | `Tests`           | non-test code (`.ts/.tsx/.js/.jsx/.mjs/.cjs`) changes under `apps/` or `packages/` | the diff also changes a test file (`*.spec\|test.*`, `__tests__/`, `__test-helpers__/`, `apps/e2e/**`) |
-| `Review`          | always                                                                                                  | review: `Verdict: APPROVE` is the latest `Verdict:` (code-reviewer)                      |
+| `Review`          | always                                                                                                  | review: `Verdict: APPROVE` is the latest counting `Verdict:`. In a review that also has a `Security Review:` line, `Verdict: APPROVE` does not count and `Verdict: BLOCK` does: only a later code-reviewer `Verdict: APPROVE` lifts it                      |
 | `Security-Review` | a critical path (§2.1 zones, plus `.github/workflows/**`, `.claude/hooks/**`, `.claude/settings*.json`) | review: `Security Review: APPROVE` is the latest (security-reviewer)                     |
 | `Spec-Review`     | a `Task:` line is declared                                                                              | review: `Spec Review: PASS` is the latest (`ISSUES` / `BLOCK` are negative)              |
 | `Copy-Review`     | `packages/shared/src/i18n/locales/**` or `apps/landing/app/i18n/dictionaries/**` changes                | review **or PR comment**: `Copy Review: PASS` is the latest                                                |
@@ -752,6 +752,64 @@ format: `review-findings-transfer.md` §1.
    fired, and no fix round starts until the owner answers. Master records the answer as an
    `Owner decision: <date> <scope>` line in the PR body and in the current ledger block. The answer
    governs the later rounds of that PR, and every later round's dispatch brief cites that line.
+
+### 4.3. Merge skew: the last check before the merge
+
+Branch protection has `strict: false` and a user-owned repository has no merge queue, so a PR merges on
+checks that ran against an older `main`. Two PRs, each green alone, can break `main` together. Right
+before the merge (the label, or `gh pr merge` for a workflow PR), Master compares the packages that the PR
+changes with those `main` changed since the PR's last CI run was created:
+
+```bash
+bash -euo pipefail -s <PR> <<'EOF'
+H=$(gh pr view "$1" --json headRefOid --jq .headRefOid)
+git fetch -q origin main "$H"
+T=$(gh run list --workflow ci.yml --event pull_request --commit "$H" --limit 1 --json createdAt --jq '.[0].createdAt')
+: "${T:?no CI run for $H}"
+pkgs() { sed -nE 's#^((apps|packages)/[^/]+)/.*#\1#p' | sort -u; }
+PR=$(git diff --name-only "origin/main...$H" | pkgs)
+MAIN=$(git log --first-parent --since="$T" --name-only --format= origin/main | pkgs)
+BOTH=$(comm -12 <(echo "$PR") <(echo "$MAIN") | xargs)
+if [[ "$PR" == *apps/* && "$MAIN" == *packages/shared* ]]; then BOTH="$BOTH shared-contract"; fi
+echo "${H:0:9} since $T: ${BOTH:-no skew}"
+EOF
+```
+
+- **`no skew`** → merge.
+- **Anything else after the colon** → `gh pr update-branch <PR>`, wait for the required checks on the new head,
+  merge. (`shared-contract`: `main` changed `packages/shared`, which every app compiles against.)
+- **An error or no line** → the check did not run. Fix that first; it is not a "no".
+
+One update per PR is enough. `main` can move again while the checks run; the post-merge CI run covers that
+remainder, and §4.4 says who answers it. The update keeps a verdict only when every file the PR owns stays
+byte-identical (§4.1); a file that both sides changed makes the verdicts stale, and a conflict goes back to
+the PR's author. A re-run of an old run keeps its old base, which is why the command reads the creation
+time of the run and not the start time of a job.
+
+### 4.4. A red signal on `main` has one owner
+
+A signal is an open alert issue. A red or missing scheduled run opens one too (label
+`scheduled-workflow-health`). Master lists them at the start of a session that will dispatch or merge, in the
+private channel and in this repository, which is its fallback:
+
+```bash
+for R in yaremenko-maksym/cheekycheese-telemetry yaremenko-maksym/CheekyCheeseIT_CRM; do
+  gh issue list --repo "$R" --state open --limit 200 --json number,createdAt,labels,title \
+    --jq '.[] | select([.labels[].name] | any(test("broken|red$|health|stale|prod-error|surviving"))) | "\(.number) \(.createdAt[0:10]) \(.title)"'
+done
+```
+
+- **Post-merge CI or deploy red** → the session that merged the named commit owns it, the same day: a revert or a
+  hotfix PR.
+- **Any other signal older than 2 days** → it becomes a task: a file in `.claude/tasks/` or a backlog item with one
+  named owner (a session or a role), and a comment on the issue that links it. The signal then has an answer,
+  and the next session does not triage it again.
+- **A false alarm** → the fix is in the signal, not in closing the issue: an alert that is often wrong stops
+  being read.
+
+Every fix of an **escaped bug** (found on `main`, in production or by the owner, after its PR was green) names the bug
+class and the check that now catches the class, in the PR body: `diagnosing-bugs` Phase 6. Master asks for that
+line in the fix task and checks it at acceptance.
 
 ---
 

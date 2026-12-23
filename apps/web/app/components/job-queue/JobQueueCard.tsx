@@ -12,10 +12,10 @@ import { jobQueueScopeKey, useJobQueueCard, type QueueScopeSignature } from '@/h
 import { useLocale } from '@/lib/i18n'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
+import { AdminVacancyMenu } from './AdminMenus'
 import { AlsoSeenOn } from './AlsoSeenOn'
 import { DismissMenu } from './DismissMenu'
 import {
-  AdminVacancyMenu,
   ApplyFirst,
   OpenOriginalButton,
   SeniorAction,

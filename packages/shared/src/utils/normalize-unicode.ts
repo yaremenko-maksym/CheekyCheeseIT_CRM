@@ -57,12 +57,20 @@ function orderMarks(run: string, form: Decomposed, ranks: ClassRanks): string {
  * whose size a stranger decides. One run of about 4,000,000 marks throws a RangeError; the largest
  * input has 200,000 characters.
  */
-export function normalizeUnicode(text: string, form: NormalizationForm): string {
+export const normalizeUnicode = (text: string, form: NormalizationForm): string =>
+  unicodeNormalizer(text, form)(text)
+
+/** `normalizeUnicode` for many parts of one text: the order of its marks is read once. */
+export function unicodeNormalizer(text: string, form: NormalizationForm): (part: string) => string {
   const decomposed = form === 'NFC' || form === 'NFD' ? 'NFD' : 'NFKD'
   let ranks: ClassRanks | undefined
-  return text
-    .replace(LONG_MARK_RUN, (run) =>
-      orderMarks(run, decomposed, (ranks ??= readClassRanks(text, decomposed))),
-    )
-    .normalize(form)
+  return (part) =>
+    // most parts are one letter: a run of 31 marks needs 31 characters, so do not look for one in less
+    part.length < 31
+      ? part.normalize(form)
+      : part
+          .replace(LONG_MARK_RUN, (run) =>
+            orderMarks(run, decomposed, (ranks ??= readClassRanks(text, decomposed))),
+          )
+          .normalize(form)
 }

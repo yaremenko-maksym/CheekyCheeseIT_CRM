@@ -65,6 +65,17 @@ describe('SignedContractsController.sign — impersonatorId propagation (SR-H-1)
       expect.objectContaining({ impersonatorId: null, textHash: 'read' }),
     )
   })
+
+  it('passes the account the wizard was opened for', () => {
+    const service = { sign: vi.fn().mockResolvedValue({}) }
+    const userId = '11111111-1111-4111-8111-111111111111'
+
+    makeController(service).sign({ userId }, junior, mkReq())
+
+    expect(service.sign).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'junior-1', openedByUserId: userId }),
+    )
+  })
 })
 
 describe('SignedContractsController — company values in responses', () => {

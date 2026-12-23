@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { describe, expect, it, vi } from 'vitest'
+import { ZodError } from 'zod'
 import type { SessionUser } from '@crm/shared'
 import { TosController } from './tos.controller'
 
@@ -38,6 +39,8 @@ const impersonated: SessionUser = {
   impersonatorId: 'admin-1',
 }
 
+const OPENED_BY = '11111111-1111-4111-8111-111111111111'
+
 describe('TosController.accept — impersonatorId propagation (SR-M-3)', () => {
   it('passes SessionUser.impersonatorId through to the service under impersonation', () => {
     const service = { accept: vi.fn().mockReturnValue('accepted') }
@@ -54,31 +57,35 @@ describe('TosController.accept — impersonatorId propagation (SR-M-3)', () => {
     const service = { accept: vi.fn().mockReturnValue('accepted') }
     const controller = makeController(service)
 
-    controller.accept(junior, mkReq())
+    controller.accept(junior, mkReq(), { userId: OPENED_BY })
 
     expect(service.accept).toHaveBeenCalledWith(expect.objectContaining({ impersonatorId: null }))
   })
 })
 
 describe('TosController.accept — whose wizard sent it (#1730 QA-L-4)', () => {
-  const OPENED_BY = '11111111-1111-4111-8111-111111111111'
-
-  it.each([
-    [{ userId: OPENED_BY }, OPENED_BY],
-    [{}, undefined],
-    [undefined, undefined],
-    [null, undefined],
-  ])('body %j -> openedByUserId %s', (body, openedByUserId) => {
+  it('passes the id from the body to the service', () => {
     const service = { accept: vi.fn() }
-    makeController(service).accept(junior, mkReq(), body)
+    makeController(service).accept(junior, mkReq(), { userId: OPENED_BY })
     expect(service.accept).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'junior-1', openedByUserId }),
+      expect.objectContaining({ userId: 'junior-1', openedByUserId: OPENED_BY }),
     )
   })
 
-  it('a userId that is not a uuid is refused before the service', () => {
+  it.each([[{ userId: 'x' }], [{}], [undefined], [null]])(
+    'body %j is refused before the service',
+    (body) => {
+      const service = { accept: vi.fn() }
+      expect(() => makeController(service).accept(junior, mkReq(), body)).toThrow(ZodError)
+      expect(service.accept).not.toHaveBeenCalled()
+    },
+  )
+
+  it('under impersonation a bad body still reaches the service, which refuses and audits', () => {
     const service = { accept: vi.fn() }
-    expect(() => makeController(service).accept(junior, mkReq(), { userId: 'x' })).toThrow()
-    expect(service.accept).not.toHaveBeenCalled()
+    makeController(service).accept(impersonated, mkReq(), { userId: 'x' })
+    expect(service.accept).toHaveBeenCalledWith(
+      expect.objectContaining({ impersonatorId: 'admin-1', openedByUserId: undefined }),
+    )
   })
 })

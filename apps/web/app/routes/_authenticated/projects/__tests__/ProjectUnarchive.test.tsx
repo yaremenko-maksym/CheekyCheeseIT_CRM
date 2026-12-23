@@ -96,11 +96,11 @@ describe('ProjectUnarchiveHeaderButton', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  it('409 without requiresCascade does not hand off', async () => {
+  it('409 without requiresCascade does not hand off and shows the error toast', async () => {
     vi.mocked(api.post).mockRejectedValue(axiosError(409, { requiresCascade: false }))
     const onCascade = renderButton()
     await userEvent.click(screen.getByTestId('project-unarchive-button'))
-    await waitFor(() => expect(screen.getByTestId('project-unarchive-button')).toBeEnabled())
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
     expect(onCascade).not.toHaveBeenCalled()
   })
 
@@ -171,6 +171,14 @@ describe('ProjectCascadeUnarchiveModal', () => {
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(api.post).toHaveBeenCalledWith(`/projects/${PROJECT_ID}/unarchive?cascade=true`)
     expect(toast.success).toHaveBeenCalledWith('Відновлено: проєкт, сеньйор, команда')
+  })
+
+  it('a refused confirm keeps the modal open, shows one toast and leaves no unhandled rejection', async () => {
+    vi.mocked(api.post).mockRejectedValue(axiosError(409, undefined))
+    const onClose = renderModal()
+    await userEvent.click(screen.getByTestId('cascade-unarchive-confirm'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('cancel closes without sending any request', async () => {

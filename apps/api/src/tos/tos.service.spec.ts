@@ -247,6 +247,7 @@ describe('TosService', () => {
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
+          openedByUserId: 'senior-1',
         }),
       ).rejects.toThrow()
     })
@@ -265,6 +266,7 @@ describe('TosService', () => {
         ip: '10.0.0.1',
         userAgent: 'curl',
         impersonatorId: null,
+        openedByUserId: 'senior-1',
       })
 
       expect(result.id).toBe('new-acceptance')
@@ -278,7 +280,13 @@ describe('TosService', () => {
       const mockDb = makeDb({ insertedAcceptance: inserted })
       const service = new TosService(mockDb as unknown as DatabaseService)
 
-      await service.accept({ userId: 'senior-1', ip: null, userAgent: null, impersonatorId: null })
+      await service.accept({
+        userId: 'senior-1',
+        ip: null,
+        userAgent: null,
+        impersonatorId: null,
+        openedByUserId: 'senior-1',
+      })
 
       // accept() must not open a transaction — the whole point of ON CONFLICT DO NOTHING
       // is to be a single atomic statement without a tx wrapper.
@@ -296,6 +304,7 @@ describe('TosService', () => {
         ip: '127.0.0.1',
         userAgent: 'ua',
         impersonatorId: null,
+        openedByUserId: 'senior-1',
       })
 
       // Must return the existing row, NOT throw
@@ -315,6 +324,7 @@ describe('TosService', () => {
             ip: '127.0.0.1',
             userAgent: 'vt',
             impersonatorId: 'admin-1',
+            openedByUserId: 'senior-1',
           }),
           // task-i18n-stage2-task5: apiError() returns a plain HttpException,
           // not `instanceof ForbiddenException` — asserted by status below.
@@ -338,6 +348,7 @@ describe('TosService', () => {
             ip: '127.0.0.1',
             userAgent: 'vt',
             impersonatorId: 'admin-1',
+            openedByUserId: 'senior-1',
           }),
         ).rejects.toMatchObject({
           status: 403,
@@ -353,17 +364,21 @@ describe('TosService', () => {
           ip: null,
           userAgent: null,
           impersonatorId: null,
+          openedByUserId: undefined,
           ...extra,
         })
 
-      it('409 TOS_ACCEPT_ACCOUNT_CHANGED, nothing written', async () => {
-        const mockDb = makeDb()
-        await expect(accept(mockDb, { openedByUserId: 'senior-2' })).rejects.toMatchObject({
-          status: 409,
-          response: expect.objectContaining({ code: 'TOS_ACCEPT_ACCOUNT_CHANGED' }),
-        })
-        expect(mockDb.db.insert).not.toHaveBeenCalled()
-      })
+      it.each(['senior-2', undefined])(
+        'opened by %s: 409 TOS_ACCEPT_ACCOUNT_CHANGED, nothing written',
+        async (openedByUserId) => {
+          const mockDb = makeDb()
+          await expect(accept(mockDb, { openedByUserId })).rejects.toMatchObject({
+            status: 409,
+            response: expect.objectContaining({ code: 'TOS_ACCEPT_ACCOUNT_CHANGED' }),
+          })
+          expect(mockDb.db.insert).not.toHaveBeenCalled()
+        },
+      )
 
       it('the same account, in any letter case, is accepted', async () => {
         const inserted = makeAcceptance({ id: 'new-acceptance' })

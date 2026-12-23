@@ -396,8 +396,8 @@ msgstr "Provide the manual-confirmation details"
 msgid "Немає доступних дропів"
 msgstr "No drops available"
 
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/DismissMenu.tsx
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Буде приховано для всієї студії"
 msgstr "Will be hidden for the whole studio"
 
@@ -536,7 +536,7 @@ msgstr "The persona is not filled in. Click “Create”."
 msgid "Транзакцію не прийнято"
 msgstr "The transaction was rejected"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Призначити вакансію команді"
 msgstr "Assign this vacancy to a team"
 
@@ -611,7 +611,7 @@ msgstr "The row is included in a submitted payout request — the amount is alre
 msgid "Повторити завантаження"
 msgstr "Retry loading"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Не призначати"
 msgstr "Don’t assign"
 
@@ -1400,7 +1400,7 @@ msgstr "Go to templates"
 msgid "Мінімум"
 msgstr "Minimum"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора: {who}"
 msgstr "Administrator actions: {who}"
 
@@ -1512,7 +1512,7 @@ msgstr "Delete variable {0}"
 msgid "Валюта"
 msgstr "Currency"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/write-notices.tsx
 msgid "Дані змінилися, картка оновлюється сама. Перевірте її й повторіть."
 msgstr "The data has changed, and the card refreshes itself. Check it and try again."
 
@@ -1628,11 +1628,6 @@ msgstr "New variable"
 msgid "Новий сеньйор"
 msgstr "New senior"
 
-#. placeholder {0}: impact.seniorName ? ` ${impact.seniorName}` : ''
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активний сеньйор{0} від’єднається від команди без архівації"
-msgstr "The active senior{0} will be unassigned from the team without being archived"
-
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Налаштування з’явиться після оновлення застосунку"
 msgstr "The setting will appear after the app is updated"
@@ -1700,7 +1695,7 @@ msgstr "Benefits"
 msgid "Розпізнаємо резюме"
 msgstr "Recognizing the resume"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора"
 msgstr "Administrator actions"
 
@@ -1942,7 +1937,7 @@ msgstr "Cannot enable: {reason}"
 msgid "Перевірка в блокчейні…"
 msgstr "Checking on the blockchain…"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Діє до"
 msgstr "Valid until"
 
@@ -2639,6 +2634,11 @@ msgstr "This contract can no longer be edited"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_READY"
 msgstr "The contract isn't ready to sign"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_SIGN_ACCOUNT_CHANGED"
+msgstr "This browser is now signed in to another account, so the contract was not signed. Refresh the page and check who you are signed in as"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
@@ -4687,6 +4687,11 @@ msgstr "Only an administrator can remove a manager from a team"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_RESTORES_ANOTHER_TEAM"
+msgstr "This team can't be restored: its drop or senior comes back from the archive with another team. Restore their most recently archived team instead"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ROLE_CANNOT_BE_MEMBER"
 msgstr "A user with this role can't be a team member"
 
@@ -4723,7 +4728,7 @@ msgstr "Technical roles can only be set for a senior"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.TOS_ACCEPT_ACCOUNT_CHANGED"
-msgstr "This browser is now signed in to another account, so the terms were not accepted. Reload the page and check who you are signed in as"
+msgstr "This browser is now signed in to another account, so the terms were not accepted. Refresh the page and check who you are signed in as"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
@@ -5232,7 +5237,7 @@ msgid "Підключення увімкнено"
 msgstr "Connection enabled"
 
 #: apps/web/app/components/finance/CashPartiesLoadError.tsx
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
@@ -5331,7 +5336,7 @@ msgstr "No transfers yet"
 msgid "Стек технологій"
 msgstr "Tech stack"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Не приховувати"
 msgstr "Keep"
 
@@ -6218,6 +6223,10 @@ msgstr "Employment contract {contractNumber}"
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Employment contract (awaiting signature)"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
+msgstr "Active seniors will be unassigned from the team without being archived: {detachedSeniorName}."
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
 msgstr "Too many requests. Try again shortly or fill in the fields by hand."
@@ -6448,11 +6457,6 @@ msgstr "Use Latin letters only — the resume is in English"
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "USDT payout (confirmed manually)"
 
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Команду дропа відновити не можна — після відновлення профілю створіть нову."
-msgstr "The drop's team can't be restored — create a new one after you restore the profile."
-
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
 msgstr "Use an https:// link without a login or password."
@@ -6488,7 +6492,7 @@ msgstr "Could not retrieve the password — try again"
 msgid "Якщо він потрібен для роботи, напишіть адміністратору"
 msgstr "If you need it for work, contact an admin"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Виберіть команду"
 msgstr "Choose a team"
 
@@ -7760,8 +7764,8 @@ msgid "Власник"
 msgstr "Owner"
 
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
@@ -7776,7 +7780,7 @@ msgstr "Team"
 msgid "Пропозицію щодо частки підтверджено"
 msgstr "Share proposal approved"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Причина"
 msgstr "Reason"
@@ -7875,7 +7879,7 @@ msgstr "Cancelling the proposal…"
 msgid "Видалено"
 msgstr "Deleted"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Не вдалося скасувати подачу. Спробуйте ще раз."
 msgstr "Could not cancel the submission. Please try again."
 
@@ -8288,7 +8292,7 @@ msgstr "Collection runs on a schedule"
 msgid "Не вдалося зберегти контракт"
 msgstr "Could not save the contract"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Залишити"
 msgstr "Keep"
@@ -9503,7 +9507,7 @@ msgstr "Skills (one per line)"
 msgid "{label}: {used} / {total, plural, one {# запит} few {# запити} many {# запитів} other {# запиту}}"
 msgstr "{label}: {used} / {total, plural, one {# request} other {# requests}}"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Скасувати подачу"
 msgstr "Cancel submission"
 
@@ -9838,7 +9842,7 @@ msgstr "Restoring is possible — the profile comes back, but projects must be r
 msgid "Вкажіть компанію"
 msgstr "Enter the company"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Приховати для всіх"
 msgstr "Hide for everyone"
 
@@ -9881,7 +9885,7 @@ msgstr "First publication — all of the content will be added as new."
 msgid "Неприпустиме значення"
 msgstr "Invalid value"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Подачу «{who}» буде скасовано. Записати її можна буде знову."
 msgstr "The submission for “{who}” will be cancelled. You can log it again later."
 
@@ -9889,7 +9893,7 @@ msgstr "The submission for “{who}” will be cancelled. You can log it again l
 msgid "Резюме лишається перевіреним, поки триває перевірка."
 msgstr "The resume stays verified while the check runs."
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Вакансія зникне з черги для всіх команд."
 msgstr "The vacancy will disappear from every team’s queue."
 
@@ -10031,7 +10035,7 @@ msgstr "Could not upload the document. Try again"
 msgid "Оплатити"
 msgstr "Pay"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Призначити"
@@ -10204,7 +10208,7 @@ msgstr "Behind"
 msgid "Сума: {0}"
 msgstr "Amount: {0}"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Немає команд, яким можна призначити вакансію."
 msgstr "No team can take this vacancy."
 
@@ -10303,7 +10307,7 @@ msgstr "My balance"
 msgid "Опис"
 msgstr "Description"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/write-notices.tsx
 msgid "Сеньйор раніше прибрав цю картку в архів, тому вона там і залишиться."
 msgstr "The senior archived this card earlier, so it stays in the archive."
 
@@ -10501,8 +10505,8 @@ msgstr "Invalid request. Check the data you entered and try again."
 msgid "Спочатку більші"
 msgstr "Largest first"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Не вдалося призначити вакансію команді. Спробуйте ще раз."
 msgstr "Could not assign the vacancy to the team. Please try again."
 
@@ -11283,7 +11287,7 @@ msgstr "senior"
 msgid "Пт"
 msgstr "Fri"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Команда бачитиме цю вакансію у своїй черзі до кінця вибраного дня."
 msgstr "The team will see this vacancy in its queue until the end of the chosen day."
 
@@ -11986,7 +11990,7 @@ msgstr "The saved version changed."
 msgid "Мітка (необов’язково)"
 msgstr "Label (optional)"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Призначити команді…"
 msgstr "Assign to a team…"
 
@@ -12363,7 +12367,7 @@ msgstr "Request to Etherscan, will take a few seconds"
 msgid "Нові"
 msgstr "New"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Приховати для всіх…"
 msgstr "Hide for everyone…"
 
@@ -12382,7 +12386,7 @@ msgstr "{title}. The previous result was kept. Try the edit again or regenerate 
 msgid "Нічого не знайдено"
 msgstr "No results"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Приховати для всієї студії?"
 msgstr "Hide for the whole studio?"
 
@@ -12438,6 +12442,11 @@ msgstr "Recorder note"
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося позначити готовим"
 msgstr "Could not mark as ready"
+
+#. placeholder {0}: impact.seniorName || '—'
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
+msgstr "Active seniors will be unassigned from the team without being archived: {0}."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"
@@ -12554,8 +12563,8 @@ msgstr "Project share is now {percent}%"
 msgid "Дропу {beneficiary} буде нараховано {credited}"
 msgstr "Drop {beneficiary} will be credited {credited}"
 
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/DismissMenu.tsx
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Не вдалося приховати вакансію. Спробуйте ще раз."
 msgstr "Could not hide the vacancy. Please try again."
 
@@ -12746,7 +12755,7 @@ msgstr "Version v{0}"
 msgid "Адміністратор побачить причину і зможе запропонувати іншу частку"
 msgstr "An admin will see the reason and can propose a different share"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Скасувати подачу?"
 msgstr "Cancel this submission?"
 
@@ -12840,7 +12849,7 @@ msgstr "Hybrid"
 msgid "Завантажено ще {added}. Показано {shown} із {total}"
 msgstr "Loaded {added} more. Showing {shown} of {total}"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Призначено: {team}"
 msgstr "Assigned to {team}"
 
@@ -14065,7 +14074,7 @@ msgstr "Profession"
 msgid "· Сеньйора не призначено"
 msgstr "· No senior assigned"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Не вдалося завантажити команди."
 msgstr "Could not load teams."
 
@@ -14131,7 +14140,7 @@ msgstr "Awaiting payout"
 msgid "Активна версія: v{0} · оновлена {1}"
 msgstr "Active version: v{0} · updated {1}"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Скасувати подачу…"
 msgstr "Cancel submission…"
 
@@ -14243,10 +14252,6 @@ msgstr "Check that the link or QR code is correct. If the document exists, it ma
 msgid "Сплачено {0}"
 msgstr "Paid {0}"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Профіль можна відновити з архіву, а проєкти відновлюються окремо."
-msgstr "The profile can be restored from the archive; projects are restored separately."
-
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Керування — з налаштувань проєктів."
 msgstr "Managed from project settings."
@@ -14316,6 +14321,7 @@ msgstr "Terms of Service not found — contact an admin"
 msgid "Суму «{text}» можна прочитати по-різному. Напишіть {decimal} або суму до {limit}."
 msgstr "“{text}” can be read two ways. Write {decimal}, or an amount up to {limit}."
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо."
 msgstr "The profile and the team can be restored from the archive; projects are restored separately."
@@ -14458,7 +14464,7 @@ msgstr "Connection disabled"
 msgid "Скопіюйте скрипт:"
 msgstr "Copy the script:"
 
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Виберіть команду й вкажіть причину."
 msgstr "Choose a team and give a reason."
 
@@ -15199,8 +15205,8 @@ msgstr "Script copied"
 msgid "Ви працюватимете від імені цього користувача. Банер нагадає про активний сеанс — натисніть «Повернутися до свого профілю», щоб вийти."
 msgstr "You will act on their behalf. A banner will remind you of the active session — click “Return to your profile” to exit."
 
+#: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/DismissMenu.tsx
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Приховано"
 msgstr "Hidden"
 

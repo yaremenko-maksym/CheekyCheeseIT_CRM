@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
+import type { AxiosError } from 'axios'
 import type { ArchiveImpact } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { extractBackendMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { extractBackendMessage } from '@/lib/axios-utils'
 
 export type EntityType = 'user' | 'team' | 'project'
 
@@ -86,6 +87,14 @@ export type UnarchiveError = {
   entities: UnarchiveCascadeEntity[]
 }
 
+/** The entities of the one 409 that opens the cascade modal; undefined for every other error. */
+export function cascadeEntitiesOf(err: unknown): UnarchiveCascadeEntity[] | undefined {
+  const response = (err as AxiosError<Partial<UnarchiveError> | undefined>).response
+  return response?.status === 409 && response.data?.requiresCascade === true
+    ? response.data.entities
+    : undefined
+}
+
 export function useUnarchiveEntity(entityType: EntityType, entityId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
@@ -120,8 +129,8 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string) {
       toast.success(labels[entityType])
     },
     onError: (err: unknown) => {
-      // 409 cascade-required is rethrown — caller handles modal.
-      if (getAxiosStatus(err) === 409) return
+      // The caller opens the cascade modal for this one; any other 409 has a text to show.
+      if (cascadeEntitiesOf(err)) return
       toast.error(extractBackendMessage(err) ?? t`Не вдалося відновити. Спробуйте ще раз`)
     },
   })

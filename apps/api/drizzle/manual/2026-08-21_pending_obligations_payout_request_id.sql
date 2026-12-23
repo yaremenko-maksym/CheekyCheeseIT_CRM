@@ -66,6 +66,9 @@
 -- safe to re-run any number of times, on every deploy, forever.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- ── Schema: add the column (nullable, no default — matches
 --             transactions.payout_request_id's own shape). ─────────────────
 ALTER TABLE pending_obligations

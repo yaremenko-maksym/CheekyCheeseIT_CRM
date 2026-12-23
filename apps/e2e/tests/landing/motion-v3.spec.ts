@@ -45,9 +45,14 @@ test.describe('Instant page navigation (no page-transition)', () => {
     await page.getByRole('link', { name: 'See open roles' }).click()
     await page.waitForURL('**/careers/')
     await page.waitForSelector('footer', { state: 'visible' })
-    // Nine more frames (150 ms) of the new page; the sampler stops by itself at 240.
-    await page.evaluate(async () => {
-      for (let i = 0; i < 9; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+    // Nine more samples of the new page, or the 240 at which the sampler stops by itself.
+    await page.evaluate(() => {
+      const w = window as unknown as { __navSamples: number[]; __navEnough: number }
+      w.__navEnough = Math.min(w.__navSamples.length + 9, 240)
+    })
+    await page.waitForFunction(() => {
+      const w = window as unknown as { __navSamples: number[]; __navEnough: number }
+      return w.__navSamples.length >= w.__navEnough
     })
 
     const samples = await page.evaluate(

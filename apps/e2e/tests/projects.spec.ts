@@ -77,7 +77,7 @@ test.describe('Projects page', () => {
       // hidden during the AnimatePresence exit/enter animation, but the card
       // (with data-archived='true') becomes visible as soon as the query
       // resolves.
-      await expect(page.getByTestId('project-card-project-2-id')).toBeVisible()
+      await expect(page.getByTestId(`project-card-${PROJECTS[1]!.id}`)).toBeVisible()
       await expect(page.getByText('AI Platform v2')).not.toBeVisible()
     })
   })

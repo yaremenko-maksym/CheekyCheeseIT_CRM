@@ -6,6 +6,7 @@
 
 import { test, expect, type Page } from '@playwright/test'
 import {
+  acceptTosViaAPI,
   REAL_API_BASE,
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -68,7 +69,7 @@ test('an ADMIN sees the share of a MANAGER on his profile, no other viewer does'
     await test.step('the MANAGER on his own profile: no share either', async () => {
       await loginViaApi(page, email)
       // a MANAGER signs no contract: accepting the ToS is his whole onboarding
-      expect((await page.request.post(`${REAL_API_BASE}/api/tos/accept`)).ok()).toBe(true)
+      expect((await acceptTosViaAPI(page)).ok()).toBe(true)
       const res = await openProfile(page, '/profile', '/api/users/me')
       const { user } = (await res.json()) as { user: Record<string, unknown> }
       expect(user).toMatchObject({ id, role: 'MANAGER' })

@@ -573,6 +573,49 @@ describe('SignedContractsService', () => {
       expect(empSvc.markSigned).not.toHaveBeenCalled()
     })
 
+    // Two accounts can have the same contract text, so the hash does not tell them apart.
+    describe('a wizard opened for another account (#1805 SR-L-1)', () => {
+      const sign = (mockDb: ReturnType<typeof makeDb>, extra: object) =>
+        new SignedContractsService(
+          mockDb as unknown as DatabaseService,
+          makeEmployeeContractsSvc(),
+          makePdfSvc(),
+        ).sign({
+          userId: seniorUser.id,
+          userRole: 'SENIOR',
+          typedName: undefined,
+          textHash: undefined,
+          ip: null,
+          userAgent: null,
+          impersonatorId: null,
+          ...extra,
+        })
+
+      it('409 CONTRACT_SIGN_ACCOUNT_CHANGED before any read or write', async () => {
+        const mockDb = makeDb()
+        await expect(sign(mockDb, { openedByUserId: 'senior-2' })).rejects.toMatchObject({
+          status: 409,
+          response: { code: 'CONTRACT_SIGN_ACCOUNT_CHANGED' },
+        })
+        expect(mockDb.db.transaction).not.toHaveBeenCalled()
+      })
+
+      it.each(['SENIOR-1', undefined])(
+        'opened by %s: goes on to the check of the text',
+        async (openedByUserId) => {
+          await expect(sign(makeDb(), { openedByUserId })).rejects.toMatchObject({
+            response: { code: 'CONTRACT_TEXT_CHANGED' },
+          })
+        },
+      )
+
+      it('impersonation is refused first', async () => {
+        await expect(
+          sign(makeDb(), { impersonatorId: 'admin-1', openedByUserId: 'senior-2' }),
+        ).rejects.toMatchObject({ status: 403 })
+      })
+    })
+
     it('the text hash follows the text and the letterhead, not the details the contract does not print', () => {
       const hash = contractTextHash('text', LEGACY_COMPANY_DETAILS)
 

@@ -613,8 +613,9 @@ export class UsersService {
     id: string,
     actorId: string | null = null,
     actor: WriteActor | null = null,
+    expectedTeamId?: string,
   ): Promise<User> {
-    return this.archiveSvc.unarchive(id, actorId, actor)
+    return this.archiveSvc.unarchive(id, actorId, actor, expectedTeamId)
   }
 
   unarchivePairTx(

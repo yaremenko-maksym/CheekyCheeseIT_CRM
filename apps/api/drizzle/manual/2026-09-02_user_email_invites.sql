@@ -50,6 +50,9 @@
 --
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 ALTER TABLE user_emails ADD COLUMN IF NOT EXISTS google_id varchar(255);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_emails_google_id ON user_emails (google_id);

@@ -185,7 +185,7 @@ test.describe('Meeting Recorder CRM UI', () => {
   test('SENIOR opens a linked recording from the interview sheet without admin link controls', async ({
     asSenior: page,
   }) => {
-    await page.route(new RegExp(`${API_RE}/interviews/interview-1-id/recordings$`), (route) =>
+    await page.route(new RegExp(`${API_RE}/interviews/${INTERVIEWS[0]!.id}/recordings$`), (route) =>
       json(route, [recordingSummary]),
     )
     await page.route(new RegExp(`${API_RE}/interview-recordings/${RECORDING_ID}$`), (route) =>
