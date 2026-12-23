@@ -110,7 +110,11 @@ function readRunning(): Record<string, number> {
   }
 }
 
-const isRecent = (sentAt: number) => Date.now() - sentAt < SERVER_LIMIT_MS
+/** A send from the future means the clock was set back since: how long ago it was is unknown. */
+const isRecent = (sentAt: number) => {
+  const age = Date.now() - sentAt
+  return age >= 0 && age < SERVER_LIMIT_MS
+}
 
 function setRunning(key: string, sentAt: number | null): void {
   const others = Object.entries(running).filter(([one, at]) => one !== key && isRecent(at))

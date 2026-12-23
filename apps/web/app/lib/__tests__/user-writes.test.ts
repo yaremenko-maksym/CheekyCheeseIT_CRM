@@ -256,6 +256,7 @@ describe('an edit nobody knows the outcome of', () => {
     ['just sent', 0, true],
     ['at 74.999 s', 74_999, true],
     ['at 75 s', 75_000, false],
+    ['the clock was set back since', -1, false],
   ])('the server may still work on it: %s, %i ms', async (_, age, running) => {
     await send(NO_ANSWER)
     at(age)

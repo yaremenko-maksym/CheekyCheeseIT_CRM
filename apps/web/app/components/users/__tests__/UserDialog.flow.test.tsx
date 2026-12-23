@@ -1235,7 +1235,12 @@ describe('edit', () => {
   })
 
   it('a share that may still land over the one a conflict showed goes with the next save', async () => {
-    const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
+    const boss = {
+      ...OLEH_FULL,
+      role: 'MANAGER',
+      managerSharePercent: 30,
+      registrationAddress: 'м. Київ, вул. Садова, 1',
+    }
     profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })
     http.patch.mockResolvedValueOnce({ data: boss }).mockRejectedValueOnce(NO_ANSWER)
     openEdit({ user: { ...OLEH, role: 'MANAGER' } } as Partial<UserDialogProps>)
@@ -1255,7 +1260,8 @@ describe('edit', () => {
     type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
-    expect(http.patch.mock.calls[0]?.[1]).toMatchObject({ displayName: 'Олег Ткаченко' })
+    // The profile was compared a moment ago: the fields nobody touched stay out of it.
+    expect(http.patch.mock.calls[0]).toEqual(['/users/u1', { displayName: 'Олег Ткаченко' }])
     expect(http.patch.mock.calls[1]).toEqual([
       '/users/u1/manager-share',
       { managerSharePercent: 50 },
@@ -2297,8 +2303,7 @@ describe('a form closed with an unsettled write', () => {
     type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
-    expect(http.patch.mock.calls[1]?.[1]).toMatchObject({ displayName: 'Олег Ткаченко' })
-    expect(http.patch.mock.calls[1]?.[1]).not.toHaveProperty('bankUahRecipient')
+    expect(http.patch.mock.calls[1]).toEqual(['/users/u1', { displayName: 'Олег Ткаченко' }])
   })
 
   it('a role that was only picked is not kept over the one the server has', async () => {

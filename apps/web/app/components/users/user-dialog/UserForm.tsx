@@ -72,7 +72,7 @@ interface Saved {
   user: UserProfileDto | null
   values: UserFormValue
   hrIds: string[]
-  /** `user` is the answer to a save of this form: only what differs from it is sent (R4-H-3). */
+  /** `user` is what the server just answered: only what differs from it is sent (R4-H-3). */
   answered?: boolean | undefined
 }
 
@@ -289,7 +289,7 @@ export function UserForm({
     const current = buildUserDialogDefaults(now, { hrOnly })
     setNotes(conflictNotes(request, values, now))
     form.reset(current)
-    markSaved({ user: now, values: current, hrIds })
+    markSaved({ user: now, values: current, hrIds, answered: true })
     // It may still land over what is shown now, so what it changed goes with the next save.
     if (mayStillRun(userId)) {
       const { managerSharePercent } = values
@@ -297,7 +297,7 @@ export function UserForm({
         updateMutation.error instanceof ManagerShareNotSavedError
           ? { managerSharePercent }
           : asStored({ request, values })
-      setMaybeSaved([{ user: { ...now, ...lost }, values, hrIds }])
+      setMaybeSaved([{ user: { ...now, ...lost }, values, hrIds, answered: true }])
     }
     updateMutation.reset()
     dropWrite(id)
