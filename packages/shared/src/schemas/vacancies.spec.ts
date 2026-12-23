@@ -641,6 +641,25 @@ describe('vacancies schemas', () => {
       ).toBe(false)
     })
 
+    // The columns keep two decimals: a third one would be rounded away silently.
+    it.each(['salaryMin', 'salaryMax'] as const)('%s keeps to two decimals', (field) => {
+      for (const [amount, ok] of [
+        [4000.25, true],
+        [4000.255, false],
+        [0.001, false],
+      ] as const) {
+        const range = { ...VALID_SALARY, salaryMin: 0.01, [field]: amount }
+        expect([amount, createVacancySchema.safeParse({ ...base, ...range }).success]).toEqual([
+          amount,
+          ok,
+        ])
+        expect([amount, updateVacancySchema.safeParse({ [field]: amount }).success]).toEqual([
+          amount,
+          ok,
+        ])
+      }
+    })
+
     it('rejects an unknown currency (must be from VACANCY_SALARY_CURRENCIES)', () => {
       const result = createVacancySchema.safeParse({
         ...base,

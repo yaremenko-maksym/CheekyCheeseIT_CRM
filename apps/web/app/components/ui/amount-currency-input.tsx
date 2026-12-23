@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { api } from '@/lib/axios'
-import { amountTextError } from '@/lib/amount-text-error'
+import { amountTextError, UNFINISHED_GROUP } from '@/lib/amount-text-error'
 import { cn, parseStrictAmount, parseWholeNumber } from '@/lib/utils'
 
 export const CURRENCIES = ['USDT', 'USD', 'EUR', 'UAH'] as const
@@ -141,7 +141,10 @@ export function AmountCurrencyInput({
   })
 
   const textError = wholeNumber ? undefined : amountTextError(String(amount))
-  const error = textError ? i18n._(textError) : callerError
+  // A half-typed group is not an error yet: neither message shows until blur or Enter.
+  const [typing, setTyping] = useState(false)
+  const unfinished = typing && textError && UNFINISHED_GROUP.test(String(amount).trim())
+  const error = unfinished ? undefined : textError ? i18n._(textError) : callerError
   const amountNum = (wholeNumber ? parseWholeNumber : parseStrictAmount)(String(amount))
   const convertedUsd =
     rates && !error && amountNum > 0 ? toUsd(amountNum, currency, rates).toFixed(2) : null
@@ -156,7 +159,14 @@ export function AmountCurrencyInput({
           <Input
             id={amountId}
             value={amount}
-            onChange={(e) => onAmountChange(e.target.value)}
+            onChange={(e) => {
+              setTyping(true)
+              onAmountChange(e.target.value)
+            }}
+            onBlur={() => setTyping(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') setTyping(false)
+            }}
             placeholder={placeholder}
             type="text"
             inputMode={wholeNumber ? 'numeric' : 'decimal'}
@@ -191,7 +201,12 @@ export function AmountCurrencyInput({
       </div>
 
       {error && (
-        <p id={errorId} className="text-[11px] text-destructive" data-testid={errorTestId}>
+        <p
+          id={errorId}
+          role="alert"
+          className="text-[11px] text-destructive"
+          data-testid={errorTestId}
+        >
           {error}
         </p>
       )}

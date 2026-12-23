@@ -5799,10 +5799,6 @@ msgstr "Всього: {0}"
 msgid "Усі категорії"
 msgstr "Усі категорії"
 
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти."
-msgstr "Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти."
-
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
 msgstr "+{alsoSeen} на інших джерелах"
@@ -8178,7 +8174,7 @@ msgstr "заголовки розділів не в тому порядку"
 msgid "Підтвердження: прибрати співробітника зі складу проєкту."
 msgstr "Підтвердження: прибрати співробітника зі складу проєкту."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/lib/amount-text-error.ts
 msgid "Вкажіть коректну суму"
 msgstr "Вкажіть коректну суму"
 
@@ -12166,6 +12162,10 @@ msgstr "Текст"
 msgid "Посада"
 msgstr "Посада"
 
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+msgid "Зараз немає курсу {salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD."
+msgstr "Зараз немає курсу {salaryCurrency}, тому зміни не збережено. Спробуйте ще раз або введіть суму в USD."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Вже розраховано"
 msgstr "Вже розраховано"
@@ -13950,6 +13950,10 @@ msgstr "· Сеньйора не призначено"
 msgid "Не вдалося завантажити команди."
 msgstr "Не вдалося завантажити команди."
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти."
+msgstr "Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти."
+
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
@@ -14388,11 +14392,6 @@ msgstr "Сеньйори: {names}"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Максимум не може бути меншим за мінімум"
 msgstr "Максимум не може бути меншим за мінімум"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
-msgid "Некоректна сума"
-msgstr "Некоректна сума"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/upload-document-dialog.tsx

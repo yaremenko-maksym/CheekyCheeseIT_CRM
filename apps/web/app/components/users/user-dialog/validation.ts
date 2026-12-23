@@ -10,7 +10,6 @@ import { i18n } from '@lingui/core'
 import { amountTextError } from '@/lib/amount-text-error'
 import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
 import { parseStrictAmount } from '@/lib/utils'
-import type { Currency } from '@/components/ui/amount-currency-input'
 import { api } from '@/lib/axios'
 import type { Role } from '../constants'
 
@@ -83,19 +82,6 @@ export async function fetchUsersForDialog(): Promise<UserProfileDto[]> {
 }
 
 export type ExchangeRates = { usdUah: string; usdtUah: string; eurUah: string; date: string }
-
-/**
- * Convert an amount in the picked currency to USD. Mirrors the conversion
- * used by `AmountCurrencyInput` so the value we persist matches what the
- * admin saw in the "≈ USD" badge.
- */
-export function toUsd(amount: number, currency: Currency, rates: ExchangeRates): number {
-  // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: equivalent mutants — USD/USDT passthrough returns `amount`, identical to the final fallthrough `return amount`, so breaking this guard is unobservable
-  if (currency === 'USD' || currency === 'USDT') return amount
-  if (currency === 'EUR') return amount * (parseFloat(rates.eurUah) / parseFloat(rates.usdUah))
-  if (currency === 'UAH') return amount / parseFloat(rates.usdUah)
-  return amount
-}
 
 /**
  * task-manager-share-slider (AC 1, 3): a MANAGER's share of net profit must be 1-100. The slider

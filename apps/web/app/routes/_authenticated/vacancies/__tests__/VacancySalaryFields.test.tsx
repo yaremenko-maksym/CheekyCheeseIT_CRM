@@ -54,7 +54,7 @@ describe('VacancySalaryFields — validateAmount boundary (CI-MUT, fix-round A)'
 
   it.each([
     ['1,000', 'Суму «1,000» можна прочитати по-різному. Напишіть 1000 або 1.'],
-    ['-5', 'Напишіть лише число, наприклад 1000,50 — без розділювачів тисяч, мінуса й валюти.'],
+    ['-5', 'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти.'],
     ['1000.555', 'Не більше 2 знаків після крапки — інакше суму буде округлено'],
   ])('%s on blur stays in the field and is refused with its reason', (text, message) => {
     renderHarness()
@@ -72,6 +72,29 @@ describe('VacancySalaryFields — validateAmount boundary (CI-MUT, fix-round A)'
     fireEvent.blur(min)
     expect(screen.queryByText('Введіть додатне число')).not.toBeInTheDocument()
     expect(screen.getByText('Мінімум').className).not.toMatch(/text-destructive/)
+  })
+})
+
+describe('VacancySalaryFields — names and errors for a screen reader (CR-L-1)', () => {
+  it('names the group and every control by its visible label', () => {
+    renderHarness()
+    expect(screen.getByRole('group', { name: 'Вилка зарплати' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Мінімум')).toBe(screen.getByTestId('vacancy-form-salary-min'))
+    expect(screen.getByLabelText('Максимум')).toBe(screen.getByTestId('vacancy-form-salary-max'))
+    expect(screen.getByRole('combobox', { name: 'Валюта' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Період' })).toBeInTheDocument()
+  })
+
+  it.each(['min', 'max'])('links the error to the %s input and announces it', (bound) => {
+    renderHarness()
+    const input = screen.getByTestId(`vacancy-form-salary-${bound}`)
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(input).not.toHaveAttribute('aria-describedby')
+    fireEvent.change(input, { target: { value: '0' } })
+    fireEvent.blur(input)
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription('Введіть додатне число')
+    expect(screen.getByRole('alert')).toHaveTextContent('Введіть додатне число')
   })
 })
 
@@ -114,5 +137,35 @@ describe('VacancySalaryFields — max-below-min cross-check (CI-MUT, fix-round A
     fireEvent.blur(max)
     expect(screen.queryByText('Максимум не може бути меншим за мінімум')).not.toBeInTheDocument()
     expect(screen.queryByText('Введіть додатне число')).not.toBeInTheDocument()
+  })
+})
+
+describe('VacancySalaryFields — a corrected amount', () => {
+  const field = (bound: 'min' | 'max') => screen.getByTestId(`vacancy-form-salary-${bound}`)
+  const type = (bound: 'min' | 'max', value: string) =>
+    fireEvent.change(field(bound), { target: { value } })
+
+  it.each(['min', 'max'] as const)('%s: the error goes while the user types', (bound) => {
+    renderHarness()
+    type(bound, '0')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.blur(field(bound))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    type(bound, '3000')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // The next value is judged on blur again.
+    type(bound, '0')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a lower minimum clears the error of the maximum', () => {
+    renderHarness({ salaryMin: '5000' })
+    type('max', '3000')
+    fireEvent.blur(field('max'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Максимум не може бути меншим за мінімум')
+    type('min', '4000')
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    type('min', '2000')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

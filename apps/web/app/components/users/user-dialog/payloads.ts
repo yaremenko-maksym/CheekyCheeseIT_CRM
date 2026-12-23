@@ -12,7 +12,8 @@ import type { Currency } from '@/components/ui/amount-currency-input'
 import { parseStrictAmount } from '@/lib/utils'
 import { type Role, normalizeTelegram } from '../constants'
 import type { SeededTeamSnapshot } from './useTeamSelection'
-import { defaultPaymentMethod, toUsd, type ExchangeRates } from './validation'
+import { convertAmount } from '@/routes/_authenticated/finance/constants'
+import { defaultPaymentMethod, type ExchangeRates } from './validation'
 
 /**
  * Pure payload builders extracted from `UserDialog`'s `onSubmit` closure.
@@ -73,8 +74,9 @@ export function computeMonthlySalaryUsd(args: {
   const { monthlySalary, salaryCurrency, exchangeRates } = args
   const num = parseStrictAmount(String(monthlySalary))
   if (!isFinite(num) || num < 0) return null
-  if (!exchangeRates) return num // shouldn't happen — query enabled on open
-  return Number(toUsd(num, salaryCurrency, exchangeRates).toFixed(2))
+  // No usable rate: NaN, which the form and the schema refuse. The typed number would be saved as USD,
+  // and `null` would clear the salary.
+  return Number((convertAmount(num, salaryCurrency, 'USD', exchangeRates) ?? NaN).toFixed(2))
 }
 
 /** Everything the CREATE payload closes over beyond the form `value`. */
