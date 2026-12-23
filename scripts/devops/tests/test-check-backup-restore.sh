@@ -469,15 +469,50 @@ KIND: restore-drill
 run: ./scripts/devops/post-merge-alert.sh
 VERDICT: ${{ steps.drill_status.outputs.verdict }}
 if [ "$VERDICT" != "ok" ]; then
+runs-on: ubuntu-latest
+permissions:
+contents: read
+steps:
+- name: Checkout (full history, to read the deployed commit's schema)
+uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+- name: Resolve the deployed commit and its declared tables
+set -euo pipefail
+if ! [[ "$commit" =~ ^[0-9a-f]{7,40}$ ]]; then
+sha="$(git rev-parse --verify --quiet "${commit}^{commit}")" || {
+}
+dir="$RUNNER_TEMP/deployed"
+mkdir -p "$dir"
+[[ "$schema_epoch" =~ ^[0-9]+$ ]] || { echo "::error::no schema commit time"; exit 1; }
+{
+} >> "$GITHUB_OUTPUT"
+- name: Copy the drill script to the VPS via SCP
+uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+- name: Run the restore drill on the VPS (SSH)
+uses: appleboy/ssh-action@91f3272fc5907f4699dcf59761eb622a07342f5a # v1.2.3
+- name: Interpret the drill result
+- name: Resolve alert channel
+- name: Open / update / close the alert issue
+- name: Fail the run unless the drill verdict is ok
 PINS
-drill_wiring() {
-  local pin args=()
-  for pin in "${DRILL_PINS[@]}"; do args+=(--require-line "$pin"); done
-  python3 "$LIB_DIR/job-wiring.py" "$1" "${args[@]}" \
+# Lines that occur more than once, pinned by their exact count (N::line).
+mapfile -t DRILL_COUNTED <<'PINS'
+6::env:
+3::with:
+2::run: |
+3::exit 1
+2::fi
+2::host: ${{ secrets.VPS_HOST }}
+2::username: ${{ secrets.VPS_USER }}
+2::key: ${{ secrets.VPS_SSH_KEY }}
+4::if: always()
+PINS
+# Pins catch a changed, duplicated or deleted line; the counts, step rules and
+# forbids below catch an added line that would turn a red run green.
+DRILL_ARGS=(--job drill \
     --anchor '^\s+script: timeout -k [0-9]+ [0-9]+ bash /opt/crm/scripts/devops/check-backup-restore\.sh\s*$' \
     --top-require "^    - cron: '[0-9]+ [0-9]+ [0-9]+ \\* \\*'" \
     --require "source: 'scripts/devops/check-backup-restore\\.sh'" \
-    --require 'fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo' \
+    --line-count '2::fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo' \
     --require 'capture_stdout: true' \
     --require 'envs: DECLARED_TABLES,SCHEMA_EPOCH' \
     --require "^    if: \\$\\{\\{ github\\.ref == 'refs/heads/main' \\}\\}" \
@@ -494,8 +529,21 @@ drill_wiring() {
     --require 'if \[ "\$VERDICT" != "ok" \]' \
     --require '^      contents: read\s*$' \
     --forbid '^    environment:' \
-    --forbid 'AWS_SECRET_ACCESS_KEY|S3_BUCKET'
-}
+    --forbid 'AWS_SECRET_ACCESS_KEY|S3_BUCKET' \
+    --count '3::^\s+continue-on-error:' \
+    --step-require 'id: prep::^        continue-on-error: true\s*$' \
+    --step-require 'id: drill_copy::^        continue-on-error: true\s*$' \
+    --step-require 'id: drill_ssh::^        continue-on-error: true\s*$' \
+    --step-require 'VERDICT: ::\A(?![\s\S]*continue-on-error)' \
+    --step-require 'VERDICT: ::^            exit 1\s*$' \
+    --step-require 'VERDICT: ::^          fi\s*\Z' \
+    --forbid '\|\|\s*true\b' \
+    --forbid '^\s*set \+e' \
+    --forbid '^\s+shell:' \
+    --forbid '\bexit 0\b')
+for pin in "${DRILL_PINS[@]}"; do DRILL_ARGS+=(--require-line "$pin"); done
+for pin in "${DRILL_COUNTED[@]}"; do DRILL_ARGS+=(--line-count "$pin"); done
+drill_wiring() { python3 "$LIB_DIR/job-wiring.py" "$1" "${DRILL_ARGS[@]}"; }
 assert_green "restore-drill.yml wires the drill, its schedule and its alert" -- drill_wiring "$DRILL_YML"
 
 grep -v 'bash /opt/crm/scripts/devops/check-backup-restore.sh' "$DRILL_YML" >"$WS/no-drill.yml"
@@ -546,5 +594,33 @@ for pin in "${DRILL_PINS[@]}"; do
   assert_red "wiring: pinned line changed: $pin" --contains "FAIL" \
     -- drill_wiring "$WS/drill-pins/$i.yml"
 done
+
+# Every line of the drill job is guarded (deleting or changing it alone turns
+# the wiring check red), except these. Each entry says why it may change freely.
+cat >"$WS/drill-allow.txt" <<'ALLOW'
+why: job display name only; the job id `drill` is what the guard anchors on
+name: Restore drill
+why: log text before an `exit 1` that stays pinned; the step fails either way
+echo "::error::/api/health did not report a commit sha"
+echo "::error::deployed commit is not in this repository's history"
+why: log text before the pinned `exit 1` of the final step; the run is red either way
+echo "::error::restore drill verdict: ${VERDICT:-unknown}"
+why: a count printed to the log; no output, verdict or alert reads it
+echo "declared tables: $(printf '%s' "$tables" | tr ',' '\n' | grep -c .)"
+ALLOW
+assert_green "every line of the drill job is guarded or allow-listed (deleted, then changed)" \
+  -- python3 "$LIB_DIR/wiring-walk.py" "$DRILL_YML" drill "$WS/drill-allow.txt" -- "${DRILL_ARGS[@]}"
+# The walk itself: one pin dropped from the guard, or one entry dropped from the
+# allow-list, is red; an entry the guard already covers is red too.
+DRILL_ARGS_LESS=()
+for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] || DRILL_ARGS_LESS+=("$a"); done
+assert_red "walk: a guard missing one pin is red" --contains "runs-on: ubuntu-latest" \
+  -- python3 "$LIB_DIR/wiring-walk.py" "$DRILL_YML" drill "$WS/drill-allow.txt" -- "${DRILL_ARGS_LESS[@]}"
+grep -v '^name: Restore drill$' "$WS/drill-allow.txt" >"$WS/drill-allow-less.txt"
+assert_red "walk: an allow-list missing one entry is red" --contains "name: Restore drill" \
+  -- python3 "$LIB_DIR/wiring-walk.py" "$DRILL_YML" drill "$WS/drill-allow-less.txt" -- "${DRILL_ARGS[@]}"
+{ cat "$WS/drill-allow.txt"; echo "why: test"; echo "id: prep"; } >"$WS/drill-allow-more.txt"
+assert_red "walk: an allow-list entry the guard covers is red" --contains "guarded already" \
+  -- python3 "$LIB_DIR/wiring-walk.py" "$DRILL_YML" drill "$WS/drill-allow-more.txt" -- "${DRILL_ARGS[@]}"
 
 guard_test_summary "check-backup-restore"

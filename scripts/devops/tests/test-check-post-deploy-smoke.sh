@@ -226,11 +226,17 @@ contents: read
 EXPECTED_COMMIT: ${{ needs.build.outputs.image_tag }}
 SMOKE_ALLOW_UNKNOWN_COMMIT: ${{ inputs.image_tag != '' && '1' || '' }}
 run: python3 scripts/devops/check-post-deploy-smoke.py
+runs-on: ubuntu-latest
+permissions:
+steps:
+- name: Checkout (smoke script)
+uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+- name: Smoke-check production from outside (no credentials)
+env:
 PINS
-smoke_wiring() {
-  local pin args=()
-  for pin in "${SMOKE_PINS[@]}"; do args+=(--require-line "$pin"); done
-  python3 "$LIB_DIR/job-wiring.py" "$1" "${args[@]}" \
+# Pins catch a changed, duplicated or deleted line; the forbids below catch an
+# added line that would turn a red smoke green.
+SMOKE_ARGS=(--job smoke \
     --anchor '^\s+run: python3 scripts/devops/check-post-deploy-smoke\.py\s*$' \
     --require '^    needs: \[[^]]*\bdeploy\b[^]]*\]' \
     --require "^    if: \\$\\{\\{ needs\\.deploy\\.result == 'success' \\}\\}" \
@@ -240,8 +246,14 @@ smoke_wiring() {
     --require '^    timeout-minutes: 10\s*$' \
     --forbid 'secrets\.' \
     --forbid '^    environment:' \
-    --forbid '^      (issues|packages|pull-requests|id-token): write'
-}
+    --forbid '^      (issues|packages|pull-requests|id-token): write' \
+    --forbid '^\s+continue-on-error:' \
+    --forbid '\|\|\s*true\b' \
+    --forbid '^\s*set \+e' \
+    --forbid '^\s+shell:' \
+    --forbid '\bexit 0\b')
+for pin in "${SMOKE_PINS[@]}"; do SMOKE_ARGS+=(--require-line "$pin"); done
+smoke_wiring() { python3 "$LIB_DIR/job-wiring.py" "$1" "${SMOKE_ARGS[@]}"; }
 assert_green "deploy.yml wires the smoke job after deploy, credential-free" -- smoke_wiring "$DEPLOY_YML"
 
 grep -v 'check-post-deploy-smoke.py' "$DEPLOY_YML" >"$WS/no-smoke.yml"
@@ -271,5 +283,14 @@ for pin in "${SMOKE_PINS[@]}"; do
   assert_red "wiring: pinned line changed: $pin" --contains "FAIL" \
     -- smoke_wiring "$WS/smoke-pins/$i.yml"
 done
+
+# Every line of the smoke job is guarded: the allow-list is empty.
+printf '' >"$WS/smoke-allow.txt"
+assert_green "every line of the smoke job is guarded (deleted, then changed)" \
+  -- python3 "$LIB_DIR/wiring-walk.py" "$DEPLOY_YML" smoke "$WS/smoke-allow.txt" -- "${SMOKE_ARGS[@]}"
+SMOKE_ARGS_LESS=()
+for a in "${SMOKE_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] || SMOKE_ARGS_LESS+=("$a"); done
+assert_red "walk: a smoke guard missing one pin is red" --contains "runs-on: ubuntu-latest" \
+  -- python3 "$LIB_DIR/wiring-walk.py" "$DEPLOY_YML" smoke "$WS/smoke-allow.txt" -- "${SMOKE_ARGS_LESS[@]}"
 
 guard_test_summary "check-post-deploy-smoke"
