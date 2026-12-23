@@ -1572,6 +1572,11 @@ describe.skipIf(!hasDatabaseUrl())(
             typst as never,
             new ResumeVerificationService(otherDb, s3 as never, runner as never),
           )
+          // Its own row, so the test also runs alone.
+          await dbSvc.db
+            .insert(seniorResumes)
+            .values({ userId: SENIOR_A.id, content: EMPTY_RESUME_CONTENT })
+            .onConflictDoNothing({ target: seniorResumes.userId })
           const [row] = await dbSvc.db
             .select()
             .from(seniorResumes)
@@ -2146,7 +2151,7 @@ describe.skipIf(!hasDatabaseUrl())(
         await service.ingestText(session(HR_USER), SENIOR_A.id, 'a'.repeat(200))
         await vi.waitFor(async () => {
           expect((await rowOf(SENIOR_A.id)).status).toBe('READY')
-        })
+        }, DETACHED_JOB_WAIT)
 
         const row = await rowOf(SENIOR_A.id)
         expect((row.content as ResumeContent).summary).toBe('live summary')
@@ -2208,7 +2213,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // The extraction of the new source still starts.
         await vi.waitFor(async () => {
           expect((await rowOf(SENIOR_A.id)).status).not.toMatch(/^(QUEUED|RUNNING)$/)
-        })
+        }, DETACHED_JOB_WAIT)
       })
 
       it('extracted facts outside the schema range fail the run and store nothing', async () => {
@@ -2228,7 +2233,7 @@ describe.skipIf(!hasDatabaseUrl())(
         await service.ingestText(session(HR_USER), SENIOR_A.id, 'a'.repeat(200))
         await vi.waitFor(async () => {
           expect((await rowOf(SENIOR_A.id)).status).toBe('FAILED')
-        })
+        }, DETACHED_JOB_WAIT)
 
         const row = await rowOf(SENIOR_A.id)
         expect(row.errorCode).toBe('MODEL_INVALID_JSON')

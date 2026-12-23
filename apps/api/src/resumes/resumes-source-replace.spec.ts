@@ -2,7 +2,7 @@
  * Backlog 459: a source object whose delete failed at an earlier replacement goes with the next
  * upload. Nothing cites it any more, and it holds the senior's personal data.
  */
-import { Logger } from '@nestjs/common'
+import { ForbiddenException, Logger } from '@nestjs/common'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -49,9 +49,8 @@ function build(stored: [key: string, lastModified: Date][]) {
     createdAt: new Date(),
     updatedAt: new Date(),
   }
-  /** How the next row write goes wrong, and the read that holds the row. */
-  const write: { fault?: 'refused' | 'answer lost' | 'miss' } = {}
-  const lockedRead = vi.fn(async (_strength: string, _config: { noWait: boolean }) => [{ ...row }])
+  /** How the next row write goes wrong: it matches nothing, lands without an answer, or throws. */
+  const write: { fault?: 'miss' | 'answer lost' | Error } = {}
   const read = vi.fn(async () => [{ ...row }])
   const db = {
     db: {
@@ -59,11 +58,7 @@ function build(stored: [key: string, lastModified: Date][]) {
       select: (columns: object) => {
         const only = (rows: Record<string, unknown>[]) =>
           rows.map((r) => Object.fromEntries(Object.keys(columns).map((name) => [name, r[name]])))
-        const where = () => ({
-          limit: async () => only(await read()),
-          for: async (strength: string, config: { noWait: boolean }) =>
-            only(await lockedRead(strength, config)),
-        })
+        const where = () => ({ limit: async () => only(await read()) })
         return { from: () => ({ where }) }
       },
       query: {
@@ -83,7 +78,8 @@ function build(stored: [key: string, lastModified: Date][]) {
             if (hit) Object.assign(row, values)
             const rows = hit ? [{ ...row }] : []
             const returning = async () => {
-              if (fault === 'refused' || fault === 'answer lost') throw new Error(fault)
+              if (fault instanceof Error) throw fault
+              if (fault === 'answer lost') throw new Error(fault)
               return rows
             }
             return Object.assign(Promise.resolve(), { returning })
@@ -113,7 +109,7 @@ function build(stored: [key: string, lastModified: Date][]) {
     {} as never,
     { toDtoFields: () => ({}), resolveMiss: () => Promise.reject(new Error('miss')) } as never,
   )
-  return { svc, row, s3, extract, extractStructure, objects, write, read, lockedRead }
+  return { svc, row, s3, extract, extractStructure, objects, write, read }
 }
 
 describe('uploadSource: superseded source objects (backlog 459)', () => {
@@ -259,29 +255,20 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
       expect(objects.has(String(row['sourceS3Key']))).toBe(true)
     })
 
-    it('the write did not land: the new object goes, the error stays', async () => {
-      const { svc, write, objects, lockedRead } = build([[PREVIOUS, minutesAgo(60)]])
-      write.fault = 'refused'
-      await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toThrow('refused')
-      expect([...objects.keys()]).toEqual([PREVIOUS])
-      // A write still in flight holds the row: the read must fail on it, not pass it by or wait.
-      expect(lockedRead.mock.calls).toEqual([['share', { noWait: true }]])
-    })
+    const pgError = (severity: string) =>
+      new Error('Failed query', { cause: Object.assign(new Error(), { code: '57014', severity }) })
 
-    it('the row is gone: the new object goes', async () => {
-      const { svc, write, objects, lockedRead } = build([])
-      write.fault = 'refused'
-      lockedRead.mockResolvedValue([])
-      await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toThrow('refused')
-      expect(objects.size).toBe(0)
-    })
-
-    it('the row cannot be read either: the object stays, the first error is reported', async () => {
-      const { svc, write, objects, s3, lockedRead } = build([])
-      write.fault = 'refused'
-      lockedRead.mockRejectedValue(new Error('no connection'))
-      await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toThrow('refused')
-      expect([...objects.keys()]).toEqual([s3.upload.mock.calls[0]?.[0]])
+    it.each([
+      ['the gate refused it', new ForbiddenException('refused'), false],
+      ['the database rolled it back', pgError('ERROR'), false],
+      ['the database ended the session', pgError('FATAL'), true],
+      ['the connection dropped', new Error('Connection terminated unexpectedly'), true],
+    ])('%s: the object stays only while the write may still land', async (_how, fault, kept) => {
+      const { svc, write, objects, s3 } = build([[PREVIOUS, minutesAgo(60)]])
+      write.fault = fault
+      await expect(svc.uploadSource(hr, OWNER_ID, file as never)).rejects.toBe(fault)
+      const key = s3.upload.mock.calls[0]?.[0]
+      expect([...objects.keys()]).toEqual(kept ? [PREVIOUS, key] : [PREVIOUS])
     })
   })
 

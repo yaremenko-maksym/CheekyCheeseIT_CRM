@@ -339,40 +339,71 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
   })
 
   it.each([
-    ['landed', true],
-    ['did not land', false],
-    ['is still in flight', true],
-  ])('uploadSource: the write %s and the connection drops', async (how, kept) => {
-    const id = await senior(`upload-lost-${how}`)
-    const row = await resumeOf(id, { sourceS3Key: 'src-old' })
-    upload.mockClear()
-    remove.mockClear()
-    const holder = await pool.connect()
-    await holder.query('BEGIN')
-    const update = dbSvc.db.update.bind(dbSvc.db)
-    const spy = vi.spyOn(dbSvc.db, 'update').mockImplementationOnce(((table: never) => ({
-      set: (values: never) => ({
-        where: (where: never) => ({
-          returning: async () => {
-            if (how === 'landed') await update(table).set(values).where(where)
-            if (how === 'is still in flight')
-              await holder.query('SELECT 1 FROM senior_resumes WHERE id = $1 FOR UPDATE', [row.id])
-            throw new Error('Connection terminated unexpectedly')
-          },
-        }),
-      }),
-    })) as never)
-    try {
-      await expect(service.uploadSource(hr, id, file)).rejects.toThrow('Connection terminated')
-    } finally {
-      spy.mockRestore()
-      await holder.query('ROLLBACK')
-      holder.release()
-    }
-    const key = upload.mock.calls[0]?.[0]
-    expect((await rowOf(id))?.sourceS3Key).toBe(how === 'landed' ? key : 'src-old')
-    expect(remove.mock.calls).toEqual(kept ? [] : [[key]])
-  })
+    ['FOR SHARE', 'drops'],
+    ['FOR UPDATE', 'drops'],
+    ['FOR SHARE', 'stays'],
+  ])(
+    'uploadSource: the write waits behind %s and the connection %s: the row never names a deleted object',
+    async (lock, connection) => {
+      const id = await senior(`upload-lost-${lock}-${connection}`)
+      const row = await resumeOf(id, { sourceS3Key: 'src-old' })
+      upload.mockClear()
+      remove.mockClear()
+      // One connection of its own, so the test can cut exactly the one that carries the UPDATE.
+      const own = new Pool({
+        connectionString: process.env['DATABASE_URL'],
+        ...(connection === 'stays' ? { options: '-c lock_timeout=300' } : {}),
+      })
+      own.on('error', () => undefined)
+      const sockets = new Map<number, { destroy(): void }>()
+      own.on('connect', (client) => {
+        const { processID, connection: wire } = client as unknown as {
+          processID: number
+          connection: { stream: { destroy(): void } }
+        }
+        sockets.set(processID, wire.stream)
+      })
+      const ownDb = Object.assign(Object.create(DatabaseService.prototype) as DatabaseService, {
+        pool: own,
+        db: drizzle(own, { schema }),
+      })
+      const uploader = Object.create(service, { db: { value: ownDb } }) as SeniorResumesService
+      const waiting = async () => {
+        const { rows } = await q(
+          `SELECT pid FROM pg_stat_activity WHERE pid = ANY($1) AND wait_event_type = 'Lock'`,
+          [[...sockets.keys()]],
+        )
+        expect(rows).toHaveLength(1)
+        return rows[0].pid as number
+      }
+      const holder = await pool.connect()
+      try {
+        await holder.query('BEGIN')
+        await holder.query(`SELECT 1 FROM senior_resumes WHERE id = $1 ${lock}`, [row.id])
+        const answer = uploader.uploadSource(hr, id, file).then(
+          () => 'stored',
+          () => 'failed',
+        )
+        if (connection === 'drops') {
+          const pid = await vi.waitFor(waiting, { timeout: 10_000, interval: 20 })
+          sockets.get(pid)?.destroy()
+        }
+        expect(await answer).toBe('failed')
+      } finally {
+        await holder.query('COMMIT')
+        holder.release()
+        await own.end()
+      }
+      const key = upload.mock.calls[0]?.[0]
+      // After the drop nobody waits for the UPDATE any more, and it lands all the same.
+      const lands = connection === 'drops'
+      await vi.waitFor(
+        async () => expect((await rowOf(id))?.sourceS3Key).toBe(lands ? key : 'src-old'),
+        { timeout: 10_000, interval: 20 },
+      )
+      expect(remove.mock.calls).toEqual(lands ? [] : [[key]])
+    },
+  )
 
   /** A tailored row of `userId` on a fresh opportunity (C3): `cols` and their SQL `values`. */
   async function tailored(userId: string, cols: string, values: string): Promise<void> {

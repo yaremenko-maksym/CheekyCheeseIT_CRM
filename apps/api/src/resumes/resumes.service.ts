@@ -17,7 +17,7 @@
  * applied by `assertAccess` at the top of EVERY method — read, write, source
  * download and PDF alike.
  */
-import { HttpStatus, Injectable, Logger } from '@nestjs/common'
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import {
@@ -43,6 +43,7 @@ import {
   type SessionUser,
 } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
+import { findPgError } from '../database/pg-errors'
 import { seniorResumes, type SeniorResume, type User } from '../database/schema'
 import { S3Service, presignTtlForCategory } from '../documents/s3.service'
 import { isS3NoSuchKey } from '../documents/s3-not-found.util'
@@ -493,18 +494,11 @@ export class SeniorResumesService {
         )
         .returning(),
     ).catch(async (error: unknown) => {
-      // The write can land and only its answer be lost, so the object goes only when the row surely
-      // does not name it. NOWAIT: this read fails on a write still in flight, and the object stays.
-      const maybeNamed = await this.db.db
-        .select({ sourceS3Key: seniorResumes.sourceS3Key })
-        .from(seniorResumes)
-        .where(eq(seniorResumes.id, row.id))
-        .for('share', { noWait: true })
-        .then(
-          ([now]) => now?.sourceS3Key === key,
-          () => true,
-        )
-      if (!maybeNamed) await dropUpload()
+      // Only the gate or a statement the database rolled back proves that no row names the object.
+      // After anything else (a lost connection, FATAL) the write may have landed or may still land,
+      // so the object stays: at worst an orphan for the daily sweep.
+      if (error instanceof HttpException || findPgError(error)?.['severity'] === 'ERROR')
+        await dropUpload()
       throw error
     })
     if (!queued) {
