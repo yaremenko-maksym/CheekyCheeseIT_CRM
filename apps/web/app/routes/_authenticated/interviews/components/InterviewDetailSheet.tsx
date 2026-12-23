@@ -126,7 +126,9 @@ function FieldRow({
       }}
     >
       {(field) => {
-        const hasError = field.state.meta.isTouched && field.state.meta.errors.length > 0
+        const error = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
+        const errorId = `${id}-error`
+        const errorAria = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : undefined
         return (
           <div className="space-y-1">
             <Label
@@ -134,7 +136,7 @@ function FieldRow({
               className={cn(
                 // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                 'text-xs',
-                hasError && 'text-destructive',
+                error && 'text-destructive',
               )}
             >
               {label}
@@ -145,9 +147,10 @@ function FieldRow({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
+                {...errorAria}
                 placeholder={placeholder}
                 rows={3}
-                className={cn(hasError && 'border-destructive focus-visible:ring-destructive/30')}
+                className={cn(error && 'border-destructive focus-visible:ring-destructive/30')}
               />
             ) : (
               <Input
@@ -155,6 +158,7 @@ function FieldRow({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
+                {...errorAria}
                 placeholder={placeholder}
                 type={inputType === 'url' ? 'url' : undefined}
                 autoCapitalize={inputType === 'url' ? 'off' : undefined}
@@ -163,12 +167,14 @@ function FieldRow({
                 className={cn(
                   // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                   'h-11 lg:h-9',
-                  hasError && 'border-destructive focus-visible:ring-destructive/30',
+                  error && 'border-destructive focus-visible:ring-destructive/30',
                 )}
               />
             )}
-            {hasError && field.state.meta.errors[0] && (
-              <p className="text-xs text-destructive">{field.state.meta.errors[0]}</p>
+            {error && (
+              <p id={errorId} className="text-xs text-destructive">
+                {error}
+              </p>
             )}
           </div>
         )

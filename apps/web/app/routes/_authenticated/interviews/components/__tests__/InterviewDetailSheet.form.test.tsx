@@ -80,15 +80,13 @@ async function openEdit(user: ReturnType<typeof userEvent.setup>) {
   return screen.findByRole('textbox', { name: 'Компанія' })
 }
 
-/** The error line under a field, in the field's own row. */
-// eslint-disable-next-line testing-library/no-node-access -- the error line has no role, name or testid
-const errorLine = (field: HTMLElement) => field.parentElement?.querySelector('p') ?? null
 const labelOf = (field: HTMLElement) => (field as HTMLInputElement).labels?.[0] as HTMLElement
 
 function expectNoErrorLook(field: HTMLElement) {
   expect(labelOf(field)).not.toHaveClass('text-destructive')
   expect(field).not.toHaveClass('border-destructive')
-  expect(errorLine(field)).toBeNull()
+  expect(field).not.toHaveAttribute('aria-invalid')
+  expect(field).not.toHaveAttribute('aria-describedby')
 }
 
 beforeEach(async () => {
@@ -189,8 +187,8 @@ describe('InterviewDetailSheet form — a field error', () => {
     await user.tab()
     expect(labelOf(link)).toHaveClass('text-destructive')
     expect(link).toHaveClass('border-destructive')
-    expect(errorLine(link)?.textContent).not.toBe('')
-    expect(errorLine(link)).toHaveClass('text-destructive')
+    expect(link).toHaveAttribute('aria-invalid', 'true')
+    expect(link).toHaveAccessibleDescription(/\S/)
   })
 
   it('general notes over 1000 characters mark the textarea', async () => {
@@ -201,7 +199,8 @@ describe('InterviewDetailSheet form — a field error', () => {
     await user.paste('x'.repeat(1001))
     await user.tab()
     expect(notes).toHaveClass('border-destructive')
-    expect(errorLine(notes)?.textContent).not.toBe('')
+    expect(notes).toHaveAttribute('aria-invalid', 'true')
+    expect(notes).toHaveAccessibleDescription(/\S/)
   })
 })
 
