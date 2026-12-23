@@ -83,14 +83,14 @@ export function SignContractStep() {
     }
   }, [user, pdfRequest])
 
-  const signMutation = useMutation<SignedContractDto, Error, void>({
+  const signMutation = useMutation<SignedContractDto, Error, string | undefined>({
     mutationFn: async () => {
       const res = await api.post<SignedContractDto>('/contracts/sign', { textHash })
       return res.data
     },
-    onSuccess: async (data) => {
+    onSuccess: async (data, userId) => {
       toast.success(t`Контракт підписано, номер ${data.contractNumber}`)
-      await confirmOnboardingStep(queryClient, { requiresContract: false })
+      await confirmOnboardingStep(queryClient, userId, { requiresContract: false })
     },
     onError: (err: unknown) => {
       // task-i18n-stage4-task3: the server's refusal now carries a stable
@@ -126,7 +126,7 @@ export function SignContractStep() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    signMutation.mutate()
+    signMutation.mutate(user?.id)
   }
 
   const isSignDisabled =

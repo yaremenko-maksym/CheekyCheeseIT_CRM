@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
+import { API_ERROR_MESSAGES } from '@crm/shared'
 
 /**
  * Fix-раунд 3 (task-680, SR-M-3). Same shape as `SignContractStep.spec.tsx`'s
@@ -33,12 +34,15 @@ const mockUser: { id: string; role: 'SENIOR'; impersonating: boolean } = {
   impersonating: false,
 }
 let userIsNull = false
+const invalidate = vi.fn()
 
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: userIsNull ? null : mockUser }),
+  useAuth: () => ({ user: userIsNull ? null : { ...mockUser }, invalidate }),
 }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // Import AFTER vi.mock declarations so hoisting resolves correctly.
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { AcceptTosStep } from './AcceptTosStep'
 
@@ -71,7 +75,7 @@ const TOS_VERSION = { id: 'tos-1', version: 1, bodyMarkdown: '# Terms', isActive
 describe('AcceptTosStep', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    Object.assign(mockUser, { impersonating: false })
+    Object.assign(mockUser, { id: 'test-user-id', impersonating: false })
     userIsNull = false
     vi.mocked(api.get).mockResolvedValue({ data: TOS_VERSION })
   })
@@ -136,6 +140,48 @@ describe('AcceptTosStep', () => {
       // No impersonation is possible without a session user.
       expect(screen.queryByTestId('accept-tos-impersonating-banner')).not.toBeInTheDocument()
     })
+  })
+
+  /** PR #1730 QA-L-4: all tabs share one session cookie. */
+  describe('another account signed in from another tab', () => {
+    const accept = async () => {
+      fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+      fireEvent.click(screen.getByTestId('accept-tos-button'))
+      await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    }
+
+    it('names the account the step was opened for, also when the page knows the new one', async () => {
+      vi.mocked(api.post).mockResolvedValue({ data: {} })
+      const { rerender } = render(<AcceptTosStep />, { wrapper })
+      await screen.findByTestId('accept-tos-checkbox')
+      mockUser.id = 'second-user-id'
+      rerender(<AcceptTosStep />)
+
+      await accept()
+      expect(api.post).toHaveBeenCalledWith('/tos/accept', { userId: 'test-user-id' })
+      await waitFor(() => expect(toast.success).toHaveBeenCalled())
+      expect(invalidate).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['TOS_ACCEPT_ACCOUNT_CHANGED', 409, 1],
+      ['TOS_ACCEPT_IMPERSONATION', 403, 0],
+    ] as const)(
+      '%s: says it; the account is asked for again only when it changed',
+      async (code, status, asked) => {
+        vi.mocked(api.post).mockRejectedValue({
+          response: { status, data: { statusCode: status, code, message: 'x' } },
+        })
+        render(<AcceptTosStep />, { wrapper })
+
+        await accept()
+        await waitFor(() =>
+          expect(toast.error).toHaveBeenCalledExactlyOnceWith(i18n._(API_ERROR_MESSAGES[code])),
+        )
+        expect(invalidate).toHaveBeenCalledTimes(asked)
+        expect(toast.success).not.toHaveBeenCalled()
+      },
+    )
   })
 
   /**
