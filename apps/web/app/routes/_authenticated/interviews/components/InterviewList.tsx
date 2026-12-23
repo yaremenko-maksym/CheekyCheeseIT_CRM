@@ -9,7 +9,8 @@ export interface InterviewListProps {
   /** true: skeleton rows, aria-busy, sr-only «Завантаження співбесід». */
   isLoading: boolean
   showSenior: boolean
-  canMove: boolean
+  /** One answer for every row, or per card (MANAGER writes only on the seniors marked canWrite). */
+  canMove: boolean | ((interview: InterviewDto) => boolean)
   onOpen: (interview: InterviewDto) => void
   onMove: (interview: InterviewDto) => void
 }
@@ -68,7 +69,7 @@ export function InterviewList({
           <InterviewRow
             interview={interview}
             showSenior={showSenior}
-            canMove={canMove}
+            canMove={typeof canMove === 'function' ? canMove(interview) : canMove}
             onOpen={onOpen}
             onMove={onMove}
           />

@@ -1,108 +1,39 @@
-import { useRoutePending } from '@/hooks/use-route-pending'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import {
-  DndContext,
-  DragOverlay,
-  KeyboardCode,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
-  type KeyboardCoordinateGetter,
-} from '@dnd-kit/core'
-import { arrayMove } from '@dnd-kit/sortable'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { m } from 'motion/react'
-import { z } from 'zod'
-import { Plus, Unlink2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { z } from 'zod'
+import { Plus, Unlink2, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
-import { Trans } from '@lingui/react/macro'
-import type { HiredProjectDto, InterviewDto, InterviewStage } from '@crm/shared'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { InterviewDto, InterviewStage } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { trackFeatureClick } from '@/lib/telemetry'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useUnmatchedInterviewRecordings } from '@/lib/meeting-recorder-api'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
 import { useActiveTeam } from '@/hooks/use-active-team'
+import { useDeviceClass } from '@/hooks/use-device-class'
 import { useRoleGuard } from '@/hooks/use-role-guard'
-import { UsersRound } from 'lucide-react'
-import { ACTIVE_STAGES, ALL_STAGES, TERMINAL_STAGES } from './constants'
-import { InterviewCardStatic, KanbanColumn } from './components/KanbanColumn'
-import { InterviewDetailSheet } from './components/InterviewDetailSheet'
+import { useRoutePending } from '@/hooks/use-route-pending'
+import { ALL_STAGES } from './constants'
+import { currentPosition, dropPosition } from './drop-position'
+import { pickDefaultStage } from './pick-default-stage'
+import { useBoardSeniors } from './use-board-seniors'
+import { useInterviewMove } from './use-interview-move'
+import { useWideScreen } from './use-wide-screen'
 import { CreateInterviewDialog } from './components/CreateInterviewDialog'
 import { CreateProjectFromHiredDialog } from './components/CreateProjectFromHiredDialog'
-import { refreshBoardSeniorsOnNotExclusive, useBoardSeniors } from './use-board-seniors'
+import { HireConfirmDialog } from './components/HireConfirmDialog'
+import { InterviewBoard } from './components/InterviewBoard'
+import { InterviewDetailSheet } from './components/InterviewDetailSheet'
+import { InterviewList } from './components/InterviewList'
+import { ALL_SENIORS, SeniorFilter } from './components/SeniorFilter'
+import { StageChips } from './components/StageChips'
+import { StagePicker } from './components/StagePicker'
 
-// coordinateGetter for KeyboardSensor on the Kanban board.
-//
-// ArrowLeft / ArrowRight navigate column-by-column using droppable rect centers.
-// This is deterministic regardless of scroll position or how many cards are in
-// each column — it does NOT rely on 25-px increments or sortable-item iteration.
-// The approach makes E2E keyboard-drag tests reliable in headless Playwright.
-const kanbanKeyboardCoordinateGetter: KeyboardCoordinateGetter = (
-  event,
-  { currentCoordinates, context: { droppableRects } },
-) => {
-  if (event.code !== KeyboardCode.Right && event.code !== KeyboardCode.Left) return undefined
-
-  event.preventDefault()
-
-  // Collect column droppable ids — stage ids are UPPER_SNAKE_CASE strings.
-  const stageIds: string[] = []
-  droppableRects.forEach((_rect, id) => {
-    if (typeof id === 'string' && /^[A-Z][A-Z_]*$/.test(id)) stageIds.push(id)
-  })
-
-  if (stageIds.length === 0) return undefined
-
-  // Sort columns left-to-right by rect center x.
-  const sorted = stageIds.sort((a, b) => {
-    const ra = droppableRects.get(a)
-    const rb = droppableRects.get(b)
-    return (ra?.left ?? 0) + (ra?.width ?? 0) / 2 - ((rb?.left ?? 0) + (rb?.width ?? 0) / 2)
-  })
-
-  // Find which column contains the current coordinates.
-  const curX = currentCoordinates.x
-  let currentIdx = sorted.findIndex((id) => {
-    const r = droppableRects.get(id)
-    return r && curX >= r.left && curX <= r.right
-  })
-  if (currentIdx === -1) {
-    // Fallback: find nearest column center
-    currentIdx = sorted.reduce((best, id, idx) => {
-      const r = droppableRects.get(id)
-      if (!r) return best
-      const dist = Math.abs(curX - (r.left + r.width / 2))
-      const bestR = droppableRects.get(sorted[best] ?? '')
-      const bestDist = bestR ? Math.abs(curX - (bestR.left + bestR.width / 2)) : Infinity
-      return dist < bestDist ? idx : best
-    }, 0)
-  }
-
-  const nextIdx =
-    event.code === KeyboardCode.Right
-      ? Math.min(currentIdx + 1, sorted.length - 1)
-      : Math.max(currentIdx - 1, 0)
-
-  const targetId = sorted[nextIdx]
-  if (!targetId) return undefined
-  const rect = droppableRects.get(targetId)
-  if (!rect) return undefined
-
-  // Return a point in the lower portion of the target column (80% down).
-  // This avoids card droppables that cluster near the top and ensures
-  // closestCenter resolves to the column area, not a nearby card.
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height * 0.8 }
-}
-
+// `seniorId=all` (or no param) is every board the viewer can open; a uuid is one senior's board.
 const searchSchema = z.object({
   seniorId: z.string().optional(),
 })
@@ -110,225 +41,178 @@ const searchSchema = z.object({
 // task-sources-07c (owner, 2026-11-19): the board has NO entry point into the
 // vacancy queue any more, for any role. The queue is ADMIN/HR work on
 // `/job-queue`; a senior only ever sees its outcome, as a card that appears in
-// the `SUBMITTED` column of this board. The dialog that used to live here (and
-// the suggestion/exclusion hooks behind it) were deleted with the entry point —
-// there is nothing left to flip back on.
+// the `SUBMITTED` column of this board.
 
 export const Route = createFileRoute('/_authenticated/interviews/')({
   validateSearch: searchSchema,
   component: InterviewsPage,
 })
 
-// State for the "hired via DnD" create-project prompt
-type HiredDndState = {
-  interview: InterviewDto
-  seniorName: string
-  /** Where the drop asked to put the card in HIRED; the move is sent only on Save. */
-  position: number
-} | null
+/** A first move to «Найнято» waiting for its dialog; `position` comes from a desktop drop. */
+type HireState = { id: string; snapshot: InterviewDto; position?: number } | null
 
 function InterviewsPage() {
-  // Drop role - phase 1 fix (AC4): DROP must not access /interviews —
-  // sidebar already hides the link, but a direct URL navigation should also
-  // redirect away. Mirrors the guard pattern used by /projects.
+  // Drop role - phase 1 fix (AC4): DROP must not access /interviews, even by a direct URL.
   useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'MANAGER'])
   const { user } = useAuth()
+  const { t } = useLingui()
   const queryClient = useQueryClient()
+  const device = useDeviceClass()
+  const wide = useWideScreen()
 
   const isAdmin = user?.role === 'ADMIN'
   const isHR = user?.role === 'HR'
   const isSenior = user?.role === 'SENIOR'
   const isManager = user?.role === 'MANAGER'
   const isJunior = user?.role === 'JUNIOR'
-  // ADMIN and HR can create projects from hired candidates
+  // ADMIN and HR create the project in the hire dialog; SENIOR and MANAGER confirm a plain move (D2)
   const canCreateProject = isAdmin || isHR
 
   const search = Route.useSearch()
   const navigate = useNavigate()
-  const [createOpen, setCreateOpen] = useState(false)
-  const [selectedCard, setSelectedCard] = useState<InterviewDto | null>(null)
-  const [activeCardId, setActiveCardId] = useState<string | null>(null)
 
-  // QA-M-40: a drop into HIRED that must create a project waits here for the hire dialog.
-  const [hiredDndState, setHiredDndState] = useState<HiredDndState>(null)
-
-  function setSelectedSeniorId(id: string) {
-    void navigate({ to: '/interviews', search: { seniorId: id }, replace: true })
-  }
-
-  // task-hr-drop-team-senior-board: single source of truth for the board
-  // selector — ADMIN/HR only (SENIOR sees only their own board via
-  // effectiveSeniorId = user.id below and never needs this list). Backed by
-  // the SAME team-scope function that gates GET /interviews, so a drop-team
-  // HR sees exactly the boards they can actually open (see the hook's own
-  // docblock for the divergence this replaces).
+  // The selector's list: the SAME team-scope function that gates GET /interviews, so it offers exactly the
+  // boards the viewer can open, each marked canWrite (a MANAGER writes only on his exclusive seniors).
   const asksSeniors = isAdmin || isHR || isManager
   const seniorsQuery = useBoardSeniors(asksSeniors)
   const { data: seniors = [] } = seniorsQuery
 
-  const effectiveSeniorId = isSenior ? (user?.id ?? '') : (search.seniorId ?? seniors[0]?.id ?? '')
-  // manager-role plan PR 3b: a MANAGER writes only on a board whose senior is
-  // exclusively his — the API marks it per senior (`canWrite`) and refuses the rest.
-  const managerCanWrite =
-    isManager && seniors.find((s) => s.id === effectiveSeniorId)?.canWrite === true
-  const canCreate = isAdmin || isHR || isSenior || managerCanWrite
-  const canDrag = isAdmin || isHR || managerCanWrite
-  const canMove = isAdmin || isHR || isSenior || managerCanWrite
+  const seniorFilter = search.seniorId ?? ALL_SENIORS
+  const allMode = !isSenior && seniorFilter === ALL_SENIORS
+  const boardSeniorId = isSenior ? (user?.id ?? '') : seniorFilter
+  const boardQueryKey = useMemo(() => ['interviews', boardSeniorId] as const, [boardSeniorId])
 
-  const asksInterviews = !!effectiveSeniorId && !isJunior
+  const canWriteSenior = (seniorId: string) =>
+    isAdmin ||
+    isHR ||
+    isSenior ||
+    (isManager && seniors.find((s) => s.id === seniorId)?.canWrite === true)
+  const writableSeniors = isManager ? seniors.filter((s) => s.canWrite) : seniors
+  const canCreate =
+    isAdmin ||
+    isHR ||
+    isSenior ||
+    (isManager && (allMode ? writableSeniors.length > 0 : canWriteSenior(boardSeniorId)))
+  // The menu and the detail move any card the viewer writes; dragging is ADMIN, HR and a writing MANAGER
+  // only, which also keeps today's rule that only they move terminal cards by drag.
+  const canMoveCard = (card: InterviewDto) => canWriteSenior(card.seniorId)
+  const canDragCard = (card: InterviewDto) => !isSenior && canWriteSenior(card.seniorId)
+
+  const asksInterviews = !!boardSeniorId && !isJunior
   const interviewsQuery = useQuery<InterviewDto[]>({
-    queryKey: ['interviews', effectiveSeniorId],
+    queryKey: boardQueryKey,
     queryFn: () =>
-      api.get<InterviewDto[]>(`/interviews?seniorId=${effectiveSeniorId}`).then((r) => r.data),
+      api
+        .get<InterviewDto[]>(`/interviews?seniorId=${encodeURIComponent(boardSeniorId)}`)
+        .then((r) => r.data),
     enabled: asksInterviews,
   })
   // Stryker disable next-line ArrayDeclaration: an entry without a stage lands in no column
-  const { data: interviewsList = [] } = interviewsQuery
+  const { data: interviews = [] } = interviewsQuery
   const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
+  const unmatchedQuery = useUnmatchedInterviewRecordings(isAdmin)
 
-  // The seniors list first, then the interviews: without an answer columns would read a false 0.
+  // Write rights come from the seniors list: wait for it too, or a MANAGER's cards would show no move first.
   // `isPending`, not `isLoading`: an offline request is paused, not in flight, and has no answer either.
-  const boardUnknown = asksSeniors && !effectiveSeniorId
-  const boardQuery = boardUnknown ? seniorsQuery : interviewsQuery
-  const boardPending = (boardUnknown || asksInterviews) && boardQuery.isPending
+  const seniorsPending = asksSeniors && seniorsQuery.isPending
+  const boardPending = (asksInterviews && interviewsQuery.isPending) || seniorsPending
+  const boardError = interviewsQuery.isLoadingError || (asksSeniors && seniorsQuery.isLoadingError)
   // The API refuses a SENIOR without a team, who has his own screen below: wait for the team first.
-  const maybeTeamless = isSenior && isTeamLoading && boardQuery.isLoadingError
+  const maybeTeamless = isSenior && isTeamLoading && interviewsQuery.isLoadingError
+  const { pending: routePending, showSkeleton } = useRoutePending(boardPending || maybeTeamless)
 
   const byStage = useMemo(() => {
-    const map: Record<string, InterviewDto[]> = {}
-    for (const stage of ALL_STAGES) map[stage] = []
-    for (const i of interviewsList) map[i.stage]?.push(i)
-    for (const stage of ALL_STAGES) map[stage]!.sort((a, b) => a.position - b.position)
+    const map = Object.fromEntries(ALL_STAGES.map((s) => [s, [] as InterviewDto[]])) as Record<
+      InterviewStage,
+      InterviewDto[]
+    >
+    for (const i of interviews) map[i.stage]?.push(i)
+    // a stable sort keeps the API's order (createdAt, id) between equal positions of different seniors
+    for (const stage of ALL_STAGES) map[stage].sort((a, b) => a.position - b.position)
     return map
-  }, [interviewsList])
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    // KeyboardSensor enables a11y keyboard drag-and-drop.
-    // kanbanKeyboardCoordinateGetter navigates column-by-column using droppable
-    // rect centers — deterministic regardless of scroll position or column fill.
-    useSensor(KeyboardSensor, { coordinateGetter: kanbanKeyboardCoordinateGetter }),
+  }, [interviews])
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(ALL_STAGES.map((s) => [s, byStage[s].length])) as Record<
+        InterviewStage,
+        number
+      >,
+    [byStage],
   )
-  const activeCard = activeCardId
-    ? (interviewsList.find((i) => i.id === activeCardId) ?? null)
+
+  // The phone stage opens on the first active stage with a card, picked once per board load.
+  const [stageChoice, setStageChoice] = useState<InterviewStage | null>(null)
+  if (stageChoice === null && interviewsQuery.isSuccess) setStageChoice(pickDefaultStage(byStage))
+  const stage = stageChoice ?? 'SUBMITTED'
+
+  // CR-L-5: only the id is kept; the card is read from the board query, so a move or a save shows at once.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selected = selectedId ? (interviews.find((i) => i.id === selectedId) ?? null) : null
+  const [pickerId, setPickerId] = useState<string | null>(null)
+  const pickerCard = pickerId ? (interviews.find((i) => i.id === pickerId) ?? null) : null
+  const [hireState, setHireState] = useState<HireState>(null)
+  const hireCard = hireState
+    ? (interviews.find((i) => i.id === hireState.id) ?? hireState.snapshot)
     : null
-
-  const moveMutation = useMutation({
-    mutationFn: ({
-      id,
-      stage,
-      position,
-      project,
-    }: {
-      id: string
-      stage: InterviewStage
-      position: number
-      project?: HiredProjectDto
-    }) =>
-      api
-        .patch<InterviewDto>(`/interviews/${id}/move`, { stage, position, project })
-        .then((r) => r.data),
-    onError: (error) => {
-      queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
-      refreshBoardSeniorsOnNotExclusive(queryClient, error)
-      toast.error(getUserFacingErrorMessage(error))
-      // CR-M-2: another hire made the project first; the list shows it, the dialog keeps the values.
-      if (getApiErrorCode(error) === 'INTERVIEW_PROJECT_ALREADY_EXISTS') {
-        void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      }
-    },
-    onSuccess: (_updated, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
-      if (variables.stage === 'HIRED')
-        void queryClient.invalidateQueries({ queryKey: ['projects'] })
-    },
-  })
-
-  function handleDragStart(event: DragStartEvent) {
-    setActiveCardId(event.active.id as string)
-  }
-
-  function handleDragEnd(event: DragEndEvent) {
-    setActiveCardId(null)
-    const { active, over } = event
-    if (!over) return
-
-    const draggedId = active.id as string
-    const overId = over.id as string
-    const draggedCard = interviewsList.find((i) => i.id === draggedId)
-    if (!draggedCard) return
-
-    // Only admin/HR can move terminal cards
-    if (TERMINAL_STAGES.includes(draggedCard.stage) && !isAdmin && !isHR && !managerCanWrite) return
-
-    const overIsStage = (ACTIVE_STAGES as string[]).concat(TERMINAL_STAGES).includes(overId)
-    let targetStage: InterviewStage
-    let targetIndex: number
-
-    const sourceColumn = byStage[draggedCard.stage] ?? []
-
-    if (overIsStage) {
-      targetStage = overId as InterviewStage
-      targetIndex = byStage[targetStage]?.length ?? 0
-    } else {
-      const overCard = interviewsList.find((i) => i.id === overId)
-      if (!overCard) return
-      targetStage = overCard.stage
-      const targetColumn = byStage[targetStage] ?? []
-      targetIndex = targetColumn.findIndex((i) => i.id === overId)
-      if (targetIndex === -1) targetIndex = targetColumn.length
-    }
-
-    const oldIndex = sourceColumn.findIndex((i) => i.id === draggedId)
-    if (draggedCard.stage === targetStage && oldIndex === targetIndex) return
-
-    // QA-M-40: a hire that creates a project asks for it first. Nothing moves until Save; Cancel
-    // leaves the card in its column. A card that already has its project moves plainly. CR-L-1: a
-    // reorder inside HIRED of a card without a project creates one too, so it asks as well.
-    if (targetStage === 'HIRED' && canCreateProject && !draggedCard.createdProjectId) {
-      setHiredDndState({
-        interview: draggedCard,
-        seniorName: draggedCard.seniorName,
-        position: targetIndex,
-      })
-      return
-    }
-
-    queryClient.setQueryData<InterviewDto[]>(['interviews', effectiveSeniorId], (old) => {
-      if (!old) return old
-
-      if (draggedCard.stage === targetStage) {
-        // Same column — reorder with arrayMove, reassign positions by index
-        const col = [...sourceColumn]
-        const reordered = arrayMove(col, oldIndex, targetIndex)
-        const updated = new Map(reordered.map((c, idx) => [c.id, { ...c, position: idx }]))
-        return old.map((i) => updated.get(i.id) ?? i)
-      } else {
-        // Cross-column move — insert into target, shift positions
-        const targetColumn = (byStage[targetStage] ?? []).filter((i) => i.id !== draggedId)
-        targetColumn.splice(targetIndex, 0, { ...draggedCard, stage: targetStage })
-        const updatedTarget = new Map(targetColumn.map((c, idx) => [c.id, { ...c, position: idx }]))
-        const updatedSource = new Map(
-          sourceColumn
-            .filter((i) => i.id !== draggedId)
-            .map((c, idx) => [c.id, { ...c, position: idx }]),
-        )
-        return old.map((i) => updatedTarget.get(i.id) ?? updatedSource.get(i.id) ?? i)
-      }
-    })
-
-    // task-telemetry-web: not a click — the delegated [data-track] listener
-    // can't see a dnd-kit drag, so this feature signal is fired manually,
-    // gated on an ACTUAL move (the early-returns above already ruled out a
-    // same-column no-op reorder).
-    trackFeatureClick('interview-kanban-drag')
-    moveMutation.mutate({ id: draggedId, stage: targetStage, position: targetIndex })
-  }
-
-  // Drop role - phase 1 (AC7): teamless SENIOR empty state. Hook order
-  // is stable — `useActiveTeam` always runs; the gate just toggles render.
-  const { pending: routePending, showSkeleton } = useRoutePending(boardPending || maybeTeamless)
+  const [hirePending, setHirePending] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const [rejoinDialogOpen, setRejoinDialogOpen] = useState(false)
+
+  const { move, hire } = useInterviewMove({ queryKey: boardQueryKey })
+
+  function setSeniorFilter(value: string) {
+    setSelectedId(null)
+    setStageChoice(null)
+    void navigate({ to: '/interviews', search: { seniorId: value }, replace: true })
+  }
+
+  function requestMove(card: InterviewDto, target: InterviewStage, position?: number) {
+    const at = position !== undefined ? { position } : {}
+    const result = move({ interview: card, stage: target, ...at })
+    if (result.status === 'needs-hire') setHireState({ id: card.id, snapshot: card, ...at })
+    return result
+  }
+
+  function handleDrop(card: InterviewDto, target: InterviewStage, overId: string | null) {
+    if (!canDragCard(card)) return
+    const column = byStage[target]
+    const position = dropPosition(column, card, overId)
+    // a drop back into its own slot is no move (and no hire dialog for a project-less HIRED card)
+    if (target === card.stage && position === currentPosition(column, card)) return
+    // task-telemetry-web: a dnd-kit drag is invisible to the [data-track] listener, so it is sent here
+    if (requestMove(card, target, position).status === 'sent') {
+      trackFeatureClick('interview-kanban-drag')
+    }
+  }
+
+  function onHireError(error: unknown) {
+    // CR-M-2: another hire made the project first; the projects list shows it
+    if (getApiErrorCode(error) === 'INTERVIEW_PROJECT_ALREADY_EXISTS') {
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    }
+    toast.error(getUserFacingErrorMessage(error))
+  }
+
+  function hireRequest() {
+    if (!hireState || !hireCard) return null
+    return {
+      interview: hireCard,
+      stage: 'HIRED' as const,
+      ...(hireState.position !== undefined && { position: hireState.position }),
+    }
+  }
+
+  function confirmHire() {
+    const request = hireRequest()
+    if (!request) return
+    setHirePending(true)
+    hire(request)
+      .then(() => {
+        void queryClient.invalidateQueries({ queryKey: ['projects'] })
+        setHireState(null)
+      }, onHireError)
+      .finally(() => setHirePending(false))
+  }
 
   if (isJunior) {
     return (
@@ -346,9 +230,9 @@ function InterviewsPage() {
 
   if (isSenior && !isTeamLoading && isTeamlessSenior) {
     return (
-      <div className="flex flex-col h-full px-6 pt-4">
+      <div className="flex flex-col h-full px-4 pt-4 sm:px-6">
         <div
-          className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center"
+          className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-4 py-24 text-center"
           data-testid="interviews-teamless-empty-state"
         >
           <UsersRound className="h-10 w-10 text-muted-foreground/30" />
@@ -358,7 +242,11 @@ function InterviewsPage() {
           <p className="mt-1 text-xs text-muted-foreground max-w-md">
             <Trans>Доступ до співбесід відкриється, щойно ви створите або оберете команду.</Trans>
           </p>
-          <Button size="sm" className="mt-4 gap-1.5" onClick={() => setRejoinDialogOpen(true)}>
+          <Button
+            size="sm"
+            className="mt-4 min-h-11 gap-1.5 lg:min-h-9"
+            onClick={() => setRejoinDialogOpen(true)}
+          >
             <Plus className="h-4 w-4" />
             <Trans>Створити або обрати команду</Trans>
           </Button>
@@ -368,188 +256,218 @@ function InterviewsPage() {
     )
   }
 
-  return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden" data-testid="interviews-page">
-      <m.div
-        className="px-6 pt-4 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between shrink-0"
-        initial={false}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
+  const isDesktop = device === 'desktop'
+  const showSenior = allMode
+  const showSelector = (isAdmin && seniors.length > 0) || isHR || isManager
+  const unmatchedCount = unmatchedQuery.data?.length
+
+  const selector = showSelector && (
+    <SeniorFilter value={seniorFilter} seniors={seniors} onChange={setSeniorFilter} />
+  )
+  const profileLink = !allMode && !isSenior && boardSeniorId && (
+    <Link
+      to="/profile/$userId"
+      params={{ userId: boardSeniorId }}
+      className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground lg:min-h-9"
+    >
+      <Trans>Профіль</Trans>
+    </Link>
+  )
+  const unmatchedLink = isAdmin && (
+    <Link
+      to="/interviews/unmatched"
+      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-3.5 text-sm font-medium hover:bg-accent lg:min-h-9"
+    >
+      <Unlink2 aria-hidden="true" className="size-4" />
+      <Trans>Неприв’язані записи</Trans>
+      {unmatchedCount !== undefined && unmatchedCount > 0 && (
+        <span className="tabular-nums text-muted-foreground">{unmatchedCount}</span>
+      )}
+    </Link>
+  )
+
+  const content =
+    routePending && !showSkeleton ? null : boardError && !routePending ? (
+      <div
+        role="alert"
+        className="mx-4 flex flex-col items-center rounded-xl border border-border px-4 py-12 text-center sm:mx-0"
       >
-        <div className="flex items-center gap-3 flex-wrap">
-          {((isAdmin && seniors.length > 0) || isHR || isManager) && (
-            <div className="flex items-center gap-2">
-              <select
-                className="h-9 rounded-md border border-border bg-input px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                value={effectiveSeniorId}
-                onChange={(e) => setSelectedSeniorId(e.target.value)}
-              >
-                {seniors.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.displayName}
-                  </option>
-                ))}
-              </select>
-              {effectiveSeniorId && (
-                <Link
-                  to="/profile/$userId"
-                  params={{ userId: effectiveSeniorId }}
-                  className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
-                >
-                  <Trans>Профіль</Trans>
-                </Link>
-              )}
-            </div>
-          )}
+        <p className="text-base font-semibold">
+          <Trans>Не вдалося завантажити співбесіди</Trans>
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          <Trans>Перевірте з’єднання та спробуйте ще раз.</Trans>
+        </p>
+        <Button
+          variant="outline"
+          className="mt-4 min-h-11 lg:min-h-9"
+          onClick={() => {
+            if (interviewsQuery.isLoadingError) void interviewsQuery.refetch()
+            if (seniorsQuery.isLoadingError) void seniorsQuery.refetch()
+          }}
+        >
+          <Trans>Спробувати ще раз</Trans>
+        </Button>
+      </div>
+    ) : isDesktop ? (
+      <InterviewBoard
+        byStage={byStage}
+        isLoading={routePending}
+        showSenior={showSenior}
+        selectedId={selectedId}
+        canDrag={canDragCard}
+        canMove={canMoveCard}
+        onOpen={(card) => setSelectedId(card.id)}
+        onMove={(card) => setPickerId(card.id)}
+        onDrop={handleDrop}
+      />
+    ) : (
+      <InterviewList
+        interviews={byStage[stage]}
+        isLoading={routePending}
+        showSenior={showSenior}
+        canMove={canMoveCard}
+        onOpen={(card) => setSelectedId(card.id)}
+        onMove={(card) => setPickerId(card.id)}
+      />
+    )
 
-          {canCreate && (
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              <Trans>Нова співбесіда</Trans>
-            </Button>
-          )}
-
-          {isAdmin && (
-            <Button size="sm" variant="outline" asChild>
-              <Link to="/interviews/unmatched">
-                <Unlink2 className="mr-1.5 h-4 w-4" />
-                <Trans>Неприв’язані записи</Trans>
-              </Link>
-            </Button>
-          )}
-        </div>
-      </m.div>
-
-      <div className="flex flex-1 min-h-0 overflow-x-auto overflow-y-hidden pb-6">
-        {routePending && !showSkeleton ? null : routePending ? (
-          <div className="flex gap-3 px-6">
-            {ACTIVE_STAGES.map((s) => (
-              <div key={s} className="flex flex-col min-w-44 w-44 shrink-0 gap-2">
-                <Skeleton className="h-7 w-full" />
-                {[1, 2].map((i) => (
-                  <Skeleton key={i} className="h-20 w-full" />
-                ))}
+  return (
+    <div className="flex h-full min-h-0" data-testid="interviews-page">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {isDesktop ? (
+          <>
+            {/* the top bar draws the breadcrumb; the page keeps its own heading for assistive tech */}
+            <h1 className="sr-only">
+              <Trans>Співбесіди</Trans>
+            </h1>
+            <div className="flex shrink-0 flex-wrap items-center gap-3 px-6 pb-4 pt-4">
+              {selector}
+              {profileLink}
+              <div className="ml-auto flex items-center gap-3">
+                {unmatchedLink}
+                {canCreate && (
+                  <Button size="sm" onClick={() => setCreateOpen(true)}>
+                    <Plus className="mr-1.5 h-4 w-4" />
+                    <Trans>Нова співбесіда</Trans>
+                  </Button>
+                )}
               </div>
-            ))}
-          </div>
-        ) : boardQuery.isLoadingError ? (
-          <div className="flex-1 px-6">
-            <Alert variant="destructive">
-              <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <span>
-                  <Trans>Не вдалося завантажити співбесіди.</Trans>
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="min-h-11 lg:min-h-0"
-                  onClick={() => void boardQuery.refetch()}
-                >
-                  <Trans>Повторити</Trans>
-                </Button>
-              </AlertDescription>
-            </Alert>
-          </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{content}</div>
+          </>
         ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-          >
-            <m.div
-              className="flex gap-3 items-stretch h-full px-6"
-              initial={false}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.4, delay: 0.1 }}
-            >
-              {ACTIVE_STAGES.map((stage, idx) => (
-                <m.div
-                  key={stage}
-                  className="h-full"
-                  initial={false}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: idx * 0.05 }}
-                >
-                  <KanbanColumn
-                    stage={stage}
-                    interviews={byStage[stage] ?? []}
-                    onCardClick={setSelectedCard}
-                    canDrag={canDrag}
-                  />
-                </m.div>
-              ))}
-
-              <div className="shrink-0 self-stretch w-px bg-border/60 mx-1" />
-
-              {TERMINAL_STAGES.map((stage, idx) => (
-                <m.div
-                  key={stage}
-                  className="h-full"
-                  initial={false}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: (ACTIVE_STAGES.length + idx) * 0.05 }}
-                >
-                  <KanbanColumn
-                    stage={stage}
-                    interviews={byStage[stage] ?? []}
-                    onCardClick={setSelectedCard}
-                    canDrag={canDrag}
-                  />
-                </m.div>
-              ))}
-            </m.div>
-            <DragOverlay>
-              {activeCard && <InterviewCardStatic interview={activeCard} />}
-            </DragOverlay>
-          </DndContext>
+          <div className="mx-auto flex w-full max-w-[640px] flex-col pb-24">
+            <h1 className="px-4 pb-2 pt-4 text-[28px] font-bold leading-tight tracking-tight sm:px-0">
+              <Trans>Співбесіди</Trans>
+            </h1>
+            {(selector || unmatchedLink || profileLink) && (
+              <div className="flex flex-wrap items-center gap-2 px-4 pb-2 sm:px-0">
+                {selector}
+                {profileLink}
+                {unmatchedLink}
+              </div>
+            )}
+            <StageChips
+              value={stage}
+              counts={counts}
+              onChange={(s) => {
+                setStageChoice(s)
+              }}
+            />
+            <div className="px-4 sm:px-0">{content}</div>
+            {canCreate && (
+              <button
+                type="button"
+                aria-label={t`Нова співбесіда`}
+                onClick={() => setCreateOpen(true)}
+                style={{ bottom: 'calc(var(--modal-bottom, 0px) + 16px)' }}
+                className="fixed right-4 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <Plus aria-hidden="true" className="size-6" />
+              </button>
+            )}
+          </div>
         )}
       </div>
 
-      {selectedCard && (
+      {/* One stable tree position for both presentations, so crossing 1440 px keeps the open detail. */}
+      {selected && (
         <InterviewDetailSheet
-          interview={selectedCard}
-          open={!!selectedCard}
-          onClose={() => setSelectedCard(null)}
-          onSaved={(updated) => setSelectedCard(updated)}
-          onDeleted={() => setSelectedCard(null)}
-          canEdit={!isManager || managerCanWrite}
-          canViewRecordings={!isManager}
+          key={selected.id}
+          interview={selected}
+          boardQueryKey={boardQueryKey}
+          presentation={isDesktop && wide ? 'inline' : 'sheet'}
+          onClose={() => setSelectedId(null)}
+          onStageClick={() => setPickerId(selected.id)}
+          showSenior={!isSenior}
+          canEdit={canWriteSenior(selected.seniorId)}
+          canMove={canMoveCard(selected)}
           canDelete={isAdmin || isHR}
-          canMove={canMove}
-          canMoveTerminal={canMove}
-          canCreateProject={canCreateProject}
+          canViewRecordings={!isManager}
         />
       )}
+
+      <StagePicker
+        open={!!pickerCard}
+        onOpenChange={(open) => {
+          if (!open) setPickerId(null)
+        }}
+        current={pickerCard?.stage ?? 'SUBMITTED'}
+        companyName={pickerCard?.companyName}
+        onPick={(target) => {
+          if (pickerCard) requestMove(pickerCard, target)
+        }}
+      />
 
       {createOpen && (
         <CreateInterviewDialog
           open={createOpen}
           onClose={() => setCreateOpen(false)}
-          seniors={isManager ? seniors.filter((s) => s.canWrite) : seniors}
-          defaultSeniorId={isSenior ? (user?.id ?? '') : effectiveSeniorId}
+          seniors={writableSeniors}
+          // «усі» preselects the first senior the viewer may write for; the form shows the choice
+          defaultSeniorId={
+            isSenior ? (user?.id ?? '') : allMode ? (writableSeniors[0]?.id ?? '') : boardSeniorId
+          }
           isSenior={isSenior}
         />
       )}
 
-      {/* QA-M-40: the hire dialog of a drop into HIRED, rendered at page level (not inside the
-          Sheet) so its portal and focus trap work on their own. Save sends the one move. */}
-      {hiredDndState && (
+      {/* D2: ADMIN and HR fill the project first; Save sends the one move with it. */}
+      {hireCard && canCreateProject && (
         <CreateProjectFromHiredDialog
-          open={!!hiredDndState}
-          onClose={() => setHiredDndState(null)}
-          seniorName={hiredDndState.seniorName}
-          companyName={hiredDndState.interview.companyName}
-          onHire={(project) =>
-            moveMutation
-              .mutateAsync({
-                id: hiredDndState.interview.id,
-                stage: 'HIRED',
-                position: hiredDndState.position,
-                project,
-              })
-              .catch(() => null)
-          }
+          open
+          onClose={() => setHireState(null)}
+          seniorName={hireCard.seniorName}
+          companyName={hireCard.companyName}
+          onHire={(project) => {
+            const request = hireRequest()
+            if (!request) return Promise.resolve(null)
+            return hire(request, { project }).then(
+              (updated) => {
+                void queryClient.invalidateQueries({ queryKey: ['projects'] })
+                return updated
+              },
+              (error: unknown) => {
+                onHireError(error)
+                return null
+              },
+            )
+          }}
+        />
+      )}
+
+      {/* D2: SENIOR and a writing MANAGER confirm, then a plain move (the API makes the draft project). */}
+      {hireCard && !canCreateProject && (
+        <HireConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !hirePending) setHireState(null)
+          }}
+          companyName={hireCard.companyName}
+          seniorName={isSenior ? undefined : hireCard.seniorName}
+          onConfirm={confirmHire}
+          pending={hirePending}
         />
       )}
     </div>

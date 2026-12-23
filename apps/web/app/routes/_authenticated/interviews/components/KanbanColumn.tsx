@@ -244,15 +244,19 @@ export function KanbanColumn({
   showSenior = false,
   selectedId = null,
   onMove,
+  canMove = () => true,
   isLoading = false,
 }: {
   stage: InterviewStage
   interviews: InterviewDto[]
   onCardClick: (interview: InterviewDto) => void
-  canDrag?: boolean
+  /** One answer for every card, or per card (MANAGER writes only on the seniors marked canWrite). */
+  canDrag?: boolean | ((interview: InterviewDto) => boolean)
   showSenior?: boolean
   selectedId?: string | null
   onMove?: (interview: InterviewDto) => void
+  /** Per card: whether its «Дії» > «Перемістити» menu is shown when `onMove` is given. */
+  canMove?: (interview: InterviewDto) => boolean
   isLoading?: boolean
 }) {
   const { i18n } = useLingui()
@@ -295,10 +299,10 @@ export function KanbanColumn({
                   <InterviewCard
                     interview={card}
                     onClick={() => onCardClick(card)}
-                    draggable={canDrag}
+                    draggable={typeof canDrag === 'function' ? canDrag(card) : canDrag}
                     showSenior={showSenior}
                     selected={card.id === selectedId}
-                    {...(onMove && { onMove: () => onMove(card) })}
+                    {...(onMove && canMove(card) && { onMove: () => onMove(card) })}
                   />
                 </div>
               ))}
