@@ -77,7 +77,7 @@ function InterviewsPage() {
   const seniorsQuery = useBoardSeniors(asksSeniors)
   const { data: seniors = [] } = seniorsQuery
 
-  const seniorFilter = search.seniorId ?? ALL_SENIORS
+  const seniorFilter = search.seniorId || ALL_SENIORS
   const allMode = !isSenior && seniorFilter === ALL_SENIORS
   const boardSeniorId = isSenior ? (user?.id ?? '') : seniorFilter
   const boardQueryKey = useMemo(() => ['interviews', boardSeniorId] as const, [boardSeniorId])
@@ -153,9 +153,12 @@ function InterviewsPage() {
   }
   const stage = stageChoice?.board === boardSeniorId ? stageChoice.stage : 'SUBMITTED'
 
-  // CR-L-5: only the id is kept; the card is read from the board query, so a move or a save shows at once.
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selected = selectedId ? (interviews.find((i) => i.id === selectedId) ?? null) : null
+  // CR-L-5: the card is read from the board query, so a move or a save shows at once. The opened copy
+  // only keeps the sheet mounted when the card leaves the board: the sheet then closes itself, unless it holds typed text.
+  const [opened, setOpened] = useState<InterviewDto | null>(null)
+  const selectedId = opened?.id ?? null
+  const liveSelected = interviews.find((i) => i.id === selectedId)
+  const selected = liveSelected ?? opened
   const leaveDetail = useRef<LeaveInterviewDetail>(null)
   /** Beside the inline detail the board and the selector stay live: a dirty form asks before a switch. */
   const afterDetail = (next: () => void) =>
@@ -175,13 +178,13 @@ function InterviewsPage() {
 
   function setSeniorFilter(value: string) {
     afterDetail(() => {
-      setSelectedId(null)
+      setOpened(null)
       void navigate({ to: '/interviews', search: { seniorId: value }, replace: true })
     })
   }
 
   function openCard(card: InterviewDto) {
-    if (card.id !== selectedId) afterDetail(() => setSelectedId(card.id))
+    if (card.id !== selectedId) afterDetail(() => setOpened(card))
   }
 
   function requestMove(card: InterviewDto, target: InterviewStage, position?: number) {
@@ -285,7 +288,12 @@ function InterviewsPage() {
   const unmatchedCount = unmatchedQuery.data?.length
 
   const selector = showSelector && (
-    <SeniorFilter value={seniorFilter} seniors={seniors} onChange={setSeniorFilter} />
+    <SeniorFilter
+      value={seniorFilter}
+      seniors={seniors}
+      boardSeniorName={allMode ? undefined : interviews[0]?.seniorName}
+      onChange={setSeniorFilter}
+    />
   )
   const profileLink = !allMode && !isSenior && boardSeniorId && (
     <Link
@@ -420,7 +428,8 @@ function InterviewsPage() {
           boardQueryKey={boardQueryKey}
           presentation={isDesktop && wide ? 'inline' : 'sheet'}
           leaveRef={leaveDetail}
-          onClose={() => setSelectedId(null)}
+          onClose={() => setOpened(null)}
+          gone={!liveSelected}
           onStageClick={() => setPickerId(selected.id)}
           showSenior={!isSenior}
           canEdit={canWriteSenior(selected.seniorId)}

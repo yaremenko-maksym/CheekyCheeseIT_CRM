@@ -7,7 +7,7 @@ import { api } from '@/lib/axios'
 import { getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { MoveSnackbar } from './components/MoveSnackbar'
 import { STAGE_LABEL_MESSAGES } from './constants'
-import { refreshBoardSeniorsOnNotExclusive } from './use-board-seniors'
+import { invalidateBoards, refreshBoardSeniorsOnNotExclusive } from './use-board-seniors'
 
 export interface InterviewMoveRequest {
   /** The card as it is now (stage, position, seniorId, createdProjectId). */
@@ -115,7 +115,7 @@ export function useInterviewMove({ queryKey }: UseInterviewMoveOptions): UseInte
   })
 
   const readBoard = () => queryClient.getQueryData<InterviewDto[]>(queryKey) ?? []
-  const invalidate = () => void queryClient.invalidateQueries({ queryKey })
+  const invalidate = () => invalidateBoards(queryClient)
 
   function showSnackbar(stage: InterviewStage, onUndo?: () => void) {
     if (snackbarRef.current !== null) toast.dismiss(snackbarRef.current)

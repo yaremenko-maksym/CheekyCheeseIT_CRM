@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useRef, useState } from 'react'
+import { useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import type * as React from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
@@ -28,7 +28,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { InterviewDetailView } from './InterviewDetailView'
 import { RecordingDetailDialog } from './RecordingDetailDialog'
 import { RecordingSummarySection } from './RecordingSummarySection'
-import { refreshBoardSeniorsOnNotExclusive } from '../use-board-seniors'
+import { invalidateBoards, refreshBoardSeniorsOnNotExclusive } from '../use-board-seniors'
 
 export type LeaveInterviewDetail = (next: () => void) => void
 
@@ -36,12 +36,14 @@ export interface InterviewDetailSheetProps {
   /** The live card; the page reads it by id from the board query on every render. */
   interview: InterviewDto
   /** The one board query key of the page (e.g. ['interviews', 'all'] or ['interviews', seniorId]).
-   *  Invalidate THIS key after save/delete/refusal; never the bare ['interviews'] prefix (it would refetch the board selector). */
+   *  A save writes its answer here; refetches go through invalidateBoards. */
   boardQueryKey: QueryKey
   /** 'sheet': ResponsiveSheet (bottom sheet on mobile, right side panel 400/420 on tablet/desktop).
    *  'inline': a non-modal <aside> the page puts beside the board at >= 1440 px (480 px wide, full height, border-l). */
   presentation: 'sheet' | 'inline'
   onClose: () => void
+  /** The card left the board; `interview` is the last copy. The sheet closes itself, unless it holds typed text. */
+  gone?: boolean
   /** The page runs a card or board switch through it: a dirty form asks first, then `next` runs. */
   leaveRef?: React.Ref<LeaveInterviewDetail>
   /** The Стадія button of the read view; the page opens its stage list / hire flow. */
@@ -280,6 +282,7 @@ function InterviewDetail({
   boardQueryKey,
   presentation,
   onClose,
+  gone = false,
   leaveRef,
   onStageClick,
   showSenior,
@@ -305,11 +308,10 @@ function InterviewDetail({
   // useForm re-applies its defaultValues to an untouched form on every render, so they are held
   // here and always set together with form.reset (otherwise a reset is reverted on the next render).
   const [formDefaults, setFormDefaults] = useState(() => toFormValues(interview))
-  const invalidateBoard = () => void queryClient.invalidateQueries({ queryKey: boardQueryKey })
+  const invalidateBoard = () => invalidateBoards(queryClient)
 
   /**
-   * The card may be gone or moved by now, so its board is refetched (that key only: the prefix would
-   * also hit the board selector). A deleted card closes the sheet, unless that loses typed text.
+   * The card may be gone or moved by now, so the boards are refetched. A deleted card closes the sheet, unless that loses typed text.
    */
   function onRefused(error: unknown) {
     invalidateBoard()
@@ -362,6 +364,22 @@ function InterviewDetail({
 
   const saving = updateMutation.isPending || deleteMutation.isPending
 
+  // Another user deleted the card: close, but keep a dirty form until its text is saved or discarded.
+  const keepsText = mode === 'edit' && form.state.isDirty
+  useEffect(() => {
+    if (gone && !keepsText && !saving) onClose()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onClose is a new function on every render
+  }, [gone, keepsText, saving])
+
+  // The pressed button is gone after a mode switch; without this the focus falls to the body.
+  const contentRef = useRef<HTMLDivElement>(null)
+  const shownMode = useRef(mode)
+  useEffect(() => {
+    if (shownMode.current === mode) return
+    shownMode.current = mode
+    if (document.activeElement === document.body) contentRef.current?.focus()
+  }, [mode])
+
   function startEdit() {
     // From the live card, so an edit started after a move shows the current values.
     resetForm(toFormValues(interview))
@@ -386,7 +404,12 @@ function InterviewDetail({
 
   const content = (
     // grid: the view's own min-h-full resolves against a grid area, so its delete row sits at the bottom.
-    <div data-testid="interview-detail-sheet" className="grid min-h-full">
+    <div
+      ref={contentRef}
+      tabIndex={-1}
+      data-testid="interview-detail-sheet"
+      className="grid min-h-full outline-none"
+    >
       {mode === 'view' ? (
         <InterviewDetailView
           interview={interview}
@@ -505,15 +528,11 @@ function InterviewDetail({
 
       <Dialog
         open={confirmUnsaved}
-        onOpenChange={(v) => {
-          // Only allow programmatic close (buttons) — block Esc / overlay click
-          // so the user must explicitly choose Save or Discard.
-          if (!v) return
-        }}
+        // Esc and ✕ go back to the form; an outside press is ignored, so a stray tap answers nothing.
+        onOpenChange={setConfirmUnsaved}
       >
         <DialogContent
           onInteractOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
           data-testid="confirm-unsaved-dialog"
         >
           <DialogHeader>

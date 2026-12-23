@@ -368,6 +368,22 @@ describe('/interviews — the toolbar per role', () => {
     },
   )
 
+  it('a board of a senior the list does not offer is named, and «усі» can still be picked', async () => {
+    route.search = { seniorId: 's-archived' }
+    serve([card('i-1', { seniorId: 's-archived', seniorName: 'Olena' })])
+    renderPage()
+    expect(await screen.findByText('Сеньйор: Olena')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Сеньйор' })).toHaveValue('s-archived')
+  })
+
+  it('an empty seniorId in the address opens «усі»', async () => {
+    route.search = { seniorId: '' }
+    serve([card('i-1')])
+    renderPage()
+    expect(await screen.findByText('Сеньйор: усі')).toBeInTheDocument()
+    expect(boardCalls()).toEqual(['/interviews?seniorId=all'])
+  })
+
   it('ADMIN gets the unmatched-recordings link with their count', async () => {
     unmatched.list = [{}, {}, {}]
     renderPage()
@@ -704,6 +720,19 @@ describe('/interviews — a drag and its drop slot', () => {
     act(() => leave.mock.calls[0]?.[0]())
     expect(detail()).toHaveAttribute('data-id', 'i-2')
   })
+
+  it('a card that leaves the board keeps its detail mounted and marks it gone', async () => {
+    serve([card('i-1'), card('i-2')])
+    renderPage()
+    await userEvent.setup().click(await screen.findByTestId('open-i-1'))
+    expect(seen.detail).toMatchObject({ gone: false })
+    // another user deletes i-1; the refetch after a failed move of i-2 brings the board without it
+    serve([card('i-2')])
+    vi.mocked(api.patch).mockRejectedValueOnce(NOT_FOUND)
+    await drop('i-2', 'REJECTED')
+    await waitFor(() => expect(seen.detail).toMatchObject({ gone: true }))
+    expect(screen.getByTestId('interview-detail-sheet-stub')).toHaveAttribute('data-id', 'i-1')
+  })
 })
 
 // QA-M-40: a hire made two projects. The dialog opens BEFORE the move; ADMIN and HR fill the project and
@@ -776,7 +805,7 @@ describe('/interviews — a drop into HIRED by ADMIN or HR', () => {
     expect(toast.error).toHaveBeenCalledWith(NOT_FOUND_TEXT)
     expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
     // CR-M-2: only the "project already exists" refusal refreshes the project lists.
-    await waitFor(() => expect(refreshesOf(invalidate, ['interviews', 'all'])).toBeGreaterThan(0))
+    await waitFor(() => expect(refreshesOf(invalidate, ['interviews'])).toBeGreaterThan(0))
     expect(refreshesOf(invalidate, ['projects'])).toBe(0)
     invalidate.mockRestore()
 
@@ -835,7 +864,9 @@ describe('/interviews — a drop into HIRED by ADMIN or HR', () => {
     await drop('i-1', target)
     // The board's own refresh runs first in onSuccess; once it is seen, the HIRED branch has run.
     await waitFor(() =>
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: expect.arrayContaining(['interviews']) }),
+      expect(invalidate).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: ['interviews'] }),
+      ),
     )
     expect(refreshesOf(invalidate, ['projects'])).toBe(refreshed ? 1 : 0)
     invalidate.mockRestore()
@@ -899,7 +930,7 @@ describe('/interviews — a drop into HIRED by ADMIN or HR', () => {
     expect(toast.error).toHaveBeenCalledWith(PROJECT_EXISTS_TEXT)
     expect(screen.getByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
     await waitFor(() => expect(refreshesOf(invalidate, ['projects'])).toBe(1))
-    expect(refreshesOf(invalidate, ['interviews', 'all'])).toBeGreaterThanOrEqual(1)
+    expect(refreshesOf(invalidate, ['interviews'])).toBeGreaterThanOrEqual(1)
     invalidate.mockRestore()
   })
 

@@ -27,11 +27,16 @@ vi.mock('@/lib/axios', () => ({ api: { patch: patchMock } }))
 vi.mock('sonner', () => ({ toast: toastMock }))
 
 const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }))
-vi.mock('./use-board-seniors', () => ({ refreshBoardSeniorsOnNotExclusive: refreshMock }))
+vi.mock('./use-board-seniors', async (orig) => ({
+  ...(await orig<typeof import('./use-board-seniors')>()),
+  refreshBoardSeniorsOnNotExclusive: refreshMock,
+}))
 
 import { useInterviewMove } from './use-interview-move'
 
 const KEY = ['interviews', 'all'] as const
+/** Every board, not the selector's list (use-board-seniors.spec.ts proves the predicate). */
+const BOARDS = { queryKey: ['interviews'], predicate: expect.any(Function) }
 const S1 = '11111111-1111-4111-8111-111111111111'
 const S2 = '22222222-2222-4222-8222-222222222222'
 const PROJECT = '33333333-3333-4333-8333-333333333333'
@@ -247,7 +252,7 @@ describe('useInterviewMove — move', () => {
     })
     await flush()
 
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: KEY })
+    expect(invalidate).toHaveBeenCalledWith(BOARDS)
   })
 })
 
@@ -321,7 +326,7 @@ describe('useInterviewMove — failure', () => {
     expect(qc.getQueryData(KEY)).toEqual(before)
     expect(toastMock.error).toHaveBeenCalledTimes(1)
     expect(refreshMock).toHaveBeenCalledWith(qc, error)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: KEY })
+    expect(invalidate).toHaveBeenCalledWith(BOARDS)
     expect(toastMock.custom).not.toHaveBeenCalled()
   })
 
@@ -472,7 +477,7 @@ describe('useInterviewMove — hire', () => {
     })
     expect(resolved).toEqual(hired)
     expect(find(qc, 'a')).toEqual(hired)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: KEY })
+    expect(invalidate).toHaveBeenCalledWith(BOARDS)
     renderLastSnackbar()
     expect(screen.getByRole('status')).toHaveTextContent('Перенесено на стадію «Найнято»')
     expect(screen.queryByRole('button')).toBeNull()
@@ -494,7 +499,7 @@ describe('useInterviewMove — hire', () => {
     })
 
     expect(caught).toBe(error)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: KEY })
+    expect(invalidate).toHaveBeenCalledWith(BOARDS)
     expect(refreshMock).toHaveBeenCalledWith(qc, error)
     expect(toastMock.error).not.toHaveBeenCalled()
     expect(toastMock.custom).not.toHaveBeenCalled()

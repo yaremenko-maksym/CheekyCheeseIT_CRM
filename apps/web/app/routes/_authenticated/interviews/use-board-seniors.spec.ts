@@ -28,7 +28,11 @@ const { getMock } = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/axios', () => ({ api: { get: getMock } }))
 
-import { refreshBoardSeniorsOnNotExclusive, useBoardSeniors } from './use-board-seniors'
+import {
+  invalidateBoards,
+  refreshBoardSeniorsOnNotExclusive,
+  useBoardSeniors,
+} from './use-board-seniors'
 
 const SENIOR: BoardSeniorDto = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -119,5 +123,25 @@ describe('refreshBoardSeniorsOnNotExclusive (S4)', () => {
     const invalidate = vi.spyOn(qc, 'invalidateQueries')
     refreshBoardSeniorsOnNotExclusive(qc, error)
     expect(invalidate).not.toHaveBeenCalled()
+  })
+})
+
+describe('invalidateBoards', () => {
+  it('makes every board stale and leaves the selector and other lists alone', () => {
+    const qc = new QueryClient()
+    const keys = [
+      ['interviews', 'all'],
+      ['interviews', 's-1'],
+      ['interviews', 'seniors'],
+      ['projects'],
+    ]
+    for (const key of keys) qc.setQueryData(key, [])
+    invalidateBoards(qc)
+    expect(keys.map((key) => qc.getQueryState(key)?.isInvalidated)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ])
   })
 })

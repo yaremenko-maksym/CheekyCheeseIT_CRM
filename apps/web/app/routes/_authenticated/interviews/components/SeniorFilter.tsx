@@ -8,6 +8,8 @@ export interface SeniorFilterProps {
   /** ALL_SENIORS or a senior id. */
   value: string
   seniors: readonly BoardSeniorDto[]
+  /** Names an open board that the list does not offer (an archived senior opened by a link). */
+  boardSeniorName?: string | undefined
   onChange: (value: string) => void
 }
 
@@ -15,10 +17,16 @@ export interface SeniorFilterProps {
  * The chip «Сеньйор: усі». A native select lies over the chip, invisible, so the platform picker opens on
  * every device (a bottom list on phones) and keyboard and screen readers get a real listbox.
  */
-export function SeniorFilter({ value, seniors, onChange }: SeniorFilterProps): React.JSX.Element {
+export function SeniorFilter({
+  value,
+  seniors,
+  boardSeniorName,
+  onChange,
+}: SeniorFilterProps): React.JSX.Element {
   const { t } = useLingui()
-  const name = seniors.find((s) => s.id === value)?.displayName
-  const label = name ? t`Сеньйор: ${name}` : t`Сеньйор: усі`
+  const listed = value === ALL_SENIORS || seniors.some((s) => s.id === value)
+  const name = seniors.find((s) => s.id === value)?.displayName ?? boardSeniorName ?? '…'
+  const label = value === ALL_SENIORS ? t`Сеньйор: усі` : t`Сеньйор: ${name}`
 
   return (
     <div className="relative inline-flex max-w-full [&:has(select:focus-visible)>span]:ring-2 [&:has(select:focus-visible)>span]:ring-ring">
@@ -36,6 +44,8 @@ export function SeniorFilter({ value, seniors, onChange }: SeniorFilterProps): R
         className="absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
       >
         <option value={ALL_SENIORS}>{t`усі`}</option>
+        {/* Without it the select would show «усі», and picking «усі» would change nothing. */}
+        {!listed && <option value={value}>{name}</option>}
         {seniors.map((s) => (
           <option key={s.id} value={s.id}>
             {s.displayName}

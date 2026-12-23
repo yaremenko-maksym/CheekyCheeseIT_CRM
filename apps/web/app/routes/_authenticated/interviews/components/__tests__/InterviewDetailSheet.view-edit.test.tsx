@@ -50,6 +50,7 @@ const INTERVIEW = {
 
 const BOARD_KEY = ['interviews', INTERVIEW.seniorId]
 const SENIORS_KEY = ['interviews', 'seniors']
+const BOARDS = { queryKey: ['interviews'], predicate: expect.any(Function) }
 
 type Options = Partial<Omit<InterviewDetailSheetProps, 'interview' | 'boardQueryKey'>>
 
@@ -83,6 +84,7 @@ function setup(options: Options = {}) {
     canDelete: true,
     canViewRecordings: false,
     leaveRef: null,
+    gone: false,
     ...options,
   }
   const view = render(
@@ -168,7 +170,7 @@ describe('InterviewDetailSheet — save', () => {
     expect(await screen.findByRole('heading', { name: 'Acme Labs' })).toBeInTheDocument()
     expect(screen.getByText('Rust')).toBeInTheDocument()
     expect(toast.success).toHaveBeenCalledWith('Співбесіду збережено')
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: BOARD_KEY })
+    expect(invalidate).toHaveBeenCalledWith(BOARDS)
 
     // The form is clean: re-entering edit shows the saved values with Save disabled.
     await user.click(screen.getByRole('button', { name: 'Редагувати' }))
@@ -244,6 +246,50 @@ describe('InterviewDetailSheet — save', () => {
   })
 })
 
+describe('InterviewDetailSheet — the question, a gone card and the focus', () => {
+  it('Escape on the question goes back to the form with the typed text', async () => {
+    const leaveRef = createRef<LeaveInterviewDetail>()
+    const next = vi.fn()
+    const { user, props } = setup({ presentation: 'inline', leaveRef })
+    await user.type(await openEdit(user), ' Labs')
+    act(() => leaveRef.current?.(next))
+    await screen.findByTestId('confirm-unsaved-dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByTestId('confirm-unsaved-dialog')).not.toBeInTheDocument(),
+    )
+    expect(screen.getByDisplayValue('Acme Labs')).toBeInTheDocument()
+    expect(next).not.toHaveBeenCalled()
+    expect(props.onClose).not.toHaveBeenCalled()
+  })
+
+  it('a gone card closes a read view', async () => {
+    const { props, rerender } = setup()
+    await screen.findByRole('heading', { name: 'Acme' })
+    expect(props.onClose).not.toHaveBeenCalled()
+    rerender({ gone: true })
+    expect(props.onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a gone card keeps a dirty form open until «Скасувати»', async () => {
+    const { user, props, rerender } = setup()
+    await user.type(await openEdit(user), ' Labs')
+    rerender({ gone: true })
+    expect(props.onClose).not.toHaveBeenCalled()
+    expect(screen.getByDisplayValue('Acme Labs')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(props.onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a mode switch in the inline panel keeps the focus inside it', async () => {
+    const { user } = setup({ presentation: 'inline' })
+    await openEdit(user)
+    expect(screen.getByTestId('interview-detail-sheet')).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(screen.getByTestId('interview-detail-sheet')).toHaveFocus()
+  })
+})
+
 describe('InterviewDetailSheet — delete', () => {
   async function confirmDelete(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByRole('button', { name: 'Видалити співбесіду' }))
@@ -251,13 +297,13 @@ describe('InterviewDetailSheet — delete', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Видалити' }))
   }
 
-  it('a delete closes the sheet and invalidates the board key only', async () => {
+  it('a delete closes the sheet and invalidates the boards only', async () => {
     vi.mocked(api.delete).mockResolvedValueOnce({ data: undefined })
     const { user, props, invalidate } = setup()
     await confirmDelete(user)
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
     expect(api.delete).toHaveBeenCalledWith(`/interviews/${INTERVIEW.id}`)
-    expect(invalidate.mock.calls).toEqual([[{ queryKey: BOARD_KEY }]])
+    expect(invalidate.mock.calls).toEqual([[BOARDS]])
   })
 
   it('a failed delete keeps the confirm open', async () => {

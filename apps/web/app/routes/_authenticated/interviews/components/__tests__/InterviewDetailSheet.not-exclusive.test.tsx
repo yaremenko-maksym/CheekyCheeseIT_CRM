@@ -132,7 +132,8 @@ describe('InterviewDetailSheet — a refused write', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Зберегти' })).toBeEnabled())
     expect(isStale(BOARD_KEY)).toBe(true)
     expect(isStale(SENIORS_KEY)).toBe(false)
-    expect(isStale(OTHER_BOARD_KEY)).toBe(false)
+    // the same card is also on «усі» or on its senior's own board
+    expect(isStale(OTHER_BOARD_KEY)).toBe(true)
   })
 })
 
