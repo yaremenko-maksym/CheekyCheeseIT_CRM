@@ -19,7 +19,7 @@
  * `buildSelfView(USERS.drop)`.
  */
 
-import { test, expect } from './fixtures'
+import { test, expect, TEAMS, DROP_TEAM } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 // CRM root, anchored on the WHOLE url — matches `/` (and `/?x`) but NOT `/team` etc.
@@ -144,7 +144,7 @@ test.describe('Drop RBAC visibility — AC8 (phase 3 update)', () => {
     asDrop: page,
   }) => {
     // Go straight to the DROP team detail page (fixture DROP_TEAM id).
-    await page.goto('/team/drop-team-1-id')
+    await page.goto(`/team/${DROP_TEAM.id}`)
     const main = page.locator('main')
     await expect(main.getByRole('heading', { level: 1, name: 'Drop Team Alpha' })).toBeVisible({
       timeout: 8_000,
@@ -237,8 +237,8 @@ test.describe('Drop RBAC visibility — AC8 (phase 3 update)', () => {
     // ADMIN (and HR) would lose the «back» affordance.
     // Use direct goto with the fixture team id (TEAMS[0].id = 'team-1-id') to avoid
     // clicking the card which has a z-20 overlay div that intercepts pointer events.
-    await page.goto('/team/team-1-id')
-    await expect(page).toHaveURL(/\/team\/team-1-id/, { timeout: 8_000 })
+    await page.goto(`/team/${TEAMS[0]!.id}`)
+    await expect(page).toHaveURL(new RegExp(`/team/${TEAMS[0]!.id}`), { timeout: 8_000 })
     // back-button must be present for ADMIN
     await expect(page.getByTestId('back-button')).toBeVisible({ timeout: 8_000 })
   })

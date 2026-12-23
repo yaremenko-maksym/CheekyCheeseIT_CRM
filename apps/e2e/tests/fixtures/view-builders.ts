@@ -22,6 +22,16 @@ function profileExtras(user: MockUser) {
   }
 }
 
+/**
+ * The profile DTO's `user`. The API never sends `locale` (profile-view.util `FilteredUser` omits it);
+ * it does send `updatedAt`, which `userProfileSchema` does not declare, so the typed client cannot
+ * read it. Both are left out so the body passes `userWithPermissionsResponseSchema` key for key.
+ */
+function profileUser(user: MockUser) {
+  const { locale: _locale, updatedAt: _updatedAt, ...rest } = user
+  return { ...rest, ...profileExtras(user) }
+}
+
 /** Full admin viewing anyone: all tabs + all actions */
 export function buildAdminViewingUser(targetUser: MockUser): object {
   // ADMIN viewing non-ADMIN: includes 'contract' tab (A3-2).
@@ -35,7 +45,7 @@ export function buildAdminViewingUser(targetUser: MockUser): object {
   const legendField =
     targetUser.role === 'SENIOR' || targetUser.role === 'DROP' ? { legend: true as const } : {}
   return {
-    user: { ...targetUser, ...profileExtras(targetUser) },
+    user: profileUser(targetUser),
     permissions: {
       tabs: [
         'overview',
@@ -76,7 +86,7 @@ export function buildHrViewingSenior(senior: (typeof USERS)[keyof typeof USERS])
   // for a SENIOR target (mirrors users-access.service.ts).
   const resumeTab = senior.role === 'SENIOR' ? ['resume'] : []
   return {
-    user: { ...senior, ...profileExtras(senior) },
+    user: profileUser(senior),
     permissions: {
       tabs: ['overview', 'projects', 'team', ...resumeTab],
       actions: [],
@@ -133,7 +143,7 @@ export function buildSelfView(user: MockUser): object {
   const isShareRole = user.role === 'SENIOR' || user.role === 'ADMIN' || user.role === 'DROP'
 
   return {
-    user: { ...user, ...profileExtras(user) },
+    user: profileUser(user),
     permissions: {
       tabs,
       actions: [],
