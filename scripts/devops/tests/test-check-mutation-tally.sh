@@ -317,4 +317,56 @@ assert_green "a clean night prints survivors=0 and not_verified=0" \
   --contains "not_verified=0" \
   -- node "$GUARD" "$ALL_FOUR"
 
+# PR #1769 round 2 (SO3-1): the retry mutates whole LINES, so it re-generates
+# neighbours of the tool failure. A neighbour the first pass KILLED that survives
+# the retry is a survivor, as the gate counts it (`retrySurvivorsForFirstPass`);
+# it leaves its first-pass status. One that also survived the first pass is not
+# counted twice. (new_reports writes every mutant at one identity key, and
+# new_retry writes one Survived mutant at that same key.)
+RETRY_NEIGHBOUR="$(new_reports retry-neighbour Killed)"
+new_retry "$RETRY_NEIGHBOUR" Survived
+assert_red_signal "a retry survivor the first pass killed is a survivor, as the gate counts it" \
+  --contains "result=failure" \
+  --contains "reason=survivors" \
+  --contains "detail=1 surviving mutant(s) across 4 report(s); 3 killed" \
+  --contains "survivors=1" \
+  -- node "$GUARD" "$RETRY_NEIGHBOUR"
+
+RETRY_DUPLICATE="$(new_reports retry-duplicate Survived)"
+new_retry "$RETRY_DUPLICATE" Survived
+assert_red_signal "a retry survivor that also survived the first pass is counted once" \
+  --contains "reason=survivors" \
+  --contains "detail=1 surviving mutant(s) across 4 report(s); 3 killed" \
+  --contains "survivors=1" \
+  -- node "$GUARD" "$RETRY_DUPLICATE"
+
+# PR #1769 round 2 (SO3-2): a report that parses but holds no mutant measured
+# nothing. It is unreadable, the night is incomplete, and a file entry that is
+# not an object does not throw.
+# $1 = case name, $2 = the literal JSON of @crm/shared's report; the other three
+# packages get one Killed mutant each.
+empty_shared() {
+  local dir
+  dir="$(new_named_reports "$1" -crm-inference.report.json -crm-api.report.json -crm-web.report.json)"
+  printf '%s\n' "$2" >"$dir/mutation-report-x/-crm-shared.report.json"
+  printf '%s' "$dir"
+}
+for body in '{}' '{"files":{}}' '{"files":{"src/a.ts":null}}' 'null' '{"files":{"src/a.ts":{"mutants":"x"}}}'; do
+  dir="$(empty_shared "empty-$RANDOM" "$body")"
+  assert_red_signal "a report with no mutant in it ($body) is unreadable, not a verified package" \
+    --contains "result=failure" \
+    --contains "reason=incomplete" \
+    --contains "1 mutation report(s) could not be parsed or held no mutants" \
+    --contains "unreadable=1" \
+    --not-contains "TypeError" \
+    -- node "$GUARD" "$dir"
+done
+
+NON_OBJECT_BESIDE_REAL="$(empty_shared non-object-beside-real '{"files":{"src/a.ts":null,"src/b.ts":{"mutants":[{"id":"1","mutatorName":"ConditionalExpression","replacement":"true","status":"Killed","testsCompleted":1,"location":{"start":{"line":1,"column":1},"end":{"line":1,"column":2}}}]}}}')"
+assert_green "a non-object file entry beside a real one is skipped, not a crash" \
+  --contains "result=success" \
+  --contains "unreadable=0" \
+  --not-contains "TypeError" \
+  -- node "$GUARD" "$NON_OBJECT_BESIDE_REAL"
+
 guard_test_summary "test-check-mutation-tally.sh"

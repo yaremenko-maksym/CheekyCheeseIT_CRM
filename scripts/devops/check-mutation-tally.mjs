@@ -122,6 +122,9 @@ function packageState(stem) {
     perPackage.set(stem, {
       counts: { ...ZERO_COUNTS },
       firstPass: [],
+      // Every other first-pass mutant's status by identity key: a retry survivor
+      // that is not a first-pass tool failure leaves this status (SO3-1).
+      firstPassStatus: new Map(),
       retryKilled: new Set(),
       retrySurvived: new Set(),
       reports: 0,
@@ -135,6 +138,16 @@ function packageState(stem) {
 // replacement — Stryker's ids are per-run, so ids never match across runs).
 const mutantKey = (file, m) =>
   `${file}|${m.location?.start?.line}:${m.location?.start?.column}-${m.location?.end?.line}:${m.location?.end?.column}|${m.mutatorName}|${m.replacement ?? ''}`
+// A report's mutants as [file, mutant] pairs. A file entry or mutant that is not
+// an object, or `mutants` that is not an array, holds nothing and never throws.
+const isObject = (v) => v !== null && typeof v === 'object'
+const mutantsOf = (report) =>
+  Object.entries(isObject(report) && isObject(report.files) ? report.files : {}).flatMap(
+    ([file, f]) =>
+      isObject(f) && Array.isArray(f.mutants)
+        ? f.mutants.filter(isObject).map((m) => [file, m])
+        : [],
+  )
 
 function walk(dir) {
   if (!existsSync(dir)) return
@@ -150,12 +163,10 @@ function walk(dir) {
       const state = packageState(entry.name.slice(0, -'.retry.json'.length))
       try {
         const retry = JSON.parse(readFileSync(full, 'utf8'))
-        for (const [file, f] of Object.entries(retry.files ?? {})) {
-          for (const m of f.mutants ?? []) {
-            const kind = classifyMutant(m)
-            if (kind === 'killed') state.retryKilled.add(mutantKey(file, m))
-            else if (kind === 'survived') state.retrySurvived.add(mutantKey(file, m))
-          }
+        for (const [file, m] of mutantsOf(retry)) {
+          const kind = classifyMutant(m)
+          if (kind === 'killed') state.retryKilled.add(mutantKey(file, m))
+          else if (kind === 'survived') state.retrySurvived.add(mutantKey(file, m))
         }
       } catch {
         /* nothing cleared */
@@ -173,11 +184,19 @@ function walk(dir) {
       state.unreadable++
       continue
     }
+    const mutants = mutantsOf(report)
+    if (mutants.length === 0) {
+      // A report that parses but holds no mutant measured nothing (`{}`,
+      // `{"files":{}}`): unreadable, not a verified package (PR #1769, SO3-2).
+      state.unreadable++
+      continue
+    }
     state.reports++
-    for (const [file, entry2] of Object.entries(report.files ?? {})) {
-      for (const mutant of entry2.mutants ?? []) {
-        if (classifyMutant(mutant) === 'tool-failure') state.firstPass.push(mutantKey(file, mutant))
-        else if (mutant.status in state.counts) state.counts[mutant.status]++
+    for (const [file, mutant] of mutants) {
+      if (classifyMutant(mutant) === 'tool-failure') state.firstPass.push(mutantKey(file, mutant))
+      else {
+        state.firstPassStatus.set(mutantKey(file, mutant), mutant.status)
+        if (mutant.status in state.counts) state.counts[mutant.status]++
       }
     }
   }
@@ -186,10 +205,23 @@ function walk(dir) {
 walk(root)
 // After the walk: a retry file may sort before or after its report.
 for (const state of perPackage.values()) {
+  const toolFailures = new Set(state.firstPass)
   for (const key of state.firstPass) {
     if (state.retryKilled.has(key)) state.counts.ToolFailure++
     else if (state.retrySurvived.has(key)) state.counts.Survived++
     else state.counts.NotVerified++
+  }
+  // The retry mutates whole LINES, so it re-generates the tool failure's
+  // neighbours. One that survives the retry is a survivor, as the gate counts it
+  // (`retrySurvivorsForFirstPass` in mutation-gate.mjs): it leaves its first-pass
+  // status (a neighbour the first pass killed), and one that already survived
+  // the first pass is not counted twice (PR #1769, SO3-1).
+  for (const key of state.retrySurvived) {
+    if (toolFailures.has(key)) continue
+    const before = state.firstPassStatus.get(key)
+    if (before === 'Survived') continue
+    if (before in state.counts) state.counts[before]--
+    state.counts.Survived++
   }
 }
 
@@ -296,7 +328,7 @@ if (sweep === 'skipped') {
   }
 } else if (unreadable > 0) {
   result = 'failure'
-  detail = `${unreadable} mutation report(s) could not be parsed — the sweep's own output is unreadable, so the night is unverified`
+  detail = `${unreadable} mutation report(s) could not be parsed or held no mutants — the sweep's own output is unreadable, so the night is unverified`
   reason = 'incomplete'
 } else if (reportFiles === 0) {
   result = 'failure'
@@ -334,6 +366,8 @@ console.log(`missing_packages=${unverifiedPackages.join(', ')}`)
 // Numbers for the night summary, so no step parses `detail` prose (PR #1769, SO-1).
 console.log(`survivors=${counts.Survived}`)
 console.log(`not_verified=${counts.NotVerified}`)
+// Reports that could not be parsed or held no mutant, so the digest can name that cause.
+console.log(`unreadable=${unreadable}`)
 // stderr, not stdout: the workflow appends stdout to $GITHUB_OUTPUT, where a
 // line that is not `key=value` fails the step. stderr still lands in the log.
 console.error(`tool failures: ${counts.ToolFailure}`)
