@@ -491,9 +491,10 @@ SELECT count(*) FROM job_collection_cycles WHERE status = 'OPEN' AND started_at 
 SELECT status, outcome, count(*) FROM job_bridge_deliveries GROUP BY 1, 2;
 ```
 
-API log, last day (`docker logs --since 24h crm-api-1`): count `db_state=42703`, `db_state=42P01` and
-`Job sourcing cron step failed`. Each must be 0 before any wave. `docker logs` covers only the current container, so
-after a deploy the window starts at the restart.
+API log, last day (`docker logs --since 24h crm-api-1`): count `db_state=42703`, `db_state=42P01`,
+`Job sourcing cron step failed` and `skipped until the next pass` (the health pass left out a source because its write
+was deadlocked on every try). Each must be 0 before any wave. `docker logs` covers only the current container, so after
+a deploy the window starts at the restart.
 
 **Not checkable yet (not built):** DOU shadow decisions against fixtures, backfill checksums and decision joins, cost
 against provider usage. Each becomes a check when its feature lands; until then the plan's 8.3 items that need them are
