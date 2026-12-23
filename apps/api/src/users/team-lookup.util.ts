@@ -27,8 +27,8 @@ async function firstTeamOf(
 
 /**
  * The regular (non-DROP) team the SENIOR pair-archive acts on: the live one for the archive and
- * its preview, the archived one for the pair-unarchive. A drop-team-only senior has none: his drop
- * team belongs to the drop's cascade.
+ * its preview, the one archived last for the pair-unarchive. A drop-team-only senior has none: his
+ * drop team belongs to the drop's cascade.
  */
 export function seniorRegularTeamId(
   db: Db,
@@ -36,7 +36,7 @@ export function seniorRegularTeamId(
   archived: boolean,
 ): Promise<string | null> {
   const state = archived ? isNotNull(teams.archivedAt) : isNull(teams.archivedAt)
-  return firstTeamOf(db, seniorId, and(ne(teams.type, 'DROP'), state), [])
+  return firstTeamOf(db, seniorId, and(ne(teams.type, 'DROP'), state), [desc(teams.archivedAt)])
 }
 
 /**

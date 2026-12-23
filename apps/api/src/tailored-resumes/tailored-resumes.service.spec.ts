@@ -703,7 +703,14 @@ describe('list (batch GET)', () => {
       }),
       code: '42501',
     },
-    { name: 'an error without a SQLSTATE', error: new Error('secret'), code: undefined },
+    {
+      name: 'a lost connection, wrapped by drizzle',
+      error: Object.assign(new Error('Failed query: secret'), {
+        cause: Object.assign(new Error('secret'), { code: 'ECONNRESET' }),
+      }),
+      code: 'ECONNRESET',
+    },
+    { name: 'an error without a code', error: new Error('secret'), code: undefined },
   ])('CR-L-2: the answer is given although it cannot be stored: $name', async ({ error, code }) => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const { svc, db } = make({

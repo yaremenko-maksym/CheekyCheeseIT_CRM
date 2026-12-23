@@ -448,6 +448,9 @@ export const archiveImpactSchema = z.union([
     // out of scope for this pass.
     juniorsAffected: z.number().int().nonnegative().optional(),
     hrAccountantsOnTeam: z.number().int().nonnegative().optional(),
+    // DROP only: the active senior the cascade detaches from the team without archiving them
+    // (every one of them, comma-separated, as `seniorName` of the drop-team variant below).
+    detachedSeniorName: z.string().nullable().optional(),
     noDependencies: z.boolean().optional(),
     // task-archive-pending-modal (AC2): earned-but-unpaid rows that will
     // stay in the system after this archive. Empty/absent ⇒ modal renders

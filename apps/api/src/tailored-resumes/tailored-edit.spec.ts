@@ -416,13 +416,26 @@ describe('renderEdit', () => {
     expect(updates[0]?.sql).toContain(`pdf_status = 'FAILED'`)
   })
 
-  it('the publish tx throws after the upload: own object deleted, FAILED written', async () => {
-    const t = deps({ row: claimed })
+  // The COMMIT may be applied although its reply was lost: the row then names this object.
+  it.each([
+    ['before anything was written', false],
+    ['after the COMMIT was applied, its reply lost', true],
+  ])('the publish tx throws %s: both objects kept, FAILED tried', async (_l, applied) => {
+    const t = deps({
+      row: claimed,
+      lockRow: { pdf_s3_key: 'prev.pdf', pdf_render_started_at: FRESH },
+    })
     renderAccepted.mockResolvedValueOnce(accepted)
-    t.transaction.mockRejectedValueOnce(new Error('db gone'))
+    t.transaction.mockImplementationOnce(async (cb) => {
+      if (applied) await cb({ execute: t.execute })
+      throw new Error('Connection terminated unexpectedly')
+    })
     await renderEdit(t.d, ROW, RENDER)
-    expect(t.s3.delete.mock.calls).toEqual([[key]])
-    expect(t.qs.at(-1)?.sql).toContain(`pdf_status = 'FAILED'`)
+    expect(t.qs.some((q) => q.sql.includes(`pdf_status = 'READY'`))).toBe(applied)
+    expect(t.s3.delete).not.toHaveBeenCalled()
+    const last = t.qs.at(-1)?.sql
+    expect(last).toContain(`pdf_status = 'FAILED'`)
+    expect(last).toContain(`pdf_status = 'RUNNING'`)
   })
 
   it('writing FAILED itself fails: logged, never rejects', async () => {

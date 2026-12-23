@@ -125,6 +125,13 @@
   color: b60205
   description: 'Nightly 1000-iteration ledger concurrency spec red on main'
 
+# Audit F4. Same fallback-channel reasoning as deploy-broken: the monthly
+# restore drill alert (restore-drill.yml) lands here when
+# TELEMETRY_ISSUES_PAT is absent.
+- name: restore-drill-red
+  color: b60205
+  description: 'Monthly backup restore drill failed or could not run'
+
 - name: pm-blocker
   color: FF0000
   description: 'Agent wrote .blocked.md — Master must resolve it'

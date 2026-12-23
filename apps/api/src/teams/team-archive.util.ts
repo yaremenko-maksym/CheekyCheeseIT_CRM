@@ -83,6 +83,8 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
 /**
  * Pair-unarchive: restore SENIOR + team, on a drop team DROP + team. Projects remain archived, and
  * the senior a drop archive detached stays off the team (re-added via the Teams page).
+ * The pair brings back ONE team, so a restore of another archived team of the same person is refused
+ * (TEAM_RESTORES_ANOTHER_TEAM); `unarchivePairTx` checks that under the user row lock.
  */
 export async function unarchiveTeam(
   deps: TeamArchiveDeps,
@@ -105,7 +107,7 @@ export async function unarchiveTeam(
   if (!pairedId) {
     throw apiError(onDropTeam ? 'DROP_NOT_FOUND' : 'SENIOR_NOT_FOUND', HttpStatus.NOT_FOUND)
   }
-  await deps.usersService.unarchive(pairedId, currentUser.id, currentUser)
+  await deps.usersService.unarchive(pairedId, currentUser.id, currentUser, team.id)
   return deps.findOne(teamId, currentUser)
 }
 
@@ -137,15 +139,15 @@ export async function getTeamArchiveImpact(
         and(eq(teamMembers.teamId, teamId), eq(users.role, 'DROP'), isNull(teamMembers.leftAt)),
       )
       .then((rows) => rows[0])
-    // Active senior (informational only — gets detached without archive).
-    const seniorRow = await deps.db
+    // Active senior (informational only — gets detached without archive). Can be two: a role change
+    // makes a SENIOR of an HR who is on the team, and `detachActiveSeniors` detaches both.
+    const seniorRows = await deps.db
       .select({ id: users.id, displayName: users.displayName })
       .from(teamMembers)
       .innerJoin(users, eq(users.id, teamMembers.userId))
       .where(
         and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
       )
-      .then((rows) => rows[0])
     // Active HR/Accountant count. task-archive-pending-modal (AC9): these
     // are NOT detached by `archiveDropTeam` any more — they keep their
     // membership and keep earning. Kept as "how many are on this team" for
@@ -180,13 +182,13 @@ export async function getTeamArchiveImpact(
       teamName: team.name,
       // Keep `seniorName` for legacy clients — empty if no senior attached.
       // The new `dropName` field is what the v2 UI keys on.
-      seniorName: seniorRow?.displayName ?? '',
+      seniorName: seniorRows.map((row) => row.displayName).join(', '),
       projectsCount: dropProjects.length,
       projectNames: dropProjects.map((p) => p.name),
       membersAffected: others.length,
       teamType: 'DROP',
       dropName: dropRow?.displayName ?? '',
-      seniorWillBeDetached: !!seniorRow,
+      seniorWillBeDetached: seniorRows.length > 0,
       pendingTransactions: dropPendingTransactions,
     }
   }

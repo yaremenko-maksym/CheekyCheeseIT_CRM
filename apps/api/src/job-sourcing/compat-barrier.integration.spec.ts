@@ -20,11 +20,8 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { DouRssProvider } from './dou.provider'
-import {
-  JobSourcingService,
-  LEGACY_POSTING_RETENTION_DAYS,
-  POSTING_RETENTION_DAYS,
-} from './job-sourcing.service'
+import { JobSourcingService } from './job-sourcing.service'
+import { LEGACY_POSTING_RETENTION_DAYS, POSTING_RETENTION_DAYS } from './retention'
 import { JobSourceBudgetExhaustedError } from './source-budget.error'
 import { BRIDGE_FLAG_VALUES, bridgeConfig } from './bridge-flag.test-helper'
 import { JobRunLedger } from './ownership/job-run-ledger'

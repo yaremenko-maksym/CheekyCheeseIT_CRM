@@ -18,7 +18,7 @@
  *   useNotificationsList({ enabled: isComplete })
  */
 import { useQuery, type QueryClient } from '@tanstack/react-query'
-import type { OnboardingStatusDto } from '@crm/shared'
+import type { OnboardingStatusDto, SessionUser } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 
@@ -62,15 +62,23 @@ export async function fetchOnboardingStatus(): Promise<OnboardingStatusDto> {
  * After a wizard step the API has accepted: its 2xx is the answer for that step, so the cached status
  * takes it over at once. When the refetch then fails, the wizard and the gate still go on instead of
  * holding the user on the old "required" (PR #1730 QA-M-1, QA-L-1).
+ *
+ * `userId` is the account the step was sent for. Another one can be signed in from another tab before
+ * the answer arrives, and the cached status is then theirs: it is not touched (PR #1730 SR-L-2).
+ * Nor is it when either side is unknown.
  */
 export async function confirmOnboardingStep(
   queryClient: QueryClient,
+  userId: string | undefined,
   done: Partial<Pick<OnboardingStatusDto, 'requiresContract' | 'requiresTos'>>,
 ): Promise<void> {
-  queryClient.setQueryData<OnboardingStatusDto>(
-    ['onboarding-status'],
-    (status) => status && { ...status, ...done },
-  )
+  const signedIn = queryClient.getQueryData<SessionUser | null>(['auth', 'me'])
+  if (signedIn && signedIn.id === userId) {
+    queryClient.setQueryData<OnboardingStatusDto>(
+      ['onboarding-status'],
+      (status) => status && { ...status, ...done },
+    )
+  }
   await queryClient.invalidateQueries({ queryKey: ['onboarding-status'] })
 }
 

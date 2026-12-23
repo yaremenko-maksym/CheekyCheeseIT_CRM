@@ -1,66 +1,119 @@
 import type { Page } from '@playwright/test'
 import { type MockUser } from './mock-data'
-import { API_RE, jsonOk } from './route-helpers'
+import { API_RE, jsonOk, jsonValid } from './route-helpers'
+import { adminSummarySchema } from '../../../../packages/shared/src/schemas/admin'
+import { cashPartiesResponseSchema } from '../../../../packages/shared/src/schemas/finance/cash-parties'
+import { salaryPartsResponseSchema } from '../../../../packages/shared/src/schemas/finance/income'
+import { salaryRecipientsResponseSchema } from '../../../../packages/shared/src/schemas/finance/salary-recipients'
+import {
+  payoutRequestSchema,
+  transactionSchema,
+} from '../../../../packages/shared/src/schemas/finance/transaction'
+import {
+  financeSummarySchema,
+  seniorSummarySchema,
+} from '../../../../packages/shared/src/schemas/finance/reports'
 import { MAKSYM_ID } from './api-helpers/common'
+
+// A TransactionDto as loadTransactionForViewer sends it. shortcut: a fixed UUID, not the URL id,
+// because several specs use non-UUID ids like 'tx-1' that the real API would refuse with 400.
+const MOCK_TRANSACTION = {
+  id: 'e2000000-0000-4000-8000-000000000001',
+  type: 'SENIOR_INCOME',
+  status: 'PENDING',
+  amount: '100.00',
+  currency: 'USDT',
+  senderId: null,
+  senderLabel: null,
+  senderName: null,
+  receiverId: null,
+  receiverLabel: null,
+  receiverName: null,
+  projectId: null,
+  projectName: null,
+  payoutRequestId: null,
+  seniorSharePercent: null,
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+  txHash: null,
+  validatedBy: null,
+  validatedAt: null,
+  rejectionReason: null,
+  notes: null,
+  salaryMonth: null,
+  txDate: null,
+  createdBy: null,
+  txFromAddress: null,
+  createdAt: '2026-05-01T10:00:00.000Z',
+  updatedAt: '2026-05-01T10:00:00.000Z',
+}
+
+// A PayoutRequestDto as payout-request-read.service findPayoutRequest sends it.
+const MOCK_PAYOUT_REQUEST = {
+  id: 'e2000000-0000-4000-8000-000000000002',
+  seniorId: MAKSYM_ID,
+  seniorName: 'Maksym Yaremenko',
+  incomeAmount: '100.00',
+  payableAmount: '60.00',
+  contractAddress: '0x0000000000000000000000000000000000000000',
+  txHash: null,
+  txFromAddress: null,
+  status: 'PENDING',
+  transactions: [],
+  createdAt: '2026-05-01T10:00:00.000Z',
+  updatedAt: '2026-05-01T10:00:00.000Z',
+}
 
 export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // Finance — real API paths (no /finance/ prefix for transactions/payout-requests)
+  // Every transaction write answers `findOne` (loadTransactionForViewer → mapTx), a TransactionDto.
   await page.route(new RegExp(`${API_RE}/transactions/senior-income/([^/?]+)$`), (r) =>
-    jsonOk(r, { id: r.request().url().split('/').at(-1), status: 'PENDING' }),
+    jsonValid(r, transactionSchema, MOCK_TRANSACTION),
   )
   await page.route(new RegExp(`${API_RE}/transactions/([^/?]+)/(validate|pay|admin-edit)$`), (r) =>
-    jsonOk(r, { id: r.request().url().split('/').at(-2), status: 'VALIDATED' }),
+    jsonValid(r, transactionSchema, { ...MOCK_TRANSACTION, status: 'VALIDATED' }),
   )
   await page.route(new RegExp(`${API_RE}/transactions/([^/?]+)$`), (r) => {
+    // transaction-trash.service adminDeleteTransaction answers `{ deleted: true }`; no schema.
     if (r.request().method() === 'DELETE') return jsonOk(r, { deleted: true })
-    if (r.request().method() === 'POST') return jsonOk(r, { id: 'tx-new', status: 'PENDING' }, 201)
-    return jsonOk(r, { id: r.request().url().split('/').at(-1), status: 'PENDING' })
+    // POST /transactions/<kind> (admin-income, senior-income, expense, salary, …): 201 + the DTO.
+    if (r.request().method() === 'POST')
+      return jsonValid(r, transactionSchema, MOCK_TRANSACTION, 201)
+    return jsonValid(r, transactionSchema, MOCK_TRANSACTION)
   })
+  // No bare POST /transactions exists in the API, so only the list is mocked.
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
-    r.request().method() === 'POST'
-      ? jsonOk(r, { id: 'tx-new', status: 'PENDING' }, 201)
-      : jsonOk(r, []),
+    jsonValid(r, transactionSchema.array(), []),
   )
+  // Every payout-request write answers `findPayoutRequest`, a PayoutRequestDto.
   await page.route(new RegExp(`${API_RE}/payout-requests/([^/?]+)/pay$`), (r) =>
-    jsonOk(r, { id: r.request().url().split('/').at(-2), status: 'PAID' }),
+    jsonValid(r, payoutRequestSchema, { ...MOCK_PAYOUT_REQUEST, status: 'PAID' }),
   )
-  // Phase 8 v2 (PR #253, AC3) — manual-confirm endpoint (ADMIN only).
-  // Must be registered BEFORE the generic /payout-requests/:id$ route so PATCH
-  // requests to /manual-confirm don't accidentally fall through to the generic
-  // id-handler (LIFO: last-registered wins). Default: 200 success with method echo.
+  // Phase 8 v2 (PR #253, AC3) — manual-confirm endpoint (ADMIN only), a @Post: 201.
+  // Must be registered BEFORE the generic /payout-requests/:id$ route (LIFO: last-registered wins).
   await page.route(new RegExp(`${API_RE}/payout-requests/([^/?]+)/manual-confirm$`), (r) => {
     if (r.request().method() !== 'POST') return r.fallback()
-    const body = JSON.parse(r.request().postData() ?? '{}') as Record<string, unknown>
-    const payoutId = r.request().url().split('/').slice(-2, -1)[0]
-    return jsonOk(r, {
-      id: payoutId,
-      status: 'PAID',
-      method: body.method ?? 'ADMIN_USDT',
-      note: body.note ?? null,
-      txHash: body.txHash ?? null,
-    })
+    return jsonValid(r, payoutRequestSchema, { ...MOCK_PAYOUT_REQUEST, status: 'PAID' }, 201)
   })
   await page.route(new RegExp(`${API_RE}/payout-requests(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'
-      ? jsonOk(r, { id: 'payout-req-new', status: 'PENDING_PAYMENT' }, 201)
-      : jsonOk(r, []),
+      ? jsonValid(r, payoutRequestSchema, MOCK_PAYOUT_REQUEST, 201)
+      : jsonValid(r, payoutRequestSchema.array(), []),
   )
 
   // Finance — summary, transactions, expenses, payouts, junior-payments, invoices, exchange rates
+  // The ADMIN shape of summary.service getSummary (numbers, not strings); the API refuses the
+  // other roles except MANAGER, which gets its own shape.
   await page.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
-    jsonOk(r, {
-      totalIncome: '50000.00',
-      totalExpenses: '12000.00',
-      netProfit: '38000.00',
-      totalIncomeUsd: '50000.00',
-      totalExpensesUsd: '12000.00',
-      netProfitUsd: '38000.00',
-      partnerBalance: {
-        maksymSpentUsd: '6000.00',
-        kostyaSpentUsd: '6000.00',
-        debtUsd: '0.00',
-        debtDirection: 'SETTLED',
-      },
+    jsonValid(r, financeSummarySchema, {
+      totalIncome: 50000,
+      totalExpenses: 12000,
+      totalSalaries: 0,
+      netBalance: 38000,
+      stale: false,
+      adminBalances: [],
+      dropBalances: [],
+      monthly: [],
     }),
   )
   // ADMIN dashboard «центр действий» — KPI snapshot + active-transactions feed
@@ -70,7 +123,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // `adminSummarySchema`; default non-zero values так дашборд в loaded-состоянии.
   // Тесты, которым нужны иные данные, регистрируют свой handler ПОСЛЕ mockAuthAs.
   await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), (r) =>
-    jsonOk(r, {
+    jsonValid(r, adminSummarySchema, {
       kpis: {
         activeProjects: 8,
         employees: 21,
@@ -126,7 +179,7 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // non-zero значения, чтобы дашборд рендерил loaded-состояние. Тесты, которым
   // нужны иные цифры, регистрируют свой handler ПОСЛЕ mockAuthAs (LIFO).
   await page.route(new RegExp(`${API_RE}/finance/senior-summary(\\?.*)?$`), (r) =>
-    jsonOk(r, {
+    jsonValid(r, seniorSummarySchema, {
       activeProjects: {
         count: 2,
         items: [
@@ -173,23 +226,6 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
       },
     }),
   )
-  await page.route(new RegExp(`${API_RE}/finance/transactions(\\?.*)?$`), (r) =>
-    r.request().method() === 'POST'
-      ? jsonOk(r, { id: 'tx-new', status: 'PENDING' }, 201)
-      : jsonOk(r, []),
-  )
-  await page.route(new RegExp(`${API_RE}/finance/transactions/([^/?]+)`), (r) =>
-    jsonOk(r, { id: r.request().url().split('/').at(-1), status: 'VALIDATED' }),
-  )
-  await page.route(new RegExp(`${API_RE}/finance/expenses(\\?.*)?$`), (r) =>
-    r.request().method() === 'POST'
-      ? jsonOk(r, { id: 'exp-new', expenseType: 'COMPANY_INCOME' }, 201)
-      : jsonOk(r, []),
-  )
-  await page.route(new RegExp(`${API_RE}/finance/expenses/([^/?]+)`), (r) =>
-    jsonOk(r, { id: r.request().url().split('/').at(-1) }),
-  )
-  await page.route(new RegExp(`${API_RE}/finance/junior-payments(\\?.*)?$`), (r) => jsonOk(r, []))
   // SR-795-M-1: the create-transaction dialog's existing-salary-parts panel
   // fetches this as soon as a SALARY receiver and month are set. Unstubbed it
   // was the ONE unmocked call in a fully-mocked dialog, so it reached the real
@@ -200,50 +236,24 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
   // Empty list = the common case (a month with no parts), and the panel renders
   // nothing, so no existing spec's layout moves.
   await page.route(new RegExp(`${API_RE}/finance/salary-parts(\\?.*)?$`), (r) =>
-    jsonOk(r, {
+    jsonValid(r, salaryPartsResponseSchema, {
       receiverId: '00000000-0000-4000-8000-000000000000',
       month: '2026-01',
       parts: [],
     }),
   )
-  await page.route(new RegExp(`${API_RE}/finance/invoices(\\?.*)?$`), (r) =>
-    r.request().method() === 'POST'
-      ? jsonOk(r, { id: 'inv-new', status: 'DRAFT' }, 201)
-      : jsonOk(r, []),
-  )
-  await page.route(new RegExp(`${API_RE}/finance/invoices/([^/?]+)`), (r) =>
-    jsonOk(r, { id: r.request().url().split('/').at(-1), status: 'DRAFT' }),
-  )
-  await page.route(new RegExp(`${API_RE}/finance/payouts(\\?.*)?$`), (r) =>
-    r.request().method() === 'POST'
-      ? jsonOk(r, { id: 'payout-new', status: 'PENDING_PAYMENT' }, 201)
-      : jsonOk(r, []),
-  )
-  await page.route(new RegExp(`${API_RE}/finance/payouts/([^/?]+)`), (r) =>
-    jsonOk(r, { id: r.request().url().split('/').at(-1), status: 'PENDING_PAYMENT' }),
-  )
+  // nbu-currency.service getRates answers an API-local ExchangeRateResult; no @crm/shared schema.
   await page.route(new RegExp(`${API_RE}/finance/exchange-rate(\\?.*)?$`), (r) =>
     jsonOk(r, { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '2026-05-10' }),
   )
-  await page.route(new RegExp(`${API_RE}/finance/chart(/.*)?$`), (r) => jsonOk(r, []))
-  await page.route(new RegExp(`${API_RE}/finance/partner-balance(\\?.*)?$`), (r) =>
-    jsonOk(r, {
-      maksymSpentUsd: '6000.00',
-      kostyaSpentUsd: '6000.00',
-      debtUsd: '0.00',
-      debtDirection: 'SETTLED',
-    }),
-  )
-  await page.route(new RegExp(`${API_RE}/finance/my-salary(\\?.*)?$`), (r) => jsonOk(r, []))
   // Manager finance parity: ConfirmPayoutDialog (every role) and the MANAGER party pickers read
   // the active ADMINs from `/finance/cash-parties` (id + displayName). Default: the sole seed ADMIN
   // (company account removal S2: one active ADMIN, as on prod after #1640).
   await page.route(new RegExp(`${API_RE}/finance/cash-parties$`), (r) =>
-    jsonOk(r, [{ id: MAKSYM_ID, displayName: 'Maksym Yaremenko' }]),
+    jsonValid(r, cashPartiesResponseSchema, [{ id: MAKSYM_ID, displayName: 'Maksym Yaremenko' }]),
   )
   // Owner 2026-12-20: whom a MANAGER may pay a salary (id + displayName + role). Default: nobody.
-  await page.route(new RegExp(`${API_RE}/finance/salary-recipients$`), (r) => jsonOk(r, []))
-  await page.route(new RegExp(`${API_RE}/finance/expenses/hints(\\?.*)?$`), (r) =>
-    jsonOk(r, { projects: [], users: [] }),
+  await page.route(new RegExp(`${API_RE}/finance/salary-recipients$`), (r) =>
+    jsonValid(r, salaryRecipientsResponseSchema, []),
   )
 }

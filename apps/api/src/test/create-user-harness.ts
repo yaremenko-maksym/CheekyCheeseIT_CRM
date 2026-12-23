@@ -25,6 +25,7 @@ export interface HarnessOpts {
   /** keyed by lower-cased address -> existing user_emails row */
   userEmailRows?: Record<string, { userId: string }>
   created?: Record<string, unknown> | undefined
+  userInsertError?: unknown
   workInsertError?: unknown
   personalInsertError?: unknown
   personalRows?: Array<{ id: string }>
@@ -58,6 +59,7 @@ export function makeHarness(opts: HarnessOpts = {}) {
           return {
             returning: async () => {
               log.push({ op: 'insert', on, table, values })
+              if (opts.userInsertError) throw opts.userInsertError
               return created === undefined ? [] : [created]
             },
           }
@@ -163,7 +165,8 @@ export function makeHarness(opts: HarnessOpts = {}) {
     log.push({ op: 'addSeniorToDropTeam', args })
   })
 
-  const service = Object.assign(Object.create(UsersService.prototype) as UsersService, {
+  // Typed as the service: intersecting its private fields with the doubles gives `never`.
+  const service: UsersService = Object.assign(Object.create(UsersService.prototype), {
     db: { db },
     auditLogService: { record: auditRecord },
     teamsService: { isActiveMemberOfTeam, addSeniorToDropTeam },

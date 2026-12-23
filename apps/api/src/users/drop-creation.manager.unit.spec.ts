@@ -42,9 +42,7 @@ const teams = { createDropTeam: vi.fn(async () => ({ id: 'team-9', name: 'T' }))
 const helpers = {
   findByEmail: vi.fn(async () => undefined),
   assertEmailAvailable: vi.fn(async () => undefined),
-  writeUserEmailOrConflict: vi.fn(async (fn: () => Promise<unknown>) => {
-    await fn()
-  }),
+  writeUserEmailOrConflict: vi.fn((fn: () => Promise<unknown>) => fn()),
 }
 const service = new DropCreationService(
   db as unknown as DatabaseService,

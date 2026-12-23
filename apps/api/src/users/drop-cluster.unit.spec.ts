@@ -47,6 +47,7 @@ interface HarnessOpts {
   existingByEmail?: unknown
   userEmailRow?: { userId: string } | undefined
   created?: Record<string, unknown> | undefined
+  userInsertError?: unknown
   userEmailsInsertError?: unknown
   createDropTeamError?: unknown
 }
@@ -71,6 +72,7 @@ function makeHarness(opts: HarnessOpts = {}) {
             return {
               returning: async () => {
                 log.push({ op: 'insert', table, values })
+                if (opts.userInsertError) throw opts.userInsertError
                 return created === undefined ? [] : [created]
               },
             }
@@ -129,7 +131,8 @@ function makeHarness(opts: HarnessOpts = {}) {
     return { id: 'team-9', name: 'Drop Team Name' }
   })
 
-  const service = Object.assign(Object.create(UsersService.prototype) as UsersService, {
+  // Typed as the service: intersecting its private fields with the doubles gives `never`.
+  const service: UsersService = Object.assign(Object.create(UsersService.prototype), {
     db: { db },
     auditLogService: { record: auditRecord },
     teamAuditLogService: { record: teamAuditRecord },
@@ -521,6 +524,14 @@ describe('UsersService.createDrop — transactional write', () => {
     })
     expect(h.auditRecord).not.toHaveBeenCalled()
     expect(h.createDropTeam).not.toHaveBeenCalled()
+  })
+
+  it('maps a unique violation on the users insert to the same 409, no user_emails row after', async () => {
+    const h = makeHarness({ userInsertError: Object.assign(new Error('dup'), { code: '23505' }) })
+    await expect(h.service.createDrop(baseInput(), admin)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'EMAIL_ALREADY_IN_USE', statusCode: 409 }),
+    })
+    expect(insertOf(h.log, 'user_emails')).toBeUndefined()
   })
 
   it('rethrows a non-unique user_emails insert error untouched', async () => {

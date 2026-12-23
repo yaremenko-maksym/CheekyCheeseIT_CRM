@@ -90,9 +90,11 @@ describe.skipIf(!hasDatabaseUrl())(
         [notificationId, userId, TAG, randomUUID()],
       )
       const emailId = randomUUID()
+      // Oldest of all: `claimDue` takes a batch by age, and other specs leave due rows behind.
       await session.admin.query(
-        `INSERT INTO notification_emails (id, notification_id, user_id, status, next_attempt_at)
-         VALUES ($1, $2, $3, 'QUEUED', now() - interval '1 minute')`,
+        `INSERT INTO notification_emails
+           (id, notification_id, user_id, status, next_attempt_at, created_at)
+         VALUES ($1, $2, $3, 'QUEUED', now() - interval '1 minute', 'epoch')`,
         [emailId, notificationId, userId],
       )
       return emailId
@@ -123,7 +125,8 @@ describe.skipIf(!hasDatabaseUrl())(
       await cron.drainOnce()
 
       expect(await state(id)).toEqual({ status: 'SENT', attempts: 1 })
-      expect(sent).toHaveLength(1)
+      const own = `${TAG}-${userIds[0]}@example.invalid`
+      expect(sent.filter(({ to }) => to.includes(own))).toEqual([{ to: [own] }])
     })
 
     it('control: with UPDATE withdrawn from crm_app the drain fails with 42501 and nothing is sent', async () => {

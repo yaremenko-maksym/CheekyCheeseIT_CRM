@@ -24,7 +24,7 @@ vi.mock('@/context/auth', async (orig) => {
 })
 
 import { api } from '@/lib/axios'
-import { useOnboardingGate } from '../onboarding'
+import { confirmOnboardingStep, useOnboardingGate } from '../onboarding'
 
 const mockGet = api.get as ReturnType<typeof vi.fn>
 
@@ -48,6 +48,26 @@ function makeWrapper() {
 beforeEach(() => {
   mockGet.mockReset()
   mockRole = 'SENIOR'
+})
+
+describe('confirmOnboardingStep', () => {
+  it.each([
+    ['the sender is still signed in', { id: 'u1' }, 'u1', false],
+    ['another account is signed in', { id: 'u2' }, 'u1', true],
+    ['nobody is signed in', null, 'u1', true],
+    ['the signed-in account is unknown', undefined, 'u1', true],
+    ['the sender is unknown', { id: 'u1' }, undefined, true],
+    ['both are unknown', undefined, undefined, true],
+  ])('%s: the status is asked for again', async (_case, signedIn, sender, requiresTos) => {
+    const qc = new QueryClient()
+    if (signedIn !== undefined) qc.setQueryData(['auth', 'me'], signedIn)
+    qc.setQueryData(['onboarding-status'], { requiresTos: true })
+
+    await confirmOnboardingStep(qc, sender, { requiresTos: false })
+
+    expect(qc.getQueryData(['onboarding-status'])).toEqual({ requiresTos })
+    expect(qc.getQueryState(['onboarding-status'])?.isInvalidated).toBe(true)
+  })
 })
 
 describe('useOnboardingGate', () => {

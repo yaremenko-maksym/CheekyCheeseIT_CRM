@@ -77,7 +77,7 @@ function renderImpactText(
             />
             {projectNamesSuffix}).
           </Trans>{' '}
-          <Trans>Команду дропа відновити не можна — після відновлення профілю створіть нову.</Trans>{' '}
+          <Trans>Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.</Trans>{' '}
           <Trans>
             <Plural
               value={impact.membersAffected}
@@ -89,8 +89,8 @@ function renderImpactText(
           </Trans>{' '}
           {impact.seniorWillBeDetached ? (
             <Trans>
-              Активний сеньйор{impact.seniorName ? ` ${impact.seniorName}` : ''} від’єднається від
-              команди без архівації
+              Активних сеньйорів буде від’єднано від команди без архівації:{' '}
+              {impact.seniorName || '—'}.
             </Trans>
           ) : (
             <Trans>Активного сеньйора в команді немає.</Trans>

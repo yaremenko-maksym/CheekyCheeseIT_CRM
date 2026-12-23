@@ -16,7 +16,7 @@ allowed-tools:
 
 # Diagnosing bugs — the loop first, theories after
 
-`contracts.md` §5.3 requires "the root cause found (NOT raising timeouts, NOT retry masking)", but
+`contracts.md` §3.3 requires "the root cause found (NOT raising timeouts, NOT retry masking)", but
 does not say **how**. This skill is the missing mechanics. Phases are skipped only with explicit
 justification.
 
@@ -151,10 +151,14 @@ Mandatory before "done":
 - [ ] All `[DEBUG-...]` instrumentation removed (by a grep on the prefix)
 - [ ] Throwaway harnesses removed
 - [ ] The correct hypothesis named in the commit message / PR body — so the next debugger learns
+- [ ] An **escaped** bug (found on `main`, in production or by the owner): the PR body has the line
+      `Bug class: <what kind of defect> — now caught by: <check>`. The check covers the class, not
+      the one instance: search for the siblings, fix them, then name the lint rule, guard or parametrised
+      test that fails on the next one. No such check is affordable → say so and why
 
 ## Related
 
-- `.claude/agents/contracts.md` §5.3 — Flaky E2E SLA (what counts as a fix).
+- `.claude/agents/contracts.md` §3.3 — Flaky E2E SLA (what counts as a fix).
 - `.claude/skills/playwright-patterns/SKILL.md` — CRM specifics of E2E flakes.
 - `.claude/skills/codebase-design/SKILL.md` — when the finding is "no right seam".
 - `.claude/rules/common/live-db-access.md` — reading the live DB is allowed, writing is not.

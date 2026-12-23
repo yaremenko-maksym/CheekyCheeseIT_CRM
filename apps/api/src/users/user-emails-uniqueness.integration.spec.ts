@@ -21,6 +21,7 @@
  * SEED namespace: a17a0003-****.
  */
 
+import type { SessionUser } from '@crm/shared'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
@@ -29,6 +30,7 @@ import * as schema from '../database/schema'
 import { userEmails, users } from '../database/schema'
 import { DatabaseService } from '../database/database.service'
 import { UsersService } from './users.service'
+import { lockRace, outcomes } from '../test/lock-race'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
@@ -37,6 +39,13 @@ const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 const EXISTING_USER_ID = 'a17a0003-0000-0000-0000-000000000001'
 const EXISTING_WORK_EMAIL = 'uniq-existing-work@test.spec'
 const EXISTING_PERSONAL_EMAIL = 'uniq-existing-personal@test.spec'
+
+/** `application_name` of the services' pool: the race counts only its own waiting sessions. */
+const APP_NAME = 'user-emails-uniqueness'
+const RACED_BY_CREATION = 'uniq-race-creation@test.spec'
+const RACED_BY_DROP = 'uniq-race-drop@test.spec'
+const RACED_BY_EDIT = 'uniq-race-edit@test.spec'
+const RACED_BY_EQUAL = 'uniq-race-equal@test.spec'
 
 /** Alternates the case of every letter — same address, different case, every time. */
 function mixedCase(email: string): string {
@@ -50,6 +59,7 @@ describe.skipIf(!hasDatabaseUrl())(
   'user_emails cross-kind uniqueness (§4.4) — real DB integration',
   () => {
     let pool: Pool
+    let raw: Pool
     let dbSvc: DatabaseService
     let usersService: UsersService
 
@@ -64,7 +74,11 @@ describe.skipIf(!hasDatabaseUrl())(
         )
       }
 
-      pool = new Pool({ connectionString: process.env['DATABASE_URL'] })
+      raw = new Pool({ connectionString: process.env['DATABASE_URL'] })
+      pool = new Pool({
+        connectionString: process.env['DATABASE_URL'],
+        application_name: APP_NAME,
+      })
       const db = drizzle(pool, { schema })
       dbSvc = Object.assign(Object.create(DatabaseService.prototype) as DatabaseService, {
         pool,
@@ -125,6 +139,10 @@ describe.skipIf(!hasDatabaseUrl())(
               EXISTING_WORK_EMAIL,
               'uniq-new-user-a@test.spec',
               'uniq-new-user-b@test.spec',
+              RACED_BY_CREATION,
+              RACED_BY_DROP,
+              RACED_BY_EDIT,
+              RACED_BY_EQUAL,
             ]),
           )
         const ids = rows.map((r) => r.id)
@@ -136,6 +154,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // Non-fatal cleanup failure — do not mask test results.
       }
       await pool?.end()
+      await raw?.end()
     }, 15_000)
 
     it('rejects a new user whose WORK email equals an existing PERSONAL address — no account created', async () => {
@@ -382,6 +401,86 @@ describe.skipIf(!hasDatabaseUrl())(
       // The ORIGINAL work address still logs in.
       const stillLoginable = await usersService.findLoginableUserByEmail(EXISTING_WORK_EMAIL)
       expect(stillLoginable?.id).toBe(EXISTING_USER_ID)
+    })
+
+    // PR #1799 review, CR-L-2: the second writer passes its checks while the first one has not
+    // committed, then meets the unique index of `users.email`. It must answer a 409, not the
+    // database error. The first writer is a raw session, so which of the two wins is never chance.
+    const createJunior = (email: string) =>
+      usersService.createUser({
+        email,
+        displayName: 'Race Junior',
+        role: 'JUNIOR',
+        monthlySalary: 1000,
+        actorRole: 'ADMIN',
+        actorId: EXISTING_USER_ID,
+      })
+    it.each([
+      { second: 'a second creation', email: RACED_BY_CREATION, write: createJunior },
+      {
+        second: 'the creation of a drop',
+        email: RACED_BY_DROP,
+        write: (email: string) =>
+          usersService.createDrop({ email, displayName: 'Race Drop', hrIds: [EXISTING_USER_ID] }, {
+            ...ADMIN_ACTOR,
+            email: 'admin@test.spec',
+            displayName: 'Admin',
+          } as SessionUser),
+      },
+      {
+        second: 'an edit of another user',
+        email: RACED_BY_EDIT,
+        write: (email: string) =>
+          usersService.adminUpdateUser(EXISTING_USER_ID, { email }, null, ADMIN_ACTOR),
+      },
+    ])('one new email written twice at once: $second gets a 409', async ({ email, write }) => {
+      const { untilQueued } = lockRace(raw, APP_NAME)
+      const first = await raw.connect()
+      try {
+        await first.query('BEGIN')
+        await first.query(
+          `INSERT INTO users (email, display_name, role) VALUES ($1, 'Race Winner', 'JUNIOR')`,
+          [email],
+        )
+        const loser = Promise.allSettled([write(email)])
+        await untilQueued(1)
+        await first.query('COMMIT')
+        expect(await loser).toMatchObject([
+          { status: 'rejected', reason: { response: { code: 'EMAIL_ALREADY_IN_USE' } } },
+        ])
+      } finally {
+        await first.query('ROLLBACK')
+        first.release()
+      }
+      const rows = await dbSvc.db.select({ id: users.id }).from(users).where(eq(users.email, email))
+      expect(rows).toHaveLength(1)
+    })
+
+    it('two equal creations at once: one works, the other gets a 409', async () => {
+      const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
+      await whileHolding(
+        `INSERT INTO users (email, display_name, role) VALUES ($1, 'Race Holder', 'JUNIOR')`,
+        [RACED_BY_EQUAL],
+        async (release) => {
+          const both = Promise.allSettled([
+            createJunior(RACED_BY_EQUAL),
+            createJunior(RACED_BY_EQUAL),
+          ])
+          await untilQueued(2)
+          await release()
+          // Both wake at once, so which of them wins is not fixed.
+          const settled = await both
+          expect(outcomes(settled).filter((outcome) => outcome === 'ok')).toHaveLength(1)
+          expect(settled.filter((result) => result.status === 'rejected')).toMatchObject([
+            { reason: { response: { code: 'EMAIL_ALREADY_IN_USE' } } },
+          ])
+        },
+      )
+      const rows = await dbSvc.db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, RACED_BY_EQUAL))
+      expect(rows).toHaveLength(1)
     })
   },
 )

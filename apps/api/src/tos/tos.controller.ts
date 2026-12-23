@@ -80,7 +80,8 @@ export class TosController {
   @HttpCode(HttpStatus.OK)
   @SensitiveWriteThrottle()
   accept(@CurrentUser() user: SessionUser, @Req() request: FastifyRequest, @Body() body?: unknown) {
-    const { userId: openedByUserId } = acceptTosSchema.parse(body ?? {})
+    // Under impersonation the service refuses and audits, whatever the body holds.
+    const openedByUserId = user.impersonatorId ? undefined : acceptTosSchema.parse(body).userId
     const ip = (request.ip as string | undefined) ?? null
     const userAgent = (request.headers['user-agent'] as string | undefined)?.slice(0, 1000) ?? null
     // Fix-раунд 3 (task-680, SR-M-3): propagate impersonatorId so the

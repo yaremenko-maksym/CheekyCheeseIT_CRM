@@ -82,6 +82,8 @@ interface HarnessOpts {
   reread?: Row
   /** error thrown by the user_emails write */
   emailWriteError?: unknown
+  /** error thrown by UPDATE users ... RETURNING */
+  userWriteError?: unknown
   shareResult?: { pendingSeniorSharePercent: number | null } | null
   /** F3: the role + wallet row read under `FOR NO KEY UPDATE` before a wallet write */
   walletOwner?: Row
@@ -160,6 +162,7 @@ function makeHarness(opts: HarnessOpts = {}) {
             return {
               returning: async () => {
                 log.push(entry)
+                if (opts.userWriteError) throw opts.userWriteError
                 return updatedRows.map((r) => ({ ...r }))
               },
             }
@@ -628,6 +631,14 @@ describe('UsersService.adminUpdateUser — WORK-row sync (upsertWorkEmail) on an
     await expect(edit(h, { email: 'new@cc.com' }, 'admin-1')).rejects.toMatchObject(
       code('EMAIL_ALREADY_IN_USE', 409),
     )
+  })
+
+  it('a unique violation on the users row -> the same 409, no user_emails write after', async () => {
+    const h = makeHarness({ workRow: { id: 'we-1' }, userWriteError: uniqueViolation() })
+    await expect(edit(h, { email: 'new@cc.com' }, 'admin-1')).rejects.toMatchObject(
+      code('EMAIL_ALREADY_IN_USE', 409),
+    )
+    expect(h.log.some((e) => e.op === 'update' && e.table === 'user_emails')).toBe(false)
   })
 
   it('any other WORK write error is rethrown untouched', async () => {
