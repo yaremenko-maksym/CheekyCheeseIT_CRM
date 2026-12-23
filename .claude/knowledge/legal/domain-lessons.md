@@ -2,7 +2,7 @@
 
 Domain conclusions from consultations (ФОП / taxes / Дія Сіті / CFC / banking / contract risks).
 Extracted from `.claude/agents/memory/legal/lessons.md` (2026-06-29) — this is a **reference**, not process lessons.
-Full consultations — `.claude/knowledge/legal-consultations/`.
+Full consultations are kept by the owner outside the repository.
 
 ---
 
