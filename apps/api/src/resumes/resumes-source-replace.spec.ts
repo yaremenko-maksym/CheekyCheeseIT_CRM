@@ -299,8 +299,10 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
     'a %s, then pasted text, both runs late: the text wins',
     async (first) => {
       const { svc, extract, extractStructure } = build([])
-      const inner = svc as unknown as { startExtraction: (...run: unknown[]) => void }
-      const start = inner.startExtraction.bind(svc)
+      const inner = svc['extractions'] as unknown as {
+        startExtraction: (...run: unknown[]) => void
+      }
+      const start = inner.startExtraction.bind(inner)
       const late: unknown[][] = []
       inner.startExtraction = (...run) => void late.push(run)
       const text = 'Senior engineer, ten years of Go and Postgres. '.repeat(20)
