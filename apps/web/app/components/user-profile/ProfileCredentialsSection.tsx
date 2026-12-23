@@ -105,7 +105,7 @@ function ProfileCredentialRow({
   }
 
   return (
-    <div className="py-3" data-testid={`profile-credentials-item-${credential.id}`}>
+    <div className="py-3">
       <div className="flex items-start gap-2">
         <div className="flex-1 min-w-0">
           <p className="text-base leading-[22px] [overflow-wrap:anywhere] sm:text-[15px] sm:leading-5">
@@ -195,7 +195,6 @@ function ProfileCredentialRow({
               size="icon"
               className="size-11 text-muted-foreground lg:pointer-fine:size-9 hover:text-foreground"
               aria-label={t`Змінити пароль проєкту «${credential.label}»`}
-              data-testid={`profile-credentials-edit-btn-${credential.id}`}
               onClick={() => {
                 // It may not be the password for long.
                 setPlaintext(null)

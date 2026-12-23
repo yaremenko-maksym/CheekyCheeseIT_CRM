@@ -89,6 +89,7 @@ function AvailabilityForm({
         undo:
           saved && JSON.stringify(saved) !== JSON.stringify(body) ? () => put(saved) : undefined,
         saved: msg`Доступність збережено`,
+        // Stryker disable next-line ArrayDeclaration: equivalent, a key that no query has
         refresh: [],
       }),
     onError: () => toast.error(t`Не вдалося зберегти доступність. Спробуйте ще раз.`),

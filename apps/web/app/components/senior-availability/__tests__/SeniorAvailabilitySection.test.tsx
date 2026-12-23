@@ -113,6 +113,18 @@ describe('SeniorAvailabilitySection', () => {
     )
   })
 
+  it('a save of one senior keeps the undo of another', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'FREE', availableFrom: FUTURE } })
+    vi.mocked(api.put).mockResolvedValue({ data: { status: 'BUSY' } })
+    renderSection(i18n, [USER, 'other'])
+    for (const nth of [0, 1]) {
+      const busy = await screen.findAllByTestId('senior-availability-status-busy')
+      await userEvent.click(busy[nth]!)
+      await userEvent.click(screen.getAllByTestId('senior-availability-save')[nth]!)
+      await waitFor(() => expect(feedback()).toHaveLength(nth + 1))
+    }
+  })
+
   it('the first value has nothing to go back to', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: null })
     vi.mocked(api.put).mockResolvedValue({ data: { status: 'BUSY' } })

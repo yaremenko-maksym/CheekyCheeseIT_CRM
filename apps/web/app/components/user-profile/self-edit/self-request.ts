@@ -29,7 +29,7 @@ export type SelfRequest =
 export interface CheckedSelfRequest {
   /** What blocks the save, by field; only a changed field is judged. */
   issues: FormIssues
-  /** `null`: blocked, or nothing changed. */
+  /** `null`: nothing to send. With an issue the panel sends nothing either way. */
   request: SelfRequest | null
 }
 
@@ -52,10 +52,12 @@ function contacts(value: UserFormValue, user: UserProfileDto): CheckedSelfReques
     issues.telegram = telegramError(telegram)
     body.telegram = normalizeTelegram(telegram) || null
   }
-  // The phone input writes its country code by itself: that is no phone.
-  const phone = hasRealPhone(value.phone) ? value.phone : null
-  issues.phone = value.phone === user.phone ? undefined : phoneError(value.phone)
-  if (phone !== user.phone) body.phone = phone
+  if (value.phone !== user.phone) {
+    issues.phone = phoneError(value.phone)
+    // The phone input writes its country code by itself: that is no phone.
+    const phone = hasRealPhone(value.phone) ? value.phone : null
+    if (phone !== user.phone) body.phone = phone
+  }
   return checked(issues, body)
 }
 
@@ -70,9 +72,8 @@ function work(value: UserFormValue, user: UserProfileDto): CheckedSelfRequest {
 }
 
 function checked(issues: FormIssues, body: UpdateProfileDto): CheckedSelfRequest {
-  const blocked = Object.values(issues).some(Boolean)
-  const request = blocked || Object.keys(body).length === 0 ? null : body
-  return { issues, request: request && { path: '/users/me', body: request } }
+  const unchanged = Object.keys(body).length === 0
+  return { issues, request: unchanged ? null : { path: '/users/me', body } }
 }
 
 function requisites(value: UserFormValue, user: UserProfileDto): CheckedSelfRequest {

@@ -100,6 +100,11 @@ afterEach(() => {
 })
 
 describe('contacts', () => {
+  it('is named by its section', () => {
+    open('contacts')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Контакти')
+  })
+
   it('sends only the changed phone, says so and closes', async () => {
     open('contacts')
     type('Телефон', '+380501112233')
@@ -210,6 +215,109 @@ describe('contacts', () => {
     expect(field).toHaveFocus()
   })
 
+  it('a wrong value says so only from the first press on', async () => {
+    open('contacts')
+    type(/^Ім’я та прізвище/, 'О')
+    expect(screen.getByLabelText(/^Ім’я та прізвище/)).toBeValid()
+  })
+
+  it('spaces around the name are no change', async () => {
+    open('contacts')
+    type(/^Ім’я та прізвище/, ' Олег Ткач ')
+    await save()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(http.patch).not.toHaveBeenCalled()
+  })
+
+  it('an old phone that breaks a rule does not hold another field', async () => {
+    open('contacts', { phone: '+38067' })
+    type(/^Telegram/, '@oleh_new')
+    await save()
+    await waitFor(() =>
+      expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me', { telegram: '@oleh_new' }),
+    )
+  })
+
+  it('a save marks the own profile and the header menu stale, and nothing else', async () => {
+    open('contacts')
+    client.setQueryData(['auth', 'me'], {})
+    client.setQueryData(['projects'], [])
+    type('Телефон', '+380501112233')
+    await save()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    const stale = (key: string[]) => client.getQueryState(key)?.isInvalidated
+    expect([stale(['user-profile', 'me']), stale(['auth', 'me']), stale(['projects'])]).toEqual([
+      true,
+      true,
+      false,
+    ])
+  })
+
+  it('a save works when the profile has left the cache', async () => {
+    open('contacts')
+    client.removeQueries({ queryKey: ['user-profile', 'me'] })
+    type('Телефон', '+380501112233')
+    await save()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('a refusal without a reason still says what failed', async () => {
+    const silent = { response: { status: 400, data: {} } }
+    http.patch.mockRejectedValue(silent)
+    const view = open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    expect(await screen.findByTestId('section-edit-error')).toHaveTextContent(
+      'Дані залишилися у формі, спробуйте ще раз.',
+    )
+    expect(screen.getAllByRole('button', { name: 'Закрити' })).not.toHaveLength(0)
+    let fail: (error: unknown) => void = () => {}
+    http.patch.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    await save()
+    view.unmount()
+    await act(async () => fail(silent))
+    expect(toastError).toHaveBeenCalledExactlyOnceWith('Не вдалося зберегти зміни')
+  })
+
+  it('a form opened again waits for the request of the closed one', async () => {
+    http.patch.mockRejectedValueOnce(noAnswer())
+    const view = open('contacts', { id: 'again' })
+    type('Телефон', '+380501112233')
+    await save()
+    await screen.findByTestId('section-edit-unknown')
+    view.unmount()
+    open('contacts', { id: 'again' })
+    type('Телефон', '+380501112233')
+    expect(screen.queryByTestId('section-edit-unknown')).not.toBeInTheDocument()
+    await save()
+    expect(screen.getByTestId('section-edit-unknown')).toBeInTheDocument()
+    expect(http.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('an answer after the form was closed closes nothing more', async () => {
+    let answer: (value: unknown) => void = () => {}
+    http.patch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const view = open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Закрити' })[0]!)
+    expect(screen.getByText(/Запит ще виконується/)).toBeInTheDocument()
+    view.unmount()
+    await act(async () => answer({ data: {} }))
+    expect(said()).toEqual(['Телефон збережено'])
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('stands over the page on a wide screen too', () => {
+    const { happyDOM } = window as unknown as {
+      happyDOM: { setViewport(v: { width: number }): void }
+    }
+    happyDOM.setViewport({ width: 1920 })
+    const view = open('contacts')
+    expect(view.container).toHaveAttribute('aria-hidden', 'true')
+    happyDOM.setViewport({ width: 1280 })
+  })
+
   it('an old value that breaks a rule does not hold another field', async () => {
     open('contacts', { displayName: 'О' })
     type('Телефон', '+380501112233')
@@ -300,6 +408,7 @@ describe('leaving', () => {
     expect(onClose).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Залишитися' }))
     expect(onClose).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByText('Вийти без збереження?')).not.toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     await userEvent.click(screen.getByRole('button', { name: 'Вийти' }))
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -343,6 +452,17 @@ describe('work', () => {
     await waitFor(() => expect(said()).toEqual(['Технічні ролі збережено']))
     expect(feedback()[0]?.kind).toBe('undo')
   })
+
+  it.each(['SENIOR', 'JUNIOR'] as const)(
+    'an untouched form of a %s sends nothing',
+    async (role) => {
+      open('work', { role, technicalRoles: ['FRONTEND_ENGINEER'] })
+      expect(screen.getByRole('dialog')).toHaveTextContent('Робота')
+      await save()
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(http.patch).not.toHaveBeenCalled()
+    },
+  )
 
   it('a SENIOR without roles has nothing to bring back', async () => {
     open('work', { role: 'SENIOR', technicalRoles: [] })
@@ -493,6 +613,31 @@ describe('requisites', () => {
     await save()
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByTestId('user-dialog-wallet')).toBeInvalid()
+  })
+
+  it('spaces around the stored values are no change', async () => {
+    const view = open('requisites', { walletUsdtLabel: 'основний' })
+    expect(screen.getByRole('dialog')).toHaveTextContent('Реквізити для виплат')
+    type(/^Гаманець USDT/, ` ${WALLET} `)
+    type(/^Мітка гаманця/, ' основний ')
+    await save()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    view.unmount()
+
+    open('requisites', {
+      paymentMethod: 'BANK_UAH_FOP',
+      bankUahRecipient: 'Ткач Олег',
+      bankUahIban: IBAN,
+      bankUahRnokpp: '1234567890',
+      bankUahBankName: 'Банк',
+    })
+    type(/^ПІБ отримувача/, ' Ткач Олег ')
+    type(/^IBAN/, ` ${IBAN} `)
+    type(/^РНОКПП/, ' 1234567890 ')
+    type(/^Банк/, ' Банк ')
+    await save()
+    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(http.patch).not.toHaveBeenCalled()
   })
 
   it('requisites without a change close without a request, a first save goes', async () => {

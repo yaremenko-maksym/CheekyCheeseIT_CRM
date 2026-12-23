@@ -71,7 +71,7 @@ export function SelfEditPanel({
       saved: savedMessage(request),
       // The name stands in the header menu too.
       refresh: [ME, ['auth', 'me']],
-      money: request.path === '/users/me/requisites' ? moneyChanges(request.body, value, user) : [],
+      money: moneyChanges(request.body, value, user),
     }
   }
 

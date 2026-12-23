@@ -47,6 +47,7 @@ export function useSectionSave() {
   const run = async ({ target, mayGo, refresh }: SectionSave, send: () => Promise<unknown>) => {
     const session = feedbackSession()
     const isMine = () => session === feedbackSession()
+    // Stryker disable next-line ArrowFunction: equivalent, `undefined` refuses like `false`
     if (mayGo && !(await mayGo().catch(() => false))) throw new NotSentError(false)
     dismissUndoOf(target)
     try {
@@ -58,8 +59,8 @@ export function useSectionSave() {
     return isMine()
   }
 
-  const save = async (one: SectionSave): Promise<boolean> => {
-    if (!(await run(one, one.send))) return false
+  const save = async (one: SectionSave): Promise<void> => {
+    if (!(await run(one, one.send))) return
     const { undo, saved: message, target: subject } = one
     if (undo) {
       undoToast({
@@ -71,7 +72,6 @@ export function useSectionSave() {
         onError,
       })
     } else snackbar({ message })
-    return true
   }
   return { save, onError }
 }
@@ -83,6 +83,7 @@ export function useSectionSave() {
 export function SectionEditPanel({
   title,
   name,
+  // Stryker disable next-line StringLiteral: equivalent, read only by a money question, and its caller names him
   person = '',
   dirty,
   issues,
@@ -111,10 +112,11 @@ export function SectionEditPanel({
   /** Presses while the last request may still run: a second one must not race it. */
   const [held, setHeld] = useState(0)
   const body = useRef<HTMLDivElement>(null)
-  const mounted = useRef(false)
+  const mounted = useRef<boolean>(undefined)
   useEffect(() => {
     mounted.current = true
     return () => void (mounted.current = false)
+    // Stryker disable next-line ArrayDeclaration: equivalent, a constant dependency
   }, [])
 
   const mutation = useMutation({
@@ -189,20 +191,22 @@ export function SectionEditPanel({
       </UserFormPanel>
       <LeaveConfirm
         open={asksToLeave || leaving.status === 'blocked'}
+        // Stryker disable next-line StringLiteral: equivalent, 'edit' is the card's default text; a test reads the text of 'saving'
         reason={mutation.isPending ? 'saving' : 'edit'}
         email=""
         onStay={() => {
-          setAsksToLeave(false)
           leaving.reset?.()
+          setAsksToLeave(false)
         }}
         onLeave={() => {
-          onClose()
           leaving.proceed?.()
+          onClose()
         }}
       />
       <MoneyConfirm
         open={asked !== null}
         name={person}
+        // Stryker disable next-line ArrayDeclaration: equivalent, not drawn while closed
         changes={asked?.money ?? []}
         onCancel={() => setAsked(null)}
         onConfirm={() => asked && send(asked)}

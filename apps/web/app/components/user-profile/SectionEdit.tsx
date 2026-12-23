@@ -35,10 +35,10 @@ export function SectionEdit(props: SectionEditProps) {
       >
         <Trans>Змінити</Trans>
       </SectionAction>
-      {group === 'contacts' || (props.self && group !== 'money') ? (
-        open && <SelfEditPanel user={user} group={group} onClose={close} />
+      {props.self ? (
+        open && <SelfEditPanel user={user} group={props.group} onClose={close} />
       ) : (
-        <UserDialog mode="edit" user={open ? user : null} startAt={group} onClose={close} />
+        <UserDialog mode="edit" user={open ? user : null} startAt={props.group} onClose={close} />
       )}
     </>
   )
