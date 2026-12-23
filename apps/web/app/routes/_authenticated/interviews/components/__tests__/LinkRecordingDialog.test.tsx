@@ -13,7 +13,7 @@
  * network layer: the test drives the real `onError` callback the component passes to `mutate`.
  */
 import type { ComponentProps } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ZodError } from 'zod'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -35,6 +35,9 @@ const OTHER_INTERVIEW = {
 
 const mutate = vi.fn()
 let isPending = false
+
+const device = vi.hoisted(() => ({ value: 'desktop' as 'mobile' | 'tablet' | 'desktop' }))
+vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.value }))
 
 vi.mock('@/lib/meeting-recorder-api', () => ({
   useLinkInterviewRecording: () => ({ mutate, isPending }),
@@ -216,7 +219,21 @@ describe('LinkRecordingDialog — choosing and linking', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     isPending = false
+    device.value = 'desktop'
     await loadCatalog('uk')
+  })
+
+  // Interviews §6: «Прив’язати» opens the dialog as a sheet / panel.
+  it.each([
+    ['mobile', 'bottom'],
+    ['tablet', 'right'],
+    ['desktop', 'right'],
+  ] as const)('on %s it opens from the %s side, named by its title', (deviceClass, side) => {
+    device.value = deviceClass
+    render(dialog(), { wrapper: I18nTestProvider })
+    const sheet = screen.getByRole('dialog', { name: 'Прив’язати запис до співбесіди' })
+    expect(sheet).toHaveAttribute('data-side', side)
+    expect(within(sheet).getByTestId('cancel-button')).toBeInTheDocument()
   })
 
   it('offers the search only after a senior, and the button only after an interview', async () => {
@@ -268,6 +285,33 @@ describe('LinkRecordingDialog — choosing and linking', () => {
     isPending = true
     rerender(dialog())
     expect(screen.getByRole('button', { name: 'Прив’язування…' })).toBeDisabled()
+  })
+
+  it('dismissed, returns the focus to its opener, also after an earlier link', async () => {
+    const user = userEvent.setup()
+    const page = (open: boolean) => (
+      <>
+        <button type="button">opener</button>
+        {dialog({ open })}
+      </>
+    )
+    const opener = () => screen.getByRole('button', { name: 'opener' })
+    const { rerender } = render(page(false), { wrapper: I18nTestProvider })
+    await user.click(opener())
+    rerender(page(true))
+    await user.selectOptions(senior(), 'senior-1')
+    await user.click(screen.getByRole('radio', { name: /Acme Ltd/ }))
+    await user.click(submit())
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1))
+    act(() => (mutate.mock.calls[0]![1] as { onSuccess: () => void }).onSuccess())
+    rerender(page(false))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await user.click(opener())
+    rerender(page(true))
+    await user.selectOptions(senior(), 'senior-1')
+    rerender(page(false))
+    await waitFor(() => expect(opener()).toHaveFocus())
   })
 
   it('sends the choice, then reports, closes and leaves the focus to its parent', async () => {
