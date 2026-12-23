@@ -94,8 +94,8 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
 
   // Users — register specific sub-routes before the generic one
   // Raw, schema rejects the real answer: every user write (PATCH me, me/requisites, :id, unarchive,
-  // POST /users) answers the raw `users` row, which carries keys userProfileSchema does not
-  // declare (googleId, locale, adminUntil, createdById, updatedAt, pendingSeniorSharePercent).
+  // POST /users) answers the whole `users` row, which carries columns userProfileSchema does
+  // not declare.
   // /users/me — profile shell expects UserWithPermissionsResponse shape
   await page.route(`${API_GLOB}/users/me`, (r) =>
     r.request().method() === 'PATCH'
