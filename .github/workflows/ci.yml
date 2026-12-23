@@ -2616,14 +2616,16 @@ jobs:
       - if: steps.scope.outputs.code == 'true'
         run: pnpm --filter @crm/api db:seed
 
+      # env -u GITHUB_EVENT_PATH: pnpm 7 reads that file as JSON at start while the runner
+      # rewrites it for the next step; an empty read killed the server (F8).
       - name: Start API
         if: steps.scope.outputs.code == 'true'
-        run: nohup pnpm --filter @crm/api start > /tmp/api.log 2>&1 &
+        run: nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/api start > /tmp/api.log 2>&1 &
 
       # landing shard never navigates apps/web — skip starting it for that leg.
       - name: Start Web
         if: steps.scope.outputs.code == 'true' && matrix.shard.name != 'landing'
-        run: nohup pnpm --filter @crm/web start > /tmp/web.log 2>&1 &
+        run: nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/web start > /tmp/web.log 2>&1 &
 
       # Every shard (including landing) needs the API. Split out of the old
       # combined "Wait for services" step so the apps/web wait can be skipped
@@ -2911,11 +2913,12 @@ jobs:
       # Same VITE_PROXY_API_TARGET override apps/landing/vite.config.ts's
       # `preview.proxy['/api']` documents for local dev — proxies the built
       # SPA's /api/* calls to the API started earlier in this job.
+      # env -u GITHUB_EVENT_PATH: see Start API (F8).
       - name: Start landing preview
         if: steps.scope.outputs.code == 'true' && matrix.shard.name == 'landing'
         env:
           VITE_PROXY_API_TARGET: http://localhost:3001
-        run: nohup pnpm --filter @crm/landing start > /tmp/landing.log 2>&1 &
+        run: nohup env -u GITHUB_EVENT_PATH pnpm --filter @crm/landing start > /tmp/landing.log 2>&1 &
 
       - name: Wait for landing preview
         if: steps.scope.outputs.code == 'true' && matrix.shard.name == 'landing'
@@ -3089,6 +3092,7 @@ jobs:
       github.event_name != 'pull_request' &&
       (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main')
     permissions:
+      contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
     env:
       # PRIVATE repo — same channel as telemetry-digest.yml, which is what the

@@ -47,6 +47,7 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'success')
     permissions:
+      contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
       actions: read
     env:

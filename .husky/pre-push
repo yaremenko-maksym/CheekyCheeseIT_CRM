@@ -231,7 +231,7 @@ fi
 # playwright.config.ts's webServer setting) try to BOOT one from a git push,
 # which is a much worse surprise than a slow push. E2E stays what it always
 # was here -- a deliberate separate step (`pnpm --filter @crm/e2e test`, or
-# CI's own e2e.yml) -- so the "test" turbo call carries an explicit
+# CI's own e2e job in ci.yml) -- so the "test" turbo call carries an explicit
 # `--filter="!@crm/e2e"` on top of "...[$base]" (turbo unions positive
 # filters and then subtracts any `!`-prefixed one from that union, so this
 # removes e2e from "test" specifically, not from the diff-selection itself).

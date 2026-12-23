@@ -13,6 +13,9 @@ name: Nightly pnpm audit
 # merge broke main and prod is deployed, which is wrong advice here. Its own
 # label (audit-main-red) also keeps the dedup apart from ci-main-broken, so a
 # green audit night never closes a real post-merge CI alert.
+#
+# The job also hosts the scheduled-workflow health check (task-audit-hardening
+# F5, step "Scheduled workflow health"): it reuses this job's alert channel.
 
 on:
   schedule:
@@ -38,6 +41,8 @@ jobs:
       # Only for the github.token fallback when TELEMETRY_ISSUES_PAT does not work
       # (the alert then lands in this repo), same as mutation-nightly.yml.
       issues: write
+      # check-scheduled-workflows.py reads the scheduled runs of every workflow.
+      actions: read
     env:
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
     steps:
@@ -96,6 +101,20 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           KIND: audit
         run: ./scripts/devops/post-merge-alert.sh
+
+      # task-audit-hardening F5: one issue per scheduled workflow (every file
+      # under .github/workflows with `schedule:`) that is red for more than 2 days
+      # or not running; closed when it is green again. Independent of the audit
+      # result, so always(). A failed GitHub call fails this step and the job.
+      - name: Scheduled workflow health
+        id: schedule_health
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.channel.outputs.use_pat == 'true' && secrets.TELEMETRY_ISSUES_PAT || github.token }}
+          READ_TOKEN: ${{ github.token }}
+          ALERT_REPO: ${{ steps.channel.outputs.repo }}
+          REPO: ${{ github.repository }}
+        run: python3 scripts/devops/check-scheduled-workflows.py
 
       - name: Fail the job when the audit gate failed
         if: steps.audit.outcome != 'success'

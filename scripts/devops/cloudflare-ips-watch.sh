@@ -59,10 +59,12 @@
 #
 # NEVER pushes to main, never uses an owner PAT, never runs `git push`
 # against a branch protection bypass — everything lands on a single
-# bot-owned feature branch (PR_BRANCH) via a PR, same shape every run. See
-# .github/workflows/e2e-watchdog.yml's header for the exact class of
-# self-triggering-deploy incident this design avoids by construction (no
-# direct main push at all, so there is nothing to self-trigger).
+# bot-owned feature branch (PR_BRANCH) via a PR, same shape every run. The
+# class of incident this design avoids by construction: a bot that commits
+# straight to main with an owner PAT creates a real push event, which
+# triggers deploy.yml and the post-merge CI, whose failure triggers the bot
+# again — a self-triggering deploy loop (security review of PR #441). No
+# direct main push at all, so there is nothing to self-trigger.
 #
 # Required env:
 #   REPO           owner/name of the repo receiving the PR + issue
@@ -341,8 +343,8 @@ write_new_file() {
 }
 
 if [ "$DRY_RUN" != "1" ]; then
-  # Same bot identity convention as e2e-watchdog.yml's (disabled) auto-commit
-  # step — required or a bare `git commit` errors "Please tell me who you
+  # The standard github-actions[bot] identity for a bot commit —
+  # required or a bare `git commit` errors "Please tell me who you
   # are" on a fresh Actions runner checkout. Skipped entirely under DRY_RUN
   # so a test run never touches a real checkout's git config.
   git config user.name "github-actions[bot]"
