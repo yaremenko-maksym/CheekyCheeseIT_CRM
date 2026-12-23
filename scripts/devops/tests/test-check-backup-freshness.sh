@@ -222,4 +222,26 @@ assert_red "unparseable object timestamp -> exit 1, no verdict invented" \
   --not-contains "STATUS=fresh" \
   -- run_guard "$GARBAGE_SHIM" "$ENV_FILE"
 
+# An env file whose lines print to stdout and stderr: none of that text reaches
+# the guard's stdout, its stderr or the interpreted output, and its stray STATUS
+# line cannot become the verdict (the interpreter takes the first STATUS line).
+cp "$ENV_FILE" "$WS/noisy.env"
+cat >>"$WS/noisy.env" <<'ENVEOF'
+echo "STATUS=fresh"
+echo "SENTINEL_ENV_STDOUT"
+echo "SENTINEL_ENV_STDERR" >&2
+ENVEOF
+run_guard "$STALE_SHIM" "$WS/noisy.env" >"$WS/noisy.out" 2>"$WS/noisy.err"
+rm -f "$WS/noisy.gh"
+SSH_OUTCOME=success SSH_STDOUT="$(cat "$WS/noisy.out")" GITHUB_OUTPUT="$WS/noisy.gh" \
+  bash "$GUARD_DIR/interpret-backup-freshness.sh" >"$WS/noisy.interp" 2>&1
+assert_green "noisy env file: the guard prints its own verdict on one STATUS line" \
+  --contains "STATUS=stale" --not-contains "SENTINEL_ENV" \
+  -- bash -c "[ \"\$(grep -c '^STATUS=' '$WS/noisy.out')\" = 1 ] && cat '$WS/noisy.out'"
+assert_green "noisy env file: nothing from it reaches stderr" --not-contains "SENTINEL_ENV" \
+  -- cat "$WS/noisy.err"
+assert_green "noisy env file: the interpreted verdict is alert, never ok" \
+  --contains "verdict=alert" --not-contains "verdict=ok" --not-contains "SENTINEL_ENV" \
+  -- cat "$WS/noisy.gh" "$WS/noisy.interp"
+
 guard_test_summary "test-check-backup-freshness.sh"

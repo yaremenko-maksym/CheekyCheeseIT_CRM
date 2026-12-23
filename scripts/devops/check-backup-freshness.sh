@@ -129,19 +129,38 @@ else
   # would silently point the freshness query at the wrong service.
   unset S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_REGION S3_ENDPOINT
 
-  # Source into this process's env — never echoed, never written anywhere
-  # else. `set -a` so plain KEY=value lines in the file become env for the
-  # `aws` invocation below without listing each var by name (aws CLI reads
-  # AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY from env automatically).
-  # Errors while sourcing are hidden (they can quote a line of the file); a
-  # failed line ends as not_configured below, like a missing variable.
+  # The file is read in a subshell with all of its output discarded (an error
+  # can quote a line of it). Only the five credential variables come back; any
+  # other value in the file never enters this shell. A line that fails, or a
+  # file that ends the subshell early, counts as a broken file: not_configured.
   ENV_BAD=0
-  trap 'ENV_BAD=1' ERR
-  set +eu -a
-  # shellcheck disable=SC1090  # dynamic path by design (VPS-local config file)
-  . "$CRM_BACKUP_ENV_FILE" 2>/dev/null
-  set -eu +a
-  trap - ERR
+  set +e
+  ENV_OUT="$(
+    exec 2>/dev/null </dev/null
+    trap 'exit 3' ERR
+    set +eu
+    # shellcheck disable=SC1090
+    . "$CRM_BACKUP_ENV_FILE" >/dev/null 2>&1
+    printf '%s\n' "${S3_BUCKET:-}" "${AWS_ACCESS_KEY_ID:-}" "${AWS_SECRET_ACCESS_KEY:-}" \
+      "${S3_REGION:-}" "${S3_ENDPOINT:-}" end
+  )"
+  [ $? = 0 ] || ENV_BAD=1
+  set -e
+  mapfile -t ENV_VALS <<<"$ENV_OUT"
+  if [ "${#ENV_VALS[@]}" != 6 ] || [ "${ENV_VALS[5]:-}" != end ]; then ENV_BAD=1; ENV_VALS=(); fi
+  S3_BUCKET="${ENV_VALS[0]:-}"
+  AWS_ACCESS_KEY_ID="${ENV_VALS[1]:-}"
+  AWS_SECRET_ACCESS_KEY="${ENV_VALS[2]:-}"
+  S3_REGION="${ENV_VALS[3]:-}"
+  S3_ENDPOINT="${ENV_VALS[4]:-}"
+  unset ENV_OUT ENV_VALS
+  # aws reads the key pair from the environment; the rest go in as arguments.
+  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+  if [ "$ENV_BAD" = 1 ]; then
+    echo "check-backup-freshness: ${CRM_BACKUP_ENV_FILE} has a line that does not parse" >&2
+    emit not_configured none n/a
+    exit 0
+  fi
 
   MISSING=""
   for var in S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_REGION; do
@@ -152,11 +171,6 @@ else
   if [ -n "$MISSING" ]; then
     # Variable NAMES only (never values) — safe to log, useful to fix.
     echo "check-backup-freshness: ${CRM_BACKUP_ENV_FILE} is missing required var(s): ${MISSING}" >&2
-    emit not_configured none n/a
-    exit 0
-  fi
-  if [ "$ENV_BAD" = 1 ]; then
-    echo "check-backup-freshness: ${CRM_BACKUP_ENV_FILE} has a line that does not parse" >&2
     emit not_configured none n/a
     exit 0
   fi

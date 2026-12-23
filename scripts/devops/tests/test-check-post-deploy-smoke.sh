@@ -284,12 +284,30 @@ for pin in "${SMOKE_PINS[@]}"; do
     -- smoke_wiring "$WS/smoke-pins/$i.yml"
 done
 
+# A line ADDED to the smoke job that could turn a red run green: each is red.
+# A copy that cannot be built prints so and returns 0, which fails assert_red.
+add_smoke() {
+  python3 "$LIB_DIR/insert-line.py" "$DEPLOY_YML" smoke "$WS/smoke-add.yml" "$@" ||
+    { echo "could not build the copy"; return 0; }
+  smoke_wiring "$WS/smoke-add.yml"
+}
+SMOKE_STEP="- name: Smoke-check production from outside (no credentials)"
+assert_red "wiring: continue-on-error added to the smoke job is red" \
+  -- add_smoke "timeout-minutes: 10" 0 "    continue-on-error: true"
+assert_red "wiring: continue-on-error added to the smoke step is red" \
+  -- add_smoke "$SMOKE_STEP" 0 "        continue-on-error: true"
+assert_red "wiring: shell: added to the smoke step is red" \
+  -- add_smoke "$SMOKE_STEP" 0 "        shell: bash {0}"
+assert_red "wiring: || true on the smoke command is red" \
+  -- add_smoke "run: python3 scripts/devops/check-post-deploy-smoke.py" replace \
+  "        run: python3 scripts/devops/check-post-deploy-smoke.py || true"
+
 # Every line of the smoke job is guarded: the allow-list is empty.
 printf '' >"$WS/smoke-allow.txt"
 assert_green "every line of the smoke job is guarded (deleted, then changed)" \
   -- python3 "$LIB_DIR/wiring-walk.py" "$DEPLOY_YML" smoke "$WS/smoke-allow.txt" -- "${SMOKE_ARGS[@]}"
 SMOKE_ARGS_LESS=()
-for a in "${SMOKE_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] || SMOKE_ARGS_LESS+=("$a"); done
+for a in "${SMOKE_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "SMOKE_ARGS_LESS[-1]" || SMOKE_ARGS_LESS+=("$a"); done
 assert_red "walk: a smoke guard missing one pin is red" --contains "runs-on: ubuntu-latest" \
   -- python3 "$LIB_DIR/wiring-walk.py" "$DEPLOY_YML" smoke "$WS/smoke-allow.txt" -- "${SMOKE_ARGS_LESS[@]}"
 

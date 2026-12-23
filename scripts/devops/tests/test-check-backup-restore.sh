@@ -88,7 +88,6 @@ exec "$@"'
 # flock is util-linux too: the shim answers busy when FAKE_FLOCK_RC says so.
 guard_test_shim "$SHIMS" flock '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG.flock"
-umask >"$FAKE_DOCKER_LOG.umask"
 exit "${FAKE_FLOCK_RC:-0}"'
 
 cat >"$WS/backup.env" <<'EOF'
@@ -122,7 +121,7 @@ drill() {
   : >"$WS/aws.log"
   : >"$WS/leak.log"
   : >"$WS/setsid.log"
-  rm -f "$WS/verify.sql" "$WS/setsid.log.fd9" "$LOG.umask"
+  rm -f "$WS/verify.sql" "$WS/setsid.log.fd9"
   env PATH="$SHIMS/bin:$PATH" \
     FAKE_LEAK_LOG="$WS/leak.log" FAKE_SETSID_LOG="$WS/setsid.log" FAKE_VERIFY_SQL="$WS/verify.sql" \
     MEMINFO_FILE="$WS/meminfo" DRILL_LOCK_FILE="$WS/drill.lock" \
@@ -137,18 +136,26 @@ drill() {
 
 # The container and volume the drill created were removed by their exact name,
 # and the mode-700 work dir is gone. Prints the reason when not.
+# `cleaned timeout`: the wall-clock deadline may pass before `docker run` on a
+# slow host; then a log without a run line is accepted, and whatever volume was
+# created must still be removed by its exact name.
 cleaned() {
-  python3 - "$LOG" "$WS/tmp" <<'PY'
+  python3 - "$LOG" "$WS/tmp" "$@" <<'PY'
 import os, re, sys
 log = open(sys.argv[1], encoding="utf-8").read().splitlines()
 runs = [l for l in log if l.startswith("run ")]
-if not runs:
+creates = [l.split()[2] for l in log if l.startswith("volume create ")]
+if runs:
+    m = re.search(r"--name (\S+)", runs[0])
+    name = m.group(1) if m else ""
+    need = [f"rm -f -v {name}", f"volume rm {name}"]
+elif sys.argv[3:] == ["timeout"]:
+    name = creates[0] if creates else "crm-restore-drill-0-0"
+    need = [f"volume rm {name}"] if creates else []
+else:
     print("no docker run in log"); sys.exit(1)
-m = re.search(r"--name (\S+)", runs[0])
-name = m.group(1) if m else ""
 if not re.fullmatch(r"crm-restore-drill-[0-9]+-[0-9]+", name):
     print(f"unexpected container name {name!r}"); sys.exit(1)
-need = [f"rm -f -v {name}", f"volume rm {name}"]
 for n in need:
     if n not in log:
         print(f"missing cleanup call: {n}"); sys.exit(1)
@@ -210,9 +217,20 @@ assert_green "ok run: the watchdog starts with an empty environment and a fixed 
   -- grep -q -- "^env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c " "$WS/setsid.log"
 assert_green "ok run: the drill holds a non-blocking lock" -- grep -qx -- "-n 9" "$LOG.flock"
 assert_green "ok run: the watchdog does not inherit the lock fd" -- test ! -e "$WS/setsid.log.fd9"
-assert_green "both watchdog launch lines close the lock fd" -- \
-  bash -c "[ \"\$(grep -cE '^ *(setsid|nohup) .*9>&- ' '$DRILL')\" = 2 ]"
-assert_green "ok run: the lock file is opened under umask 077" -- grep -qx "0077" "$LOG.umask"
+assert_green "the one watchdog launch line closes the lock fd" -- \
+  bash -c "[ \"\$(grep -cE '^ *setsid .*9>&- ' '$DRILL')\" = 1 ]"
+# A freshly created lock file is private (mode 600). Skipped, with the reason
+# printed, on a filesystem that keeps no Unix modes (NTFS under Git Bash).
+rm -f "$WS/mode-probe" "$WS/fresh.lock"
+(umask 077 && touch "$WS/mode-probe")
+if [ "$(stat -c %a "$WS/mode-probe")" = 600 ]; then
+  drill DRILL_LOCK_FILE="$WS/fresh.lock" >/dev/null 2>&1
+  assert_green "ok run: a freshly created lock file has mode 600" \
+    -- bash -c "[ \"\$(stat -c %a '$WS/fresh.lock')\" = 600 ]"
+else
+  echo "SKIP  ok run: a freshly created lock file has mode 600 (no Unix modes here: a" \
+    "file made under umask 077 shows $(stat -c %a "$WS/mode-probe"))"
+fi
 assert_green "ok run: the verify query sent is the one --verify-sql prints (the one CI runs for real)" \
   -- bash -c "DECLARED_TABLES=projects,transactions,users CORE_TABLES=users,projects,transactions \
     bash '$DRILL' --verify-sql | diff -q - '$WS/verify.sql'"
@@ -258,7 +276,28 @@ assert_green "container_failed run still cleans up by exact name" -- cleaned
 assert_green "restore cut off by the wall-clock limit: not_run timeout" \
   --contains "STATUS=not_run" --contains "REASON=timeout" \
   -- drill FAKE_RESTORE_SLEEP=20 DRILL_LIMIT_SECONDS=7
-assert_green "timeout run still cleans up by exact name" -- cleaned
+assert_green "timeout run still cleans up by exact name" -- cleaned timeout
+printf 'info\nimage inspect x\n' >"$LOG"
+assert_red "cleanup check: a log without docker run is red outside the timeout case" -- cleaned
+assert_green "cleanup check: a timeout before docker run has nothing to remove" -- cleaned timeout
+printf 'volume create crm-restore-drill-1-2\n' >"$LOG"
+assert_red "cleanup check: a volume created and never removed is red on timeout too" \
+  --contains "missing cleanup call" -- cleaned timeout
+
+# setsid is required: without it the drill does not run at all (no fallback).
+NOSETSID="$WS/nosetsid"
+mkdir -p "$NOSETSID"
+cp "$SHIMS"/bin/* "$NOSETSID"/
+rm -f "$NOSETSID/setsid"
+for t in bash cat cut date grep rm tr gzip python3 timeout find; do
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$t")" >"$NOSETSID/$t"
+  chmod +x "$NOSETSID/$t"
+done
+assert_green "no setsid on the host: not_run tooling_missing" \
+  --contains "STATUS=not_run" --contains "REASON=tooling_missing" \
+  -- drill PATH="$NOSETSID"
+assert_green "no setsid: no container started, nothing downloaded" \
+  -- bash -c "! grep -q '^run ' '$LOG' && ! grep -q 's3 cp' '$WS/aws.log'"
 assert_green "connection lost mid-restore (psql exit 2): not_run restore_interrupted" \
   --contains "STATUS=not_run" --contains "REASON=restore_interrupted" -- drill FAKE_RESTORE_RC=2
 assert_green "a malformed DECLARED_TABLES list: not_run bad_input, docker never runs" \
@@ -367,6 +406,27 @@ interp() {
   env GITHUB_OUTPUT="$WS/gh_out" "$@" bash "$DRILL" --interpret >/dev/null 2>&1
   cat "$WS/gh_out"
 }
+
+# An env file whose lines print to stdout and stderr: none of that text reaches
+# the drill's stdout, its stderr or the interpreted output, and its stray STATUS
+# line cannot become the verdict (the interpreter takes the first STATUS line).
+cat "$WS/backup.env" >"$WS/noisy.env"
+cat >>"$WS/noisy.env" <<'EOF'
+echo "STATUS=ok"
+echo "REASON=none"
+echo "SENTINEL_ENV_STDOUT"
+echo "SENTINEL_ENV_STDERR" >&2
+EOF
+drill FAKE_LIST_RC=255 CRM_BACKUP_ENV_FILE="$WS/noisy.env" >"$WS/noisy.out" 2>"$WS/noisy.err"
+assert_green "noisy env file: the drill prints its own verdict on one STATUS line" \
+  --contains "STATUS=not_run" --contains "REASON=aws_failed" --not-contains "SENTINEL_ENV" \
+  -- bash -c "[ \"\$(grep -c '^STATUS=' '$WS/noisy.out')\" = 1 ] && cat '$WS/noisy.out'"
+assert_green "noisy env file: nothing from it reaches stderr" --not-contains "SENTINEL_ENV" \
+  -- cat "$WS/noisy.err"
+assert_green "noisy env file: the interpreted verdict is the drill's, never ok" \
+  --contains "verdict=not_run" --not-contains "verdict=ok" --not-contains "SENTINEL_ENV" \
+  -- interp SSH_OUTCOME=success PREP_OUTCOME=success COPY_OUTCOME=success \
+  "SSH_STDOUT=$(cat "$WS/noisy.out")"
 assert_green "interpret: STATUS=ok + success -> verdict=ok" --contains "verdict=ok" \
   -- interp SSH_OUTCOME=success PREP_OUTCOME=success $'SSH_STDOUT=STATUS=ok\nREASON=none\nMISSING_TABLES=0'
 assert_green "interpret: STATUS=bad -> verdict=bad with reason in detail" \
@@ -595,6 +655,37 @@ for pin in "${DRILL_PINS[@]}"; do
     -- drill_wiring "$WS/drill-pins/$i.yml"
 done
 
+# A line ADDED to the drill job that could turn a red run green: each is red.
+# A copy that cannot be built prints so and returns 0, which fails assert_red.
+add_drill() {
+  python3 "$LIB_DIR/insert-line.py" "$DRILL_YML" drill "$WS/drill-add.yml" "$@" ||
+    { echo "could not build the copy"; return 0; }
+  drill_wiring "$WS/drill-add.yml"
+}
+FINAL_STEP="- name: Fail the run unless the drill verdict is ok"
+FINAL_ECHO='echo "::error::restore drill verdict: ${VERDICT:-unknown}"'
+assert_red "wiring: continue-on-error added to the final step is red" \
+  -- add_drill "$FINAL_STEP" 0 "        continue-on-error: true"
+assert_red "wiring: continue-on-error added to the interpret step is red" \
+  -- add_drill "- name: Interpret the drill result" 0 "        continue-on-error: true"
+assert_red "wiring: continue-on-error added to the drill job is red" \
+  -- add_drill "timeout-minutes: 70" 0 "    continue-on-error: true"
+assert_red "wiring: shell: added to the final step is red" \
+  -- add_drill "$FINAL_STEP" 0 "        shell: bash {0}"
+assert_red "wiring: set +e added to the final step is red" \
+  -- add_drill 'if [ "$VERDICT" != "ok" ]; then' -1 "          set +e"
+assert_red "wiring: a command ending in || true added to the final step is red" \
+  -- add_drill "$FINAL_ECHO" 0 "            false || true"
+assert_red "wiring: exit 0 added to the final step is red" \
+  -- add_drill "$FINAL_ECHO" 0 "            exit 0"
+assert_red "wiring: a command after the final fi is red" \
+  -- add_drill "$FINAL_ECHO" 2 "          true"
+assert_red "wiring: a third fingerprint line is red" \
+  -- add_drill "- name: Interpret the drill result" 0 \
+  "        fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo"
+assert_green "wiring: insert-line refuses an anchor that is not one line of the job" \
+  --contains "not one" -- add_drill "exit 1" 0 "x"
+
 # Every line of the drill job is guarded (deleting or changing it alone turns
 # the wiring check red), except these. Each entry says why it may change freely.
 cat >"$WS/drill-allow.txt" <<'ALLOW'
@@ -613,7 +704,7 @@ assert_green "every line of the drill job is guarded or allow-listed (deleted, t
 # The walk itself: one pin dropped from the guard, or one entry dropped from the
 # allow-list, is red; an entry the guard already covers is red too.
 DRILL_ARGS_LESS=()
-for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] || DRILL_ARGS_LESS+=("$a"); done
+for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "DRILL_ARGS_LESS[-1]" || DRILL_ARGS_LESS+=("$a"); done
 assert_red "walk: a guard missing one pin is red" --contains "runs-on: ubuntu-latest" \
   -- python3 "$LIB_DIR/wiring-walk.py" "$DRILL_YML" drill "$WS/drill-allow.txt" -- "${DRILL_ARGS_LESS[@]}"
 grep -v '^name: Restore drill$' "$WS/drill-allow.txt" >"$WS/drill-allow-less.txt"

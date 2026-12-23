@@ -307,7 +307,7 @@ valid_list "$CORE_TABLES" || result not_run bad_input
 [ -z "$SCHEMA_EPOCH" ] || [[ "$SCHEMA_EPOCH" =~ ^[0-9]{1,12}$ ]] || result not_run bad_input
 DECLARED_COUNT=$(printf '%s' "$DECLARED_TABLES" | tr ',' '\n' | grep -c . || true)
 
-for tool in docker aws gzip python3 df timeout flock find; do
+for tool in docker aws gzip python3 df timeout flock find setsid; do
   command -v "$tool" >/dev/null 2>&1 || result not_run tooling_missing
 done
 
@@ -320,27 +320,43 @@ flock -n 9 || result not_run busy
 #    stale variable cannot stand in for a missing line.
 [ -f "$CRM_BACKUP_ENV_FILE" ] || result not_run not_configured
 unset S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_REGION S3_ENDPOINT
-# Errors while sourcing are hidden (they can quote a line of the file) and a
-# failed line ends the drill as not_configured, like a missing variable.
+# The file is read in a subshell with all of its output discarded (an error
+# can quote a line of it). Only the five credential variables come back; any
+# other value in the file never enters this shell. A line that fails, or a
+# file that ends the subshell early, counts as a broken file: not_configured.
 ENV_BAD=0
-trap 'ENV_BAD=1' ERR
-set +eu -a
-# shellcheck disable=SC1090
-. "$CRM_BACKUP_ENV_FILE" 2>/dev/null
-set -eu +a
-trap - ERR
-# The env file also holds the database password; the drill never needs it.
-unset POSTGRES_PASSWORD
+set +e
+ENV_OUT="$(
+  exec 2>/dev/null </dev/null
+  trap 'exit 3' ERR
+  set +eu
+  # shellcheck disable=SC1090
+  . "$CRM_BACKUP_ENV_FILE" >/dev/null 2>&1
+  printf '%s\n' "${S3_BUCKET:-}" "${AWS_ACCESS_KEY_ID:-}" "${AWS_SECRET_ACCESS_KEY:-}" \
+    "${S3_REGION:-}" "${S3_ENDPOINT:-}" end
+)"
+[ $? = 0 ] || ENV_BAD=1
+set -e
+mapfile -t ENV_VALS <<<"$ENV_OUT"
+if [ "${#ENV_VALS[@]}" != 6 ] || [ "${ENV_VALS[5]:-}" != end ]; then ENV_BAD=1; ENV_VALS=(); fi
+S3_BUCKET="${ENV_VALS[0]:-}"
+AWS_ACCESS_KEY_ID="${ENV_VALS[1]:-}"
+AWS_SECRET_ACCESS_KEY="${ENV_VALS[2]:-}"
+S3_REGION="${ENV_VALS[3]:-}"
+S3_ENDPOINT="${ENV_VALS[4]:-}"
+unset ENV_OUT ENV_VALS
+# aws reads the key pair from the environment; the rest go in as arguments.
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+if [ "$ENV_BAD" = 1 ]; then
+  echo "check-backup-restore: ${CRM_BACKUP_ENV_FILE} has a line that does not parse" >&2
+  result not_run not_configured
+fi
 for var in S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_REGION; do
   if [ -z "${!var:-}" ]; then
     echo "check-backup-restore: ${CRM_BACKUP_ENV_FILE} lacks ${var}" >&2
     result not_run not_configured
   fi
 done
-if [ "$ENV_BAD" = 1 ]; then
-  echo "check-backup-restore: ${CRM_BACKUP_ENV_FILE} has a line that does not parse" >&2
-  result not_run not_configured
-fi
 AWS_EXTRA_ARGS=()
 if [ -n "${S3_ENDPOINT:-}" ]; then
   AWS_EXTRA_ARGS+=(--endpoint-url "${S3_ENDPOINT}")
@@ -427,14 +443,10 @@ chmod 700 "$WORK"
 # arguments, never spliced into the command text.
 # An empty environment with a fixed PATH: nothing from the env file reaches it.
 # fd 9 (the drill lock) is closed for it, so its sleep never holds the lock.
+# setsid puts it in its own session, out of reach of the outer timeout's kill.
 # shellcheck disable=SC2016
 WATCHDOG_BODY='sleep "$1"; docker rm -f -v "$2"; docker volume rm "$2"; rm -rf -- "$3"'
-WATCHDOG_ENV=(env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin)
-if command -v setsid >/dev/null 2>&1; then
-  setsid "${WATCHDOG_ENV[@]}" sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" 9>&- >/dev/null 2>&1 </dev/null &
-else
-  nohup "${WATCHDOG_ENV[@]}" sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" 9>&- >/dev/null 2>&1 </dev/null &
-fi
+setsid env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" 9>&- >/dev/null 2>&1 </dev/null &
 WATCHDOG_PID=$!
 DUMP="$WORK/dump.sql.gz"
 set +e
