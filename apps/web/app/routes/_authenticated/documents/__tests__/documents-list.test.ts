@@ -56,6 +56,11 @@ describe('narrowDocuments', () => {
 })
 
 describe('groupByCategory', () => {
+  it('makes no section for a category without documents', () => {
+    expect(groupByCategory([doc('cv', 'RESUME')]).map((s) => s.category)).toEqual(['RESUME'])
+    expect(groupByCategory([])).toEqual([])
+  })
+
   it('orders the sections and keeps the row order inside each', () => {
     const sections = groupByCategory([
       doc('logo', 'LOGO'),

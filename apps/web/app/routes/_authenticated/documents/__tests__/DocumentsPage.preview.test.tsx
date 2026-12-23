@@ -429,7 +429,9 @@ describe('delete', () => {
     await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
     // Once: the next read of the list leaves the focus where it is.
     act(() => screen.getByTestId('documents-search').blur())
+    server.get['/documents'] = () => [doc('later', 'SCAN', 'Новий.pdf')]
     await act(() => client.refetchQueries({ queryKey: ['documents'] }))
+    expect(await screen.findByRole('button', { name: 'Новий.pdf' })).toBeInTheDocument()
     expect(document.body).toHaveFocus()
     fireEvent.click(within(note).getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/documents/${CV}/restore`))

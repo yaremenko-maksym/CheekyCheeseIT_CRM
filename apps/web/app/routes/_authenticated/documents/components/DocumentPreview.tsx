@@ -214,7 +214,10 @@ export function DocumentPreview({
               {doc.uploadedByDisplayName ?? t`Видалений користувач`}
             </ProfileNameLink>
           </Fact>
-          <Fact label={t`Дата`}>{formatDate(doc.createdAt, locale, 'shortYYYY')}</Fact>
+          <Fact label={t`Дата`}>
+            {/* Stryker disable next-line StringLiteral: without a known style the same full date is printed, and the types refuse it */}
+            {formatDate(doc.createdAt, locale, 'shortYYYY')}
+          </Fact>
           <Fact label={t`Розмір`}>
             {doc.sizeBytes > 0 ? formatBytes(doc.sizeBytes, locale) : null}
           </Fact>
@@ -230,6 +233,7 @@ export function DocumentPreview({
           </Fact>
           <Fact label={t`Підписант`}>{doc.signedByName}</Fact>
           <Fact label={t`Дата підписання`}>
+            {/* Stryker disable next-line StringLiteral: without a known style the same full date is printed, and the types refuse it */}
             {doc.signedAt ? formatDate(doc.signedAt, locale, 'shortYYYY') : null}
           </Fact>
         </Facts>

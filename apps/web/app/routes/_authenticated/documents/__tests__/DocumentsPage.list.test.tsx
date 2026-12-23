@@ -193,7 +193,7 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     await list()
     fireEvent.change(screen.getByTestId('documents-search'), { target: { value: '119' } })
     await waitFor(() => expect(names()).toEqual(['Файл 119.pdf']))
-    fireEvent.change(screen.getByTestId('documents-search'), { target: { value: 'акт' } })
+    fireEvent.change(screen.getByTestId('documents-search'), { target: { value: ' акт ' } })
     const empty = await screen.findByTestId('documents-empty-no-results')
     expect(empty).toHaveTextContent('Нічого не знайдено')
     expect(empty).toHaveTextContent('Пошук «акт»')

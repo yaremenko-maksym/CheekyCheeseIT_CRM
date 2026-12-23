@@ -265,7 +265,11 @@ export function DocumentsPage({
   const changeFilters = (patch: Partial<DocumentFilters>) => setFilters({ ...active, ...patch })
   const reset = () => {
     setSearchInput('')
-    changeFilters({ category: 'ALL', ownerId: 'ALL' })
+    changeFilters({
+      // Stryker disable next-line StringLiteral: an unknown category is read as `ALL` above
+      category: 'ALL',
+      ownerId: 'ALL',
+    })
   }
 
   // ── what stands under the toolbar ──────────────────────────────────────────────────────────
