@@ -1383,6 +1383,163 @@ describe('credentials never reach a report', () => {
     expect(batch.invalidSamples).toHaveLength(1)
     expect(JSON.stringify(batch.invalidSamples)).not.toContain('TOPSECRET123')
   })
+
+  // The key sits in the PATH: a query value is redacted by its name alone, so it would pass even
+  // where the attempt's secrets never reached the report.
+  const KEY = 'TOPSECRET123'
+  const KEYED_URL = `https://api.example.com/${REDACTED}/jobs`
+  const keyed = (at: { page: number }) => ({
+    request: { url: `https://api.example.com/${KEY}/jobs?page=${at.page}` },
+  })
+  const now = new Date('2026-10-20T10:00:00Z')
+  const meter = { unit: 'REQUEST' as const, amountPerRequest: 1 }
+  const goesOn = (next: string) => ({ body: { jobs: [job(next)], next } })
+
+  it.each<{
+    end: string
+    code: string | undefined
+    spec?: Parameters<typeof makeSpec>[0]
+    opts?: Partial<Parameters<typeof harness>[0]>
+  }>([
+    { end: 'a stored page', code: undefined },
+    {
+      end: 'a page not modified',
+      code: undefined,
+      opts: { pages: [{ status: 304, conditional: true }] },
+    },
+    { end: 'a cancelled run', code: 'CANCELLED', opts: { aborted: true } },
+    { end: 'a passed deadline', code: 'DEADLINE', opts: { now, deadline: now } },
+    {
+      end: 'a refused admission',
+      code: 'ACCESS_POLICY',
+      spec: { beforeSend: async () => ({ code: 'ACCESS_POLICY', message: 'refused' }) },
+    },
+    {
+      end: 'a refused reservation',
+      code: 'COST_STOP',
+      spec: { meter },
+      opts: { reserveRefusesOnCall: 1 },
+    },
+    { end: 'a cursor cycle', code: 'CURSOR_CYCLE', opts: { pages: [goesOn('a'), goesOn('a')] } },
+  ])(
+    'redacts a key in the URL path when the attempt ends at $end',
+    async ({ code, spec, opts }) => {
+      const h = harness({ pages: [onePage([job('1')])], secrets: [KEY], ...opts })
+      const batch = await collectJsonPages(
+        makeSpec({ pageRequest: (_config, at) => keyed(at), ...spec }),
+        config(),
+        h.ctx,
+      )
+
+      const last = batch.requests.at(-1)
+      expect(last?.error?.code).toBe(code)
+      expect(last?.url).toContain(KEYED_URL)
+      expect(JSON.stringify(batch.requests)).not.toContain(KEY)
+    },
+  )
+
+  it.each([
+    { when: 'the first page request', throwsOnPage: 1 },
+    { when: 'the next page request', throwsOnPage: 2 },
+  ])('redacts a key named by an adapter that cannot build $when', async ({ throwsOnPage }) => {
+    const h = harness({ pages: [goesOn('a')], secrets: [KEY] })
+    const batch = await collectJsonPages(
+      makeSpec({
+        pageRequest: (_config, at) => {
+          if (at.page === throwsOnPage) throw new Error(`cannot build for ${KEY}`)
+          return keyed(at)
+        },
+      }),
+      config(),
+      h.ctx,
+    )
+
+    const last = batch.requests.at(-1)
+    expect(last?.error?.code).toBe('PARSE_DRIFT')
+    expect(last?.error?.message).toContain(`cannot build for ${REDACTED}`)
+    expect(JSON.stringify(batch.requests)).not.toContain(KEY)
+  })
+})
+
+describe('the admission before a page is sent', () => {
+  it('is asked about the very request, and a refusal ends the attempt unreserved and unsent', async () => {
+    const asked: FetchRequest[] = []
+    const h = harness({ pages: [onePage([job('1')])] })
+    const batch = await collectJsonPages(
+      makeSpec({
+        meter: { unit: 'REQUEST', amountPerRequest: 1 },
+        beforeSend: async (request) => {
+          asked.push(request)
+          return { code: 'ACCESS_POLICY', message: 'robots.txt refuses this page' }
+        },
+      }),
+      config(),
+      h.ctx,
+    )
+
+    expect(asked).toEqual([{ url: 'https://api.example.com/jobs?page=1' }])
+    expect(h.calls).toEqual(['load'])
+    expect(batch.outcome).toBe('FAILED')
+    expect(batch.requests.at(-1)?.error).toEqual({
+      code: 'ACCESS_POLICY',
+      message: 'robots.txt refuses this page',
+    })
+  })
+
+  it.each([
+    { what: 'the run was cancelled', code: 'CANCELLED' },
+    { what: 'the deadline passed', code: 'DEADLINE' },
+  ])('sends nothing when $what while the admission waited', async ({ code }) => {
+    const h = harness({ pages: [onePage([job('1')])] })
+    const controller = new AbortController()
+    let clock = h.ctx.deadline.getTime() - 1
+    const batch = await collectJsonPages(
+      makeSpec({
+        meter: { unit: 'REQUEST', amountPerRequest: 1 },
+        beforeSend: async () => {
+          if (code === 'CANCELLED') controller.abort()
+          else clock += 1
+          return null
+        },
+      }),
+      config(),
+      { ...h.ctx, signal: controller.signal, now: () => new Date(clock) },
+    )
+
+    expect(h.calls).toEqual(['load'])
+    expect(batch.requests.map((r) => r.error?.code)).toEqual([code])
+  })
+})
+
+describe('the key a page is cached under', () => {
+  it('differs between two requests that share the adapter`s slot', async () => {
+    const asked: string[] = []
+    for (const query of ['python', 'java']) {
+      const h = harness({ pages: [onePage([job('1')])] })
+      await collectJsonPages(
+        makeSpec({
+          pageRequest: () => ({
+            request: { url: `https://api.example.com/jobs?query=${query}` },
+            cacheKey: 'p1',
+          }),
+        }),
+        config(),
+        {
+          ...h.ctx,
+          cache: {
+            ...h.ctx.cache,
+            get: async (key) => {
+              asked.push(key)
+              return null
+            },
+          },
+        },
+      )
+    }
+
+    expect(asked).toHaveLength(2)
+    expect(asked[0]).not.toBe(asked[1])
+  })
 })
 
 describe('conditional requests', () => {

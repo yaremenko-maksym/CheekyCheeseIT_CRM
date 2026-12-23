@@ -212,7 +212,7 @@ export interface SourceCoverageScope {
  *
  * So the attempt/kept distinction is a FIELD, and `raw` stays honest. A page that fails after its
  * items were observed moves its own `normalized` into `discarded` — see `keepPageCounts` /
- * `discardPageCounts` in `api-json.provider.ts`, which are the only places the choice is made.
+ * `discardPageCounts` in `api-json.page-attempt.ts`, which are the only places the choice is made.
  *
  * INVARIANT: `raw === normalized + invalid + quarantined + discarded`. Enforced by
  * `assertCountsBalanced`, which is what lets `toStoredReportCounts` hand the collector a

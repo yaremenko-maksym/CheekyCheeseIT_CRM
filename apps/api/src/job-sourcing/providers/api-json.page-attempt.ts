@@ -10,18 +10,29 @@ import {
 import { SourcePayloadTooLargeError, listGoneCode } from '../http/source-errors'
 import { isSendableValidator } from '../http/stored-validators'
 import {
+  buildRequestReport,
   type CachedResponse,
+  type CollectionContext,
   type CollectionCounts,
   type CollectionErrorCode,
   collectionCodeOf,
   type FetchRequest,
+  type RequestReport,
   type ResumePosition,
   type SourceConfigFields,
   type SourceCoverageScope,
+  type ValidatedCheckpoint,
 } from './reporting-provider'
+import type { CheckpointDecision } from './reporting-checkpoint'
 import type { PageTarget, PageRequest, DecodedEnvelope, PagedSourceSpec } from './api-json.types'
 import type { PageCounts } from './api-json.observe'
 import { CacheSlotError, assertCacheSlot } from './api-json.credential-cache-key'
+
+/**
+ * A request URL that was never built, because the adapter threw while building it. A valid URL (so
+ * the report's structural redaction parses it) that is obviously not an endpoint.
+ */
+export const UNBUILT_REQUEST_URL = 'about:request-not-built'
 
 export const emptyAttemptCounts = (): CollectionCounts => ({
   raw: 0,
@@ -311,4 +322,79 @@ export interface PageAttemptFailure {
   code: CollectionErrorCode
   message: string
   status: number | null
+}
+
+/** Where the attempt begins and over which window, from what the stored checkpoint allows. */
+export function attemptStart(
+  decision: CheckpointDecision,
+  scope: SourceCoverageScope,
+  overlapMs: number,
+): { scope: SourceCoverageScope; at: PageTarget; checkpoint: ValidatedCheckpoint | null } {
+  let at: PageTarget = { page: 1, cursor: null, window: scope.window }
+  let checkpoint: ValidatedCheckpoint | null = null
+
+  if (decision.kind === 'RESTART_WITH_OVERLAP') {
+    // The cursor belonged to a config / policy / adapter that no longer exists (or did not parse
+    // at all), so discovery starts over — and over a WIDER window, because whatever moved across
+    // the old boundary while the config changed would otherwise never be read again.
+    scope = widenScope(scope, overlapMs)
+    // The widened window goes into the TARGET too, so the adapter asks the provider for the window
+    // we are claiming to have covered. Assigning it only to `scope` is SPEC-H-1.
+    at = { page: 1, cursor: null, window: scope.window }
+  } else if (decision.kind === 'RESUME') {
+    // Only a `CURSOR` position reaches here: `decideCheckpoint` turns a `RESTART` into `FRESH`.
+    const position = decision.from.position
+    at = { page: position.page + 1, cursor: position.cursor, window: scope.window }
+    checkpoint = decision.from
+  }
+
+  return { scope, at, checkpoint }
+}
+
+/** The report of an attempt that stopped at its own page bound. */
+export function pageCapReport(
+  page: number,
+  maxPages: number,
+  ctx: CollectionContext,
+): RequestReport {
+  return buildRequestReport(
+    {
+      attempt: 1,
+      page,
+      url: UNBUILT_REQUEST_URL,
+      status: null,
+      startedAt: ctx.now(),
+      endedAt: ctx.now(),
+      cost: null,
+      error: {
+        code: 'PAGE_CAP',
+        message: `the attempt reached its ${maxPages}-page bound`,
+      },
+    },
+    ctx.secrets,
+  )
+}
+
+/** The report of an attempt whose every record the store gate refused. */
+export function storeRefusedReport(
+  storeRefused: number,
+  storeRefusedPage: number,
+  ctx: CollectionContext,
+): RequestReport {
+  return buildRequestReport(
+    {
+      attempt: 1,
+      page: storeRefusedPage,
+      url: UNBUILT_REQUEST_URL,
+      status: null,
+      startedAt: ctx.now(),
+      endedAt: ctx.now(),
+      cost: null,
+      error: {
+        code: 'PERSISTENCE',
+        message: `the store refused ${storeRefused} observation(s), the last on page ${storeRefusedPage}; none was stored`,
+      },
+    },
+    ctx.secrets,
+  )
 }

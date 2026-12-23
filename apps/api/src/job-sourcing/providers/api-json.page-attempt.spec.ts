@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { fakeCollectionContext } from '../../test/fake-collection-context'
 import {
   ALLOWLISTED_MAX_RESPONSE_BYTES_CEILING,
   DEFAULT_MAX_BYTES,
@@ -9,6 +10,7 @@ import { SourcePayloadTooLargeError } from '../http/source-errors'
 import { responseCacheKey } from './api-json.credential-cache-key'
 import {
   assertByteCap,
+  attemptStart,
   buildPageRequest,
   classifyStatus,
   conditionalHeaders,
@@ -17,9 +19,12 @@ import {
   emptyAttemptCounts,
   failureOfThrown,
   keepPageCounts,
+  pageCapReport,
   readCostOrFlag,
   readIncurred,
   reportedUrl,
+  storeRefusedReport,
+  UNBUILT_REQUEST_URL,
   widenScope,
   withByteCap,
 } from './api-json.page-attempt'
@@ -63,6 +68,56 @@ describe('widenScope', () => {
 
   it('leaves a scope without a window alone', () => {
     expect(widenScope(scope, 86_400_000)).toBe(scope)
+  })
+})
+
+describe('attemptStart', () => {
+  const window = { from: new Date('2026-11-02T00:00:00Z'), to: new Date('2026-11-03T00:00:00Z') }
+  const scope = { namespace: 'test', query: null, configVersion: 1, window }
+
+  it('a fresh attempt starts on page 1 over the configured window', () => {
+    expect(attemptStart({ kind: 'FRESH' }, scope, 86_400_000)).toEqual({
+      scope,
+      at: { page: 1, cursor: null, window },
+      checkpoint: null,
+    })
+  })
+
+  it('a restart widens the window of the scope and of the target alike', () => {
+    const start = attemptStart(
+      { kind: 'RESTART_WITH_OVERLAP', discarded: null, mismatch: 'CONFIG_VERSION' },
+      scope,
+      86_400_000,
+    )
+    const widened = { from: new Date('2026-11-01T00:00:00Z'), to: window.to }
+    expect(start.scope.window).toEqual(widened)
+    expect(start.at).toEqual({ page: 1, cursor: null, window: widened })
+    expect(start.checkpoint).toBeNull()
+  })
+})
+
+describe('reports with no request behind them', () => {
+  const now = new Date('2026-11-01T10:00:00Z')
+  const { ctx } = fakeCollectionContext({ now, responses: [] })
+
+  it('the page bound', () => {
+    expect(pageCapReport(4, 3, ctx)).toMatchObject({
+      page: 4,
+      url: UNBUILT_REQUEST_URL,
+      status: null,
+      error: { code: 'PAGE_CAP', message: 'the attempt reached its 3-page bound' },
+    })
+  })
+
+  it('an attempt whose every record the store refused', () => {
+    expect(storeRefusedReport(7, 2, ctx)).toMatchObject({
+      page: 2,
+      url: UNBUILT_REQUEST_URL,
+      error: {
+        code: 'PERSISTENCE',
+        message: 'the store refused 7 observation(s), the last on page 2; none was stored',
+      },
+    })
   })
 })
 
