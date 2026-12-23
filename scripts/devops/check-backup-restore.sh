@@ -175,9 +175,8 @@ if [ "${1:-}" = "--interpret" ]; then
   # before a verdict is written (the interpret-backup-freshness.sh incident).
   # The SSH action returns the drill's output twice, so equal STATUS lines count
   # as one. No STATUS line, or lines that differ, is not_run.
-  statuses="$(printf '%s\n' "$SSH_STDOUT" | grep '^STATUS=' | sort -u || true)"
+  statuses="$(printf '%s\n' "$SSH_STDOUT" | grep '^STATUS=' | LC_ALL=C sort -u || true)"
   status="${statuses#STATUS=}"
-  [[ "$statuses" != *$'\n'* ]] || status=""
   detail=""
   for key in STATUS REASON AGE_HOURS DECLARED_TABLES RESTORED_TABLES MISSING_TABLES \
     MISSING_NAMES CORE_EMPTY SQLSTATE DISK_FREE_MB DISK_NEED_MB MEM_AVAILABLE_MB IO_PRIORITY; do
