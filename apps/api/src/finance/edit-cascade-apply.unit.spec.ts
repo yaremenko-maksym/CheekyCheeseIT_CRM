@@ -488,7 +488,7 @@ describe('applyEditCascade — AC6: closed and underpaid → revert to awaiting 
       sql: '("pending_obligations"."id" = $1 and "pending_obligations"."status" = $2)',
       params: [OBL1, 'PAID'],
     })
-    expect((claim as { set: { updatedAt: unknown } }).set.updatedAt).toBeInstanceOf(Date)
+    expect((claim as Extract<Op, { kind: 'update' }>).set.updatedAt).toBeInstanceOf(Date)
     expect(ret).toEqual({ kind: 'returning', table: 'pending_obligations', columns: ['id'] })
 
     const r = rewrite as Extract<Op, { kind: 'update' }>

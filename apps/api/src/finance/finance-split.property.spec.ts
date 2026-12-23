@@ -174,22 +174,48 @@ describe('audit H — payer-kept IOU split (splitPayerIou, payerKeptBudgetMinor)
     )
   })
 
-  it('H2: the batch kept budget is null under one cent of shortfall, otherwise within [0, kept]', () => {
+  // What the batch caller (payout-settlement-drop) relies on, checked through the split it feeds:
+  // null = the batch opens nothing, which is only allowed while an exact split would open dust;
+  // a budget = spent with exact splits, it opens exactly what the payer did not keep (a negative
+  // kept figure counts as nothing kept), at least a cent when kept >= 0, never a negative budget.
+  it('H2: the batch kept budget opens nothing under one cent, else exactly the shortfall, never negative', () => {
+    let clamped = 0
     fc.assert(
       fc.property(
         amountMinorArb,
-        fc.integer({ min: 0, max: MAX_MINOR }),
+        fc.integer({ min: -MAX_MINOR, max: MAX_MINOR }),
         (totalIouMinor, keptMinor) => {
+          const total = totalIouMinor / MONEY_SCALE
           const budget = payerKeptBudgetMinor(totalIouMinor, keptMinor)
-          expect(budget).toBe(totalIouMinor - keptMinor < CENT_MINOR ? null : keptMinor)
+          if (budget !== null && keptMinor < 0) clamped += 1
+          const keptOrNothing = keptMinor > 0 ? keptMinor : 0
+          const wouldOpen = toMinor(splitPayerIou(total, keptMinor / MONEY_SCALE, true).open)
+          const spent = budget === null ? null : splitPayerIou(total, budget / MONEY_SCALE, true)
+          // null: the batch retains every group whole, allowed only while the shortfall is dust
+          expect(budget !== null || wouldOpen < CENT_MINOR).toBe(true)
+          expect(budget === null || (Number.isInteger(budget) && budget >= 0)).toBe(true)
+          expect(budget === null || budget <= keptMinor || budget === 0).toBe(true)
+          // A negative kept figure counts into the dust test, so an IOU under a cent can still
+          // open whole (reported in the PR, not changed here); with kept >= 0 it is at least a cent.
+          expect(spent === null || keptMinor < 0 || toMinor(spent.open) >= CENT_MINOR).toBe(true)
+          expect(spent === null || toMinor(spent.open) === totalIouMinor - keptOrNothing).toBe(true)
+          expect(spent === null || toMinor(spent.retained) === keptOrNothing).toBe(true)
         },
       ),
       opts<[number, number]>([
-        [CENT_MINOR, 0],
-        [CENT_MINOR - 1, 0],
-        [MAX_MINOR, MAX_MINOR],
+        [CENT_MINOR, 0], // a shortfall of exactly one cent is opened
+        [CENT_MINOR - 1, 0], // one minor unit under a cent is dust
+        [CENT_MINOR, 1], // dust
+        [CENT_MINOR, -1], // negative kept: clamped to nothing kept, the whole IOU opens
+        [1, -(CENT_MINOR - 2)], // negative kept, but the shortfall is still dust
+        [1, -(CENT_MINOR - 1)], // negative kept, a cent short by the dust test: the 1-unit IOU opens
+        [MAX_MINOR, -MAX_MINOR], // the clamp at the ceiling
+        [MAX_MINOR, MAX_MINOR], // everything kept
+        [MAX_MINOR, MAX_MINOR - CENT_MINOR], // exactly one cent short at the ceiling
       ]),
     )
+    // The generator must reach the clamp, or the never-negative assertion proves nothing.
+    expect(clamped).toBeGreaterThan(50)
   })
 })
 

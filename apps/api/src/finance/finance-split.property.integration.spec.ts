@@ -480,14 +480,20 @@ describe.skipIf(!hasDatabaseUrl())('audit H — split and payout properties (rea
           ADMIN,
         )
       }
+      // CR-M-2: a refused declaration or first edit compares a state with itself, so a regression
+      // that refuses every edit would stay green. Count the cases that really took both edits,
+      // and the settled shares a raise really reopened and the reversal really closed again.
+      let edited = 0
+      const reopenedThenClosed = { senior: 0, drop: 0 }
+      const creditorOf = { senior: SENIOR.id, drop: DROP.id } as const
       await fc.assert(
         fc.asyncProperty(
           amountMinorArb,
           amountMinorArb,
           percentArb,
           fc.option(percentArb, { nil: null }),
-          fc.boolean(),
-          async (aMinor, bMinor, seniorPct, dropPct, settleFirst) =>
+          fc.constantFrom('none', 'senior', 'drop' as const),
+          async (aMinor, bMinor, seniorPct, dropPct, settleWho) =>
             inCase(async () => {
               const a = apiAmount(aMinor)
               const b = apiAmount(bMinor)
@@ -501,14 +507,19 @@ describe.skipIf(!hasDatabaseUrl())('audit H — split and payout properties (rea
               })
               if ((await outcomeOf(declare(projectId, a))) !== null) return // H1/H2's subject
               const source = (await adminIncomeOn(projectId))!
-              if (settleFirst) {
-                const senior = (await derivativesOf(source.id)).find(
-                  (d) => d.obligation.creditorUserId === SENIOR.id,
-                )
-                if (senior && minor(senior.obligation.amount) > 0) {
-                  await settleSvc.settleByAdmin(senior.obligation.id, ADMIN)
-                }
-              }
+              const settled =
+                settleWho === 'none'
+                  ? undefined
+                  : (await derivativesOf(source.id)).find(
+                      (d) =>
+                        d.obligation.creditorUserId === creditorOf[settleWho] &&
+                        minor(d.obligation.amount) > 0,
+                    )
+              if (settled) await settleSvc.settleByAdmin(settled.obligation.id, ADMIN)
+              const statusOfSettled = async () =>
+                (await derivativesOf(source.id)).find(
+                  (d) => d.obligation.id === settled?.obligation.id,
+                )?.obligation.status
               const txIds = async () => [
                 source.id,
                 ...(await derivativesOf(source.id)).map((d) => d.tx.id),
@@ -517,21 +528,34 @@ describe.skipIf(!hasDatabaseUrl())('audit H — split and payout properties (rea
 
               // A refused first edit changes nothing; an accepted one must be reversible.
               const there = await outcomeOf(edit(source.id, b))
+              const reopened = there === null && settled && (await statusOfSettled()) === 'PENDING'
               const back = there === null ? await outcomeOf(edit(source.id, a)) : null
               expect(codeOf(back)).toBeNull()
               expect(await moneyState(await txIds())).toEqual(before)
+              if (there === null) edited += 1
+              if (reopened && settleWho !== 'none' && (await statusOfSettled()) === 'PAID') {
+                reopenedThenClosed[settleWho] += 1
+              }
             }),
         ),
         {
           seed: SEED,
           numRuns: 20,
           examples: [
-            [MAX_MINOR, 1, 40, 10, true],
-            [CENT_MINOR, MAX_MINOR, 26, null, false],
-            [3, 1, 50, 50, false],
+            [MAX_MINOR, 1, 40, 10, 'senior'],
+            [CENT_MINOR, MAX_MINOR, 26, null, 'none'],
+            [3, 1, 50, 50, 'none'],
+            // Settle → raise → revert: the raise reopens the paid share, the revert closes it.
+            [100 * MONEY_SCALE, 300 * MONEY_SCALE, 26, null, 'senior'],
+            [100 * MONEY_SCALE, 300 * MONEY_SCALE, 40, 10, 'senior'],
+            [100 * MONEY_SCALE, 300 * MONEY_SCALE, 40, 10, 'drop'],
           ],
         },
       )
+      // 6 pinned + 20 generated cases; the pinned ones alone take the edit path 6 times.
+      expect(edited).toBeGreaterThanOrEqual(10)
+      expect(reopenedThenClosed.senior).toBeGreaterThanOrEqual(2)
+      expect(reopenedThenClosed.drop).toBeGreaterThanOrEqual(1)
     },
     CASE_TIMEOUT * 2,
   )
