@@ -6569,7 +6569,6 @@ msgstr "Archive user"
 #: apps/web/app/lib/nav-model.ts
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
-#: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Співбесіди"
 msgstr "Interviews"
@@ -8276,6 +8275,10 @@ msgstr "Close"
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "10 цифр"
 msgstr "10 digits"
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
+msgid "5 розробників, 2 QA, 1 PM"
+msgstr "5 devs, 2 QA, 1 PM"
 
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "Збір запускається за розкладом"
@@ -12750,6 +12753,10 @@ msgstr "Cancel this submission?"
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Дані змінилися з моменту перегляду — оновіть перегляд"
 msgstr "Data changed since the preview — refresh the preview"
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
+msgid "20 днів відпустки, медстрахування"
+msgstr "20 days vacation, health insurance"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Замінити наявний чек?"

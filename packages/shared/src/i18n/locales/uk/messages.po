@@ -6569,7 +6569,6 @@ msgstr "Архівувати користувача"
 #: apps/web/app/lib/nav-model.ts
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
-#: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Співбесіди"
 msgstr "Співбесіди"
@@ -8276,6 +8275,10 @@ msgstr "Закрити"
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "10 цифр"
 msgstr "10 цифр"
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
+msgid "5 розробників, 2 QA, 1 PM"
+msgstr "5 розробників, 2 QA, 1 PM"
 
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "Збір запускається за розкладом"
@@ -12750,6 +12753,10 @@ msgstr "Скасувати подачу?"
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Дані змінилися з моменту перегляду — оновіть перегляд"
 msgstr "Дані змінилися з моменту перегляду — оновіть перегляд"
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
+msgid "20 днів відпустки, медстрахування"
+msgstr "20 днів відпустки, медстрахування"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Замінити наявний чек?"

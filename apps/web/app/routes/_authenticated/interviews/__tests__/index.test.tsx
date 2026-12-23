@@ -490,6 +490,19 @@ describe('/interviews — loading and first paint', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('on a phone the stage chips show counts only once the board has an answer', async () => {
+    layout.device = 'mobile'
+    vi.mocked(api.get).mockRejectedValue(new Error('down'))
+    renderPage()
+    await screen.findByRole('alert')
+    expect(screen.getByRole('radio', { name: 'Надіслано' })).toBeInTheDocument()
+
+    serve([card('i-1', { stage: 'SUBMITTED' })])
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await screen.findByRole('radio', { name: 'Надіслано 1' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Архів 0' })).toBeInTheDocument()
+  })
+
   it('a JUNIOR gets the no-access message and the page asks for no board', async () => {
     asRole('JUNIOR')
     renderPage()
@@ -497,13 +510,18 @@ describe('/interviews — loading and first paint', () => {
     expect(boardCalls()).toEqual([])
   })
 
-  it('a teamless SENIOR gets the team screen instead of the board', async () => {
-    asRole('SENIOR')
-    team.isTeamless = true
-    renderPage()
-    expect(await screen.findByTestId('interviews-teamless-empty-state')).toBeInTheDocument()
-    expect(screen.queryByTestId('kanban-column-stub')).toBeNull()
-  })
+  it.each(['mobile', 'desktop'] as const)(
+    'a teamless SENIOR gets the team screen instead of the board (%s)',
+    async (device) => {
+      layout.device = device
+      asRole('SENIOR')
+      team.isTeamless = true
+      renderPage()
+      expect(await screen.findByTestId('interviews-teamless-empty-state')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: 'Співбесіди' })).toBeInTheDocument()
+      expect(screen.queryByTestId('kanban-column-stub')).toBeNull()
+    },
+  )
 })
 
 describe('/interviews — one board query', () => {

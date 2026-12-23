@@ -99,6 +99,22 @@ describe('StageChips', () => {
     expect(onChange).toHaveBeenLastCalledWith('ARCHIVED')
   })
 
+  it('scrolls the stage picked by the page into view, without moving focus', () => {
+    // catches: a default stage late in the row that opens off-screen on a phone
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    renderChips('OFFER_RECEIVED')
+    expect(scroll.mock.contexts).toEqual([screen.getByRole('radio', { checked: true })])
+    expect(document.body).toHaveFocus()
+    scroll.mockRestore()
+  })
+
+  it('without counts names a chip by its stage alone', () => {
+    // catches: a false «0» in every chip while the board loads or after it failed
+    render(<StageChips value="SUBMITTED" onChange={vi.fn()} />, { wrapper: I18nTestProvider })
+    expect(screen.getByRole('radio', { name: 'Надіслано' })).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup')).not.toHaveTextContent(/\d/)
+  })
+
   it('clicking a chip selects that stage', async () => {
     // catches: a pointer tap that does not change the stage on touch devices
     const user = userEvent.setup()

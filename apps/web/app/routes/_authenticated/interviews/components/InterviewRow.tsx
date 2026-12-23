@@ -25,9 +25,12 @@ export interface InterviewRowProps {
   onMove: (interview: InterviewDto) => void
 }
 
-/** Spec §3.1: `40 | 1fr | 96 | 44`, `36 | 1fr | 88 | 44` under 360 px. Shared with the skeleton so loading never shifts. */
+/**
+ * Spec §3.1: `40 | 1fr | 96 | 44`, `36 | 1fr | 88 | 44` under 360 px. Shared with the skeleton so loading never shifts.
+ * -mr-3: on a phone «Дії» sits 4 px from the edge, which leaves the text column its width.
+ */
 const ROW_GRID =
-  'grid min-h-16 grid-cols-[36px_minmax(0,1fr)_88px_44px] grid-rows-[auto_auto] items-start gap-x-3 py-3 min-[360px]:grid-cols-[40px_minmax(0,1fr)_96px_44px]'
+  'grid min-h-16 grid-cols-[36px_minmax(0,1fr)_88px_44px] grid-rows-[auto_auto] items-start gap-x-2.5 -mr-3 py-3 sm:mr-0 min-[360px]:gap-x-3 min-[360px]:grid-cols-[40px_minmax(0,1fr)_96px_44px]'
 
 const TILE =
   'col-start-1 row-span-2 row-start-1 flex size-9 items-center justify-center rounded-lg border border-border bg-card min-[360px]:size-10'
@@ -57,7 +60,7 @@ export function InterviewRow({
         type="button"
         onClick={() => onOpen(interview)}
         className={cn(
-          'col-start-2 row-start-1 text-left text-[15px] font-medium leading-5 [overflow-wrap:anywhere]',
+          'col-start-2 row-start-1 text-left text-base font-medium leading-[22px] [overflow-wrap:anywhere]',
           "after:absolute after:inset-0 after:rounded-md after:content-['']",
           'focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring',
         )}
@@ -67,41 +70,38 @@ export function InterviewRow({
       <span className="col-start-3 row-start-1 whitespace-nowrap text-right text-[13px] leading-5 tabular-nums text-muted-foreground">
         {formatInterviewWhen(interview, locale)}
       </span>
-      <div
-        className={cn(
-          'col-start-2 row-start-2 flex flex-wrap items-center gap-x-3 text-[13px] leading-5 text-muted-foreground [overflow-wrap:anywhere]',
-          // No call link: line 2 runs under the date track, as in the frames.
-          !callUrl && 'col-span-2',
-        )}
-      >
-        {showSenior ? <span>{interview.seniorName}</span> : null}
-        {hrName ? <span>{t`HR ${hrName}`}</span> : null}
-        {isResubmitted(interview) ? (
-          <span
+      {/* Line 2 runs under the date track; «Дзвінок» keeps its right edge in every row. */}
+      <div className="col-span-2 col-start-2 row-start-2 flex items-start gap-3 text-[13px] leading-5 text-muted-foreground">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 [overflow-wrap:anywhere]">
+          {showSenior ? <span>{interview.seniorName}</span> : null}
+          {hrName ? <span>{t`HR ${hrName}`}</span> : null}
+          {isResubmitted(interview) ? (
+            <span
+              className={cn(
+                'inline-flex rounded-md border px-1.5 py-0.5 text-xs',
+                STAGE_BADGE_COLORS.SUBMITTED,
+              )}
+            >
+              <Trans>Подано повторно</Trans>
+            </span>
+          ) : null}
+        </div>
+        {callUrl ? (
+          <a
+            href={callUrl}
+            target="_blank"
+            rel="noopener noreferrer"
             className={cn(
-              'inline-flex rounded-md border px-1.5 py-0.5 text-xs',
-              STAGE_BADGE_COLORS.SUBMITTED,
+              // -my-3 py-3: a 44 px touch target inside the 20 px line.
+              'relative -my-3 inline-flex shrink-0 items-center gap-1 py-3 text-primary',
+              'rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             )}
           >
-            <Trans>Подано повторно</Trans>
-          </span>
+            <Video aria-hidden="true" className="size-4 shrink-0" />
+            <Trans>Дзвінок</Trans>
+          </a>
         ) : null}
       </div>
-      {callUrl ? (
-        <a
-          href={callUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(
-            // -my-3 py-3: a 44 px touch target inside the 20 px line.
-            'relative col-start-3 row-start-2 -my-3 inline-flex items-center gap-1 justify-self-end py-3 text-[13px] leading-5 text-primary',
-            'rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          )}
-        >
-          <Video aria-hidden="true" className="size-4 shrink-0" />
-          <Trans>Дзвінок</Trans>
-        </a>
-      ) : null}
       {canMove ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

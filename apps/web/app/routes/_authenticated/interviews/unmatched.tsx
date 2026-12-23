@@ -1,5 +1,5 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ChevronLeft, CloudAlert, Mic, MicOff, RefreshCw } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -9,10 +9,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useRoleGuard } from '@/hooks/use-role-guard'
-import { cn } from '@/lib/utils'
 import { useUnmatchedInterviewRecordings } from '@/lib/meeting-recorder-api'
 import { LinkRecordingDialog } from './components/LinkRecordingDialog'
 import { RecordingDuration } from './components/RecordingDuration'
+import { StateBlock } from './components/StateBlock'
 
 export const Route = createFileRoute('/_authenticated/interviews/unmatched')({
   component: UnmatchedInterviewRecordingsPage,
@@ -208,28 +208,6 @@ function RecordingRow({
         </Button>
       </div>
     </li>
-  )
-}
-
-function StateBlock({
-  role,
-  icon,
-  title,
-  children,
-}: {
-  role?: 'alert'
-  icon: ReactNode
-  title: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <div role={role} className="flex flex-col items-center gap-1 px-4 py-12 text-center">
-      <span aria-hidden className={cn(TILE_CLASS, 'mb-3 size-12 rounded-xl')}>
-        {icon}
-      </span>
-      <h2 className="text-base font-semibold">{title}</h2>
-      {children}
-    </div>
   )
 }
 

@@ -1,8 +1,13 @@
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, User } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import type { BoardSeniorDto } from '@crm/shared'
+import { cn } from '@/lib/utils'
 
 export const ALL_SENIORS = 'all'
+
+/** The toolbar's look for the filter and its links: a 44 px pill on touch, a bordered rectangle on desktop. */
+export const TOOLBAR_CHIP =
+  'inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3.5 text-sm font-medium lg:h-9 lg:rounded-lg lg:bg-transparent lg:px-3'
 
 export interface SeniorFilterProps {
   /** ALL_SENIORS or a senior id. */
@@ -29,11 +34,9 @@ export function SeniorFilter({
   const label = value === ALL_SENIORS ? t`Сеньйор: усі` : t`Сеньйор: ${name}`
 
   return (
-    <div className="relative inline-flex max-w-full [&:has(select:focus-visible)>span]:ring-2 [&:has(select:focus-visible)>span]:ring-ring">
-      <span
-        aria-hidden="true"
-        className="inline-flex h-11 max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-sm font-medium text-foreground lg:h-9"
-      >
+    <div className="relative inline-flex max-w-full shrink-0 [&:has(select:focus-visible)>span]:ring-2 [&:has(select:focus-visible)>span]:ring-inset [&:has(select:focus-visible)>span]:ring-ring">
+      <span aria-hidden="true" className={cn(TOOLBAR_CHIP, 'max-w-full lg:text-muted-foreground')}>
+        <User className="size-4 shrink-0" />
         <span className="truncate">{label}</span>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
       </span>

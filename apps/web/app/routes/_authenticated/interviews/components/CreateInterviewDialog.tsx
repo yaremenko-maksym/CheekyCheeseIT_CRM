@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { SheetInitialFocus } from './SheetInitialFocus'
 
 type UserDto = {
   id: string
@@ -65,6 +66,7 @@ export function CreateInterviewDialog({
 }): React.JSX.Element {
   const { t, i18n } = useLingui()
   const queryClient = useQueryClient()
+  const companyRef = useRef<HTMLInputElement>(null)
   const id = useId()
   const ids = {
     form: `${id}-form`,
@@ -180,6 +182,7 @@ export function CreateInterviewDialog({
         </div>
       }
     >
+      <SheetInitialFocus targetRef={companyRef} />
       <form
         id={ids.form}
         noValidate
@@ -210,6 +213,7 @@ export function CreateInterviewDialog({
                   <Trans>Назва компанії</Trans>
                 </Label>
                 <Input
+                  ref={companyRef}
                   id={ids.company}
                   aria-required="true"
                   aria-invalid={error ? true : undefined}
@@ -269,6 +273,7 @@ export function CreateInterviewDialog({
                   className={cn('text-muted-foreground', error && 'text-destructive')}
                 >
                   <Trans>Посилання на дзвінок</Trans>
+                  {optional}
                 </Label>
                 <Input
                   id={ids.call}

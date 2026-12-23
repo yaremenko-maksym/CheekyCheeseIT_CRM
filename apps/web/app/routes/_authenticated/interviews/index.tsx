@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
-import { Plus, Unlink2, UsersRound } from 'lucide-react'
+import { CloudAlert, IdCard, Mic, Plus, RefreshCw, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { InterviewDto, InterviewStage } from '@crm/shared'
@@ -10,6 +10,7 @@ import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { trackFeatureClick } from '@/lib/telemetry'
+import { cn } from '@/lib/utils'
 import { useUnmatchedInterviewRecordings } from '@/lib/meeting-recorder-api'
 import { Button } from '@/components/ui/button'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
@@ -29,9 +30,10 @@ import { HireConfirmDialog } from './components/HireConfirmDialog'
 import { InterviewBoard } from './components/InterviewBoard'
 import { InterviewDetailSheet, type LeaveInterviewDetail } from './components/InterviewDetailSheet'
 import { InterviewList } from './components/InterviewList'
-import { ALL_SENIORS, SeniorFilter } from './components/SeniorFilter'
+import { ALL_SENIORS, SeniorFilter, TOOLBAR_CHIP } from './components/SeniorFilter'
 import { StageChips } from './components/StageChips'
 import { StagePicker } from './components/StagePicker'
+import { StateBlock } from './components/StateBlock'
 
 // `seniorId=all` (or no param) is every board the viewer can open; a uuid is one senior's board.
 const searchSchema = z.object({
@@ -47,6 +49,11 @@ export const Route = createFileRoute('/_authenticated/interviews/')({
   validateSearch: searchSchema,
   component: InterviewsPage,
 })
+
+/** Desktop frames draw an empty or failed board as one card over the whole pane. */
+const DESKTOP_CARD = 'lg:h-full lg:rounded-xl lg:border lg:border-border lg:bg-card/40'
+
+const STATE_ACTION = 'mt-3 h-11 px-4 text-base font-semibold lg:h-9 lg:text-sm'
 
 /** A first move to «Найнято» waiting for its dialog; `position` comes from a desktop drop. */
 type HireState = { id: string; snapshot: InterviewDto; position?: number } | null
@@ -254,35 +261,46 @@ function InterviewsPage() {
     )
   }
 
+  const isDesktop = device === 'desktop'
+  const heading = (
+    // the desktop top bar draws the breadcrumb; the page keeps its own heading for assistive tech
+    <h1
+      className={
+        isDesktop
+          ? 'sr-only'
+          : 'px-4 pb-2 pt-4 text-[28px] font-bold leading-tight tracking-tight sm:px-0'
+      }
+    >
+      <Trans>Співбесіди</Trans>
+    </h1>
+  )
+
   if (isSenior && !isTeamLoading && isTeamlessSenior) {
     return (
-      <div className="flex flex-col h-full px-4 pt-4 sm:px-6">
-        <div
-          className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-4 py-24 text-center"
+      <div className="mx-auto flex h-full w-full max-w-[640px] flex-col lg:max-w-none lg:px-6 lg:pb-6 lg:pt-4">
+        {heading}
+        <StateBlock
           data-testid="interviews-teamless-empty-state"
+          className={DESKTOP_CARD}
+          icon={<UsersRound className="size-5" />}
+          title={<Trans>У вас немає активної команди</Trans>}
         >
-          <UsersRound className="h-10 w-10 text-muted-foreground/30" />
-          <p className="mt-4 text-sm font-medium">
-            <Trans>У вас немає активної команди</Trans>
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground max-w-md">
+          <p className="max-w-xs text-sm text-muted-foreground">
             <Trans>Доступ до співбесід відкриється, щойно ви створите або оберете команду.</Trans>
           </p>
           <Button
-            size="sm"
-            className="mt-4 min-h-11 gap-1.5 lg:min-h-9"
+            variant="secondary"
+            className={STATE_ACTION}
             onClick={() => setRejoinDialogOpen(true)}
           >
-            <Plus className="h-4 w-4" />
             <Trans>Створити або обрати команду</Trans>
           </Button>
-        </div>
+        </StateBlock>
         <RejoinTeamDialog open={rejoinDialogOpen} onClose={() => setRejoinDialogOpen(false)} />
       </div>
     )
   }
 
-  const isDesktop = device === 'desktop'
   const showSenior = allMode
   const showSelector = (isAdmin && seniors.length > 0) || isHR || isManager
   const unmatchedCount = unmatchedQuery.data?.length
@@ -299,17 +317,24 @@ function InterviewsPage() {
     <Link
       to="/profile/$userId"
       params={{ userId: boardSeniorId }}
-      className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground lg:min-h-9"
+      className={cn(
+        TOOLBAR_CHIP,
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:border-transparent lg:text-muted-foreground lg:hover:text-foreground',
+      )}
     >
+      <IdCard aria-hidden="true" className="size-4" />
       <Trans>Профіль</Trans>
     </Link>
   )
   const unmatchedLink = isAdmin && (
     <Link
       to="/interviews/unmatched"
-      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-3.5 text-sm font-medium hover:bg-accent lg:min-h-9"
+      className={cn(
+        TOOLBAR_CHIP,
+        'hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:hover:bg-accent',
+      )}
     >
-      <Unlink2 aria-hidden="true" className="size-4" />
+      <Mic aria-hidden="true" className="size-4" />
       <Trans>Неприв’язані записи</Trans>
       {unmatchedCount !== undefined && unmatchedCount > 0 && (
         <span className="tabular-nums text-muted-foreground">{unmatchedCount}</span>
@@ -319,27 +344,27 @@ function InterviewsPage() {
 
   const content =
     routePending && !showSkeleton ? null : boardError && !routePending ? (
-      <div
+      <StateBlock
         role="alert"
-        className="mx-4 flex flex-col items-center rounded-xl border border-border px-4 py-12 text-center sm:mx-0"
+        className={DESKTOP_CARD}
+        icon={<CloudAlert className="size-5 text-destructive" />}
+        title={<Trans>Не вдалося завантажити співбесіди</Trans>}
       >
-        <p className="text-base font-semibold">
-          <Trans>Не вдалося завантажити співбесіди</Trans>
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="max-w-xs text-sm text-muted-foreground">
           <Trans>Перевірте з’єднання та спробуйте ще раз.</Trans>
         </p>
         <Button
-          variant="outline"
-          className="mt-4 min-h-11 lg:min-h-9"
+          variant="secondary"
+          className={STATE_ACTION}
           onClick={() => {
             if (interviewsQuery.isLoadingError) void interviewsQuery.refetch()
             if (seniorsQuery.isLoadingError) void seniorsQuery.refetch()
           }}
         >
+          <RefreshCw aria-hidden />
           <Trans>Спробувати ще раз</Trans>
         </Button>
-      </div>
+      </StateBlock>
     ) : isDesktop ? (
       <InterviewBoard
         byStage={byStage}
@@ -368,10 +393,7 @@ function InterviewsPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         {isDesktop ? (
           <>
-            {/* the top bar draws the breadcrumb; the page keeps its own heading for assistive tech */}
-            <h1 className="sr-only">
-              <Trans>Співбесіди</Trans>
-            </h1>
+            {heading}
             <div className="flex shrink-0 flex-wrap items-center gap-3 px-6 pb-4 pt-4">
               {selector}
               {profileLink}
@@ -389,11 +411,9 @@ function InterviewsPage() {
           </>
         ) : (
           <div className="mx-auto flex w-full max-w-[640px] flex-col pb-24">
-            <h1 className="px-4 pb-2 pt-4 text-[28px] font-bold leading-tight tracking-tight sm:px-0">
-              <Trans>Співбесіди</Trans>
-            </h1>
+            {heading}
             {(selector || unmatchedLink || profileLink) && (
-              <div className="flex flex-wrap items-center gap-2 px-4 pb-2 sm:px-0">
+              <div className="flex items-center gap-2 overflow-x-auto overscroll-x-contain px-4 pb-2 [scrollbar-width:none] sm:px-0">
                 {selector}
                 {profileLink}
                 {unmatchedLink}
@@ -401,7 +421,7 @@ function InterviewsPage() {
             )}
             <StageChips
               value={stage}
-              counts={counts}
+              counts={interviewsQuery.data && counts}
               onChange={(s) => setStageChoice({ board: boardSeniorId, stage: s })}
             />
             <div className="px-4 sm:px-0">{content}</div>

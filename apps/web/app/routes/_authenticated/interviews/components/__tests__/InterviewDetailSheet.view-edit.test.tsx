@@ -358,6 +358,12 @@ describe('InterviewDetailSheet — presentation', () => {
     expect(within(dialog).getByTestId('interview-detail-sheet')).toBeInTheDocument()
   })
 
+  it('the sheet opens with the focus on its content, not on the close button', async () => {
+    setup()
+    const content = await screen.findByTestId('interview-detail-sheet')
+    await waitFor(() => expect(content).toHaveFocus())
+  })
+
   it.each([
     ['sheet', 'inline'],
     ['inline', 'sheet'],

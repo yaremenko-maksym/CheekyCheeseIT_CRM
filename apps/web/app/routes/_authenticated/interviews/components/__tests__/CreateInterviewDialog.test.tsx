@@ -64,6 +64,13 @@ beforeEach(async () => {
   vi.mocked(toast.error).mockClear()
 })
 
+describe('CreateInterviewDialog — initial focus', () => {
+  it('opens with the focus in the first field, not on the close button', async () => {
+    renderDialog()
+    await waitFor(() => expect(screen.getByLabelText(/Назва компанії/)).toHaveFocus())
+  })
+})
+
 describe('CreateInterviewDialog — stage field', () => {
   it('defaults to HR-скринінг: one POST, no move, closes', async () => {
     // catches: a default other than HR_SCREEN, or a needless move after a plain create

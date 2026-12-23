@@ -28,6 +28,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { InterviewDetailView } from './InterviewDetailView'
 import { RecordingDetailDialog } from './RecordingDetailDialog'
 import { RecordingSummarySection } from './RecordingSummarySection'
+import { SheetInitialFocus } from './SheetInitialFocus'
 import { invalidateBoards, refreshBoardSeniorsOnNotExclusive } from '../use-board-seniors'
 
 export type LeaveInterviewDetail = (next: () => void) => void
@@ -152,7 +153,10 @@ function FieldRow({
                 autoCapitalize={inputType === 'url' ? 'off' : undefined}
                 autoCorrect={inputType === 'url' ? 'off' : undefined}
                 spellCheck={inputType === 'url' ? false : undefined}
-                className={cn(hasError && 'border-destructive focus-visible:ring-destructive/30')}
+                className={cn(
+                  'h-11 lg:h-9',
+                  hasError && 'border-destructive focus-visible:ring-destructive/30',
+                )}
               />
             )}
             {hasError && field.state.meta.errors[0] && (
@@ -203,7 +207,7 @@ function InterviewEditForm({ form }: { form: InterviewForm }): React.JSX.Element
               </Label>
               <select
                 id={domainId}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-11 w-full rounded-md border border-border bg-input px-3 py-2 text-base ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring md:text-sm lg:h-9"
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
               >
@@ -228,14 +232,14 @@ function InterviewEditForm({ form }: { form: InterviewForm }): React.JSX.Element
           form={form}
           name="notesTeamSize"
           label={t`Розмір команди`}
-          placeholder="5 devs, 2 QA, 1 PM"
+          placeholder={t`5 розробників, 2 QA, 1 PM`}
           schema={updateInterviewSchema.shape.notesTeamSize.unwrap().unwrap()}
         />
         <FieldRow
           form={form}
           name="notesBenefits"
           label={t`Бенефіти`}
-          placeholder="20 days vacation, health insurance"
+          placeholder={t`20 днів відпустки, медстрахування`}
           schema={updateInterviewSchema.shape.notesBenefits.unwrap().unwrap()}
         />
         <FieldRow
@@ -513,6 +517,7 @@ function InterviewDetail({
           dismissible={!saving}
           footer={editFooter}
         >
+          <SheetInitialFocus targetRef={contentRef} />
           {content}
         </ResponsiveSheet>
       )}
@@ -556,6 +561,7 @@ function InterviewDetail({
           <DialogFooter>
             <Button
               variant="outline"
+              className="min-h-11 lg:min-h-9"
               data-testid="discard-button"
               onClick={() => {
                 setConfirmUnsaved(false)
@@ -565,6 +571,7 @@ function InterviewDetail({
               <Trans>Не зберігати</Trans>
             </Button>
             <Button
+              className="min-h-11 lg:min-h-9"
               onClick={() => {
                 setConfirmUnsaved(false)
                 closeAfterSave.current = true

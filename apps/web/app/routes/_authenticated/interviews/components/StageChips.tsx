@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import type { InterviewStage } from '@crm/shared'
 import { cn } from '@/lib/utils'
@@ -6,7 +6,8 @@ import { ALL_STAGES, STAGE_LABEL_MESSAGES } from '../constants'
 
 export interface StageChipsProps {
   value: InterviewStage
-  counts: Record<InterviewStage, number>
+  /** Absent until the board has an answer: a «0» would be a guess. */
+  counts?: Record<InterviewStage, number> | undefined
   onChange: (stage: InterviewStage) => void
 }
 
@@ -22,11 +23,14 @@ export function StageChips({ value, counts, onChange }: StageChipsProps): React.
   const { t, i18n } = useLingui()
   const chips = useRef(new Map<InterviewStage, HTMLButtonElement | null>())
 
+  // Also for the stage the page picks on load: it may lie outside the row's visible part.
+  useEffect(() => {
+    chips.current.get(value)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [value])
+
   function select(stage: InterviewStage) {
     onChange(stage)
-    const chip = chips.current.get(stage)
-    chip?.focus()
-    chip?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    chips.current.get(stage)?.focus()
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -47,7 +51,7 @@ export function StageChips({ value, counts, onChange }: StageChipsProps): React.
       role="radiogroup"
       aria-label={t`Стадія`}
       onKeyDown={handleKeyDown}
-      className="flex gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+      className="flex scroll-px-4 gap-2 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] sm:scroll-px-0 sm:px-0"
     >
       {ALL_STAGES.map((stage) => {
         const checked = stage === value
@@ -70,8 +74,13 @@ export function StageChips({ value, counts, onChange }: StageChipsProps): React.
                 : 'border-border bg-card text-foreground hover:bg-accent/50',
             )}
           >
-            <span>{i18n._(STAGE_LABEL_MESSAGES[stage])}</span>{' '}
-            <span className="tabular-nums text-muted-foreground">{counts[stage]}</span>
+            <span>{i18n._(STAGE_LABEL_MESSAGES[stage])}</span>
+            {counts && (
+              <>
+                {' '}
+                <span className="tabular-nums text-muted-foreground">{counts[stage]}</span>
+              </>
+            )}
           </button>
         )
       })}
