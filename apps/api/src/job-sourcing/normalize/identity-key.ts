@@ -1,4 +1,4 @@
-import type { JobIdentityKind, JobSourceType } from '@crm/shared'
+import { normalizeUnicode, type JobIdentityKind, type JobSourceType } from '@crm/shared'
 import { checkStoredLink } from './url-policy'
 
 /** Bump when the tuple layout changes: old and new keys must never be comparable by accident. */
@@ -100,7 +100,7 @@ function normalizeNamespace(raw: string): string | null {
  * this function, so they cannot disagree about what "the same id" means.
  */
 export function canonicalNativeId(raw: string): string {
-  return raw.normalize('NFC').trim()
+  return normalizeUnicode(raw, 'NFC').trim()
 }
 
 /** Case-sensitive (ids may be); unusable ids fall through to the URL fallback rather than throw. */

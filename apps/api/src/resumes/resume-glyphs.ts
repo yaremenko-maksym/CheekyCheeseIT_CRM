@@ -31,7 +31,7 @@
  * exactly as stored; this is applied on the way into the template.
  */
 import { Logger } from '@nestjs/common'
-import type { ResumeTemplateName } from '@crm/shared'
+import { normalizeUnicode, type ResumeTemplateName } from '@crm/shared'
 import { loadFontBuffer } from '../common/pdf/pdf.utils'
 import { normalizeExtractedText } from './resume-source.util'
 
@@ -132,7 +132,7 @@ function measureCoverage(files: readonly string[]): Set<number> {
 export function findUnrenderable(text: string, template: GlyphFontSet): string[] {
   const coverage = resumeFontCoverage(template)
   const out: string[] = []
-  for (const ch of text.normalize('NFC')) {
+  for (const ch of normalizeUnicode(text, 'NFC')) {
     const code = ch.codePointAt(0)
     if (code === undefined) continue
     if (code === 0x0a || code === 0x0d || code === 0x09 || code === 0x20) continue
@@ -157,7 +157,7 @@ export function toRenderableText(
   const dropped: string[] = []
   let out = ''
 
-  for (const ch of raw.normalize('NFC')) {
+  for (const ch of normalizeUnicode(raw, 'NFC')) {
     const code = ch.codePointAt(0)
     if (code === undefined) continue
     if (coverage.has(code) || code === 0x0a || code === 0x0d || code === 0x09) {

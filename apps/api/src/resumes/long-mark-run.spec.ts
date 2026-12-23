@@ -1,7 +1,9 @@
-import { normaliseContactText } from '@crm/shared'
+import { normaliseContactText, stackTokens } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
 import { sentencesOf } from '../job-sourcing/funnel/layer1.text'
 import { computeContentHash, type HashableFields } from '../job-sourcing/normalize/content-hash'
+import { canonicalNativeId } from '../job-sourcing/normalize/identity-key'
+import { listingItemSchema } from '../job-sourcing/providers/html/html-listing-item'
 import { stripContacts } from '../job-sourcing/structuring/contact-strip'
 import { headerFromUpload, NO_EXTRACTED_CONTACTS } from './resume-header-extraction'
 import { redactContacts, scanContacts, type ContactContext } from './verification/contact-scan'
@@ -46,6 +48,9 @@ describe('a long run of combining marks', () => {
     ['scanContacts', VACANCY, (t) => scanContacts(t, ctx)],
     ['computeContentHash', LARGEST, (t) => computeContentHash(job(t))],
     ['sentencesOf', LARGEST, sentencesOf],
+    ['stackTokens', LARGEST, stackTokens],
+    ['canonicalNativeId', LARGEST, canonicalNativeId],
+    ['listingItemSchema', LARGEST, (id) => listingItemSchema.safeParse({ id, postingUrl: '/1' })],
   ])('%s is not quadratic on %i characters', { timeout: 180_000 }, (_, length, read) => {
     const text = `a${run(length)}`
     const start = performance.now()
@@ -70,5 +75,19 @@ describe('a long run of combining marks', () => {
     const ordered = run(1000).normalize('NFC')
     expect(ordered).not.toBe(run(1000))
     expect(computeContentHash(job(`a ${run(1000)}`))).toBe(computeContentHash(job(`a ${ordered}`)))
+  })
+
+  it.each([
+    ['plain', ' 4417-Senior_Dev '],
+    ['precomposed', 'caf\u00e9-12'],
+    ['decomposed', 'cafe\u0301-12'],
+    ['marks out of order', 'a\u0301\u0323-12'],
+    ['Hangul letters', '\u1112\u1161\u11ab-12'],
+    ['a run of 200 marks', `12-a${run(200)}`],
+    ['half a surrogate pair', 'x\ud800-e\u0301'],
+  ])('gives a stored id of %s as the native call gives it', (_, raw) => {
+    const stored = raw.normalize('NFC').trim()
+    expect(canonicalNativeId(raw)).toBe(stored)
+    expect(listingItemSchema.parse({ id: raw, postingUrl: '/1' }).id).toBe(stored)
   })
 })
