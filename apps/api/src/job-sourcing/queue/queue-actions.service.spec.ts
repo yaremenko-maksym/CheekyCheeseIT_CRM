@@ -203,6 +203,12 @@ const DEFAULTS: Partial<Record<Statement, Rows>> = {
 /** A statement's scripted answer; a function answers from the statement's bound parameters. */
 type Answer = Rows | Error | ((params: unknown[]) => Rows)
 
+/** Every scripted transaction. The fakes below refuse any other executor, as `db.execute` does. */
+const TRANSACTIONS = new WeakSet<object>()
+function inTransaction(db: unknown): void {
+  if (!TRANSACTIONS.has(db as object)) throw new Error('a statement ran outside the transaction')
+}
+
 function harness(
   answers: Partial<Record<Statement, Answer>> = {},
   scope: JobQueueScope = TEAM_SCOPE,
@@ -224,15 +230,22 @@ function harness(
     return { rows: answer }
   })
   const tx = { execute }
+  TRANSACTIONS.add(tx)
+  vi.mocked(lockSeniorRow).mockImplementation(async (db) => inTransaction(db))
+  // A lock or a write on the plain connection is outside the transaction and protects nothing.
+  const outside = async () => inTransaction(undefined)
   const transaction = vi.fn(async (body: (t: typeof tx) => Promise<unknown>) => body(tx))
   const scopes = {
-    resolve: vi.fn(async (_u?: unknown, _t?: unknown, _d?: unknown) => scope),
+    resolve: vi.fn(async (_u?: unknown, _t?: unknown, d?: unknown) => {
+      inTransaction(d)
+      return scope
+    }),
     // single-team fake: the union entry points answer exactly what `resolve` answers
     resolveView: vi.fn((u?: unknown, t?: unknown, d?: unknown) => scopes.resolve(u, t, d)),
     resolveWrite: vi.fn((u?: unknown, t?: unknown, d?: unknown, _pick?: unknown) =>
       scopes.resolve(u, t, d),
     ),
-    assertVisible: vi.fn(async () => undefined),
+    assertVisible: vi.fn(async (_s?: unknown, _o?: unknown, d?: unknown) => inTransaction(d)),
     policy: vi.fn(<T>(fn: () => Promise<T>) => fn()),
     liveVersions: vi.fn(async (): Promise<LiveSeniorVersion[]> => []),
     // the triage policy version the grant bodies below were read under (backlog 425)
@@ -242,7 +255,7 @@ function harness(
     lockLiveTeam: JobQueueScopeService.prototype.lockLiveTeam,
   }
   const svc = new JobQueueActionsService(
-    { db: { transaction, execute } } as unknown as DatabaseService,
+    { db: { transaction, execute: outside } } as unknown as DatabaseService,
     scopes as unknown as JobQueueScopeService,
   )
   const param = (statement: Statement): unknown[] =>
@@ -2721,14 +2734,21 @@ describe('a write from an HR union names one team (task-hr-queue-all-teams)', ()
     const h = harness(answers)
     const scopes = Object.assign(h.scopes, {
       firstWhere: JobQueueScopeService.prototype.firstWhere,
-      isVisible: vi.fn(async (team: TeamScope) => visible.includes(team.teamId)),
+      isVisible: vi.fn(async (team: TeamScope, _o?: unknown, d?: unknown) => {
+        inTransaction(d)
+        return visible.includes(team.teamId)
+      }),
       // the team the card shows the dismissal of: the second here, so it is not the default
-      dismissalOwner: vi.fn(async (teams: readonly TeamScope[]) => teams[1] as TeamScope),
+      dismissalOwner: vi.fn(async (teams: readonly TeamScope[], _o?: unknown, d?: unknown) => {
+        inTransaction(d)
+        return teams[1] as TeamScope
+      }),
     })
     // As the real `resolveWrite` does for an HR's union: the write's own `pick` names the team.
-    scopes.resolveWrite.mockImplementation(async (_u, _t, _d, pick) =>
-      (pick as (teams: readonly TeamScope[]) => Promise<TeamScope>)([teamA, TEAM_B_SCOPE]),
-    )
+    scopes.resolveWrite.mockImplementation(async (_u, _t, d, pick) => {
+      inTransaction(d)
+      return (pick as (teams: readonly TeamScope[]) => Promise<TeamScope>)([teamA, TEAM_B_SCOPE])
+    })
     return { ...h, scopes }
   }
   const onTeamB = { team: [{ id: TEAM_B }], senior: [{ team_id: TEAM_B }] }
