@@ -207,6 +207,8 @@ describe('sanitizeText: Basic credentials, a bare JWT, token and API key pairs',
     ],
     // Only the whole word is a literal.
     ['token=nullable token=trueish', '[redacted] [redacted]'],
+    // Ten digits are more than a count.
+    ['{"cookieCount":1234567890}', '{"[redacted]'],
   ])('redacts %s', (input, expected) => {
     expect(sanitizeText(input)).toBe(expected)
   })
@@ -235,6 +237,7 @@ describe('sanitizeText: Basic credentials, a bare JWT, token and API key pairs',
     'invalid token: a string of 19 chars',
     'invalid token: abcdefghijklmnopqrs',
     '{"cookiesEnabled":true,"cookieCount":3,"hasCookies":false}',
+    '{"cookieCount":12,"cookieBytes":123456789}',
   ])('keeps %s', (text) => {
     expect(sanitizeText(text)).toBe(text)
   })

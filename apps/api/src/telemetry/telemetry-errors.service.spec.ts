@@ -305,6 +305,7 @@ describe('TelemetryErrorsService.recordError', () => {
         nested: { body },
         broken: '{"step":',
         plain: '1',
+        quoted: '"[1]"',
       },
     })
 
@@ -314,6 +315,8 @@ describe('TelemetryErrorsService.recordError', () => {
       nested: '{"body":{"pwd":"[redacted]","step":1}}',
       broken: '{"step":',
       plain: '1',
+      // JSON text of a string, not of an object or array: stored as it came.
+      quoted: '"[1]"',
     })
   })
 
