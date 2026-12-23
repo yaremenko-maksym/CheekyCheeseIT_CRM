@@ -254,11 +254,18 @@ describe('SignContractStep', () => {
       userIsNull = true
       const pageError = vi.fn((event: ErrorEvent) => event.preventDefault())
       window.addEventListener('error', pageError)
-      render(<SignContractStep />, { wrapper })
+      const client = new QueryClient()
+      render(
+        <QueryClientProvider client={client}>
+          <SignContractStep />
+        </QueryClientProvider>,
+        { wrapper },
+      )
       fireEvent.submit(screen.getByTestId('sign-contract-form'))
       window.removeEventListener('error', pageError)
       expect(pageError).not.toHaveBeenCalled()
-      expect(api.post).not.toHaveBeenCalled()
+      // The request leaves only after this tick, but its mutation is in the cache at once.
+      expect(client.getMutationCache().getAll()).toEqual([])
     })
 
     it('handles a null user without throwing (optional-chaining safety, backlog 212)', () => {
