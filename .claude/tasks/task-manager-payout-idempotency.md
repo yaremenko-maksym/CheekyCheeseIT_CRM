@@ -51,3 +51,4 @@ Shape of commit 371ee8fd6 (#1633): `createExpense` in `apps/api/src/finance/tran
 - A1: the manager-payout replay cases live in the existing #1633 table spec (`transactions.create.rbac.integration.spec.ts`), with one extra race whose overlap is forced by holding the receiver row `FOR UPDATE`, because the receiver `FOR SHARE` read is the first lock the create takes.
 - A1: G2 forces the parallel overlap by holding `LOCK TABLE transactions IN SHARE MODE` on a test connection (reads pass, inserts wait) until both requests wait on a lock, the same for every case.
 - A1: writers with no HTTP route (the monthly salary cron, a company deposit) are outside an endpoint spec; G2 covers the HTTP routes that reach the same writers (`salary-month-backfill` reaches `createMonthlySalaries`).
+- A1: G2 removes the salary backfill's rows by month (a year no seed or other spec uses), because the backfill marks every active HR / JUNIOR in the database, not only the spec's own users.
