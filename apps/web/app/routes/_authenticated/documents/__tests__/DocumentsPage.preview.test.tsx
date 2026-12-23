@@ -419,6 +419,22 @@ describe('a link that has run out', () => {
     expect(opened.location.replace).not.toHaveBeenCalled()
   })
 
+  it('a failure with a blocked tab is shown too', async () => {
+    issue()
+    openWindow.mockReturnValueOnce(null)
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Паспорт.jpg')
+    await screen.findByRole('img')
+    server.get[`/documents/${SCAN}/preview`] = () => {
+      throw new Error('')
+    }
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 40 * MINUTE)
+    fireEvent.click(screen.getByRole('button', { name: 'Відкрити' }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося відкрити файл. Спробуйте ще раз'),
+    )
+  })
+
   it('a blocked tab is said aloud, and the next press needs no request', async () => {
     issue()
     openWindow.mockReturnValueOnce(null)
@@ -481,15 +497,20 @@ describe('a file that could not be read', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Повторити' })).not.toHaveAttribute('aria-busy'),
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(requests('/users/viewer/contract/pdf')).toHaveLength(3))
   })
 
   it('a signed link the storage refused is not used again', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 403 }))
-    renderPage(DocumentsPage, 'ADMIN')
+    const { client } = renderPage(DocumentsPage, 'ADMIN')
+    client.setQueryData(['other'], 'kept')
     await openRow('Резюме.pdf')
     fireEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
     expect(await screen.findByRole('link', { name: 'Відкрити' })).toBeInTheDocument()
+    expect(screen.getByTitle('Попередній перегляд: Резюме.pdf')).toBeInTheDocument()
     expect(requests(`/documents/${CV}/download`)).toHaveLength(2)
+    expect(client.getQueryData(['other'])).toBe('kept')
   })
 
   it('the failure of one document is not shown for the next', async () => {
@@ -527,6 +548,24 @@ describe('the list changes under an open preview', () => {
     expect(toast.info).toHaveBeenCalledTimes(1)
     expect(toast.info).toHaveBeenCalledWith('Цей документ уже недоступний. Перегляд закрито')
     await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
+  })
+
+  it('only the removal takes the focus to the search, not the next closing', async () => {
+    screenState.wide = true
+    const { client } = renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    await panel()
+    without(CV)
+    await reread(client)
+    const search = screen.getByTestId('documents-search')
+    await waitFor(() => expect(search).toHaveFocus())
+    act(() => search.blur())
+    await openRow('Паспорт.jpg')
+    await panel()
+    fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+    await waitFor(() => expect(screen.queryByTestId('document-detail')).toBeNull())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
+    expect(search).not.toHaveFocus()
   })
 
   it('leaves the focus where the person put it', async () => {
@@ -804,7 +843,9 @@ describe('archive', () => {
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-    fireEvent.click(await screen.findByTestId('document-detail-restore'))
+    const restore = await screen.findByTestId('document-detail-restore')
+    expect(restore).not.toHaveAttribute('aria-busy')
+    fireEvent.click(restore)
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/documents/${SCAN}/restore`))
   })
 })

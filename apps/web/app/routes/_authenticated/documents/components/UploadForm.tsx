@@ -164,6 +164,7 @@ export function UploadForm({
           e.target.value = ''
         }}
       />
+      {/* Stryker disable next-line LogicalOperator: a target always has a category, the second half is for the types */}
       {target && category ? (
         <DocumentsPanel
           open={open}

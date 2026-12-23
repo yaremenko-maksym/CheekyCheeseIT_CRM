@@ -229,6 +229,7 @@ export function DocumentsPage({
   const shownDoc = listed ?? preview
   // The answer in which the open document was last seen. Only a later answer to the same question
   // can say that it is gone: another filter asks another one, which may never have had it.
+  // Stryker disable next-line StringLiteral: any text that is not the JSON of a question does
   const lastSeen = useRef('')
   const removed = useRef(false)
   const closeRemoved = useEffectEvent(() => {

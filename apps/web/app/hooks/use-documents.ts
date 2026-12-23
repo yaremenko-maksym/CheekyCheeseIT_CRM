@@ -186,6 +186,7 @@ export function useDocumentPreviewUrl(
   options?: { enabled?: boolean },
 ): UseQueryResult<PresignedDownload, Error> {
   return useQuery<PresignedDownload, Error>({
+    // Stryker disable next-line StringLiteral: without an id the query is off, so its address is never asked
     ...documentPreviewUrlOptions(docId ?? ''),
     gcTime: DOCUMENT_URL_GC_MS,
     enabled: Boolean(docId) && (options?.enabled ?? true),

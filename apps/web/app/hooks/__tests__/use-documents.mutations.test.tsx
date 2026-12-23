@@ -26,6 +26,8 @@ import {
   useDeleteDocument,
   useRestoreDocument,
   useHardDeleteDocument,
+  isDocumentWriting,
+  isPresignFresh,
 } from '../use-documents'
 
 function MutationProbe<TVariables>({
@@ -194,5 +196,40 @@ describe('a write without an answer', () => {
       ),
     )
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('reads the documents again, and nothing else', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({})
+    renderProbe<string>(() => useDeleteDocument(), 'doc-1')
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled())
+    expect(invalidate.mock.calls).toEqual([[{ queryKey: ['documents'] }]])
+    invalidate.mockRestore()
+  })
+})
+
+describe('isDocumentWriting', () => {
+  const start = (client: QueryClient, mutationKey: string[], id: string) =>
+    void client
+      .getMutationCache()
+      .build(client, { mutationKey, mutationFn: () => new Promise(() => {}) })
+      .execute(id)
+
+  it('is about this document and this kind of write only', () => {
+    const client = new QueryClient()
+    start(client, ['something-else'], 'doc-1')
+    start(client, ['document-write'], 'doc-2')
+    expect(isDocumentWriting(client, 'doc-1')).toBe(false)
+    expect(isDocumentWriting(client, 'doc-2')).toBe(true)
+  })
+})
+
+describe('isPresignFresh', () => {
+  it('a link with exactly a minute left is not used any more', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-01T10:00:00.000Z') })
+    expect(isPresignFresh('2026-12-01T10:01:00.000Z')).toBe(false)
+    expect(isPresignFresh('2026-12-01T10:01:00.001Z')).toBe(true)
+    vi.useRealTimers()
   })
 })

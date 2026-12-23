@@ -74,6 +74,7 @@ function FileLoader({ doc, onFile }: { doc: Document; onFile: (file: PreviewFile
 /** Runs when the panel's content has left the page, after its closing animation. */
 function OnGone({ run }: { run: () => void }) {
   const latest = useEffectEvent(run)
+  // Stryker disable next-line ArrayDeclaration: any constant list runs once
   useEffect(() => () => latest(), [])
   return null
 }
@@ -124,6 +125,7 @@ export function DocumentPreview({
   const client = useQueryClient()
   const [loaded, setLoaded] = useState<PreviewFile | null>(null)
   /** The last retry: whose file, and a new number for each. */
+  // Stryker disable next-line StringLiteral: no document has either id
   const [retry, setRetry] = useState({ id: '', attempt: 0 })
   if (!doc) return null
 
@@ -140,6 +142,7 @@ export function DocumentPreview({
     client.removeQueries({ queryKey: documentUrlQueryKey(doc.id) })
     client.removeQueries({ queryKey: documentPreviewUrlQueryKey(doc.id) })
     setLoaded(null)
+    // Stryker disable next-line ArithmeticOperator: each try needs a new number, up or down
     setRetry({ id: doc.id, attempt: retry.attempt + 1 })
   }
 
