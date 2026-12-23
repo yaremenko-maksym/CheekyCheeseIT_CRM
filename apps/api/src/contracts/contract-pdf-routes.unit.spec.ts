@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CompanyDetails, SessionUser } from '@crm/shared'
 import { LEGACY_COMPANY_DETAILS } from './company-details.store'
 import { contractTextHash } from './contract-rendering'
+import { captureRejection } from '../common/testing/capture-rejection'
 import { ContractTemplatesController } from './contract-templates.controller'
 import { EmployeeContractsController } from './employee-contracts.controller'
 import { OnboardingContractController } from './onboarding-contract.controller'
@@ -12,7 +13,7 @@ import { OnboardingContractController } from './onboarding-contract.controller'
  * Signed: the stored snapshot, never a re-render from live data.
  */
 
-const USER_ID = '11111111-1111-4111-8111-111111111111'
+const USER_ID = 'abababab-1111-4111-8111-111111111111'
 const signer = { id: USER_ID, role: 'MANAGER' } as SessionUser
 const userRow = { id: USER_ID, displayName: 'Fake Signer', legalFullName: 'Fake Signer' }
 const contract = {
@@ -72,7 +73,8 @@ describe('contract PDF routes render the signed text', () => {
     const service = { getReadyForSigning: vi.fn().mockResolvedValue(contract) }
     const ctrl = new OnboardingContractController(service as never, h.pdf, h.db)
 
-    await ctrl.getOwnPdf(signer, h.reply)
+    // a uuid means the same in either case
+    await ctrl.getOwnPdf(signer, h.reply, { userId: USER_ID.toUpperCase() })
 
     expect(service.getReadyForSigning).toHaveBeenCalledWith(USER_ID)
     expect(sentText(h.generateContractPdf)).toBe(EXPECTED_SNAPSHOT)
@@ -80,6 +82,23 @@ describe('contract PDF routes render the signed text', () => {
       'x-contract-text-hash',
       contractTextHash(EXPECTED_SNAPSHOT, LEGACY_COMPANY_DETAILS),
     )
+  })
+
+  it('a page opened for another account gets no contract at all', async () => {
+    const h = harness()
+    const service = { getReadyForSigning: vi.fn().mockResolvedValue(contract) }
+    const ctrl = new OnboardingContractController(service as never, h.pdf, h.db)
+
+    const err = await captureRejection(() =>
+      ctrl.getOwnPdf(signer, h.reply, { userId: '22222222-2222-4222-8222-222222222222' }),
+    )
+
+    expect(err).toMatchObject({
+      status: 409,
+      response: { code: 'CONTRACT_SIGN_ACCOUNT_CHANGED' },
+    })
+    expect(service.getReadyForSigning).not.toHaveBeenCalled()
+    expect(h.generateContractPdf).not.toHaveBeenCalled()
   })
 
   it('GET /users/:id/contract/pdf (unsigned) previews the same snapshot', async () => {
@@ -104,7 +123,7 @@ describe('contract PDF routes render the signed text', () => {
       { getReadyForSigning: vi.fn().mockResolvedValue(row) } as never,
       own.pdf,
       own.db,
-    ).getOwnPdf(signer, own.reply)
+    ).getOwnPdf(signer, own.reply, {})
     const users = harness()
     await new EmployeeContractsController(
       { getActiveForUser: vi.fn().mockResolvedValue(row) } as never,
@@ -141,7 +160,7 @@ describe('contract PDF routes render the signed text', () => {
       { getReadyForSigning: vi.fn().mockResolvedValue(contract) } as never,
       own.pdf,
       own.db,
-    ).getOwnPdf(signer, own.reply)
+    ).getOwnPdf(signer, own.reply, {})
     const users = harness()
     await new EmployeeContractsController(
       { getActiveForUser: vi.fn().mockResolvedValue(contract) } as never,

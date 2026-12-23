@@ -2616,6 +2616,11 @@ msgid "api-error.CONTRACT_NOT_READY"
 msgstr "Контракт не готовий до підпису"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_SIGN_ACCOUNT_CHANGED"
+msgstr "У цьому браузері вже інший акаунт, тому контракт не підписано. Оновіть сторінку й перевірте, під ким ви увійшли"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.CONTRACT_SIGN_IMPERSONATION"
 msgstr "Ви увійшли як інший співробітник — підписати його контракт може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"

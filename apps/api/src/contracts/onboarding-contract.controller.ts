@@ -1,7 +1,11 @@
-import { Controller, Get, Header, HttpStatus, Res } from '@nestjs/common'
+import { Controller, Get, Header, HttpStatus, Query, Res } from '@nestjs/common'
 import type { FastifyReply } from 'fastify'
 import { Throttle } from '@nestjs/throttler'
-import { CONTRACT_TEXT_HASH_HEADER, type SessionUser } from '@crm/shared'
+import {
+  CONTRACT_TEXT_HASH_HEADER,
+  contractPreviewQuerySchema,
+  type SessionUser,
+} from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { DatabaseService } from '../database/database.service'
@@ -51,13 +55,23 @@ export class OnboardingContractController {
    *
    * Cache: no-store — after a revert and a new mark-ready, a cached copy would show the signer
    * a different text than the one being signed.
+   * `?userId=` (the account the page was opened for): 409 when another one is signed in by now, so
+   * the page never shows one account's contract beside the name of another.
    * Throttle: 20 req/min.
    * Returns: application/pdf stream.
    */
   @Get('contract/pdf')
   @Header('Cache-Control', 'no-store, private')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  async getOwnPdf(@CurrentUser() user: SessionUser, @Res() reply: FastifyReply): Promise<void> {
+  async getOwnPdf(
+    @CurrentUser() user: SessionUser,
+    @Res() reply: FastifyReply,
+    @Query() query: unknown,
+  ): Promise<void> {
+    const { userId: openedByUserId } = contractPreviewQuerySchema.parse(query)
+    if (openedByUserId && openedByUserId.toLowerCase() !== user.id) {
+      throw apiError('CONTRACT_SIGN_ACCOUNT_CHANGED', HttpStatus.CONFLICT)
+    }
     const contract = await this.service.getReadyForSigning(user.id)
 
     const userRow = (await this.db.db.query.users.findFirst({

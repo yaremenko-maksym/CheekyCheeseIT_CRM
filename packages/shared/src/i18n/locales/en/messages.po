@@ -2616,6 +2616,11 @@ msgid "api-error.CONTRACT_NOT_READY"
 msgstr "The contract isn't ready to sign"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_SIGN_ACCOUNT_CHANGED"
+msgstr "This browser is now signed in to another account, so the contract was not signed. Refresh the page and check who you are signed in as"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.CONTRACT_SIGN_IMPERSONATION"
 msgstr "You're signed in as another employee — only they can sign their contract. To act as yourself, click “Return to your profile”"
