@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ROLE_TITLE_CASES } from './__fixtures__/role-titles'
-import { ROLE_CLASSIFIER_VERSION, classifyRoles } from './role-classifier'
+import {
+  GENERIC_KEYWORDS,
+  ROLE_CLASSIFIER_VERSION,
+  TECH_HINTS,
+  classifyRoles,
+  warmRoleClassifier,
+} from './role-classifier'
 import { expectScaling, SCALING_TEST_TIMEOUT_MS } from '../structuring/__test-helpers__/scaling'
 
 describe('classifyRoles', () => {
@@ -103,4 +109,26 @@ describe('classifyRoles', () => {
   it('carries a version for re-classification', () => {
     expect(ROLE_CLASSIFIER_VERSION).toBe('rc.2')
   })
+})
+
+// V8 compiles a pattern on its second run, separately for Latin-1 and two-byte subjects. An empty
+// warm-up changes no verdict: it only moves the compile time back into the first titles.
+it('the warm-up runs every pattern twice on a Latin-1 and twice on a two-byte subject', () => {
+  const test = vi.spyOn(RegExp.prototype, 'test')
+  warmRoleClassifier()
+  const runs = new Map<unknown, string[]>()
+  test.mock.contexts.forEach((pattern, i) =>
+    runs.set(pattern, [...(runs.get(pattern) ?? []), test.mock.calls[i]![0]]),
+  )
+  test.mockRestore()
+
+  const isLatin1 = (subject: string) => subject.charCodeAt(0) <= 0xff
+  for (const pattern of [...GENERIC_KEYWORDS, ...TECH_HINTS.map((hint) => hint.pattern)]) {
+    const subjects = runs.get(pattern) ?? []
+    expect(subjects.filter(isLatin1), pattern.source).toHaveLength(2)
+    expect(
+      subjects.filter((s) => !isLatin1(s)),
+      pattern.source,
+    ).toHaveLength(2)
+  }
 })

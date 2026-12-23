@@ -65,6 +65,7 @@ import { Pool, type PoolClient } from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { splitSqlStatements } from './manual-sql-statements'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
+import { shortenLockTimeout } from '../test/shorten-lock-timeout'
 import { parkConcurrentBuild, withNotices } from './__test-helpers__/concurrent-index-build'
 import {
   dropRolesCreatedReportingLeaks,
@@ -593,9 +594,13 @@ function part2Blocks(): { sweep: string; finalCheck: string } {
  * table, and the file's own `lock_timeout` then correctly fails the apply. That is
  * right behaviour and has nothing to do with the sweep.
  */
-async function applyParts(client: PoolClient, parts: readonly string[]): Promise<void> {
+async function applyParts(
+  client: PoolClient,
+  parts: readonly string[],
+  read: (part: string) => string = readPart,
+): Promise<void> {
   for (const part of parts) {
-    for (const statement of splitSqlStatements(readPart(part))) {
+    for (const statement of splitSqlStatements(read(part))) {
       try {
         await client.query(statement)
       } catch (error) {
@@ -1404,10 +1409,10 @@ describe.skipIf(!hasDatabaseUrl())('job_opportunities store forward DDL', () => 
     type Seed = { a: string; b: string; c: string; cycle: string; requestRow: string }
 
     /** BEGIN, the whole file statement by statement, COMMIT — or ROLLBACK and rethrow. */
-    async function applyAtomically(): Promise<void> {
+    async function applyAtomically(read = readPart): Promise<void> {
       await client.query('BEGIN')
       try {
-        await applyParts(client, [PART_5_MIGRATION])
+        await applyParts(client, [PART_5_MIGRATION], read)
         await client.query('COMMIT')
       } catch (error) {
         await client.query('ROLLBACK')
@@ -1664,7 +1669,8 @@ describe.skipIf(!hasDatabaseUrl())('job_opportunities store forward DDL', () => 
       await seedPreT1Store()
       // CR-M-4: parts 1 and 2 leave a SESSION-level lock_timeout of 10s on this client, so
       // without this reset the control would pass even if PART_5 stopped setting its own.
-      // With 0 (= wait forever), only PART_5's transaction-local 10s can end the wait.
+      // With 0 (= wait forever), only PART_5's transaction-local bound (10s, shortened) can end
+      // the wait.
       await client.query(`SET lock_timeout = 0`)
       const writer = await pool.connect()
       let outcome = 'not run'
@@ -1673,7 +1679,7 @@ describe.skipIf(!hasDatabaseUrl())('job_opportunities store forward DDL', () => 
         await writer.query('BEGIN')
         await writer.query(`LOCK TABLE ${T1_SCHEMA}.job_collection_runs IN ROW EXCLUSIVE MODE`)
         const started = Date.now()
-        const apply = applyAtomically().then(
+        const apply = applyAtomically((part) => shortenLockTimeout(readPart(part), '1s')).then(
           () => 'applied',
           (error: Error) => error.message,
         )
@@ -1695,9 +1701,9 @@ describe.skipIf(!hasDatabaseUrl())('job_opportunities store forward DDL', () => 
         writer.release()
       }
       expect(outcome).toContain('lock timeout')
-      // The file's own 10 s ended the wait (the session's was reset to 0 = forever).
-      expect(elapsed).toBeGreaterThanOrEqual(9_000)
-      expect(elapsed).toBeLessThan(25_000)
+      // The file's own bound ended the wait (the session's was reset to 0 = forever).
+      expect(elapsed).toBeGreaterThanOrEqual(900)
+      expect(elapsed).toBeLessThan(9_000)
       expect(await t1State()).toEqual({ columnType: null, check: null, indexes: [] })
     }, 180_000)
 
@@ -1845,7 +1851,7 @@ describe.skipIf(!hasDatabaseUrl())('job_opportunities store forward DDL', () => 
       try {
         await writer.query('BEGIN')
         await writer.query(`LOCK TABLE ${T8_SCHEMA}.job_sources IN ROW EXCLUSIVE MODE`)
-        const apply = applyPart6().then(
+        const apply = applyText(shortenLockTimeout(readPart(PART_6_MIGRATION), '1s')).then(
           () => 'applied',
           (error: Error) => error.message,
         )

@@ -228,7 +228,7 @@ describe('SeniorResumesService.runExtraction — the upload writes the header th
       telegram: null,
     }))
     inner['ownerFor'] = ownerFor
-    await svc.runExtraction('r-1', async () => TEXT)
+    await svc.runExtraction('r-1', null, async () => TEXT)
     expect(ownerFor).toHaveBeenCalledWith('u-1')
     expect(set).toHaveBeenCalledWith(
       expect.objectContaining({

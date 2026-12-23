@@ -761,12 +761,14 @@ test.describe('Interviews (Kanban) page', () => {
     // Bug 2: DnD to HIRED column triggers CreateProject prompt for ADMIN/HR
     // -----------------------------------------------------------------------
 
-    test('BUG2: move to HIRED via sheet button opens create-project prompt for ADMIN', async ({
+    // QA-M-40: the hire dialog opens BEFORE the move; nothing is sent until its Save.
+    test('BUG2: «Найнято» in the sheet opens the hire dialog for ADMIN before any move', async ({
       asAdmin: page,
     }) => {
-      // Override move mock to return HIRED stage
-      await page.route(/\/interviews\/.*\/move/, (r) =>
-        r.fulfill({
+      let moves = 0
+      await page.route(/\/interviews\/.*\/move/, (r) => {
+        moves++
+        return r.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
@@ -775,8 +777,8 @@ test.describe('Interviews (Kanban) page', () => {
             seniorId: USERS.senior.id,
             seniorName: USERS.senior.displayName,
           }),
-        }),
-      )
+        })
+      })
 
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
@@ -789,14 +791,15 @@ test.describe('Interviews (Kanban) page', () => {
 
       await hiredBtnAdmin.click()
 
-      // Should show create-project confirmation dialog
-      await expect(page.getByTestId('confirm-create-project-dialog')).toBeVisible()
+      await expect(page.getByTestId('create-project-from-hired-dialog')).toBeVisible()
+      expect(moves).toBe(0)
     })
 
-    test('BUG2: SENIOR moving to HIRED via sheet button does NOT open create-project prompt', async ({
+    test('BUG2: SENIOR moving to HIRED via sheet button does NOT open the hire dialog', async ({
       asSenior: page,
     }) => {
-      // SENIOR cannot create projects, so no prompt should appear
+      // SENIOR cannot create projects: a plain move, no dialog.
+      const move = page.waitForRequest(/\/interviews\/.*\/move/)
       await page.route(/\/interviews\/.*\/move/, (r) =>
         r.fulfill({
           status: 200,
@@ -813,17 +816,22 @@ test.describe('Interviews (Kanban) page', () => {
       await expect(hiredBtnSenior).toBeVisible()
       await hiredBtnSenior.click()
 
-      // SENIOR: canCreateProject = false — no dialog should appear
-      await expect(page.getByTestId('confirm-create-project-dialog')).not.toBeVisible()
+      // SENIOR: canCreateProject = false — the move goes out, and no dialog appears
+      expect((await move).postDataJSON()).toEqual({ stage: 'HIRED', position: 0 })
+      await expect(page.getByTestId('create-project-from-hired-dialog')).not.toBeVisible()
     })
 
     // -----------------------------------------------------------------------
     // Bug 3: Cancel button in the create-project prompt must close it
     // -----------------------------------------------------------------------
 
-    test('BUG3: cancel button in create-project dialog closes it', async ({ asAdmin: page }) => {
-      await page.route(/\/interviews\/.*\/move/, (r) =>
-        r.fulfill({
+    test('BUG3: Cancel in the hire dialog closes it and sends no move', async ({
+      asAdmin: page,
+    }) => {
+      let moves = 0
+      await page.route(/\/interviews\/.*\/move/, (r) => {
+        moves++
+        return r.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
@@ -832,8 +840,8 @@ test.describe('Interviews (Kanban) page', () => {
             seniorId: USERS.senior.id,
             seniorName: USERS.senior.displayName,
           }),
-        }),
-      )
+        })
+      })
 
       await page.goto('/interviews')
       const sheetBug3 = await openInterviewSheet(page, 'Acme Corp')
@@ -843,12 +851,12 @@ test.describe('Interviews (Kanban) page', () => {
       await expect(hiredBtnBug3).toBeVisible()
       await hiredBtnBug3.click()
 
-      // Confirm-create-project dialog is visible
-      await expect(page.getByTestId('confirm-create-project-dialog')).toBeVisible()
+      const dialog = page.getByTestId('create-project-from-hired-dialog')
+      await expect(dialog).toBeVisible()
 
-      // Click "Нет" (cancel) — dialog must close
-      await page.getByRole('button', { name: assertInCatalog(uk, 'Ні') }).click()
-      await expect(page.getByTestId('confirm-create-project-dialog')).not.toBeVisible()
+      await dialog.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
+      await expect(dialog).not.toBeVisible()
+      expect(moves).toBe(0)
     })
 
     // BUG3 DnD path via keyboard — KeyboardSensor is now configured in
@@ -863,8 +871,10 @@ test.describe('Interviews (Kanban) page', () => {
     test('BUG3: CreateProjectFromHiredDialog cancel button closes the full-form dialog', async ({
       asAdmin: page,
     }) => {
-      await page.route(/\/interviews\/.*\/move/, (r) =>
-        r.fulfill({
+      let moves = 0
+      await page.route(/\/interviews\/.*\/move/, (r) => {
+        moves++
+        return r.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
@@ -873,8 +883,8 @@ test.describe('Interviews (Kanban) page', () => {
             seniorId: USERS.senior.id,
             seniorName: USERS.senior.displayName,
           }),
-        }),
-      )
+        })
+      })
 
       // Widen the viewport so all 9 Kanban columns (HR_SCREEN → ARCHIVED) fit
       // on screen simultaneously. This guarantees droppableRects for HIRED are
@@ -965,7 +975,7 @@ test.describe('Interviews (Kanban) page', () => {
         expect(landed, `keyboard DnD should advance to ${targetStage}`).toBe(true)
       }
 
-      // Space — drop into HIRED; move mock fires and returns HIRED stage
+      // Space — drop into HIRED. QA-M-40: the dialog opens first; no move is sent yet.
       await page.keyboard.press('Space')
 
       // CreateProjectFromHiredDialog must appear (canCreateProject=true for ADMIN)
@@ -973,9 +983,10 @@ test.describe('Interviews (Kanban) page', () => {
         timeout: 5000,
       })
 
-      // "Отмена" closes the full-form dialog without POST /projects
+      // "Скасувати" closes the full-form dialog: no move and no POST /projects
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
       await expect(page.getByTestId('create-project-from-hired-dialog')).not.toBeVisible()
+      expect(moves).toBe(0)
 
       // Page heading still visible — no crash, sheet not blocking
       await expect(page.getByTestId('interviews-page')).toBeVisible()

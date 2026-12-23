@@ -812,7 +812,9 @@ function securityReasons(ctx) {
   if (unread.length > 5) out.push(`…and ${unread.length - 5} more file(s) without a patch`)
   // A posted security BLOCK stands whatever the paths say: a zone the globs miss is why it was asked for.
   if (standingVerdict(ctx.reviews, 'security').state === 'neg')
-    out.push('a negative security verdict is posted')
+    out.push(
+      'a security BLOCK is posted, or a review was edited (an edited review counts as negative)',
+    )
   return out
 }
 
@@ -849,7 +851,7 @@ const verdictStep = (key, kind, sources, agent, required, whenText) => ({
       return {
         ok: false,
         rejected: true,
-        why: `the latest \`${MARKERS[kind].prefix}:\` verdict (by @${v.item.author}, ${v.item.at}) is negative`,
+        why: `the latest \`${MARKERS[kind].prefix}:\` verdict (by @${v.item.author}, ${v.item.at}) is negative${sources === 'reviews' ? ' (a review edited after posting counts as negative)' : ''}`,
         fix: `Address it and get a new \`${MARKERS[kind].prefix}: ${MARKERS[kind].pos[0]}\``,
       }
     return {

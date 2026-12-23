@@ -1,11 +1,12 @@
 /**
  * The single definition of "an active admin": a user whose role is ADMIN and who is not archived.
  *
- * Two consumers share it so the definition cannot drift:
+ * Three consumers share it so the definition cannot drift:
  *  - source-health messages (ADR 2026-10-25 section 11): the immediate alert and the Monday report
  *    go to `activeAdminIds`, so "who receives operational data" has one place to review;
  *  - finance (company-account removal S2, design note D2/D3): `resolveSoleAdmin` locks the one row
- *    matching `activeAdminWhere()`.
+ *    matching `activeAdminWhere()`;
+ *  - the public contact form: `ContactService.submit` sends the visitor's request to them.
  */
 import { and, eq, isNull } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'

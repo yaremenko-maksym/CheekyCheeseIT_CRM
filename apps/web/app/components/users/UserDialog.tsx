@@ -163,6 +163,8 @@ export function UserDialog(props: UserDialogProps) {
     defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
     // UX-M-2: after a failed submit, take the user to the first invalid control.
     onSubmitInvalid: () => {
+      // The salary may be refused for want of a rate: ask for it again before the next try.
+      if (!exchangeRates) void queryClient.invalidateQueries({ queryKey: ['exchange-rate'] })
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: async ({ value }) => {
@@ -425,6 +427,7 @@ export function UserDialog(props: UserDialogProps) {
               <FinanceSection
                 form={form}
                 isCreate={isCreate}
+                exchangeRates={exchangeRates}
                 canSetManagerShare={me?.role === 'ADMIN'}
                 editingUser={
                   editingUser ??

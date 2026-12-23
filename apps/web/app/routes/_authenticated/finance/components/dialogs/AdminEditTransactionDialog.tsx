@@ -4,9 +4,10 @@ import { AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { PAID_ROW_LOCKED_FIELD_ERROR_CODES, type TransactionDto } from '@crm/shared'
-import { cn, parseStrictAmount } from '@/lib/utils'
+import { amountFieldText, cn, parseStrictAmount } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
-import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { transactionAmountTextError } from '@/lib/amount-text-error'
+import { focusFirstInvalid, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { Button } from '@/components/ui/button'
 import {
@@ -63,6 +64,7 @@ export function AdminEditTransactionDialog({
   const { t, i18n } = useLingui()
 
   const [amount, setAmount] = useState('')
+  const amountCheck = useCheckedError(amount, transactionAmountTextError)
   const [currency, setCurrency] = useState<Currency>('USDT')
   const [notes, setNotes] = useState('')
   const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
@@ -81,7 +83,7 @@ export function AdminEditTransactionDialog({
 
   useEffect(() => {
     if (!tx) return
-    setAmount(parseFloat(tx.amount).toString())
+    setAmount(amountFieldText(tx.amount))
     setCurrency(tx.currency as Currency)
     setNotes(tx.notes ?? '')
     if (tx.receiptDocumentId) {
@@ -129,9 +131,6 @@ export function AdminEditTransactionDialog({
       submittingRef.current = false
     },
     mutationFn: () => {
-      const amt = parseStrictAmount(amount)
-      // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: pre-existing defence-in-depth guard, unchanged by this PR (i18n-3d-pr3 translated only the message text) — no test drives an invalid amount past the Save button's own disabled-state gates to reach this throw, same as the sibling suppressions elsewhere in this file.
-      if (isNaN(amt) || amt <= 0) throw new Error(t`Некоректна сума`)
       const nextReceiptDocId = receipt.mode === 'file' ? receipt.documentId : null
       const nextReceiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
       // fix/external-receipt-rendering round 2 (security-review PR #470 MED-2):
@@ -149,7 +148,7 @@ export function AdminEditTransactionDialog({
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
       const changedMonth = changedSalaryMonth(tx, salaryMonth)
       return financeApi.adminUpdateTransaction(tx!.id, {
-        amount: amt,
+        amount: parseStrictAmount(amount),
         currency,
         notes: notes || null,
         // The token of the plan the operator actually saw — and ONLY when the
@@ -295,6 +294,7 @@ export function AdminEditTransactionDialog({
                 onCurrencyChange={setCurrency}
                 disableCurrency={isPaidRow}
                 disableAmount={amountLockReason !== null}
+                error={amountCheck.error ?? undefined}
                 inputClassName="min-h-[44px] sm:min-h-0 sm:h-9"
               />
               {amountLockReason !== null && (
@@ -580,8 +580,14 @@ export function AdminEditTransactionDialog({
               size="sm"
               onClick={() => {
                 if (submittingRef.current) return
-                // A wrong amount comes first: the mutation reports it and sends nothing.
-                if (parseStrictAmount(amount) > 0 && link.check()) {
+                // A wrong amount comes first: its field is the first invalid one of the dialog.
+                if (amountCheck.check()) {
+                  requestAnimationFrame(() =>
+                    focusFirstInvalid(document.querySelector('[role="dialog"]')),
+                  )
+                  return
+                }
+                if (link.check()) {
                   scrollToReceiptError()
                   return
                 }

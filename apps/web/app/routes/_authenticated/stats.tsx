@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { financeApi } from './finance/api'
 import { StatCard } from './stats/components/StatCard'
+import { formatUsd } from '@/components/stats/format-usd'
 import { FINANCE_CHART_HEIGHT } from '@/components/stats/finance-chart-height'
 import { ManagerStatsView } from './stats/components/partner-accounts/ManagerStatsView'
 import { PartnerAccountsSection } from './stats/components/partner-accounts/PartnerAccountsSection'
@@ -141,7 +142,7 @@ export function StatsPage() {
                   <StatCard
                     title={t`Загальний дохід`}
                     hint={t`Сума всіх оплачених надходжень та доходу сеньйорів і адмінів за весь час.`}
-                    value={`$${summary.totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    value={formatUsd(summary.totalIncome)}
                     icon={<TrendingUp className="h-5 w-5" />}
                     color="green"
                     {...(extra?.incomeTrend !== null && extra?.incomeTrend !== undefined
@@ -151,21 +152,21 @@ export function StatsPage() {
                   <StatCard
                     title={t`Витрати`}
                     hint={t`Сума всіх оплачених операційних витрат компанії.`}
-                    value={`$${summary.totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    value={formatUsd(summary.totalExpenses)}
                     icon={<ArrowDownLeft className="h-5 w-5" />}
                     color="red"
                   />
                   <StatCard
                     title={t`Зарплати`}
                     hint={t`Сума всіх виплачених зарплат співробітникам компанії за весь час.`}
-                    value={`$${summary.totalSalaries.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    value={formatUsd(summary.totalSalaries)}
                     icon={<Users className="h-5 w-5" />}
                     color="purple"
                   />
                   <StatCard
                     title={t`Чистий баланс`}
                     hint={t`Чистий баланс: дохід мінус витрати та зарплати. Додатне значення = компанія в плюсі.`}
-                    value={`$${summary.netBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    value={formatUsd(summary.netBalance)}
                     icon={<Wallet className="h-5 w-5" />}
                     color={summary.netBalance >= 0 ? 'blue' : 'red'}
                   />
@@ -177,7 +178,7 @@ export function StatsPage() {
                     <StatCard
                       title={t`Дохід за останній місяць`}
                       hint={t`Дохід за ${formatMonthLabel(extra.lastMonth.month, locale)}: усі сеньйори й адміни разом.`}
-                      value={`$${extra.lastMonth.income.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      value={formatUsd(extra.lastMonth.income)}
                       icon={<BarChart3 className="h-5 w-5" />}
                       color="green"
                       sub={formatMonthLabel(extra.lastMonth.month, locale)}
@@ -185,7 +186,7 @@ export function StatsPage() {
                     <StatCard
                       title={t`Прибуток за останній місяць`}
                       hint={t`Чистий прибуток за ${formatMonthLabel(extra.lastMonth.month, locale)}: дохід мінус витрати та зарплати того місяця.`}
-                      value={`$${extra.lastMonth.profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      value={formatUsd(extra.lastMonth.profit)}
                       icon={<TrendingUp className="h-5 w-5" />}
                       color={extra.lastMonth.profit >= 0 ? 'cyan' : 'red'}
                       {...(extra.profitMargin !== null
@@ -195,7 +196,7 @@ export function StatsPage() {
                     <StatCard
                       title={t`Середній дохід / міс.`}
                       hint={t`Середньомісячний дохід за весь час роботи компанії.`}
-                      value={`$${extra.avgMonthlyIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      value={formatUsd(extra.avgMonthlyIncome)}
                       icon={<Clock className="h-5 w-5" />}
                       color="blue"
                       sub={i18n._(AVG_MONTHS_SUFFIX_MESSAGE.id, { count: summary.monthly.length })}
@@ -203,7 +204,7 @@ export function StatsPage() {
                     <StatCard
                       title={t`Найкращий місяць`}
                       hint={t`Місяць із найбільшим доходом за весь час.`}
-                      value={`$${extra.bestMonth.income.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      value={formatUsd(extra.bestMonth.income)}
                       icon={<TrendingUp className="h-5 w-5" />}
                       color="yellow"
                       sub={formatMonthLabel(extra.bestMonth.month, locale)}

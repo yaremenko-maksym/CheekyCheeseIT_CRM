@@ -2,7 +2,7 @@
  * Senior resumes.
  */
 import { relations } from 'drizzle-orm'
-import { index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import {
   DEFAULT_RESUME_LAYOUT,
   EMPTY_RESUME_CONTENT,
@@ -111,6 +111,12 @@ export const seniorResumes = pgTable(
     /** Set while a render is RUNNING; drives the stuck-render sweep. */
     pdfRenderStartedAt: timestamp('pdf_render_started_at', { withTimezone: true }),
     /**
+     * When a worker last claimed the render; it may then wait for a slot before it starts
+     * (backlog 459). Means something only while RUNNING, so nothing clears it.
+     * Staged DDL: `apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql`.
+     */
+    pdfRenderClaimedAt: timestamp('pdf_render_claimed_at', { withTimezone: true }),
+    /**
      * Which render attempt owns the row, exactly as `extraction_run_id` does
      * for extraction: a slow render that has been superseded by a newer save
      * must discard its result instead of overwriting fresher bytes.
@@ -141,6 +147,14 @@ export const seniorResumes = pgTable(
     >(),
     verifiedVersion: integer('verified_version'),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    /**
+     * Whether every text a tailored run sends is Latin-script, so the eligibility read needs no
+     * `content` (backlog 489). Holds only while `verifiedTextLatinAt` equals `verifiedAt`; an
+     * answer that is missing or older is computed again on the next read.
+     * Staged DDL: `apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql`.
+     */
+    verifiedTextLatin: boolean('verified_text_latin'),
+    verifiedTextLatinAt: timestamp('verified_text_latin_at', { withTimezone: true }),
     verifiedByUserId: uuid('verified_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),

@@ -212,7 +212,9 @@ describe('SeniorResumesService — MANAGER scope', () => {
     await rejection(svc.uploadSource(MANAGER, SENIOR, file as never))
     expect(calls).toEqual(['upload', 'tx', 'lock', 'update', 's3-delete'])
     expect(sets[0]).toMatchObject({
-      sourceS3Key: expect.stringMatching(new RegExp(`^senior-resumes/${SENIOR}/resume-1-\\d+$`)),
+      sourceS3Key: expect.stringMatching(
+        new RegExp(`^senior-resumes/${SENIOR}/resume-1-\\d+-[\\da-f-]{36}$`),
+      ),
       sourceFileName: 'cv.pdf',
       sourceFileSizeBytes: file.buffer.length,
       sourceMimeType: 'application/pdf',

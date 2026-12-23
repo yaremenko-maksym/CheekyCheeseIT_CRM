@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import * as schema from './schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { shortenLockTimeout } from '../test/shorten-lock-timeout'
 
 const MIGRATION_PATH = path.resolve(
   __dirname,
@@ -38,13 +39,13 @@ describe.skipIf(!hasDatabaseUrl())(
     const migrationSql = readFileSync(MIGRATION_PATH, 'utf8')
 
     /** Apply the real file on one connection, returning the NOTICE lines it raised. */
-    async function applyMigration(): Promise<string[]> {
+    async function applyMigration(sqlText = migrationSql): Promise<string[]> {
       const client = await pool.connect()
       const notices: string[] = []
       const onNotice = (m: { message?: string }) => notices.push(m.message ?? '')
       client.on('notice', onNotice)
       try {
-        await client.query(migrationSql)
+        await client.query(sqlText)
         return notices
       } finally {
         client.off('notice', onNotice)
@@ -169,11 +170,13 @@ describe.skipIf(!hasDatabaseUrl())(
         await holder.query('BEGIN')
         await holder.query('SELECT count(*) FROM transactions')
         const started = Date.now()
-        await expect(applyMigration()).rejects.toMatchObject({ code: '55P03' })
+        await expect(applyMigration(shortenLockTimeout(migrationSql, '1s'))).rejects.toMatchObject({
+          code: '55P03',
+        })
         const waitedMs = Date.now() - started
-        // Bounded by the file's 10s lock_timeout, not by the holder.
-        expect(waitedMs).toBeGreaterThanOrEqual(9_000)
-        expect(waitedMs).toBeLessThan(20_000)
+        // Bounded by the file's own lock_timeout (10s, shortened), not by the holder.
+        expect(waitedMs).toBeGreaterThanOrEqual(900)
+        expect(waitedMs).toBeLessThan(9_000)
       } finally {
         await holder.query('ROLLBACK')
         holder.release()

@@ -1,12 +1,9 @@
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
-import {
-  DEFAULT_LOCALE,
-  formatMonthLabel,
-  formatNumber,
-  type Locale,
-  type PartnerAccountDto,
-} from '@crm/shared'
+import { DEFAULT_LOCALE, formatMonthLabel, type Locale, type PartnerAccountDto } from '@crm/shared'
+import { formatUsd, isNegativeAmount } from '@/components/stats/format-usd'
+
+export { isNegativeAmount }
 
 /** The first month of the partner-account era (`docs/design/partner-accounts.md` §12 #20, #29, #30). */
 export const PARTNER_CUTOFF_MONTH = '2026-12'
@@ -31,16 +28,9 @@ export function cutoffMonthLabel(locale: Locale = activeLocale()): string {
     .join(' ')
 }
 
-const MINUS = '−'
-
 /** Same singleton read `finance/constants.ts` uses for a plain (non-component) function. */
 export function activeLocale(): Locale {
   return (i18n.locale as Locale) ?? DEFAULT_LOCALE
-}
-
-/** Negative once rounded to cents: `-0.004` is not negative (it prints `$0.00`), `-0.005` is. */
-export function isNegativeAmount(value: number): boolean {
-  return Math.round(-value * 100) > 0
 }
 
 /**
@@ -52,12 +42,7 @@ export function formatPartnerAmount(
   opts: { approximate?: boolean } = {},
 ): string {
   if (value === null) return i18n._(msg`Невідомо`)
-  const sign = isNegativeAmount(value) ? MINUS : ''
-  const digits = formatNumber(Math.round(Math.abs(value) * 100) / 100, activeLocale(), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
-  return `${opts.approximate ? '≈ ' : ''}${sign}$${digits}`
+  return `${opts.approximate ? '≈ ' : ''}${formatUsd(value, activeLocale())}`
 }
 
 export interface PartnerStatus {

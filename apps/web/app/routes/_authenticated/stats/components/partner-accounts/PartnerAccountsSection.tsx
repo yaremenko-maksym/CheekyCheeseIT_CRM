@@ -202,6 +202,8 @@ function AccountsTable({
       <TableBody>
         {accounts.map((a) => {
           const s = partnerStatus(a)
+          const nameId = `partner-account-name-${a.userId}`
+          const detailsHintId = `partner-account-details-hint-${a.userId}`
           const msgId = `partner-account-legacy-error-${a.userId}`
           const markersId = `partner-account-markers-${a.userId}`
           // Without the Status column the markers get their own full-width row: inside the name
@@ -220,6 +222,7 @@ function AccountsTable({
             >
               <TableHead
                 scope="row"
+                id={nameId}
                 className="h-auto py-2 font-medium"
                 aria-describedby={describedBy || undefined}
               >
@@ -231,12 +234,16 @@ function AccountsTable({
                     'inline-flex min-h-9 items-center rounded-sm text-left underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     a.archived ? 'text-muted-foreground' : 'text-foreground',
                   )}
-                  aria-label={t`Деталі рахунку ${name}`}
+                  // A description, not the name: the button's name is also the row header, read before every amount.
+                  aria-describedby={detailsHintId}
                   data-testid={`partner-account-details-${a.userId}`}
                   onClick={() => onOpen(a.userId)}
                 >
                   {name}
                 </button>
+                <span id={detailsHintId} hidden>
+                  {t`Деталі рахунку ${name}`}
+                </span>
               </TableHead>
               <TableCell className={NUM}>
                 <PartnerBalanceFigure value={a.legacy} />
@@ -260,7 +267,13 @@ function AccountsTable({
                 key={`${a.userId}-markers`}
                 className={cn('hover:bg-transparent', s.unknown && 'border-b-0')}
               >
-                <TableCell colSpan={cols} id={markersId} data-testid={markersId} className="pt-0">
+                <TableCell
+                  colSpan={cols}
+                  headers={nameId}
+                  id={markersId}
+                  data-testid={markersId}
+                  className="pt-0"
+                >
                   <PartnerAccountMarkers account={a} />
                 </TableCell>
               </TableRow>
@@ -270,6 +283,7 @@ function AccountsTable({
               <TableRow key={`${a.userId}-unknown`} className="hover:bg-transparent">
                 <TableCell
                   colSpan={cols}
+                  headers={nameId}
                   id={msgId}
                   data-testid={msgId}
                   className="pt-0 text-xs text-muted-foreground"

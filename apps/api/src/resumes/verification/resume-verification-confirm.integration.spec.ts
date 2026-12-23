@@ -450,6 +450,8 @@ describe.skipIf(!hasDatabaseUrl())('Confirm, staged edit, regenerate — real DB
     const after = await rowOf()
     expect(after.version).toBe(row.version + 1)
     expect(after.verifiedVersion).toBe(row.version + 1)
+    expect(after.verifiedTextLatin).toBe(true)
+    expect(after.verifiedTextLatinAt).toEqual(after.verifiedAt)
   })
 
   it('10b. a completed verification clears the re-check flag (backlog 442)', async () => {

@@ -82,8 +82,12 @@ STUB
 # file that really exists. A directory in the file's place cannot reach it: the
 # subject's own `[ ! -f ]` guard returns first, which is what made the earlier
 # version of this case vacuous (SPEC-M-4).
+# The write stubs below all drain stdin first: the subject pipes into them under
+# pipefail, and a stub that exits early kills printf with SIGPIPE, so the subject
+# sometimes takes its "Could not write" branch instead of the one under test.
 cat > "$WORK/failing-sudo" << 'STUB'
 #!/usr/bin/env bash
+cat > /dev/null
 echo "sudo: a password is required" >&2
 exit 1
 STUB
@@ -95,7 +99,12 @@ cat > "$WORK/sudo-writes-lookalike" << 'STUB'
 cat > /dev/null
 printf 'http://mirror.example.com/archive.ubuntu.com/ubuntu/\n' > "$2"
 STUB
-chmod +x "$WORK/recording-sudo" "$WORK/failing-sudo" "$WORK/sudo-writes-lookalike"
+# Reports success and writes nothing. Not `true`: that never reads stdin.
+cat > "$WORK/noop-sudo" << 'STUB'
+#!/usr/bin/env bash
+cat > /dev/null
+STUB
+chmod +x "$WORK/recording-sudo" "$WORK/failing-sudo" "$WORK/sudo-writes-lookalike" "$WORK/noop-sudo"
 
 ARGV_LOG="$WORK/argv.log"
 : > "$ARGV_LOG"
@@ -125,7 +134,7 @@ run_subject() {
 # say so rather than print "apt will fetch from the official archive".
 run_subject_noop_write() {
   local target="$1"
-  PATH="$WORK/bin:$PATH" MIRRORS_FILE="$target" APT_SUDO="true" APT_UPDATE_CMD="" \
+  PATH="$WORK/bin:$PATH" MIRRORS_FILE="$target" APT_SUDO="$WORK/noop-sudo" APT_UPDATE_CMD="" \
     APT_POLICY_CMD="$WORK/policy-ok" APT_SOURCES_PATHS="$WORK" bash "$SUBJECT"
 }
 
