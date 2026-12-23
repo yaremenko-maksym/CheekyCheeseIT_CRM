@@ -59,7 +59,7 @@ test.describe('Onboarding logout', () => {
     )
 
     // Mock PDF endpoint so onboarding page loads without error
-    await page.route(`${API_GLOB}/onboarding/contract/pdf`, (r) =>
+    await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) =>
       r.fulfill({
         status: 200,
         contentType: 'application/pdf',
@@ -85,12 +85,16 @@ test.describe('Onboarding logout', () => {
   })
 
   // -------------------------------------------------------------------------
-  // AC2: user email shown next to the button (sm+ viewport = 1280px default)
+  // AC2: user email shown next to the button, on a phone too (PR #1805: whose contract is this)
   // -------------------------------------------------------------------------
   test('AC2: user email is displayed next to the logout button', async ({ page }) => {
     const emailEl = page.getByTestId('onboarding-user-email')
     await expect(emailEl).toBeVisible()
     await expect(emailEl).toContainText(USERS.senior.email)
+
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expect(emailEl).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTestId('onboarding-logout')).toBeInViewport({ ratio: 1 })
   })
 
   // -------------------------------------------------------------------------
