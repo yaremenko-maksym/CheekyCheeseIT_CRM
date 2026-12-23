@@ -150,6 +150,22 @@ describe('HealthController.ready on a hung pool', () => {
     answers[1]!()
     expect(await Promise.all([third, fourth])).toEqual([{ status: 'ok' }, { status: 'ok' }])
   })
+
+  it('answers a caller of the given-up query also when the new query answers first', async () => {
+    const { answers, ready } = makeReady()
+
+    const first = ready()
+    await vi.advanceTimersByTimeAsync(READINESS_SHARE_MS - 1)
+    const joined = ready()
+    await vi.advanceTimersByTimeAsync(1)
+    const third = ready()
+
+    answers[1]!()
+    expect(await third).toEqual({ status: 'ok' })
+    answers[0]!()
+    expect(await joined).toEqual({ status: 'ok' })
+    expect(await first).toEqual({ status: 'unavailable' })
+  })
 })
 
 describe('HealthController', () => {

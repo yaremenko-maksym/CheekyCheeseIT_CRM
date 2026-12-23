@@ -37,7 +37,7 @@ describe('TurnstileService', () => {
     await expect(svc.verify('valid-token', '1.2.3.4')).resolves.toBe(true)
   })
 
-  it('returns false when Cloudflare responds success: false', async () => {
+  it('returns false when Cloudflare responds success: false, without a second request', async () => {
     ;(global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       status: 200,
@@ -45,9 +45,10 @@ describe('TurnstileService', () => {
     })
     const svc = new TurnstileService(makeConfig())
     await expect(svc.verify('bad-token', '1.2.3.4')).resolves.toBe(false)
+    expect(global.fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('returns false on a non-2xx HTTP response', async () => {
+  it('returns false on a non-2xx HTTP response, without a second request', async () => {
     ;(global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: false,
       status: 503,
@@ -55,6 +56,7 @@ describe('TurnstileService', () => {
     })
     const svc = new TurnstileService(makeConfig())
     await expect(svc.verify('token', '1.2.3.4')).resolves.toBe(false)
+    expect(global.fetch).toHaveBeenCalledTimes(1)
   })
 
   it('sends a request that broke off once more, with the same idempotency key', async () => {
@@ -105,6 +107,36 @@ describe('TurnstileService', () => {
 
       await expect(answer).resolves.toBe(false)
       expect(global.fetch).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives the second request only what is left of the time limit', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+      vi.mocked(global.fetch)
+        .mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              setTimeout(() => reject(new Error('socket')), 9_500)
+            }),
+        )
+        .mockImplementationOnce(
+          (_url, init) =>
+            new Promise((_resolve, reject) => {
+              init!.signal!.addEventListener('abort', () => reject(new Error('aborted')))
+            }),
+        )
+
+      const answered = vi.fn()
+      void new TurnstileService(makeConfig()).verify('token', '1.2.3.4').then(answered)
+      await vi.advanceTimersByTimeAsync(9_999)
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+      expect(answered).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(answered).toHaveBeenCalledWith(false)
     } finally {
       vi.useRealTimers()
     }

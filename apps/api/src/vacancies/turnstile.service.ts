@@ -60,9 +60,10 @@ export class TurnstileService {
    * timeout, non-2xx, `success: false`) resolves to `false` — the caller
    * (ApplicationsService) is responsible for turning that into a 400.
    *
-   * A request that broke off is sent once more, inside the same time limit. A
-   * token counts once, so both carry one `idempotency_key`: Cloudflare then
-   * repeats the answer of a first request that did arrive.
+   * A request that broke off before the response headers came is sent once more,
+   * inside the same time limit; a break while the response body is read is not
+   * retried. A token counts once, so both carry one `idempotency_key`: Cloudflare
+   * then repeats the answer of a first request that did arrive.
    *
    * PII note: never logs the token itself or the caller's email — only the
    * outcome + Cloudflare's error codes (non-PII).
