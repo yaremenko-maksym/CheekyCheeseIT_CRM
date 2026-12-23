@@ -26,12 +26,17 @@ The log is public, so it shows only classes, never a provider's message, a body,
 | `FAILED <id>: rate_limited`        | 429 or the provider's own rate-limit answer. Counted as a failure: a one-off clears before the alert fires, a persistent one means the quota is gone | owner: check the quota or plan. If only the canary is hit, re-run it later                                                                                           |
 | `FAILED <id>: unreachable`         | DNS, TLS or connection failure                                                                                                                       | re-run once; if it persists, check the provider's status page. Owner if the provider is gone                                                                         |
 | `FAILED <id>: timeout`             | No answer within the step's own limit                                                                                                                | as `unreachable`                                                                                                                                                     |
-| `FAILED <id>: provider_error`      | The provider answered with a 5xx or another non-auth error status                                                                                    | re-run once; persistent = provider-side outage, watch it                                                                                                             |
+| `FAILED <id>: provider_error`      | The provider answered with an error status                                                                                                           | re-run once; persistent = provider-side outage, watch it                                                                                                             |
 | `FAILED <id>: schema_mismatch`     | The provider answered, but the production schema rejected it. **Production is failing the same way**                                                 | coder: fix the production adapter or schema (`apps/api/src/job-sourcing/providers/sources/`, `apps/api/src/inference/`, `apps/api/src/finance/etherscan.service.ts`) |
 | `FAILED <id>: empty`               | A valid answer with nothing in it, where one item is always expected (a fixed public transaction, a broad job query, a free model in the catalogue)  | coder to look first: a query, filter or model choice drifted. Owner if the provider dropped a free tier                                                              |
 | `FAILED <id>: unexpected`          | An error of a kind the canary does not classify                                                                                                      | coder: reproduce with the unit specs, then add a class                                                                                                               |
 | `FAILED <id>: no_result`           | The provider step wrote no result: it crashed, was cancelled, or its output was garbled                                                              | devops: read that step's own log                                                                                                                                     |
 | `FAILED no provider was checked`   | Every secret is missing. A canary that looked at nothing is a failure, never a pass                                                                  | devops/owner: the secrets were removed or renamed                                                                                                                    |
+
+Only the job sources can report `rejected`. For `etherscan` a refused key or a spent quota shows as
+`unreachable`, and for `jev`, `cloudflare-ai` and `openrouter` a refused key shows as
+`provider_error`. So when one of these four stays red after a re-run, the owner checks its key and
+quota first, then the provider's status page.
 
 ## How a red run reaches someone
 
@@ -55,8 +60,14 @@ The first real run happens after the PR that added the canary is merged, through
 
 ## Cost
 
-One request per provider per run (Etherscan: up to 3 calls against one fixed public transaction;
-Cloudflare: up to 2). The AI checks use only free models; OpenRouter is guarded to models whose id
-ends in `:free` and whose price is zero. The job sources spend 1 request a day against their 50/day
-budgets, and JSearch and TheirStack 4–5 a month (see the weekly workflow's header). The canary's
-requests are not counted by the production quota meter.
+The smallest request each production client can make, per run:
+
+- Etherscan: up to 3 calls against one fixed public transaction.
+- Jev: 1 question.
+- Cloudflare Workers AI: 1 prompt, up to 2 calls, on the free tier.
+- OpenRouter: 1 catalog read and 1 chat call, only on a model whose id ends in `:free` and whose
+  prompt price is zero.
+- Daily job sources: 1 request each, against their 50/day budgets.
+- JSearch and TheirStack: 4–5 requests a month each (see the weekly workflow's header).
+
+The canary's requests are not counted by the production quota meter.
