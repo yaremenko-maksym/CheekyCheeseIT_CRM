@@ -349,6 +349,22 @@ test('an ADMIN takes a delete back from the toast', async ({ page }) => {
   await expect(rowsOf(page)).toHaveCount(3)
 })
 
+test('a delete without a connection sends nothing, on the reconnect either', async ({ page }) => {
+  await mockAuthAs(page, USERS.admin)
+  const { answer, deletes } = await holdDelete(page, RESUME_A, [DOC_RESUME_B, DOC_SCAN])
+  answer()
+  await page.goto('/documents')
+  await expect(rowsOf(page)).toHaveCount(3)
+  await page.context().setOffline(true)
+  await page.getByRole('button', { name: 'Дії: Резюме Alpha.pdf' }).click()
+  await page.getByTestId('document-row-delete').click()
+  await expect(page.getByText('Немає з’єднання, тож нічого не надіслано.')).toBeVisible()
+  await page.context().setOffline(false)
+  await page.waitForTimeout(1000) // long enough for a parked request to go out
+  await expect(rowsOf(page)).toHaveCount(3)
+  expect(deletes).toEqual([])
+})
+
 /** The list, and a delete of `held` that answers when `answer` is called; then the list is `after`. */
 async function holdDelete(page: Page, held: string, after: ReturnType<typeof makeDoc>[]) {
   let docs = ALL_DOCS

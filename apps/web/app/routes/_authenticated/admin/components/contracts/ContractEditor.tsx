@@ -17,13 +17,13 @@ import { useCompanyDetails } from '@/hooks/use-company-details'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { LoadFailed } from './LoadFailed'
+import { LoadFailed, StaleNotice } from './LoadFailed'
 import { VariablesSheet } from './VariablesSheet'
 import { PreviewDialog } from './PreviewDialog'
 import { PublishConfirm } from './PublishConfirm'
 import { Question } from './Question'
 import { TemplateText } from './TemplateText'
-import { useTemplatePublish, type TemplatePublish } from './use-template-publish'
+import { isBlank, useTemplatePublish, type TemplatePublish } from './use-template-publish'
 
 const CodeEditor = lazy(() => import('./CodeEditor'))
 
@@ -42,21 +42,11 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
   const leaving = useLeaveGuard(dirty || pending || unknown)
   const close = () => setOpen(null)
   const { pending: loading, showSkeleton } = useRoutePending(query.isLoading)
-  const blank = content.body.trim() === ''
-
-  if (loading) {
-    return showSkeleton ? (
-      <div data-testid="contract-editor-loading" className="flex h-full flex-col gap-4">
-        <Skeleton className="h-11 w-48 max-w-full" />
-        <Skeleton className="min-h-[320px] flex-1 rounded-xl" />
-      </div>
-    ) : (
-      <div className="min-h-40" aria-busy="true" />
-    )
-  }
-  // An empty editor here would offer to publish over a template that only failed to load.
-  if (query.isError && query.data === undefined)
-    return <LoadFailed onRetry={() => void query.refetch()} />
+  const blank = isBlank(content)
+  // One rule for every button that opens the question; in doubt it opens for the check.
+  const canPublish = unknown || !(blank || conflict)
+  // An empty editor would offer to publish over a template that only failed to load.
+  const failed = query.isError && query.data === undefined
 
   return (
     <div className="flex min-h-full flex-col gap-3 sm:h-full sm:min-h-[560px]">
@@ -90,7 +80,7 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
             </span>
           </div>
         </div>
-        {phone ? null : (
+        {phone || loading || failed ? null : (
           <div className="flex flex-wrap items-center gap-2">
             {device === 'tablet' ? (
               <Button
@@ -115,7 +105,7 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
             </Button>
             <Button
               className={ACTION}
-              disabled={blank || conflict}
+              disabled={!canPublish}
               onClick={() => setOpen('publish')}
               data-testid="publish-template-button"
             >
@@ -125,6 +115,7 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
         )}
       </div>
 
+      {query.isError && !failed ? <StaleNotice onRetry={() => void query.refetch()} /> : null}
       {conflict ? (
         <div
           role="alert"
@@ -151,7 +142,18 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
         </div>
       ) : null}
 
-      {phone ? (
+      {loading ? (
+        showSkeleton ? (
+          <Skeleton
+            data-testid="contract-editor-loading"
+            className="min-h-[320px] flex-1 rounded-xl"
+          />
+        ) : (
+          <div className="min-h-40" aria-busy="true" />
+        )
+      ) : failed ? (
+        <LoadFailed onRetry={() => void query.refetch()} />
+      ) : phone ? (
         <>
           <p className="flex gap-2.5 rounded-xl border border-border bg-card p-3 text-[13px] leading-[18px]">
             <Monitor aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -179,7 +181,7 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
             onOpenChange={close}
             variables={content.variables}
             onChange={(variables) => page.edit({ variables })}
-            canPublish={(dirty || unknown) && !conflict}
+            canPublish={(dirty || unknown) && canPublish}
             onPublish={() => setOpen('publish')}
           />
         </>

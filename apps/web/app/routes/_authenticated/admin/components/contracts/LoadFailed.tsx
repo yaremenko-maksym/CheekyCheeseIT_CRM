@@ -2,6 +2,28 @@ import { AlertTriangle } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
 
+/** The last read failed: what is on the screen may be old, and stays there. */
+export function StaleNotice({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      data-testid="templates-stale"
+      className="flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[13px] leading-5"
+    >
+      <span className="flex-1">
+        <Trans>Не вдалося оновити. Показано дані, завантажені раніше.</Trans>
+      </span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="min-h-11 shrink-0 rounded-sm px-2 font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:min-h-6"
+      >
+        <Trans>Повторити</Trans>
+      </button>
+    </div>
+  )
+}
+
 /** A new try of a page without data is a first load again, so this gives way to the loading state. */
 export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   return (

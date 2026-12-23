@@ -12,7 +12,7 @@ import { ByDevice } from '@/hooks/use-device-class'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { api } from '@/lib/axios'
 import { useLocale } from '@/lib/i18n'
-import { LoadFailed } from './components/contracts/LoadFailed'
+import { LoadFailed, StaleNotice } from './components/contracts/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/contracts/')({
   component: ContractsListPage,
@@ -31,6 +31,10 @@ function ContractsListPage() {
       return res.data
     },
     staleTime: 30_000,
+    // Offline a read fails at once: a parked one looks like «no templates».
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
   const active: ActiveByRole = {}
   // Stryker disable next-line ArrayDeclaration: without data the rows are not drawn
@@ -50,7 +54,12 @@ function ContractsListPage() {
     // Without this every role would read «Не налаштовано».
     body = <LoadFailed onRetry={() => void query.refetch()} />
   } else {
-    body = <ByDevice mobile={<PhoneList active={active} />} desktop={<Table active={active} />} />
+    body = (
+      <>
+        {query.isError ? <StaleNotice onRetry={() => void query.refetch()} /> : null}
+        <ByDevice mobile={<PhoneList active={active} />} desktop={<Table active={active} />} />
+      </>
+    )
   }
 
   return (

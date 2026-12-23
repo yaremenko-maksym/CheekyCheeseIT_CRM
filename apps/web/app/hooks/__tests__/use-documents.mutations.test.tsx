@@ -7,8 +7,8 @@
  */
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({
@@ -207,6 +207,39 @@ describe('a write without an answer', () => {
     expect(invalidate.mock.calls).toEqual([[{ queryKey: ['documents'] }]])
     invalidate.mockRestore()
   })
+})
+
+describe('a write pressed offline', () => {
+  const setOnline = (online: boolean) => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+    onlineManager.setOnline(online)
+  }
+  afterEach(() => setOnline(true))
+
+  it.each([
+    ['upload', () => useUploadDocument(), { file: new File(['x'], 'a.pdf'), category: 'RESUME' }],
+    ['delete', () => useDeleteDocument(), 'doc-1'],
+    ['restore', () => useRestoreDocument(), 'doc-1'],
+    ['hard delete', () => useHardDeleteDocument(), 'doc-1'],
+  ] as const)(
+    '%s: nothing is sent, now or on the reconnect, and the page says so',
+    async (_name, hook, arg) => {
+      setOnline(false)
+      renderProbe<never>(hook as never, arg as never)
+      await userEvent.click(screen.getByTestId('fire'))
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+          'Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться',
+        ),
+      )
+      expect(toast.warning).not.toHaveBeenCalled()
+
+      setOnline(true)
+      await new Promise((done) => setTimeout(done, 20))
+      expect(api.post).not.toHaveBeenCalled()
+      expect(api.delete).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('isDocumentWriting', () => {

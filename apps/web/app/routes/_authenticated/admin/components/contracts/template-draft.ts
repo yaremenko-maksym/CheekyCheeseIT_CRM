@@ -1,5 +1,5 @@
-import { diffLines } from 'diff'
 import type { ContractTemplateRow, CustomVariable } from '@crm/shared'
+import { diffText } from '@/lib/text-diff'
 
 /** What the admin has changed, and the published version the change was made from. */
 export interface TemplateDraft {
@@ -28,7 +28,7 @@ const variablesText = ({ variables }: TemplateContent) => variables.map(variable
 export function countLines(was: string, now: string): { added: number; removed: number } {
   let added = 0
   let removed = 0
-  for (const part of diffLines(was.trim(), now.trim())) {
+  for (const part of diffText(was, now)) {
     if (part.added) added += part.count
     if (part.removed) removed += part.count
   }

@@ -9,11 +9,18 @@ export function AdminStrip() {
   const nav = useRef<HTMLElement>(null)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
-  // The row scrolls inside itself when the names do not fit; the open section stays in view.
+  // The row scrolls inside itself when the names do not fit; the open section stays in view, in a
+  // window that gets narrower too.
   useEffect(() => {
-    nav
-      .current!.querySelector('[aria-current="page"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const strip = nav.current!
+    const showOpen = () =>
+      strip
+        .querySelector('[aria-current="page"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    showOpen()
+    const observer = new ResizeObserver(showOpen)
+    observer.observe(strip)
+    return () => observer.disconnect()
   }, [pathname])
 
   return (

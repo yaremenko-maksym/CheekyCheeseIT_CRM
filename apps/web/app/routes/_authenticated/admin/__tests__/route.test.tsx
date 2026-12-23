@@ -3,7 +3,7 @@
  * pinned in `route.access.test.tsx`.
  */
 import { useState } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
@@ -35,6 +35,8 @@ import { Route as IndexRoute } from '../index'
 
 const scrollIntoView = vi.fn()
 const mounts = vi.fn()
+/** There is no layout here: a test reports the new width of the strip itself. */
+const resized = { observed: [] as Element[], stopped: 0, report: () => {} }
 
 const LABELS = [
   ['contracts', 'Контракти'],
@@ -115,8 +117,23 @@ beforeEach(async () => {
   vi.clearAllMocks()
   auth.value = { user: { id: 'admin-1', role: 'ADMIN' }, isLoading: false }
   Element.prototype.scrollIntoView = scrollIntoView
+  resized.observed = []
+  resized.stopped = 0
+  resized.report = () => {}
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(report: () => void) {
+        resized.report = report
+      }
+      observe = (element: Element) => void resized.observed.push(element)
+      disconnect = () => void (resized.stopped += 1)
+    },
+  )
   await loadCatalog('uk')
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('the strip, from 640 px', () => {
   it.each([640, 1024])('at %i px: six real links in the order of the sections', async (width) => {
@@ -157,6 +174,25 @@ describe('the strip, from 640 px', () => {
       within(strip()).getByText(label, { exact: true }),
     ])
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+  })
+
+  it('a narrower strip brings the open section into view again; the section stays mounted', async () => {
+    const { user } = await open('/admin/contracts', 1440)
+    await user.click(screen.getByTestId('admin-templates-tab-sources'))
+    await screen.findByText('/sources')
+    mounts.mockClear()
+    scrollIntoView.mockClear()
+
+    act(() => resized.report())
+    expect(scrollIntoView.mock.contexts).toEqual([
+      screen.getByTestId('admin-templates-tab-sources'),
+    ])
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+    expect(resized.observed.at(-1)).toBe(strip())
+    expect(mounts).not.toHaveBeenCalled()
+
+    act(() => setViewport(375))
+    expect(resized.stopped).toBe(resized.observed.length)
   })
 
   it('a link opens its section and moves the focus to its heading', async () => {

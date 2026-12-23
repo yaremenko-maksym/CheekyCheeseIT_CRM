@@ -1,6 +1,6 @@
 /** The contract template pages with the real router and query client, and a server in memory. */
 import { render, screen } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -49,6 +49,12 @@ export const refused = (status: number, data?: unknown) =>
 export const noAnswer = () =>
   Object.assign(new Error('Network Error'), { isAxiosError: true, code: 'ERR_NETWORK' })
 
+/** The browser's flag and TanStack Query's own one. */
+export function setOnline(online: boolean): void {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+  onlineManager.setOnline(online)
+}
+
 export const api = {
   get: vi.fn(),
   post: vi.fn(),
@@ -74,13 +80,13 @@ export function resetServer(): void {
 export async function renderAt(
   path: string,
   width: number,
-  pages: { list: RouteComponent; editor: RouteComponent },
+  pages: { list: RouteComponent; editor: RouteComponent; layout?: RouteComponent },
 ) {
   installMatchMedia(width)
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
   })
-  const root = createRootRoute({ component: Outlet })
+  const root = createRootRoute({ component: pages.layout ?? Outlet })
   const page = (to: string, component: RouteComponent) =>
     createRoute({ getParentRoute: () => root, path: to, component })
   const router = createRouter({

@@ -223,6 +223,27 @@ export function useDocumentThumbnailUrl(
 }
 
 // ---------------------------------------------------------------------------
+// Writes without a connection
+// ---------------------------------------------------------------------------
+
+/** Pressed offline: nothing has been sent, and nothing will be by itself. */
+class Offline extends Error {}
+
+/**
+ * Every write below runs with `networkMode: 'always'` and calls this first. By default the library
+ * parks an offline write and sends it by itself after a reconnect, maybe much later.
+ */
+function useAssertOnline(): () => void {
+  const { t } = useLingui()
+  return () => {
+    if (!navigator.onLine)
+      throw new Offline(
+        t`Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться`,
+      )
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Mutation: upload
 // ---------------------------------------------------------------------------
 
@@ -244,8 +265,12 @@ export function useUploadDocument(): UseMutationResult<
 > {
   const qc = useQueryClient()
   const { t } = useLingui()
+  const assertOnline = useAssertOnline()
   return useMutation<Document, Error, UploadDocumentInput>({
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async ({ file, category, projectId, ownerId, transactionId, onProgress }) => {
+      assertOnline()
       const form = new FormData()
       form.append('file', file, file.name)
       form.append('category', category)
@@ -309,7 +334,7 @@ function useWriteFailure(): (error: Error, refused: string) => void {
   const qc = useQueryClient()
   const { t } = useLingui()
   return (error, refused) => {
-    if (!hasNoAnswer(error)) {
+    if (error instanceof Offline || !hasNoAnswer(error)) {
       toast.error(getApiErrorMessage(error, refused))
       return
     }
@@ -329,9 +354,13 @@ export function useDeleteDocument(
   const qc = useQueryClient()
   const { t } = useLingui()
   const onFailure = useWriteFailure()
+  const assertOnline = useAssertOnline()
   return useMutation<void, Error, string>({
     mutationKey: DOCUMENT_WRITE_KEY,
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (id: string) => {
+      assertOnline()
       await api.delete(`/documents/${id}`)
     },
     onSuccess: (_data, id) => {
@@ -351,9 +380,13 @@ export function useRestoreDocument(): UseMutationResult<Document, Error, string>
   const qc = useQueryClient()
   const { t } = useLingui()
   const onFailure = useWriteFailure()
+  const assertOnline = useAssertOnline()
   return useMutation<Document, Error, string>({
     mutationKey: DOCUMENT_WRITE_KEY,
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (id: string) => {
+      assertOnline()
       const res = await api.post<Document>(`/documents/${id}/restore`)
       return res.data
     },
@@ -373,9 +406,13 @@ export function useHardDeleteDocument(): UseMutationResult<void, Error, string> 
   const qc = useQueryClient()
   const { t } = useLingui()
   const onFailure = useWriteFailure()
+  const assertOnline = useAssertOnline()
   return useMutation<void, Error, string>({
     mutationKey: DOCUMENT_WRITE_KEY,
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (id: string) => {
+      assertOnline()
       await api.delete(`/documents/${id}/hard`)
     },
     onSuccess: (_data, id) => {

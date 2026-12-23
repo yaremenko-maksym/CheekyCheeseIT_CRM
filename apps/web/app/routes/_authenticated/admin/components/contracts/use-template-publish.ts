@@ -9,7 +9,7 @@ import { contentOf, sameContent, type TemplateContent, type TemplateDraft } from
 
 /** Another version was published since the draft was started; nothing has been sent. */
 class TemplateMoved extends Error {}
-/** The check before the publish failed, so nothing has been sent. */
+/** Nothing has been sent; the message says why. */
 class NotSent extends Error {}
 
 const templateKey = (role: ContractTargetRole) => ['contract-template', role]
@@ -18,6 +18,9 @@ const fetchTemplate = async (role: ContractTargetRole) => {
   const res = await api.get<ContractTemplateRow | null>(`/contracts/templates/current/${role}`)
   return res.data || null
 }
+
+/** Text of spaces only is no template: it can be neither offered nor sent. */
+export const isBlank = (content: TemplateContent) => content.body.trim() === ''
 
 /**
  * The template of one role, the admin's unpublished changes to it, and the publish.
@@ -50,6 +53,10 @@ export function useTemplatePublish(role: ContractTargetRole) {
     queryKey: templateKey(role),
     queryFn: () => fetchTemplate(role),
     staleTime: 30_000,
+    // Offline a read fails at once: a parked one would hold the publish that waits for it.
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
   const template = query.data ?? null
   const published = contentOf(template)
@@ -63,9 +70,10 @@ export function useTemplatePublish(role: ContractTargetRole) {
   /** The unanswered version is on the server after all. */
   const landed = (sent: TemplateDraft, row: ContractTemplateRow | null) =>
     row !== null && row.id !== sent.base?.id && sameContent(contentOf(row), sent)
-  const unknown = unanswered !== null && !landed(unanswered, template) && !conflict
+  // A version that landed is settled by `check`, never by offering the publish again.
+  const unknown = unanswered !== null && !conflict
 
-  const done = (row: ContractTemplateRow) => {
+  const done = (row: ContractTemplateRow, sent: TemplateContent) => {
     void client.invalidateQueries({ queryKey: ['contract-templates-all'] })
     if (!mounted.current) {
       // Left meanwhile, perhaps for another account: nothing of this answer is kept or shown.
@@ -73,23 +81,30 @@ export function useTemplatePublish(role: ContractTargetRole) {
       return
     }
     client.setQueryData(templateKey(role), row)
-    setEdited(null)
+    // Text typed after an unanswered publish is a change of the version that landed.
+    setEdited(draft && !sameContent(draft, sent) ? { ...draft, base: row } : null)
     setUnanswered(null)
     toast.success(t`Шаблон опубліковано`)
   }
 
   const publishing = useMutation({
     mutationKey: ['publish-contract-template', role],
+    // Offline a publish fails at once: a parked one would be sent by itself after a reconnect.
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (sent: TemplateDraft) => {
+      if (isBlank(sent)) throw new NotSent(t`Шаблон порожній, тож його не надіслано`)
       // The API has no expected version (API wish in the task notes), so the page looks first.
       const now = await client
         .fetchQuery<ContractTemplateRow | null>({
           queryKey: templateKey(role),
           queryFn: () => fetchTemplate(role),
           staleTime: 0,
+          // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+          networkMode: 'always',
         })
         .catch(() => {
-          throw new NotSent()
+          throw new NotSent(t`Не вдалося перевірити поточну версію, тож шаблон не надіслано`)
         })
       if (now?.id !== sent.base?.id) throw new TemplateMoved()
       const res = await api.post<ContractTemplateRow>('/contracts/templates', {
@@ -107,7 +122,7 @@ export function useTemplatePublish(role: ContractTargetRole) {
       return false
     const sent = draft ?? { base: template, ...published }
     try {
-      done(await publishing.mutateAsync(sent))
+      done(await publishing.mutateAsync(sent), sent)
       return true
     } catch (error) {
       if (error instanceof TemplateMoved) {
@@ -128,7 +143,7 @@ export function useTemplatePublish(role: ContractTargetRole) {
       return false
     }
     if (data && landed(unanswered!, data)) {
-      done(data)
+      done(data, unanswered!)
       return true
     }
     setUnanswered(null)
@@ -153,7 +168,7 @@ export function useTemplatePublish(role: ContractTargetRole) {
       error === null || error instanceof TemplateMoved || unanswered
         ? null
         : error instanceof NotSent
-          ? t`Не вдалося перевірити поточну версію, тож шаблон не надіслано`
+          ? error.message
           : `${t`Не вдалося опублікувати шаблон`}. ${getApiErrorMessage(error)}`,
     edit: (change: Partial<TemplateContent>) =>
       setEdited({ ...content, ...change, base: draft ? draft.base : template }),

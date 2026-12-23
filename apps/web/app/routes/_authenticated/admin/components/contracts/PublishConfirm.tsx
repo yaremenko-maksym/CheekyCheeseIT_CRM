@@ -45,6 +45,7 @@ export function PublishConfirm({
   const changes = [
     lines.added > 0 && i18n._(ADDED.id, { n: lines.added }),
     lines.removed > 0 && i18n._(REMOVED.id, { n: lines.removed }),
+    was.body !== content.body && !lines.added && !lines.removed && t`Кінці рядків`,
     variables.length > 0 && i18n._(VARIABLES.id, { n: variables.length }),
   ].filter(Boolean)
 
@@ -114,7 +115,7 @@ export function PublishConfirm({
         {unknown ? (
           <p role="alert" className="text-sm text-amber-400">
             <Trans>
-              Сервер не відповів, тож невідомо, чи шаблон опубліковано. Перевірте, перш ніж
+              Невідомо, чи шаблон опубліковано: сервер цього не підтвердив. Перевірте, перш ніж
               надсилати ще раз.
             </Trans>
           </p>

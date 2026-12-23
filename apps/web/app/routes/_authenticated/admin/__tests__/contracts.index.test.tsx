@@ -1,11 +1,11 @@
 /** /admin/contracts: one row per contract target role, in schema order. ADMIN never signs one. */
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ContractTemplateRow } from '@crm/shared'
 import { loadCatalog } from '@/test/i18n'
 import { expectRoutePendingPhases } from '@/test/route-pending'
-import { api, refused, renderAt, row } from './contracts-harness'
+import { api, noAnswer, refused, renderAt, row, setOnline } from './contracts-harness'
 
 vi.mock('@/lib/axios', async () => ({ api: (await import('./contracts-harness')).api }))
 
@@ -30,6 +30,8 @@ beforeEach(async () => {
   await loadCatalog('uk')
   api.get.mockReset().mockResolvedValue({ data: TEMPLATES })
 })
+
+afterEach(() => setOnline(true))
 
 describe('/admin/contracts', () => {
   it('is a table from 640 px: every role, its active version, date, status and one action', async () => {
@@ -105,15 +107,32 @@ describe('/admin/contracts', () => {
     expect(await screen.findByRole('table')).toBeInTheDocument()
   })
 
-  it('a failed refresh keeps the rows that are already there', async () => {
+  it('a failed refresh keeps the rows, says that they are old, and offers another try', async () => {
     const { client } = await show(1024)
     await screen.findByRole('table')
     api.get.mockRejectedValue(refused(500))
     await act(() => client.refetchQueries({ queryKey: ['contract-templates-all'] }))
     expect(client.getQueryState(['contract-templates-all'])?.status).toBe('error')
-    // The page hears of it a tick later.
-    await act(() => new Promise((done) => setTimeout(done, 5)))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не вдалося оновити. Показано дані, завантажені раніше.',
+    )
     expect(screen.getByRole('table')).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    api.get.mockResolvedValue({ data: [row({ version: 7 })] })
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByText('7')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
+  it('opened offline says it could not load, and loads when the connection returns', async () => {
+    setOnline(false)
+    api.get.mockRejectedValue(noAnswer())
+    await show(1024)
+    expect(await screen.findByTestId('templates-load-failed')).toBeInTheDocument()
+    expect(screen.queryByText('Не налаштовано')).not.toBeInTheDocument()
+
+    api.get.mockResolvedValue({ data: TEMPLATES })
+    act(() => setOnline(true))
+    expect(await screen.findByRole('table')).toBeInTheDocument()
   })
 })

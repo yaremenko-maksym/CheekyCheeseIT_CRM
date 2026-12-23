@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useParams } from '@tanstack/react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setViewport } from '@/components/shell/__tests__/shell-test-utils'
 import { loadCatalog } from '@/test/i18n'
 import { expectRoutePendingPhases } from '@/test/route-pending'
@@ -20,6 +20,7 @@ import {
   resetServer,
   row,
   server,
+  setOnline,
 } from './contracts-harness'
 
 vi.mock('@/lib/axios', async () => ({ api: (await import('./contracts-harness')).api }))
@@ -66,6 +67,7 @@ vi.mock('../components/contracts/CodeEditor', () => ({
 
 import { toast } from 'sonner'
 import { Route } from '../contracts.$role'
+import { Route as AdminRoute } from '../route'
 
 const show = (width = 1024, role = 'senior') =>
   renderAt(`/admin/contracts/${role}`, width, {
@@ -95,6 +97,8 @@ beforeEach(async () => {
   )
   await loadCatalog('uk')
 })
+
+afterEach(() => setOnline(true))
 
 describe('opening', () => {
   it('shows the published text with its version, and asks for it once', async () => {
@@ -133,6 +137,65 @@ describe('opening', () => {
     expect(screen.queryByTestId('publish-template-button')).not.toBeInTheDocument()
     await userEvent.setup().click(button('Спробувати ще'))
     expect(await text()).toHaveValue('line one\nline two {{employeeName}}\n')
+  })
+
+  it('from inside Admin the focus goes to the role and stays there while the template loads', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    let finish = () => {}
+    api.get.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ data: server.current })
+      }),
+    )
+    const { router } = await renderAt('/admin/contracts', 1024, {
+      layout: AdminRoute.options.component!,
+      list: () => <p>list page</p>,
+      editor: Route.options.component!,
+    })
+    await screen.findByText('list page')
+    act(() => void router.navigate({ to: '/admin/contracts/senior' } as never))
+
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Сеньйор' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(await screen.findByTestId('contract-editor-loading')).toBeInTheDocument()
+    expect(heading).toHaveFocus()
+    await act(async () => finish())
+    await text()
+    expect(heading).toHaveFocus()
+  })
+
+  it('a failed load keeps the name of the role and the way back', async () => {
+    api.get.mockRejectedValueOnce(refused(500))
+    await show()
+    await screen.findByTestId('templates-load-failed')
+    expect(screen.getByRole('heading', { level: 2, name: 'Сеньйор' })).toBeInTheDocument()
+    expect(screen.getByTestId('back-button')).toBeInTheDocument()
+  })
+
+  it('opened offline shows no empty editor, and loads when the connection returns', async () => {
+    setOnline(false)
+    api.get.mockRejectedValue(noAnswer())
+    await show()
+    expect(await screen.findByTestId('templates-load-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('publish-template-button')).not.toBeInTheDocument()
+
+    api.get.mockResolvedValue({ data: server.current })
+    act(() => setOnline(true))
+    expect(await text()).toHaveValue('line one\nline two {{employeeName}}\n')
+  })
+
+  it('a failed refresh keeps the draft, says that the data is old, and offers another try', async () => {
+    const { client } = await show()
+    await type('mine')
+    api.get.mockRejectedValueOnce(refused(500))
+    await act(() => client.refetchQueries({ queryKey: ['contract-template', 'SENIOR'] }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не вдалося оновити. Показано дані, завантажені раніше.',
+    )
+    expect(await text()).toHaveValue('mine')
+    fireEvent.click(button('Повторити'))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(await text()).toHaveValue('mine')
   })
 
   it('a role without a template starts empty: nothing to preview or publish until there is text', async () => {
@@ -319,6 +382,86 @@ describe('publishing', () => {
     expect(screen.queryByTestId(/^markdown-diff/)).not.toBeInTheDocument()
   })
 
+  it.each([
+    [
+      'an indent, which makes a clause a code block',
+      '    line one\nline two {{employeeName}}\n',
+      '+1 рядок, −1 рядок',
+      ['- line one', '+     line one', '  line two {{employeeName}}'],
+    ],
+    [
+      'spaces after the last word',
+      'line one\nline two {{employeeName}}  \n',
+      '+1 рядок, −1 рядок',
+      ['  line one', '- line two {{employeeName}}', '+ line two {{employeeName}}  '],
+    ],
+    [
+      'an empty line at the start',
+      '\nline one\nline two {{employeeName}}\n',
+      '+1 рядок',
+      ['+ ', '  line one\n  line two {{employeeName}}'],
+    ],
+    ['a removed line', 'line one\n', '−1 рядок', ['  line one', '- line two {{employeeName}}']],
+  ])('counts and shows %s', async (_what, body, count, lines) => {
+    await show()
+    await type(body)
+    const dialog = await openConfirm()
+    expect(within(dialog).getByText(count)).toBeInTheDocument()
+    fireEvent.click(button('Показати зміни'))
+    expect(screen.getByTestId('markdown-diff').textContent).toBe(lines.join(''))
+  })
+
+  it('a change of line endings only is named, not counted line by line', async () => {
+    server.current = row({ bodyMarkdown: 'line one\r\nline two' })
+    await show()
+    await type('line one\nline two\n')
+    const dialog = await openConfirm()
+    expect(within(dialog).getByText('Кінці рядків')).toBeInTheDocument()
+    fireEvent.click(button('Показати зміни'))
+    expect(screen.getByTestId('markdown-diff-endings')).toBeInTheDocument()
+  })
+
+  it('a text that became blank under the open question is not sent', async () => {
+    const { client } = await show()
+    await text()
+    const dialog = await openConfirm()
+    server.current = row({ bodyMarkdown: ' \n ' })
+    act(() => void client.setQueryData(['contract-template', 'SENIOR'], server.current))
+    await waitFor(() => expect(screen.getByLabelText('Текст шаблону')).toHaveValue(' \n '))
+    fireEvent.click(publishButton())
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Шаблон порожній, тож його не надіслано',
+    )
+    expect(server.posts).toEqual([])
+    expect(screen.queryByTestId('check-publish-button')).not.toBeInTheDocument()
+  })
+
+  it('offline nothing is sent, now or on the reconnect; the text waits for another press', async () => {
+    const { client } = await show()
+    await type('mine')
+    const dialog = await openConfirm()
+    setOnline(false)
+    api.get.mockRejectedValue(noAnswer())
+    // A refresh that would wait for the connection must not hold the publish either.
+    act(() => void client.refetchQueries({ queryKey: ['contract-template', 'SENIOR'] }))
+    fireEvent.click(publishButton())
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Не вдалося перевірити поточну версію, тож шаблон не надіслано',
+    )
+    expect(screen.getByTestId('cancel-button')).toBeEnabled()
+    expect(screen.getByLabelText('Текст шаблону')).toHaveValue('mine')
+
+    api.get.mockImplementation(() => Promise.resolve({ data: server.current }))
+    await act(async () => {
+      setOnline(true)
+      await new Promise((done) => setTimeout(done, 20))
+    })
+    expect(server.posts).toEqual([])
+    fireEvent.click(publishButton())
+    await shownVersion('Версія 4')
+    expect(server.posts).toHaveLength(1)
+  })
+
   it('cancel sends nothing and keeps the text', async () => {
     await show()
     await type('new')
@@ -480,7 +623,7 @@ describe('a publish without an answer', () => {
     const dialog = await openConfirm()
     fireEvent.click(publishButton())
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Сервер не відповів, тож невідомо, чи шаблон опубліковано.',
+      'Невідомо, чи шаблон опубліковано: сервер цього не підтвердив. Перевірте, перш ніж надсилати ще раз.',
     )
     return shown
   }
@@ -504,6 +647,63 @@ describe('a publish without an answer', () => {
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Шаблон опубліковано')
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(screen.queryByText('Є неопубліковані зміни')).not.toBeInTheDocument()
+    expect(server.posts).toHaveLength(1)
+  })
+
+  it('a server that failed is told in the same words', async () => {
+    server.answer = () => Promise.reject(refused(500))
+    await show()
+    await type('mine')
+    const dialog = await openConfirm()
+    fireEvent.click(publishButton())
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Невідомо, чи шаблон опубліковано: сервер цього не підтвердив.',
+    )
+  })
+
+  it('an unchanged template that landed is not offered again when a refresh finds it first', async () => {
+    server.answer = (sent) => {
+      accept(sent)
+      return Promise.reject(noAnswer())
+    }
+    const { client } = await show()
+    await text()
+    const dialog = await openConfirm()
+    fireEvent.click(publishButton())
+    await screen.findByTestId('check-publish-button')
+    await act(() => client.refetchQueries({ queryKey: ['contract-template', 'SENIOR'] }))
+    await waitFor(() => expect(dialog).toHaveTextContent('БулоВерсія 4'))
+    expect(screen.queryByTestId('confirm-publish-button')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Шаблон опубліковано')
+    expect(server.posts).toHaveLength(1)
+  })
+
+  it('text typed after an unanswered publish outlives the check that finds it published', async () => {
+    await sendUnanswered(true)
+    fireEvent.click(screen.getByTestId('cancel-button'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    await type('mine and more')
+    await openConfirm()
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    await shownVersion('Версія 4')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(await text()).toHaveValue('mine and more')
+    expect(screen.getByText('Є неопубліковані зміни')).toBeInTheDocument()
+    expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+  })
+
+  it('a check without a connection fails at once and keeps the doubt', async () => {
+    await sendUnanswered(false)
+    setOnline(false)
+    api.get.mockRejectedValueOnce(noAnswer())
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося перевірити. Спробуйте ще раз'),
+    )
+    expect(screen.getByTestId('check-publish-button')).toBeEnabled()
     expect(server.posts).toHaveLength(1)
   })
 
@@ -601,6 +801,18 @@ describe('a publish without an answer', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('a text emptied in doubt can still be checked, and then not be sent', async () => {
+    await sendUnanswered(false)
+    fireEvent.click(screen.getByTestId('cancel-button'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    await type('')
+    const dialog = await openConfirm()
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    fireEvent.click(await screen.findByTestId('confirm-publish-button'))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Шаблон порожній')
+    expect(server.posts).toHaveLength(1)
   })
 
   it('leaving in doubt asks, with the doubt in the question', async () => {
@@ -785,6 +997,16 @@ describe('on the phone', () => {
     ).toBeInTheDocument()
     fireEvent.click(button('Попередній перегляд'))
     expect(await screen.findByTestId('preview-dialog')).toBeInTheDocument()
+  })
+
+  it('a template of spaces only cannot be published from the variables either', async () => {
+    server.current = row({ bodyMarkdown: ' \n ' })
+    await show(375)
+    fireEvent.click(await screen.findByTestId('open-variables-button'))
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Значення/ }), {
+      target: { value: 'Львів' },
+    })
+    expect(screen.getByTestId('phone-publish-button')).toBeDisabled()
   })
 
   it('changes one variable of several, and only while every one is valid', async () => {

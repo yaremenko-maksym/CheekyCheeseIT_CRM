@@ -461,3 +461,76 @@ test('an unanswered publish is checked before it can be sent again', async ({ as
   await expect(editor).toContainText('NEW')
   expect(posts).toBe(1)
 })
+
+test('without a connection a publish sends nothing, on the reconnect either', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(EDITOR)
+  const editor = page.getByRole('textbox', { name: 'Текст шаблону' })
+  await editor.click()
+  await page.keyboard.type('NEW')
+  const sent = await countPublishes(page)
+  await page.getByTestId('publish-template-button').click()
+
+  // A mocked answer comes without a connection too, so the reads are cut by hand.
+  const current = new RegExp(`${API_RE}/contracts/templates/current/SENIOR$`)
+  const cut = (r: Route) => r.abort('internetdisconnected')
+  await page.route(current, cut)
+  await page.context().setOffline(true)
+  await page.getByTestId('confirm-publish-button').click()
+  const question = page.getByRole('alertdialog')
+  await expect(question.getByRole('alert')).toContainText('не надіслано')
+  await expect(page.getByTestId('cancel-button')).toBeEnabled()
+
+  await page.unroute(current, cut)
+  await page.context().setOffline(false)
+  await page.waitForTimeout(1000) // long enough for a parked request to go out
+  expect(sent).toHaveLength(0)
+  await page.getByTestId('confirm-publish-button').click()
+  await expect(question).toBeHidden()
+  expect(sent).toHaveLength(1)
+})
+
+test('a failed refresh of the list keeps the rows and says that they are old', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.clock.install()
+  await page.goto('/admin/contracts')
+  await expect(page.getByTestId('contract-template-row-senior')).toBeVisible()
+  const list = `${API_GLOB}/contracts/templates`
+  const fail = (r: Route) => r.abort('failed')
+  await page.route(list, fail)
+  // Older than its 30 s, the list is read again when the connection returns.
+  await page.clock.fastForward(60_000)
+  await page.context().setOffline(true)
+  await page.context().setOffline(false)
+  const notice = page.getByTestId('templates-stale')
+  await expect(notice).toBeVisible()
+  await expect(page.getByTestId('contract-template-row-senior')).toBeVisible()
+  await expectNoPageOverflow(page)
+  await page.unroute(list, fail)
+  await notice.getByRole('button', { name: 'Повторити' }).click()
+  await expect(notice).toBeHidden()
+})
+
+test('from the list the focus goes to the role and stays there while the template loads', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route(new RegExp(`${API_RE}/contracts/templates/current/SENIOR$`), async (r) => {
+    await held
+    return r.fallback()
+  })
+  await page.goto('/admin/contracts')
+  await page.getByTestId('contract-template-edit-senior').click()
+  await expect(page.getByTestId('contract-editor-loading')).toBeVisible()
+  const heading = page.getByRole('heading', { level: 2, name: 'Сеньйор' })
+  await expect(heading).toBeFocused()
+  answer()
+  await expect(page.getByRole('textbox', { name: 'Текст шаблону' })).toBeVisible()
+  await expect(heading).toBeFocused()
+})

@@ -737,6 +737,10 @@ msgstr "Senior’s share at the team level"
 msgid "Запуски"
 msgstr "Runs"
 
+#: apps/web/app/hooks/use-documents.ts
+msgid "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
+msgstr "No connection, so nothing was sent. Try again when it is back"
+
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
 msgid "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
 msgstr "The server did not respond. Nothing changed. Try again."
@@ -959,6 +963,10 @@ msgstr "Continue"
 msgid "Готовий до підписання"
 msgstr "Ready to sign"
 
+#: apps/web/app/components/admin/MarkdownDiff.tsx
+msgid "Перша публікація: весь вміст буде додано як новий."
+msgstr "First publication: all content will be added as new."
+
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/projects/index.tsx
@@ -1091,10 +1099,6 @@ msgstr "By date added"
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Відкрити легенду"
 msgstr "Open legend"
-
-#: apps/web/app/components/admin/MarkdownDiff.tsx
-msgid "Змін немає — вміст ідентичний поточній версії."
-msgstr "No changes — the content is identical to the current version."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Місце роботи {position}"
@@ -1934,6 +1938,10 @@ msgstr "Awaiting: {drop}, {senior}"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Назва, посилання {position}"
 msgstr "Name, link {position}"
+
+#: apps/web/app/routes/_authenticated/admin/components/contracts/PublishConfirm.tsx
+msgid "Невідомо, чи шаблон опубліковано: сервер цього не підтвердив. Перевірте, перш ніж надсилати ще раз."
+msgstr "It is not known whether the template was published: the server did not confirm it. Check before you send it again."
 
 #. placeholder {0}: sourceLabel(source.sourceType)
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
@@ -5485,6 +5493,7 @@ msgstr "No new vacancies"
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/contracts/LoadFailed.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
@@ -5719,6 +5728,10 @@ msgstr "Share percentage source: {0}"
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Посилання"
 msgstr "Link"
+
+#: apps/web/app/components/admin/MarkdownDiff.tsx
+msgid "Змін немає. Вміст такий самий, як у поточній версії."
+msgstr "No changes. The content is the same as in the current version."
 
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 msgid "Доходи на валідації та виплати в черзі"
@@ -8635,6 +8648,10 @@ msgstr "Template"
 msgid "Запис зникне з цієї співбесіди та повернеться до списку неприв’язаних записів."
 msgstr "The recording will be removed from this interview and returned to the list of unlinked recordings."
 
+#: apps/web/app/routes/_authenticated/admin/components/contracts/LoadFailed.tsx
+msgid "Не вдалося оновити. Показано дані, завантажені раніше."
+msgstr "Could not refresh. Showing the data loaded earlier."
+
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
 msgstr "Awaiting your decision"
@@ -9495,6 +9512,10 @@ msgstr "Confirmation"
 msgid "Система не пропонує її сеньйорам: вакансія не пройшла автоматичний відбір. Відкрийте опис, якщо хочете оцінити її вручну."
 msgstr "The system does not offer it to seniors: the vacancy did not pass automatic screening. Open the description if you want to review it manually."
 
+#: apps/web/app/components/admin/MarkdownDiff.tsx
+msgid "Змінено лише кінці рядків, текст той самий."
+msgstr "Only the line endings changed, the text is the same."
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Помилка аналізу"
 msgstr "Analysis failed"
@@ -10032,10 +10053,6 @@ msgstr "Closed"
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Завантажити"
 msgstr "Download"
-
-#: apps/web/app/components/admin/MarkdownDiff.tsx
-msgid "Перша публікація — весь вміст буде додано як новий."
-msgstr "First publication — all of the content will be added as new."
 
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Неприпустиме значення"
@@ -11941,10 +11958,6 @@ msgstr "Template: {template}"
 msgid "Сб"
 msgstr "Sat"
 
-#: apps/web/app/routes/_authenticated/admin/components/contracts/PublishConfirm.tsx
-msgid "Сервер не відповів, тож невідомо, чи шаблон опубліковано. Перевірте, перш ніж надсилати ще раз."
-msgstr "The server did not answer, so it is not known whether the template was published. Check before you send it again."
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Цільова посада"
@@ -13421,6 +13434,10 @@ msgstr "Signatures"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Замінити секрет"
 msgstr "Replace secret"
+
+#: apps/web/app/routes/_authenticated/admin/components/contracts/use-template-publish.ts
+msgid "Шаблон порожній, тож його не надіслано"
+msgstr "The template is empty, so it was not sent"
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви переглянете."
@@ -14985,6 +15002,10 @@ msgstr "Access changed"
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Локація, місце роботи {position}"
 msgstr "Location, job {position}"
+
+#: apps/web/app/routes/_authenticated/admin/components/contracts/PublishConfirm.tsx
+msgid "Кінці рядків"
+msgstr "Line endings"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
