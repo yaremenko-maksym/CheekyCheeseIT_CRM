@@ -45,6 +45,7 @@ import { useTeamSelection } from './user-dialog/useTeamSelection'
 export { WizardStep2 }
 import { buildUserDialogDefaults } from './user-dialog/form-defaults'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { hasRealPhone } from '@/lib/format-phone'
 import { convertAmount } from '@/routes/_authenticated/finance/constants'
 import {
   buildCreateDropPayload,
@@ -315,13 +316,27 @@ export function UserDialog(props: UserDialogProps) {
   // state between edit sessions, unlike per-field setFieldValue which preserves them.
   // Deps are intentionally limited to `editingUser?.id` + `isEdit`: `form` is
   // stable and re-running on every prop change would clobber user edits in-flight.
+  const seededId = useRef<string>(undefined)
   useEffect(() => {
     if (isEdit && editingUser) {
+      const slim = buildUserDialogDefaults(listUser, { hrOnly })
+      const { values } = form.state
+      // The full profile of the user already on the screen: what was typed until now stays.
+      const typed = (Object.keys(slim) as (keyof typeof slim)[]).filter(
+        (name) =>
+          seededId.current === editingUser.id &&
+          form.getFieldMeta(name)?.isDirty &&
+          values[name] !== slim[name] &&
+          // An empty phone field writes the bare dial code into the form by itself.
+          (name !== 'phone' || hasRealPhone(values.phone)),
+      )
       // QA-M-1 (#1571): the same values as the `useForm` defaults above — a reset that disagrees with
       // them is undone by the next render of the untouched form.
       // Stryker disable next-line ObjectLiteral: `hrOnly` only feeds the role fallback for a null user; here `editingUser` is non-null (guarded above) so the role always comes from the user and the opts object is unobservable (and hrOnly is false in this mode-locked edit instance anyway)
       form.reset(buildUserDialogDefaults(editingUser, { hrOnly }))
+      for (const name of typed) form.setFieldValue(name, values[name])
     }
+    seededId.current = editingUser?.id
     // Re-seed when the edited user changes AND when the full profile finishes
     // loading (slim list → full /:id). `fullProfileLoadedId` flips from null to
     // the user id once GET /api/users/:id resolves, so the requisite / salary /

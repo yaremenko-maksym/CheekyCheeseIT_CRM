@@ -15,11 +15,11 @@ interface EmailChangeWarningDialogProps {
   pendingEmailChange: string | null
   editingUser: Pick<UserProfileDto, 'displayName'> | null
   originalEmail: string
-  /** Cancel button: the parent reverts the form's email field and clears the pending change. */
+  /** Cancel button and Escape: the parent reverts the form's email field and clears the pending change. */
   onCancel: () => void
   /** Confirm button: the parent keeps the new email and clears the pending change. */
   onConfirm: () => void
-  /** Dismiss (Esc / overlay): the parent clears the pending change only. */
+  /** Every close, also after Cancel and Confirm: the parent clears the pending change only. */
   onDismiss: () => void
   /** The warning opens in the middle of a focus move, so only the parent knows where it was going. */
   onCloseAutoFocus?: () => void
@@ -41,7 +41,11 @@ export function EmailChangeWarningDialog({
 }: EmailChangeWarningDialogProps) {
   return (
     <AlertDialog open={!!pendingEmailChange} onOpenChange={(o) => !o && onDismiss()}>
-      <AlertDialogContent data-testid="email-change-warning" onCloseAutoFocus={onCloseAutoFocus}>
+      <AlertDialogContent
+        data-testid="email-change-warning"
+        onEscapeKeyDown={onCancel}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>
             <Trans>Змінити email?</Trans>

@@ -14,7 +14,13 @@
  * full profile from useUser() that DOES carry them, the edit form's IBAN /
  * RNOKPP / recipient inputs must be prefilled from the full profile.
  */
-import { render as rtlRender, screen, waitFor, type RenderOptions } from '@testing-library/react'
+import {
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+  type RenderOptions,
+} from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -210,4 +216,71 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(screen.getByTestId('user-dialog-role-trigger')).toBeDisabled()
     expect(screen.queryByText('Свою роль змінити не можна') !== null).toBe(selfHint)
   })
+
+  const answer = { data: fullProfileResponse, isLoading: false, error: null }
+  const pending = { data: undefined, isLoading: true, error: null }
+  const dialog = (user: unknown) => (
+    <UserDialog mode="edit" user={user as never} onClose={vi.fn()} />
+  )
+  const type = (testId: string, value: string) =>
+    fireEvent.change(screen.getByTestId(testId), { target: { value } })
+
+  it('keeps what was typed before the full profile came, and fills the rest', async () => {
+    mockUseUser.mockReturnValue(pending)
+    const { rerender } = render(dialog(slimListItem))
+    type('user-dialog-name', 'Нове Імʼя')
+    // Typed and taken back is no change: the stored value must show, not an empty field.
+    type('user-dialog-legal-full-name', 'x')
+    type('user-dialog-legal-full-name', '')
+
+    mockUseUser.mockReturnValue(answer)
+    rerender(dialog(slimListItem))
+    await waitFor(() =>
+      expect(screen.getByTestId('user-dialog-legal-full-name')).toHaveValue(
+        'Іваненко Іван Іванович',
+      ),
+    )
+    expect(screen.getByTestId('user-dialog-name')).toHaveValue('Нове Імʼя')
+  })
+
+  it('keeps a phone number typed before the full profile came', async () => {
+    mockUseUser.mockReturnValue(pending)
+    const { rerender } = render(dialog(slimListItem))
+    const phone = screen.getByDisplayValue('+380')
+    fireEvent.change(phone, { target: { value: '+380671234567' } })
+    mockUseUser.mockReturnValue(answer)
+    rerender(dialog(slimListItem))
+    await screen.findByDisplayValue('Іваненко Іван Іванович')
+    expect(phone).toHaveValue('+380 67 123 4567')
+  })
+
+  it('an untouched form still follows a later answer', async () => {
+    mockUseUser.mockReturnValue(pending)
+    const { rerender } = render(dialog(slimListItem))
+    mockUseUser.mockReturnValue(answer)
+    rerender(dialog(slimListItem))
+    const user = { ...fullProfileResponse.user, displayName: 'Змінено іншим' }
+    mockUseUser.mockReturnValue({ ...answer, data: { ...fullProfileResponse, user } })
+    rerender(dialog(slimListItem))
+    await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toHaveValue('Змінено іншим'))
+  })
+
+  it.each([
+    ['of another person', { ...slimListItem, id: 'junior-8', displayName: 'Інший' }, 'Інший'],
+    ['of the same person', slimListItem, 'Джуніор Тест'],
+  ])(
+    'a text typed and left goes away with the dialog: the next one, %s',
+    async (_who, next, name) => {
+      mockUseUser.mockReturnValue(pending)
+      const { rerender } = render(dialog(slimListItem))
+      type('user-dialog-name', 'Нове Імʼя')
+      rerender(dialog(null))
+      mockUseUser.mockReturnValue({
+        ...answer,
+        data: { ...fullProfileResponse, user: { ...fullProfileResponse.user, ...next } },
+      })
+      rerender(dialog(next))
+      await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toHaveValue(name))
+    },
+  )
 })
