@@ -70,6 +70,8 @@ for (const width of [375, 1440]) {
     const ok = question.getByTestId('login-as-confirm-ok')
     await expect(ok).toBeInViewport({ ratio: 1 })
     await expect(question).toHaveAttribute('data-state', 'open')
+    // A font that arrives between the two measurements changes the size by itself.
+    await page.evaluate(() => document.fonts.ready.then(() => null))
     const width0 = (await ok.boundingBox())!.width
     await ok.dblclick()
     await expect(ok).toHaveAttribute('aria-busy', 'true')

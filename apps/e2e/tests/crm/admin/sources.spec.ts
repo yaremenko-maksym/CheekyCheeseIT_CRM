@@ -238,6 +238,8 @@ for (const width of [375, 1440]) {
     await field.fill('Провайдер змінив формат')
     const save = page.getByRole('button', { name: 'Зберегти нотатку' })
     await save.scrollIntoViewIfNeeded()
+    // A font that arrives between the two measurements changes the size by itself.
+    await page.evaluate(() => document.fonts.ready.then(() => null))
     const before = await box(save)
     await save.dblclick()
     await expect(save).toHaveAttribute('aria-busy', 'true')

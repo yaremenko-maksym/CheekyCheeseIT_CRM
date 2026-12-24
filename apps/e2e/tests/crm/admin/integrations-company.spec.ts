@@ -169,6 +169,8 @@ test('a copied address says so without moving anything', async ({ asAdmin: page,
   await page.goto('/admin/integrations')
   const cards = page.getByTestId('connection-card')
   await expect(cards).toHaveCount(2)
+  // A font that arrives between the two measurements changes the size by itself.
+  await page.evaluate(() => document.fonts.ready.then(() => null))
   const before = await box(cards.nth(1))
   await cards.first().getByRole('button', { name: 'Скопіювати Webhook URL' }).click()
   await expect(cards.first().getByText('Скопійовано')).toBeVisible()
@@ -201,6 +203,8 @@ for (const width of [375, 1440]) {
       .click()
     const question = page.getByRole('alertdialog', { name: 'Замінити media token?' })
     const replace = question.getByRole('button', { name: 'Замінити token' })
+    // A font that arrives between the two measurements changes the size by itself.
+    await page.evaluate(() => document.fonts.ready.then(() => null))
     const before = await box(replace)
     expect(before.width).toBe((await box(question.getByTestId('cancel-button'))).width)
     await replace.dblclick()
