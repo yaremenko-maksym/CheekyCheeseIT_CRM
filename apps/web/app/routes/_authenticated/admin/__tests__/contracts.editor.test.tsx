@@ -44,6 +44,8 @@ const view = vi.hoisted(() => ({
   dispatch: vi.fn(),
   focus: vi.fn(),
   tokens: undefined as unknown,
+  /** `false`: the editor is still on its way. */
+  drawn: true,
   state: { replaceSelection: (text: string) => ({ insert: text }) },
 }))
 vi.mock('../components/publish/CodeEditor', () => ({
@@ -54,7 +56,7 @@ vi.mock('../components/publish/CodeEditor', () => ({
     viewRef: { current: unknown }
     tokens: unknown
   }) {
-    props.viewRef.current = view
+    props.viewRef.current = view.drawn ? view : null
     view.tokens = props.tokens
     return (
       <textarea
@@ -396,6 +398,7 @@ describe('publishing', () => {
     const toggle = button('Показати зміни')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(toggle).not.toHaveAttribute('aria-controls')
+    expect(toggle).toHaveClass('text-primary')
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-controls', 'publish-changes')
     expect(screen.getByTestId('markdown-diff-empty')).toBeInTheDocument()
@@ -1051,6 +1054,22 @@ describe('the variables', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('a variable pressed before the editor is there is not lost in an error', async () => {
+    view.drawn = false
+    const failed = vi.fn()
+    window.addEventListener('error', failed)
+    try {
+      await show()
+      await text()
+      fireEvent.click(screen.getByTestId('insert-custom-var-city'))
+      expect(failed).not.toHaveBeenCalled()
+      expect(view.dispatch).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('error', failed)
+      view.drawn = true
+    }
+  })
+
   it('a text too long to compare is named beside the changed variables', async () => {
     await show()
     await type(Array.from({ length: 2100 }, (_, n) => `clause ${n}`).join('\n'))
@@ -1212,6 +1231,8 @@ describe('on the phone', () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(server.posts).toEqual([])
     expect(dialog).toHaveTextContent('Зміни1 змінна')
+    // first in the column of a phone, so it must not look like the main button
+    expect(button('Показати зміни')).not.toHaveClass('text-primary')
     fireEvent.click(button('Показати зміни'))
     expect(screen.getByTestId('publish-variable-changes')).toHaveTextContent(
       '{{city}}Місто: КиївМісто підписання: Львів',

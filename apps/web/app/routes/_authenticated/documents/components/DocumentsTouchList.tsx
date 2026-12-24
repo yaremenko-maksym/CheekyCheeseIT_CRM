@@ -63,7 +63,6 @@ function TouchRow({
             className={cn(
               // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
               'min-w-0 flex-1 text-left text-base leading-[22px] [overflow-wrap:anywhere] after:absolute after:inset-0 active:after:bg-accent/50 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring',
-              // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: colour only; the badge carries the state
               doc.deletedAt && 'text-muted-foreground',
             )}
           >

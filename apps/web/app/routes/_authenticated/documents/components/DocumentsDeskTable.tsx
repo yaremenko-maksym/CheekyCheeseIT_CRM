@@ -54,7 +54,6 @@ function DeskRow({
       className={cn(
         // Stryker disable next-line StringLiteral: a colour class, which no unit test can see
         'cursor-pointer border-t border-border/80 hover:bg-accent/50',
-        // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: a colour class, which no unit test can see; `aria-current` carries the open row
         selected && 'bg-accent shadow-[inset_2px_0_0_var(--primary)] hover:bg-accent',
       )}
     >
@@ -72,7 +71,6 @@ function DeskRow({
             className={cn(
               // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
               'min-w-0 rounded-sm text-left leading-5 [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11',
-              // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: colour only; the badge carries the state
               doc.deletedAt && 'text-muted-foreground',
             )}
           >

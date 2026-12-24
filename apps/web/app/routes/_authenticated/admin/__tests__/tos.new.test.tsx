@@ -592,6 +592,8 @@ describe('the focus and the way it looks while it waits', () => {
     await type('mine')
     const dialog = await openConfirm()
     expect(order(dialog)).toEqual(['Опублікувати', 'Скасувати', 'Показати зміни'])
+    // last and quiet by its place: it keeps the colour of a link
+    expect(button('Показати зміни')).toHaveClass('text-primary')
     await waitFor(() =>
       expect(within(dialog).getByRole('heading', { name: /Опублікувати/ })).toHaveFocus(),
     )

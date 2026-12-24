@@ -105,7 +105,6 @@ export function PublishConfirm({
     onClose()
   }
 
-  // Stryker disable next-line ConditionalExpression,LogicalOperator: picks a colour, which no unit test can see
   const quiet = phone && changesFirst
   const toggle = (
     <Button
@@ -121,7 +120,6 @@ export function PublishConfirm({
       className={cn(
         // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
         'h-11 lg:pointer-fine:h-9',
-        // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,BooleanLiteral: a colour, which no unit test can see
         !quiet && 'text-primary',
       )}
       aria-expanded={showChanges}

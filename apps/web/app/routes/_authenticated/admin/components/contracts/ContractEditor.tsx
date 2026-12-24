@@ -275,7 +275,6 @@ function SourceEditor({
   const insert = (token: string) => {
     onVariablesClose()
     const editor = view.current
-    // Stryker disable next-line ConditionalExpression: the chunk of the editor may still be loading.
     if (!editor) return
     // Over a selection the token replaces it, as typing would.
     editor.dispatch(editor.state.replaceSelection(token))

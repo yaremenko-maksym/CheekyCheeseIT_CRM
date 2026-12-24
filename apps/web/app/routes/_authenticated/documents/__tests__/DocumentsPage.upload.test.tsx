@@ -192,9 +192,20 @@ describe('upload', () => {
     await add()
     pick(pdf())
     await form()
+    // The list leaves room for either panel, and takes it back.
+    // eslint-disable-next-line testing-library/no-node-access -- the box of the list has no role or test id
+    const box = screen.getByRole('heading', { level: 1 }).parentElement
+    const ROOM = 'min-[90rem]:pr-[484px]'
+    expect(box).toHaveClass(ROOM)
     fireEvent.click(screen.getByRole('button', { name: 'Старе.pdf' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новий файл' })).toBeNull())
-    expect(await screen.findByRole('dialog', { name: 'Старе.pdf' })).toBeInTheDocument()
+    const panel = await screen.findByRole('dialog', { name: 'Старе.pdf' })
+    expect(box).toHaveClass(ROOM)
+    const row = screen.getByRole('row', { name: /Старе\.pdf/ })
+    expect(row).toHaveClass('bg-accent')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Закрити' }))
+    await waitFor(() => expect(box).not.toHaveClass(ROOM))
+    expect(row).not.toHaveClass('bg-accent')
   })
 
   it('reports progress to the queue', async () => {

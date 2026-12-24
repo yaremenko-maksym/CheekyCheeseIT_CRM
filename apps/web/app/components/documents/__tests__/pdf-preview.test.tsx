@@ -425,3 +425,14 @@ describe('SW cache: контракт не попадает в media-cache', () =
     expect(mediaUrlPattern(apiUrl, 'GET', '')).toBe(false)
   })
 })
+
+it('a caller that does not ask whether it was seen gets a preview that loads', async () => {
+  await loadCatalog('uk')
+  const failed = vi.fn()
+  window.addEventListener('error', failed)
+  renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, label: 'Перегляд' })
+  fireEvent.load(screen.getByTitle('Перегляд'))
+  window.removeEventListener('error', failed)
+  expect(failed).not.toHaveBeenCalled()
+  expect(screen.queryByText(/^Завантаження PDF/)).not.toBeInTheDocument()
+})

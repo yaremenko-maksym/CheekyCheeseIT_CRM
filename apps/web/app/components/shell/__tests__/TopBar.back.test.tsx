@@ -82,6 +82,22 @@ describe('back without history goes to the list of a pushed screen', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(parent))
   })
 
+  it('a screen outside the menu has no list to go to, so it stays', async () => {
+    const { router } = renderInRouter(
+      (outlet) => (
+        <>
+          <TopBar variant="mobile" />
+          {outlet}
+        </>
+      ),
+      { paths: ['/elsewhere/$id'], entries: ['/elsewhere/7'] },
+    )
+    const navigate = vi.spyOn(router, 'navigate')
+    fireEvent.click(await screen.findByRole('button', { name: 'Назад' }))
+    expect(navigate).not.toHaveBeenCalled()
+    expect(router.state.location.pathname).toBe('/elsewhere/7')
+  })
+
   it('a viewer who is not known yet goes to the root of the section', async () => {
     role = null
     const router = await backFrom('/profile/7')
