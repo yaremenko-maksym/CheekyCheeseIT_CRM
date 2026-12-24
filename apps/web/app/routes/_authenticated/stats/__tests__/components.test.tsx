@@ -195,6 +195,16 @@ describe('StatCard', () => {
 // ── KpiGroup ──────────────────────────────────────────────────────────────────
 
 describe('KpiGroup and StatsHeading', () => {
+  it.each([
+    [3, 'sm:grid-cols-3', 'lg:grid-cols-4'],
+    [4, 'lg:grid-cols-4', 'sm:grid-cols-3'],
+  ])('%d tiles fill their row', (count, own, other) => {
+    const items = Array.from({ length: count }, (_, i) => ({ label: `kpi ${i}`, value: '1' }))
+    render(<KpiGroup testId="k" items={items} />)
+    expect(screen.getByTestId('k')).toHaveClass(own)
+    expect(screen.getByTestId('k')).not.toHaveClass(other)
+  })
+
   it('a KPI without a caption yet holds its line with a no-break space', () => {
     render(<KpiGroup testId="k" items={[{ label: 'Дохід', value: '1.00 USD', sub: null }]} />)
     const [value, caption] = screen.getAllByRole('definition')

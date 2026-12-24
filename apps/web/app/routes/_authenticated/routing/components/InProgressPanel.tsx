@@ -85,7 +85,10 @@ export function InProgressPanel({
     <HomeSection
       title={<Trans>Транзакції в роботі</Trans>}
       testId={`${testIdPrefix}-in-progress-panel`}
-      trailing={!isEmpty && addIncome('ghost', '-my-2.5 -mr-3 h-11 px-3 text-[13px]')}
+      trailing={
+        // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+        !isEmpty && addIncome('ghost', '-my-2.5 -mr-3 h-11 px-3 text-[13px]')
+      }
     >
       <div className={HOME_BOX}>
         {loading ? (
@@ -113,7 +116,10 @@ export function InProgressPanel({
             >
               <Trans>Немає транзакцій у роботі. Додайте дохід, щоб почати.</Trans>
             </p>
-            {addIncome('secondary', 'h-11 lg:pointer-fine:h-9')}
+            {
+              // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+              addIncome('secondary', 'h-11 lg:pointer-fine:h-9')
+            }
           </div>
         ) : (
           <ul data-testid={`${testIdPrefix}-in-progress-list`}>

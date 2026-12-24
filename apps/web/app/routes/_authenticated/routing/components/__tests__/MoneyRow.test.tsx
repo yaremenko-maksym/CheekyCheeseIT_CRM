@@ -55,9 +55,20 @@ describe('MoneyRow', () => {
     expect(screen.getByRole('listitem').getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe(name)
   })
 
-  it.each<TransactionDto['type']>(['SALARY', 'PAYOUT', 'EXPENSE'])('%s has an icon', (type) => {
-    row({ type })
-    expect(screen.getByRole('listitem').querySelectorAll('svg')).toHaveLength(2)
+  it.each<[TransactionDto['type'], string]>([
+    ['SALARY', 'lucide-banknote'],
+    ['PAYOUT', 'lucide-wallet'],
+    ['EXPENSE', 'lucide-arrow-left-right'],
+  ])('%s has its own icon', (type, icon) => {
+    row({ type }, false)
+    const icons = screen.getByRole('listitem').querySelectorAll('svg')
+    expect(icons).toHaveLength(1)
+    expect(icons[0]).toHaveClass(icon)
+  })
+
+  it('the status has its colour', () => {
+    row()
+    expect(screen.getByTestId('status')).toHaveClass('text-amber-400')
   })
 
   it.each<DeviceClass>(['tablet', 'desktop'])('%s: the action is a button', async (value) => {

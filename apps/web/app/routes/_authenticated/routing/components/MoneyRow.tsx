@@ -76,7 +76,6 @@ export function MoneyRow({
   const { t, i18n } = useLingui()
   const phone = useDeviceClass() === 'mobile'
   const TypeIcon = TYPE_ICONS[tx.type] ?? ArrowLeftRight
-  const ActionIcon = action?.icon
   const type = i18n._(typeLabelMessage(tx.type))
   const status = i18n._(STATUS_LABEL_MESSAGES[tx.status])
   const amount = fmtAmount(tx.amount, tx.currency)
@@ -117,16 +116,10 @@ export function MoneyRow({
         }
       />
       {action &&
-        ActionIcon &&
         (phone ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                className="size-11 p-0"
-                aria-label={t`Дії: ${name}`}
-                data-testid={`${action.testId}-menu`}
-              >
+              <Button variant="ghost" className="size-11 p-0" aria-label={t`Дії: ${name}`}>
                 <Ellipsis className="size-5" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
@@ -136,7 +129,7 @@ export function MoneyRow({
                 onSelect={action.run}
                 data-testid={action.testId}
               >
-                <ActionIcon className="size-4" aria-hidden="true" />
+                <action.icon className="size-4" aria-hidden="true" />
                 {action.label}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -148,7 +141,7 @@ export function MoneyRow({
             onClick={action.run}
             data-testid={action.testId}
           >
-            <ActionIcon className="size-4" aria-hidden="true" />
+            <action.icon className="size-4" aria-hidden="true" />
             {action.label}
           </Button>
         ))}

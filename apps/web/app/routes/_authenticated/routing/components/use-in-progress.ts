@@ -24,13 +24,13 @@ export function useInProgress(incomeType: 'SENIOR_INCOME' | 'DROP_INCOME', summa
   /** Income that waits for validation or a payout, and the viewer's own unpaid payouts. */
   const rows = useMemo(
     () =>
-      (data ?? [])
-        .filter(
+      data
+        ?.filter(
           (tx) =>
             (tx.type === incomeType && (tx.status === 'PENDING' || tx.status === 'VALIDATED')) ||
             (tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT'),
         )
-        .sort(newestFirst),
+        .sort(newestFirst) ?? [],
     [data, incomeType],
   )
   /** Income that may go into a new payout request. */

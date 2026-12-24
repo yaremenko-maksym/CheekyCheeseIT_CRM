@@ -596,6 +596,7 @@ describe.each([
       tx('paid', income, 'PAID'),
       tx('done', 'PAYOUT', 'PAID', { payoutRequestId: 'pr' }),
       tx('other', 'ADMIN_INCOME', 'PENDING'),
+      tx('settlement', 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT'),
     ]
     show(Dashboard)
     expect(await screen.findByTestId(`${prefix}-in-progress-empty`)).toHaveTextContent(
@@ -604,6 +605,15 @@ describe.each([
     expect(screen.getAllByRole('button')).toHaveLength(1)
     await userEvent.click(screen.getByTestId(`${prefix}-add-income`))
     expect(screen.getByTestId('create-dialog')).toBeInTheDocument()
+  })
+
+  it('while it loads: three placeholder rows, and the button stands where it will stay', async () => {
+    answers['/transactions'] = HANG
+    show(Dashboard)
+    const panel = await screen.findByTestId(`${prefix}-in-progress-panel`)
+    // eslint-disable-next-line testing-library/no-node-access -- a placeholder has no role or label
+    expect(panel.querySelectorAll('[data-slot="skeleton-row"]')).toHaveLength(3)
+    expect(within(panel).getByTestId(`${prefix}-add-income`)).toBeInTheDocument()
   })
 
   it('newest first, with the project or a word for none, and the date', async () => {
@@ -634,6 +644,12 @@ describe.each([
     show(Dashboard)
     await list()
     expect(screen.getAllByTestId(new RegExp(`^${prefix}-in-progress-payout-`))).toHaveLength(1)
+    expect(screen.getByTestId(`${prefix}-in-progress-payout-a`)).toHaveTextContent(
+      'Створити заявку на виплату',
+    )
+    expect(screen.getByTestId(`${prefix}-in-progress-status-c`)).toHaveTextContent(
+      'Очікує валідації',
+    )
     await userEvent.click(screen.getByTestId(`${prefix}-in-progress-payout-a`))
     expect(screen.getByTestId('payout-dialog')).toHaveTextContent('[["a"],["a"]]')
     act(() => dialogs.close())
@@ -688,6 +704,7 @@ describe.each([
     const error = await screen.findByTestId(`${prefix}-in-progress-error`)
     expect(error).toHaveTextContent('Не вдалося завантажити транзакції')
     expect(screen.queryByTestId(`${prefix}-in-progress-empty`)).not.toBeInTheDocument()
+    expect(screen.getByTestId(`${prefix}-add-income`)).toBeInTheDocument()
     expect(screen.getByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
     answers['/transactions'] = [tx('a', income, 'PENDING')]
     await userEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
