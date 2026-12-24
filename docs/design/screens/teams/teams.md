@@ -24,7 +24,7 @@ one team are redirected to it (`useEffect` → `navigate`).
 `/team/$teamId` (`$teamId.tsx`): `TeamDetailHeader` (back button except for SENIOR, JUNIOR and DROP; h1 name;
 «Команда дропа», «В архіві» / «Активна» badges after the name; «Дроп: name · Сеньйор: name» line on a drop team;
 «Створено {date}»; a «Telegram-чат» button hidden from JUNIOR), then the header actions: «Змінити / Призначити
-сеньйора» (drop team, manager), «Додати учасника», «Редагувати» (manager, not archived), «Архівувати» /
+сеньйора» (drop team, ADMIN or the team's MANAGER), «Додати учасника», «Редагувати» (manager, not archived), «Архівувати» /
 unarchive (ADMIN). Body: `MembersCard` (a 2-column grid on ≥ 640 of cards: avatar, name, role badge after the
 name, technical roles or tech stack chips, email, Telegram, phone; a 28 px «Виключити» icon), and
 `ActiveProjectsCard` (logo, project, company, the junior slot, an «Активний» badge on every row).
@@ -47,13 +47,13 @@ none. The only breakpoint switch is `sm:grid-cols-2` in `MembersCard`.
 From `lib/route-access.ts` (`/team`: ADMIN, SENIOR, HR, DROP), `teams.controller.ts` + `teams.service.ts`
 (`findAll`, `update`, `archive`, `addMember`, `removeMember`, `rotateSenior`, `create`) and `team-mapping.util.ts`.
 
-| Viewer | List                                   | Detail extras                                                                     | Writes                                                                                                                                                                                            |
-| ------ | -------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ADMIN  | every team; tabs Активні / Усі / Архів | full roster                                                                       | edit (name, chat, notes, **senior share override**: ADMIN only), add / remove any non-senior non-junior member, rotate senior (drop team), archive, restore                                       |
-| HR     | teams where they are an active HR      | full roster                                                                       | «Створити сеньйора» (creates a senior and a team with them as HR, sets the senior share), edit (no share), add member, remove only themselves (not the last HR), rotate senior on their drop team |
-| SENIOR | their team; redirected to it           | junior rows removed by `mapTeam`; project junior slot reads «Джуніора призначено» | none                                                                                                                                                                                              |
-| DROP   | their drop team; redirected to it      | member names are plain text (no profile access)                                   | none                                                                                                                                                                                              |
-| JUNIOR | no access to `/team` (route map)       | (the API still answers `findAll` for them; not drawn)                             | none                                                                                                                                                                                              |
+| Viewer | List                                   | Detail extras                                                                     | Writes                                                                                                                                                          |
+| ------ | -------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADMIN  | every team; tabs Активні / Усі / Архів | full roster                                                                       | edit (name, chat, notes, **senior share override**: ADMIN only), add / remove any non-senior non-junior member, rotate senior (drop team), archive, restore     |
+| HR     | teams where they are an active HR      | full roster                                                                       | «Створити сеньйора» (creates a senior and a team with them as HR, sets the senior share), edit (no share), add member, remove only themselves (not the last HR) |
+| SENIOR | their team; redirected to it           | junior rows removed by `mapTeam`; project junior slot reads «Джуніора призначено» | none                                                                                                                                                            |
+| DROP   | their drop team; redirected to it      | member names are plain text (no profile access)                                   | none                                                                                                                                                            |
+| JUNIOR | no access to `/team` (route map)       | (the API still answers `findAll` for them; not drawn)                             | none                                                                                                                                                            |
 
 Masking is asserted per frame (`asserts.mjs`, `forbidden()` in `teams.mjs`): a key the viewer cannot see never
 renders (tabs, «Створити сеньйора», manage actions, archive, junior role rows for SENIOR, drop keys on a senior team).
@@ -110,7 +110,7 @@ count «3 команди» (`role="status"`, never wraps).
    «Джуніора призначено» for SENIOR, or «Джуніора не призначено» in `--warning`. No per-row «Активний» pill: the
    section title already says it. Empty: «Немає активних проєктів».
 
-«Інші дії» (header): «Змінити сеньйора» / «Призначити сеньйора» (drop team, manager), «Архівувати» or «Відновити
+«Інші дії» (header): «Змінити сеньйора» / «Призначити сеньйора» (drop team, ADMIN or the team's MANAGER), «Архівувати» or «Відновити
 з архіву» (ADMIN). One action slot on every class, as the foundation person detail.
 
 ### Member row and presence (owner 2026-11-30)
@@ -148,7 +148,7 @@ email under it) is reused unchanged and gets one more track:
 | Senior share in this team (override) | ADMIN only                                                                                           | money: on «Зберегти» the foundation money-edit confirm opens, «Змінити частку?», Було 30% / Стане 35% (`flow-confirm-share`); empty field = the profile share applies      |
 | Add members                          | ADMIN, HR of the team                                                                                | sheet: search, multi-select rows, a senior is disabled with «У команді вже є сеньйор» when the team has one; «Додати: N»; snackbar after                                   |
 | Remove a member                      | ADMIN (any member except the senior, a junior or the last HR), HR (only themselves, not the last HR) | «⋯» → «Виключити з команди»; removes at once, snackbar «Учасника виключено» + «Скасувати» 6 s (`flow-removed`)                                                             |
-| Change / assign senior (drop team)   | ADMIN, HR of the team                                                                                | sheet: «Новий сеньйор» select (seniors without an active team), then a «Було / Стане» grid before «Змінити» (`flow-rotate`); the sentence states the current senior leaves |
+| Change / assign senior (drop team)   | ADMIN, the team's MANAGER                                                                            | sheet: «Новий сеньйор» select (seniors without an active team), then a «Було / Стане» grid before «Змінити» (`flow-rotate`); the sentence states the current senior leaves |
 | Archive                              | ADMIN                                                                                                | confirm with the impact as a label/value grid: «Учасники втратять доступ 4», «Активні проєкти 2» (`flow-archive`)                                                          |
 | Restore from archive                 | ADMIN                                                                                                | «Інші дії» → «Відновити з архіву»; restores at once, snackbar                                                                                                              |
 | Create senior (and the team)         | HR                                                                                                   | sheet: name, work email, phone (optional), senior share %; HR is the viewer (`flow-create-senior`)                                                                         |
@@ -190,17 +190,18 @@ activity). Presence is text plus a dot, so it does not rely on colour (WCAG 1.4.
 Widths: 320, 375, 768 (one-pane tablet), 960 (two-pane tablet), 1024, 1440. 26 bases × 6 = 156 PNGs in
 `assets/teams/`, file `<base>-<width>.png`.
 
-| Base                                                                                                                                         | Viewer     | Shows                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | --------------------------------------- |
-| `list-admin`, `list-admin-all`, `list-admin-archive`                                                                                         | ADMIN      | the three tabs                          |
-| `list-hr`                                                                                                                                    | HR         | own teams, «Створити сеньйора»          |
-| `detail-admin`, `detail-admin-drop`, `detail-admin-archived`                                                                                 | ADMIN      | senior team, drop team, archived team   |
-| `detail-hr`, `detail-hr-drop`                                                                                                                | HR         | manage own teams, «Ви» on own row       |
-| `detail-senior`                                                                                                                              | SENIOR     | juniors hidden, read only, no back      |
-| `detail-drop`                                                                                                                                | DROP       | names as plain text, read only, no back |
-| `state-list-loading`, `state-list-empty`, `state-no-results`, `state-list-error`, `state-detail-loading`, `state-not-found`, `state-offline` | ADMIN / HR | states                                  |
-| `flow-edit`, `flow-confirm-share`, `flow-saved`, `flow-archive`, `flow-removed`                                                              | ADMIN      | edits                                   |
-| `flow-add-member`, `flow-rotate`, `flow-create-senior`                                                                                       | HR         | edits                                   |
+| Base                                                                                                                                         | Viewer          | Shows                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list-admin`, `list-admin-all`, `list-admin-archive`                                                                                         | ADMIN           | the three tabs                                                                                                                                           |
+| `list-hr`                                                                                                                                    | HR              | own teams, «Створити сеньйора»                                                                                                                           |
+| `detail-admin`, `detail-admin-drop`, `detail-admin-archived`                                                                                 | ADMIN           | senior team, drop team, archived team                                                                                                                    |
+| `detail-hr`, `detail-hr-drop`                                                                                                                | HR              | manage own teams, «Ви» on own row; the drawn «Інші дії» (change senior) in `detail-hr-drop` is not for an HR (owner decision 2026-12-23)                 |
+| `detail-senior`                                                                                                                              | SENIOR          | juniors hidden, read only, no back                                                                                                                       |
+| `detail-drop`                                                                                                                                | DROP            | names as plain text, read only, no back                                                                                                                  |
+| `state-list-loading`, `state-list-empty`, `state-no-results`, `state-list-error`, `state-detail-loading`, `state-not-found`, `state-offline` | ADMIN / HR      | states                                                                                                                                                   |
+| `flow-edit`, `flow-confirm-share`, `flow-saved`, `flow-archive`, `flow-removed`                                                              | ADMIN           | edits                                                                                                                                                    |
+| `flow-add-member`, `flow-create-senior`                                                                                                      | HR              | edits                                                                                                                                                    |
+| `flow-rotate`                                                                                                                                | ADMIN / MANAGER | change senior; drawn with an HR viewer: the content holds, the viewer is ADMIN or MANAGER (owner decision 2026-12-23); the source now draws it for ADMIN |
 
 ## Open questions
 

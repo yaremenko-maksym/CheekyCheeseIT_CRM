@@ -51,7 +51,7 @@ describe('isAddMemberCandidate (QA-L-3)', () => {
 })
 
 describe('canRotateSeniorOn (#1615 group 4)', () => {
-  const live = { type: 'DROP' as const, archivedAt: null, members: [{ userId: 'hr-1' }] }
+  const live = { type: 'DROP' as const, archivedAt: null }
 
   it('a MANAGER may rotate on a live DROP team (the API serves him only his own)', () => {
     expect(canRotateSeniorOn({ id: 'mgr-1', role: 'MANAGER' }, live)).toBe(true)
@@ -72,16 +72,11 @@ describe('canRotateSeniorOn (#1615 group 4)', () => {
     )
   })
 
-  it('ADMIN and an HR member keep the action; an HR outsider and other roles do not', () => {
+  // Role matrix aligned with the owner decision of 2026-12-23: only ADMIN and MANAGER rotate.
+  it('ADMIN keeps the action; an HR and other roles do not', () => {
     expect(canRotateSeniorOn({ id: 'adm-1', role: 'ADMIN' }, live)).toBe(true)
-    expect(canRotateSeniorOn({ id: 'hr-1', role: 'HR' }, live)).toBe(true)
-    expect(canRotateSeniorOn({ id: 'hr-2', role: 'HR' }, live)).toBe(false)
+    expect(canRotateSeniorOn({ id: 'hr-1', role: 'HR' }, live)).toBe(false)
     expect(canRotateSeniorOn({ id: 'hr-1', role: 'SENIOR' }, live)).toBe(false)
-  })
-
-  it('an HR member of a two-member team keeps the action (any member matches, not every one)', () => {
-    const twoMembers = { ...live, members: [{ userId: 'drop-1' }, { userId: 'hr-1' }] }
-    expect(canRotateSeniorOn({ id: 'hr-1', role: 'HR' }, twoMembers)).toBe(true)
   })
 
   it('no viewer or no team means no action', () => {
@@ -91,7 +86,7 @@ describe('canRotateSeniorOn (#1615 group 4)', () => {
 })
 
 describe('needsUserList (#1615 group 4)', () => {
-  const live = { type: 'DROP' as const, archivedAt: null, members: [{ userId: 'hr-1' }] }
+  const live = { type: 'DROP' as const, archivedAt: null }
   const mgr = { id: 'mgr-1', role: 'MANAGER' as const }
 
   it('a MANAGER on a live DROP team loads the list for the rotate-senior picker', () => {
