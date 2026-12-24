@@ -21,7 +21,7 @@
  * displayed in a smaller secondary line so power users can see what
  * actually lives in S3 / on disk after download.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
@@ -119,74 +119,39 @@ interface ContractBlobState {
   hasError: boolean
 }
 
+const NO_BLOB: ContractBlobState = { blobUrl: null, isLoading: false, hasError: false }
+
 /**
  * Загружает PDF контракта через same-origin API (/api/users/:id/contract/pdf).
  * Не кешируется в SW (no-store). Revoke при закрытии.
  */
 function useContractBlob(userId: string | undefined, open: boolean): ContractBlobState {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [hasError, setHasError] = useState(false)
-  const revokeRef = useRef<(() => void) | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
-  const loadedForRef = useRef<string | null>(null)
-
-  const loadContract = useCallback(async (uid: string) => {
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-
-    setIsLoading(true)
-    setHasError(false)
-    revokeRef.current?.()
-    revokeRef.current = null
-
-    try {
-      const { blobUrl: url, revoke } = await fetchContractPdfBlob(uid, controller.signal)
-      if (controller.signal.aborted) return
-      revokeRef.current = revoke
-      loadedForRef.current = uid
-      setBlobUrl(url)
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name === 'AbortError') return
-      if (controller.signal.aborted) return
-      setHasError(true)
-    } finally {
-      if (!controller.signal.aborted) setIsLoading(false)
-    }
-  }, [])
+  const [state, setState] = useState<ContractBlobState>(NO_BLOB)
 
   useEffect(() => {
     if (!open || !userId) return
-    if (loadedForRef.current === userId && blobUrl !== null) return
-    void loadContract(userId)
-  }, [open, userId, blobUrl, loadContract])
-
-  // Сброс при закрытии
-  useEffect(() => {
-    if (!open || !userId) {
-      abortRef.current?.abort()
-      revokeRef.current?.()
-      revokeRef.current = null
-      setBlobUrl(null)
-      setIsLoading(false)
-      setHasError(false)
-      loadedForRef.current = null
+    const controller = new AbortController()
+    let revokeBlob: (() => void) | undefined
+    setState({ ...NO_BLOB, isLoading: true })
+    fetchContractPdfBlob(userId, controller.signal).then(
+      ({ blobUrl, revoke }) => {
+        if (controller.signal.aborted) return revoke()
+        revokeBlob = revoke
+        setState({ ...NO_BLOB, blobUrl })
+      },
+      () => {
+        if (!controller.signal.aborted) setState({ ...NO_BLOB, hasError: true })
+      },
+    )
+    // Closed, or the contract of another person: this file is not the one on the screen any more.
+    return () => {
+      controller.abort()
+      revokeBlob?.()
+      setState(NO_BLOB)
     }
   }, [open, userId])
 
-  // Cleanup при размонтировании
-  const abortRefStable = abortRef
-  const revokeRefStable = revokeRef
-  useEffect(() => {
-    return () => {
-      abortRefStable.current?.abort()
-      revokeRefStable.current?.()
-      revokeRefStable.current = null
-    }
-  }, [abortRefStable, revokeRefStable])
-
-  return { blobUrl, isLoading, hasError }
+  return state
 }
 
 // ---------------------------------------------------------------------------
@@ -447,9 +412,14 @@ export function DocumentDetailDialog({
                   <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
                     <FileText className="h-20 w-20" />
                     <p className="text-xs text-muted-foreground">
-                      <Trans>
-                        Попередній перегляд недоступний — натисніть «Завантажити», щоб відкрити файл
-                      </Trans>
+                      {isDeleted ? (
+                        <Trans>Попередній перегляд недоступний</Trans>
+                      ) : (
+                        <Trans>
+                          Попередній перегляд недоступний — натисніть «Завантажити», щоб відкрити
+                          файл
+                        </Trans>
+                      )}
                     </p>
                   </div>
                 )}
@@ -466,15 +436,18 @@ export function DocumentDetailDialog({
               <Trans>Закрити</Trans>
             </Button>
 
-            <Button
-              onClick={handleDownload}
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-              aria-disabled={isDownloading || isPreviewLoading || undefined}
-              data-testid="document-detail-download"
-            >
-              <Download className="mr-1.5 h-4 w-4" />
-              <Trans>Завантажити</Trans>
-            </Button>
+            {/* The API does not hand out the file of an archived document. */}
+            {!isDeleted ? (
+              <Button
+                onClick={handleDownload}
+                className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+                aria-disabled={isDownloading || isPreviewLoading || undefined}
+                data-testid="document-detail-download"
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                <Trans>Завантажити</Trans>
+              </Button>
+            ) : null}
 
             {canSoftDelete ? (
               <Button

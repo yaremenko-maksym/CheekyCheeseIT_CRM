@@ -34,7 +34,7 @@ export function useDocumentBlob(
   open: boolean,
   originalName: string,
 ): UseDocumentBlobResult {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState<{ id: string; url: string } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [hasError, setHasError] = useState(false)
 
@@ -68,6 +68,8 @@ export function useDocumentBlob(
       setHasError(false)
       // Revoke предыдущий blob перед новой загрузкой
       revokeCurrent()
+      loadedForRef.current = null
+      setLoaded(null)
 
       try {
         const response = await fetch(url, {
@@ -88,7 +90,7 @@ export function useDocumentBlob(
         const objectUrl = URL.createObjectURL(blob)
         revokeRef.current = () => URL.revokeObjectURL(objectUrl)
         loadedForRef.current = id
-        setBlobUrl(objectUrl)
+        setLoaded({ id, url: objectUrl })
       } catch (err: unknown) {
         if (err instanceof Error && err.name === 'AbortError') return
         if (controller.signal.aborted) return
@@ -122,7 +124,7 @@ export function useDocumentBlob(
     if (!open || !docId) {
       abortRef.current?.abort()
       revokeCurrent()
-      setBlobUrl(null)
+      setLoaded(null)
       setIsLoading(false)
       setHasError(false)
       loadedForRef.current = null
@@ -144,7 +146,8 @@ export function useDocumentBlob(
   }, [abortRefStable, revokeRefStable])
 
   return {
-    blobUrl,
+    // Until the file of another document has loaded, the previous one is not its file.
+    blobUrl: loaded !== null && loaded.id === docId ? loaded.url : null,
     isLoading: isLoading || (open && Boolean(docId) && urlQuery.isLoading),
     hasError,
     filename: originalName,

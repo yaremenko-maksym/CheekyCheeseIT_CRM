@@ -25,14 +25,19 @@ export function saveBlobUrl(blobUrl: string, fileName: string) {
 export function useDocumentDownload(doc: Document | null, fileName: string) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const [runningId, setRunningId] = useState<string | null>(null)
+  // Stryker disable next-line ArrayDeclaration: only the id of a document is ever looked up here
+  const [runningIds, setRunningIds] = useState<readonly string[]>([])
   // The state reaches the next click only after a render.
-  const running = useRef<string | null>(null)
+  // Stryker disable next-line ArrayDeclaration: as above
+  const running = useRef<readonly string[]>([])
+  const setRunning = (ids: readonly string[]) => {
+    running.current = ids
+    setRunningIds(ids)
+  }
 
   async function download() {
-    if (!doc || running.current === doc.id) return
-    running.current = doc.id
-    setRunningId(doc.id)
+    if (!doc || running.current.includes(doc.id)) return
+    setRunning([...running.current, doc.id])
     try {
       if (doc.source === 'employee_contract') {
         const { blobUrl, revoke } = await fetchContractPdfBlob(doc.ownerId)
@@ -40,16 +45,19 @@ export function useDocumentDownload(doc: Document | null, fileName: string) {
         // The browser needs the URL until the download has started.
         setTimeout(revoke, 1000)
       } else {
-        const { url } = await queryClient.fetchQuery({ ...documentUrlQuery(doc.id), staleTime: 0 })
+        const { url } = await queryClient.fetchQuery({
+          ...documentUrlQuery(doc.id),
+          staleTime: 0,
+          // Offline it fails and says so at once; the default waits and opens the file much later.
+          networkMode: 'always',
+        })
         window.open(url, '_blank', 'noopener,noreferrer')
       }
     } catch {
       toast.error(t`Файл не завантажено. Спробуйте ще раз`)
     }
-    if (running.current !== doc.id) return
-    running.current = null
-    setRunningId(null)
+    setRunning(running.current.filter((id) => id !== doc.id))
   }
 
-  return { download, isDownloading: doc !== null && runningId === doc.id }
+  return { download, isDownloading: doc !== null && runningIds.includes(doc.id) }
 }

@@ -2,6 +2,7 @@
  * "Download" of a document on the card, the row and in the details, against a mocked HTTP client:
  * which endpoint is asked, what is saved or opened, and that a failure says so.
  */
+import { useState } from 'react'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -10,7 +11,7 @@ import {
   createRootRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import type { Document, SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -270,6 +271,33 @@ describe('another document is shown while the link of the first is on its way', 
       'https://files.test/b2',
     ])
   })
+
+  it('back at the first while both run: it is still busy and is not asked for again', async () => {
+    const { result, rerender } = await switchDuringDownload()
+    act(() => void result.current.download())
+    rerender({ doc: image })
+    expect(result.current.isDownloading).toBe(true)
+    act(() => void result.current.download())
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+})
+
+it.each(VIEWS)('the %s offers no download of an archived document', async (_name, testId, view) => {
+  const archived = { ...pdf, deletedAt: '2026-01-02T00:00:00.000Z' }
+  await show(view(archived), testId.replace(/download$/, 'restore'))
+  expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
+})
+
+it('offline the failure is told at once, and nothing opens later', async () => {
+  onlineManager.setOnline(false)
+  try {
+    get.mockRejectedValue(new Error('Network Error'))
+    await clickDownload(<DocumentCard doc={image} viewer={admin} />, VIEWS[0][1])
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED))
+    expect(open).not.toHaveBeenCalled()
+  } finally {
+    onlineManager.setOnline(true)
+  }
 })
 
 it.each([VIEWS[0], VIEWS[1]])(
@@ -337,4 +365,110 @@ describe('details with a preview', () => {
     expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(button).toBeEnabled()
   })
+})
+
+describe('the details show another document', () => {
+  /** The open details, with a way to put another document into them. */
+  async function openDetails(first: Document) {
+    let showDoc: (doc: Document) => void = () => undefined
+    function Details() {
+      const [doc, setDoc] = useState(first)
+      showDoc = setDoc
+      return <DocumentDetailDialog open onOpenChange={() => undefined} doc={doc} viewer={admin} />
+    }
+    await show(<Details />, 'document-detail-download')
+    return (doc: Document) => act(async () => showDoc(doc))
+  }
+  const button = () => screen.getByTestId('document-detail-download')
+  const ready = () => waitFor(() => expect(button()).not.toHaveAttribute('aria-disabled'))
+
+  beforeEach(() => {
+    let n = 0
+    vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:${++n}`)
+  })
+
+  it('the file of the previous one is not saved under the new name', async () => {
+    const other = { ...pdf, id: OWNER_ID, originalName: 'Other.pdf' }
+    let answer: (value: unknown) => void = () => undefined
+    get.mockImplementation((url) =>
+      url.includes(DOC_ID)
+        ? Promise.resolve({ data: { url: 'https://files.test/a', expiresAt: '' } })
+        : new Promise((resolve) => (answer = resolve)),
+    )
+    vi.mocked(fetch).mockImplementation(async () => new Response('%PDF'))
+    const switchTo = await openDetails(pdf)
+    await ready()
+    await switchTo(other)
+    fireEvent.click(button())
+    expect(saved).toEqual([])
+    expect(button()).toHaveAttribute('aria-disabled', 'true')
+
+    await act(async () => answer({ data: { url: 'https://files.test/b', expiresAt: '' } }))
+    await ready()
+    fireEvent.click(button())
+    expect(saved).toEqual(['blob:2 Other.pdf'])
+  })
+
+  it('back at the first after the second failed: its file is loaded again', async () => {
+    get.mockImplementation(async (url) => ({
+      data: { url: `https://files.test${url}`, expiresAt: '' },
+    }))
+    const other = { ...pdf, id: OWNER_ID }
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (String(url).includes(OWNER_ID)) throw new Error('gone')
+      return new Response('%PDF')
+    })
+    const switchTo = await openDetails(pdf)
+    await ready()
+    await switchTo(other)
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    let answer: (value: Response) => void = () => undefined
+    vi.mocked(fetch).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await switchTo(pdf)
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
+    fireEvent.click(button())
+    expect(saved).toEqual([])
+    await act(async () => answer(new Response('%PDF')))
+    await ready()
+    fireEvent.click(button())
+    expect(saved).toEqual(['blob:2 Act.pdf'])
+  })
+
+  it('the same for the contract of another person', async () => {
+    const answers: ((value: unknown) => void)[] = []
+    get.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const other = { ...contract, id: OWNER_ID, ownerId: DOC_ID, originalName: 'Other.pdf' }
+    const switchTo = await openDetails(contract)
+    await act(async () => answers[0]?.({ data: new Blob(['%PDF']) }))
+    await ready()
+    await switchTo(other)
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:1')
+    fireEvent.click(button())
+    expect(saved).toEqual([])
+
+    await act(async () => answers[1]?.({ data: new Blob(['%PDF']) }))
+    await ready()
+    fireEvent.click(button())
+    expect(saved).toEqual(['blob:2 Other.pdf'])
+  })
+
+  it.each(['arrives', 'fails'])(
+    'a contract that %s after the switch changes nothing',
+    async (how) => {
+      const answers: { resolve: (value: unknown) => void; reject: (error: Error) => void }[] = []
+      get.mockImplementation(
+        () => new Promise((resolve, reject) => answers.push({ resolve, reject })),
+      )
+      const switchTo = await openDetails(contract)
+      await switchTo({ ...contract, id: OWNER_ID, ownerId: DOC_ID })
+      await act(async () => {
+        if (how === 'arrives') answers[0]?.resolve({ data: new Blob(['%PDF']) })
+        else answers[0]?.reject(new Error('canceled'))
+      })
+      expect(vi.mocked(URL.revokeObjectURL).mock.calls).toEqual(
+        how === 'arrives' ? [['blob:1']] : [],
+      )
+      expect(button()).toHaveAttribute('aria-disabled', 'true')
+    },
+  )
 })
