@@ -86,25 +86,25 @@ describe('the terms on the screen', () => {
   })
 
   it.each([
-    ['the server fails', true],
-    ['there is no connection', false],
-  ])('%s: says so and can try again', async (_name, isOnline) => {
+    ['the server fails', true, 'Спробуйте ще раз трохи пізніше.'],
+    ['there is no connection', false, 'Перевірте з’єднання і спробуйте ще раз.'],
+  ])('%s: says so and can try again', async (_name, isOnline, advice) => {
     online(isOnline)
     server.terms = () => Promise.reject(NO_ANSWER)
     open()
     expect(await screen.findByTestId('tos-step-failed')).toHaveTextContent(
-      'Не вдалося завантажити умовиПеревірте з’єднання і спробуйте ще раз.',
+      `Не вдалося завантажити умови${advice}`,
     )
     expect(screen.queryByTestId('accept-tos-button')).not.toBeInTheDocument()
     server.terms = () => terms(3)
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('accept-tos-button')).toBeInTheDocument()
   })
 
   it('another try keeps the failure and the focus; the card of the terms then takes it', async () => {
     server.terms = () => Promise.reject(NO_ANSWER)
     open()
-    const retry = await screen.findByRole('button', { name: 'Спробувати ще' })
+    const retry = await screen.findByRole('button', { name: 'Повторити' })
     const answer = later<unknown>()
     server.terms = () => answer.promise
     retry.focus()

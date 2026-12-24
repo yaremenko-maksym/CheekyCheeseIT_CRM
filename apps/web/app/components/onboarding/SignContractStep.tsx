@@ -255,7 +255,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
             data-testid="open-contract-button"
           >
             {pdfFailed ? (
-              <Trans>Спробувати ще</Trans>
+              <Trans>Повторити</Trans>
             ) : (
               <>
                 <Eye aria-hidden className="mr-2 h-4 w-4" />

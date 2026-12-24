@@ -270,7 +270,8 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     renderPage(DocumentsPage, 'ADMIN')
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Не вдалося завантажити документи')
-    expect(alert).toHaveTextContent('Сервер не відповів. Нічого не змінено. Спробуйте ще раз.')
+    expect(alert).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
+    expect(alert).not.toHaveTextContent('Сервер')
     server.get['/documents'] = () => MIXED
     fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     expect(await list()).toHaveLength(3)

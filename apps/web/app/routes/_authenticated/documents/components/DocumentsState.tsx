@@ -55,7 +55,7 @@ function Line({ children }: { children: ReactNode }) {
   return <p className="mt-1 max-w-80 text-[13px] leading-5 text-muted-foreground">{children}</p>
 }
 
-/** No data: offline has its own words, everything else is a server that did not answer. */
+/** No data: offline has its own words; of everything else the page does not know the cause. */
 export function DocumentsLoadFailure({
   online,
   busy,
@@ -73,7 +73,7 @@ export function DocumentsLoadFailure({
       title={<Trans>Не вдалося завантажити документи</Trans>}
     >
       <Line>
-        <Trans>Сервер не відповів. Нічого не змінено. Спробуйте ще раз.</Trans>
+        <Trans>Спробуйте ще раз трохи пізніше.</Trans>
       </Line>
       <Button
         type="button"
