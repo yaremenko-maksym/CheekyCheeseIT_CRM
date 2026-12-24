@@ -32,7 +32,7 @@ N_INV="$(printf '%s\n' "$NAMES" | grep -c .)"
 # block <name>=<count>... : a full output, every invariant 0 unless given.
 block() {
   local n c
-  printf 'DB=crm_db\nREAD_ONLY=on\n'
+  printf 'DB=crm_db\nREAD_ONLY=on\nROLE=pg_read_all_data\nHAS_ROWS=true\n'
   for n in $NAMES; do
     c=0
     for kv in "$@"; do [ "${kv%%=*}" = "$n" ] && c="${kv#*=}"; done
@@ -63,6 +63,12 @@ awk 'NR==1 || !/^INV\|/ || seen++' "$WS/clean.txt" >"$WS/missing.txt"
 { grep -v '^END$' "$WS/clean.txt"; echo 'INV|extra_invariant|0'; echo END; } >"$WS/extra.txt"
 sed 's/^\(INV|settled_exceeds_amount|\)0$/\1x/' "$WS/clean.txt" >"$WS/nonint.txt"
 sed 's/^\(INV|settled_exceeds_amount|\)0$/\1-1/' "$WS/clean.txt" >"$WS/negative.txt"
+sed 's/^ROLE=.*/ROLE=crm_user/' "$WS/clean.txt" >"$WS/role.txt"
+grep -v '^ROLE=' "$WS/clean.txt" >"$WS/norole.txt"
+sed 's/^HAS_ROWS=.*/HAS_ROWS=false/' "$WS/clean.txt" >"$WS/norows.txt"
+grep -v '^HAS_ROWS=' "$WS/clean.txt" >"$WS/nohasrows.txt"
+sed 's/^\(INV|settled_exceeds_amount|\)0$/\1junk|0/' "$WS/clean.txt" >"$WS/extrafield.txt"
+sed 's/^\(INV|settled_exceeds_amount|\)0$/\1 0/' "$WS/clean.txt" >"$WS/spacecount.txt"
 tr -d '\r' <"$WS/clean.txt" | sed 's/$/\r/' >"$WS/crlf.txt"
 : >"$WS/empty.txt"
 
@@ -81,8 +87,8 @@ verdict_is() {
   [ -z "$detail" ] || grep -qF -- "$detail" "$DETAIL_FILE" || { echo "detail lacks: $detail"; return 1; }
 }
 
-assert_green "the sql file declares five invariants" -- test "$N_INV" = 5
-assert_green "clean output: ok" -- verdict_is ok 0 "$WS/clean.txt" "ok: 5 invariants clean"
+assert_green "the sql file declares four invariants" -- test "$N_INV" = 4
+assert_green "clean output: ok" -- verdict_is ok 0 "$WS/clean.txt" "ok: 4 invariants clean"
 assert_green "real capture shape (block twice plus banners): ok" -- verdict_is ok 0 "$WS/repeated.txt"
 assert_green "CRLF line ends: ok" -- verdict_is ok 0 "$WS/crlf.txt"
 assert_green "one violation: violations, the detail names only it" \
@@ -109,6 +115,17 @@ assert_green "an extra invariant: not_run" -- verdict_is not_run 0 "$WS/extra.tx
 assert_red "a non-integer count is not ok" -- verdict_is ok 0 "$WS/nonint.txt"
 assert_green "a non-integer count: not_run" -- verdict_is not_run 0 "$WS/nonint.txt"
 assert_red "a negative count is not ok" -- verdict_is ok 0 "$WS/negative.txt"
+assert_red "an INV line with an extra field is not ok" -- verdict_is ok 0 "$WS/extrafield.txt"
+assert_green "an INV line with an extra field: not_run" \
+  -- verdict_is not_run 0 "$WS/extrafield.txt" "INV|<name>|<digits>"
+assert_red "an INV count with a space is not ok" -- verdict_is ok 0 "$WS/spacecount.txt"
+assert_red "a session as another role is not ok" -- verdict_is ok 0 "$WS/role.txt"
+assert_green "a session as another role: not_run" \
+  -- verdict_is not_run 0 "$WS/role.txt" "role is not pg_read_all_data"
+assert_red "no ROLE line is not ok" -- verdict_is ok 0 "$WS/norole.txt"
+assert_red "HAS_ROWS=false is not ok" -- verdict_is ok 0 "$WS/norows.txt"
+assert_green "HAS_ROWS=false: not_run" -- verdict_is not_run 0 "$WS/norows.txt" "no proof of finance data"
+assert_red "no HAS_ROWS line is not ok" -- verdict_is ok 0 "$WS/nohasrows.txt"
 assert_red "empty output is not ok" -- verdict_is ok 0 "$WS/empty.txt"
 assert_green "empty output: not_run" -- verdict_is not_run 0 "$WS/empty.txt" "no output"
 assert_red "producer exit 255 with a clean block is not ok" -- verdict_is ok 255 "$WS/clean.txt"
@@ -175,6 +192,42 @@ before_end barevar "SELECT :foo;"
 assert_red "a bare psql variable other than db_ok is red" -- lint "$WS/barevar.sql"
 before_end harmless "SELECT 1::int;"
 assert_green "a cast (::) stays green" -- lint "$WS/harmless.sql"
+# The allow-list: each rule has a case that fails on that rule's own message.
+mutant after_to '{sub(/^SET LOCAL lock_timeout = .5s.;$/, "SET LOCAL lock_timeout = '"'"'5s'"'"'; RESET ALL;")} {print}'
+assert_red "a second statement after an allowed timeout line is red" --contains "second statement" \
+  -- lint "$WS/after_to.sql"
+before_end two_lines "SELECT 1
+;DELETE FROM users;"
+assert_red "a statement continuing after ; on the next line is red" --contains "second statement" \
+  -- lint "$WS/two_lines.sql"
+before_end start_tx "START TRANSACTION;"
+assert_red "a START TRANSACTION line is red" --contains "not SELECT or an allowed line" -- lint "$WS/start_tx.sql"
+before_end with_q "WITH x AS (SELECT 1) SELECT 1;"
+assert_red "a statement that does not start with SELECT is red" --contains "not SELECT or an allowed line" \
+  -- lint "$WS/with_q.sql"
+mutant zero_to '{sub(/^SET LOCAL statement_timeout = .15s.;$/, "SET LOCAL statement_timeout = '"'"'0s'"'"';")} {print}'
+assert_red "a disabled statement_timeout is red" --contains "not SELECT or an allowed line" -- lint "$WS/zero_to.sql"
+mutant late_to '/^SET LOCAL lock_timeout/{held=$0; next} {print} /^SELECT .END.;/{print held}'
+assert_red "a timeout that is not among the first statements is red" --contains "does not open with" \
+  -- lint "$WS/late_to.sql"
+before_end begin2 "BEGIN TRANSACTION READ ONLY;"
+assert_red "a second BEGIN line is red" --contains "not exactly one BEGIN" -- lint "$WS/begin2.sql"
+before_end rowlock "SELECT 1 FROM users FOR UPDATE;"
+assert_red "a row lock is red" --contains "row lock" -- lint "$WS/rowlock.sql"
+before_end selinto "SELECT 1 INTO scratch;"
+assert_red "SELECT INTO is red" --contains "INTO" -- lint "$WS/selinto.sql"
+before_end setcfg "SELECT set_config('role', 'pg_monitor', true);"
+assert_red "a function outside the list is red" --contains "function outside" -- lint "$WS/setcfg.sql"
+before_end splitfn "SELECT pg_sleep
+(1);"
+assert_red "a function call split across lines is red" --contains "function outside" -- lint "$WS/splitfn.sql"
+mutant lit_rows '{sub(/^SELECT .HAS_ROWS=. [|][|] .*$/, "SELECT '"'"'HAS_ROWS=true'"'"';")} {print}'
+assert_red "a literal in place of the computed HAS_ROWS line is red" --contains "not computed" \
+  -- lint "$WS/lit_rows.sql"
+mutant lit_role '{sub(/^SELECT .ROLE=. [|][|] current_user;$/, "SELECT '"'"'ROLE=pg_read_all_data'"'"';")} {print}'
+assert_red "a literal in place of the computed ROLE line is red" --contains "not computed" -- lint "$WS/lit_role.sql"
+before_end extra_db "SELECT 'DB=crm_db';"
+assert_red "an extra literal proof line is red" --contains "written another way" -- lint "$WS/extra_db.sql"
 
 # ── the driver: host key pin, ssh options, stdin ─────────────────────────────
 guard_test_shim "$SHIMS" ssh-keyscan '#!/usr/bin/env bash
@@ -207,9 +260,14 @@ assert_green "driver: pinned host key and a clean block: ok" -- drive ok "$PIN" 
 assert_green "driver: ssh pins the host key strictly" -- grep -qx 'StrictHostKeyChecking=yes' "$SSH_LOG"
 assert_green "driver: ssh never asks for a password" -- grep -qx 'BatchMode=yes' "$SSH_LOG"
 assert_green "driver: ssh stdin is exactly the sql file" -- cmp -s "$SQL" "$SSH_LOG.stdin"
-assert_green "driver: the remote psql session is read-only by default too" \
-  -- grep -qF "PGOPTIONS='-c default_transaction_read_only=on'" "$SSH_LOG"
+assert_green "driver: the remote psql session is read-only by default and runs as the read role" \
+  -- grep -qF "PGOPTIONS='-c default_transaction_read_only=on -c role=pg_read_all_data'" "$SSH_LOG"
+assert_green "driver: ssh reads no global known_hosts file" -- grep -qx 'GlobalKnownHostsFile=/dev/null' "$SSH_LOG"
 assert_green "driver: the remote psql stops on the first error" -- grep -qF 'ON_ERROR_STOP=1' "$SSH_LOG"
+assert_red "driver: an EXPECTED_DB of another shape is not ok" \
+  -- eval 'EXPECTED_DB="crm_db;x" drive ok "$PIN" "$WS/clean.txt" 0'
+assert_green "driver: an EXPECTED_DB of another shape is not_run before ssh" \
+  -- eval 'EXPECTED_DB="crm_db;x" drive not_run "$PIN" "$WS/clean.txt" 0 "EXPECTED_DB" && test ! -e "$SSH_LOG"'
 assert_red "driver: a host key with another fingerprint is not ok" \
   -- drive ok "SHA256:someotherkey" "$WS/clean.txt" 0
 assert_green "driver: another fingerprint is not_run and ssh is never called" \

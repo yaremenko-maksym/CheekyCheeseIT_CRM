@@ -41,7 +41,7 @@ jobs:
     # Only main's copy of the SQL is ever sent to the VPS.
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       # Only for the github.token fallback when TELEMETRY_ISSUES_PAT does not work

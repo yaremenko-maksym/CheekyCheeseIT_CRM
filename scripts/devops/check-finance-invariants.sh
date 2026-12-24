@@ -9,9 +9,10 @@
 #                       the guard test drive this mode directly).
 #   --list-invariants   print the invariant names declared in the .sql file.
 #   --lint-sql          check the .sql file's static shape (also run before every
-#                       VPS call): one READ ONLY transaction, both timeouts,
-#                       ON_ERROR_STOP, ROLLBACK last, the database check, no write /
-#                       DDL / side-effect keyword, markers == queries.
+#                       VPS call), an allow-list: it opens with one READ ONLY
+#                       transaction and both timeouts, every statement is SELECT
+#                       or an allowed line, only listed functions, the proof lines
+#                       in their computed form, ROLLBACK last, markers == queries.
 #
 # Output contract (public): exactly ONE stdout line, `finance invariants verdict: <v>`,
 # v = ok | violations | not_run. `verdict=<v>` also goes to $GITHUB_OUTPUT.
@@ -31,15 +32,17 @@
 #   - the remote command exited 0 (ssh, timeout and psql errors are not_run);
 #   - exactly one distinct DB= value, equal to $EXPECTED_DB;
 #   - exactly one distinct READ_ONLY= value, `on`;
+#   - exactly one distinct ROLE= value, `pg_read_all_data`;
+#   - exactly one distinct HAS_ROWS= value, `true`;
 #   - a line END;
-#   - the INV names equal the `-- invariant:` markers of the .sql file, one
-#     distinct value each, a non-negative integer.
+#   - every INV line is exactly INV|<name>|<digits>, and the names equal the
+#     `-- invariant:` markers of the .sql file, one distinct value each.
 #   Lines that repeat exactly count once (a transport that echoes the block
 #   twice is not a failure); two different values for one key are not_run.
 #   Any other line (transport banners) is ignored.
 #
 # Env (default mode): VPS_HOST, VPS_USER, VPS_SSH_KEY (secrets), optional
-#   SSH_PORT (22), FI_SSH_TIMEOUT (600 s), SSH_EXTRA_OPTS (tests only).
+#   SSH_PORT (22), FI_SSH_TIMEOUT (240 s), SSH_EXTRA_OPTS (tests only).
 # Env (both modes): EXPECTED_DB (crm_db), DETAIL_FILE ($RUNNER_TEMP/finance-invariants-detail),
 #   SSH_RC (--interpret only: exit code of the producer; required).
 set -euo pipefail
@@ -49,16 +52,18 @@ SQL_FILE="${FI_SQL_FILE:-$HERE/finance-invariants.sql}"
 EXPECTED_DB="${EXPECTED_DB:-crm_db}"
 DETAIL_FILE="${DETAIL_FILE:-${RUNNER_TEMP:-/tmp}/finance-invariants-detail}"
 HOST_KEY_FINGERPRINT='SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo'
-NAME_RE='^[a-z_][a-z0-9_]*$'
 
 list_invariants() {
   sed -n 's/^-- invariant: \([a-z_][a-z0-9_]*\)[[:space:]]*$/\1/p' "$SQL_FILE" | sort
 }
 
-# lint_sql: the static shape every run depends on. Prints the first problem
-# and returns 1; silent and 0 when the file is fit to send.
+# lint_sql: the static shape every run depends on, as an allow-list. Prints the
+# first problem and returns 1; silent and 0 when the file is fit to send.
 lint_sql() {
-  local code bare meta markers selects allowed_meta
+  local code bare meta markers selects allowed_meta allowed_fn proofs names p l b start=1
+  local timeout_re="'[1-9][0-9]?s';"
+  local open_re="^BEGIN TRANSACTION READ ONLY;[|]SET LOCAL statement_timeout = ${timeout_re}[|]SET LOCAL lock_timeout = ${timeout_re}[|]\$"
+  local stmt_re="^(SELECT( |\$)|BEGIN TRANSACTION READ ONLY;\$|ROLLBACK;\$|SET LOCAL (statement|lock)_timeout = ${timeout_re}\$)"
   [ -s "$SQL_FILE" ] || { echo "sql file missing or empty"; return 1; }
   # Comments are whole lines only; everything else is code.
   code="$(tr -d '\r' <"$SQL_FILE" | grep -v '^[[:space:]]*--' | grep -v '^[[:space:]]*$' || true)"
@@ -75,17 +80,7 @@ lint_sql() {
     echo "a string literal spans lines"
     return 1
   fi
-  [ "$(grep -c '^BEGIN' <<<"$code" || true)" = 1 ] && grep -qx 'BEGIN TRANSACTION READ ONLY;' <<<"$code" ||
-    { echo "not exactly one BEGIN TRANSACTION READ ONLY"; return 1; }
-  grep -qx '\\set ON_ERROR_STOP 1' <<<"$code" || { echo "no ON_ERROR_STOP"; return 1; }
-  grep -qx "SET LOCAL statement_timeout = '[0-9]\{1,3\}s';" <<<"$code" || { echo "no statement_timeout"; return 1; }
-  grep -qx "SET LOCAL lock_timeout = '[0-9]\{1,3\}s';" <<<"$code" || { echo "no lock_timeout"; return 1; }
-  if [ -n "$(grep -Ei '^[[:space:]]*(set|reset)[[:space:]]' <<<"$code" | grep -Ev "^SET LOCAL (statement|lock)_timeout = " || true)" ]; then
-    echo "a SET other than the two timeouts"
-    return 1
-  fi
-  [ "$(tail -n 1 <<<"$code")" = 'ROLLBACK;' ] || { echo "last statement is not ROLLBACK"; return 1; }
-  grep -qF "current_database() = :'expected_db'" <<<"$code" || { echo "no database check"; return 1; }
+  bare="$(sed -e "s/'[^']*'//g" <<<"$code")"
   # Every line with a backslash must be one of these exact lines (indent ignored).
   allowed_meta="\\set ON_ERROR_STOP 1
 \\set VERBOSITY sqlstate
@@ -99,13 +94,59 @@ SELECT current_database() = :'expected_db' AS db_ok \\gset
 \\endif"
   meta="$(grep '\\' <<<"$code" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -vxF "$allowed_meta" || true)"
   [ -z "$meta" ] || { echo "psql meta-command not allowed"; return 1; }
-  # Keywords are matched outside string literals, case-insensitively, as words.
-  bare="$(sed -e "s/'[^']*'//g" <<<"$code")"
-  if grep -Eiqw '(insert|update|delete|merge|upsert|create|alter|drop|truncate|grant|revoke|comment|copy|commit|end|abort|savepoint|release|prepare|execute|vacuum|analyze|reindex|cluster|refresh|lock|call|do|into|notify|listen|nextval|setval|set_config|pg_sleep|dblink|lo_import|lo_export|pg_terminate_backend|pg_cancel_backend|pg_advisory_lock|pg_advisory_xact_lock|pg_read_file|pg_write_file)' <<<"$bare"; then
-    echo "a write, DDL, transaction-control or side-effect keyword"
+  grep -qx '\\set ON_ERROR_STOP 1' <<<"$code" || { echo "no ON_ERROR_STOP"; return 1; }
+  grep -qxF "SELECT current_database() = :'expected_db' AS db_ok \\gset" <<<"$code" || { echo "no database check"; return 1; }
+  # Each statement starts as SELECT or as one of the allowed lines; one per line.
+  while IFS= read -r l && IFS= read -r b <&3; do
+    l="${l#"${l%%[![:space:]]*}"}"
+    b="${b%"${b##*[![:space:]]}"}"
+    [[ "$b" != *';'?* ]] || { echo "a second statement on one line"; return 1; }
+    case "$l" in \\*) start=1; continue ;; esac
+    if [ "$start" = 1 ] && ! [[ "$l" =~ $stmt_re ]]; then
+      echo "a statement that is not SELECT or an allowed line"
+      return 1
+    fi
+    case "$b" in *';' | *'\gset') start=1 ;; *) start=0 ;; esac
+  done <<<"$code" 3<<<"$bare"
+  # The first three statements open the read-only transaction and bound it.
+  [[ "$(grep -v '^[[:space:]]*\\' <<<"$code" | head -n 3 | tr '\n' '|')" =~ $open_re ]] ||
+    { echo "does not open with BEGIN TRANSACTION READ ONLY and the two timeouts"; return 1; }
+  for p in 'BEGIN TRANSACTION READ ONLY;' 'ROLLBACK;'; do
+    [ "$(grep -cxF "$p" <<<"$code" || true)" = 1 ] || { echo "not exactly one $p"; return 1; }
+  done
+  [ "$(tail -n 1 <<<"$code")" = 'ROLLBACK;' ] || { echo "last statement is not ROLLBACK"; return 1; }
+  # Transaction control, settings, SELECT INTO and row locks: only in the allowed lines.
+  if [ -n "$(grep -v '^[[:space:]]*\\' <<<"$bare" | grep -vxE 'BEGIN TRANSACTION READ ONLY;|ROLLBACK;|SET LOCAL (statement|lock)_timeout = ;' |
+    grep -Eiw 'set|reset|start|begin|rollback|into|for' || true)" ]; then
+    echo "transaction control, a setting, INTO or a row lock outside the allowed lines"
     return 1
   fi
-  [ "$(grep -ciw rollback <<<"$bare" || true)" = 1 ] || { echo "not exactly one ROLLBACK"; return 1; }
+  # Every name directly before "(" is one this file needs (no other function).
+  allowed_fn="and
+bool_and
+coalesce
+count
+current_database
+current_setting
+exists
+from
+in
+min
+sum"
+  names="$(tr '\n' ' ' <<<"$bare" | grep -oE '[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(' | tr -d '( ' | tr 'A-Z' 'a-z' | sort -u || true)"
+  [ -z "$(grep -vxF "$allowed_fn" <<<"$names" || true)" ] || { echo "a function outside the allowed list"; return 1; }
+  # The proof lines are computed in-session, each present once in this exact form.
+  proofs="SELECT 'DB=' || current_database();
+SELECT 'READ_ONLY=' || current_setting('transaction_read_only');
+SELECT 'ROLE=' || current_user;
+SELECT 'HAS_ROWS=' || (EXISTS (SELECT 1 FROM transactions) AND EXISTS (SELECT 1 FROM payout_requests))::text;"
+  while IFS= read -r p; do
+    [ "$(grep -cxF -- "$p" <<<"$code" || true)" = 1 ] || { echo "a proof line missing or not computed: ${p%% ||*}"; return 1; }
+  done <<<"$proofs"
+  if [ -n "$(grep -E '(DB|READ_ONLY|ROLE|HAS_ROWS)=' <<<"$code" | sed 's/^[[:space:]]*//' | grep -vxF "$proofs" | grep -vx '\\echo DB=wrong' || true)" ]; then
+    echo "a proof line written another way"
+    return 1
+  fi
   # psql variables: only :'expected_db' (checked above) and :db_ok.
   if [ -n "$(grep -oE ":['\"][^'\"]*['\"]?" <<<"$code" | grep -vx ":'expected_db'" || true)" ]; then
     echo "a psql variable other than expected_db / db_ok"
@@ -136,35 +177,34 @@ interpret() {
   local raw="$1" rc="$2" kept uniq keys dup expected seen bad viol line name count
   case "$rc" in '' | *[!0-9]*) verdict not_run "not_run: producer exit code unknown" ;; esac
   [ "$rc" = 0 ] || verdict not_run "not_run: producer exit ${rc}"
-  kept="$(printf '%s\n' "$raw" | tr -d '\r' | grep -E '^(DB=|READ_ONLY=|INV\||END$)' || true)"
+  kept="$(printf '%s\n' "$raw" | tr -d '\r' | grep -E '^(DB=|READ_ONLY=|ROLE=|HAS_ROWS=|INV\||END$)' || true)"
   [ -n "$kept" ] || verdict not_run "not_run: no output"
   uniq="$(printf '%s\n' "$kept" | sort -u)"
-  keys="$(printf '%s\n' "$uniq" | sed -E 's/^(DB|READ_ONLY)=.*/\1/; s/^(INV\|[^|]*)\|.*/\1/')"
+  [ -z "$(grep '^INV|' <<<"$uniq" | grep -Evx 'INV\|[a-z_][a-z0-9_]*\|[0-9]{1,12}' || true)" ] ||
+    verdict not_run "not_run: an INV line not of the form INV|<name>|<digits>"
+  keys="$(printf '%s\n' "$uniq" | sed -E 's/^(DB|READ_ONLY|ROLE|HAS_ROWS)=.*/\1/; s/^(INV\|[^|]*)\|.*/\1/')"
   dup="$(printf '%s\n' "$keys" | sort | uniq -d)"
   [ -z "$dup" ] || verdict not_run "not_run: differing repeats for ${dup%%$'\n'*}"
   grep -qx "DB=${EXPECTED_DB}" <<<"$uniq" || verdict not_run "not_run: wrong or missing database"
   grep -qx 'READ_ONLY=on' <<<"$uniq" || verdict not_run "not_run: session not read-only"
+  grep -qx 'ROLE=pg_read_all_data' <<<"$uniq" || verdict not_run "not_run: session role is not pg_read_all_data"
+  grep -qx 'HAS_ROWS=true' <<<"$uniq" || verdict not_run "not_run: no proof of finance data"
   grep -qx 'END' <<<"$uniq" || verdict not_run "not_run: output incomplete (no END)"
   expected="$(list_invariants)"
   [ -n "$expected" ] || verdict not_run "not_run: no invariant markers in the sql file"
   seen="$(printf '%s\n' "$uniq" | sed -n 's/^INV|\([^|]*\)|.*/\1/p' | sort)"
   [ "$seen" = "$expected" ] || verdict not_run "not_run: invariant set differs from the sql file ($(printf '%s\n' "$seen" | grep -c . || true) of $(printf '%s\n' "$expected" | grep -c .))"
-  bad=""
   viol=""
+  # Every INV line already matched INV|<name>|<digits> above.
   while IFS= read -r line; do
     case "$line" in INV\|*) ;; *) continue ;; esac
     name="${line#INV|}"
     name="${name%%|*}"
     count="${line##*|}"
-    if ! [[ "$name" =~ $NAME_RE ]] || ! [[ "$count" =~ ^[0-9]{1,12}$ ]]; then
-      bad="$name"
-      break
-    fi
     [ "$count" -eq 0 ] || viol="${viol:+$viol,}${name}=${count}"
   done <<EOF
 $uniq
 EOF
-  [ -z "$bad" ] || verdict not_run "not_run: unreadable count for ${bad}"
   [ -z "$viol" ] || verdict violations "violations: ${viol}"
   verdict ok "ok: $(printf '%s\n' "$expected" | grep -c .) invariants clean"
 }
@@ -201,6 +241,7 @@ done
 [[ "$VPS_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || verdict not_run "not_run: VPS_USER has an unexpected shape"
 PORT="${SSH_PORT:-22}"
 [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || verdict not_run "not_run: SSH_PORT has an unexpected shape"
+[[ "$EXPECTED_DB" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || verdict not_run "not_run: EXPECTED_DB has an unexpected shape"
 lint="$(lint_sql)" || verdict not_run "not_run: sql lint: ${lint}"
 
 printf '%s\n' "$VPS_SSH_KEY" >"$WORK/key"
@@ -219,15 +260,16 @@ done <"$WORK/scanned"
 
 # Same compose invocation as pg-backup.sh; psql reads the .sql file from stdin.
 # PGOPTIONS makes every transaction of the session read-only as a second layer
-# under the file's own BEGIN TRANSACTION READ ONLY.
-REMOTE="timeout -k 30 540 docker compose -f /opt/crm/docker-compose.prod.yml -f /opt/crm/docker-compose.ghcr.yml --env-file /opt/crm/.env.production exec -T -e PGOPTIONS='-c default_transaction_read_only=on' postgres psql -X -q -At -v ON_ERROR_STOP=1 -v expected_db=${EXPECTED_DB} -U crm_user -d ${EXPECTED_DB} --no-password"
+# under the file's own BEGIN TRANSACTION READ ONLY, and runs the session as the
+# built-in role pg_read_all_data (SELECT only, no superuser rights).
+REMOTE="timeout -k 10 150 docker compose -f /opt/crm/docker-compose.prod.yml -f /opt/crm/docker-compose.ghcr.yml --env-file /opt/crm/.env.production exec -T -e PGOPTIONS='-c default_transaction_read_only=on -c role=pg_read_all_data' postgres psql -X -q -At -v ON_ERROR_STOP=1 -v expected_db=${EXPECTED_DB} -U crm_user -d ${EXPECTED_DB} --no-password"
 
 set +e
 # shellcheck disable=SC2086 # SSH_EXTRA_OPTS is a test hook, split on purpose
-timeout -k 30 "${FI_SSH_TIMEOUT:-600}" ssh -p "$PORT" -i "$WORK/key" \
+timeout -k 10 "${FI_SSH_TIMEOUT:-240}" ssh -p "$PORT" -i "$WORK/key" \
   -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
   -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-  -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$WORK/known_hosts" \
+  -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$WORK/known_hosts" -o GlobalKnownHostsFile=/dev/null \
   -o LogLevel=ERROR ${SSH_EXTRA_OPTS:-} \
   "${VPS_USER}@${VPS_HOST}" "$REMOTE" <"$SQL_FILE" >"$WORK/out" 2>"$WORK/err"
 rc=$?

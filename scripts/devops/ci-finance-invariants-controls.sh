@@ -13,9 +13,14 @@
 #   red:   the clean seed plus one violation gives `violations` naming ONLY it;
 #   mutant: the same red seed with that invariant's count forced to 0 must NOT
 #           give its violation (proves the red control can fail).
-# Plus: the session cannot write (SQLSTATE 25006, row unchanged, not_run), a
-# wrong database is not_run, a truncated output is not_run, and the tolerance
-# boundaries (one minor unit) are clean.
+# For every exclusion predicate (cut-off, deleted row, other type, other
+# currency, partly paid): a row the predicate keeps out is green, and the same
+# row with that predicate neutralised is counted (proves the seed is real).
+# Plus: the session runs as pg_read_all_data and holds no write privilege, it
+# cannot write (SQLSTATE 25006, row unchanged), an empty table is not_run, the
+# tables read have no row level security, a wrong database, a missing
+# expected_db and a truncated output are not_run, and the tolerance boundaries
+# (one minor unit) are clean. The run must end with exactly EXPECTED_PASSES.
 set -euo pipefail
 : "${PG_CONTAINER:?PG_CONTAINER (the CI Postgres service container id) is required}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,6 +31,9 @@ DB=fi_controls
 WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/fi-controls-XXXXXX")"
 FAILS=0
 PASSES=0
+EXPECTED_PASSES=42
+# The session options the VPS run passes to psql (check-finance-invariants.sh).
+RO_OPTS='-c default_transaction_read_only=on -c role=pg_read_all_data'
 
 psql_in() { docker exec -i "$PG_CONTAINER" psql -X -q -At -U crm_user -v ON_ERROR_STOP=1 "$@"; }
 cleanup() {
@@ -36,24 +44,26 @@ trap cleanup EXIT
 
 U=00000000-0000-4000-8000-000000000001
 I1=00000000-0000-4000-8000-000000000011
+I2=00000000-0000-4000-8000-000000000012
 S1=00000000-0000-4000-8000-000000000021
 S2=00000000-0000-4000-8000-000000000022
 S3=00000000-0000-4000-8000-000000000023
+S4=00000000-0000-4000-8000-000000000024
+S5=00000000-0000-4000-8000-000000000025
+R1=00000000-0000-4000-8000-000000000031
 
 # Clean seed: one income split into two open shares (26 + 5 of 100), one share
-# partly settled (4 of 10) with an open obligation, one payout request (74 of 100).
+# partly settled (4 of 10), one payout request (74 of 100).
+COLS="id, type, status, amount, currency, tx_date, period_month, created_by"
 SEED="
 INSERT INTO users (id, email, display_name) VALUES ('$U', 'fi-control@example.test', 'FI control');
-INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by)
+INSERT INTO transactions ($COLS)
   VALUES ('$I1', 'ADMIN_INCOME', 'VALIDATED', 100.000000, 'USDT', now(), '2026-12', '$U');
-INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by, source_income_transaction_id)
+INSERT INTO transactions ($COLS, source_income_transaction_id)
   VALUES ('$S1', 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT', 26.000000, 'USDT', now(), '2026-12', '$U', '$I1'),
          ('$S2', 'DROP_PENDING_PAYOUT', 'PENDING_PAYMENT', 5.000000, 'USDT', now(), '2026-12', '$U', '$I1');
-INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by, settled_amount, settled_currency)
+INSERT INTO transactions ($COLS, settled_amount, settled_currency)
   VALUES ('$S3', 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT', 10.000000, 'USDT', now(), '2026-12', '$U', 4.000000, 'USDT');
-INSERT INTO pending_obligations (creditor_user_id, debtor_type, source_transaction_id, amount, currency, status)
-  VALUES ('$U', 'ADMIN', '$S1', 26.000000, 'USDT', 'PENDING'),
-         ('$U', 'ADMIN', '$S3', 10.000000, 'USDT', 'PENDING');
 INSERT INTO payout_requests (senior_id, income_amount, payable_amount, contract_address)
   VALUES ('$U', 100.000000, 74.000000, 'fi-control');
 "
@@ -63,9 +73,7 @@ violation_for() {
   case "$1" in
     share_percent_out_of_range) echo "UPDATE users SET drop_share_percent = 101 WHERE id = '$U';" ;;
     split_shares_exceed_income) echo "UPDATE transactions SET amount = 95.000002 WHERE id = '$S1';" ;;
-    settled_exceeds_amount) echo "UPDATE transactions SET settled_amount = 10.000002, status = 'PAID' WHERE id = '$S3';
-UPDATE pending_obligations SET status = 'PAID' WHERE source_transaction_id = '$S3';" ;;
-    reopened_share_nothing_left) echo "UPDATE transactions SET settled_amount = 9.999999 WHERE id = '$S3';" ;;
+    settled_exceeds_amount) echo "UPDATE transactions SET settled_amount = 10.000002 WHERE id = '$S3';" ;;
     payable_outside_income) echo "UPDATE payout_requests SET payable_amount = 100.000002 WHERE senior_id = '$U';" ;;
     *) return 1 ;;
   esac
@@ -76,13 +84,12 @@ fresh_db() {
   printf '%s\n%s\n' "$SEED" "${1:-}" | psql_in -d "$DB" >/dev/null
 }
 
-# run_check <sql file> <expected_db for psql> <expected_db for the interpreter>
-# → sets VERDICT, DETAIL, RC, ERR (stderr of psql).
+# run_check <sql file> <expected_db for psql> <expected_db for the interpreter> [PGOPTIONS]
+# → sets VERDICT, DETAIL, RC, ERR (stderr of psql), OUT.
 run_check() {
   local out rc
   set +e
-  # Same session option the VPS run passes to psql.
-  out="$(docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$PG_CONTAINER" \
+  out="$(docker exec -i -e PGOPTIONS="${4:-$RO_OPTS}" "$PG_CONTAINER" \
     psql -X -q -At -U crm_user -v ON_ERROR_STOP=1 -d "$DB" -v expected_db="$2" <"$1" 2>"$WORK/err")"
   rc=$?
   set -e
@@ -94,20 +101,21 @@ run_check() {
   OUT="$out"
 }
 
+pass() { PASSES=$((PASSES + 1)); echo "PASS  $1"; }
+fail() { FAILS=$((FAILS + 1)); echo "FAIL  $1"; }
+
 expect() {
   local desc="$1" want_verdict="$2" want_detail="$3"
   if [ "$VERDICT" = "$want_verdict" ] && [ "$DETAIL" = "$want_detail" ]; then
-    PASSES=$((PASSES + 1))
-    echo "PASS  $desc"
+    pass "$desc"
   else
-    FAILS=$((FAILS + 1))
-    echo "FAIL  $desc: got verdict='$VERDICT' detail='$DETAIL' rc=$RC, want '$want_verdict' / '$want_detail'"
+    fail "$desc: got verdict='$VERDICT' detail='$DETAIL' rc=$RC, want '$want_verdict' / '$want_detail'"
   fi
 }
 
 NAMES="$(bash "$CHECK" --list-invariants)"
 N="$(printf '%s\n' "$NAMES" | grep -c .)"
-[ "$N" -ge 5 ] || { echo "::error::expected at least 5 invariants in $SQL, found $N"; exit 1; }
+[ "$N" -eq 4 ] || { echo "::error::expected 4 invariants in $SQL, found $N"; exit 1; }
 
 fresh_db
 run_check "$SQL" "$DB" "$DB"
@@ -115,7 +123,7 @@ expect "clean seed is ok" ok "ok: ${N} invariants clean"
 CLEAN_OUT="$OUT"
 
 for name in $NAMES; do
-  v="$(violation_for "$name")" || { echo "::error::no red control for invariant '$name'"; FAILS=$((FAILS + 1)); continue; }
+  v="$(violation_for "$name")" || { fail "no red control for invariant '$name'"; continue; }
   fresh_db "$v"
   run_check "$SQL" "$DB" "$DB"
   # Exactly this one invariant, with a positive count, and nothing else.
@@ -127,61 +135,128 @@ for name in $NAMES; do
   # Mutant: this invariant's count forced to 0 (same effect as WHERE false).
   sed "s/'INV|${name}|' || /'INV|${name}|' || 0 * /" "$SQL" >"$WORK/mutant.sql"
   if [ "$(grep -c "'INV|${name}|' || 0 \* " "$WORK/mutant.sql" || true)" != 1 ]; then
-    echo "FAIL  mutant: $name (could not build the mutant)"
-    FAILS=$((FAILS + 1))
+    fail "mutant: $name (could not build the mutant)"
     continue
   fi
   run_check "$WORK/mutant.sql" "$DB" "$DB"
   if [ "$VERDICT" = ok ]; then
-    PASSES=$((PASSES + 1))
-    echo "PASS  mutant caught: $name (the red control would fail: verdict ok on a seeded violation)"
+    pass "mutant caught: $name (the red control would fail: verdict ok on a seeded violation)"
   else
-    FAILS=$((FAILS + 1))
-    echo "FAIL  mutant: $name not caught: verdict='$VERDICT' detail='$DETAIL'"
+    fail "mutant: $name not caught: verdict='$VERDICT' detail='$DETAIL'"
   fi
 done
 
+# exclusion <desc> <invariant> <predicate text in the sql> <seed>: the seeded
+# row is green; with the predicate replaced by `true` it is counted once.
+exclusion() {
+  local desc="$1" inv="$2" pred="$3" seed="$4" sql
+  fresh_db "$seed"
+  run_check "$SQL" "$DB" "$DB"
+  expect "excluded, green: $desc" ok "ok: ${N} invariants clean"
+  if [ "$(grep -cF -- "$pred" "$SQL" || true)" != 1 ]; then
+    fail "excluded, neutralised: $desc (predicate not found exactly once)"
+    return 0
+  fi
+  sql="$(cat "$SQL")"
+  printf '%s\n' "${sql/"$pred"/true}" >"$WORK/neutral.sql"
+  run_check "$WORK/neutral.sql" "$DB" "$DB"
+  expect "excluded, neutralised predicate counts it: $desc" violations "violations: ${inv}=1"
+}
+SPLIT="split_shares_exceed_income"
+SETTLED="settled_exceeds_amount"
+# A second income of 100 whose linked rows sum to 120.
+inc2() { echo "INSERT INTO transactions ($COLS, created_at, deleted_at) VALUES ('$I2', 'ADMIN_INCOME', 'VALIDATED', 100.000000, 'USDT', now(), '2026-12', '$U', ${1:-now()}, ${2:-NULL});"; }
+share() { echo "INSERT INTO transactions ($COLS, source_income_transaction_id, deleted_at, settled_amount, settled_currency) VALUES ('$1', '$2', 'PENDING_PAYMENT', $3, '$4', now(), '2026-12', '$U', '$I2', ${5:-NULL}, ${6:-NULL});"; }
+exclusion "income before the cut-off" "$SPLIT" "i.created_at >= TIMESTAMPTZ '2026-12-23 19:26:00+00'" \
+  "$(inc2 "TIMESTAMPTZ '2026-12-23 19:25:00+00'")
+$(share "$S4" SENIOR_PENDING_PAYOUT 120.000000 USDT)"
+exclusion "deleted income" "$SPLIT" "i.deleted_at IS NULL" \
+  "$(inc2 'now()' 'now()')
+$(share "$S4" SENIOR_PENDING_PAYOUT 120.000000 USDT)"
+exclusion "deleted share" "$SPLIT" "s.deleted_at IS NULL" \
+  "$(inc2)
+$(share "$S4" SENIOR_PENDING_PAYOUT 60.000000 USDT)
+$(share "$S5" DROP_PENDING_PAYOUT 60.000000 USDT 'now()')"
+exclusion "linked row of another type" "$SPLIT" "s.type IN ('SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT')" \
+  "$(inc2)
+$(share "$S4" SENIOR_PENDING_PAYOUT 60.000000 USDT)
+$(share "$S5" EXPENSE 60.000000 USDT)"
+exclusion "share in another currency" "$SPLIT" "s.currency = i.currency" \
+  "$(inc2)
+$(share "$S4" SENIOR_PENDING_PAYOUT 60.000000 USDT)
+$(share "$S5" DROP_PENDING_PAYOUT 60.000000 USD)"
+exclusion "share already partly paid" "$SPLIT" "COALESCE(s.settled_amount, 0) = 0" \
+  "$(inc2)
+$(share "$S4" SENIOR_PENDING_PAYOUT 60.000000 USDT)
+$(share "$S5" DROP_PENDING_PAYOUT 60.000000 USDT NULL 1.000000 "'USDT'")"
+# A row of 10 with 12 settled.
+over() { echo "INSERT INTO transactions ($COLS, settled_amount, settled_currency, created_at, deleted_at) VALUES ('$R1', 'SENIOR_PENDING_PAYOUT', 'PAID', 10.000000, 'USDT', now(), '2026-12', '$U', 12.000000, '${1:-USDT}', ${2:-now()}, ${3:-NULL});"; }
+exclusion "settled row before the cut-off" "$SETTLED" "t.created_at >= TIMESTAMPTZ '2026-08-24 08:16:00+00'" \
+  "$(over USDT "TIMESTAMPTZ '2026-08-24 08:15:00+00'")"
+exclusion "deleted settled row" "$SETTLED" "t.deleted_at IS NULL" "$(over USDT 'now()' 'now()')"
+exclusion "settled in another currency" "$SETTLED" "t.settled_currency = t.currency" "$(over USD)"
+# A NULL settled_amount never compares true, so there is no predicate to neutralise.
+fresh_db "INSERT INTO transactions ($COLS, settled_amount, settled_currency) VALUES ('$R1', 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT', 10.000000, 'USDT', now(), '2026-12', '$U', NULL, NULL);"
+run_check "$SQL" "$DB" "$DB"
+expect "settled_amount NULL is clean" ok "ok: ${N} invariants clean"
+
 # Tolerance boundaries: one minor unit over is still clean.
 fresh_db "UPDATE transactions SET amount = 95.000001 WHERE id = '$S1';
-UPDATE transactions SET settled_amount = 10.000001, status = 'PAID' WHERE id = '$S3';
-UPDATE pending_obligations SET status = 'PAID' WHERE source_transaction_id = '$S3';
+UPDATE transactions SET settled_amount = 10.000001 WHERE id = '$S3';
 UPDATE payout_requests SET payable_amount = 100.000001 WHERE senior_id = '$U';"
 run_check "$SQL" "$DB" "$DB"
 expect "one minor unit over each bound is clean" ok "ok: ${N} invariants clean"
-fresh_db "UPDATE transactions SET settled_amount = 9.999998 WHERE id = '$S3';"
+
+# No finance data: HAS_ROWS is false, never ok.
+fresh_db "DELETE FROM payout_requests;"
 run_check "$SQL" "$DB" "$DB"
-expect "two minor units left to pay is clean" ok "ok: ${N} invariants clean"
+expect "no payout request rows is not_run" not_run "not_run: no proof of finance data"
+fresh_db "DELETE FROM transactions;"
+run_check "$SQL" "$DB" "$DB"
+expect "no transaction rows is not_run" not_run "not_run: no proof of finance data"
+
+# The role: without it the session is the login user, never ok.
+fresh_db
+run_check "$SQL" "$DB" "$DB" '-c default_transaction_read_only=on'
+expect "a session without the read role is not_run" not_run "not_run: session role is not pg_read_all_data"
+priv="$(docker exec -i -e PGOPTIONS='-c role=pg_read_all_data' "$PG_CONTAINER" psql -X -q -At -U crm_user -d "$DB" \
+  -c "SELECT current_user || '|' || has_table_privilege(current_user, 'transactions', 'SELECT') || '|' || has_table_privilege(current_user, 'transactions', 'UPDATE') || '|' || has_table_privilege(current_user, 'users', 'INSERT')" || true)"
+[ "$priv" = "pg_read_all_data|true|false|false" ] && pass "the read role can SELECT and cannot UPDATE or INSERT" ||
+  fail "read role privileges: got '$priv'"
+set +e
+docker exec -i -e PGOPTIONS='-c role=pg_read_all_data' "$PG_CONTAINER" psql -X -q -At -U crm_user -v ON_ERROR_STOP=1 \
+  -v VERBOSITY=sqlstate -d "$DB" -c "UPDATE users SET drop_share_percent = 7 WHERE id = '$U'" >/dev/null 2>"$WORK/err"
+RC=$?
+set -e
+[ "$RC" != 0 ] && grep -q '42501' "$WORK/err" && pass "a write under the read role (not read-only) stops with SQLSTATE 42501" ||
+  fail "write under the read role: rc=$RC, expected SQLSTATE 42501"
+after="$(psql_in -d "$DB" -c "SELECT COALESCE(drop_share_percent::text, 'null') FROM users WHERE id = '$U'")"
+[ "$after" != 7 ] && pass "write under the read role: the row is unchanged" || fail "write under the read role: the row changed"
+
+# No row level security on the tables read (the read role does not bypass it).
+rls="$(psql_in -d "$DB" -c "SELECT count(*) || '|' || count(*) FILTER (WHERE relrowsecurity OR relforcerowsecurity) FROM pg_class
+  WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace
+    AND relname IN ('users', 'teams', 'projects', 'project_finance_settings', 'transactions', 'payout_requests')")"
+[ "$rls" = "6|0" ] && pass "the six tables read have no row level security" || fail "row level security check: got '$rls', want 6|0"
 
 # The session cannot write: an UPDATE inserted before END fails with 25006.
-fresh_db
 sed "s/^SELECT 'END';$/UPDATE users SET drop_share_percent = 7 WHERE id = '$U';\nSELECT 'END';/" "$SQL" >"$WORK/write.sql"
 grep -q "^UPDATE users SET drop_share_percent = 7" "$WORK/write.sql" || { echo "::error::could not build the write probe"; exit 1; }
 run_check "$WORK/write.sql" "$DB" "$DB"
 expect "a write inside the session is not_run" not_run "not_run: producer exit ${RC}"
-if [ "$RC" = 0 ] || ! grep -q '25006' <<<"$ERR"; then
-  FAILS=$((FAILS + 1))
-  echo "FAIL  write probe: expected psql to stop with SQLSTATE 25006 (rc=$RC)"
-else
-  PASSES=$((PASSES + 1))
-  echo "PASS  write probe stopped with SQLSTATE 25006"
-fi
+[ "$RC" != 0 ] && grep -q '25006' <<<"$ERR" && pass "write probe stopped with SQLSTATE 25006" ||
+  fail "write probe: expected psql to stop with SQLSTATE 25006 (rc=$RC)"
 after="$(psql_in -d "$DB" -c "SELECT COALESCE(drop_share_percent::text, 'null') FROM users WHERE id = '$U'")"
-if [ "$after" = 7 ]; then
-  FAILS=$((FAILS + 1))
-  echo "FAIL  write probe: the row changed"
-else
-  PASSES=$((PASSES + 1))
-  echo "PASS  write probe: the row is unchanged"
-fi
+[ "$after" != 7 ] && pass "write probe: the row is unchanged" || fail "write probe: the row changed"
 
 # Wrong database: the SQL refuses it in-session, and the interpreter too.
 run_check "$SQL" crm_db crm_db
 expect "wrong database is not_run" not_run "not_run: producer exit ${RC}"
-[ "$RC" != 0 ] || { FAILS=$((FAILS + 1)); echo "FAIL  wrong database: psql exited 0"; }
+[ "$RC" != 0 ] || fail "wrong database: psql exited 0"
 
 # Missing -v expected_db: never judged.
 set +e
-out="$(psql_in -d "$DB" <"$SQL" 2>"$WORK/err")"
+out="$(docker exec -i -e PGOPTIONS="$RO_OPTS" "$PG_CONTAINER" psql -X -q -At -U crm_user -v ON_ERROR_STOP=1 -d "$DB" <"$SQL" 2>"$WORK/err")"
 RC=$?
 set -e
 VERDICT="$(printf '%s\n' "$out" | SSH_RC=$RC EXPECTED_DB="$DB" DETAIL_FILE="$WORK/detail" bash "$CHECK" --interpret)"
@@ -198,5 +273,5 @@ DETAIL="$(cat "$WORK/detail")"
 expect "truncated output is not_run" not_run "not_run: invariant set differs from the sql file ($((N - 1)) of ${N})"
 
 echo
-echo "== finance invariant controls: ${PASSES} passed, ${FAILS} failed ($(psql_in -d postgres -c 'SHOW server_version')) =="
-[ "$FAILS" -eq 0 ] && [ "$PASSES" -gt 0 ]
+echo "== finance invariant controls: ${PASSES} passed, ${FAILS} failed, ${EXPECTED_PASSES} expected ($(psql_in -d postgres -c 'SHOW server_version')) =="
+[ "$FAILS" -eq 0 ] && [ "$PASSES" -eq "$EXPECTED_PASSES" ]

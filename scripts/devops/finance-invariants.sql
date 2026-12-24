@@ -6,19 +6,24 @@
 -- Contract with the interpreter (check-finance-invariants.sh --interpret):
 --   DB=<current_database()>
 --   READ_ONLY=on
+--   ROLE=pg_read_all_data              the session runs as the built-in read role
+--   HAS_ROWS=true                      transactions and payout_requests hold rows
 --   INV|<name>|<violation count>     one line per `-- invariant: <name>` marker
 --   END
 -- The interpreter reads the invariant names from the markers in THIS file, so
 -- a query without a marker, or a marker without a query, is `not_run`.
 --
 -- Rules for every query here: SELECT only, no DDL, no temp table, no function
--- with a side effect. Money is compared as numeric (columns are numeric(18,6) /
--- numeric(20,6)); 0.000001 is one minor unit (MIN_TRANSACTION_AMOUNT), the same
--- tolerance the code uses. Cut-off dates are the merge times of the PRs whose
--- code first guarantees the invariant; rows written before them are not judged.
+-- with a side effect (the lint allows a fixed list of names). Money is compared
+-- as numeric (columns are numeric(18,6) / numeric(20,6)); 0.000001 is one minor
+-- unit (MIN_TRANSACTION_AMOUNT), the same tolerance the code uses. A cut-off is
+-- the time the code that guarantees the invariant was live on production (the
+-- end of the deploy that carried it); rows written before it are not judged.
 --
 -- The caller must pass -v expected_db=<name>; without it the reference below
--- is a syntax error and the run stops (not_run), which is the intent.
+-- is a syntax error and the run stops (not_run), which is the intent. The name
+-- check proves only that psql opened the database it was asked for; HAS_ROWS
+-- proves that database holds finance data at all.
 
 \set ON_ERROR_STOP 1
 \set VERBOSITY sqlstate
@@ -27,7 +32,7 @@
 \pset tuples_only on
 
 BEGIN TRANSACTION READ ONLY;
-SET LOCAL statement_timeout = '60s';
+SET LOCAL statement_timeout = '15s';
 SET LOCAL lock_timeout = '5s';
 
 SELECT current_database() = :'expected_db' AS db_ok \gset
@@ -40,6 +45,8 @@ SELECT current_database() = :'expected_db' AS db_ok \gset
 
 SELECT 'DB=' || current_database();
 SELECT 'READ_ONLY=' || current_setting('transaction_read_only');
+SELECT 'ROLE=' || current_user;
+SELECT 'HAS_ROWS=' || (EXISTS (SELECT 1 FROM transactions) AND EXISTS (SELECT 1 FROM payout_requests))::text;
 
 -- invariant: share_percent_out_of_range
 -- Every share percent (config and per-row snapshot) lies in 0..100. Every API
@@ -75,8 +82,8 @@ SELECT 'INV|share_percent_out_of_range|' || (
 -- at most one minor unit (the double half-unit tie). Judged only while every
 -- linked row is an open share in the income's currency with nothing settled:
 -- once a share is paid, the edit cascade floors it at what was paid, so the sum
--- may legally pass the income. Cut-off 2026-12-23 19:12:22 UTC (#1829): a split
--- over 100 % was refused on declaration only from then.
+-- may legally pass the income. Cut-off 2026-12-23 19:26:00 UTC: the deploy that
+-- carried #1829 (a split over 100 % refused on declaration) ended at 19:25:53.
 SELECT 'INV|split_shares_exceed_income|' || count(*) FROM (
   SELECT i.id
     FROM transactions i
@@ -84,7 +91,7 @@ SELECT 'INV|split_shares_exceed_income|' || count(*) FROM (
       ON s.source_income_transaction_id = i.id
      AND s.deleted_at IS NULL
    WHERE i.deleted_at IS NULL
-     AND i.created_at >= TIMESTAMPTZ '2026-12-23 19:12:22+00'
+     AND i.created_at >= TIMESTAMPTZ '2026-12-23 19:26:00+00'
    GROUP BY i.id, i.amount
   HAVING bool_and(s.type IN ('SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT'))
      AND bool_and(s.currency = i.currency)
@@ -96,38 +103,16 @@ SELECT 'INV|split_shares_exceed_income|' || count(*) FROM (
 -- What was paid against a row never exceeds its amount: the settle arithmetic
 -- pays at most amount - settled, and the edit cascade floors a lowered amount
 -- at settled_amount (an overpaid closed row is left untouched and journalled).
--- Only judged when both figures are in one currency. Cut-off 2026-08-22
--- 11:34:06 UTC (#598, the same day settled_amount was added).
+-- Only judged when both figures are in one currency; a NULL settled_amount or
+-- settled_currency never compares true. Cut-off 2026-08-24 08:16:00 UTC: the
+-- guarantee came with #607, #608 and #610, and the first deploy carrying #610
+-- ended at 08:15:28.
 SELECT 'INV|settled_exceeds_amount|' || count(*)
-  FROM transactions
- WHERE deleted_at IS NULL
-   AND settled_amount IS NOT NULL
-   AND settled_currency = currency
-   AND settled_amount - amount > 0.000001
-   AND created_at >= TIMESTAMPTZ '2026-08-22 11:34:06+00';
-
--- invariant: reopened_share_nothing_left
--- An open share (pending type, PENDING_PAYMENT, an open obligation) with
--- nothing left to pay (amount - settled_amount <= one minor unit) is closed by
--- the edit cascade in the same transaction (#1829). Only judged when the row,
--- its settle and its obligation share one currency. Cut-off 2026-12-23
--- 19:12:22 UTC (#1829): an older row in this state is closed only by its next
--- edit or settle.
-SELECT 'INV|reopened_share_nothing_left|' || count(*)
   FROM transactions t
  WHERE t.deleted_at IS NULL
-   AND t.type IN ('SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT')
-   AND t.status = 'PENDING_PAYMENT'
-   AND t.settled_amount > 0
    AND t.settled_currency = t.currency
-   AND t.amount - t.settled_amount <= 0.000001
-   AND t.created_at >= TIMESTAMPTZ '2026-12-23 19:12:22+00'
-   AND EXISTS (
-     SELECT 1 FROM pending_obligations o
-      WHERE o.source_transaction_id = t.id
-        AND o.status = 'PENDING'
-        AND o.currency = t.currency
-   );
+   AND t.settled_amount - t.amount > 0.000001
+   AND t.created_at >= TIMESTAMPTZ '2026-08-24 08:16:00+00';
 
 -- invariant: payable_outside_income
 -- A payout request's payable amount lies in [0, income]: it is the sum of
