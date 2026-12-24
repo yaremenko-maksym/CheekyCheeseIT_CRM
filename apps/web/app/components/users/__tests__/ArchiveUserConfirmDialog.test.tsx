@@ -141,7 +141,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
   })
 
   // happy-dom computes no layout; users-form-guards.spec.ts looks for both actions at 568x320.
-  it('M-3: the body prefers 240 px and gives way on a short window', () => {
+  it('M-3: the body prefers 288 px and gives way on a short window', () => {
     ;(api.get as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     renderDialog(makeUser({}))
     expect(screen.getByTestId('archive-body')).toHaveClass('h-72', 'min-h-0', 'flex-initial')
