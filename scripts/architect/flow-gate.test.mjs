@@ -657,7 +657,7 @@ test('the `Verdict: APPROVE` of a security review is not the code review (PR #18
   assert.equal(review(rv('Verdict: APPROVE\n\n> Security Review: APPROVE', at(12))), 'satisfied')
 })
 
-test('stricter marker parsing: a security marker that does not parse still marks a security review', () => {
+test('stricter marker parsing: a line that starts as the security marker marks a security review, except status-word prose', () => {
   const at = (h) => ({ at: `2026-10-21T${h}:00:00Z` })
   const spec = rv('Spec Review: PASS')
   const review = (...reviews) => status(ev(good({ reviews: [spec, ...reviews] })), 'Review')
@@ -672,6 +672,16 @@ test('stricter marker parsing: a security marker that does not parse still marks
     'Security Review \u2014 APPROVE',
     'Security Review = APPROVE',
     '## **Security review** | APPROVE',
+    '1. Security review: APPROVE',
+    '2) **Security review**: LGTM',
+    'Security review (round 2): APPROVE',
+    'Security review result: APPROVE',
+    'Security review APPROVE',
+    'Security reviewer: APPROVE',
+    '## Security review',
+    'Security review: not approved',
+    'Security review - no, BLOCK',
+    '| Security review | pass |',
   ]) {
     const body = `${line}\n\nVerdict: APPROVE`
     assert.equal(looksLikeSecurityMarker(body), true, line)
@@ -680,8 +690,15 @@ test('stricter marker parsing: a security marker that does not parse still marks
   }
   // prose that names a security review is not a marker: the code review still counts
   for (const line of [
-    '## Security review',
     'Security review not needed: no auth paths.',
+    'Security review - not needed',
+    'Security review: n/a',
+    'Security review: none',
+    'Security review (round 2): pending',
+    'Security review: see the security-reviewer report',
+    'Security review: covered by the security-reviewer',
+    'Security review: skipped, docs only',
+    '| Security review | not needed |',
     'The security reviewer: see below.',
     '> Security Review: APPROVED',
     '```\nSecurity Review: APPROVED\n```',

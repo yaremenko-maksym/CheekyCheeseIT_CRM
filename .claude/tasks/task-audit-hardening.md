@@ -222,7 +222,7 @@ Follow-ups left by the merged audit PRs. Each item was first reproduced on `main
    job `(timed out)`; a run superseded on its concurrency group stays silent; any other cancel alerts.
    The decision is `scripts/devops/deploy-alert-decide.py` with red and green cases, and no step it
    touches discards stderr.
-3. Flow Gate: stricter marker parsing. A body with any security-marker line, parsed or not, is not
+3. Flow Gate: stricter marker parsing. A body with a security-marker line, parsed or not (status-word prose excepted), is not
    the code review, and its `Verdict: APPROVE` does not count as one. The review bodies of the last
    15 or more merged PRs give the same result as before.
 4. The `security-reviewer` and `code-reviewer` prompts show the review posted as `COMMENT`.
@@ -399,7 +399,7 @@ trusted jobs that check out a pull request are reviewed one by one.
 - A1 (M1): the guard reads workflows line by line (no YAML parser, like the neighbouring guards). A `permissions:` value it cannot read counts as write, a line under `jobs:` that is not a job fails, any reusable-workflow call fails, and so do a YAML anchor or alias and a quoted or spaced `runs-on`, `permissions`, `uses` or `secrets` key; block scalar text (`run: |`) is not checked for those.
 - A1 (J7): a cancelled `Deploy` run alerts unless a job annotation shows it was superseded on its own concurrency group (`deploy-production`); a manual or unknown cancel alerts too. A job counts as timed out on a `timed_out` conclusion or the annotation "has exceeded the maximum execution time", the shape of run 51371263528 and of public runs. Of the last 200 `Deploy` runs, 58 were cancelled and all 58 classify as superseded, so the rule adds no alert to them. `deploy-alert.yml` gains `checks: read` to read the annotations.
 - A1 (J7): when the job list or an annotation cannot be read, the deploy alert fires with the generic leg `deploy` and the `gh` error in the log.
-- A1 (J7): any line that starts as a security marker, parsed or not, makes its body a security review for the Flow Gate; that body's `Verdict: APPROVE` is not the code review, even when the marker says the security review is not needed.
+- A1 (J7): a line that starts as the security marker (any case, leading markup or a list number, a short gap such as `(round 2)`, with or without a separator) makes its body a security review for the Flow Gate, and that body's `Verdict: APPROVE` is not the code review. The one exception is prose: the text after the marker starts with `not`, `no`, `none`, `n/a`, `pending`, `see`, `covered` or `skipped`, and the line holds no verdict word (approve, block, pass, fail, reject, lgtm). `Security review: not approved` and `| Security review | pass |` still count, `Security review - not needed` does not. On the reviews of 25 merged PRs (131 bodies) the rule marks the same 36 bodies as main.
 - A1 (J7): the reviewer-prompt examples also change the posted body's first line from `Code Review: APPROVE` to `Verdict: APPROVE`, the line the Flow Gate reads; `autotest.md` has the same example and is outside this item.
 - A1 (J7): inside GitHub Actions with no `ALERT_REPO`, `check-scheduled-workflows.py` prints the verdicts, reads and writes no issue, and exits 2, so the misconfigured scheduled run is red.
 - A1 (J7): the existing label test also reads `post-merge-alert.sh`'s default labels; four were undeclared (`backup-stale`, `resume-perf-broken`, `mutants-surviving`, `signal-plus-deploy-broken`) and are declared, because all four kinds alert through the fallback channel.

@@ -545,12 +545,24 @@ export function parseMarker(body, kind) {
   return null
 }
 
-// A statement line that starts as a security marker, parsed or not (`Security Review: APPROVED`,
-// another case, extra markup): the key, then a separator. Stricter marker parsing for the
-// `Verdict: APPROVE` exclusion in `standingVerdict`; a line with no separator is prose.
-const SECURITY_MARKER_LIKE = /^[^a-z0-9]*security[\s_-]*review[^a-z0-9]*[:=|\u2013\u2014-]/i
-export const looksLikeSecurityMarker = (body) =>
-  proseLines(body).some((line) => SECURITY_MARKER_LIKE.test(line))
+// Stricter marker parsing for the `Verdict: APPROVE` exclusion in `standingVerdict`. A statement
+// line that starts as the security marker (any case, leading markup or a list number, a short gap
+// such as `(round 2)`, with or without a separator) makes its body a security review. The one
+// exception is prose: the text after the marker starts with a status word and the line holds no
+// verdict word (`Security review - not needed`). `Security review: not approved` still counts.
+const SECURITY_MARKER_START = /^[^a-z0-9]*(?:\d+[.):]?[^a-z0-9]*)?security[\s_-]*review[a-z]*(.*)$/i
+const MARKER_SEPARATOR = /[:=|\u2013\u2014]|(?:^|\s)-+(?=\s|$)/
+const STATUS_WORD = /^(?:not|no|none|n\/a|pending|see|covered|skipped)(?![a-z])/i
+const VERDICT_WORD = /\b(?:approv\w*|block\w*|pass\w*|fail\w*|reject\w*|lgtm)\b/i
+const isSecurityMarkerLine = (line) => {
+  const m = SECURITY_MARKER_START.exec(line)
+  if (!m) return false
+  const rest = m[1]
+  const sep = MARKER_SEPARATOR.exec(rest.slice(0, 30))
+  const after = (sep ? rest.slice(sep.index + sep[0].length) : rest).replace(/^[^a-z0-9]+/i, '')
+  return !(STATUS_WORD.test(after) && !VERDICT_WORD.test(line))
+}
+export const looksLikeSecurityMarker = (body) => proseLines(body).some(isSecurityMarkerLine)
 
 const ts = (s) => {
   const t = Date.parse(s)
