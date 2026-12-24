@@ -572,7 +572,7 @@ describe('ConfirmPayoutDialog', () => {
           onClose={vi.fn()}
         />,
       )
-      expect(screen.getByTitle('Не вказано')).toHaveTextContent('—')
+      expect(screen.getByTitle('Не вказано')).toHaveTextContent('Не вказано')
     })
   })
 })
