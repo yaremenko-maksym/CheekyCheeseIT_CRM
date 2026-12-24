@@ -370,7 +370,8 @@ export function UserDialog(props: UserDialogProps) {
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <>
-      <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+      {/* A click outside also opens the email warning; the dialog under it stays until that is answered. */}
+      <Dialog open={open} onOpenChange={(o) => !o && !pendingEmailChange && handleClose()}>
         <CrmDialogContent maxWidth="sm:max-w-lg" data-testid="user-dialog">
           <CrmDialogHeader>
             <DialogTitle className="flex items-center gap-2">

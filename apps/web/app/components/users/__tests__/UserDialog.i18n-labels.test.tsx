@@ -15,6 +15,7 @@
  */
 import {
   act,
+  fireEvent,
   render as rtlRender,
   screen,
   waitFor,
@@ -497,6 +498,30 @@ describe('UserDialog — email-change confirmation dialog (edit mode)', () => {
     await user.click(screen.getByTestId('email-change-confirm'))
     await waitFor(() => expect(next ?? dialog).toHaveFocus())
     expect(screen.queryByTestId('email-change-warning')).toBeNull()
+  })
+
+  it('a click outside straight from the changed email asks first and keeps the dialog open', async () => {
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    render(<UserDialog mode="edit" user={seniorProfile} onClose={onClose} />)
+    const emailInput = screen.getByTestId('user-dialog-email')
+    const clickOutside = async () => {
+      fireEvent.pointerDown(document.body)
+      act(() => emailInput.blur())
+      fireEvent.click(document.body)
+      await act(() => new Promise((r) => setTimeout(r)))
+    }
+    await user.clear(emailInput)
+    await user.type(emailInput, 'new@example.dev')
+    await clickOutside()
+    expect(screen.getByTestId('email-change-warning')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Answered: the next click outside closes the dialog as always.
+    await user.click(within(screen.getByTestId('email-change-warning')).getByText('Скасувати'))
+    await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
+    await clickOutside()
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('Escape dismisses the warning without reverting the email', async () => {

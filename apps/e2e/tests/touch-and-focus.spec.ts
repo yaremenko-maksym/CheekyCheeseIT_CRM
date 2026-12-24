@@ -104,6 +104,28 @@ test('the email warning gives the focus to the edit dialog when no field was nam
   await expect(page.getByTestId('user-dialog')).toBeFocused()
 })
 
+test('a click outside straight from the changed email asks first and keeps the dialog', async ({
+  asAdmin: page,
+}) => {
+  const writes: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') writes.push(r.url())
+  })
+  await page.goto('/users')
+  await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
+  const dialog = page.getByTestId('user-dialog')
+  await page.getByTestId('user-dialog-email').fill('senior-changed@cheekycheese.dev')
+  await page.mouse.click(5, 5)
+  const warning = page.getByTestId('email-change-warning')
+  await expect(warning).toBeVisible()
+  await warning.getByRole('button', { name: 'Скасувати' }).click()
+  await expect(warning).toHaveCount(0)
+  await expect(dialog).toBeFocused()
+  await page.mouse.click(5, 5)
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([])
+})
+
 test.describe('a tap straight from the changed email', () => {
   test.use({ hasTouch: true })
   for (const name of ['Save', 'Cancel', 'the close button'] as const) {
