@@ -12889,6 +12889,10 @@ msgstr "Рахунок не перевипущено. Збережіть тра�
 msgid "Пишемо текст · Звіряємо з фактами · Збираємо PDF · ATS-перевірка · Візуальна перевірка"
 msgstr "Пишемо текст · Звіряємо з фактами · Збираємо PDF · ATS-перевірка · Візуальна перевірка"
 
+#: apps/web/app/hooks/use-document-download.ts
+msgid "Файл не завантажено. Спробуйте ще раз"
+msgstr "Файл не завантажено. Спробуйте ще раз"
+
 #: apps/web/app/components/job-queue/PossibleDuplicates.tsx
 msgid "Уже подано: {seniors}"
 msgstr "Уже подано: {seniors}"
