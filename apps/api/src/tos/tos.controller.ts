@@ -81,7 +81,7 @@ export class TosController {
   @SensitiveWriteThrottle()
   accept(@CurrentUser() user: SessionUser, @Req() request: FastifyRequest, @Body() body?: unknown) {
     // Under impersonation the service refuses and audits, whatever the body holds.
-    const openedByUserId = user.impersonatorId ? undefined : acceptTosSchema.parse(body).userId
+    const input = user.impersonatorId ? undefined : acceptTosSchema.parse(body)
     const ip = (request.ip as string | undefined) ?? null
     const userAgent = (request.headers['user-agent'] as string | undefined)?.slice(0, 1000) ?? null
     // Fix-раунд 3 (task-680, SR-M-3): propagate impersonatorId so the
@@ -92,7 +92,8 @@ export class TosController {
       ip,
       userAgent,
       impersonatorId: user.impersonatorId ?? null,
-      openedByUserId,
+      openedByUserId: input?.userId,
+      tosVersionId: input?.tosVersionId,
     })
   }
 

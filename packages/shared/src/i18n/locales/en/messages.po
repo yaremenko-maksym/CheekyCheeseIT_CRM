@@ -4821,6 +4821,11 @@ msgstr "You're signed in as another employee. Only they can accept the terms. To
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_VERSION_CHANGED"
+msgstr "The terms have changed, so they were not accepted. Read the new version and accept it"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.USER_ALREADY_ARCHIVED"
 msgstr "The user is already archived"
 
@@ -9414,6 +9419,10 @@ msgstr "Mid-level"
 msgid "Опубліковано нову версію Умов використання. <0>Читати →</0>"
 msgstr "A new version of the Terms of Service was published. <0>Read →</0>"
 
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Не вдалося завантажити Умови використання"
+msgstr "Could not load the Terms of Service"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Хеш звільнено"
 msgstr "Hash released"
@@ -11857,10 +11866,6 @@ msgstr "The queue will appear once an administrator makes you a team manager."
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
 msgid "Стане"
 msgstr "Will be"
-
-#: apps/web/app/components/onboarding/use-step-write.ts
-msgid "Не вдалося перевірити стан, тож нічого не надіслано"
-msgstr "Couldn’t check the current state, so nothing was sent"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Потрібна повторна перевірка"
@@ -14636,7 +14641,6 @@ msgstr "A share will be created for drop {beneficiary}"
 msgid "Розрахунок із сеньйором проведено"
 msgstr "The settlement with the senior has been completed"
 
-#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Не вдалося завантажити умови"

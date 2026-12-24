@@ -208,6 +208,7 @@ export function StepNotice({
   title,
   text,
   testId,
+  role,
   children,
 }: {
   icon: LucideIcon
@@ -215,10 +216,13 @@ export function StepNotice({
   title: ReactNode
   text: ReactNode
   testId: string
+  /** A failure is told to a reader as well. */
+  role?: 'alert'
   children?: ReactNode
 }) {
   return (
     <div
+      role={role}
       data-testid={testId}
       className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-10 text-center"
     >
@@ -237,9 +241,17 @@ export function StepNotice({
   )
 }
 
-export function RetryButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
+export function RetryButton({
+  busy,
+  onClick,
+  testId,
+}: {
+  busy: boolean
+  onClick: () => void
+  testId?: string
+}) {
   return (
-    <BusyButton variant="secondary" busy={busy} onClick={onClick}>
+    <BusyButton variant="secondary" busy={busy} onClick={onClick} data-testid={testId}>
       <Trans>Повторити</Trans>
     </BusyButton>
   )

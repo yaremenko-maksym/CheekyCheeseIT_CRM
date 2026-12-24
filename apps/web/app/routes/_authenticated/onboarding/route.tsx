@@ -1,8 +1,8 @@
-import { createFileRoute, Outlet, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useAuth } from '@/context/auth'
-import { fetchOnboardingStatus } from '@/context/onboarding'
+import { fetchOnboardingStatus, onboardingStep } from '@/context/onboarding'
 import type { OnboardingStatusDto } from '@crm/shared'
 
 export const Route = createFileRoute('/_authenticated/onboarding')({
@@ -36,13 +36,20 @@ function OnboardingRoot() {
   }, [user, authLoading, navigate])
 
   // A step that ends takes the focused control with it: the next one, also of another account, gets
-  // the focus. The first step of a visit leaves it where the browser put it.
+  // the focus. The first step of a visit leaves it where the browser put it, and so does a status
+  // that changes while its step stays.
+  // Stryker disable next-line ObjectLiteral, BooleanLiteral: `strict` only sets the type here
+  const { step: asked } = useSearch({ strict: false })
   const seenStep = useRef(false)
-  const step = user && status && `${user.id} ${status.requiresContract} ${status.requiresTos}`
+  const step = user && status && `${user.id} ${onboardingStep(status, asked)}`
   useEffect(() => {
     if (!step) return
-    // The card is in the frame, which another account gets anew: no ref of this layout outlives it.
-    if (seenStep.current) document.querySelector('main')!.focus()
+    if (seenStep.current) {
+      // The card is in the frame, which another account gets anew: no ref of this layout outlives it.
+      document.querySelector('main')!.focus()
+      // The button was at the end of a long text: the step starts under the header with the account.
+      window.scrollTo(0, 0)
+    }
     seenStep.current = true
   }, [step])
 

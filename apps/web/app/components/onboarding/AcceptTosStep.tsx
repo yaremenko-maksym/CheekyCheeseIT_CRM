@@ -11,12 +11,12 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { ONBOARDING_STATUS_TIMEOUT_MS } from '@/context/onboarding'
 import { api } from '@/lib/axios'
 import { Consent, RetryButton, Step, StepAlert, StepButton, StepNotice } from './step-parts'
-import { NotSent, useStepWrite } from './use-step-write'
+import { useStepWrite } from './use-step-write'
 
 const TOS_CURRENT = ['tos-current']
 
 const fetchTerms = async () => {
-  // The press waits for this read too, so a hung one has to end.
+  // A hung read has to end: only its failure offers another try.
   const res = await api.get<TosVersionDto | null>('/tos/current', {
     timeout: ONBOARDING_STATUS_TIMEOUT_MS,
   })
@@ -47,21 +47,22 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
   const write = useStepWrite({
     userId: user.id,
     step: 'requiresTos',
-    // The API accepts whatever version is active and takes no version (API wish in the task notes),
-    // so the page looks whether that is still the one on the screen.
-    prepare: async (agreed) => {
-      const now = await fetchTerms()
-      if (now?.id === agreed.tosId) return
-      await client.cancelQueries({ queryKey: TOS_CURRENT })
-      client.setQueryData(TOS_CURRENT, now)
-      throw new NotSent('')
-    },
-    send: async ({ userId }: { userId: string; tosId: string }) => {
-      await api.post('/tos/accept', { userId })
+    send: async (agreed: { userId: string; tosVersionId: string }) => {
+      await api.post('/tos/accept', agreed)
     },
     onDone: () => toast.success(t`Умови використання прийнято`),
     onAskedAgain: () => void client.invalidateQueries({ queryKey: TOS_CURRENT }),
   })
+
+  const accept = async (tosVersionId: string) => {
+    const code = await write.press({ userId: user.id, tosVersionId })
+    if (code !== 'TOS_VERSION_CHANGED') return
+    setTickedId(null)
+    // The button leaves the page with the text: the card takes the focus, as for a new step.
+    document.querySelector('main')?.focus()
+    // Reset, not invalidate: the refused text leaves the page before the newer one is there.
+    void client.resetQueries({ queryKey: TOS_CURRENT })
+  }
 
   const changed = !write.unknown && tos != null && tickedId !== null && tickedId !== tos.id
   const notice = useRef<HTMLDivElement>(null)
@@ -88,12 +89,17 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
       <Step key="failed" title={title}>
         <StepNotice
           testId="tos-step-failed"
+          role="alert"
           icon={CloudAlert}
           iconClass="text-destructive"
-          title={<Trans>Не вдалося завантажити умови</Trans>}
+          title={<Trans>Не вдалося завантажити Умови використання</Trans>}
           text={<RetryAdvice />}
         >
-          <RetryButton busy={query.isFetching} onClick={() => void query.refetch()} />
+          <RetryButton
+            testId="accept-tos-retry"
+            busy={query.isFetching}
+            onClick={() => void query.refetch()}
+          />
         </StepNotice>
       </Step>
     )
@@ -138,7 +144,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
                   ? undefined
                   : 'accept-tos-consent'
             }
-            onClick={() => void write.press({ userId: user.id, tosId: tos.id })}
+            onClick={() => void accept(tos.id)}
           >
             <Trans>Прийняти Умови використання</Trans>
           </StepButton>

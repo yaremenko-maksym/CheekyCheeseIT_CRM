@@ -435,20 +435,23 @@ test.describe('Onboarding flow', () => {
   // PR #1825 review: focus after an accepted step; on a phone the refusal that asks to check who is
   // signed in must not cover the header that says it.
   // -------------------------------------------------------------------------
-  test('phone: the next step takes the focus, the account-changed notice leaves the header free', async ({
+  test('phone: the next step takes the focus and starts at the top, the account-changed notice leaves the header free', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await mockAuthAs(page, USERS.senior)
     await mockOnboardingApi(page, { initialStatus: statusUnboarded('SENIOR') })
-    await page.route(`${API_GLOB}/tos/accept`, (r) =>
-      jsonValid(
+    await page.route(`${API_GLOB}/tos/accept`, async (r) => {
+      // Another account is signed in by now, with a wizard of its own.
+      await mockAuthAs(page, USERS.hr)
+      await mockOnboardingApi(page, { initialStatus: statusUnboarded('HR') })
+      return jsonValid(
         r,
         apiErrorEnvelopeSchema,
         { statusCode: 409, code: 'TOS_ACCEPT_ACCOUNT_CHANGED', message: 'Account changed' },
         409,
-      ),
-    )
+      )
+    })
 
     await page.goto('/onboarding')
     await readContract(page)
@@ -456,14 +459,16 @@ test.describe('Onboarding flow', () => {
     await page.getByTestId('sign-button').click()
     await expect(page.getByTestId('onboarding-step-tos')).toBeVisible()
     await expect.soft(page.getByRole('main')).toBeFocused()
+    // The sign button was far down on a phone: the next step does not start there.
+    await expect.soft(page.getByTestId('onboarding-title')).toBeInViewport({ ratio: 1 })
 
     await page.getByTestId('accept-tos-checkbox').check()
     await page.getByTestId('accept-tos-button').click()
     const notice = page.locator('[data-sonner-toast][data-type="error"]')
     // Fully in view: it has finished sliding in.
     await expect(notice).toBeInViewport({ ratio: 1 })
-    // The button is far down on a phone: back up to the header the notice asks to check.
-    await page.evaluate(() => window.scrollTo(0, 0))
+    // The page is back at the header the notice asks to check, with the account of now.
+    await expect(page.getByTestId('onboarding-user-email')).toHaveText(USERS.hr.email)
     await expect(page.getByTestId('onboarding-user-email')).toBeInViewport({ ratio: 1 })
     const noticeBox = await notice.boundingBox()
     for (const id of ['onboarding-user-email', 'onboarding-logout']) {

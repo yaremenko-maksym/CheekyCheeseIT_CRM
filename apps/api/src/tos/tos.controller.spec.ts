@@ -64,13 +64,16 @@ describe('TosController.accept — impersonatorId propagation (SR-M-3)', () => {
 })
 
 describe('TosController.accept — whose wizard sent it (#1730 QA-L-4)', () => {
-  it('passes the id from the body to the service', () => {
-    const service = { accept: vi.fn() }
-    makeController(service).accept(junior, mkReq(), { userId: OPENED_BY })
-    expect(service.accept).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'junior-1', openedByUserId: OPENED_BY }),
-    )
-  })
+  it.each([undefined, '22222222-2222-4222-8222-222222222222'])(
+    'passes the account and the version (%s) from the body to the service',
+    (tosVersionId) => {
+      const service = { accept: vi.fn() }
+      makeController(service).accept(junior, mkReq(), { userId: OPENED_BY, tosVersionId })
+      expect(service.accept).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'junior-1', openedByUserId: OPENED_BY, tosVersionId }),
+      )
+    },
+  )
 
   it.each([[{ userId: 'x' }], [{}], [undefined], [null]])(
     'body %j is refused before the service',
@@ -85,7 +88,11 @@ describe('TosController.accept — whose wizard sent it (#1730 QA-L-4)', () => {
     const service = { accept: vi.fn() }
     makeController(service).accept(impersonated, mkReq(), { userId: 'x' })
     expect(service.accept).toHaveBeenCalledWith(
-      expect.objectContaining({ impersonatorId: 'admin-1', openedByUserId: undefined }),
+      expect.objectContaining({
+        impersonatorId: 'admin-1',
+        openedByUserId: undefined,
+        tosVersionId: undefined,
+      }),
     )
   })
 })

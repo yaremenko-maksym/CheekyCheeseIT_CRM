@@ -19,7 +19,7 @@ export const person = (patch: Partial<SessionUser> = {}) =>
   }) as SessionUser
 
 export const terms = (version: number): TosVersionDto => ({
-  id: `tos-${version}`,
+  id: `00000000-0000-4000-8000-${String(version).padStart(12, '0')}`,
   version,
   bodyMarkdown: `# Terms\n\nText of version ${version}.`,
   isActive: true,

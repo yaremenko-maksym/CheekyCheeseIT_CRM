@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { installMatchMedia } from '@/components/shell/__tests__/shell-test-utils'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { OnboardingFrame, type OnboardingStep } from '../OnboardingFrame'
+import type { OnboardingStep } from '@/context/onboarding'
+import { OnboardingFrame } from '../OnboardingFrame'
 import { person } from './onboarding-server'
 
 vi.mock('@/lib/use-logout', () => ({ useLogout: () => vi.fn() }))
@@ -13,7 +14,7 @@ const TABLET = 800
 
 const nothing = { contract: false, tos: false }
 /** The items of the progress list: the contract, then the terms. */
-function openFrame(width: number, step: OnboardingStep, done = nothing) {
+function openFrame(width: number, step: OnboardingStep | null, done = nothing) {
   installMatchMedia(width)
   render(
     <I18nTestProvider>
