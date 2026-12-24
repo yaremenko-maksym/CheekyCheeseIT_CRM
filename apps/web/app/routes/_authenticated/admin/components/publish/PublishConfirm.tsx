@@ -109,7 +109,7 @@ export function PublishConfirm({
     <Button
       key="changes"
       type="button"
-      // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: colour only
+      // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: a colour, the text beside it carries the state
       variant={phone && changesFirst ? 'secondary' : 'ghost'}
       // Stryker disable next-line all: happy-dom computes no layout, so no unit test can see a class
       className={cn('h-11 lg:pointer-fine:h-9', !(phone && changesFirst) && 'text-primary')}

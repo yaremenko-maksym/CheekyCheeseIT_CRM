@@ -198,6 +198,27 @@ describe('a write without an answer', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it('a 503 that says the document is still there is an answer', async () => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({
+      response: {
+        status: 503,
+        data: {
+          statusCode: 503,
+          code: 'DOCUMENT_DELETE_STORAGE_FAILED',
+          message: 'File storage is not responding',
+        },
+      },
+    })
+    renderProbe(() => useHardDeleteDocument(), 'doc-1')
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Сховище файлів не відповідає, тому документ не видалено. Спробуйте ще раз за хвилину.',
+      ),
+    )
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
   it('reads the documents again, and nothing else', async () => {
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({})
