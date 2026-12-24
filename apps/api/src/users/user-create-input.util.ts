@@ -61,7 +61,7 @@ export function adminCreateUserInput(
   }
 }
 
-/** An HR: a SENIOR without salary, requisites or personal e-mail, whatever the body says. */
+/** An HR: a SENIOR without salary, requisites, legal name, address or personal e-mail, whatever the body says. */
 export function hrCreateUserInput(
   dto: HrCreateSeniorDto,
   currentUser: SessionUser,

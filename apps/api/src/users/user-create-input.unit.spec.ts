@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { managerCreateUserInput } from './user-create-input.util'
 import { UsersController } from './users.controller'
 
 /**
@@ -232,6 +233,23 @@ describe('create a user: what reaches the service', () => {
       actorId: 'actor-MANAGER',
     })
   })
+
+  it('MANAGER: no legal name key at all when there is none, not a key with undefined', () => {
+    // The schema refuses such a body, so the endpoint cannot show this: the function is called itself.
+    const actor = { id: 'actor-MANAGER', role: 'MANAGER' } as unknown as SessionUser
+    const input = managerCreateUserInput({ ...NAMES, role: 'SENIOR' }, actor)
+    expect(Object.keys(input)).not.toContain('legalFullName')
+  })
+
+  it.each(['ADMIN', 'MANAGER'] as const)(
+    '%s: a salary of 0 stays 0, it is not missing',
+    async (role) => {
+      expect(await run(role).user({ ...FULL_SENIOR, monthlySalary: 0 })).toHaveProperty(
+        'monthlySalary',
+        0,
+      )
+    },
+  )
 })
 
 describe('create a drop: what reaches the service', () => {
