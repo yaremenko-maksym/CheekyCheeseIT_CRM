@@ -15,9 +15,12 @@ when:
     wait-required-checks.sh, does not pin the merge with MATCH_HEAD, contains `--admin` outside
     a comment, or grants the job that runs the waiter (its own `permissions:`, else the workflow's) no
     `checks: read` or `actions: read` (write counts);
-  - the squash step can run without a passed wait: its `if` does not require
+  - the `if` of a step that runs gh-merge-pr-with-retry.sh does not require
     `steps.<wait id>.outcome == 'success'`, or holds anything else than `<value> == '<text>'`
     terms joined by `&&` (so no `||`, no `!`, and the implicit success() stays);
+  - the wait step's `run` is not exactly the call of wait-required-checks.sh;
+  - a line of a merge workflow runs `gh pr merge`, or names gh-merge-pr-with-retry.sh in another
+    form than MERGE_CALL as the whole line;
   - the wait step's REQUIRED_CONTEXTS is not the `list` output of the resolve step;
   - a merge workflow keeps its own list: a non-comment line that names a required check, reads
     `branches/main/protection` or mentions `required_status_checks`;
@@ -26,6 +29,10 @@ when:
 A job `name:` is a line indented four spaces inside the top-level `jobs:` block; quotes and a
 trailing comment are stripped. A workflow runs on pull requests when its `on:` value or block
 names `pull_request` or `pull_request_target`, or cannot be read.
+
+Boundary: this is a text check. It catches an accidental or careless edit of the two merge
+workflows and the list; it is not a defence against a writer who disguises a command on purpose.
+What covers that: a pull request that touches `.github/workflows/**` is never auto-merged.
 Tests: scripts/devops/tests/test-check-required-checks-file.sh
 """
 import itertools
@@ -54,6 +61,8 @@ DEFAULT_TYPES = ("opened", "synchronize", "reopened")
 ITEM = re.compile(r"""'([^']*)'|"([^"\\]*)"|([^\s'"\[\]{}:*&!|>%@`][^\s'"\[\]{}:]*)""")
 # One term of the squash `if`.
 TERM = re.compile(r"[\w.-]+\s*==\s*'[^']*'")
+MERGE_LINE = re.compile(rf"\s*(?:(?:- )?run:\s+)?{re.escape(MERGE_CALL)}")
+RAW_MERGE = re.compile(r"\bgh\s+pr\s+merge\b")
 
 
 def read_list(fails):
@@ -103,6 +112,8 @@ def items(lines):
     else:
         text = " ".join(lines)
         parts = text[1:-1].split(",") if text[0] == "[" and text[-1] == "]" else [text]
+        if len(parts) > 1 and not parts[-1].strip():
+            parts.pop()  # the comma after the last item, as prettier writes it
     found = [ITEM.fullmatch(part.strip()) for part in parts]
     return ["".join(m.groups("")) for m in found] if all(found) else None
 
@@ -133,12 +144,13 @@ def event_problems(event, body):
         elif cur is not None and re.match(r"^    (- | )", line):
             cur.append(line.strip())
         else:
-            return [f"cannot read the {event} trigger at `{line.strip()}`; write one `key: [a, b]` per line"]
+            return [f"cannot read the {event} trigger at `{line.strip()}`; "
+                    "write each key plain, with one `- name` per line under it"]
     problems = []
     for key, value in keys.items():
         found = items(value) if key in ("branches", "types") else []
         if found is None:
-            problems.append(f"cannot read `{key}` of the {event} trigger; write `{key}: [a, b]`")
+            problems.append(f"cannot read `{key}` of the {event} trigger; write one `- name` per line under it")
         elif key == "branches":
             if not covers_main(found):
                 problems.append(f"the {event} trigger has `branches` without main")
@@ -250,12 +262,15 @@ def merge_job_permissions(lines):
 
 
 def check_order(name, resolve, wait, squash_steps, fails):
-    """The wait reads the resolved list, and every squash step requires that the wait passed."""
+    """The wait reads the resolved list and is the bare call, and every squash step requires that
+    the wait step passed."""
     source = re.escape(f"steps.{step_key(resolve, 'id')}.outputs.list")
     uses = [l for l in wait if "REQUIRED_CONTEXTS" in code_of(l)]
     if len(uses) != 1 or not re.fullmatch(
             rf"""\s+REQUIRED_CONTEXTS:\s*(["']?)\$\{{\{{\s*{source}\s*\}}\}}\1""", uncomment(uses[0])):
         fails.append(f"{name}: the wait step must set REQUIRED_CONTEXTS once, from the `list` output of the resolve step")
+    if step_key(wait, "run") != WAIT_CALL:
+        fails.append(f"{name}: the wait step's `run` must be exactly `{WAIT_CALL}` (its exit status decides the merge)")
     passed = re.compile(rf"steps\.{re.escape(step_key(wait, 'id') or '<no id>')}\.outcome\s*==\s*'success'")
     for squash in squash_steps:
         cond = step_key(squash, "if")
@@ -282,6 +297,12 @@ def check_merge_workflow(name, required, fails):
     for no, line in code:
         if "--admin" in code_of(line):
             fails.append(f"{name}:{no}: contains `--admin`")
+        # `gh pr merge` in backticks inside a single-quoted string is text for a reader
+        if RAW_MERGE.search(re.sub(r"'[^']*'", lambda m: re.sub(r"`gh pr merge\b[^`]*`", "", m.group()), code_of(line))):
+            fails.append(f"{name}:{no}: runs `gh pr merge` itself; merge only with `{MERGE_CALL}`")
+        if "gh-merge-pr-with-retry.sh" in code_of(line) and not MERGE_LINE.fullmatch(uncomment(line)):
+            fails.append(f"{name}:{no}: names gh-merge-pr-with-retry.sh in another form; "
+                         f"write `{MERGE_CALL}` as the whole line")
     lines = text.splitlines()
     perms = merge_job_permissions(lines)
     for scope, pattern in SCOPES:

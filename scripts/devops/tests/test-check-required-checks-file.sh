@@ -73,7 +73,11 @@ jobs:
           REQUIRED_CONTEXTS: \${{ steps.required_contexts.outputs.list }}
         run: bash scripts/devops/wait-required-checks.sh
       - if: steps.wait_checks.outcome == 'success'
-        run: MATCH_HEAD=\"\$HEAD_SHA\" bash scripts/devops/gh-merge-pr-with-retry.sh
+        run: |
+          MATCH_HEAD=\"\$HEAD_SHA\" \\
+            bash scripts/devops/gh-merge-pr-with-retry.sh
+      - run: |
+          printf 'merge it by hand (\`gh pr merge --squash\`)'
 "
 
 # $1 case name; $2 list; $3 ci.yml; $4 auto-merge; $5 owner-verdict ("-" = leave the file out).
@@ -205,6 +209,18 @@ assert_red "globs that do not cover main -> refused" --contains "$NO_MAIN" \
   -- run_guard "$(trigger_case globother "    branches: ['release/**', 'main-*']")"
 assert_red "main excluded by a later pattern -> refused" --contains "$NO_MAIN" \
   -- run_guard "$(trigger_case globnot "    branches: ['**', '!main']")"
+assert_green "a glob with a literal part that covers main" --contains "OK: 2" \
+  -- run_guard "$(trigger_case globm "    branches: ['m*']")"
+assert_red "main excluded by a glob with a literal part -> refused" --contains "$NO_MAIN" \
+  -- run_guard "$(trigger_case globmnot "    branches: ['**', '!m*']")"
+# Patterns the guard does not evaluate: they never cover main, and with \`!\` they exclude it.
+NOT_READ="'mai?n', 'mai+n', '[m]ain', '\\main'"
+assert_red "branches with only patterns that are not evaluated -> refused" --contains "$NO_MAIN" \
+  -- run_guard "$(trigger_case patonly "    branches: [$NOT_READ]")"
+assert_green "main next to patterns that are not evaluated" --contains "OK: 2" \
+  -- run_guard "$(trigger_case patmain "    branches: [main, $NOT_READ]")"
+assert_red "an excluding pattern that is not evaluated -> refused" --contains "$NO_MAIN" \
+  -- run_guard "$(trigger_case patnot "    branches: ['**', '!mai?n']")"
 
 # F2: `types`, and the forms of `on:` that cannot be read (#1862).
 for type in opened synchronize reopened; do
@@ -215,6 +231,18 @@ done
 assert_green "types with the three defaults (a flow list on its own line)" --contains "OK: 2" \
   -- run_guard "$(trigger_case typesok "    types:
       [opened, synchronize, reopened, labeled]")"
+# CR-M-1: prettier wraps a long flow list like this, with a comma after the last item.
+assert_green "a types list wrapped by prettier" --contains "OK: 2" \
+  -- run_guard "$(trigger_case typeswrap "    types:
+      [
+        opened,
+        synchronize,
+        reopened,
+        ready_for_review,
+      ]
+    branches: [main,]")"
+assert_red "an empty item inside a list -> refused" --contains "ci.yml: cannot read \`types\` of the pull_request trigger" \
+  -- run_guard "$(trigger_case typeshole "    types: [opened, , synchronize, reopened]")"
 assert_red "a quoted key in the trigger -> refused" --contains "ci.yml: cannot read the pull_request trigger" \
   -- run_guard "$(trigger_case prquoted "    'paths': [x]")"
 ON_BLOCK="on:
@@ -245,7 +273,7 @@ assert_red "owner-verdict's squash not gated on the wait outcome -> refused" --c
   -- run_guard "$(case_of nooutcome "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/steps.wait_checks.outcome/steps.other.outcome}")"
 assert_red "a wait step without an id -> refused" --contains "auto-merge-on-label.yml: $WAIT_MSG" \
   -- run_guard "$(case_of noid "$LIST_OK" "$CI_OK" "${AUTO_OK/- id: wait_checks/- name: wait}" "$OWNER_OK")"
-# These conditions hold the wait outcome as well: only their form is refused.
+# These conditions name the wait outcome too; each case asserts the message about their form.
 assert_red "|| in the squash if -> refused" --contains "$IF_MSG" \
   -- run_guard "$(if_case ifor "steps.a.outcome == 'x' || steps.b.outcome == 'x'$AND_WAIT")"
 assert_red "|| on the second line of the squash if -> refused" --contains "$IF_MSG" \
@@ -272,6 +300,31 @@ assert_red "a second squash step without the wait outcome -> refused" --contains
   -- run_guard "$(case_of twosquash "$LIST_OK" "$CI_OK" "$AUTO_OK
       - run: bash scripts/devops/gh-merge-pr-with-retry.sh
 " "$OWNER_OK")"
+# The exit status of the wait script is the outcome of the wait step (SR-M-1).
+WAIT_SH="bash scripts/devops/wait-required-checks.sh"
+BARE_MSG="the wait step's \`run\` must be exactly \`$WAIT_SH\`"
+assert_red "auto-merge's wait with || true -> refused" --contains "auto-merge-on-label.yml: $BARE_MSG" \
+  -- run_guard "$(case_of waittrue "$LIST_OK" "$CI_OK" "${AUTO_OK/"$WAIT_SH"/"$WAIT_SH || true"}" "$OWNER_OK")"
+assert_red "owner-verdict's wait with a line after it -> refused" --contains "owner-verdict-merge.yml: $BARE_MSG" \
+  -- run_guard "$(case_of waitblock "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"$WAIT_SH"/"|
+          $WAIT_SH
+          echo waited"}")"
+
+# A merge goes only through the shared script (SR-M-2).
+RAW_MSG="runs \`gh pr merge\` itself"
+FORM_MSG="names gh-merge-pr-with-retry.sh in another form"
+assert_red "a raw gh pr merge step -> refused" --contains "$RAW_MSG" \
+  -- run_guard "$(case_of rawmerge "$LIST_OK" "$CI_OK" "$AUTO_OK      - run: gh pr merge 1 --squash
+" "$OWNER_OK")"
+assert_red "a raw gh pr merge in a second job -> refused" --contains "$RAW_MSG" \
+  -- run_guard "$(case_of rawjob "$LIST_OK" "$CI_OK" "$AUTO_OK" "$OWNER_OK  second:
+    runs-on: x
+    steps:
+      - run: gh pr merge 1 --squash
+")"
+assert_red "the merge script run by sh -> refused" --contains "$FORM_MSG" \
+  -- run_guard "$(case_of shmerge "$LIST_OK" "$CI_OK" "$AUTO_OK      - run: sh scripts/devops/gh-merge-pr-with-retry.sh
+" "$OWNER_OK")"
 SQUASH_RUN="        run: bash scripts/devops/gh-merge-pr-with-retry.sh"
 assert_green "comments at a lower indent stay in their step" --contains "OK: 2" \
   -- run_guard "$(case_of comment "$LIST_OK" "$CI_OK" "${AUTO_OK/"$SQUASH_RUN"/"    # a comment
@@ -289,6 +342,10 @@ LIST_ENV="steps.required_contexts.outputs.list"
 LIST_MSG="the wait step must set REQUIRED_CONTEXTS once, from the \`list\` output of the resolve step"
 assert_red "REQUIRED_CONTEXTS from another step -> refused" --contains "auto-merge-on-label.yml: $LIST_MSG" \
   -- run_guard "$(case_of listother "$LIST_OK" "$CI_OK" "${AUTO_OK/"$LIST_ENV"/steps.other.outputs.list}" "$OWNER_OK")"
+LIST_LINE="          REQUIRED_CONTEXTS: \${{ $LIST_ENV }}
+"
+assert_red "a wait step without REQUIRED_CONTEXTS -> refused" --contains "auto-merge-on-label.yml: $LIST_MSG" \
+  -- run_guard "$(case_of listmissing "$LIST_OK" "$CI_OK" "${AUTO_OK/"$LIST_LINE"/}" "$OWNER_OK")"
 WAIT_RUN="run: bash scripts/devops/wait"
 assert_red "REQUIRED_CONTEXTS set again in the wait command -> refused" --contains "owner-verdict-merge.yml: $LIST_MSG" \
   -- run_guard "$(case_of listagain "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"$WAIT_RUN"/"run: REQUIRED_CONTEXTS=x bash scripts/devops/wait"}")"

@@ -672,10 +672,25 @@ more term in its squash `if`. Each shape has one case in
    backslashes. A trailing comment after a job `name:` is not part of the name.
 5. F4: the wait step sets `REQUIRED_CONTEXTS` once, from the `list` output of the resolve step.
 
+Review set 1 of PR #1867 added to these criteria:
+
+- To 1 (SR-M-1, CR-L-2): the wait step's `run` is exactly the call of `wait-required-checks.sh`, so its exit
+  status is the outcome of the step.
+- To 1 (SR-M-2, CR-L-2): a merge goes only through `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
+  line. A line that runs `gh pr merge`, or names the script in another form, is refused in every job.
+- To 2 and 3 (CR-M-1): a comma after the last item of a flow list is read, because prettier writes it. An
+  empty item elsewhere is refused.
+
+Boundary: the guard catches an accidental or careless edit of the two merge workflows and the list. It is a
+text check, not a defence against a writer who disguises a command on purpose. What covers that: a pull
+request that touches `.github/workflows/**` is never auto-merged.
+
 Assumptions:
 
 - A1 (#1862): a `branches` pattern with `?`, `+`, `[]` or a backslash is not evaluated: it does not cover
   `main`, and with `!` it excludes it. No workflow uses one.
 - A1 (#1862): the squash `if` rule lists the allowed terms, not the refused ones, so an unknown form is
   refused too. The old `continue-on-error` rule is gone: the outcome term is now always required.
+- A1 (#1862): the guard is a text check for accidental or careless edits, not for a command disguised on
+  purpose; for that, a pull request that touches `.github/workflows/**` is never auto-merged.
 - A1 (#1862): no YAML library: CI runs the guard with the runner's plain `python3`.
