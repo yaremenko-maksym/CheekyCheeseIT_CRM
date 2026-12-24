@@ -1,8 +1,12 @@
 import type { Page, Route } from '@playwright/test'
 import { test, expect, PROJECTS, USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { onEveryWidth } from './fixtures/screen-check'
+import { jsonValid } from './fixtures/route-helpers'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { expectNoDuplicates, recordNetwork } from '../fixtures/network-log'
+import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
+import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
+import { projectDetailSchema, projectSchema } from '../../../packages/shared/src/schemas/projects'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -537,6 +541,15 @@ const REFUSED = [
   }),
 ]
 
+/** Answers in the shape the real API gives; `jsonValid` fails the test when a mock drifts from it. */
+const giveList = (r: Route, rows: unknown[]) => jsonValid(r, projectSchema.array(), rows)
+const giveDetail = (r: Route, over: Record<string, unknown> = {}) =>
+  jsonValid(r, projectDetailSchema, { ...DETAIL, ...over })
+const refuse = (r: Route, status: 404 | 500) => {
+  const code = status === 404 ? 'PROJECT_NOT_FOUND' : 'GENERIC'
+  return jsonValid(r, apiErrorEnvelopeSchema, { statusCode: status, code, message: code }, status)
+}
+
 test.describe('Projects list v2', () => {
   const content = (page: Page) => page.getByTestId('app-content')
   const serve = (page: Page, reply: (route: Route) => unknown) =>
@@ -578,7 +591,7 @@ test.describe('Projects list v2', () => {
       })
       await serve(page, async (r) => {
         await gate
-        await r.fulfill({ json: LIST })
+        await giveList(r, LIST)
       })
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/projects')
@@ -609,13 +622,13 @@ test.describe('Projects list v2', () => {
   })
 
   const STATES: [name: string, query: string, testId: string, reply: (r: Route) => unknown][] = [
-    ['list-active', '', 'projects-list', (r) => r.fulfill({ json: LIST })],
+    ['list-active', '', 'projects-list', (r) => giveList(r, LIST)],
     ['list-loading', '', 'projects-skeleton', () => new Promise(() => {})],
-    ['list-empty', '', 'projects-empty', (r) => r.fulfill({ json: [] })],
-    ['list-error', '', 'projects-fetch-error', (r) => r.fulfill({ status: 500, json: {} })],
-    ['list-pending', '?status=PENDING', 'projects-list', (r) => r.fulfill({ json: PENDING })],
-    ['list-rejected', '?status=REJECTED', 'projects-list', (r) => r.fulfill({ json: REFUSED })],
-    ['list-archive-empty', '?status=ARCHIVED', 'projects-empty', (r) => r.fulfill({ json: [] })],
+    ['list-empty', '', 'projects-empty', (r) => giveList(r, [])],
+    ['list-error', '', 'projects-fetch-error', (r) => refuse(r, 500)],
+    ['list-pending', '?status=PENDING', 'projects-list', (r) => giveList(r, PENDING)],
+    ['list-rejected', '?status=REJECTED', 'projects-list', (r) => giveList(r, REFUSED)],
+    ['list-archive-empty', '?status=ARCHIVED', 'projects-empty', (r) => giveList(r, [])],
   ]
   for (const [name, query, testId, reply] of STATES) {
     test(`${name}: fits every width`, async ({ asAdmin: page }) => {
@@ -627,7 +640,7 @@ test.describe('Projects list v2', () => {
   }
 
   test('list-no-match and list-offline: fit every width', async ({ asAdmin: page, context }) => {
-    await serve(page, (r) => r.fulfill({ json: LIST }))
+    await serve(page, (r) => giveList(r, LIST))
     await page.goto('/projects')
     await page.getByTestId('projects-search-input').fill('zzz')
     await expect(page.getByTestId('projects-no-match')).toBeVisible()
@@ -639,7 +652,7 @@ test.describe('Projects list v2', () => {
   })
 
   test('list-senior: the share and both answers fit every width', async ({ asSenior: page }) => {
-    await serve(page, (r) => r.fulfill({ json: PENDING }))
+    await serve(page, (r) => giveList(r, PENDING))
     await page.goto('/projects?status=PENDING')
     await expect(page.getByTestId('projects-list')).toBeVisible()
     await onEveryWidth(page, 'list-senior', content(page))
@@ -664,12 +677,22 @@ const DETAIL = {
       id: USERS.senior.id,
       displayName: USERS.senior.displayName,
       email: USERS.senior.email,
-      avatar: null,
+      avatarUrl: null,
+      avatarDocumentId: null,
       role: 'SENIOR',
+      profileNavigable: true,
     },
     hrs: [],
     juniors: [],
-    drop: { id: DROP_ID, displayName: 'Marta Drop', avatarUrl: null, avatarDocumentId: null },
+    drop: {
+      id: DROP_ID,
+      displayName: 'Marta Drop',
+      email: 'marta.drop@example.com',
+      avatarUrl: null,
+      avatarDocumentId: null,
+      role: 'DROP',
+      dropSharePercent: 5,
+    },
   },
 }
 const WAITING_SHARE = {
@@ -697,11 +720,11 @@ test.describe('Project detail v2', () => {
       asAdmin: page,
     }) => {
       const patches: string[] = []
-      await serve(page, (r) => r.fulfill({ json: DETAIL }))
+      await serve(page, (r) => giveDetail(r))
       await page.route(`${API_GLOB}/projects/${DETAIL_ID}`, (r) => {
         if (r.request().method() !== 'PATCH') return r.fallback()
         patches.push(r.request().postData() ?? '')
-        return r.fulfill({ json: DETAIL })
+        return giveDetail(r)
       })
       await page.setViewportSize({ width, height: 900 })
       const log = recordNetwork(page)
@@ -722,7 +745,7 @@ test.describe('Project detail v2', () => {
     test(`${width}px: the head and the tabs stay in place from tab to tab`, async ({
       asAdmin: page,
     }) => {
-      await serve(page, (r) => r.fulfill({ json: DETAIL }))
+      await serve(page, (r) => giveDetail(r))
       await page.setViewportSize({ width, height: 900 })
       await open(page)
       const places = async () => ({
@@ -741,7 +764,7 @@ test.describe('Project detail v2', () => {
   }
 
   test('crossing the breakpoints asks nothing and keeps the tab', async ({ asAdmin: page }) => {
-    await serve(page, (r) => r.fulfill({ json: DETAIL }))
+    await serve(page, (r) => giveDetail(r))
     await page.setViewportSize({ width: 1440, height: 900 })
     await open(page)
     await page.getByTestId('tab-finance').click()
@@ -757,7 +780,7 @@ test.describe('Project detail v2', () => {
   })
 
   test('long notes show three lines until asked for more', async ({ asAdmin: page }) => {
-    await serve(page, (r) => r.fulfill({ json: DETAIL }))
+    await serve(page, (r) => giveDetail(r))
     await page.setViewportSize({ width: 375, height: 900 })
     await open(page)
     const notes = page.getByTestId('project-notes-text')
@@ -773,7 +796,7 @@ test.describe('Project detail v2', () => {
   })
 
   test('detail tabs: overview, team and finance fit every width', async ({ asAdmin: page }) => {
-    await serve(page, (r) => r.fulfill({ json: { ...DETAIL, pendingSeniorShare: WAITING_SHARE } }))
+    await serve(page, (r) => giveDetail(r, { pendingSeniorShare: WAITING_SHARE }))
     await open(page)
     for (const tab of ['overview', 'members', 'finance']) {
       await page.getByTestId(`tab-${tab}`).click()
@@ -783,9 +806,7 @@ test.describe('Project detail v2', () => {
   })
 
   test('detail-archived: fits every width', async ({ asAdmin: page }) => {
-    await serve(page, (r) =>
-      r.fulfill({ json: { ...DETAIL, archivedAt: '2026-05-10T00:00:00.000Z' } }),
-    )
+    await serve(page, (r) => giveDetail(r, { archivedAt: '2026-05-10T00:00:00.000Z' }))
     await open(page)
     await expect(page.getByTestId('project-unarchive-button')).toBeVisible()
     await onEveryWidth(page, 'detail-archived', scroller(page), nothingCut(page))
@@ -794,7 +815,7 @@ test.describe('Project detail v2', () => {
   test('detail-share-banner: the senior reads both numbers on every width', async ({
     asSenior: page,
   }) => {
-    await serve(page, (r) => r.fulfill({ json: { ...DETAIL, pendingSeniorShare: WAITING_SHARE } }))
+    await serve(page, (r) => giveDetail(r, { pendingSeniorShare: WAITING_SHARE }))
     await open(page)
     await expect(page.getByTestId('pending-share-becomes')).toHaveText('30%')
     await onEveryWidth(page, 'detail-share-banner', scroller(page), nothingCut(page))
@@ -802,8 +823,8 @@ test.describe('Project detail v2', () => {
 
   const FAILURES: [name: string, testId: string, reply: (r: Route) => unknown][] = [
     ['detail-loading', 'project-detail-skeleton', () => new Promise(() => {})],
-    ['detail-error', 'project-load-error', (r) => r.fulfill({ status: 500, json: {} })],
-    ['detail-not-found', 'project-not-found', (r) => r.fulfill({ status: 404, json: {} })],
+    ['detail-error', 'project-load-error', (r) => refuse(r, 500)],
+    ['detail-not-found', 'project-not-found', (r) => refuse(r, 404)],
   ]
   for (const [name, testId, reply] of FAILURES) {
     test(`${name}: fits every width`, async ({ asAdmin: page }) => {
@@ -818,9 +839,9 @@ test.describe('Project detail v2', () => {
     asAdmin: page,
   }) => {
     let fail = true
-    await serve(page, (r) => r.fulfill({ json: DETAIL }))
+    await serve(page, (r) => giveDetail(r))
     await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
-      fail ? r.fulfill({ status: 500, json: {} }) : r.fulfill({ json: [] }),
+      fail ? refuse(r, 500) : jsonValid(r, transactionSchema.array(), []),
     )
     await open(page)
     await page.getByTestId('tab-finance').click()
