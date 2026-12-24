@@ -192,8 +192,8 @@ export function TeamDetailHeader({
             <Trans>Архівувати</Trans>
           </Button>
         )}
-        {/* The API restores a drop's team together with its active drop; without one it only refuses. */}
-        {canArchive && team.archivedAt && (!isDropTeam || dropOwner) && (
+        {/* The API restores a team together with its active drop or senior; without one it only refuses. */}
+        {canArchive && team.archivedAt && (isDropTeam ? dropOwner : activeSenior) && (
           <TeamUnarchiveHeaderButton teamId={team.id} isDropTeam={team.type === 'DROP'} />
         )}
       </div>
