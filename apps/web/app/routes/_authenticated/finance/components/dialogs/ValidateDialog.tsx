@@ -7,12 +7,12 @@ import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -165,6 +165,8 @@ export function ValidateDialog({
       isCurrent: startWrite(),
     })
 
+  const isRejecting = mutation.variables?.payload.action === 'reject'
+
   return (
     <>
       <Dialog
@@ -222,7 +224,7 @@ export function ValidateDialog({
                     <span className="text-muted-foreground">{t`Курс (USD)`}</span>
                     <span className="text-xs text-muted-foreground">
                       {fmtRate(tx.currency, rates)}
-                      <span className="ml-1.5 opacity-50">{t`· НБУ`}</span>
+                      <span className="ml-1.5">{t`НБУ`}</span>
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -272,7 +274,7 @@ export function ValidateDialog({
               <Textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder={t`Вкажіть причину у разі відмови…`}
+                placeholder={t`Вкажіть причину у разі відмови`}
                 rows={2}
                 className="text-sm resize-none"
               />
@@ -281,7 +283,7 @@ export function ValidateDialog({
             {error && <p className="text-xs text-destructive">{error}</p>}
           </CrmDialogBody>
 
-          <CrmDialogFooter>
+          <WriteDialogFooter>
             <Button
               variant="outline"
               onClick={handleDialogClose}
@@ -289,27 +291,25 @@ export function ValidateDialog({
             >
               {t`Скасувати`}
             </Button>
-            <Button
+            <WriteButton
               variant="destructive"
               onClick={() => send('reject')}
-              disabled={mutation.isPending || !reason.trim()}
+              isPending={mutation.isPending && isRejecting}
+              disabled={(mutation.isPending && !isRejecting) || !reason.trim()}
               data-testid="validate-transaction-reject"
             >
               {t`Відхилити`}
-            </Button>
+            </WriteButton>
             {/* AC2: счётчик на кнопке; при клике — AlertDialog confirm-попап */}
-            <Button
+            <WriteButton
               onClick={() => setShowConfirm(true)}
-              disabled={mutation.isPending}
+              isPending={mutation.isPending && !isRejecting}
+              disabled={mutation.isPending && isRejecting}
               data-testid="validate-transaction-confirm"
             >
-              {mutation.isPending
-                ? t`Збереження…`
-                : remainingCount > 1
-                  ? t`Підтвердити (${remainingCount})`
-                  : t`Підтвердити`}
-            </Button>
-          </CrmDialogFooter>
+              {remainingCount > 1 ? t`Підтвердити (${remainingCount})` : t`Підтвердити`}
+            </WriteButton>
+          </WriteDialogFooter>
         </CrmDialogContent>
       </Dialog>
 

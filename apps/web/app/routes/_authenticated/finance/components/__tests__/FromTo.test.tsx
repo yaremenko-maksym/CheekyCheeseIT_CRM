@@ -75,7 +75,7 @@ type Side = { text: string; link: 'user' | null }
 function renderSides(tx: TransactionDto): Side[] | 'dash-only' {
   const { container } = render(<FromTo tx={tx} />, { wrapper: I18nTestProvider })
   // Positional (sender vs receiver) structure is the contract here; the two
-  // sides can carry identical text («—»), so text queries cannot tell them apart.
+  // sides can carry identical text («Не вказано»), so text queries cannot tell them apart.
   // eslint-disable-next-line testing-library/no-node-access
   const root = container.firstElementChild as HTMLElement
   if (root.tagName === 'SPAN') return 'dash-only'
@@ -125,7 +125,7 @@ describe('FromTo — fully populated row', () => {
 })
 
 describe('FromTo — empty row (fallback labels)', () => {
-  const D = '—'
+  const D = 'Не вказано'
   const BRAND = 'CheekyCheeseIT'
   const COMPANY = 'Рахунок компанії'
   const cases: Array<[TransactionDto['type'], string, string]> = [
@@ -152,14 +152,14 @@ describe('FromTo — empty row (fallback labels)', () => {
   it('ADMIN_INCOME / SENIOR_INCOME fall back to the project name when senderLabel is absent', () => {
     for (const type of ['ADMIN_INCOME', 'SENIOR_INCOME'] as const) {
       const sides = renderSides(makeTx({ type, projectName: 'Acme' }))
-      expect(sides).toEqual([A('Acme'), A('—')])
+      expect(sides).toEqual([A('Acme'), A('Не вказано')])
     }
   })
 
   it('ADMIN_INCOME prefers senderLabel over the project name', () => {
     expect(
       renderSides(makeTx({ type: 'ADMIN_INCOME', senderLabel: 'Client', projectName: 'Acme' })),
-    ).toEqual([A('Client'), A('—')])
+    ).toEqual([A('Client'), A('Не вказано')])
   })
 
   it('a placeholder type renders a lone dash, no arrow', () => {
@@ -222,7 +222,7 @@ describe('FromTo — PAYOUT_CONFIRMED method marker', () => {
   it('PAYOUT_ADMIN shares the marker mapping', () => {
     expect(
       renderSides(makeTx({ type: 'PAYOUT_ADMIN', senderLabel: 'PAYOUT_METHOD:CASH' })),
-    ).toEqual([A('Виплата готівкою'), A('—')])
+    ).toEqual([A('Виплата готівкою'), A('Не вказано')])
   })
 
   it('a historical row with a senderId still renders the user party', () => {
@@ -245,13 +245,13 @@ describe('FromTo — PAYOUT_CONFIRMED method marker', () => {
       renderSides(
         makeTx({ type: 'PAYOUT_CONFIRMED', senderId: S_ID, senderLabel: 'PAYOUT_METHOD:CASH' }),
       ),
-    ).toEqual([A('PAYOUT_METHOD:CASH'), A('—')])
+    ).toEqual([A('PAYOUT_METHOD:CASH'), A('Не вказано')])
   })
 
   it('a label without the marker prefix passes through unchanged', () => {
     expect(renderSides(makeTx({ type: 'PAYOUT_CONFIRMED', senderLabel: 'Old label' }))).toEqual([
       A('Old label'),
-      A('—'),
+      A('Не вказано'),
     ])
   })
 })
@@ -308,10 +308,10 @@ describe('Party', () => {
     expect(el.textContent).toBe('N')
   })
 
-  it('nothing at all renders a dash', () => {
+  it('nothing at all says so', () => {
     const { el } = renderParty({ id: null, name: null, label: null, type: 'user' })
     expect(el.tagName).toBe('SPAN')
-    expect(el.textContent).toBe('—')
+    expect(el.textContent).toBe('Не вказано')
   })
 })
 

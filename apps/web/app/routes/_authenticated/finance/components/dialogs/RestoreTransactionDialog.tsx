@@ -3,13 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/crm-dialog'
@@ -80,7 +80,7 @@ export function RestoreTransactionDialog({
             </p>
             {tx && (
               <p className="font-medium text-foreground">
-                {i18n._(TYPE_LABEL_MESSAGES[tx.type])} · {fmtAmount(tx.amount, tx.currency)}
+                {i18n._(TYPE_LABEL_MESSAGES[tx.type])}, {fmtAmount(tx.amount, tx.currency)}
               </p>
             )}
             {tx?.deletionReason && (
@@ -116,21 +116,22 @@ export function RestoreTransactionDialog({
             fallback={t`Не вдалося відновити транзакцію`}
           />
         </CrmDialogBody>
-        <CrmDialogFooter>
+        <WriteDialogFooter>
           <Button variant="outline" size="sm" onClick={() => handleClose()}>
             {t`Скасувати`}
           </Button>
-          <Button
+          <WriteButton
             size="sm"
             onClick={() =>
               tx && restoreMutation.mutate({ tx, reason: reason.trim(), isCurrent: startWrite() })
             }
-            disabled={restoreMutation.isPending || reason.trim().length < 3}
+            isPending={restoreMutation.isPending}
+            disabled={reason.trim().length < 3}
             data-testid="restore-tx-confirm-button"
           >
-            {restoreMutation.isPending ? t`Відновлення…` : t`Відновити`}
-          </Button>
-        </CrmDialogFooter>
+            {t`Відновити`}
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

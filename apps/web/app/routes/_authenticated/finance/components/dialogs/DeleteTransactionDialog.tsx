@@ -3,13 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/crm-dialog'
@@ -78,7 +78,7 @@ export function DeleteTransactionDialog({
                     sync by hand. */}
           <DialogDescription className="sr-only">
             <Trans>
-              Транзакцію буде прибрано з загального списку — відновити її може лише адміністратор.
+              Транзакцію буде прибрано із загального списку. Відновити її може лише адміністратор.
             </Trans>
           </DialogDescription>
         </CrmDialogHeader>
@@ -86,12 +86,12 @@ export function DeleteTransactionDialog({
           <div className="text-sm text-muted-foreground space-y-1">
             <p>
               <Trans>
-                Транзакцію буде прибрано з загального списку — відновити її може лише адміністратор.
+                Транзакцію буде прибрано із загального списку. Відновити її може лише адміністратор.
               </Trans>
             </p>
             {tx && (
               <p className="font-medium text-foreground">
-                {i18n._(TYPE_LABEL_MESSAGES[tx.type])} · {fmtAmount(tx.amount, tx.currency)}
+                {i18n._(TYPE_LABEL_MESSAGES[tx.type])}, {fmtAmount(tx.amount, tx.currency)}
               </p>
             )}
           </div>
@@ -122,22 +122,23 @@ export function DeleteTransactionDialog({
             fallback={t`Не вдалося видалити транзакцію`}
           />
         </CrmDialogBody>
-        <CrmDialogFooter>
+        <WriteDialogFooter>
           <Button variant="outline" size="sm" onClick={() => handleClose()}>
             {t`Скасувати`}
           </Button>
-          <Button
+          <WriteButton
             variant="destructive"
             size="sm"
             onClick={() =>
               tx && deleteMutation.mutate({ tx, reason: reason.trim(), isCurrent: startWrite() })
             }
-            disabled={deleteMutation.isPending || reason.trim().length < 3}
+            isPending={deleteMutation.isPending}
+            disabled={reason.trim().length < 3}
             data-testid="delete-tx-confirm-button"
           >
-            {deleteMutation.isPending ? t`Видалення…` : t`Видалити`}
-          </Button>
-        </CrmDialogFooter>
+            {t`Видалити`}
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

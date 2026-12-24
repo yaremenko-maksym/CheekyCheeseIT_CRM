@@ -9,6 +9,7 @@ import { extractOnChainTxHash, formatDate, ZOD_ERROR_MESSAGES } from '@crm/share
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -16,7 +17,6 @@ import {
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/crm-dialog'
@@ -196,15 +196,17 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
                 className="font-mono max-lg:min-h-11"
                 data-testid="check-hash-input"
               />
-              <Button
+              <WriteButton
                 type="submit"
                 variant="outline"
-                disabled={lookup.isPending || release.isPending}
+                isPending={lookup.isPending}
+                pendingText={t`Шукаємо`}
+                disabled={release.isPending}
                 className="shrink-0 max-lg:min-h-11"
                 data-testid="check-hash-find-button"
               >
-                {lookup.isPending ? t`Шукаємо…` : t`Знайти`}
-              </Button>
+                {t`Знайти`}
+              </WriteButton>
             </div>
             {malformed && (
               <p id="check-hash-error" className="text-xs text-destructive">
@@ -249,7 +251,7 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
             </div>
           )}
         </CrmDialogBody>
-        <CrmDialogFooter>
+        <WriteDialogFooter>
           <Button
             variant="outline"
             size="sm"
@@ -260,7 +262,7 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
             {t`Закрити`}
           </Button>
           {claim && (
-            <Button
+            <WriteButton
               variant="destructive"
               size="sm"
               onClick={() => {
@@ -268,14 +270,15 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
                 releasingRef.current = true
                 release.mutate({ txHash: claim.txHash, reason: reason.trim() })
               }}
-              disabled={release.isPending || reasonTooShort}
+              isPending={release.isPending}
+              disabled={reasonTooShort}
               className="max-lg:min-h-11"
               data-testid="release-hash-confirm-button"
             >
-              {release.isPending ? t`Звільнення…` : t`Звільнити хеш`}
-            </Button>
+              {t`Звільнити хеш`}
+            </WriteButton>
           )}
-        </CrmDialogFooter>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

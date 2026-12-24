@@ -25,6 +25,7 @@ import {
   transactionBusinessDay,
 } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from './WriteDialog'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { DatePickerField } from '@/components/ui/date-picker'
@@ -33,7 +34,6 @@ import {
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -173,8 +173,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const onChainHash = extractOnChainTxHash(txHash)
   // Submit gating: a recipient is always required; CRYPTO also needs a txHash.
   // A malformed one keeps the button alive: the click shows the error under the field.
-  const canSubmit =
-    !mutation.isPending && !!recipientAdminId && (method === 'CASH' || txHash.trim() !== '')
+  const canSubmit = !!recipientAdminId && (method === 'CASH' || txHash.trim() !== '')
 
   return (
     <Dialog
@@ -290,7 +289,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 data-testid="confirm-payout-admin-select"
                 className="h-9 text-sm"
               >
-                <SelectValue placeholder={t`— оберіть отримувача —`} />
+                <SelectValue placeholder={t`Оберіть отримувача`} />
               </SelectTrigger>
               <SelectContent>
                 {recipientOptions.map((admin) => (
@@ -385,19 +384,20 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           ) : null}
         </CrmDialogBody>
 
-        <CrmDialogFooter>
+        <WriteDialogFooter>
           <Button variant="outline" onClick={handleClose} data-testid="confirm-payout-cancel">
             <Trans>Скасувати</Trans>
           </Button>
-          <Button
+          <WriteButton
             onClick={handleSubmit}
+            isPending={mutation.isPending}
             disabled={!canSubmit}
             data-testid="confirm-payout-submit"
             data-track="confirm-payout"
           >
-            {mutation.isPending ? <Trans>Збереження…</Trans> : <Trans>Підтвердити</Trans>}
-          </Button>
-        </CrmDialogFooter>
+            <Trans>Підтвердити</Trans>
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

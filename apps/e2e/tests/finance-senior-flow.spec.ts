@@ -343,7 +343,7 @@ test.describe('SENIOR INCOME — шаг 2а: отклонение транзак
     // textarea — verified against the catalog, not a hardcoded literal.
     const uk = await loadMessages('uk')
     await page
-      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови…'))
+      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови'))
       .fill('Чек нечитаем')
     await expect(page.getByTestId('validate-transaction-reject')).not.toBeDisabled()
   })
@@ -378,7 +378,7 @@ test.describe('SENIOR INCOME — шаг 2а: отклонение транзак
     await page.getByTestId(`tx-row-validate-${pendingTx.id}`).click()
     const uk = await loadMessages('uk')
     await page
-      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови…'))
+      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови'))
       .fill('Чек нечитаем')
     await page.getByTestId('validate-transaction-reject').click()
 
@@ -986,7 +986,7 @@ test.describe('SENIOR INCOME — полный сквозной флоу', () => 
     await adminPage.getByTestId(`tx-row-validate-${pendingTx.id}`).click()
     const uk = await loadMessages('uk')
     await adminPage
-      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови…'))
+      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови'))
       .fill('Нет чека')
     await adminPage.getByTestId('validate-transaction-reject').click()
     await expect(adminPage.getByTestId('validate-transaction-dialog')).not.toBeVisible()

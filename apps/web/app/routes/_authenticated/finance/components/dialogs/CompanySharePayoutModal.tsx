@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CheckCircle2, Loader2 } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { TransactionDto } from '@crm/shared'
@@ -10,6 +10,7 @@ import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
 import {
@@ -17,7 +18,6 @@ import {
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -550,7 +550,7 @@ export function CompanySharePayoutModal({
                       className="text-[11px] text-muted-foreground"
                     >
                       <Trans>
-                        Найраніша доступна дата —{' '}
+                        Найраніша доступна дата:{' '}
                         {formatDate(`${minPayoutDate}T00:00:00.000Z`, locale)}.
                       </Trans>
                     </p>
@@ -698,11 +698,11 @@ export function CompanySharePayoutModal({
                 (CrmDialogFooter default) and ARE the whole touch target here
                 (unlike the banner, where a larger outer <button> already
                 covers it) — 44px floor only below sm, desktop unaffected. */}
-            <CrmDialogFooter>
+            <WriteDialogFooter>
               <Button variant="outline" onClick={handleClose} className="max-sm:min-h-11">
                 <Trans>Скасувати</Trans>
               </Button>
-              <Button
+              <WriteButton
                 data-testid="company-share-create-payout"
                 onClick={() =>
                   createMutation.mutate({
@@ -711,16 +711,13 @@ export function CompanySharePayoutModal({
                     isCurrent: startWrite(),
                   })
                 }
-                disabled={selected.size === 0 || createMutation.isPending}
+                isPending={createMutation.isPending}
+                disabled={selected.size === 0}
                 className="max-sm:min-h-11"
               >
-                {createMutation.isPending ? (
-                  <Trans>Створення…</Trans>
-                ) : (
-                  <Trans>Створити заявку на виплату</Trans>
-                )}
-              </Button>
-            </CrmDialogFooter>
+                <Trans>Створити заявку на виплату</Trans>
+              </WriteButton>
+            </WriteDialogFooter>
           </>
         ) : (
           <>
@@ -748,7 +745,7 @@ export function CompanySharePayoutModal({
                       </p>
                       <p className="text-[11px] text-muted-foreground">
                         <Trans>
-                          Гроші ще не надіслано — переведіть суму та вкажіть хеш транзакції нижче.
+                          Гроші ще не надіслано. Перекажіть суму та вкажіть хеш транзакції нижче.
                         </Trans>
                       </p>
                     </div>
@@ -758,7 +755,7 @@ export function CompanySharePayoutModal({
               </div>
             </CrmDialogBody>
 
-            <CrmDialogFooter>
+            <WriteDialogFooter>
               <Button
                 variant="outline"
                 onClick={handleClose}
@@ -768,23 +765,17 @@ export function CompanySharePayoutModal({
                 <Trans>Закрити</Trans>
               </Button>
               {!isPaid && paymentState.onChainStatus !== 'confirmed' && (
-                <Button
+                <WriteButton
                   data-testid="company-share-submit-payment"
                   onClick={paymentState.submitPayment}
+                  isPending={paymentState.payMutation.isPending}
                   disabled={paymentState.submitDisabled}
                   className="max-sm:min-h-11"
                 >
-                  {paymentState.payMutation.isPending ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      <Trans>Перевірка…</Trans>
-                    </>
-                  ) : (
-                    <Trans>Підтвердити оплату</Trans>
-                  )}
-                </Button>
+                  <Trans>Підтвердити оплату</Trans>
+                </WriteButton>
               )}
-            </CrmDialogFooter>
+            </WriteDialogFooter>
           </>
         )}
       </CrmDialogContent>

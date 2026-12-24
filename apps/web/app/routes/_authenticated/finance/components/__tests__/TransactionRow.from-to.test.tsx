@@ -119,7 +119,7 @@ describe('TransactionRow — FromTo (fix/payout-drop-from-to)', () => {
     // The literal 'COMPANY' backend marker is normalized to the localized alias.
     expect(screen.getByText('Рахунок компанії')).toBeInTheDocument()
     expect(screen.getByText(DROP_NAME)).toBeInTheDocument()
-    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    expect(screen.queryByText('Не вказано')).not.toBeInTheDocument()
   })
 
   it('PAYOUT_DROP (ADMIN_PERSONAL-funded) shows the paying admin AND the drop', () => {
@@ -133,7 +133,7 @@ describe('TransactionRow — FromTo (fix/payout-drop-from-to)', () => {
 
     expect(screen.getByText(ADMIN_NAME)).toBeInTheDocument()
     expect(screen.getByText(DROP_NAME)).toBeInTheDocument()
-    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    expect(screen.queryByText('Не вказано')).not.toBeInTheDocument()
     // The admin sender renders as a clickable profile link (id + name present)
     // — Party() only emits <Link> when both id and name are truthy.
     expect(screen.getByText(ADMIN_NAME).tagName).toBe('A')
@@ -155,7 +155,7 @@ describe('TransactionRow — FromTo (fix/payout-drop-from-to)', () => {
 
     expect(screen.getByText(DROP_NAME)).toBeInTheDocument()
     expect(screen.getByText('Рахунок компанії')).toBeInTheDocument()
-    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    expect(screen.queryByText('Не вказано')).not.toBeInTheDocument()
   })
 
   it('DIVIDEND_TO_ADMIN shows «Рахунок компанії» → the receiving admin, not a bare «—»', () => {
@@ -173,7 +173,7 @@ describe('TransactionRow — FromTo (fix/payout-drop-from-to)', () => {
 
     expect(screen.getByText('Рахунок компанії')).toBeInTheDocument()
     expect(screen.getByText(ADMIN_NAME)).toBeInTheDocument()
-    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    expect(screen.queryByText('Не вказано')).not.toBeInTheDocument()
   })
 
   it('company-funded SALARY and EXPENSE render the code as the localized alias, never raw «COMPANY»', () => {
@@ -229,7 +229,7 @@ describe('TransactionRow — FromTo (fix/payout-drop-from-to)', () => {
       }),
     )
 
-    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('Не вказано')).toBeInTheDocument()
   })
 })
 
@@ -264,7 +264,7 @@ describe('TransactionRow — FromTo masking composition (non-privileged DTO)', (
     expect(screen.getByText(DROP_NAME)).toBeInTheDocument()
     // No admin identity leaked into the render, and no bare dash.
     expect(screen.queryByText(ADMIN_NAME)).not.toBeInTheDocument()
-    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    expect(screen.queryByText('Не вказано')).not.toBeInTheDocument()
   })
 
   it('displaySenderLabel passes «CheekyCheeseIT» through unchanged (only raw «COMPANY» maps to «Рахунок компанії»)', () => {
@@ -302,7 +302,7 @@ describe('TransactionRow — pending-payout sender label (SENIOR/DROP_PENDING_PA
       expect(screen.getByText('Рахунок компанії')).toBeInTheDocument()
       expect(screen.queryByText('CheekyCheeseIT')).not.toBeInTheDocument()
       expect(screen.queryByText('COMPANY')).not.toBeInTheDocument()
-      expect(screen.queryByText('—')).not.toBeInTheDocument()
+      expect(screen.queryByText('Не вказано')).not.toBeInTheDocument()
     },
   )
 
@@ -311,7 +311,7 @@ describe('TransactionRow — pending-payout sender label (SENIOR/DROP_PENDING_PA
     (type) => {
       renderRow(makeTx({ ...pendingBase, type, senderLabel: null }))
       expect(screen.getByText('CheekyCheeseIT')).toBeInTheDocument()
-      expect(screen.queryByText('—')).not.toBeInTheDocument()
+      expect(screen.queryByText('Не вказано')).not.toBeInTheDocument()
     },
   )
 
@@ -378,14 +378,14 @@ describe('TransactionRow — MANAGER parties cell (QA-LOW-3)', () => {
   it('MANAGER: only the project link, no dangling arrow or dash', () => {
     const { container } = renderRow(stripped, 'MANAGER')
     expect(screen.getByText('Acme')).toBeInTheDocument()
-    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    expect(screen.queryByText('Не вказано')).not.toBeInTheDocument()
     // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     expect(container.querySelector('.lucide-arrow-right')).toBeNull()
   })
 
   it('ADMIN on the same row still gets the sender and receiver pair', () => {
     const { container } = renderRow(stripped, 'ADMIN')
-    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('Не вказано')).toBeInTheDocument()
     // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     expect(container.querySelector('.lucide-arrow-right')).not.toBeNull()
   })

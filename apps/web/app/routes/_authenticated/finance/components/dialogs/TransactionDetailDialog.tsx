@@ -108,7 +108,8 @@ function UserLink({
   id: string | null | undefined
   name: string | null | undefined
 }) {
-  if (!id || !name) return <span className="text-muted-foreground">{name ?? '—'}</span>
+  const { t } = useLingui()
+  if (!id || !name) return <span className="text-muted-foreground">{name ?? t`Не вказано`}</span>
   return (
     <Link
       to="/profile/$userId"
@@ -127,7 +128,8 @@ function ProjectLink({
   id: string | null | undefined
   name: string | null | undefined
 }) {
-  if (!id || !name) return <span className="text-muted-foreground">{name ?? '—'}</span>
+  const { t } = useLingui()
+  if (!id || !name) return <span className="text-muted-foreground">{name ?? t`Не вказано`}</span>
   return (
     <Link
       to="/projects/$projectId"
@@ -155,7 +157,7 @@ function TxHashLink({ hash }: { hash: string }) {
 
 // ── Type-specific content blocks ───────────────────────────────────────────────
 
-/** Localised share-source tag — «· проєкт»/«· команда»/«· за замовчуванням»,
+/** Localised share-source tag — «проєкт»/«команда»/«за замовчуванням»,
  * shared by SeniorIncomeContent and PayoutContent (same snapshot-source enum
  * as TransactionRow's own inline copy of this switch). */
 function ShareSourceTag({
@@ -172,7 +174,7 @@ function ShareSourceTag({
       data-testid={testId}
       data-share-source={source}
     >
-      · {source === 'PROJECT' ? t`проєкт` : source === 'TEAM' ? t`команда` : t`за замовчуванням`}
+      {source === 'PROJECT' ? t`проєкт` : source === 'TEAM' ? t`команда` : t`за замовчуванням`}
     </span>
   )
 }
@@ -276,7 +278,7 @@ function ExpenseContent({ tx }: { tx: TransactionDto }) {
         <UserLink id={tx.senderId} name={tx.senderName} />
       </Row>
       <Row icon={<FileText className="h-4 w-4" />} label={t`Категорія`}>
-        <span>{tx.receiverLabel ?? '—'}</span>
+        <span>{tx.receiverLabel ?? t`Не вказано`}</span>
       </Row>
       {tx.notes && (
         <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
@@ -968,7 +970,7 @@ function TransactionInfoBlock({
         <Row icon={<RefreshCw className="h-4 w-4" />} label={t`Курс (USD)`}>
           <span className="text-muted-foreground text-xs">
             {fmtRate(tx.currency, rates)}
-            <span className="ml-2 opacity-50">{t`· НБУ`}</span>
+            <span className="ml-2">{t`НБУ`}</span>
           </span>
         </Row>
       )}

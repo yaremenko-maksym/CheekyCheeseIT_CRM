@@ -16,7 +16,8 @@ export function Party({
   label: string | null | undefined
   type: 'user' | 'project'
 }) {
-  const display = name ?? label ?? '—'
+  const { t } = useLingui()
+  const display = name ?? label ?? t`Не вказано`
 
   if (id && name) {
     if (type === 'user') {
@@ -57,7 +58,7 @@ export function Party({
 export function FromTo({ tx }: { tx: TransactionDto }) {
   const { t } = useLingui()
   const parties = txParties(tx, t`Рахунок компанії`)
-  if (!parties) return <span className="text-muted-foreground">—</span>
+  if (!parties) return <span className="text-muted-foreground">{t`Не вказано`}</span>
 
   const arrow = <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
   const from = <Party {...parties.from} type="user" />

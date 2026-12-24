@@ -603,7 +603,7 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
   it('a EUR transaction with loaded rates shows the "Курс (USD)" row with "· НБУ"', async () => {
     renderDetail({ ...TX, currency: 'EUR', amount: '100.00' } as TransactionDto, 'ADMIN')
     expect(await screen.findByText('Курс (USD)')).toBeInTheDocument()
-    expect(screen.getByText('· НБУ')).toBeInTheDocument()
+    expect(screen.getByText('НБУ')).toBeInTheDocument()
   })
 
   it('a UAH transaction with loaded rates also shows the "Курс (USD)" row', async () => {

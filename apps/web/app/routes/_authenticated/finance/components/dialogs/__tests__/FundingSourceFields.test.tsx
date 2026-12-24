@@ -210,4 +210,14 @@ describe('FundingSourceFields — cash-parties load error', () => {
       ])
     }
   })
+
+  it('two places are kept while the partners load, and given back after', async () => {
+    let answer: (value: unknown) => void = () => {}
+    getMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    renderFields({ account: '' })
+    expect(await screen.findAllByTestId('fsf-payer-skeleton')).toHaveLength(2)
+    answer(ADMINS)
+    expect(await screen.findByTestId('fsf-account-admin-admin-a')).toBeInTheDocument()
+    expect(screen.queryByTestId('fsf-payer-skeleton')).toBeNull()
+  })
 })

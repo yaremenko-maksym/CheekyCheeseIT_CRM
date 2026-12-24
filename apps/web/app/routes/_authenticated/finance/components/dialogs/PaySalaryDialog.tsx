@@ -14,6 +14,7 @@ import {
 } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { translateZodMessage } from '@/lib/axios-utils'
 import { scrollToReceiptError } from '@/lib/focus-first-invalid'
@@ -23,7 +24,6 @@ import {
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -366,7 +366,7 @@ export function PaySalaryDialog({
             {sourceDateKey && (
               <p id="pay-salary-date-helper" className="text-[11px] text-muted-foreground">
                 <Trans>
-                  Найраніша доступна дата — {formatDate(`${sourceDateKey}T00:00:00.000Z`, locale)}.
+                  Найраніша доступна дата: {formatDate(`${sourceDateKey}T00:00:00.000Z`, locale)}.
                 </Trans>
               </p>
             )}
@@ -461,7 +461,7 @@ export function PaySalaryDialog({
               <span>
                 <Trans>
                   Сума відрізняється від розрахунку за курсом на {Math.round(deviation * 100)}% (
-                  {fmtAmount(expectedAmount.toFixed(2), currency)}). Перевірте, чи все правильно —
+                  {fmtAmount(expectedAmount.toFixed(2), currency)}). Перевірте, чи все правильно:
                   зарплата буде закрита повністю на введену суму.
                 </Trans>
               </span>
@@ -499,7 +499,7 @@ export function PaySalaryDialog({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               // Stryker disable next-line StringLiteral: cosmetic placeholder text, not asserted by any test in this suite (the field is optional and never validated).
-              placeholder={t`Додаткова інформація…`}
+              placeholder={t`Додаткова інформація`}
               rows={2}
               className="text-sm resize-none"
               data-testid="pay-salary-notes"
@@ -519,21 +519,18 @@ export function PaySalaryDialog({
           </p>
         )}
 
-        <CrmDialogFooter>
+        <WriteDialogFooter>
           <Button variant="outline" onClick={handleClose} data-testid="pay-salary-cancel">
             <Trans>Скасувати</Trans>
           </Button>
-          <Button
+          <WriteButton
             onClick={handleSubmit}
-            disabled={mutation.isPending}
+            isPending={mutation.isPending}
             data-testid="pay-salary-submit"
           >
-            {
-              // Stryker disable next-line StringLiteral,ConditionalExpression: submit-button copy — this suite clicks the button by testid, never asserts its label text; pinned end-to-end by finance.spec.ts's "ADMIN: выплачивает зарплату" test (`assertInCatalog(uk, 'Позначити як оплачено')`).
-              mutation.isPending ? t`Оплата…` : t`Позначити як оплачено`
-            }
-          </Button>
-        </CrmDialogFooter>
+            {t`Позначити як оплачено`}
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

@@ -170,6 +170,16 @@ export function FundingSourceFields({
               {account === u.id && <div className="h-2 w-2 rounded-full bg-primary shrink-0" />}
             </button>
           ))}
+          {/* The two partners hold their place, so nothing below moves when the list comes. */}
+          {payersQuery.isLoading &&
+            ['first', 'second'].map((place) => (
+              <div
+                key={place}
+                aria-hidden
+                className="h-[51px] animate-pulse rounded-lg border border-border bg-muted/20 motion-reduce:animate-none"
+                data-testid={`${testIdPrefix}-payer-skeleton`}
+              />
+            ))}
         </div>
 
         {/* MQA-2: a failed payer list must not pass for "only me" (or, for an ADMIN, for an

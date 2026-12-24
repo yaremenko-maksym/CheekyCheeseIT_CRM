@@ -176,7 +176,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
 
     const dialog = page.getByTestId('pay-salary-dialog')
     await expect(dialog.getByTestId('pay-salary-receipt-kept')).toContainText(
-      assertInCatalog(uk, 'Чек уже додано — він залишиться без змін. Новий додавати не потрібно.'),
+      assertInCatalog(uk, 'Чек уже додано, він залишиться без змін. Новий додавати не потрібно.'),
     )
     await expect(dialog.getByTestId('receipt-input-url-field')).toHaveCount(0)
     await dialog.getByRole('button', { name: assertInCatalog(uk, 'Позначити як оплачено') }).click()

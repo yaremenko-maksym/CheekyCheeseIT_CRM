@@ -19,6 +19,7 @@ import { useLocale } from '@/lib/i18n'
 import { getApiErrorCode } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { WriteButton } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -244,7 +245,7 @@ export function PayoutPaymentForm({
                       data-testid={`payout-detail-tx-${tx.id}`}
                     >
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium truncate">{tx.projectName ?? '—'}</p>
+                        <p className="font-medium truncate">{tx.projectName ?? t`Без проєкту`}</p>
                         <p className="text-muted-foreground">
                           <Trans>
                             #{tx.id.slice(0, 6)} від{' '}
@@ -294,7 +295,7 @@ export function PayoutPaymentForm({
                   className="text-[11px] text-muted-foreground"
                   data-testid="payout-detail-obligations-caption"
                 >
-                  <Trans>Адміністратор винен ці суми — вони не входять до виплати вище</Trans>
+                  <Trans>Адміністратор винен ці суми. Вони не входять до виплати вище</Trans>
                 </p>
                 <div className="rounded-md border border-amber-500/30 divide-y divide-amber-500/20 max-h-40 overflow-y-auto">
                   {obligationTxs.map((tx) => (
@@ -322,11 +323,11 @@ export function PayoutPaymentForm({
                           className="font-medium line-clamp-2 break-words"
                           data-testid={`payout-detail-obligation-name-${tx.id}`}
                         >
-                          {tx.receiverName ?? '—'}
+                          {tx.receiverName ?? t`Не вказано`}
                         </p>
                         <p className="text-muted-foreground">
                           <Trans>
-                            {tx.projectName ?? '—'} · #{tx.id.slice(0, 6)} від{' '}
+                            {tx.projectName ?? t`Без проєкту`}, #{tx.id.slice(0, 6)} від{' '}
                             {formatTxOrCreated(tx.txDate, tx.createdAt, locale)}
                           </Trans>
                         </p>
@@ -375,8 +376,7 @@ export function PayoutPaymentForm({
               {payoutMinDate && (
                 <p id="payout-payment-date-helper" className="text-[11px] text-muted-foreground">
                   <Trans>
-                    Найраніша доступна дата — {formatDate(`${payoutMinDate}T00:00:00.000Z`, locale)}
-                    .
+                    Найраніша доступна дата: {formatDate(`${payoutMinDate}T00:00:00.000Z`, locale)}.
                   </Trans>
                 </p>
               )}
@@ -390,7 +390,9 @@ export function PayoutPaymentForm({
                 <Trans>Хеш транзакції</Trans>
               </Label>
               <div className="flex items-center gap-2 rounded-md border border-border bg-muted/20 p-2">
-                <code className="flex-1 text-xs font-mono break-all">{payout.txHash ?? '—'}</code>
+                <code className="flex-1 text-xs font-mono break-all">
+                  {payout.txHash ?? t`Не вказано`}
+                </code>
                 {payout.txHash && (
                   <a
                     href={`https://etherscan.io/tx/${payout.txHash}`}
@@ -548,7 +550,7 @@ export function PayoutPaymentForm({
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground shrink-0" />
                   <div>
                     <p className="text-xs font-medium">
-                      <Trans>Перевірка в блокчейні…</Trans>
+                      <Trans>Перевіряємо в блокчейні</Trans>
                     </p>
                     <p className="text-[11px] text-muted-foreground">
                       <Trans>Запит до Etherscan, займе кілька секунд</Trans>
@@ -705,20 +707,16 @@ export function PayoutPaymentForm({
                 </div>
               )}
 
-              <Button
+              <WriteButton
                 variant="outline"
                 size="sm"
                 onClick={submitManual}
-                disabled={manualMutation.isPending}
+                isPending={manualMutation.isPending}
                 className="w-full mt-1"
                 data-testid="payout-detail-manual-submit"
               >
-                {manualMutation.isPending ? (
-                  <Trans>Збереження…</Trans>
-                ) : (
-                  <Trans>Підтвердити вручну</Trans>
-                )}
-              </Button>
+                <Trans>Підтвердити вручну</Trans>
+              </WriteButton>
             </div>
           )}
 

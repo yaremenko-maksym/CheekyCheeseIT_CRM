@@ -534,7 +534,7 @@ function FinancePage() {
                                 {fmtAmount(salaryTx.amount, salaryTx.currency)}
                               </td>
                               <td className="py-3 px-4 text-sm text-muted-foreground">
-                                {salaryTx.projectName ?? '—'}
+                                {salaryTx.projectName ?? t`Без проєкту`}
                               </td>
                               <td className="py-3 px-4 text-sm text-muted-foreground">
                                 {formatMonthLabel(salaryTx.salaryMonth, locale)}

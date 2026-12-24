@@ -77,7 +77,9 @@ describe('ReceiptPanel — external PDF / http:// (blocked embed → honest card
     expect(document.querySelector('object')).toBeNull()
     expect(document.querySelector('iframe')).toBeNull()
     expect(
-      screen.getByText('Чек зберігається за зовнішнім посиланням — відкриється у новій вкладці'),
+      screen.getByText(
+        'Чек зберігається за зовнішнім посиланням. Воно відкриється у новій вкладці',
+      ),
     ).toBeInTheDocument()
     const links = screen.getAllByRole('link', { name: /відкрити чек|чек зберігається/i })
     // Two links: the external card itself + the bottom "Відкрити чек" link —

@@ -411,7 +411,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(date).toHaveAttribute('min', '2026-05-01')
     expect(date).toHaveAttribute('aria-describedby', 'pay-salary-date-helper')
     expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-      'Найраніша доступна дата — 01.05.2026.',
+      'Найраніша доступна дата: 01.05.2026.',
     )
   })
 
@@ -444,7 +444,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       expect(screen.getByText('20.10.2026')).toBeInTheDocument()
       expect(picker).toHaveAttribute('min', '2026-10-20')
       expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-        'Найраніша доступна дата — 20.10.2026.',
+        'Найраніша доступна дата: 20.10.2026.',
       )
       // item (d): max(Kyiv today, floor) as an exact literal.
       expect(picker).toHaveValue('2026-10-22')
@@ -456,7 +456,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       expect(screen.getByText('21.10.2026')).toBeInTheDocument()
       expect(screen.getByTestId('pay-salary-txdate')).toHaveAttribute('min', '2026-10-21')
       expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-        'Найраніша доступна дата — 21.10.2026.',
+        'Найраніша доступна дата: 21.10.2026.',
       )
     })
 
@@ -573,7 +573,7 @@ describe('PaySalaryDialog — a row whose pay keeps its receipt (fix round 7)', 
   it('shows the kept-receipt note instead of the receipt input', async () => {
     renderDialog(KEEPS)
     expect(await screen.findByTestId('pay-salary-receipt-kept')).toHaveTextContent(
-      'Чек уже додано — він залишиться без змін. Новий додавати не потрібно.',
+      'Чек уже додано, він залишиться без змін. Новий додавати не потрібно.',
     )
     expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
   })

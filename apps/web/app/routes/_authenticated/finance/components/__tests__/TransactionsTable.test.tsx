@@ -372,9 +372,9 @@ describe('TransactionsTable', () => {
     renderTable([a, b, c])
     await chooseOption(0, 'Витрата')
     await chooseOption(1, 'Підтверджено')
-    expect(screen.getByText('Нічого не знайдено — скиньте фільтри')).toBeInTheDocument()
+    expect(screen.getByText('Нічого не знайдено. Скиньте фільтри')).toBeInTheDocument()
     expect(
-      screen.queryByText('Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»'),
+      screen.queryByText('Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»'),
     ).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
     expect(rowOrder()).toEqual(['b', 'c', 'a'])
@@ -384,9 +384,9 @@ describe('TransactionsTable', () => {
   it('shows the unfiltered empty state when there are no transactions at all', () => {
     renderTable([])
     expect(
-      screen.getByText('Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»'),
+      screen.getByText('Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»'),
     ).toBeInTheDocument()
-    expect(screen.queryByText('Нічого не знайдено — скиньте фільтри')).not.toBeInTheDocument()
+    expect(screen.queryByText('Нічого не знайдено. Скиньте фільтри')).not.toBeInTheDocument()
   })
 
   // PR #1601 QA-MED-1: a viewer without the create action (no «Нова транзакція» button) must not
@@ -395,7 +395,7 @@ describe('TransactionsTable', () => {
     renderTable([], { role: 'MANAGER', canCreate: false })
     expect(screen.getByText('Транзакцій поки немає')).toBeInTheDocument()
     expect(
-      screen.queryByText('Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»'),
+      screen.queryByText('Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»'),
     ).not.toBeInTheDocument()
   })
 
@@ -426,7 +426,7 @@ describe('TransactionsTable', () => {
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
     expect(headers).toEqual(SKELETON_HEADERS)
     expect(
-      screen.queryByText('Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»'),
+      screen.queryByText('Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»'),
     ).not.toBeInTheDocument()
   })
 

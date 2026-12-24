@@ -180,7 +180,7 @@ function PaymentStatusBadge({ status }: { status: DropPaymentStatus }) {
         <TooltipContent side="top" className="text-xs max-w-56">
           {
             // Stryker disable next-line StringLiteral: same reason as the wrapping conditional above — this text never mounts without a real hover, which is not reliably simulable here
-            t`Переказ не пройшов — зверніться до адміністратора`
+            t`Переказ не пройшов. Зверніться до адміністратора`
           }
         </TooltipContent>
       </Tooltip>
@@ -537,7 +537,7 @@ function DropPaymentsHistory({
                       </TooltipContent>
                     </Tooltip>
                   ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
+                    <span className="text-xs text-muted-foreground">{t`Без хешу`}</span>
                   )}
 
                   <PaymentStatusBadge status={p.status} />

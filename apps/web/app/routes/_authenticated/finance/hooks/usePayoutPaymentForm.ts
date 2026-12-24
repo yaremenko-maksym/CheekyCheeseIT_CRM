@@ -226,8 +226,7 @@ export function usePayoutPaymentForm(
   const isSimulate = SHOW_DEV_SIMULATE && (simulateMode === 'success' || simulateMode === 'error')
   const realModeBlocked = SHOW_DEV_SIMULATE && simulateMode === 'real'
   // A malformed hash keeps the button enabled: the attempt to submit shows the error.
-  const submitDisabled =
-    payMutation.isPending || realModeBlocked || (!isSimulate && !txHash.trim())
+  const submitDisabled = realModeBlocked || (!isSimulate && !txHash.trim())
 
   function submitPayment() {
     if (!payoutId || payHash.check()) return

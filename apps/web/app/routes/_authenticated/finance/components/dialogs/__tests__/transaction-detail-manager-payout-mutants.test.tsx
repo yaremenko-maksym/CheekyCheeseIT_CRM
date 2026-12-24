@@ -93,14 +93,14 @@ describe('TransactionDetailDialog — MANAGER_PAYOUT receiver fallback (mutants)
     expect(await screen.findByText('Отримувач')).toBeInTheDocument()
     expect(screen.queryByText('Адмін Власник')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Адмін Власник' })).toBeNull()
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Не вказано').length).toBeGreaterThan(0)
   })
 
   it('renders the dash receiver when there is no session user', async () => {
     renderDetail(MASKED_PAYOUT, null)
     expect(await screen.findByText('Отримувач')).toBeInTheDocument()
     expect(screen.getByText('CheekyCheeseIT')).toBeInTheDocument()
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Не вказано').length).toBeGreaterThan(0)
   })
 
   it('keeps the DTO receiver id over the MANAGER viewer id', async () => {

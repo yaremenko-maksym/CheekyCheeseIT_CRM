@@ -163,7 +163,7 @@ export function ReceiptPanel({ tx, compact = false }: ReceiptPanelProps) {
         >
           <ExternalLink className="h-10 w-10 text-muted-foreground/40" />
           <p className="text-sm text-muted-foreground">
-            {t`Чек зберігається за зовнішнім посиланням — відкриється у новій вкладці`}
+            {t`Чек зберігається за зовнішнім посиланням. Воно відкриється у новій вкладці`}
           </p>
         </a>
       )}

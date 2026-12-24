@@ -66,7 +66,6 @@ describe.each([
     reasonLabel: 'Причина видалення (обов’язково)',
     placeholder: 'Наприклад: помилково створена транзакція',
     confirmText: 'Видалити',
-    pendingText: 'Видалення…',
     errorFallback: 'Не вдалося видалити транзакцію',
     Dialog: DeleteTransactionDialog,
   },
@@ -82,7 +81,6 @@ describe.each([
     reasonLabel: 'Причина відновлення (обов’язково)',
     placeholder: 'Наприклад: видалено помилково',
     confirmText: 'Відновити',
-    pendingText: 'Відновлення…',
     errorFallback: 'Не вдалося відновити транзакцію',
     Dialog: RestoreTransactionDialog,
   },
@@ -98,7 +96,6 @@ describe.each([
     reasonLabel,
     placeholder,
     confirmText,
-    pendingText,
     errorFallback,
     Dialog,
   }) => {
@@ -175,7 +172,7 @@ describe.each([
       expect(screen.getByText(reasonLabel)).toBeInTheDocument()
       expect(screen.getByPlaceholderText(placeholder)).toBe(screen.getByTestId(input))
       expect(screen.getByRole('button', { name: confirmText })).toBe(screen.getByTestId(confirm))
-      expect(screen.getByText(/Витрата ·/)).toHaveTextContent(/50/)
+      expect(screen.getByText(/Витрата, /)).toHaveTextContent(/50/)
       await userEvent.type(screen.getByTestId(input), 'ab')
       expect(screen.getByTestId(hint)).toHaveTextContent('Вкажіть щонайменше 3 символи причини')
     })
@@ -193,9 +190,10 @@ describe.each([
       renderWith(<Dialog tx={TX} onClose={() => {}} />)
       await userEvent.type(screen.getByTestId(input), 'because')
       await userEvent.click(screen.getByTestId(confirm))
-      expect(await screen.findByRole('button', { name: pendingText })).toBeDisabled()
+      await waitFor(() => expect(screen.getByTestId(confirm)).toHaveAttribute('aria-busy', 'true'))
+      expect(screen.getByTestId(confirm)).toHaveTextContent(confirmText)
       release()
-      await waitFor(() => expect(screen.getByTestId(confirm)).toHaveTextContent(confirmText))
+      await waitFor(() => expect(screen.getByTestId(confirm)).toHaveAttribute('aria-busy', 'false'))
     })
 
     it.each([

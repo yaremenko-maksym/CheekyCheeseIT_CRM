@@ -200,7 +200,7 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     renderDialog()
     expect(screen.getByTestId('payout-detail-txdate')).toHaveAttribute('min', '2099-06-08')
     expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-      'Найраніша доступна дата — 08.06.2099.',
+      'Найраніша доступна дата: 08.06.2099.',
     )
   })
 
@@ -230,7 +230,7 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(date).toHaveAttribute('min', '2099-06-07')
     expect(date).toHaveAttribute('aria-describedby', 'payout-payment-date-helper')
     expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-      'Найраніша доступна дата — 07.06.2099.',
+      'Найраніша доступна дата: 07.06.2099.',
     )
   })
 
@@ -516,7 +516,7 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
       'Зобов’язання адміністратора (1)',
     )
     expect(screen.getByTestId('payout-detail-obligations-caption')).toHaveTextContent(
-      'Адміністратор винен ці суми — вони не входять до виплати вище',
+      'Адміністратор винен ці суми. Вони не входять до виплати вище',
     )
     const row = screen.getByTestId('payout-detail-obligation-obligation-1')
     expect(row).toHaveTextContent('Иван Синьоров')
@@ -568,7 +568,7 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
     renderDialog()
 
     const row = screen.getByTestId('payout-detail-obligation-obligation-recv-null')
-    expect(row).toHaveTextContent('—')
+    expect(row).toHaveTextContent('Не вказано')
     expect(row).toHaveTextContent('Unambiguous Project')
     // Regression guard (design-audit PR #592 HIGH) — see the note on the
     // previous test for why this string must never reappear per row.
@@ -600,7 +600,7 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
     // itself computed from createdAt (txDate is null). receiverName is a
     // real (non-dash) name here, so this substring is unambiguous — see the
     // note on the previous test for why the two dash-fallbacks are split.
-    expect(row).toHaveTextContent(`— · #obliga від ${expectedDate}`)
+    expect(row).toHaveTextContent(`Без проєкту, #obliga від ${expectedDate}`)
     // Sliced id: exactly the first 6 chars — the full id must NOT appear
     // verbatim (kills the `.id` (unsliced) mutant).
     expect(row.textContent).not.toContain('obligation-long-id-1')

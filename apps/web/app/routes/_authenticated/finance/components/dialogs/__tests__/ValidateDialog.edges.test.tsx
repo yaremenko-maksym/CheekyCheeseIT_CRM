@@ -106,4 +106,24 @@ describe('ValidateDialog', () => {
     setup(row('x'))
     expect(screen.getByTestId('validate-queue-remaining')).toHaveTextContent(/^3$/)
   })
+
+  it.each([
+    ['reject', 'confirm'],
+    ['confirm', 'reject'],
+  ])('while the answer to «%s» is awaited only that button is busy', async (pressed, other) => {
+    validateTransaction.mockReturnValue(new Promise(() => {}))
+    setup(Q[0]!)
+    const button = (name: string) => screen.getByTestId(`validate-transaction-${name}`)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'не той проєкт' } })
+    expect(button('confirm')).toBeEnabled()
+    expect(button('reject')).toBeEnabled()
+    fireEvent.click(button(pressed))
+    if (pressed === 'confirm') fireEvent.click(await screen.findByTestId('validate-confirm-ok'))
+    await waitFor(() => expect(button(pressed)).toHaveAttribute('aria-busy', 'true'))
+    expect(button(pressed)).toBeEnabled()
+    expect(button(other)).toHaveAttribute('aria-busy', 'false')
+    expect(button(other)).toBeDisabled()
+    fireEvent.click(button(pressed))
+    expect(validateTransaction).toHaveBeenCalledTimes(1)
+  })
 })

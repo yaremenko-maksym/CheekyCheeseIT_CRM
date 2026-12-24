@@ -297,7 +297,7 @@ test.describe('Finance — page load', () => {
     await asAdmin.goto('/finance')
     await expect(
       asAdmin.getByText(
-        assertInCatalog(uk, 'Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»'),
+        assertInCatalog(uk, 'Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»'),
       ),
     ).toBeVisible()
   })
@@ -420,7 +420,7 @@ test.describe('Finance — фильтры и поиск', () => {
     await asAdmin.goto('/finance')
     await asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук транзакцій')).fill('zzznomatch')
     await expect(
-      asAdmin.getByText(assertInCatalog(uk, 'Нічого не знайдено — скиньте фільтри')),
+      asAdmin.getByText(assertInCatalog(uk, 'Нічого не знайдено. Скиньте фільтри')),
     ).toBeVisible()
   })
 
@@ -635,7 +635,7 @@ test.describe('Finance — валидация транзакции', () => {
     await expect(rejectBtn).toBeDisabled()
 
     await asAdmin
-      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови…'))
+      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови'))
       .fill('Чек не подходит')
     await expect(rejectBtn).not.toBeDisabled()
     await rejectBtn.click()

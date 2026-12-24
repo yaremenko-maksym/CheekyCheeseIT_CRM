@@ -5,12 +5,12 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { latestSettleBusinessDay, receiptMandatoryError, transactionBusinessDay } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -226,7 +226,7 @@ export function SettleSeniorPayoutDialog({
     // TS narrows `rates.rateDate` to `string` for the rest of this closure
     // from the guard above — no further `?.` needed anywhere below.
     if (rates.rateDate === rateDateParam) return null
-    return t`На ${fmtYyyymmdd(rateDateParam)} курс НБУ недоступний — застосовано курс за ${fmtYyyymmdd(rates.rateDate)}`
+    return t`На ${fmtYyyymmdd(rateDateParam)} курс НБУ недоступний, застосовано курс за ${fmtYyyymmdd(rates.rateDate)}`
   })()
 
   // The obligation, re-expressed in the currency being paid. `null` while the
@@ -477,7 +477,7 @@ export function SettleSeniorPayoutDialog({
                     data-testid="settle-senior-remaining"
                   >
                     {settlement.remaining === null
-                      ? '—'
+                      ? t`Різні валюти`
                       : fmtAmount(settlement.remaining, tx.currency)}
                   </span>
                 </div>
@@ -658,13 +658,13 @@ export function SettleSeniorPayoutDialog({
           )}
         </CrmDialogBody>
 
-        <CrmDialogFooter>
+        <WriteDialogFooter>
           <Button variant="outline" onClick={handleClose} data-testid="settle-senior-cancel">
             <Trans>Скасувати</Trans>
           </Button>
-          <Button
+          <WriteButton
             onClick={handleSubmit}
-            disabled={mutation.isPending}
+            isPending={mutation.isPending}
             data-testid="settle-senior-submit"
             data-track="settle-senior-payout"
           >
@@ -675,15 +675,13 @@ export function SettleSeniorPayoutDialog({
                 send money, and the only thing telling the two apart was a
                 figure three lines above. The label now carries that fact
                 itself. */}
-            {mutation.isPending ? (
-              <Trans>Розрахунок…</Trans>
-            ) : settlement?.remaining === 0 ? (
+            {settlement?.remaining === 0 ? (
               <Trans>Закрити без розрахунку</Trans>
             ) : (
               <Trans>Підтвердити розрахунок</Trans>
             )}
-          </Button>
-        </CrmDialogFooter>
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

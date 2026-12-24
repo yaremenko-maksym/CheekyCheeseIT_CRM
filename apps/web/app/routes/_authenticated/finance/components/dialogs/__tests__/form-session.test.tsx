@@ -180,7 +180,7 @@ const CASES: Case[] = [
         onAdvance={open}
       />
     ),
-    field: () => screen.findByPlaceholderText('Вкажіть причину у разі відмови…'),
+    field: () => screen.findByPlaceholderText('Вкажіть причину у разі відмови'),
     value: 'не той проєкт',
     submitId: 'validate-transaction-reject',
   },

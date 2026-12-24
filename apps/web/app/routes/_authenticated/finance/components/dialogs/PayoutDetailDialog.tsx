@@ -1,14 +1,13 @@
-import { Loader2 } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -84,7 +83,7 @@ export function PayoutDetailDialog({
           <PayoutPaymentForm state={state} canManualConfirm={canManualConfirm} />
         </CrmDialogBody>
 
-        <CrmDialogFooter>
+        <WriteDialogFooter>
           <Button variant="outline" onClick={handleClose}>
             {
               // Stryker disable next-line ConditionalExpression,StringLiteral: the `state.isPaid` half of this OR is covered by a real render test (PAID vs PENDING payout); the `onChainStatus === 'confirmed'` half is a `usePayoutPaymentForm` INTERNAL state reached only through a real on-chain polling/tx-hash-submit flow this unit test's shallow `useQuery`/`useMutation` mocks do not drive — reaching it would mean re-implementing that hook's timers here rather than testing this component
@@ -92,23 +91,16 @@ export function PayoutDetailDialog({
             }
           </Button>
           {!state.isPaid && payout && onChainStatus !== 'confirmed' && (
-            <Button
+            <WriteButton
               data-testid="payout-detail-submit"
               onClick={state.submitPayment}
+              isPending={payMutation.isPending}
               disabled={submitDisabled}
-              className={submitDisabled ? 'opacity-50 cursor-not-allowed' : undefined}
             >
-              {payMutation.isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {t`Перевірка…`}
-                </>
-              ) : (
-                t`Підтвердити оплату`
-              )}
-            </Button>
+              {t`Підтвердити оплату`}
+            </WriteButton>
           )}
-        </CrmDialogFooter>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

@@ -171,7 +171,7 @@ function EmptyState({ filtered, canCreate }: { filtered: boolean; canCreate: boo
         // task-i18n-stage3d-pr1 (Task 1, Step 4). Same key wave (b) already
         // established for the filtered-empty state — one situation, one text,
         // not a second phrasing of "nothing here".
-        <Trans>Нічого не знайдено — скиньте фільтри</Trans>
+        <Trans>Нічого не знайдено. Скиньте фільтри</Trans>
       ) : !canCreate ? (
         // PR #1601 QA-MED-1: no «Нова транзакція» button for this viewer, so no pointer to it.
         <Trans>Транзакцій поки немає</Trans>
@@ -179,7 +179,7 @@ function EmptyState({ filtered, canCreate }: { filtered: boolean; canCreate: boo
         // COPY-M-fin-6: names the reason (nothing recorded yet) AND the next
         // step (the button that fixes it), quoting the SAME label the
         // toolbar's own «Нова транзакція» button carries below.
-        <Trans>Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»</Trans>
+        <Trans>Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»</Trans>
       )}
     </div>
   )

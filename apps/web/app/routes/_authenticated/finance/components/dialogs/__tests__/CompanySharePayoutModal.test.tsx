@@ -315,7 +315,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     expect(date).toHaveAttribute('min', '2099-01-10')
     expect(date).toHaveAttribute('aria-describedby', 'company-share-payout-date-helper')
     expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-      'Найраніша доступна дата — 10.01.2099.',
+      'Найраніша доступна дата: 10.01.2099.',
     )
     fireEvent.click(screen.getByTestId('company-share-create-payout'))
     await waitFor(() =>
@@ -901,9 +901,9 @@ describe('CompanySharePayoutModal — double-submit guard (AC5)', () => {
     const submitBtn = screen.getByTestId('company-share-create-payout')
     fireEvent.click(submitBtn)
 
-    // Button disables while the mutation is pending — a real <button disabled>
-    // does not dispatch a click event, so this IS the double-submit guard.
-    await waitFor(() => expect(submitBtn).toBeDisabled())
+    // The button keeps its focus and label; `WriteButton` drops the second press.
+    await waitFor(() => expect(submitBtn).toHaveAttribute('aria-disabled', 'true'))
+    expect(submitBtn).toHaveTextContent('Створити заявку на виплату')
     fireEvent.click(submitBtn)
 
     expect(createPayoutRequestMock).toHaveBeenCalledTimes(1)
