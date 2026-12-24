@@ -203,7 +203,7 @@ function SeniorBlock({
       data-arrival={arrival}
       // takes focus when it is the first senior a «Показати ще» brings in (PreviewContinuation)
       tabIndex={-1}
-      className="flex flex-col gap-2 p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className="flex flex-col gap-2 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       {teamHeading !== null && (
         <h4 className="text-xs font-semibold text-muted-foreground [overflow-wrap:anywhere]">
@@ -258,10 +258,10 @@ function SeniorBlock({
               <Check aria-hidden="true" className="size-3.5 shrink-0" />
               {who ? (
                 <Trans>
-                  Хто подав: {who} · {when}
+                  Хто подав: {who}, {when}
                 </Trans>
               ) : (
-                <Trans>Подано · {when}</Trans>
+                <Trans>Подано {when}</Trans>
               )}
             </span>
           )}
@@ -299,7 +299,7 @@ function EmptyState({
     <div
       data-testid={testId}
       className={cn(
-        'flex items-start gap-3 rounded-lg border p-4 text-sm',
+        'flex items-start gap-3 rounded-xl border border-border bg-surface p-4 text-sm',
         dashed && 'border-dashed border-yellow-muted',
       )}
     >
@@ -468,7 +468,7 @@ export function MatchedSeniors({
         <ul
           ref={list}
           data-testid="job-queue-seniors-list"
-          className="flex flex-col divide-y rounded-lg border bg-card"
+          className="flex flex-col divide-y divide-border border-y border-border"
         >
           {(admin
             ? byTeam(seniors)
@@ -522,7 +522,7 @@ export function MatchedSeniors({
 
   return (
     <section data-testid="job-queue-seniors" className="flex flex-col gap-2">
-      <h3 className="flex items-baseline gap-2 text-sm font-semibold">
+      <h3 className="flex items-baseline gap-2 text-xs font-semibold uppercase leading-5 tracking-wide text-muted-foreground">
         <Trans>Сеньйори зі збігом</Trans>
         {/* UX-L-5: `totalCount` counts the scope's LEAD and TRIAGE matches plus, on a manual card,
             its own TAKEN seniors, so a triage card can carry one while showing no list; the count

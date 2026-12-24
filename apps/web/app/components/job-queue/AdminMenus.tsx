@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { addDays, endOfDay, format, parseISO } from 'date-fns'
@@ -21,17 +22,17 @@ import {
   type JobQueueCardResponseDto,
   type JobQueueSubmissionDto,
 } from '@crm/shared'
+import { ConfirmCard, Facts } from '@/components/recruiting/ConfirmCard'
+import { PendingButton } from '@/components/recruiting/PendingButton'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
   DropdownMenu,
@@ -52,7 +53,6 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { TEAMS_QUERY } from '@/hooks/use-active-team'
 import {
-  isAccessLoss,
   useCancelJobQueueSubmission,
   useGrantJobQueueTeamTriage,
   useSuppressJobQueueItem,
@@ -60,8 +60,15 @@ import {
 } from '@/hooks/use-job-queue'
 import { parseApiErrorEnvelope, translateApiError, translateZodCode } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
+import { snackbar } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
-import { BLOCKING, ConflictNote, isQueueConflict, JOB_QUEUE_TOAST } from './write-notices'
+import {
+  BLOCKING,
+  ConflictNote,
+  isQueueConflict,
+  JOB_QUEUE_TOAST,
+  useWriteFailure,
+} from './write-notices'
 
 interface MenuDialogProps {
   open: boolean
@@ -90,41 +97,43 @@ function AdminDialogContent({
   )
 }
 
-/** The ADMIN confirm (§5.6): the safe button takes the initial focus; focus then returns to `trigger`. */
+/** The ADMIN confirm (§5.6): the safe button takes the initial focus; the question waits for the answer. */
 function ConfirmDialog({
   open,
   onOpenChange,
-  trigger,
   title,
   body,
+  children,
   keep,
   confirm,
+  pending,
+  testId,
   onConfirm,
 }: MenuDialogProps & {
   title: ReactNode
   body: ReactNode
+  children?: ReactNode
   keep: ReactNode
   confirm: ReactNode
+  pending: boolean
+  testId: string
   onConfirm: () => void
 }) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AdminDialogContent trigger={trigger}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{body}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="min-h-11 sm:min-h-9">{keep}</AlertDialogCancel>
-          <AlertDialogAction
-            className={cn(buttonVariants({ variant: 'destructive' }), 'min-h-11 sm:min-h-9')}
-            onClick={onConfirm}
-          >
-            {confirm}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AdminDialogContent>
-    </AlertDialog>
+    <ConfirmCard
+      open={open}
+      title={title}
+      description={body}
+      back={keep}
+      act={confirm}
+      destructive
+      pending={pending}
+      testId={testId}
+      onBack={() => onOpenChange(false)}
+      onAct={onConfirm}
+    >
+      {children}
+    </ConfirmCard>
   )
 }
 
@@ -166,10 +175,10 @@ function AdminMenu({
           <Button
             ref={trigger}
             type="button"
-            variant="outline"
+            variant="secondary"
             size="icon"
             aria-label={label}
-            className="size-11 shrink-0"
+            className="size-11 shrink-0 lg:pointer-fine:size-9"
           >
             <MoreHorizontal aria-hidden="true" />
           </Button>
@@ -194,7 +203,7 @@ function AdminMenu({
             <Fragment key={index}>
               {index > 0 && <DropdownMenuSeparator />}
               <DropdownMenuItem
-                className="min-h-11 sm:min-h-0"
+                className="max-lg:min-h-11 pointer-coarse:min-h-11"
                 onSelect={() => {
                   opening.current = true
                   setOpen(index)
@@ -234,16 +243,17 @@ export function AdminVacancyMenu({
 }) {
   const { t } = useLingui()
   const suppress = useSuppressJobQueueItem(scope)
+  const failureOf = useWriteFailure()
   const { opportunityId } = card
   const assign: AdminMenuEntry = {
-    item: <Trans>Призначити команді…</Trans>,
+    item: <Trans>Призначити команді</Trans>,
     dialog: (props) => <TriageGrantDialog {...props} scope={scope} card={card} />,
   }
   return (
     <AdminMenu
       label={t`Дії адміністратора`}
       header={<Trans>Буде приховано для всієї студії</Trans>}
-      item={<Trans>Приховати для всіх…</Trans>}
+      item={<Trans>Приховати для всіх</Trans>}
       dialog={(props) => (
         <ConfirmDialog
           {...props}
@@ -251,25 +261,29 @@ export function AdminVacancyMenu({
           body={<Trans>Вакансія зникне з черги для всіх команд.</Trans>}
           keep={<Trans>Не приховувати</Trans>}
           confirm={<Trans>Приховати для всіх</Trans>}
+          pending={suppress.isPending}
+          testId="job-queue-suppress"
           onConfirm={() =>
-            suppress.mutate(
-              { opportunityId },
-              {
-                onSuccess: () => {
-                  toast.success(t`Приховано`, JOB_QUEUE_TOAST)
-                  onClose()
-                },
-                onError: (error) => {
-                  if (!isAccessLoss(error))
-                    toast.error(
-                      t`Не вдалося приховати вакансію. Спробуйте ще раз.`,
-                      JOB_QUEUE_TOAST,
-                    )
-                },
+            void suppress.mutateAsync({ opportunityId }).then(
+              () => {
+                snackbar({ message: msg`Вакансію приховано для всіх` })
+                onClose()
+              },
+              (error: unknown) => {
+                props.onOpenChange(false)
+                const text = failureOf(error, t`Не вдалося приховати вакансію. Спробуйте ще раз.`)
+                if (text !== null) toast.error(text, JOB_QUEUE_TOAST)
               },
             )
           }
-        />
+        >
+          <Facts
+            rows={[
+              { label: t`Вакансія`, value: card.title },
+              { label: t`Компанія`, value: card.companyName ?? t`Компанію не вказано` },
+            ]}
+          />
+        </ConfirmDialog>
       )}
       // the server says whether its grant would accept the item (no manual card, not EXCLUDED, no
       // live LEAD of any studio senior), from the grant's own check: no grant it refuses is offered
@@ -366,8 +380,10 @@ export function grantRefusal(error: unknown, locale: Locale): string | null {
   if (envelope?.code !== 'JOB_QUEUE_TRIAGE_ALREADY_GRANTED') return null
   const expiresAt = envelope.params?.['expiresAt']
   // the grant ends at the end of a local day, so the local calendar day is the one the ADMIN chose
-  const until = typeof expiresAt === 'string' ? formatDate(expiresAt, locale, EXPIRY_STYLE) : '—'
-  return translateApiError(envelope.code, { expiresAt: until })
+  if (typeof expiresAt !== 'string') return null
+  return translateApiError(envelope.code, {
+    expiresAt: formatDate(expiresAt, locale, EXPIRY_STYLE),
+  })
 }
 
 function TriageGrantForm({
@@ -387,6 +403,7 @@ function TriageGrantForm({
 }) {
   const { t } = useLingui()
   const locale = useLocale()
+  const failureOf = useWriteFailure()
   const teams = useQuery(TEAMS_QUERY)
   const teamField = useId()
   const reasonField = useId()
@@ -398,7 +415,9 @@ function TriageGrantForm({
   const [until, setUntil] = useState(() => format(addDays(new Date(), GRANT_DAYS), DAY))
   // a conflict refreshes the card (the hook invalidates the queue), so the retry sends its revision;
   // a refusal the server explains (already granted, no longer triage) shows its own text
-  const [note, setNote] = useState<'conflict' | 'failed' | { refused: string } | null>(null)
+  const [note, setNote] = useState<'conflict' | { failed: string } | { refused: string } | null>(
+    null,
+  )
   const pending = grant.isPending
   // CR-M-2: React clears this ref when the form unmounts; an answer landing then (or while the
   // closed dialog animates out) toasts instead
@@ -442,19 +461,20 @@ function TriageGrantForm({
       },
       (error: unknown) => {
         const refused = grantRefusal(error, locale)
+        const conflict = isQueueConflict(error)
+        const failed = failureOf(
+          error,
+          t`Не вдалося призначити вакансію команді. Спробуйте ще раз.`,
+        )
         if (body.current === null || !visible.current) {
-          if (refused !== null) toast.error(refused, JOB_QUEUE_TOAST)
-          else if (!isQueueConflict(error) && !isAccessLoss(error))
-            toast.error(
-              t`Не вдалося призначити вакансію команді. Спробуйте ще раз.`,
-              JOB_QUEUE_TOAST,
-            )
+          const text = refused ?? (conflict ? null : failed)
+          if (text !== null) toast.error(text, JOB_QUEUE_TOAST)
           return
         }
         onRefused(refused)
         if (refused !== null) setNote({ refused })
-        else if (isQueueConflict(error)) setNote('conflict')
-        else if (!isAccessLoss(error)) setNote('failed')
+        else if (conflict) setNote('conflict')
+        else if (failed !== null) setNote({ failed })
       },
     )
   }
@@ -544,17 +564,13 @@ function TriageGrantForm({
         </div>
         {note === 'conflict' && <ConflictNote />}
         {typeof note === 'object' && note !== null && (
-          <div role="alert" data-testid="job-queue-grant-refused" className={BLOCKING}>
+          <div
+            role="alert"
+            data-testid={'refused' in note ? 'job-queue-grant-refused' : 'job-queue-grant-failed'}
+            className={BLOCKING}
+          >
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <p className="text-pretty">{note.refused}</p>
-          </div>
-        )}
-        {note === 'failed' && (
-          <div role="alert" className={BLOCKING}>
-            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <p className="text-pretty">
-              <Trans>Не вдалося призначити вакансію команді. Спробуйте ще раз.</Trans>
-            </p>
+            <p className="text-pretty">{'refused' in note ? note.refused : note.failed}</p>
           </div>
         )}
       </div>
@@ -566,23 +582,20 @@ function TriageGrantForm({
       >
         <Trans>Виберіть команду й вкажіть причину.</Trans>
       </p>
-      <AlertDialogFooter>
-        <AlertDialogCancel className="min-h-11 sm:min-h-9">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <AlertDialogCancel className="order-2 mt-0 h-11 sm:order-1 sm:mt-0 lg:pointer-fine:h-9">
           <Trans>Не призначати</Trans>
         </AlertDialogCancel>
-        {/* `aria-disabled` while pending, as in DuplicateConfirm: a disabled button drops focus to <body> */}
-        <Button
-          type="button"
-          className="min-h-11 aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:min-h-9"
-          disabled={!draft.success}
+        <PendingButton
+          className="order-1 sm:order-2"
+          pending={pending}
+          blocked={!draft.success}
           aria-describedby={incomplete ? hint : undefined}
-          aria-disabled={pending || undefined}
-          aria-busy={pending || undefined}
-          onClick={pending ? undefined : send}
+          onClick={send}
         >
           <Trans>Призначити</Trans>
-        </Button>
-      </AlertDialogFooter>
+        </PendingButton>
+      </div>
     </>
   )
 }
@@ -605,10 +618,11 @@ export function CancelSubmissionMenu({
 }) {
   const { t } = useLingui()
   const cancel = useCancelJobQueueSubmission(scope)
+  const failureOf = useWriteFailure()
   return (
     <AdminMenu
       label={t`Дії адміністратора: ${who}`}
-      item={<Trans>Скасувати подачу…</Trans>}
+      item={<Trans>Скасувати подачу</Trans>}
       dialog={(props) => (
         <ConfirmDialog
           {...props}
@@ -616,19 +630,28 @@ export function CancelSubmissionMenu({
           body={<Trans>Подачу «{who}» буде скасовано. Записати її можна буде знову.</Trans>}
           keep={<Trans>Залишити</Trans>}
           confirm={<Trans>Скасувати подачу</Trans>}
+          pending={cancel.isPending}
+          testId="job-queue-cancel-submission"
           onConfirm={() => {
             onConflict(false)
-            cancel.mutate(
-              { opportunityId, submissionId: submission.id, expectedVersion: submission.version },
-              {
-                onSuccess: onCancelled,
-                onError: (error) => {
-                  if (isQueueConflict(error)) onConflict(true)
-                  else if (!isAccessLoss(error))
-                    toast.error(t`Не вдалося скасувати подачу. Спробуйте ще раз.`, JOB_QUEUE_TOAST)
+            void cancel
+              .mutateAsync({
+                opportunityId,
+                submissionId: submission.id,
+                expectedVersion: submission.version,
+              })
+              .then(
+                () => {
+                  props.onOpenChange(false)
+                  onCancelled()
                 },
-              },
-            )
+                (error: unknown) => {
+                  props.onOpenChange(false)
+                  if (isQueueConflict(error)) return onConflict(true)
+                  const text = failureOf(error, t`Не вдалося скасувати подачу. Спробуйте ще раз.`)
+                  if (text !== null) toast.error(text, JOB_QUEUE_TOAST)
+                },
+              )
           }}
         />
       )}

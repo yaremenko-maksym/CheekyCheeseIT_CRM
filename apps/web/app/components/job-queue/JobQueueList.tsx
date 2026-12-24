@@ -3,17 +3,25 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
+import { CloudAlert, Inbox, SearchX, WifiOff } from 'lucide-react'
 import type { JobQueueListItemDto, JobQueueTab } from '@crm/shared'
+import { STATE_BUTTON, StateBlock } from '@/components/recruiting/ScreenStates'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { QueueRole } from '@/hooks/use-job-queue'
-import { JobQueueRow } from './JobQueueRow'
+import { useMediaQuery, type DeviceClass } from '@/hooks/use-device-class'
+import { cn } from '@/lib/utils'
+import { DESK_TRACKS, DESK_WIDE, JobQueueRow, MENU_TRACK, TOUCH_TRACKS } from './JobQueueRow'
 
 export interface JobQueueListProps {
   items: JobQueueListItemDto[] | undefined
   status: 'pending' | 'error' | 'success'
   tab: JobQueueTab
   role: QueueRole
+  device: DeviceClass
+  online: boolean
+  /** The vacancy whose card is open beside the list. */
+  selectedId?: string | undefined
   /** The authorized count of the current tab (server `counts[tab]`). */
   total: number
   /** A search / filter group is applied — an empty page then means "nothing matched", not "empty queue". */
@@ -32,14 +40,15 @@ export interface JobQueueListProps {
   onRetry: () => void
   onRestart: () => void
   onOpen: (opportunityId: string, newTab?: true) => void
+  onHide: (item: JobQueueListItemDto) => void
   onResetFilters: () => void
   onClearSearch: () => void
 }
 
 const EMPTY: Record<JobQueueTab, { title: MessageDescriptor; body: MessageDescriptor }> = {
   NEW: {
-    title: msg`У черзі немає нових вакансій`,
-    body: msg`Нові з’являться після наступного оновлення джерел.`,
+    title: msg`Нових вакансій немає`,
+    body: msg`Тут з’являються вакансії з джерел, які мають збіг зі стеком ваших сеньйорів.`,
   },
   SUBMITTED: {
     title: msg`Ваша команда ще нікого не подала`,
@@ -47,38 +56,75 @@ const EMPTY: Record<JobQueueTab, { title: MessageDescriptor; body: MessageDescri
   },
   HIDDEN: {
     title: msg`Немає прихованих вакансій`,
-    body: msg`Приховані вакансії можна повернути звідси.`,
+    body: msg`Тут будуть вакансії, які приховали ви або ваша команда.`,
   },
 }
 
-export function StateBlock({
-  testId,
-  title,
-  body,
-  role,
-  children,
-}: {
-  testId: string
-  title: ReactNode
-  body: ReactNode
-  role?: 'alert'
-  children?: ReactNode
-}) {
+// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+const SKELETON_WIDTHS = ['w-[220px]', 'w-40', 'w-[190px]', 'w-[220px]', 'w-40']
+const DESK_HEAD =
+  'flex h-9 items-center border-b border-border bg-card pr-1 text-xs font-semibold text-muted-foreground'
+// clipped so a hovered row stays inside the rounded corners
+const DESK_CARD = 'overflow-hidden rounded-xl border border-border bg-card'
+// Stryker restore StringLiteral
+
+/** The column names, for the eye: every cell says its own to a screen reader. */
+function DeskHead() {
   return (
-    <div
-      data-testid={testId}
-      role={role}
-      className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-10 text-center"
-    >
-      <p className="font-medium">{title}</p>
-      <p className="text-sm text-muted-foreground">{body}</p>
-      {children}
+    <div aria-hidden="true" className={DESK_HEAD}>
+      <div className={cn(DESK_TRACKS, 'min-w-0 flex-1 pl-3')}>
+        <span className="col-span-2">
+          <Trans>Вакансія</Trans>
+        </span>
+        <span>
+          <Trans>Рівень</Trans>
+        </span>
+        <span>
+          <Trans>Збіг</Trans>
+        </span>
+        <span className={DESK_WIDE}>
+          <Trans>Джерела</Trans>
+        </span>
+        <span>
+          <Trans>Опубліковано</Trans>
+        </span>
+      </div>
+      <span className={MENU_TRACK} />
     </div>
   )
 }
 
+/** Rows in the tracks and the height of real ones, so nothing moves when they arrive. */
+function SkeletonRows({ desk, rows }: { desk: boolean; rows: number }) {
+  return SKELETON_WIDTHS.slice(0, rows).map((width, i) => (
+    <div key={i} aria-hidden="true" className="flex border-b border-border/70 pr-1">
+      <div
+        className={cn(
+          'min-w-0 flex-1',
+          desk ? cn(DESK_TRACKS, 'h-[86px] py-2 pl-3') : cn(TOUCH_TRACKS, 'h-[106px] py-3 pl-4'),
+        )}
+      >
+        <Skeleton className={desk ? 'size-4' : 'size-10 rounded-[10px]'} />
+        <div className="space-y-2 pt-1">
+          <Skeleton className={cn('h-3.5 max-w-full', width)} />
+          <Skeleton className="h-2.5 w-32 max-w-full" />
+          <Skeleton className="h-5 w-40 max-w-full rounded-md" />
+        </div>
+        <Skeleton className="mt-1 h-3 w-8" />
+        {desk ? <Skeleton className="mt-1 h-3 w-4" /> : null}
+        {desk ? <Skeleton className={cn(DESK_WIDE, 'mt-1 h-3 w-14')} /> : null}
+        {desk ? <Skeleton className="mt-1 h-3 w-18" /> : null}
+      </div>
+      <span className={MENU_TRACK} />
+    </div>
+  ))
+}
+
 export function JobQueueList(props: JobQueueListProps) {
-  const { pending, showSkeleton } = useRoutePending(!props.items && props.status === 'pending')
+  // without a connection the first page is not on its way: the list says so instead of loading for ever
+  const { pending, showSkeleton } = useRoutePending(
+    !props.items && props.status === 'pending' && props.online,
+  )
   const root = useRef<HTMLDivElement>(null)
   const retry = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
@@ -98,7 +144,7 @@ export function JobQueueList(props: JobQueueListProps) {
     <div ref={root} tabIndex={-1} className="outline-none">
       {/* backlog 381: always mounted, so the loading line is announced; only its text changes */}
       <p data-testid="job-queue-status" role="status" className="sr-only">
-        {showSkeleton && <Trans>Завантажуємо чергу…</Trans>}
+        {showSkeleton && <Trans>Завантажуємо чергу</Trans>}
       </p>
       <ListBody
         {...props}
@@ -129,7 +175,10 @@ function ListBody({
   retryRef: RefObject<HTMLButtonElement | null>
 }) {
   const { i18n } = useLingui()
-  const { items, tab, scrollRoot } = props
+  const { items, tab, scrollRoot, device } = props
+  const desk = device === 'desktop'
+  const roomy = useMediaQuery('(min-width: 360px)')
+  const chips = desk ? 5 : device === 'tablet' ? 4 : roomy ? 3 : 2
   const foot = useRef<HTMLButtonElement>(null)
   const refreshFoot = useRef<HTMLButtonElement>(null)
   // read before the commit: a removal blurs with no event (React suppresses them during commit),
@@ -176,7 +225,7 @@ function ListBody({
   useEffect(() => {
     if (footFocused && added > 0) {
       listRef
-        .current!.querySelectorAll<HTMLButtonElement>(':scope > li > button')
+        .current!.querySelectorAll<HTMLButtonElement>('[data-row-open]')
         .item(length - added)
         .focus()
     }
@@ -188,7 +237,7 @@ function ListBody({
       ;(
         foot.current ??
         refreshFoot.current ??
-        listRef.current?.querySelector<HTMLButtonElement>(':scope > li:last-child > button')
+        listRef.current?.querySelector<HTMLButtonElement>(':scope > li:last-child [data-row-open]')
       )?.focus()
     }
   })
@@ -197,19 +246,27 @@ function ListBody({
   if (pending && !showSkeleton) return <div className="min-h-60" aria-busy="true" />
   if (pending || !items) {
     return pending ? (
-      <div data-testid="job-queue-loading" aria-busy="true" className="flex flex-col gap-2">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-20 w-full" />
-        ))}
+      <div data-testid="job-queue-loading" aria-busy="true" className={cn(desk && DESK_CARD)}>
+        {desk ? <DeskHead /> : null}
+        <SkeletonRows desk={desk} rows={5} />
       </div>
+    ) : !props.online ? (
+      <StateBlock
+        failed
+        icon={WifiOff}
+        testId="job-queue-offline"
+        title={<Trans>Немає з’єднання</Trans>}
+        text={<Trans>Дані з’являться, щойно з’єднання повернеться.</Trans>}
+      />
     ) : (
       <StateBlock
+        failed
+        icon={CloudAlert}
         testId="job-queue-error"
-        role="alert"
         title={<Trans>Не вдалося завантажити чергу</Trans>}
-        body={<Trans>Спробуйте ще раз.</Trans>}
+        text={<Trans>Спробуйте ще раз.</Trans>}
       >
-        <Button ref={retryRef} variant="outline" className="min-h-11" onClick={props.onRetry}>
+        <Button ref={retryRef} variant="secondary" className={STATE_BUTTON} onClick={props.onRetry}>
           <Trans>Спробувати ще раз</Trans>
         </Button>
       </StateBlock>
@@ -219,18 +276,19 @@ function ListBody({
   if (items.length === 0) {
     return props.hasSearch || props.hasFilters ? (
       <StateBlock
+        icon={SearchX}
         testId="job-queue-filtered-empty"
         title={<Trans>Нічого не знайдено</Trans>}
-        body={<Trans>Змініть пошук або фільтри.</Trans>}
+        text={<Trans>Змініть пошук або скиньте фільтри.</Trans>}
       >
         <div className="flex flex-wrap justify-center gap-2">
           {props.hasSearch && (
-            <Button variant="outline" className="min-h-11" onClick={props.onClearSearch}>
+            <Button variant="secondary" className={STATE_BUTTON} onClick={props.onClearSearch}>
               <Trans>Очистити пошук</Trans>
             </Button>
           )}
           {props.hasFilters && (
-            <Button variant="outline" className="min-h-11" onClick={props.onResetFilters}>
+            <Button variant="secondary" className={STATE_BUTTON} onClick={props.onResetFilters}>
               <Trans>Скинути фільтри</Trans>
             </Button>
           )}
@@ -238,9 +296,10 @@ function ListBody({
       </StateBlock>
     ) : (
       <StateBlock
+        icon={Inbox}
         testId="job-queue-empty"
         title={i18n._(EMPTY[tab].title)}
-        body={i18n._(EMPTY[tab].body)}
+        text={i18n._(EMPTY[tab].body)}
       />
     )
   }
@@ -252,20 +311,36 @@ function ListBody({
   const scoped = props.hasSearch || props.hasFilters
   return (
     <div className="flex flex-col gap-3">
-      <ul
-        ref={listRef}
-        // backlog 381: where focus lands after a first-load retry
-        tabIndex={-1}
-        data-testid="job-queue-list"
-        // one outer border, clipped so a hovered row stays inside the rounded corners; rows split by dividers
-        className="flex flex-col gap-2 outline-none @min-[560px]:gap-0 @min-[560px]:divide-y @min-[560px]:overflow-hidden @min-[560px]:rounded-lg @min-[560px]:border"
-      >
-        {items.map((item) => (
-          <li key={item.opportunityId} className="min-w-0">
-            <JobQueueRow item={item} tab={tab} role={props.role} onOpen={props.onOpen} />
-          </li>
-        ))}
-      </ul>
+      <div className={cn(desk && DESK_CARD)}>
+        {desk ? <DeskHead /> : null}
+        <ul
+          ref={listRef}
+          // backlog 381: where focus lands after a first-load retry
+          tabIndex={-1}
+          data-testid="job-queue-list"
+          className="outline-none"
+        >
+          {items.map((item) => (
+            <li key={item.opportunityId} className="min-w-0">
+              <JobQueueRow
+                item={item}
+                tab={tab}
+                role={props.role}
+                desk={desk}
+                chips={chips}
+                selected={item.opportunityId === props.selectedId}
+                onOpen={props.onOpen}
+                onHide={tab === 'HIDDEN' ? undefined : props.onHide}
+              />
+            </li>
+          ))}
+        </ul>
+        {props.isFetchingNextPage && !props.refreshRequired ? (
+          <div data-testid="job-queue-appending">
+            <SkeletonRows desk={desk} rows={2} />
+          </div>
+        ) : null}
+      </div>
       {!props.refreshRequired && (
         <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
           {armed && <div ref={setSentinel} data-testid="job-queue-sentinel" aria-hidden="true" />}
@@ -324,8 +399,8 @@ function ListBody({
             </div>
           )}
           {props.hasNextPage && props.isFetchingNextPage && (
-            <p data-testid="job-queue-appending" role="status">
-              <Trans>Завантажуємо ще…</Trans>
+            <p role="status" className="sr-only">
+              <Trans>Завантажуємо ще</Trans>
             </p>
           )}
           {/* a focus stop past the last row: without it Tab falls to `body` when it outruns the fetch.
@@ -336,7 +411,7 @@ function ListBody({
               ref={foot}
               data-testid={props.isFetchNextPageError ? 'job-queue-retry' : 'job-queue-load-more'}
               variant="outline"
-              className="min-h-11 w-full text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50 @min-[560px]:w-auto"
+              className="min-h-11 w-full text-foreground aria-disabled:cursor-default aria-disabled:opacity-45 @min-[560px]:w-auto lg:pointer-fine:min-h-9"
               aria-disabled={props.isFetching}
               onClick={(e) => {
                 // an append started now would abort a running refetch
@@ -357,7 +432,7 @@ function ListBody({
       {props.refreshRequired && (
         <div className="flex flex-col items-center gap-2 text-sm">
           <p className="text-center font-medium">
-            <Trans>Список змінився</Trans>
+            <Trans>З’явилися оновлення</Trans>
           </p>
           <Button
             ref={refreshFoot}
@@ -366,7 +441,7 @@ function ListBody({
             className="min-h-11 w-full @min-[560px]:w-auto"
             onClick={props.onRestart}
           >
-            <Trans>Показати оновлений список</Trans>
+            <Trans>Показати</Trans>
           </Button>
         </div>
       )}

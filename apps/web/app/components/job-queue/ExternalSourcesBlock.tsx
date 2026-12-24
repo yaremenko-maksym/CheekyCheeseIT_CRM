@@ -43,7 +43,10 @@ export function ExternalSourcesBlock({
   }
 
   return (
-    <details data-testid="external-sources" className="group rounded-lg border border-border/60">
+    <details
+      data-testid="external-sources"
+      className="group rounded-xl border border-border bg-surface"
+    >
       <summary
         data-testid="external-sources-title"
         className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden"
@@ -75,7 +78,7 @@ export function ExternalSourcesBlock({
         <ul data-testid="external-sources-links" className="flex flex-wrap gap-2">
           {EXTERNAL_FEEDS.map((feed) => (
             <li key={feed.id}>
-              <Button asChild variant="outline" className="min-h-11">
+              <Button asChild variant="outline" className="min-h-11 lg:pointer-fine:min-h-8">
                 <a href={feed.buildUrl(filters)} target="_blank" rel="noopener noreferrer">
                   {feed.label}
                   <ExternalLink aria-hidden="true" />
@@ -89,7 +92,7 @@ export function ExternalSourcesBlock({
             type="button"
             variant="outline"
             data-testid="external-sources-register"
-            className="min-h-11 w-full @min-[560px]:w-auto @min-[560px]:self-start"
+            className="min-h-11 self-start lg:pointer-fine:min-h-8"
             onClick={onRegister}
           >
             <Plus aria-hidden="true" />
