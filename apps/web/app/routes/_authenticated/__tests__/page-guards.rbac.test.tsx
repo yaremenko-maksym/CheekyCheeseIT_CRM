@@ -32,6 +32,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
   return {
     ...real,
     useNavigate: () => navigateMock,
+    useBlocker: () => ({ status: 'idle' }),
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
     createFileRoute: () => (options: unknown) => ({
       options,
