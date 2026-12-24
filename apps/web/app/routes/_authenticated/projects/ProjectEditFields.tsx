@@ -422,7 +422,7 @@ export function ProjectEditFields({
                       suggested phrasing would have undone. */}
                   <p className="text-xs text-muted-foreground">
                     <Trans>
-                      Будь-яка зміна почне діяти після підтвердження сеньйора. За замовчуванням —{' '}
+                      Будь-яка зміна почне діяти після підтвердження сеньйора. За замовчуванням{' '}
                       {defaultSharePercent}%: те саме значення знімає індивідуальну частку по
                       проєкту, і тоді діє частка команди, якщо її задано.
                     </Trans>
@@ -509,7 +509,7 @@ export function ProjectEditFields({
                       the defect COPY-M-16 is about, merely moved. */}
                   <p className="text-xs text-muted-foreground">
                     <Trans>
-                      За замовчуванням — {defaultDropSharePercent}%. Те саме значення знімає
+                      За замовчуванням {defaultDropSharePercent}%. Те саме значення знімає
                       індивідуальну частку дропа по проєкту.
                     </Trans>
                   </p>

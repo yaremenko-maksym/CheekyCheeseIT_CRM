@@ -11,10 +11,12 @@ import { beforeEach, describe, expect, it, vi, type Mock, type MockInstance } fr
 import type { ProjectMemberDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ProjectMemberDialogs, type UserForAdd } from '../ProjectMemberDialogs'
+import { checkWrite, clearWrites, writeKey } from '../project-writes'
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
@@ -53,6 +55,8 @@ beforeEach(async () => {
   await loadCatalog('uk')
   vi.mocked(api.post).mockReset()
   vi.mocked(api.delete).mockReset()
+  vi.mocked(api.get).mockReset()
+  clearWrites()
 })
 
 interface Handlers {
@@ -120,8 +124,7 @@ describe('ProjectMemberDialogs — remove confirm', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
     await waitFor(() => expect(onCloseRemoveMember).toHaveBeenCalledTimes(1))
     expect(api.delete).toHaveBeenCalledWith('/projects/proj-1/members/u9')
-    expect(invalidate).toHaveBeenCalledTimes(2)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects', 'proj-1'] })
+    // The key of the list is the beginning of the key of this project, so it covers both.
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] })
   })
 
@@ -147,11 +150,11 @@ describe('ProjectMemberDialogs — remove confirm', () => {
 
   it('toasts the fallback text when the remove error carries no message', async () => {
     vi.mocked(toast.error).mockClear()
-    vi.mocked(api.delete).mockRejectedValue({})
+    vi.mocked(api.delete).mockRejectedValue({ response: { status: 400, data: {} } })
     setup({ removeMemberTarget: TARGET })
     await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося прибрати зі складу — спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося прибрати зі складу. Спробуйте ще раз.'),
     )
   })
 
@@ -170,12 +173,14 @@ describe('ProjectMemberDialogs — remove confirm', () => {
     expect(api.delete).not.toHaveBeenCalled()
   })
 
-  it('disables the destructive button while the delete is pending and keeps the dialog open', async () => {
+  it('holds the destructive button while the delete is pending and keeps the dialog open', async () => {
     vi.mocked(api.delete).mockReturnValue(new Promise(() => {}))
     const { onCloseRemoveMember } = setup({ removeMemberTarget: TARGET })
     const confirm = screen.getByRole('button', { name: 'Прибрати' })
     await userEvent.click(confirm)
-    await waitFor(() => expect(confirm.hasAttribute('disabled')).toBe(true))
+    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'))
+    await userEvent.click(confirm)
+    expect(api.delete).toHaveBeenCalledTimes(1)
     expect(onCloseRemoveMember).not.toHaveBeenCalled()
   })
 })
@@ -215,24 +220,16 @@ describe('ProjectMemberDialogs — add picker', () => {
     expect(drop.className).not.toContain('text-cyan-400')
   })
 
-  it('styles a not-yet-added button as a primary action and an added one as an emerald outline', () => {
+  it('an added person has a quiet button that does nothing', async () => {
     setup({ addMemberOpen: true, addedMemberIds: new Set(['c1']) })
     const added = screen.getByRole('button', { name: 'Додано' })
-    expect(added.className).toContain('text-emerald-500')
-    expect(added.className).toContain('border-emerald-500/40')
-    expect(added.className).toContain('bg-transparent')
-    expect(added.className).toContain('h-7')
+    expect(added).toHaveAttribute('aria-disabled', 'true')
+    expect(added.className).not.toContain('bg-primary')
+    await userEvent.click(added)
+    expect(api.post).not.toHaveBeenCalled()
     const todo = screen.getByRole('button', { name: 'Додати' })
-    expect(todo.className).not.toContain('text-emerald-500')
+    expect(todo).not.toHaveAttribute('aria-disabled')
     expect(todo.className).toContain('bg-primary')
-    expect(todo.className).toContain('h-7')
-  })
-
-  it('shows «Додано» and disables the button for already-added ids', () => {
-    setup({ addMemberOpen: true, addedMemberIds: new Set(['c1']) })
-    const added = screen.getByRole('button', { name: 'Додано' })
-    expect(added.hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: 'Додати' }).hasAttribute('disabled')).toBe(false)
   })
 
   it('click posts the userId, shows pending, then reports the add to the page', async () => {
@@ -241,25 +238,31 @@ describe('ProjectMemberDialogs — add picker', () => {
     const { onMemberAdded, invalidate } = setup({ addMemberOpen: true })
     const [first] = screen.getAllByRole('button', { name: 'Додати' })
     await userEvent.click(first!)
-    const pending = await screen.findByRole('button', { name: 'Додаємо…' })
-    expect(pending.hasAttribute('disabled')).toBe(true)
+    await waitFor(() => expect(first).toHaveAttribute('aria-busy', 'true'))
+    expect(first).toHaveTextContent(/^Додати$/)
+    // One write of a project at a time: the others wait, and only the pressed one says it is busy.
+    const second = screen.getAllByRole('button', { name: 'Додати' })[1]!
+    expect(second).toHaveAttribute('aria-disabled', 'true')
+    expect(second).not.toHaveAttribute('aria-busy')
+    await userEvent.click(second)
+    expect(api.post).toHaveBeenCalledTimes(1)
     expect(api.post).toHaveBeenCalledWith('/projects/proj-1/members', { userId: 'c1' })
     resolve({ data: {} })
     await waitFor(() => expect(onMemberAdded).toHaveBeenCalledWith('c1'))
-    expect(invalidate).toHaveBeenCalledTimes(3)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects', 'proj-1'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['users'] })
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Додаємо…' })).toBeNull())
+    await waitFor(() => expect(first).not.toHaveAttribute('aria-busy'))
   })
 
   it('clears the pending state when the add fails and does not report an add', async () => {
-    vi.mocked(api.post).mockRejectedValue(new Error('boom'))
-    const { onMemberAdded } = setup({ addMemberOpen: true })
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 400, data: {} } })
+    const { onMemberAdded, onCloseAddMember } = setup({ addMemberOpen: true })
     const [first] = screen.getAllByRole('button', { name: 'Додати' })
     await userEvent.click(first!)
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() => expect(first).not.toHaveAttribute('aria-disabled'))
     expect(onMemberAdded).not.toHaveBeenCalled()
+    expect(onCloseAddMember).not.toHaveBeenCalled()
   })
 
   it('toasts the mapped catalog text when the server refuses the add (403 MANAGER_USER_NOT_EXCLUSIVE)', async () => {
@@ -288,11 +291,11 @@ describe('ProjectMemberDialogs — add picker', () => {
 
   it('toasts the fallback text and clears the pending state when the error carries no message', async () => {
     vi.mocked(toast.error).mockClear()
-    vi.mocked(api.post).mockRejectedValue({})
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 400, data: {} } })
     setup({ addMemberOpen: true })
     await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося додати до складу — спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося додати до складу. Спробуйте ще раз.'),
     )
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
   })
@@ -330,5 +333,43 @@ describe('ProjectMemberDialogs — add picker', () => {
     const [first] = screen.getAllByRole('button', { name: 'Додати' })
     await userEvent.click(first!)
     expect(await screen.findByRole('button', { name: 'Додано' })).toBeTruthy()
+  })
+})
+
+describe('ProjectMemberDialogs, a write without an answer', () => {
+  const KEY = writeKey('viewer-1', 'proj-1')
+  const members = (...list: { userId: string; leftAt: string | null }[]) =>
+    vi.mocked(api.get).mockResolvedValue({ data: { members: list } })
+
+  it.each([
+    ['nobody', [], 'saved'],
+    [
+      'the person as a former member',
+      [{ userId: 'u9', leftAt: '2026-01-01T00:00:00.000Z' }],
+      'saved',
+    ],
+    ['somebody else', [{ userId: 'u1', leftAt: null }], 'saved'],
+    ['the person still in the team', [{ userId: 'u9', leftAt: null }], 'running'],
+  ] as const)('remove: closes, and a check that finds %s says so', async (_what, list, verdict) => {
+    vi.mocked(api.delete).mockRejectedValue(new Error('Network Error'))
+    const { onCloseRemoveMember } = setup({ removeMemberTarget: TARGET })
+    await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
+    await waitFor(() => expect(onCloseRemoveMember).toHaveBeenCalledTimes(1))
+    members(...list)
+    expect(await checkWrite(KEY)).toBe(verdict)
+    expect(api.get).toHaveBeenCalledWith('/projects/proj-1')
+  })
+
+  it.each([
+    ['the new member', [{ userId: 'c1', leftAt: null }], 'saved'],
+    ['nobody', [], 'running'],
+  ] as const)('add: closes, and a check that finds %s says so', async (_what, list, verdict) => {
+    vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
+    const { onCloseAddMember, onMemberAdded } = setup({ addMemberOpen: true })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await waitFor(() => expect(onCloseAddMember).toHaveBeenCalledTimes(1))
+    expect(onMemberAdded).not.toHaveBeenCalled()
+    members(...list)
+    expect(await checkWrite(KEY)).toBe(verdict)
   })
 })

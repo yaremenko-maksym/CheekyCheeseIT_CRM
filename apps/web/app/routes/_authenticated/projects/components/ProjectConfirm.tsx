@@ -1,0 +1,150 @@
+import type { ReactNode, RefObject } from 'react'
+import { useLingui } from '@lingui/react/macro'
+import { Loader2 } from 'lucide-react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { cn } from '@/lib/utils'
+
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+const BUTTON =
+  'relative mt-0 h-auto min-h-11 w-full whitespace-normal px-7 sm:mt-0 lg:pointer-fine:min-h-9'
+
+/**
+ * A question of the project screens: a card at the bottom edge of a phone with the action on top, a
+ * centred dialog with two equal halves from 640. The focus starts on the way back, Escape takes it.
+ */
+export function ProjectConfirm({
+  open,
+  title,
+  description,
+  children,
+  back,
+  act,
+  destructive = false,
+  pending = false,
+  disabled = false,
+  focus,
+  onBack,
+  onAct,
+  testId,
+  actTestId,
+}: {
+  open: boolean
+  title: ReactNode
+  description: ReactNode
+  children?: ReactNode
+  /** The way back; «Скасувати» unless the question needs its own words. */
+  back?: ReactNode
+  act: ReactNode
+  destructive?: boolean
+  /** The request is on its way: the label and the width stay, the card waits for the answer. */
+  pending?: boolean
+  disabled?: boolean
+  /** The field the question starts with; the way back without one. */
+  focus?: RefObject<HTMLElement | null>
+  onBack: () => void
+  onAct: () => void
+  testId: string
+  actTestId?: string
+}) {
+  const { t } = useLingui()
+  const stopped = pending || disabled
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onBack()}>
+      <AlertDialogContent
+        className={
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+          'bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-xl bg-card p-5 sm:bottom-auto sm:top-[50%] sm:max-w-[440px] sm:translate-y-[-50%]'
+        }
+        data-testid={testId}
+        onOpenAutoFocus={(event) => {
+          if (!focus) return
+          event.preventDefault()
+          focus.current?.focus()
+        }}
+      >
+        <div className="space-y-1.5">
+          <AlertDialogTitle className="text-[17px] leading-6 wrap-anywhere">
+            {title}
+          </AlertDialogTitle>
+          <AlertDialogDescription className="text-[15px] leading-5 wrap-anywhere">
+            {description}
+          </AlertDialogDescription>
+        </div>
+        <div className="min-h-0 overflow-y-auto">{children}</div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <AlertDialogCancel
+            className={cn(
+              BUTTON,
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              'order-2 aria-disabled:opacity-45 sm:order-1',
+            )}
+            aria-disabled={pending || undefined}
+          >
+            {back ?? t`Скасувати`}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={(event) => {
+              // Radix would close the card here; the caller does, once there is an answer.
+              event.preventDefault()
+              if (!stopped) onAct()
+            }}
+            className={cn(
+              BUTTON,
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              'order-1 aria-disabled:cursor-default aria-disabled:not-aria-busy:opacity-45 sm:order-2',
+              // The red of the theme leaves white text at 3.6:1.
+              // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
+              destructive && 'bg-red-700 text-white hover:bg-red-700/90',
+            )}
+            aria-busy={pending || undefined}
+            aria-disabled={stopped || undefined}
+            data-testid={actTestId ?? `${testId}-act`}
+          >
+            {pending ? (
+              <Loader2 aria-hidden className="absolute left-2 h-4 w-4 animate-spin" />
+            ) : null}
+            {act}
+          </AlertDialogAction>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/** Old and new side by side, one line per value: the reader compares numbers, not sentences. */
+export function WasBecomes({
+  rows,
+}: {
+  rows: readonly { key: string; label: string; was: string; becomes: string }[]
+}) {
+  const { t } = useLingui()
+  return (
+    <table className="w-full table-fixed text-left text-[15px] leading-5 tabular-nums">
+      <thead>
+        <tr className="text-[13px] text-muted-foreground">
+          <td className="w-2/5 py-1" />
+          <th scope="col" className="py-1 font-normal">{t`Було`}</th>
+          <th scope="col" className="py-1 font-normal">{t`Стане`}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key} data-testid={`becomes-${row.key}`}>
+            <th scope="row" className="py-1 pr-2 font-normal wrap-anywhere">
+              {row.label}
+            </th>
+            <td className="py-1 pr-2 wrap-anywhere">{row.was}</td>
+            <td className="py-1 font-semibold wrap-anywhere">{row.becomes}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}

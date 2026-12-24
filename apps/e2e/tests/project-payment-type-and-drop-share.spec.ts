@@ -178,6 +178,7 @@ test.describe('Per-project drop-share override — project edit (Flow 4, AC4)', 
       (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
     )
     await page.getByRole('button', { name: 'Зберегти' }).click()
+    await page.getByTestId('project-money-confirm-act').click()
     const req = await patchReq
     const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
     expect(body.dropSharePercentOverride).toBe(20)

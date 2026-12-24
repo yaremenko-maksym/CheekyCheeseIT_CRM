@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Trans } from '@lingui/react/macro'
 import type { ProjectDetailDto } from '@crm/shared'
 import { formatNumber } from '@crm/shared'
+import { BlockFailure } from '@/components/projects/BlockFailure'
 import { seniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { useLocale } from '@/lib/i18n'
 import { EXAMPLE_INCOME, splitIncome } from '../income-split'
@@ -18,14 +19,34 @@ function SplitRow({ label, children }: { label: ReactNode; children: ReactNode }
 }
 
 /** How an income of a project with a drop is divided, on a round example. The page decides who sees it. */
-export function ProjectIncomeSplit({ project }: { project: ProjectDetailDto }) {
+export function ProjectIncomeSplit({
+  project,
+  busy,
+  onRetry,
+}: {
+  project: ProjectDetailDto
+  busy: boolean
+  onRetry: () => void
+}) {
   const locale = useLocale()
+  const title = <Trans>Розподіл доходу на прикладі</Trans>
+  // The team shares did not load: the stored default may not be the share that applies. A project
+  // without a senior has no name in it (the id may be masked) and nothing to wait for.
+  if (project.effectiveSeniorSharePercent === null && project.seniorName) {
+    return (
+      <Section testId="project-drop-distribution" title={title}>
+        <BlockFailure testId="project-split-unknown" busy={busy} onRetry={onRetry}>
+          <Trans>Зараз приклад не можна порахувати: частка сеньйора невідома.</Trans>
+        </BlockFailure>
+      </Section>
+    )
+  }
   const seniorPercent = seniorShareInForce(project).percent
   const dropPercent = dropShareInForce(project)
   const { senior, drop, partners } = splitIncome(EXAMPLE_INCOME, seniorPercent, dropPercent)
   const amount = (value: number) => formatNumber(value, locale, { maximumFractionDigits: 2 })
   return (
-    <Section testId="project-drop-distribution" title={<Trans>Розподіл доходу на прикладі</Trans>}>
+    <Section testId="project-drop-distribution" title={title}>
       <dl>
         <SplitRow label={<Trans>Дохід проєкту</Trans>}>{amount(EXAMPLE_INCOME)} USD</SplitRow>
         <SplitRow label={<Trans>Сеньйору, {seniorPercent}%</Trans>}>

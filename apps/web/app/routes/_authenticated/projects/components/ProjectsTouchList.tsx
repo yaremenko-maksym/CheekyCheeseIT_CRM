@@ -70,7 +70,8 @@ function TouchRow({
         <StatusPills project={project} viewer={viewer} />
       </span>
       <span className="col-span-2 flex min-h-5 min-w-0 items-center gap-3 text-[13px] leading-[18px] text-muted-foreground">
-        {project.seniorName ? (
+        {/* No id: the name is the persona a JUNIOR gets, or an admin the viewer may not open. */}
+        {project.seniorId !== null ? (
           <span
             data-testid={`project-row-${project.id}-senior`}
             className="inline-flex min-w-0 items-center gap-1"

@@ -20,11 +20,16 @@ export function ProjectTransactions({
   viewer,
   rates,
   canCancelPendingShare,
+  busy,
+  onRetry,
 }: {
   project: ProjectDetailDto
   viewer: SessionUser
   rates: ExchangeRates | undefined
   canCancelPendingShare: boolean
+  /** The project itself is asked for again. */
+  busy: boolean
+  onRetry: () => void
 }) {
   const { t } = useLingui()
   const phone = useDeviceClass() === 'mobile'
@@ -47,7 +52,7 @@ export function ProjectTransactions({
 
   return (
     <>
-      {seesSplit ? <ProjectIncomeSplit project={project} /> : null}
+      {seesSplit ? <ProjectIncomeSplit project={project} busy={busy} onRetry={onRetry} /> : null}
       <Section testId="project-transactions" title={<Trans>Транзакції проєкту</Trans>}>
         <dl data-testid="project-transactions-share-row">
           <InfoRow label={<Trans>Частка сеньйора</Trans>}>

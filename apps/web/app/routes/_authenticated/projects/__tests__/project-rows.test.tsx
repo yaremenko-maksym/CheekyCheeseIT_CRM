@@ -94,9 +94,16 @@ describe.each(['desk', 'touch'] as const)('%s row', (layout) => {
     expect(part(p, 'approval')).toBeNull()
   })
 
-  it('leaves masked fields empty', () => {
-    const p = project('Alpha', { seniorId: null, seniorName: null, rate: null, currency: null })
+  it('leaves masked fields empty, and does not pass the persona off as the senior', () => {
+    const p = project('Alpha', {
+      seniorId: null,
+      seniorName: 'Persona Kit',
+      seniorPresentedRole: 'Lead',
+      rate: null,
+      currency: null,
+    })
     const row = show(layout, p, { id: 'j', role: 'JUNIOR' })
+    expect(row).not.toHaveTextContent(/Persona Kit|Сеньйор/)
     expect(part(p, 'rate')?.textContent).toBe('')
     expect(within(row).getAllByRole('link')).toHaveLength(1)
     expect(part(p, 'senior')).toBeNull()

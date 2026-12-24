@@ -169,7 +169,6 @@ export function ProjectHero({
           canArchive ? (
             <ProjectUnarchiveHeaderButton
               projectId={project.id}
-              projectName={project.name}
               onCascadeRequired={onCascadeRequired}
             />
           ) : null

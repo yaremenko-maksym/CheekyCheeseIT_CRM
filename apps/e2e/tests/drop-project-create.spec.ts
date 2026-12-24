@@ -72,7 +72,7 @@ test.describe('Drop-project create — UI flow (AC5)', () => {
       // Senior Select — the form renders 3 native <select> elements in
       // order: domain, senior, drop (the drop one has the data-testid).
       // Domain stays at default; senior is the SECOND select.
-      const seniorSelect = dialog.locator('select').nth(1)
+      const seniorSelect = dialog.locator('#create-project-senior')
       const seniorUser = await findUserByEmailViaApi(page, SEED_EMAILS.seniorA)
       expect(seniorUser).toBeTruthy()
       await seniorSelect.selectOption(seniorUser!.id)

@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { SessionUser, TransactionDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { settlementSplit } from '@/routes/_authenticated/finance/cascade-preview'
 import { AdminPeriodBadge } from '@/routes/_authenticated/finance/components/TransactionRow'
 import { FromTo } from '@/routes/_authenticated/finance/components/transaction-row/FromTo'
 import {
@@ -20,6 +21,49 @@ function Parties({ tx, viewer }: { tx: TransactionDto; viewer: SessionUser }) {
   if (viewer.role !== 'MANAGER' || tx.adminPeriod) return <FromTo tx={tx} />
   const receiver = tx.receiverName ?? (tx.type === 'MANAGER_PAYOUT' ? viewer.displayName : null)
   return receiver === null ? null : <p className="wrap-anywhere">{receiver}</p>
+}
+
+/** What the amount alone does not say: a part already paid, and the senior share an income was made with. */
+function AmountNotes({ tx, viewer }: { tx: TransactionDto; viewer: SessionUser }) {
+  const { t } = useLingui()
+  const settlement = settlementSplit(tx)
+  const remaining = settlement?.remaining ?? 0
+  // Who reads the share: the rule of the table row.
+  const seesShare =
+    tx.type === 'SENIOR_INCOME' &&
+    tx.seniorSharePercent !== null &&
+    (viewer.role === 'ADMIN' || (viewer.role === 'SENIOR' && tx.receiverId === viewer.id))
+  const source =
+    tx.seniorSharePercentSource === 'PROJECT'
+      ? t`проєкт`
+      : tx.seniorSharePercentSource === 'TEAM'
+        ? t`команда`
+        : tx.seniorSharePercentSource
+          ? t`за замовчуванням`
+          : null
+  return (
+    <>
+      {settlement ? (
+        <p
+          data-testid={`tx-row-settled-${tx.id}`}
+          className="mt-1 text-[13px] leading-[18px] tabular-nums text-amber-400"
+        >
+          {t`Сплачено ${fmtAmount(settlement.settled, settlement.settledCurrency)}`}
+          {/* Paid in another currency, or in full: no remainder is known. */}
+          {remaining > 0 ? t`, до сплати ${fmtAmount(remaining, tx.currency)}` : null}
+        </p>
+      ) : null}
+      {seesShare ? (
+        <p
+          data-testid={`tx-row-senior-share-${tx.id}`}
+          className="mt-1 text-[13px] leading-[18px] tabular-nums text-muted-foreground"
+        >
+          {t`Частка: ${tx.seniorSharePercent}%`}
+          {source === null ? null : `, ${source}`}
+        </p>
+      ) : null}
+    </>
+  )
 }
 
 /**
@@ -77,6 +121,7 @@ export function ProjectTransactionList({
             <div className="mt-1 text-[13px] leading-[18px] [&_a]:relative [&_a]:z-[1]">
               <Parties tx={tx} viewer={viewer} />
             </div>
+            <AmountNotes tx={tx} viewer={viewer} />
             <div className="mt-1.5 flex flex-wrap gap-1">
               <span
                 className={cn(

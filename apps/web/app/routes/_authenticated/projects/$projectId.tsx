@@ -14,14 +14,15 @@ import { PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { api } from '@/lib/axios'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
-import { ArchiveConfirmDialog } from '@/components/archive/ArchiveConfirmDialog'
 import { pendingShareAudience } from '@/components/pending-share/cancel-pending-share'
 import { seniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProjectsNotice } from './components/ProjectsState'
 import { ProjectTeam } from './components/ProjectTeam'
+import { UnansweredWrite } from './components/UnansweredWrite'
 import { SectionNav, type SectionNavItem } from './components/SectionNav'
 import { PendingShareApprovalBanner } from './ProjectApprovalBanners'
+import { ProjectArchiveDialog } from './ProjectArchiveDialog'
 import { ProjectDropDialogs } from './ProjectDropDialogs'
 import { ProjectEditDialog } from './ProjectEditDialog'
 import { ProjectHero } from './ProjectHero'
@@ -31,6 +32,7 @@ import { ProjectOverviewTab } from './ProjectOverviewTab'
 import { ProjectTransactions } from './ProjectTransactions'
 import { ProjectCascadeUnarchiveModal } from './ProjectUnarchive'
 import { useProjectPermissions } from './use-project-permissions'
+import { useProjectWriter } from './use-project-writer'
 
 export const Route = createFileRoute('/_authenticated/projects/$projectId')({
   component: ProjectDetailPage,
@@ -61,6 +63,7 @@ function ProjectDetailScreen() {
   const desk = useDeviceClass() === 'desktop'
   const twoColumns = useMediaQuery(TWO_COLUMNS)
   const online = useOnline()
+  const writer = useProjectWriter(projectId)
 
   const [editOpen, setEditOpen] = useState(false)
   const [addMemberOpen, setAddMemberOpen] = useState(false)
@@ -225,6 +228,8 @@ function ProjectDetailScreen() {
           busy={detail.isFetching}
           onRetry={retry}
         />
+        {/* An open form says it itself. */}
+        {editOpen ? null : <UnansweredWrite writer={writer} />}
         <ProjectHero
           project={project}
           viewerId={user.id}
@@ -240,6 +245,8 @@ function ProjectDetailScreen() {
         {project.pendingSeniorShare &&
         pendingShareAudience(user.id, project.pendingSeniorShare) === 'approver' ? (
           <PendingShareApprovalBanner
+            // Another proposal is another question: its reason and its dialog start empty.
+            key={`${project.pendingSeniorShare.approverId} ${project.pendingSeniorShare.percent} ${project.pendingSeniorShare.effectivePercentAfterApproval}`}
             projectId={project.id}
             currentPercent={seniorShareInForce(project).percent}
             pending={project.pendingSeniorShare}
@@ -264,15 +271,17 @@ function ProjectDetailScreen() {
               viewer={user}
               rates={rates}
               canCancelPendingShare={canEditOverride}
+              busy={detail.isFetching}
+              onRetry={retry}
             />
           </div>
-        ) : twoColumns ? (
-          <div className="grid grid-cols-2 items-start gap-3">
-            <div className={COLUMN}>{overview}</div>
-            <div className={COLUMN}>{team}</div>
-          </div>
         ) : (
-          <div className={COLUMN}>{overview}</div>
+          // One place for the overview at every width: a move would lose what is typed in it.
+          // Stryker disable next-line StringLiteral,LogicalOperator,ConditionalExpression: happy-dom computes no layout; the E2E measures it
+          <div className={cn('grid grid-cols-1 gap-3', twoColumns && 'grid-cols-2 items-start')}>
+            <div className={COLUMN}>{overview}</div>
+            {twoColumns ? <div className={COLUMN}>{team}</div> : null}
+          </div>
         )}
       </div>
 
@@ -305,10 +314,9 @@ function ProjectDetailScreen() {
         onCloseDetachDropConfirm={() => setDetachDropConfirmOpen(false)}
       />
       {archiveDialogOpen ? (
-        <ArchiveConfirmDialog
-          entityType="project"
-          entityId={project.id}
-          entityName={project.name}
+        <ProjectArchiveDialog
+          projectId={project.id}
+          projectName={project.name}
           onClose={() => setArchiveDialogOpen(false)}
         />
       ) : null}

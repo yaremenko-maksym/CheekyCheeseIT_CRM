@@ -10,12 +10,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { UnarchiveCascadeEntity } from '@/hooks/use-archive'
+import { checkWrite, clearWrites, writeKey } from '../project-writes'
 import { ProjectCascadeUnarchiveModal, ProjectUnarchiveHeaderButton } from '../ProjectUnarchive'
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
 
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -32,6 +34,7 @@ const ENTITIES: UnarchiveCascadeEntity[] = [
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.mocked(api.post).mockReset()
+  clearWrites()
   vi.mocked(toast.success).mockReset()
   vi.mocked(toast.error).mockReset()
 })
@@ -52,11 +55,7 @@ function axiosError(status: number, data: unknown) {
 describe('ProjectUnarchiveHeaderButton', () => {
   function renderButton(onCascadeRequired = vi.fn()) {
     wrap(
-      <ProjectUnarchiveHeaderButton
-        projectId={PROJECT_ID}
-        projectName="Проєкт"
-        onCascadeRequired={onCascadeRequired}
-      />,
+      <ProjectUnarchiveHeaderButton projectId={PROJECT_ID} onCascadeRequired={onCascadeRequired} />,
     )
     return onCascadeRequired
   }
@@ -78,11 +77,13 @@ describe('ProjectUnarchiveHeaderButton', () => {
     expect(onCascade).not.toHaveBeenCalled()
   })
 
-  it('is disabled while the request is pending', async () => {
+  it('is busy while the request is pending', async () => {
     vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
     renderButton()
     await userEvent.click(screen.getByTestId('project-unarchive-button'))
-    await waitFor(() => expect(screen.getByTestId('project-unarchive-button')).toBeDisabled())
+    await waitFor(() =>
+      expect(screen.getByTestId('project-unarchive-button')).toHaveAttribute('aria-busy', 'true'),
+    )
   })
 
   it('409 + requiresCascade lifts the entities to the parent, without an error toast', async () => {
@@ -104,13 +105,21 @@ describe('ProjectUnarchiveHeaderButton', () => {
     expect(onCascade).not.toHaveBeenCalled()
   })
 
-  it('a network failure with no response at all neither throws nor hands off', async () => {
+  it('a press without an answer hands nothing off and blocks the next one until a check', async () => {
     vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
     const onCascade = renderButton()
-    await userEvent.click(screen.getByTestId('project-unarchive-button'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    const button = screen.getByTestId('project-unarchive-button')
+    await userEvent.click(button)
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'))
+    expect(toast.error).not.toHaveBeenCalled()
     expect(onCascade).not.toHaveBeenCalled()
-    expect(screen.getByTestId('project-unarchive-button')).toBeEnabled()
+    const key = writeKey('viewer-1', PROJECT_ID)
+    vi.mocked(api.get).mockResolvedValue({ data: { archivedAt: '2026-01-01T00:00:00.000Z' } })
+    expect(await checkWrite(key)).toBe('running')
+    vi.mocked(api.get).mockResolvedValue({ data: { archivedAt: null } })
+    expect(await checkWrite(key)).toBe('saved')
+    expect(api.get).toHaveBeenCalledWith(`/projects/${PROJECT_ID}`)
   })
 
   it('409 with an empty body neither throws nor hands off', async () => {
@@ -124,10 +133,10 @@ describe('ProjectUnarchiveHeaderButton', () => {
 
   it('a non-409 failure does not hand off and shows the error toast', async () => {
     vi.mocked(api.post).mockRejectedValue(
-      axiosError(500, {
+      axiosError(404, {
         requiresCascade: true,
         entities: ENTITIES,
-        statusCode: 500,
+        statusCode: 404,
         code: 'PROJECT_NOT_FOUND',
         message: 'boom',
       }),
@@ -188,14 +197,23 @@ describe('ProjectCascadeUnarchiveModal', () => {
     expect(api.post).not.toHaveBeenCalled()
   })
 
-  it('while the request is pending the confirm shows «Відновлення…» and is disabled', async () => {
+  it('while the request is pending the confirm is busy and keeps its words', async () => {
     vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
     const onClose = renderModal()
-    await userEvent.click(screen.getByTestId('cascade-unarchive-confirm'))
-    await waitFor(() =>
-      expect(screen.getByTestId('cascade-unarchive-confirm')).toHaveTextContent('Відновлення…'),
-    )
-    expect(screen.getByTestId('cascade-unarchive-confirm')).toBeDisabled()
+    const confirm = screen.getByTestId('cascade-unarchive-confirm')
+    await userEvent.click(confirm)
+    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'))
+    expect(confirm).toHaveTextContent('Відновити все')
+    await userEvent.click(confirm)
+    expect(api.post).toHaveBeenCalledTimes(1)
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('without an answer it closes: the page says so', async () => {
+    vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
+    const onClose = renderModal()
+    await userEvent.click(screen.getByTestId('cascade-unarchive-confirm'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toast.success).not.toHaveBeenCalled()
   })
 })

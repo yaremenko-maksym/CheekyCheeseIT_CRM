@@ -24,12 +24,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDetailDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { checkWrite, clearWrites, writeKey } from '../project-writes'
 import { PendingShareApprovalBanner } from '../ProjectApprovalBanners'
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
 
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -42,6 +44,7 @@ import { toast } from 'sonner'
 // `contracts-editor-layout.test.tsx`'s SPEC-H-1 fix).
 beforeEach(async () => {
   await loadCatalog('uk')
+  clearWrites()
 })
 
 const PROJECT_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -97,7 +100,7 @@ describe('PendingShareApprovalBanner — the refusal path names the proposal', (
     const user = userEvent.setup()
     await user.click(screen.getByTestId('pending-share-reject-button'))
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Відхилити пропозицію')
     expect(dialog).not.toHaveTextContent('Відхилити новий відсоток')
   })
@@ -168,10 +171,7 @@ describe('PendingShareApprovalBanner — approving', () => {
     // proposal the client happened to be holding — the round-1 lesson
     // (COPY-M-3) that this banner's base-share twin also carries.
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 55%'))
-    // Both keys, both spellings: the detail query that this page reads and
-    // the list query that the projects index reads. A refetch of one and not
-    // the other leaves the other screen showing a proposal that is gone.
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects', PROJECT_ID] })
+    // The key of the list is the beginning of the key of this project, so it covers both.
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects'] })
   })
 
@@ -189,7 +189,7 @@ describe('PendingShareApprovalBanner — approving', () => {
     )
     // QA-MED-5's lesson, stated as an assertion rather than as a comment:
     // refetch on FAILURE too.
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects', PROJECT_ID] })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects'] })
   })
 
   it('names the failed action when the confirmation itself fails', async () => {
@@ -200,7 +200,7 @@ describe('PendingShareApprovalBanner — approving', () => {
     // gate could still empty it with every other test green (COPY-L-9's own
     // point: two buttons on this banner can fail, and the house text does not
     // say which one did).
-    vi.mocked(api.post).mockRejectedValue({})
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 400, data: {} } })
     renderBanner()
     const user = userEvent.setup()
 
@@ -217,8 +217,11 @@ describe('PendingShareApprovalBanner — approving', () => {
     await userEvent.setup().click(approve)
     await waitFor(() => expect(approve).toHaveAttribute('aria-busy', 'true'))
     expect(approve).toHaveTextContent(/^Підтвердити$/)
-    expect(approve).toBeDisabled()
-    expect(screen.getByTestId('pending-share-reject-button')).toBeDisabled()
+    expect(approve).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('pending-share-reject-button')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 
   it('labels its own buttons', () => {
@@ -263,7 +266,10 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     await user.click(screen.getByTestId('pending-share-reject-button'))
 
     expect(await screen.findByTestId('pending-share-reject-reason')).toHaveValue('')
-    expect(screen.getByTestId('pending-share-reject-confirm')).toBeDisabled()
+    expect(screen.getByTestId('pending-share-reject-confirm')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     expect(screen.getByTestId('pending-share-reject-confirm')).toHaveTextContent('Відхилити')
   })
 
@@ -276,18 +282,21 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     // Without the `.trim()` a non-empty string of spaces enables the button
     // and the admin receives a blank explanation — which is the one thing
     // this dialog exists to prevent («Причина обов’язкова»).
-    expect(screen.getByTestId('pending-share-reject-confirm')).toBeDisabled()
+    expect(screen.getByTestId('pending-share-reject-confirm')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 
   it('«Скасувати» closes the dialog without calling anything', async () => {
     renderBanner()
     const user = userEvent.setup()
     await user.click(screen.getByTestId('pending-share-reject-button'))
-    await screen.findByRole('dialog')
+    await screen.findByRole('alertdialog')
 
     await user.click(screen.getByRole('button', { name: 'Скасувати' }))
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(api.post).not.toHaveBeenCalled()
   })
 
@@ -308,11 +317,10 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     // Closed, and — reopened — empty again. A reason that survives its own
     // submission is the next refusal's pre-filled text, addressed to a
     // different proposal.
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     await user.click(screen.getByTestId('pending-share-reject-button'))
     expect(await screen.findByTestId('pending-share-reject-reason')).toHaveValue('')
 
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects', PROJECT_ID] })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects'] })
   })
 
@@ -326,7 +334,7 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     expect(confirm).not.toHaveAttribute('aria-busy')
     await user.click(confirm)
     await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'))
-    expect(confirm).toBeDisabled()
+    expect(confirm).toHaveAttribute('aria-disabled', 'true')
     expect(confirm).toHaveTextContent(/^Відхилити$/)
   })
 
@@ -335,7 +343,7 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     // the exact shape COPY-L-9 was about. Anything with a `.message` is
     // reported verbatim by `getApiErrorMessage` and never reaches the
     // fallback, so an `new Error('boom')` here would have asserted nothing.
-    vi.mocked(api.post).mockRejectedValue({})
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 400, data: {} } })
     renderBanner()
     const user = userEvent.setup()
 
@@ -346,5 +354,56 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     // COPY-L-9: a NAMED fallback. Two buttons on this banner can fail, and
     // the house text does not say which one did.
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося відхилити'))
+  })
+})
+
+describe('PendingShareApprovalBanner, a decision without an answer', () => {
+  beforeEach(() => {
+    vi.mocked(api.post).mockReset().mockRejectedValue(new Error('Network Error'))
+    vi.mocked(toast.error).mockReset()
+    vi.mocked(toast.success).mockReset()
+  })
+  const check = (pendingSeniorShare: unknown) => {
+    vi.mocked(api.get).mockResolvedValue({ data: { pendingSeniorShare } })
+    return checkWrite(writeKey('viewer-1', PROJECT_ID))
+  }
+
+  it('claims neither success nor failure and holds both buttons', async () => {
+    renderBanner()
+    const user = userEvent.setup()
+    const approve = screen.getByTestId('pending-share-approve-button')
+    await user.click(approve)
+    await waitFor(() => expect(approve).not.toHaveAttribute('aria-busy'))
+    expect(approve).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('pending-share-reject-button')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    await user.click(approve)
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(await check(PENDING)).toBe('running')
+    expect(await check(null)).toBe('saved')
+    expect(api.get).toHaveBeenCalledWith(`/projects/${PROJECT_ID}`)
+  })
+
+  it('a refusal closes its question and keeps the typed reason for another try', async () => {
+    renderBanner()
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('pending-share-reject-button'))
+    await user.type(await screen.findByTestId('pending-share-reject-reason'), 'ні')
+    await user.click(screen.getByTestId('pending-share-reject-confirm'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(await check(null)).toBe('saved')
+    await user.click(screen.getByTestId('pending-share-reject-button'))
+    expect(await screen.findByTestId('pending-share-reject-reason')).toHaveValue('ні')
+  })
+
+  it('the question starts with the reason', async () => {
+    renderBanner()
+    await userEvent.setup().click(screen.getByTestId('pending-share-reject-button'))
+    await waitFor(() => expect(screen.getByTestId('pending-share-reject-reason')).toHaveFocus())
   })
 })

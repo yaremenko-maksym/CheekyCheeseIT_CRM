@@ -32,6 +32,8 @@ vi.mock('@tanstack/react-router', async (orig) => {
   const real = await orig<typeof import('@tanstack/react-router')>()
   return {
     ...real,
+    // The router's guard is tested in `use-leave-guard.test.tsx`; here nobody leaves.
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => route.navigate,
     Link: ({ children }: { children?: React.ReactNode }) => <a href="#x">{children}</a>,
     createFileRoute: () => (options: unknown) => ({ options, useSearch: () => route.search }),

@@ -6,7 +6,11 @@ import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { expectNoDuplicates, recordNetwork } from '../fixtures/network-log'
 import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
-import { projectDetailSchema, projectSchema } from '../../../packages/shared/src/schemas/projects'
+import {
+  archiveImpactSchema,
+  projectDetailSchema,
+  projectSchema,
+} from '../../../packages/shared/src/schemas/projects'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -120,11 +124,10 @@ test.describe('Projects page', () => {
       await companyInput.fill('ClientCorp')
       await companyInput.blur()
 
-      // Domain is a native <select> — scope to dialog to avoid page-level selects
-      await dialog.locator('select').first().selectOption('EdTech')
-
-      // Senior — second <select> in dialog
-      await dialog.locator('select').nth(1).selectOption({ label: 'Senior Dev' })
+      await dialog.getByLabel(assertInCatalog(uk, 'Домен')).selectOption('EdTech')
+      await dialog
+        .getByLabel(assertInCatalog(uk, 'Сеньйор'), { exact: true })
+        .selectOption({ label: 'Senior Dev' })
 
       const rateInput = dialog.getByPlaceholder('5000')
       await rateInput.fill('4000')
@@ -256,8 +259,10 @@ test.describe('Projects page', () => {
       // Fill required fields first
       await dialog.getByPlaceholder('AI Platform v2').fill('Test Project')
       await dialog.getByPlaceholder('TechCorp AI').fill('Test Company')
-      await dialog.locator('select').first().selectOption('EdTech')
-      await dialog.locator('select').nth(1).selectOption({ label: 'Senior Dev' })
+      await dialog.getByLabel(assertInCatalog(uk, 'Домен')).selectOption('EdTech')
+      await dialog
+        .getByLabel(assertInCatalog(uk, 'Сеньйор'), { exact: true })
+        .selectOption({ label: 'Senior Dev' })
       await dialog.getByPlaceholder('5000').fill('3000')
 
       // Optional metadata fields, addressed by their visible labels.
@@ -576,8 +581,10 @@ test.describe('Projects list v2', () => {
       const dialog = page.getByRole('dialog')
       await dialog.getByPlaceholder('AI Platform v2').fill('Каталог')
       await dialog.getByPlaceholder('TechCorp AI').fill('Northwind Labs')
-      await dialog.locator('select').first().selectOption('EdTech')
-      await dialog.locator('select').nth(1).selectOption({ label: 'Senior Dev' })
+      await dialog.getByLabel(assertInCatalog(uk, 'Домен')).selectOption('EdTech')
+      await dialog
+        .getByLabel(assertInCatalog(uk, 'Сеньйор'), { exact: true })
+        .selectOption({ label: 'Senior Dev' })
       await dialog.getByPlaceholder('5000').fill('4000')
       await dialog.getByRole('button', { name: 'Створити' }).dblclick()
       await expect(dialog).toHaveCount(0)
@@ -656,6 +663,78 @@ test.describe('Projects list v2', () => {
     await page.goto('/projects?status=PENDING')
     await expect(page.getByTestId('projects-list')).toBeVisible()
     await onEveryWidth(page, 'list-senior', content(page))
+  })
+
+  const openCreate = async (page: Page, width: number) => {
+    await serve(page, (r) => giveList(r, LIST))
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/projects')
+    await expect(page.getByTestId('projects-list')).toBeVisible()
+    await page.getByTestId('projects-create').click()
+    await expect(page.getByTestId('project-form')).toBeVisible()
+  }
+
+  test('create-form: at 1440 the list works beside it, and no width loses the typed text', async ({
+    asAdmin: page,
+  }) => {
+    await openCreate(page, 1440)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('AI Platform v2').fill('Каталог')
+    // The list is not covered: its right edge ends before the panel begins.
+    const list = (await page.getByTestId('projects-scroller').boundingBox())!
+    const panel = (await dialog.boundingBox())!
+    expect(list.x + list.width).toBeLessThanOrEqual(panel.x)
+    await page.getByPlaceholder(assertInCatalog(uk, 'Компанія або проєкт')).fill('Blue')
+    await expect(page.getByText('Northwind Labs')).toHaveCount(0)
+    await expect(dialog.getByPlaceholder('AI Platform v2')).toHaveValue('Каталог')
+    await onEveryWidth(page, 'create-form', dialog)
+    await expect(dialog.getByPlaceholder('AI Platform v2')).toHaveValue('Каталог')
+
+    await dialog.getByTestId('project-form-cancel').click()
+    const question = page.getByTestId('project-form-discard')
+    await expect(question).toBeVisible()
+    await onEveryWidth(page, 'create-discard', question)
+    await question
+      .getByRole('button', { name: assertInCatalog(uk, 'Повернутися до форми') })
+      .click()
+    await expect(dialog.getByPlaceholder('AI Platform v2')).toHaveValue('Каталог')
+    await dialog.getByTestId('project-form-cancel').click()
+    await page.getByTestId('project-form-discard-act').click()
+    await expect(dialog).toHaveCount(0)
+  })
+
+  test('create without an answer: no second request until the check settles it', async ({
+    asAdmin: page,
+  }) => {
+    const posts: string[] = []
+    let made = false
+    await openCreate(page, 1440)
+    await page.route(new RegExp(`${API_RE}/projects$`), (r) => {
+      if (r.request().method() === 'POST') {
+        posts.push(r.request().url())
+        return r.abort('connectionreset')
+      }
+      const row = listRow(9, { companyName: 'Northwind Labs', name: 'Нова версія' })
+      return giveList(r, made ? [...LIST, { ...row, seniorId: USERS.senior.id }] : LIST)
+    })
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('AI Platform v2').fill('Нова версія')
+    await dialog.getByPlaceholder('TechCorp AI').fill('Northwind Labs')
+    await dialog
+      .getByLabel(assertInCatalog(uk, 'Сеньйор'), { exact: true })
+      .selectOption({ label: 'Senior Dev' })
+    await dialog.getByPlaceholder('5000').fill('4000')
+    await dialog.getByTestId('project-form-submit').click()
+    const notice = dialog.getByTestId('project-write-unanswered')
+    await expect(notice).toBeVisible()
+    await onEveryWidth(page, 'create-unanswered', dialog)
+    await dialog.getByTestId('project-form-submit').click()
+    expect(posts).toHaveLength(1)
+    made = true
+    await notice.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText('Нова версія')).toBeVisible()
+    expect(posts).toHaveLength(1)
   })
 })
 
@@ -852,5 +931,63 @@ test.describe('Project detail v2', () => {
     fail = false
     await failure.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
     await expect(failure).toHaveCount(0)
+  })
+
+  const openDetail = async (page: Page, over: Record<string, unknown> = {}) => {
+    await serve(page, (r) => giveDetail(r, over))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page)
+    await expect(page.getByTestId('project-details')).toBeVisible()
+  }
+
+  test('edit-form: a new rate shows both sums and is sent only after a yes', async ({
+    asAdmin: page,
+  }) => {
+    const patches: unknown[] = []
+    await openDetail(page)
+    await page.route(`${API_GLOB}/projects/${DETAIL_ID}`, (r) => {
+      if (r.request().method() !== 'PATCH') return r.fallback()
+      patches.push(r.request().postDataJSON())
+      return giveDetail(r, { rate: 2700 })
+    })
+    await page.getByTestId('project-edit-button').click()
+    const dialog = page.getByRole('dialog')
+    await onEveryWidth(page, 'edit-form', dialog)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await dialog.getByPlaceholder('5000').fill('2700')
+    await dialog.getByTestId('project-form-submit').click()
+    const question = page.getByTestId('project-money-confirm')
+    await expect(question.getByTestId('becomes-rate')).toContainText('2 700')
+    await onEveryWidth(page, 'edit-money-confirm', question)
+    expect(patches).toHaveLength(0)
+    await question.getByTestId('project-money-confirm-act').click()
+    await expect(page.getByTestId('project-form')).toHaveCount(0)
+    expect(patches).toEqual([{ rate: 2700 }])
+  })
+
+  test('archive-confirm: starts with the name and archives only once it is typed', async ({
+    asAdmin: page,
+  }) => {
+    let deletes = 0
+    await page.route(`${API_GLOB}/projects/${DETAIL_ID}/archive-impact`, (r) =>
+      jsonValid(r, archiveImpactSchema, { type: 'project', activeMembersCount: 1 }),
+    )
+    await openDetail(page)
+    await page.route(`${API_GLOB}/projects/${DETAIL_ID}`, (r) => {
+      if (r.request().method() !== 'DELETE') return r.fallback()
+      deletes += 1
+      return giveDetail(r, { archivedAt: '2026-05-10T00:00:00.000Z' })
+    })
+    await page.getByTestId('project-archive-button').click()
+    const question = page.getByTestId('project-archive-dialog')
+    const name = question.getByTestId('archive-confirm-input')
+    await expect(name).toBeFocused()
+    await onEveryWidth(page, 'archive-confirm', question)
+    await question.getByTestId('archive-confirm-submit').click()
+    expect(deletes).toBe(0)
+    await name.fill(DETAIL.name)
+    await question.getByTestId('archive-confirm-submit').click()
+    await expect(question).toHaveCount(0)
+    expect(deletes).toBe(1)
   })
 })

@@ -1,5 +1,4 @@
-import { useId, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useId, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { ProjectDetailDto } from '@crm/shared'
@@ -9,18 +8,11 @@ import {
   resolveProjectApprovalCaption,
   type ProjectApprovalCaptionInput,
 } from '@/components/projects/project-approval-caption'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  CrmDialogContent,
-  CrmDialogHeader,
-  CrmDialogBody,
-  CrmDialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/crm-dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { PendingButton } from './components/PendingButton'
+import { ProjectConfirm } from './components/ProjectConfirm'
+import { readProject, useProjectWriter } from './use-project-writer'
 
 /**
  * task-pending-share (position 5, design spec §4.3/§8.3). Shown ONLY to the
@@ -49,81 +41,53 @@ export function PendingShareApprovalBanner({
   pending: NonNullable<ProjectDetailDto['pendingSeniorShare']>
 }) {
   const { t } = useLingui()
-  const qc = useQueryClient()
+  const writer = useProjectWriter(projectId)
   const titleId = useId()
+  const reasonField = useRef<HTMLTextAreaElement>(null)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const [sending, setSending] = useState<'approve' | 'reject' | null>(null)
 
-  const invalidate = () => {
-    void qc.invalidateQueries({ queryKey: ['projects', projectId] })
-    void qc.invalidateQueries({ queryKey: ['projects'] })
+  /** The proposal is gone once somebody has decided on it. */
+  const decided = () => readProject(projectId).then((project) => !project.pendingSeniorShare)
+
+  const approve = async () => {
+    setSending('approve')
+    const result = await writer.send(
+      () =>
+        api
+          .post<ProjectDetailDto>(`/projects/${projectId}/senior-share/approve`)
+          .then((r) => r.data),
+      decided,
+      (error) => seniorShareErrorMessage(error, t`Не вдалося підтвердити`),
+    )
+    setSending(null)
+    if (result.kind !== 'saved') return
+    // `null` = the team overrides failed to load: the approval succeeded, the number is unknown.
+    const percent = result.data.effectiveSeniorSharePercent
+    toast.success(
+      typeof percent === 'number'
+        ? t`Частка в проєкті тепер ${percent}%`
+        : t`Пропозицію щодо частки підтверджено`,
+    )
   }
 
-  const approveMutation = useMutation({
-    mutationFn: () =>
-      api.post<ProjectDetailDto>(`/projects/${projectId}/senior-share/approve`).then((r) => r.data),
-    onSuccess: (data) => {
-      // task-648-fix-round-1 (COPY-M-3): names the ACTUAL confirmed value —
-      // see the identical comment on useApproveSeniorShareChange (base-share
-      // twin of this mutation) for the full reasoning.
-      // `null` = the team overrides failed to load: the approval succeeded, the number is unknown.
-      toast.success(
-        typeof data.effectiveSeniorSharePercent === 'number'
-          ? t`Частка в проєкті тепер ${data.effectiveSeniorSharePercent}%`
-          : t`Пропозицію щодо частки підтверджено`,
-      )
-      invalidate()
-    },
-    onError: (err: unknown) => {
-      // task-648-fix-round-1 (COPY-H-4, QA-MED-5): friendly 404/409 mapping
-      // (not the raw backend "Подтверждение не найдено или уже закрыто" —
-      // see seniorShareErrorMessage's own doc), AND refetch on failure so a
-      // stale banner from a resolved-elsewhere proposal doesn't stay
-      // clickable showing a number that no longer means anything.
-      // task-648-fix-round-3 (COPY-L-9): a NAMED fallback, like the three
-      // call sites on the profile half already had. Without it an error
-      // carrying neither `.response` nor a string `.message` fell through to
-      // the generic house text, and the reader could not tell which of the
-      // two buttons on this banner had failed.
-      toast.error(seniorShareErrorMessage(err, t`Не вдалося підтвердити`))
-      invalidate()
-    },
-  })
-
-  const rejectMutation = useMutation({
-    mutationFn: () =>
-      // Stryker disable next-line ArrowFunction: unwrapping the body here is
-      // unobservable by construction — unlike its approve twin above, this
-      // mutation's `onSuccess` takes no argument (the refusal has no value to
-      // report; the toast names the OLD percent, which the component already
-      // holds). `.then((r) => r.data)` is written for symmetry with the
-      // approve mutation, not because anything reads the result, so no
-      // assertion at this seam can distinguish it from `() => undefined`.
-      // The route and the body ARE asserted — see
-      // `PendingShareApprovalBanner.copy.test.tsx`, «POSTs the reason to the
-      // reject route».
-      api.post(`/projects/${projectId}/senior-share/reject`, { reason }).then((r) => r.data),
-    onSuccess: () => {
-      // task-648-fix-round-4 (COPY-M-18). Round 1 (COPY-M-2) called this
-      // «доля» because «подтверждение» was then the canonical name and
-      // «предложение» was a third one. Round 3 settled the canon the other
-      // way and carried it to five surfaces; this line kept round 1's word,
-      // so the same object was «предложение» on the button and «доля» in the
-      // answer. It is also the more accurate of the two: the доля did not
-      // move — the next clause of this very sentence says so.
+  const reject = async () => {
+    setSending('reject')
+    const result = await writer.send(
+      () => api.post(`/projects/${projectId}/senior-share/reject`, { reason }),
+      decided,
+      (error) => seniorShareErrorMessage(error, t`Не вдалося відхилити`),
+    )
+    setSending(null)
+    if (result.kind === 'saved') {
       toast.success(
         t`Пропозицію відхилено. Лишається попередня частка, адміністратор побачить причину.`,
       )
-      setRejectOpen(false)
       setReason('')
-      invalidate()
-    },
-    onError: (err: unknown) => {
-      // task-648-fix-round-3 (COPY-L-9): reject twin of the fallback above.
-      toast.error(seniorShareErrorMessage(err, t`Не вдалося відхилити`))
-      invalidate()
-    },
-  })
+    }
+    if (result.kind === 'saved' || result.kind === 'unknown') setRejectOpen(false)
+  }
 
   return (
     <section
@@ -168,79 +132,61 @@ export function PendingShareApprovalBanner({
         <Trans>Діє попередня частка, поки ви не підтвердите нову.</Trans>
       </p>
       <div className="flex gap-2 pb-1 lg:max-w-90">
-        <Button
-          type="button"
-          className="h-11 flex-1 lg:pointer-fine:h-9"
-          onClick={() => approveMutation.mutate()}
-          disabled={approveMutation.isPending}
-          aria-busy={approveMutation.isPending || undefined}
+        <PendingButton
+          className="flex-1"
+          onClick={() => void approve()}
+          pending={sending === 'approve'}
+          blocked={writer.blocked}
           data-testid="pending-share-approve-button"
         >
           <Trans>Підтвердити</Trans>
-        </Button>
-        <Button
-          type="button"
+        </PendingButton>
+        <PendingButton
           variant="secondary"
-          className="h-11 flex-1 lg:pointer-fine:h-9"
+          className="flex-1"
           onClick={() => setRejectOpen(true)}
-          disabled={approveMutation.isPending}
+          blocked={writer.blocked}
           data-testid="pending-share-reject-button"
         >
           <Trans>Відхилити</Trans>
-        </Button>
+        </PendingButton>
       </div>
 
-      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-        <CrmDialogContent>
-          <CrmDialogHeader>
-            {/* task-648-fix-round-4 (COPY-M-18): same rename as the profile
-                twin in OverviewTab.tsx — one object, one name, on both
-                halves. */}
-            <DialogTitle>
-              <Trans>Відхилити пропозицію</Trans>
-            </DialogTitle>
-            <DialogDescription>
-              <Trans>Причина обов’язкова і буде видна адміністратору.</Trans>
-            </DialogDescription>
-          </CrmDialogHeader>
-          <CrmDialogBody>
-            {/* task-648-fix-round-1 (COPY-M-8): same fix as
-                OverviewTab.tsx's identical dialog — mirrors
-                ProjectApprovalActions.tsx (#646). */}
-            <Label htmlFor="pending-share-reject-reason" className="text-xs">
-              <Trans>Причина відмови *</Trans>
-            </Label>
-            <Textarea
-              id="pending-share-reject-reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              // Stryker disable next-line StringLiteral: placeholder text only, no test reads the textarea's placeholder attribute — genuinely unobservable by the unit suite.
-              placeholder={t`Наприклад: домовилися про 30%`}
-              maxLength={500}
-              rows={3}
-              data-testid="pending-share-reject-reason"
-            />
-            <p className="text-xs text-muted-foreground text-right tabular-nums">
-              {reason.length}/500
-            </p>
-          </CrmDialogBody>
-          <CrmDialogFooter>
-            <Button variant="outline" className="h-11 sm:h-9" onClick={() => setRejectOpen(false)}>
-              <Trans>Скасувати</Trans>
-            </Button>
-            <Button
-              variant="destructive"
-              className="h-11 sm:h-9"
-              onClick={() => rejectMutation.mutate()}
-              disabled={!reason.trim() || rejectMutation.isPending}
-              aria-busy={rejectMutation.isPending || undefined}
-              data-testid="pending-share-reject-confirm"
-            >
-              <Trans>Відхилити</Trans>
-            </Button>
-          </CrmDialogFooter>
-        </CrmDialogContent>
-      </Dialog>
+      <ProjectConfirm
+        open={rejectOpen}
+        title={<Trans>Відхилити пропозицію</Trans>}
+        description={<Trans>Причина обов’язкова і буде видна адміністратору.</Trans>}
+        act={<Trans>Відхилити</Trans>}
+        destructive
+        pending={sending === 'reject'}
+        disabled={!reason.trim() || writer.blocked}
+        focus={reasonField}
+        testId="pending-share-reject-dialog"
+        actTestId="pending-share-reject-confirm"
+        onBack={() => setRejectOpen(false)}
+        onAct={() => void reject()}
+      >
+        <div className="space-y-1.5 px-0.5 pb-0.5">
+          <Label htmlFor="pending-share-reject-reason">
+            <Trans>Причина відмови *</Trans>
+          </Label>
+          <Textarea
+            ref={reasonField}
+            id="pending-share-reject-reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            // Stryker disable next-line StringLiteral: placeholder text only, no test reads it
+            placeholder={t`Наприклад: домовилися про 30%`}
+            maxLength={500}
+            rows={3}
+            className="text-base"
+            data-testid="pending-share-reject-reason"
+          />
+          <p className="text-right text-[13px] tabular-nums text-muted-foreground">
+            {reason.length}/500
+          </p>
+        </div>
+      </ProjectConfirm>
     </section>
   )
 }

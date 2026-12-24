@@ -5,9 +5,9 @@
  *
  * Mocked at the boundaries only (auth, router, axios); react-query is real.
  */
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ProjectDetailDto, SessionUser } from '@crm/shared'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -30,6 +30,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
   return {
     ...real,
     useNavigate: () => vi.fn(),
+    useBlocker: () => ({ status: 'idle' }),
     Link: ({ children, to, 'data-testid': id }: Record<string, never>) => (
       <a href={to} data-testid={id}>
         {children}
@@ -140,12 +141,70 @@ describe('/projects/$projectId: tabs, actions, sections and requests per role', 
     expect(container).not.toHaveTextContent(/null|undefined|NaN|USD|Ставка/)
   })
 
+  it('a JUNIOR reads the persona of the legend as a plain name, as before', async () => {
+    renderPage('JUNIOR', {
+      seniorId: null,
+      seniorName: 'Persona Kit',
+      seniorPresentedRole: 'Lead',
+      effectiveTeam: undefined,
+    })
+    await userEvent.click(await screen.findByTestId('tab-members'))
+    const senior = screen.getByTestId('effective-team-senior')
+    expect(senior).toHaveTextContent('Persona Kit')
+    expect(within(senior).queryByRole('link')).toBeNull()
+  })
+
   it('the subject of the legend never gets it, whatever the role', async () => {
     viewer.id = 'senior-anna'
     renderPage('ADMIN')
     await screen.findByText('p-1 app')
     await waitFor(() => expect(requests()).toContain(PASSWORDS))
     expect(requests()).not.toContain(LEGEND)
+  })
+})
+
+describe('/projects/$projectId: another width class', () => {
+  let width = 1440
+  const listeners = new Set<() => void>()
+  const resize = (to: number) =>
+    act(() => {
+      width = to
+      for (const tell of [...listeners]) tell()
+    })
+  beforeEach(() => {
+    width = 1440
+    listeners.clear()
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          get matches() {
+            const [, size, unit] = /min-width: (\d+)(px|rem)/.exec(query) ?? []
+            return size !== undefined && width >= Number(size) * (unit === 'rem' ? 16 : 1)
+          },
+          addEventListener: (_: string, tell: () => void) => listeners.add(tell),
+          removeEventListener: (_: string, tell: () => void) => listeners.delete(tell),
+        }) as unknown as MediaQueryList,
+    )
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['legend', 'legend-edit-button', LEGEND],
+    ['password', 'credentials-add-btn', PASSWORDS],
+  ])('keeps a typed %s and asks nothing again', async (_what, button, url) => {
+    renderPage('ADMIN')
+    await waitFor(() => expect(requests()).toContain(url))
+    await userEvent.click(await screen.findByTestId(button))
+    const field = (await screen.findAllByRole('textbox'))[0]!
+    await userEvent.type(field, 'half a word')
+    const sent = requests()
+    for (const to of [1100, 700, 375, 1440]) {
+      resize(to)
+      expect(screen.getByDisplayValue('half a word'), String(to)).toBe(field)
+      // The team stands beside the overview only where there is room for both.
+      expect(has('effective-team-card'), String(to)).toBe(to >= 1440)
+    }
+    expect(requests()).toEqual(sent)
   })
 })
 

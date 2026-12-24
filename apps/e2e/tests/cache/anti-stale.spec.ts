@@ -309,24 +309,12 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     // Fill project name — label is a plain text node without a `for` attr,
     // so getByLabel() doesn't resolve it. Locate via the generic wrapper that
     // contains both the label text and the textbox (confirmed from DOM snapshot).
-    await dialog
-      .locator('div, [class]')
-      .filter({ hasText: /^Назва проєкту/ })
-      .getByRole('textbox')
-      .fill(projectName)
+    await dialog.getByLabel('Назва проєкту', { exact: true }).fill(projectName)
 
-    await dialog
-      .locator('div, [class]')
-      .filter({ hasText: /^Компанія/ })
-      .getByRole('textbox')
-      .fill(companyName)
+    await dialog.getByLabel('Компанія', { exact: true }).fill(companyName)
 
     // Select senior — combobox labelled «Сеньйор» (confirmed from DOM snapshot).
-    await dialog
-      .locator('div, [class]')
-      .filter({ hasText: /^Сеньйор/ })
-      .getByRole('combobox')
-      .selectOption(SEED_SENIOR_ID)
+    await dialog.getByLabel('Сеньйор', { exact: true }).selectOption(SEED_SENIOR_ID)
 
     // Set rate — the AmountCurrencyInput amount field (task-mobile-keyboards.md:
     // `type="text"` + `inputMode="decimal"`, not `type="number"`, so this is no

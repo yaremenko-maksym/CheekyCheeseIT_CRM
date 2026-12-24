@@ -15,6 +15,7 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { canManageProjects, PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
 import { useBoardSeniors } from '../interviews/use-board-seniors'
@@ -75,6 +76,8 @@ const DESK_PAGE =
   'flex min-h-0 flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-5'
 const DESK_CARD =
   '@container min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card [scrollbar-gutter:stable]'
+/** The docked create form takes 480 px at the window's edge; a wide window has part of it free already. */
+const DESK_ROOM = 'min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
 // Stryker restore StringLiteral
 
 /** Keyed by the account: a filter or a form of the one who left never meets the one who came. */
@@ -142,7 +145,7 @@ function ProjectsScreen() {
   const seniorUsers = boardSeniors?.filter((s) => s.canWrite)
   const dropUsers = people.data?.filter((u) => u.role === 'DROP') ?? []
 
-  const { createForm, createMutation } = useCreateProjectForm({
+  const createForm = useCreateProjectForm({
     canEditPaymentType: isAdmin,
     canEditSeniorShare,
     setShowCreate,
@@ -331,7 +334,10 @@ function ProjectsScreen() {
             : t`${viewLabel(view)}. Показано проєктів: ${found}.`}
       </p>
       {desk ? (
-        <div className={DESK_PAGE}>
+        <div
+          // Stryker disable next-line ConditionalExpression,LogicalOperator: happy-dom computes no layout; the E2E measures it
+          className={cn(DESK_PAGE, showCreate && DESK_ROOM)}
+        >
           {title}
           {notice}
           {hasStrip ? (
@@ -384,9 +390,7 @@ function ProjectsScreen() {
 
       <ProjectCreateDialog
         showCreate={showCreate}
-        setShowCreate={setShowCreate}
-        createForm={createForm}
-        createMutation={createMutation}
+        form={createForm}
         canEditPaymentType={isAdmin}
         canEditSeniorShare={canEditSeniorShare}
         seniorUsers={seniorUsers}

@@ -8,7 +8,9 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { ProjectDropDialogs, type DropCandidate } from '../ProjectDropDialogs'
+import type { PickerPerson } from '../components/PersonPicker'
+import { ProjectDropDialogs } from '../ProjectDropDialogs'
+import { checkWrite, clearWrites, writeKey } from '../project-writes'
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -20,11 +22,13 @@ vi.mock('@/components/ui/avatar', () => ({
   AvatarImage: ({ src }: { src: string }) => <img data-testid="avatar-img" src={src} alt="" />,
   AvatarFallback: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { api } from '@/lib/axios'
+import { toast } from 'sonner'
 
-const CANDIDATES: DropCandidate[] = [
+const CANDIDATES: PickerPerson[] = [
   { id: 'd1', displayName: 'Іван Петренко', email: 'ivan@example.com', avatarUrl: null },
   { id: 'd2', displayName: 'Марія Шевченко', email: 'maria@example.com', avatarUrl: null },
 ]
@@ -32,6 +36,9 @@ const CANDIDATES: DropCandidate[] = [
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.mocked(api.patch).mockReset()
+  vi.mocked(api.get).mockReset()
+  vi.mocked(toast.error).mockReset()
+  clearWrites()
 })
 
 function setup(props: Partial<React.ComponentProps<typeof ProjectDropDialogs>> = {}): {
@@ -110,15 +117,46 @@ describe('ProjectDropDialogs — picker', () => {
     expect(onCloseDetachDropConfirm).toHaveBeenCalled()
   })
 
-  it('disables assign buttons and shows pending label while the request is in flight', async () => {
+  it('while one is being assigned every button waits and only the pressed one is busy', async () => {
     vi.mocked(api.patch).mockReturnValue(new Promise(() => {}))
     setup({ dropPickerOpen: true })
-    await userEvent.click(screen.getByTestId('assign-drop-btn-d1'))
-    await waitFor(() =>
-      expect(screen.getByTestId('assign-drop-btn-d2').textContent).toBe('Призначаємо…'),
-    )
-    expect((screen.getByTestId('assign-drop-btn-d2') as HTMLButtonElement).disabled).toBe(true)
+    const pressed = screen.getByTestId('assign-drop-btn-d1')
+    const other = screen.getByTestId('assign-drop-btn-d2')
+    await userEvent.click(pressed)
+    await waitFor(() => expect(pressed).toHaveAttribute('aria-busy', 'true'))
+    expect(pressed).toHaveTextContent(/^Призначити$/)
+    expect(other).toHaveAttribute('aria-disabled', 'true')
+    expect(other).not.toHaveAttribute('aria-busy')
+    await userEvent.click(other)
+    expect(api.patch).toHaveBeenCalledTimes(1)
   })
+
+  it('a refusal says why, keeps the list open and frees the buttons', async () => {
+    vi.mocked(api.patch).mockRejectedValue({ response: { status: 400, data: {} } })
+    const { onCloseDropPicker } = setup({ dropPickerOpen: true })
+    const pressed = screen.getByTestId('assign-drop-btn-d1')
+    await userEvent.click(pressed)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося змінити дропа'))
+    await waitFor(() => expect(pressed).not.toHaveAttribute('aria-busy'))
+    expect(pressed).not.toHaveAttribute('aria-disabled')
+    expect(onCloseDropPicker).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['d1', 'saved'],
+    [null, 'running'],
+  ])(
+    'without an answer it closes, and a check that finds the drop %s says so',
+    async (dropId, verdict) => {
+      vi.mocked(api.patch).mockRejectedValue(new Error('Network Error'))
+      const { onCloseDropPicker } = setup({ dropPickerOpen: true })
+      await userEvent.click(screen.getByTestId('assign-drop-btn-d1'))
+      await waitFor(() => expect(onCloseDropPicker).toHaveBeenCalledTimes(1))
+      vi.mocked(api.get).mockResolvedValue({ data: { dropId } })
+      expect(await checkWrite(writeKey('viewer-1', 'proj-1'))).toBe(verdict)
+      expect(api.get).toHaveBeenCalledWith('/projects/proj-1')
+    },
+  )
 
   it('Escape closes via onCloseDropPicker only', async () => {
     const { onCloseDropPicker, onCloseDetachDropConfirm } = setup({ dropPickerOpen: true })
@@ -158,6 +196,16 @@ describe('ProjectDropDialogs — detach confirm', () => {
     await waitFor(() => expect(onCloseDetachDropConfirm).toHaveBeenCalled())
     expect(api.patch).toHaveBeenCalledWith('/projects/proj-1', { dropId: null })
     expect(onCloseDropPicker).toHaveBeenCalled()
+  })
+
+  it('while the answer is on its way the button is busy and the question stays', async () => {
+    vi.mocked(api.patch).mockReturnValue(new Promise(() => {}))
+    const { onCloseDetachDropConfirm } = setup({ detachDropConfirmOpen: true })
+    const confirm = screen.getByTestId('detach-drop-confirm-btn')
+    await userEvent.click(confirm)
+    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'))
+    await userEvent.keyboard('{Escape}')
+    expect(onCloseDetachDropConfirm).not.toHaveBeenCalled()
   })
 
   it('Escape closes via onCloseDetachDropConfirm only', async () => {

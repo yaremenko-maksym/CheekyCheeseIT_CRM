@@ -36,7 +36,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const query = useLegend(projectId, canAccess)
-  const { data: legend, isLoading } = query
+  const { data: legend } = query
   const upsert = useUpsertLegend(projectId)
   const addEntry = useAddLegendEntry(projectId)
   const [editing, setEditing] = useState(false)
@@ -70,10 +70,14 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
     },
   })
 
-  if (!canAccess) return null
+  if (!canAccess || query.refused) return null
+
+  const retry = { busy: query.isFetching, onRetry: () => void query.refetch() }
 
   // No answer is not an empty legend: «Створити» here would write over the one that exists.
-  if (legend === undefined && query.errorUpdateCount > 0) {
+  // After a failed refresh an old "none yet" is no answer either, except for a form already open.
+  const unanswered = query.errorUpdateCount > 0 || query.isPaused
+  if ((legend === undefined && unanswered) || (legend === null && query.isError && !editing)) {
     return (
       <Card data-testid="legend-section" className="border-border/40">
         <CardHeader>
@@ -82,11 +86,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <BlockFailure
-            testId="legend-error"
-            busy={query.isFetching}
-            onRetry={() => void query.refetch()}
-          >
+          <BlockFailure testId="legend-error" {...retry}>
             {t`Не вдалося завантажити легенду.`}
           </BlockFailure>
         </CardContent>
@@ -94,7 +94,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
     )
   }
 
-  if (isLoading) {
+  if (legend === undefined) {
     return (
       <Card data-testid="legend-section" className="border-border/40">
         <CardHeader>
@@ -109,6 +109,12 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
       </Card>
     )
   }
+
+  const stale = query.isError ? (
+    <BlockFailure testId="legend-stale" {...retry}>
+      {t`Не вдалося оновити легенду. Показано завантажену раніше.`}
+    </BlockFailure>
+  ) : null
 
   const handleEdit = () => {
     form.reset({
@@ -151,13 +157,14 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
             onClick={handleEdit}
             disabled={upsert.isPending}
             data-testid="legend-edit-button"
-            className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+            className="h-11 text-[13px] gap-1.5 lg:pointer-fine:h-8 text-muted-foreground hover:text-foreground"
           >
             <Pencil className="h-3 w-3" />
             {legend ? t`Редагувати` : t`Створити`}
           </Button>
         </CardHeader>
         <CardContent>
+          {stale}
           {!legend ? (
             <p className="text-sm text-muted-foreground/60 italic">{t`Легенда не заповнена`}</p>
           ) : (
@@ -250,7 +257,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
                   size="sm"
                   onClick={() => setShowEntryForm(true)}
                   data-testid="legend-add-entry-button"
-                  className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+                  className="h-11 text-[13px] gap-1.5 lg:pointer-fine:h-8 text-muted-foreground hover:text-foreground"
                 >
                   <Plus className="h-3 w-3" />
                   {t`Додати запис`}
@@ -260,12 +267,12 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
                   <Textarea
                     value={entryText}
                     onChange={(e) => setEntryText(e.target.value)}
-                    placeholder={t`Новий запис у журнал легенди…`}
+                    placeholder={t`Новий запис у журнал легенди`}
                     rows={3}
                     data-testid="legend-entry-input"
                     className="text-sm"
                   />
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2 max-lg:*:min-h-11">
                     <Button
                       size="sm"
                       onClick={() => void handleAddEntry()}
@@ -314,20 +321,21 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
           size="sm"
           onClick={handleCancel}
           data-testid="legend-cancel-button"
-          className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+          className="h-11 text-[13px] gap-1.5 lg:pointer-fine:h-8 text-muted-foreground hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" />
           {t`Скасувати`}
         </Button>
       </CardHeader>
       <CardContent>
+        {stale}
         <form
           onSubmit={(e) => {
             e.preventDefault()
             e.stopPropagation()
             void form.handleSubmit()
           }}
-          className="space-y-4"
+          className="space-y-4 max-lg:[&_:is(button,input)]:min-h-11"
           data-testid="legend-form"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -427,7 +435,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(e) => field.handleChange(e.target.value)}
-                  placeholder={t`Коротка історія для клієнтської компанії…`}
+                  placeholder={t`Коротка історія для клієнтської компанії`}
                   rows={3}
                 />
               </div>
@@ -445,7 +453,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
                     value={field.state.value}
                     onBlur={field.handleBlur}
                     onChange={(e) => field.handleChange(e.target.value)}
-                    placeholder={t`Читання, плавання…`}
+                    placeholder={t`Читання, плавання`}
                   />
                 </div>
               )}
@@ -462,7 +470,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(e) => field.handleChange(e.target.value)}
-                  placeholder={t`Додаткова інформація…`}
+                  placeholder={t`Додаткова інформація`}
                   rows={3}
                 />
               </div>

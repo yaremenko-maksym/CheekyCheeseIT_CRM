@@ -107,8 +107,10 @@ export function ProjectCredentialsSection({
   // 403 → hook returns null (data === null) → hide the section entirely.
   if (credentials === null) return null
   // Any other failure says so to those who work with the list; it stays hidden for everyone else.
-  const failed = credentials === undefined && query.errorUpdateCount > 0
+  const failed = credentials === undefined && (query.errorUpdateCount > 0 || query.isPaused)
   if (failed && !showAddButton) return null
+
+  const retry = { busy: query.isFetching, onRetry: () => void query.refetch() }
 
   const openAdd = () => {
     setEditing(null)
@@ -134,7 +136,7 @@ export function ProjectCredentialsSection({
             onClick={openAdd}
             data-testid="credentials-add-btn"
             title={t`Додати акаунт проєкту`}
-            className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+            className="h-11 text-[13px] gap-1.5 lg:pointer-fine:h-8 text-muted-foreground hover:text-foreground"
           >
             <Plus className="h-3 w-3" />
             {t`Додати`}
@@ -142,12 +144,13 @@ export function ProjectCredentialsSection({
         )}
       </CardHeader>
       <CardContent>
+        {credentials !== undefined && query.isError ? (
+          <BlockFailure testId="credentials-stale" {...retry}>
+            {t`Не вдалося оновити паролі. Показано завантажені раніше.`}
+          </BlockFailure>
+        ) : null}
         {failed ? (
-          <BlockFailure
-            testId="credentials-error"
-            busy={query.isFetching}
-            onRetry={() => void query.refetch()}
-          >
+          <BlockFailure testId="credentials-error" {...retry}>
             {t`Не вдалося завантажити паролі проєкту.`}
           </BlockFailure>
         ) : credentials === undefined ? (
@@ -576,7 +579,7 @@ function CredentialDialog({
             e.stopPropagation()
             void form.handleSubmit()
           }}
-          className="space-y-4"
+          className="space-y-4 max-lg:[&_:is(button,input)]:min-h-11"
         >
           <form.Field name="label">
             {(field) => (
@@ -677,7 +680,7 @@ function CredentialDialog({
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(e) => field.handleChange(e.target.value)}
-                  placeholder={t`Додаткова інформація…`}
+                  placeholder={t`Додаткова інформація`}
                 />
               </div>
             )}
@@ -722,7 +725,7 @@ const IconButton = forwardRef<
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 w-7 p-1.5 text-muted-foreground hover:text-foreground"
+          className="size-11 p-1.5 lg:pointer-fine:size-7 text-muted-foreground hover:text-foreground"
           aria-label={label}
           aria-pressed={ariaPressed}
           aria-disabled={disabled || undefined}

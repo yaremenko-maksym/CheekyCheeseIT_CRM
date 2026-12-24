@@ -27,17 +27,14 @@ const ENTITIES = [{ id: 'e1' }] as unknown as UnarchiveCascadeEntity[]
 vi.mock('../ProjectUnarchive', () => ({
   ProjectUnarchiveHeaderButton: ({
     projectId,
-    projectName,
     onCascadeRequired,
   }: {
     projectId: string
-    projectName: string
     onCascadeRequired: (e: UnarchiveCascadeEntity[]) => void
   }) => (
     <button
       data-testid="project-unarchive-button"
       data-project-id={projectId}
-      data-project-name={projectName}
       onClick={() => onCascadeRequired(ENTITIES)}
     />
   ),
@@ -214,7 +211,6 @@ describe('ProjectHero — header action buttons', () => {
     )
     const btn = screen.getByTestId('project-unarchive-button')
     expect(btn).toHaveAttribute('data-project-id', 'proj-1')
-    expect(btn).toHaveAttribute('data-project-name', 'Platform Rewrite')
     await userEvent.click(btn)
     expect(onCascadeRequired).toHaveBeenCalledTimes(1)
     expect(onCascadeRequired).toHaveBeenCalledWith(ENTITIES)

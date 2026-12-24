@@ -12,7 +12,8 @@ import {
 } from '@crm/shared'
 import { z } from 'zod'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { getAxiosStatus } from '@/lib/axios-utils'
+import { assertOnline, writeErrorMessage } from '@/lib/write-errors'
 
 const credentialListSchema = z.array(projectCredentialSchema)
 
@@ -55,8 +56,10 @@ export function useCreateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
-    mutationFn: (data: CreateCredentialDto) => {
+    networkMode: 'always',
+    mutationFn: async (data: CreateCredentialDto) => {
       const dto = createCredentialSchema.parse(data)
+      assertOnline()
       return api
         .post<unknown>(`/projects/${projectId}/credentials`, dto)
         .then((r) => projectCredentialSchema.parse(r.data))
@@ -65,8 +68,11 @@ export function useCreateCredential(projectId: string) {
       void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
       toast.success(t`Пароль додано`)
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося додати пароль. Спробуйте ще раз`)),
+    onError: (e: Error) => {
+      // It may be there all the same: the list read again shows it.
+      void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
+      toast.error(writeErrorMessage(e, t`Не вдалося додати пароль. Спробуйте ще раз`))
+    },
   })
 }
 
@@ -74,8 +80,10 @@ export function useUpdateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
+    networkMode: 'always',
+    mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
+      assertOnline()
       return api
         .patch<unknown>(`/projects/${projectId}/credentials/${id}`, dto)
         .then((r) => projectCredentialSchema.parse(r.data))
@@ -84,8 +92,11 @@ export function useUpdateCredential(projectId: string) {
       void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
       toast.success(t`Зміни збережено`)
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`)),
+    onError: (e: Error) => {
+      // It may be there all the same: the list read again shows it.
+      void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
+      toast.error(writeErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`))
+    },
   })
 }
 
@@ -93,13 +104,20 @@ export function useDeleteCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
-    mutationFn: (id: string) => api.delete(`/projects/${projectId}/credentials/${id}`),
+    networkMode: 'always',
+    mutationFn: async (id: string) => {
+      assertOnline()
+      return api.delete(`/projects/${projectId}/credentials/${id}`)
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
       toast.success(t`Пароль видалено`)
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося видалити пароль. Спробуйте ще раз`)),
+    onError: (e: Error) => {
+      // It may be there all the same: the list read again shows it.
+      void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
+      toast.error(writeErrorMessage(e, t`Не вдалося видалити пароль. Спробуйте ще раз`))
+    },
   })
 }
 
@@ -155,8 +173,10 @@ export function useUpdateUserCredential(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
+    networkMode: 'always',
+    mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
+      assertOnline()
       return api
         .patch<unknown>(`/users/${userId}/credentials/${id}`, dto)
         .then((r) => projectCredentialSchema.parse(r.data))
@@ -165,8 +185,11 @@ export function useUpdateUserCredential(userId: string) {
       void qc.invalidateQueries({ queryKey: userCredentialsKey(userId) })
       toast.success(t`Зміни збережено`)
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`)),
+    onError: (e: Error) => {
+      // It may be there all the same: the list read again shows it.
+      void qc.invalidateQueries({ queryKey: userCredentialsKey(userId) })
+      toast.error(writeErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`))
+    },
   })
 }
 

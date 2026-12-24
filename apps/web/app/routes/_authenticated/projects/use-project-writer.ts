@@ -1,0 +1,82 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
+import type { ProjectDetailDto } from '@crm/shared'
+import { useAuth } from '@/context/auth'
+import { api } from '@/lib/axios'
+import { getApiErrorMessage } from '@/lib/axios-utils'
+import {
+  checkWrite,
+  sendWrite,
+  useProjectWrite,
+  writeKey,
+  type CheckResult,
+  type WriteResult,
+} from './project-writes'
+
+/**
+ * Sends the writes of one project (or of the create form, `NEW_PROJECT`) and says how each one ended.
+ * A caller acts on the returned result only while it is still on the screen; the cache is refreshed
+ * here either way.
+ */
+export function useProjectWriter(projectId: string) {
+  const { t } = useLingui()
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const key = writeKey(user?.id, projectId)
+  const write = useProjectWrite(key)
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    void queryClient.invalidateQueries({ queryKey: ['users'] })
+  }
+
+  /**
+   * `landed` asks the server whether the write is there, for a write that got no answer. `refused`
+   * is the text of a refusal without a reason, or picks the whole text; null says nothing.
+   */
+  const send = async <T>(
+    request: () => Promise<T>,
+    landed: () => Promise<boolean>,
+    refused: string | ((error: unknown) => string | null),
+  ): Promise<WriteResult<T>> => {
+    const result = await sendWrite(key, request, landed)
+    if (result.kind === 'refused') {
+      const text =
+        typeof refused === 'string'
+          ? getApiErrorMessage(result.error, refused)
+          : refused(result.error)
+      if (text !== null) toast.error(text)
+    }
+    // A refusal often means that the screen is behind the server.
+    if (result.kind === 'saved' || result.kind === 'refused') refresh()
+    else if (result.kind === 'offline') toast.error(t`Немає з’єднання. Нічого не надіслано.`)
+    return result
+  }
+
+  const check = async (): Promise<CheckResult> => {
+    const result = await checkWrite(key)
+    if (result === 'saved') {
+      refresh()
+      toast.success(t`Зміни збережено`)
+    } else if (result === 'unchanged') {
+      refresh()
+      toast.error(t`Зміни не збереглися. Можна спробувати ще раз.`)
+    }
+    return result
+  }
+
+  return {
+    send,
+    check,
+    /** Another write of this project is not over: a new one would send nothing. */
+    blocked: write !== undefined,
+    state: write?.state,
+  }
+}
+
+export type ProjectWriter = ReturnType<typeof useProjectWriter>
+
+/** The project as the server has it now, past the cache. */
+export const readProject = (projectId: string): Promise<ProjectDetailDto> =>
+  api.get<ProjectDetailDto>(`/projects/${projectId}`).then((r) => r.data)

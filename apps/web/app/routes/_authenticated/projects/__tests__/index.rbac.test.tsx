@@ -31,6 +31,8 @@ vi.mock('@tanstack/react-router', async (orig) => {
   const real = await orig<typeof import('@tanstack/react-router')>()
   return {
     ...real,
+    // The router's guard is tested in `use-leave-guard.test.tsx`; here nobody leaves.
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
     createFileRoute: () => (options: unknown) => ({
@@ -234,19 +236,19 @@ describe('/projects — seniors offered in the create form', () => {
   it('HR gets only the seniors of his teams', async () => {
     data.boardSeniors = board(true).slice(0, 1)
     renderPage('HR')
-    expect(await offered()).toEqual(['— виберіть сеньйора —', 'Anna'])
+    expect(await offered()).toEqual(['Сеньйора не обрано', 'Anna'])
   })
 
   it('MANAGER does not get a senior shared with another manager', async () => {
     data.boardSeniors = board(false)
     renderPage('MANAGER')
-    expect(await offered()).toEqual(['— виберіть сеньйора —', 'Anna'])
+    expect(await offered()).toEqual(['Сеньйора не обрано', 'Anna'])
   })
 
   it('ADMIN gets every senior', async () => {
     data.boardSeniors = board(true)
     renderPage('ADMIN')
-    expect(await offered()).toEqual(['— виберіть сеньйора —', 'Anna', 'Bohdan'])
+    expect(await offered()).toEqual(['Сеньйора не обрано', 'Anna', 'Bohdan'])
   })
 
   it('HR without a senior reads that there are none', async () => {
@@ -262,7 +264,7 @@ describe('/projects — seniors offered in the create form', () => {
     data.boardSeniors = board(true).slice(0, 1)
     const user = userEvent.setup()
     renderPage('HR')
-    expect(await offered()).toEqual(['— виберіть сеньйора —', 'Anna'])
+    expect(await offered()).toEqual(['Сеньйора не обрано', 'Anna'])
     data.boardSeniors = board(true)
     await user.click(screen.getByRole('button', { name: 'Скасувати' }))
     await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)

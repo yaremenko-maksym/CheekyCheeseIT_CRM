@@ -9,7 +9,8 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ProjectTransactions } from '../ProjectTransactions'
 import { detail } from './project-fixture'
 
-const { device, getTransactions } = vi.hoisted(() => ({
+const { device, getTransactions, onRetry } = vi.hoisted(() => ({
+  onRetry: vi.fn(),
   device: { value: 'desktop' },
   getTransactions: vi.fn(),
 }))
@@ -64,6 +65,8 @@ function setup(over: Partial<ProjectDetailDto> = {}, viewer: Partial<SessionUser
         viewer={user}
         rates={RATES}
         canCancelPendingShare={false}
+        busy={false}
+        onRetry={onRetry}
       />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
@@ -99,6 +102,39 @@ describe('ProjectTransactions: the split of an income', () => {
       'Дропу, 5% = 50 USD',
       'Двом партнерам, порівну = 345 + 345 USD',
     ])
+    await screen.findByTestId('tx-row-t-1')
+  })
+
+  it('a share the server could not work out gives no example, and asks for the project again', async () => {
+    onRetry.mockClear()
+    // An admin leads it: a DROP gets the name without the id.
+    setup(
+      {
+        ...drop,
+        effectiveSeniorSharePercent: null,
+        effectiveSeniorShareSource: null,
+        seniorId: null,
+      },
+      { role: 'DROP', id: 'drop-1' },
+    )
+    const split = screen.getByTestId('project-drop-distribution')
+    expect(split).toHaveTextContent('Зараз приклад не можна порахувати: частка сеньйора невідома.')
+    expect(split).not.toHaveTextContent(/\d/)
+    await userEvent.click(within(split).getByRole('button', { name: 'Повторити' }))
+    expect(onRetry).toHaveBeenCalledOnce()
+    await screen.findByTestId('tx-row-t-1')
+  })
+
+  it.each([
+    ['a manager-owned project', { effectiveSeniorSharePercent: 0 }, 'Сеньйору, 0%'],
+    [
+      'a project without a senior',
+      { effectiveSeniorSharePercent: null, seniorId: null, seniorName: '' },
+      'Сеньйору, 26%',
+    ],
+  ])('%s has its example', async (_what, over, row) => {
+    setup({ ...drop, ...over })
+    expect(screen.getByTestId('project-drop-distribution')).toHaveTextContent(row)
     await screen.findByTestId('tx-row-t-1')
   })
 
@@ -198,6 +234,8 @@ describe('ProjectTransactions: no answer', () => {
           viewer={{ id: 'viewer-1', role: 'ADMIN' } as SessionUser}
           rates={undefined}
           canCancelPendingShare={false}
+          busy={false}
+          onRetry={onRetry}
         />
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
@@ -228,6 +266,49 @@ describe('ProjectTransactions on a phone', () => {
       within(row).getByRole('button', { name: 'Відкрити транзакцію: Дохід сеньйора' }),
     )
     expect(screen.getByRole('button', { name: 'dialog t-1' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [{ settledAmount: '40', settledCurrency: 'EUR' }, 'Сплачено 40,00 EUR, до сплати 60,00 EUR'],
+    // Closed, or paid in another currency: nothing is known to be left.
+    [{ settledAmount: '100', settledCurrency: 'EUR' }, 'Сплачено 100,00 EUR'],
+    [{ settledAmount: '40', settledCurrency: 'USD' }, 'Сплачено 40,00 USD'],
+  ])('a partly paid row says what is paid and what is left: %j', async (over, text) => {
+    getTransactions.mockResolvedValue([tx('t-1', over as Partial<TransactionDto>), tx('t-2')])
+    setup()
+    const line = await screen.findByTestId('tx-row-settled-t-1')
+    expect(line.textContent!.replace(/\s/g, ' ')).toBe(text)
+    expect(screen.queryByTestId('tx-row-settled-t-2')).toBeNull()
+  })
+
+  it.each([
+    ['PROJECT', 'Частка: 30%, проєкт'],
+    ['TEAM', 'Частка: 30%, команда'],
+    ['USER_DEFAULT', 'Частка: 30%, за замовчуванням'],
+    [null, 'Частка: 30%'],
+  ])('an income keeps the senior share it was made with, source %s', async (source, text) => {
+    getTransactions.mockResolvedValue([
+      tx('t-1', { seniorSharePercent: 30, seniorSharePercentSource: source } as never),
+      tx('t-2'),
+      tx('t-3', { type: 'SALARY', seniorSharePercent: 30 } as never),
+    ])
+    setup()
+    expect((await screen.findByTestId('tx-row-senior-share-t-1')).textContent).toBe(text)
+    expect(screen.queryByTestId('tx-row-senior-share-t-2')).toBeNull()
+    expect(screen.queryByTestId('tx-row-senior-share-t-3')).toBeNull()
+  })
+
+  it.each([
+    ['ADMIN', 'viewer-1', true],
+    ['SENIOR', 'sen', true],
+    ['SENIOR', 'other', false],
+    ['MANAGER', 'sen', false],
+    ['DROP', 'sen', false],
+  ] as const)('%s %s reads the share of an income: %s', async (role, id, seen) => {
+    getTransactions.mockResolvedValue([tx('t-1', { seniorSharePercent: 30 } as never)])
+    setup({}, { role, id })
+    await screen.findByTestId('tx-row-t-1')
+    expect(screen.queryByTestId('tx-row-senior-share-t-1') !== null).toBe(seen)
   })
 
   it('a name inside the row is a link of its own', async () => {

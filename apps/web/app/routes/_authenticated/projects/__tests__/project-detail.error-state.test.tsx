@@ -46,6 +46,7 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('@tanstack/react-query', async () => {
   const { useSyncExternalStore } = await import('react')
   return {
+    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
     // The counters follow what a test says about the answer, as query-core keeps them.
     useQuery: (opts: { queryKey: unknown[] }) => {
       useSyncExternalStore(answers.subscribe, () => answers.version)
@@ -71,16 +72,20 @@ vi.mock('../ProjectTransactions', () => ({ ProjectTransactions: () => null }))
 vi.mock('../components/ProjectTeam', () => ({ ProjectTeam: () => null }))
 vi.mock('../ProjectApprovalBanners', () => ({
   PendingShareApprovalBanner: ({ currentPercent }: { currentPercent: number }) => (
-    <div data-testid="banner-current-percent">{currentPercent}</div>
+    <>
+      <div data-testid="banner-current-percent">{currentPercent}</div>
+      <input data-testid="banner-reason" />
+    </>
   ),
 }))
 vi.mock('../ProjectEditDialog', () => ({ ProjectEditDialog: () => null }))
 vi.mock('../ProjectMemberDialogs', () => ({ ProjectMemberDialogs: () => null }))
 vi.mock('../ProjectDropDialogs', () => ({ ProjectDropDialogs: () => null }))
 vi.mock('../ProjectUnarchive', () => ({ ProjectCascadeUnarchiveModal: () => null }))
-vi.mock('@/components/archive/ArchiveConfirmDialog', () => ({ ArchiveConfirmDialog: () => null }))
+vi.mock('../ProjectArchiveDialog', () => ({ ProjectArchiveDialog: () => null }))
 
 import { Route } from '../$projectId'
+import { clearWrites, sendWrite, writeKey } from '../project-writes'
 
 const Page = (Route as unknown as { component: () => ReactNode }).component
 
@@ -96,6 +101,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  clearWrites()
   useQueryMock.mockReset()
   online.value = true
   session.id = 'mgr-1'
@@ -254,5 +260,47 @@ describe('project detail page — the share the approval banner calls current (C
     })
     render(<Page />, { wrapper: I18nTestProvider })
     expect(screen.getByTestId('banner-current-percent')).toHaveTextContent(/^35$/)
+  })
+})
+
+describe('project detail page, what outlives a dialog', () => {
+  const lose = (viewer: string, project: string) =>
+    act(async () => {
+      await sendWrite(
+        writeKey(viewer, project),
+        () => Promise.reject(new Error('Network Error')),
+        () => Promise.resolve(false),
+      )
+    })
+
+  it('a write of this project without an answer is told above the page', async () => {
+    projectQuery({ data: cachedProject, isLoading: false, error: null })
+    render(<Page />, { wrapper: I18nTestProvider })
+    expect(screen.queryByTestId('project-write-unanswered')).toBeNull()
+    await lose('mgr-1', 'p-2')
+    await lose('somebody', 'p-1')
+    expect(screen.queryByTestId('project-write-unanswered')).toBeNull()
+    await lose('mgr-1', 'p-1')
+    expect(screen.getByTestId('project-write-unanswered')).toBeInTheDocument()
+  })
+
+  const PROPOSAL = { approverId: 'mgr-1', percent: 40, effectivePercentAfterApproval: 40 }
+  it.each([
+    ['another percent', { ...PROPOSAL, percent: 41 }, ''],
+    ['another share after it', { ...PROPOSAL, effectivePercentAfterApproval: 41 }, ''],
+    ['the same proposal', { ...PROPOSAL }, 'typed'],
+  ])('%s: the typed reason belongs to its proposal', (_what, next, reason) => {
+    const show = (pendingSeniorShare: object) =>
+      projectQuery({
+        data: { ...cachedProject, pendingSeniorShare },
+        isLoading: false,
+        error: null,
+      })
+    show(PROPOSAL)
+    render(<Page />, { wrapper: I18nTestProvider })
+    fireEvent.change(screen.getByTestId('banner-reason'), { target: { value: 'typed' } })
+    show(next)
+    act(() => answers.changed())
+    expect(screen.getByTestId('banner-reason')).toHaveValue(reason)
   })
 })

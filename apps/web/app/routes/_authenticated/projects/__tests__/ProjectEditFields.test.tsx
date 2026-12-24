@@ -504,7 +504,7 @@ describe('ProjectEditFields — live proposal notice', () => {
     // замовчуванням —26%». Position and presence assertions both stay green
     // on that; only reading the joint does not. (Found by the mutation gate
     // on this very line, not guessed.)
-    expect(hint).toContain('За замовчуванням — 26%: те саме значення знімає')
+    expect(hint).toContain('За замовчуванням 26%: те саме значення знімає')
   })
 })
 

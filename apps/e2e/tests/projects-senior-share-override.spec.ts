@@ -302,6 +302,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await page.getByTestId('project-money-confirm-act').click()
       const req = await patchReq
       const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
       // The FRONTEND still sends the same field — the backend is what now
@@ -457,6 +458,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await page.getByTestId('project-money-confirm-act').click()
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       // Numeric coercion in the form → backend receives 0, not the empty string.
       expect(body['seniorSharePercentOverride']).toBe(0)
@@ -484,6 +486,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await page.getByTestId('project-money-confirm-act').click()
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       expect(body['seniorSharePercentOverride']).toBe(100)
 
@@ -513,6 +516,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await page.getByTestId('project-money-confirm-act').click()
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       expect(body['seniorSharePercentOverride']).toBe(100)
     })
@@ -612,6 +616,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await page.getByTestId('project-money-confirm-act').click()
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       // Фронт отправляет 26 (то что в слайдере) — backend сам решает что это null.
       expect('seniorSharePercentOverride' in body).toBe(true)
@@ -651,6 +656,7 @@ test.describe('per-project SENIOR share override', () => {
       const input = page.getByTestId('project-edit-senior-share-override')
       await input.fill('42')
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await page.getByTestId('project-money-confirm-act').click()
 
       // No reload — the TanStack Query cache invalidation should re-paint the
       // PENDING badge (task-pending-share: the "Override" badge stays absent,
@@ -1669,7 +1675,7 @@ test.describe('X - the pending share addresses the reader, not the route', () =>
     await gotoSettled(page, `/projects/${PROJECT_ID}`)
     await page.getByTestId('pending-share-reject-button').click()
 
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('alertdialog')
     await expect(dialog).toContainText('Відхилити пропозицію')
     await expect(dialog).not.toContainText('Відхилити новий відсоток')
 

@@ -1,24 +1,18 @@
-import { useLayoutEffect, useRef } from 'react'
-import { useForm } from '@tanstack/react-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
+import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { toast } from 'sonner'
-import type { ProjectDto, ProjectDetailDto, UpdateProjectDto } from '@crm/shared'
+import type { ProjectDetailDto, ProjectDto, UpdateProjectDto } from '@crm/shared'
+import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  CrmDialogContent,
-  CrmDialogHeader,
-  CrmDialogBody,
-  CrmDialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/crm-dialog'
+import { ProjectConfirm, WasBecomes } from './components/ProjectConfirm'
+import { ProjectFormPanel } from './components/ProjectFormPanel'
 import { ProjectEditFields } from './ProjectEditFields'
 import { changedFields, toFormValues, untouchedKeys } from './project-edit-values'
+import { moneyChanges } from './project-money-changes'
+import { editLanded } from './project-writes'
+import { readProject, useProjectWriter } from './use-project-writer'
 
 interface ProjectEditDialogProps {
   project: ProjectDetailDto
@@ -31,23 +25,11 @@ interface ProjectEditDialogProps {
 }
 
 /**
- * Project edit dialog, moved verbatim from `$projectId.tsx`. Owns `editForm` +
- * `editMutation`. The page keeps the `open` state and the permission flags
- * (`useProjectPermissions`); this component only consumes them.
+ * The edit form of a project. A save sends only the fields the user changed, compared with the values
+ * the form was filled from: newer project data that arrives meanwhile fills only the untouched ones
+ * (QA-M-1, PR #1724). A new rate or share is shown as «Було / Стане» before it is sent.
  *
- * SECURITY: the field-scoped RBAC in `onSubmit` (financial fields are sent only
- * when `canEditOverride`) is unchanged from the page — the backend remains the
- * real enforcement.
- *
- * Opening fills every field. The reset runs in a layout effect (before paint, and
- * before the dialog content mounts since Radix Portal defers it), so
- * locally-initialised children (e.g. ImageUploadField) see the fresh values and
- * there is no flash of stale values. NOTE: this ordering is not currently guarded
- * by a test — swapping `useLayoutEffect` for `useEffect` leaves the suite green.
- *
- * Newer project data that arrives while the dialog is open fills only the fields
- * the user has not touched, and a save sends only the fields the user changed:
- * the form must not write old data over somebody else's change (QA-M-1, PR #1724).
+ * Field-scoped RBAC (`canEditOverride`) lives in `changedFields`; the API enforces it.
  */
 export function ProjectEditDialog({
   project,
@@ -58,11 +40,35 @@ export function ProjectEditDialog({
   open,
   onClose,
 }: ProjectEditDialogProps) {
-  const { t } = useLingui()
-  const qc = useQueryClient()
+  const { t, i18n } = useLingui()
+  const locale = useLocale()
+  const queryClient = useQueryClient()
+  const writer = useProjectWriter(projectId)
+  /** The money that waits for a yes. */
+  const [asked, setAsked] = useState<UpdateProjectDto | null>(null)
 
   // The project data the untouched fields show; a save is compared with it.
-  const baseline = useRef(toFormValues(project))
+  const baseline = toFormValues(project)
+  const filledFrom = useRef(baseline)
+
+  /** What the last save was made from: text typed after it is not part of that write. */
+  const sent = useRef('')
+
+  const save = async (data: UpdateProjectDto) => {
+    sent.current = JSON.stringify(editForm.state.values)
+    const result = await writer.send(
+      () => api.patch<ProjectDto>(`/projects/${projectId}`, data).then((r) => r.data),
+      () => readProject(projectId).then((now) => editLanded(data, now)),
+      t`Не вдалося зберегти зміни. Дані залишилися у формі, спробуйте ще раз.`,
+    )
+    if (result.kind !== 'saved') return
+    // The saved answer is what the next opening starts from, before the refetch brings the rest.
+    queryClient.setQueryData<ProjectDetailDto>(
+      ['projects', projectId],
+      (old) => old && { ...old, ...result.data },
+    )
+    onClose()
+  }
 
   const editForm = useForm({
     defaultValues: toFormValues(project),
@@ -72,32 +78,17 @@ export function ProjectEditDialog({
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: ({ value }) => {
-      const data = changedFields(value, baseline.current, canEditOverride)
+      const data = changedFields(value, baseline, canEditOverride)
       if (Object.keys(data).length === 0) onClose()
-      else editMutation.mutate(data)
+      else if (moneyChanges(data, project, i18n, locale).length > 0) setAsked(data)
+      else void save(data)
     },
   })
+  const values = useStore(editForm.store, (state) => state.values)
+  const dirty = untouchedKeys(values, baseline).length < Object.keys(baseline).length
 
-  const editMutation = useMutation({
-    mutationFn: (data: UpdateProjectDto) =>
-      // Stryker disable next-line ArrowFunction: the mutation result is never read (onSuccess ignores it), so what `.then` maps the response to is unobservable
-      api.patch<ProjectDto>(`/projects/${projectId}`, data).then((r) => r.data),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['projects'] })
-      onClose()
-    },
-    onError: (err) => {
-      toast.error(
-        getApiErrorMessage(
-          err,
-          t`Не вдалося зберегти зміни — дані залишилися у формі, спробуйте ще раз`,
-        ),
-      )
-    },
-  })
-
-  // Stryker disable next-line BooleanLiteral: a dialog that mounts open already holds the project's values as form defaults, so skipping the first fill changes nothing
   const wasOpen = useRef(false)
+  // Before paint, so a field that keeps its own state (the logo) mounts with the fresh values.
   useLayoutEffect(() => {
     const opening = open && !wasOpen.current
     wasOpen.current = open
@@ -105,53 +96,57 @@ export function ProjectEditDialog({
     const fresh = toFormValues(project)
     if (opening) editForm.reset(fresh)
     else
-      for (const key of untouchedKeys(editForm.state.values, baseline.current))
+      for (const key of untouchedKeys(editForm.state.values, filledFrom.current))
         editForm.setFieldValue(key, fresh[key])
-    baseline.current = fresh
+    filledFrom.current = fresh
   }, [open, project, editForm])
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <CrmDialogContent maxWidth="max-w-lg">
-        <CrmDialogHeader>
-          <DialogTitle>
-            <Trans>Редагувати — {project.companyName}</Trans>
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            <Trans>
-              Редагування параметрів проєкту: ставка, валюта, домен і налаштування частки.
-            </Trans>
-          </DialogDescription>
-        </CrmDialogHeader>
-
-        <CrmDialogBody>
-          <div className="space-y-5">
-            {canOpenEdit && open && (
-              <ProjectEditFields
-                form={editForm}
-                mode="info"
-                canEditOverride={canEditOverride}
-                defaultSharePercent={project.seniorSharePercentDefault}
-                defaultDropSharePercent={project.dropSharePercentDefault ?? 5}
-                dropId={project.dropId}
-                viewerRole={viewerRole}
-                projectId={projectId}
-                pendingShare={project.pendingSeniorShare}
-              />
-            )}
-          </div>
-        </CrmDialogBody>
-        {canOpenEdit && (
-          <CrmDialogFooter>
-            <Button variant="outline" onClick={() => onClose()}>
-              <Trans>Скасувати</Trans>
-            </Button>
-            <Button onClick={() => void editForm.handleSubmit()} disabled={editMutation.isPending}>
-              {editMutation.isPending ? t`Збереження…` : t`Зберегти`}
-            </Button>
-          </CrmDialogFooter>
-        )}
-      </CrmDialogContent>
-    </Dialog>
+    <>
+      <ProjectFormPanel
+        open={open && canOpenEdit}
+        title={<Trans>Редагувати проєкт</Trans>}
+        description={
+          <Trans>
+            Редагування параметрів проєкту: ставка, валюта, домен і налаштування частки.
+          </Trans>
+        }
+        dirty={dirty}
+        writer={writer}
+        submitLabel={t`Зберегти`}
+        onSubmit={() => void editForm.handleSubmit()}
+        onClose={onClose}
+        onSettled={(result) => {
+          if (result === 'saved' && sent.current === JSON.stringify(editForm.state.values))
+            onClose()
+        }}
+      >
+        <ProjectEditFields
+          form={editForm}
+          mode="info"
+          canEditOverride={canEditOverride}
+          defaultSharePercent={project.seniorSharePercentDefault}
+          defaultDropSharePercent={project.dropSharePercentDefault ?? 5}
+          dropId={project.dropId}
+          viewerRole={viewerRole}
+          projectId={projectId}
+          pendingShare={project.pendingSeniorShare}
+        />
+      </ProjectFormPanel>
+      <ProjectConfirm
+        open={asked !== null}
+        title={t`Зберегти нові умови?`}
+        description={project.companyName}
+        act={t`Зберегти`}
+        testId="project-money-confirm"
+        onBack={() => setAsked(null)}
+        onAct={() => {
+          setAsked(null)
+          if (asked) void save(asked)
+        }}
+      >
+        <WasBecomes rows={asked ? moneyChanges(asked, project, i18n, locale) : []} />
+      </ProjectConfirm>
+    </>
   )
 }
