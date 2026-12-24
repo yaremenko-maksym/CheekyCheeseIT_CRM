@@ -517,7 +517,7 @@ function TriageGrantForm({
               id={teamField}
               aria-required="true"
               aria-describedby={none ? emptyNote : undefined}
-              className="min-h-11 sm:min-h-9"
+              className="min-h-11 lg:pointer-fine:min-h-9"
             >
               <SelectValue placeholder={t`Виберіть команду`} />
             </SelectTrigger>
@@ -546,7 +546,7 @@ function TriageGrantForm({
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 shrink-0 sm:min-h-9"
+                className="min-h-11 shrink-0 lg:pointer-fine:min-h-9"
                 onClick={() => void teams.refetch()}
               >
                 <Trans>Спробувати ще раз</Trans>
@@ -577,7 +577,7 @@ function TriageGrantForm({
             minDate={format(new Date(), DAY)}
             // the last whole day that ends inside the server's ceiling
             maxDate={format(addDays(new Date(), JOB_QUEUE_TRIAGE_GRANT_MAX_DAYS - 1), DAY)}
-            className="min-h-11 sm:min-h-9"
+            className="min-h-11 lg:pointer-fine:min-h-9"
           />
         </div>
         {note === 'conflict' && <ConflictNote />}

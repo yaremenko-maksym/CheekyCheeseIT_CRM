@@ -91,7 +91,10 @@ export function VacancyStatusPill({ status, testId }: { status: VacancyStatus; t
   )
 }
 
-/** A menu line that says itself why it cannot be used: a finger has no hover for a tooltip. */
+/**
+ * A menu line that says itself why it cannot be used: a finger has no hover for a tooltip. The arrow
+ * keys stop on it (a `disabled` item is skipped), so the reason is read out too.
+ */
 function GatedItem({
   reason,
   onSelect,
@@ -107,12 +110,13 @@ function GatedItem({
 }) {
   return (
     <DropdownMenuItem
-      disabled={reason !== null}
-      onSelect={onSelect}
+      aria-disabled={reason !== null || undefined}
+      onSelect={(event) => (reason === null ? onSelect() : event.preventDefault())}
       data-testid={testId}
       className={cn(MENU_ITEM, className)}
     >
-      <span>{children}</span>
+      {/* Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: colour only; `aria-disabled` carries the state */}
+      <span className={reason === null ? undefined : 'opacity-50'}>{children}</span>
       {reason ? <span className="text-xs text-muted-foreground">{reason}</span> : null}
     </DropdownMenuItem>
   )

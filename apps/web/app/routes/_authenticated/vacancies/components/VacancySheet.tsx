@@ -17,7 +17,7 @@ import { snackbar } from '@/lib/undo-toast'
 import {
   buildVacancyDto,
   emptyVacancyFormValues,
-  VACANCY_TRANSLATION_LOCALE_LABELS,
+  VACANCY_LANGUAGE_MESSAGES,
   valuesFromVacancy,
   type VacancyFormValues,
   type VacancyTranslationFocusRequest,
@@ -84,6 +84,13 @@ export function VacancySheet({
   const [submitErrors, setSubmitErrors] = useState<Record<string, string> | null>(null)
   const [reading, setReading] = useState(false)
   const isBusy = useRef(false)
+  const submitButton = useRef<HTMLButtonElement>(null)
+  const conflictNotice = useRef<HTMLDivElement>(null)
+
+  // It is drawn above the fields, and the button that led to it is under them.
+  useEffect(() => {
+    if (conflict) conflictNotice.current?.focus()
+  }, [conflict])
 
   const form = useForm({
     defaultValues: seed(vacancy),
@@ -199,6 +206,8 @@ export function VacancySheet({
     form.reset(values, { keepDefaultValues: true })
     setBase(conflict.current)
     setConflict(null)
+    // The pressed button goes with the notice.
+    submitButton.current?.focus()
     if (keepMine) void save(values, conflict.current)
   }
 
@@ -216,7 +225,7 @@ export function VacancySheet({
       return i18n._(UNIT_LABELS[unit as keyof typeof UNIT_LABELS])
     }
     const locale = unit.slice('translations.'.length) as VacancyTranslationLocale
-    const language = VACANCY_TRANSLATION_LOCALE_LABELS[locale]
+    const language = i18n._(VACANCY_LANGUAGE_MESSAGES[locale])
     return t`Переклад: ${language}`
   }
 
@@ -232,6 +241,7 @@ export function VacancySheet({
       dirty={isDirty}
       writer={reading ? { ...writer, state: 'pending', blocked: true } : writer}
       submitLabel={vacancy ? t`Зберегти` : t`Створити чернетку`}
+      submitRef={submitButton}
       submitTrack={vacancy ? undefined : 'vacancy-create'}
       onSubmit={() => void form.handleSubmit()}
       onClose={onClose}
@@ -244,9 +254,11 @@ export function VacancySheet({
     >
       {conflict ? (
         <div
+          ref={conflictNotice}
           role="alert"
+          tabIndex={-1}
           data-testid="vacancy-conflict"
-          className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[15px] leading-5"
+          className="space-y-3 outline-none rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[15px] leading-5"
         >
           <p>
             <Trans>Поки ви редагували, вакансію змінили. Відрізняється:</Trans>{' '}
@@ -276,6 +288,7 @@ export function VacancySheet({
         form={form}
         step={step}
         onStepChange={setStep}
+        stored={vacancy !== null}
         slugAutoLinked={slugAutoLinked}
         onSlugAutoLinkedChange={setSlugAutoLinked}
         focusRequest={focusRequest}

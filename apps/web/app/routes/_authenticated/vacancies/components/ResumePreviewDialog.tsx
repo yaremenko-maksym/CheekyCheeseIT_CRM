@@ -97,7 +97,7 @@ export function ResumePreviewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <CrmDialogContent maxWidth="sm:max-w-3xl" data-testid="resume-preview-dialog">
         <CrmDialogHeader>
-          <DialogTitle data-testid="resume-preview-title" className="line-clamp-1 pr-8">
+          <DialogTitle data-testid="resume-preview-title" className="pr-8 wrap-anywhere">
             <Trans>Резюме: {application.fullName}</Trans>
           </DialogTitle>
           <DialogDescription className="sr-only">

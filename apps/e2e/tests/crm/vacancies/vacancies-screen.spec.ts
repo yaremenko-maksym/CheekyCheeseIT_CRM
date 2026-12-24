@@ -9,11 +9,11 @@ import {
   vacancySchema,
   type Vacancy,
   type VacancyApplication,
-} from '../../../packages/shared/src/schemas/vacancies'
-import { test, expect } from './fixtures'
-import { jsonValid } from './fixtures/route-helpers'
-import { onEveryWidth } from './fixtures/screen-check'
-import { settled } from '../fixtures/settled'
+} from '../../../../../packages/shared/src/schemas/vacancies'
+import { test, expect } from '../../fixtures'
+import { jsonValid } from '../../fixtures/route-helpers'
+import { onEveryWidth } from '../../fixtures/screen-check'
+import { settled } from '../../../fixtures/settled'
 
 const vacancy = (n: number, overrides: Partial<Vacancy> = {}): Vacancy => ({
   id: `00000000-0000-4000-8000-00000000000${n}`,
@@ -98,6 +98,22 @@ test('the list fits every width and is read once', async ({ asAdmin: page }) => 
       const box = await page.getByTestId(id).boundingBox()
       expect(box!.height, `${id} at ${width}`).toBeGreaterThanOrEqual(least)
     }
+    if (width >= 1024) return
+    // The tracks do not follow the status: every title has the same room and every pill one edge.
+    const boxes = (prefix: string) =>
+      Promise.all(
+        [DRAFT, PUBLISHED, CLOSED].map(
+          async ({ id }) => (await page.getByTestId(`${prefix}-${id}`).boundingBox())!,
+        ),
+      )
+    const titles = await boxes('vacancy-title-link')
+    const pills = await boxes('vacancy-status-badge')
+    expect(new Set(titles.map((box) => Math.round(box.width))).size, `titles at ${width}`).toBe(1)
+    expect(titles[0]!.width, `titles at ${width}`).toBeGreaterThanOrEqual(140)
+    expect(new Set(pills.map((box) => Math.round(box.x + box.width))).size).toBe(1)
+    pills.forEach((pill, i) =>
+      expect(pill.y, `pill at ${width}`).toBeGreaterThanOrEqual(titles[i]!.y + titles[i]!.height),
+    )
   })
   expect(reads(server.sent)).toBe(1)
 })

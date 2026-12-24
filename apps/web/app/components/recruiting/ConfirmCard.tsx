@@ -73,6 +73,8 @@ export function ConfirmCard({
               BUTTON,
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               'order-2 aria-disabled:opacity-45 sm:order-1',
+              // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: weight only, the label says what the button does
+              destructive && 'font-semibold',
             )}
             aria-disabled={pending || undefined}
             data-testid={`${testId}-back`}
@@ -89,9 +91,8 @@ export function ConfirmCard({
               BUTTON,
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               'order-1 aria-disabled:cursor-default sm:order-2',
-              // The red of the theme leaves white text at 3.6:1.
               // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
-              destructive && 'bg-red-700 text-white hover:bg-red-700/90',
+              destructive && 'border border-border bg-transparent text-red-400 hover:bg-red-400/10',
             )}
             aria-busy={pending || undefined}
             aria-disabled={pending || undefined}

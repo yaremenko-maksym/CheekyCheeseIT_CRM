@@ -226,18 +226,14 @@ describe('JobQueueList', () => {
     [
       'NEW',
       'Нових вакансій немає',
-      'Тут з’являються вакансії з джерел, які мають збіг зі стеком ваших сеньйорів.',
+      'Тут з’являються вакансії з джерел, які мають збіг зі стеком сеньйорів.',
     ],
     [
       'SUBMITTED',
       'Ваша команда ще нікого не подала',
       'Тут будуть вакансії, на які ваша команда подала сеньйорів.',
     ],
-    [
-      'HIDDEN',
-      'Немає прихованих вакансій',
-      'Тут будуть вакансії, які приховали ви або ваша команда.',
-    ],
+    ['HIDDEN', 'Немає прихованих вакансій', 'Тут будуть приховані вакансії.'],
   ] as const)('shows the %s empty state', (tab, title, body) => {
     renderList({ items: [], tab, total: 0 })
     expect(screen.getByTestId('job-queue-empty')).toHaveTextContent(title)
@@ -248,6 +244,7 @@ describe('JobQueueList', () => {
     const props = renderList({ items: [], hasFilters: true, total: 0 })
     expect(screen.queryByTestId('job-queue-empty')).toBeNull()
     expect(screen.getByTestId('job-queue-filtered-empty')).toHaveTextContent('Нічого не знайдено')
+    expect(screen.getByText('Скиньте фільтри.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Очистити пошук' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Скинути фільтри' }))
     expect(props.onResetFilters).toHaveBeenCalledTimes(1)
@@ -256,6 +253,7 @@ describe('JobQueueList', () => {
   it('offers «Очистити пошук» when only a search is applied', async () => {
     const props = renderList({ items: [], hasSearch: true, total: 0 })
     expect(screen.getByTestId('job-queue-filtered-empty')).toHaveTextContent('Нічого не знайдено')
+    expect(screen.getByText('Змініть пошук.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Скинути фільтри' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
     expect(props.onClearSearch).toHaveBeenCalledTimes(1)
@@ -264,6 +262,7 @@ describe('JobQueueList', () => {
 
   it('offers both resets when search and filters are applied', () => {
     renderList({ items: [], hasSearch: true, hasFilters: true, total: 0 })
+    expect(screen.getByText('Змініть пошук або скиньте фільтри.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Очистити пошук' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Скинути фільтри' })).toBeInTheDocument()
   })

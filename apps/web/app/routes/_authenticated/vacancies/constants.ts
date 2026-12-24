@@ -36,16 +36,16 @@ import { parseStrictAmount } from '@/lib/utils'
 // never a new tab/field wired by hand.
 // ---------------------------------------------------------------------------
 
-// language names, not UI copy: a language never needs translating into
-// itself (same convention as LanguageSection.tsx's LOCALE_LABELS).
-/* eslint-disable lingui/no-unlocalized-strings -- language names, not UI copy (see comment above) */
-export const VACANCY_TRANSLATION_LOCALE_LABELS: Record<VacancyTranslationLocale, string> = {
-  uk: 'Українська',
-  ru: 'Русский',
-  es: 'Español',
-  pt: 'Português',
-}
-/* eslint-enable lingui/no-unlocalized-strings */
+// In the language of the interface (spec §9, `langEn`): these name a text, nobody picks a language
+// for themselves here. `en` is the vacancy itself, the base text of the site.
+export const VACANCY_LANGUAGE_MESSAGES: Record<VacancyTranslationLocale | 'en', MessageDescriptor> =
+  {
+    en: msg`Англійська`,
+    uk: msg`Українська`,
+    ru: msg`Російська`,
+    es: msg`Іспанська`,
+    pt: msg`Португальська`,
+  }
 
 // ---------------------------------------------------------------------------
 // task-vacancy-i18n-jobposting — form <-> DTO conversion for translations
@@ -729,9 +729,9 @@ export function slugifyTitle(title: string): string {
 // only in this form, bracket access is `undefined` in a production bundle.
 const LANDING_URL = import.meta.env.VITE_LANDING_URL ?? 'https://cheekycheese.tech'
 
-/** The page of a vacancy on the site; a draft has none. */
+/** The page of a vacancy on the site: only a published one has it, a closed one answers 410. */
 export function vacancySiteUrl(vacancy: Pick<Vacancy, 'status' | 'slug'>): string | null {
-  return vacancy.status === 'DRAFT' ? null : `${LANDING_URL}/careers/${vacancy.slug}`
+  return vacancy.status === 'PUBLISHED' ? `${LANDING_URL}/careers/${vacancy.slug}` : null
 }
 
 /**

@@ -40,13 +40,17 @@ function RowMenu({
   )
 }
 
-/** Tile, text, count and status, menu: the same tracks in every row and in the skeleton. */
+/** Tile, text, count, menu: tracks of a fixed width, so a title wraps at the same edge in every row. */
 const TOUCH_ROW =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-  'relative grid min-h-24 grid-cols-[40px_minmax(0,1fr)_auto_44px] items-start gap-x-3 gap-y-0.5 py-3 pl-4 pr-1 after:absolute after:bottom-0 after:left-[68px] after:right-0 after:h-px after:bg-border/70'
+  'relative grid min-h-24 grid-cols-[52px_minmax(0,1fr)_56px_44px] content-start items-start gap-y-0.5 py-3 pl-4 pr-1 after:absolute after:bottom-0 after:left-[68px] after:right-0 after:h-px after:bg-border/70'
 const TILE =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-  'row-span-2 flex size-10 items-center justify-center rounded-[10px] border border-border bg-surface'
+  'row-span-3 flex size-10 items-center justify-center rounded-[10px] border border-border bg-surface'
+/** The second line: the level and the place, then the status at the same right edge in every row. */
+const TOUCH_LINE =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+  'col-span-2 col-start-2 flex min-h-5 items-start justify-between gap-x-3'
 const ROW_LINK =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'text-base font-medium leading-[22px] wrap-anywhere before:absolute before:inset-0 before:content-[""] active:before:bg-accent/40 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-ring'
@@ -84,21 +88,21 @@ export function VacanciesTouchList({ vacancies, ...rest }: RowsProps) {
           <RowMenu
             vacancy={vacancy}
             {...rest}
-            className="relative z-[1] col-start-4 row-span-2 row-start-1 self-center"
+            className="relative z-[1] col-start-4 row-span-3 row-start-1 self-center"
           />
-          <p className="col-start-2 flex flex-wrap gap-x-3 text-[13px] leading-[18px] text-muted-foreground">
-            <span>{SENIORITY_LABELS[vacancy.seniority]}</span>
-            <span className="wrap-anywhere">{vacancy.location}</span>
-            <span className="basis-full tabular-nums">
-              {formatVacancySalary(vacancy, locale, i18n)}
-            </span>
-          </p>
-          <span className="col-start-3 justify-self-end">
+          <div className={TOUCH_LINE}>
+            <p className="flex min-w-0 flex-wrap gap-x-3 text-[13px] leading-[18px] text-muted-foreground">
+              <span>{SENIORITY_LABELS[vacancy.seniority]}</span>
+              <span className="min-w-0 wrap-anywhere">{vacancy.location}</span>
+            </p>
             <VacancyStatusPill
               status={vacancy.status}
               testId={`vacancy-status-badge-${vacancy.id}`}
             />
-          </span>
+          </div>
+          <p className="col-span-2 col-start-2 text-[13px] leading-[18px] tabular-nums text-muted-foreground">
+            {formatVacancySalary(vacancy, locale, i18n)}
+          </p>
         </li>
       ))}
     </ul>
@@ -111,19 +115,19 @@ export function VacanciesTouchSkeleton() {
     <div aria-hidden data-testid="vacancies-skeleton">
       {SKELETON_WIDTHS.map((width, i) => (
         <div key={i} className={TOUCH_ROW}>
-          <Skeleton className="row-span-2 size-10 rounded-[10px]" />
+          <Skeleton className="row-span-3 size-10 rounded-[10px]" />
           <span className="flex h-[22px] items-center">
             <Skeleton className={cn('h-3.5 max-w-full', width)} />
           </span>
           <span className="flex h-[22px] items-center justify-self-end">
             <Skeleton className="h-3 w-8" />
           </span>
-          <span className="row-span-2" />
-          <span className="col-start-2 space-y-2 pt-1">
-            <Skeleton className="h-2.5 w-32 max-w-full" />
-            <Skeleton className="h-2.5 w-28 max-w-full" />
+          <span className="row-span-3" />
+          <span className={TOUCH_LINE}>
+            <Skeleton className="h-2.5 w-20" />
+            <Skeleton className="h-5 w-20 shrink-0 rounded-md" />
           </span>
-          <Skeleton className="col-start-3 h-5 w-20 justify-self-end rounded-md" />
+          <Skeleton className="col-span-2 col-start-2 my-1 h-2.5 w-28 max-w-full" />
         </div>
       ))}
     </div>
@@ -135,6 +139,9 @@ const TH =
   'h-9 whitespace-nowrap border-b border-border px-3 text-left text-xs font-semibold text-muted-foreground'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const TD = 'border-b border-border/70 px-3 py-2 align-top text-sm leading-5'
+/** Room for a salary of two lines, so a row with one is as high as the others and as the skeleton. */
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+const DESK_ROW = 'h-[57px]'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const NUM = 'whitespace-nowrap tabular-nums'
 /** «Опубліковано» needs a wide table: it goes at 1024 px and beside a docked form. */
@@ -169,7 +176,10 @@ function DeskRow({
           void navigate({ to: '/vacancies/$vacancyId', params: { vacancyId: vacancy.id } })
         }
       }}
-      className="cursor-pointer hover:bg-accent/50 aria-[current]:bg-accent aria-[current]:shadow-[inset_2px_0_0_var(--primary)]"
+      className={cn(
+        DESK_ROW,
+        'cursor-pointer hover:bg-accent/50 aria-[current]:bg-accent aria-[current]:shadow-[inset_2px_0_0_var(--primary)]',
+      )}
     >
       <td className={TD}>
         <div className="flex items-start gap-2.5">
@@ -258,7 +268,7 @@ export function VacanciesDeskTable({
       <tbody aria-hidden={loading || undefined}>
         {loading
           ? SKELETON_WIDTHS.map((width, i) => (
-              <tr key={i} className="h-[55px]">
+              <tr key={i} className={DESK_ROW}>
                 <td className={TD}>
                   <div className="space-y-2 pl-6.5 pt-1">
                     <Skeleton className={cn('h-3 max-w-full', width)} />

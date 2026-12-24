@@ -28,7 +28,7 @@ const DISMISS = `/job-queue/${OPP}/dismiss`
 const UNDO = `/job-queue/${OPP}/undo`
 const CONFLICT_TEXT = 'Дані змінилися, картка оновлюється сама. Перевірте її й повторіть.'
 const UNKNOWN_TEXT =
-  'Відповідь не надійшла, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити.'
+  'Сервер не відповів, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити.'
 
 const httpError = (status: number, code = 'X') => ({
   isAxiosError: true,

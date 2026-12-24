@@ -7,23 +7,10 @@
  * `?card=<id>`, which opens the card (Task 7.3); closing it clears `card`. Layout and copy:
  * docs/design/vacancy-queue.md.
  */
-import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
-import {
-  AlertTriangle,
-  ArrowDown,
-  Bookmark,
-  CircleHelp,
-  CloudAlert,
-  Lock,
-  Plus,
-  RefreshCw,
-  Search,
-  Users,
-  WifiOff,
-  X,
-} from 'lucide-react'
+import { AlertTriangle, CloudAlert, Lock, RefreshCw, Users, WifiOff } from 'lucide-react'
 import { z } from 'zod'
 import {
   JOB_QUEUE_SALARY_MIN_MONTHLY_MAX,
@@ -43,6 +30,7 @@ import {
 } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { useFocusRescue } from '@/hooks/use-focus-rescue'
 import { useOnline } from '@/hooks/use-online'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useQuery } from '@tanstack/react-query'
@@ -57,19 +45,11 @@ import {
 import { STATE_BUTTON, StaleNotice, StateBlock } from '@/components/recruiting/ScreenStates'
 import { Button } from '@/components/ui/button'
 import { JobQueueCard } from '@/components/job-queue/JobQueueCard'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
 import { JobQueueStatusTabs } from '@/components/job-queue/JobQueueStatusTabs'
 import { AiLimitsNotice } from '@/components/job-sourcing/AiLimitsNotice'
 import { HideQuestion } from '@/components/job-queue/HideQuestion'
 import { JobQueueList } from '@/components/job-queue/JobQueueList'
+import { QueueFrame, QueueToolbar, QueueTools } from '@/components/job-queue/JobQueueToolbar'
 import { SourceBudgetPanel } from '@/components/job-sourcing/SourceBudgetPanel'
 import { BookmarkletInstallDialog } from '@/components/job-queue/BookmarkletInstallDialog'
 import { ExternalSubmissionDialog } from '@/components/job-queue/ExternalSubmissionDialog'
@@ -78,8 +58,6 @@ import { bookmarkletUsed, takeStashedPrefill } from '@/lib/external-prefill'
 import { cn } from '@/lib/utils'
 import {
   JobQueueAppliedFilters,
-  JobQueueFilters,
-  TOOL_CHIP,
   appliedFilterCount,
   coherentSalary,
   type JobQueueFilterValue,
@@ -127,6 +105,21 @@ function compact<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], u
   }
 }
 
+/** A hand-edited URL with bounds the API refuses is read without them, never sent as a 400. */
+const filterValueOf = (search: QueueSearch): JobQueueFilterValue =>
+  coherentSalary(
+    compact({
+      source: search.source,
+      eligibility: search.eligibility,
+      availability: search.availability,
+      seniorIds: search.seniorIds,
+      salary: search.salary,
+      salaryCurrency: search.salaryCurrency,
+      salaryMinMonthly: search.salaryMinMonthly,
+    }),
+  )
+const sortOf = (search: QueueSearch): JobQueueSort => search.sort ?? 'relevance'
+
 /** Keyed by the account: a card, a form or a question of the one who left never meets the next one. */
 export function JobQueuePage() {
   const { user } = useAuth()
@@ -152,6 +145,7 @@ function JobQueueScreen() {
   const bodyRef = useRef<HTMLDivElement>(null)
   // state, not a ref: the sentinel's observer has to rebuild once the scroller exists
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null)
+  useFocusRescue(bodyRef)
   const headingId = useId()
   const device = useDeviceClass()
   const online = useOnline()
@@ -212,16 +206,18 @@ function JobQueueScreen() {
         </Button>
       </StateBlock>
     ) : (
-      <Skeleton
-        data-testid="job-queue-loading"
-        role="status"
-        aria-busy="true"
-        className="h-40 w-full"
-      >
-        <span className="sr-only">
+      <>
+        <p role="status" className="sr-only">
           <Trans>Завантажуємо чергу</Trans>
-        </span>
-      </Skeleton>
+        </p>
+        <QueueFrame
+          tab={search.tab}
+          search={search.search ?? ''}
+          value={filterValueOf(search)}
+          sort={sortOf(search)}
+          desk={device === 'desktop'}
+        />
+      </>
     )
   } else if (teams.length === 0) {
     body = (
@@ -325,19 +321,8 @@ function QueueBody({
   const online = useOnline()
   const [hiding, setHiding] = useState<JobQueueListItemDto | null>(null)
   const router = useRouter()
-  // a hand-edited URL with bounds the API refuses is read without them, never sent as a 400
-  const filterValue: JobQueueFilterValue = coherentSalary(
-    compact({
-      source: search.source,
-      eligibility: search.eligibility,
-      availability: search.availability,
-      seniorIds: search.seniorIds,
-      salary: search.salary,
-      salaryCurrency: search.salaryCurrency,
-      salaryMinMonthly: search.salaryMinMonthly,
-    }),
-  )
-  const sort: JobQueueSort = search.sort ?? 'relevance'
+  const filterValue = filterValueOf(search)
+  const sort = sortOf(search)
   // part of the query key: a sort change starts a fresh list from page 1
   const filters = compact({
     ...filterValue,
@@ -392,11 +377,6 @@ function QueueBody({
   const clearSearch = () => go({ ...search, search: undefined })
   const resetFilters = () => go({ ...base, search: search.search })
 
-  function onSearchSubmit(e: FormEvent) {
-    e.preventDefault()
-    go({ ...search, search: draftSearch.trim() || undefined })
-  }
-
   const onRestart = () => {
     onReturnToTop()
     void queue.restart()
@@ -444,40 +424,10 @@ function QueueBody({
     <div className="flex min-w-0 flex-col gap-3">
       {/* ADMIN only, collapsed: at the top because the list below is infinite and would bury it */}
       <SourceBudgetPanel canView={scope.role === 'ADMIN'} collapsible />
-      <div className="flex flex-wrap gap-2">
-        {canRegister && (
-          <Button
-            type="button"
-            variant="outline"
-            data-testid="job-queue-external-open"
-            className={TOOL_CHIP}
-            onClick={() => setExternal({ open: true, prefill: null })}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            <Trans>Записати зовнішню подачу</Trans>
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          data-testid="job-queue-bookmarklet-open"
-          className={TOOL_CHIP}
-          onClick={() => setInstallOpen(true)}
-        >
-          <Bookmark aria-hidden="true" className="size-4" />
-          <Trans>Додати закладку «До CRM»</Trans>
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          data-testid="job-queue-bookmarklet-help"
-          aria-label={t`Як працює закладка «До CRM»`}
-          className={cn(TOOL_CHIP, 'w-11 px-0 lg:pointer-fine:w-8')}
-          onClick={() => setInstallOpen(true)}
-        >
-          <CircleHelp aria-hidden="true" className="size-4" />
-        </Button>
-      </div>
+      <QueueTools
+        onRegister={canRegister ? () => setExternal({ open: true, prefill: null }) : undefined}
+        onInstall={() => setInstallOpen(true)}
+      />
       <ExternalSourcesBlock
         // Stryker disable next-line ArrayDeclaration: equivalent, an unknown role builds the same general links
         roles={feedSenior?.technicalRoles ?? []}
@@ -506,50 +456,19 @@ function QueueBody({
         counts={page?.counts ?? null}
         onChange={(tab: JobQueueTab) => go({ ...search, tab, card: undefined })}
         toolbar={
-          <div
-            data-testid="job-queue-search-row"
-            className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
-          >
-            <form
-              role="search"
-              onSubmit={onSearchSubmit}
-              className="relative w-full min-w-0 lg:w-60"
-            >
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="search"
-                enterKeyHint="search"
-                data-testid="job-queue-search"
-                aria-label={t`Пошук за назвою або компанією`}
-                placeholder={t`Назва або компанія`}
-                maxLength={200}
-                value={draftSearch}
-                onChange={(e) => setDraftSearch(e.target.value)}
-                // the native cancel X would sit under the custom clear button
-                className="h-11 rounded-[10px] bg-surface pl-9 pr-11 text-base lg:pointer-fine:h-8 lg:pointer-fine:text-[13px] [&::-webkit-search-cancel-button]:appearance-none"
-              />
-              {search.search && (
-                <button
-                  type="button"
-                  aria-label={t`Очистити пошук`}
-                  onClick={clearSearch}
-                  className="absolute right-0 top-0 flex size-11 items-center justify-center text-muted-foreground rounded-md lg:pointer-fine:size-8 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </button>
-              )}
-            </form>
-            <JobQueueFilters
-              value={filterValue}
-              seniors={{
+          <QueueToolbar
+            draft={draftSearch}
+            onDraft={setDraftSearch}
+            onSearch={() => go({ ...search, search: draftSearch.trim() || undefined })}
+            onClear={search.search ? clearSearch : undefined}
+            filters={{
+              value: filterValue,
+              seniors: {
                 items: seniorOptions.data?.items,
                 isError: seniorOptions.isError,
                 onRetry: () => void seniorOptions.refetch(),
-              }}
-              onApply={(next) =>
+              },
+              onApply: (next) =>
                 go({
                   ...base,
                   search: search.search,
@@ -560,29 +479,11 @@ function QueueBody({
                   salary: next.salary,
                   salaryCurrency: next.salaryCurrency,
                   salaryMinMonthly: next.salaryMinMonthly,
-                })
-              }
-            />
-            <Select
-              value={sort}
-              onValueChange={(next) =>
-                go({ ...search, sort: next === 'published' ? 'published' : undefined })
-              }
-            >
-              <SelectTrigger
-                data-testid="job-queue-sort"
-                aria-label={t`Сортування`}
-                className={cn(TOOL_CHIP, 'w-auto [&>svg:last-child]:hidden')}
-              >
-                <ArrowDown aria-hidden="true" className="size-4" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="relevance">{t`За релевантністю`}</SelectItem>
-                <SelectItem value="published">{t`Спочатку нові`}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+                }),
+            }}
+            sort={sort}
+            onSort={(next) => go({ ...search, sort: next === 'published' ? next : undefined })}
+          />
         }
       >
         <JobQueueAppliedFilters

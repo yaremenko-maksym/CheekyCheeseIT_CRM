@@ -16,6 +16,7 @@ const NOTICE_ACTION =
 export function StateBlock({
   icon: Icon,
   failed = false,
+  heading: Heading = 'p',
   title,
   text,
   testId,
@@ -23,6 +24,8 @@ export function StateBlock({
 }: {
   icon: LucideIcon
   failed?: boolean
+  /** `h1` where the block stands in place of a page that has no other heading. */
+  heading?: 'h1' | 'p'
   title: ReactNode
   text?: ReactNode
   testId: string
@@ -41,7 +44,7 @@ export function StateBlock({
           className={cn('size-6', failed ? 'text-destructive' : 'text-muted-foreground')}
         />
       </span>
-      <p className="mt-4 text-[17px] font-semibold leading-6">{title}</p>
+      <Heading className="mt-4 text-[17px] font-semibold leading-6">{title}</Heading>
       {text ? (
         <p className="mt-1.5 max-w-75 text-[13px] leading-[18px] text-muted-foreground wrap-anywhere">
           {text}
@@ -57,6 +60,7 @@ export const isRefusal = (error: unknown): boolean => getAxiosStatus(error) === 
 
 /** Nothing to show and no answer: offline, a refusal and a failure each have their own words. */
 export function LoadFailure({
+  heading = 'p',
   title,
   error,
   online,
@@ -64,6 +68,7 @@ export function LoadFailure({
   onRetry,
   testId,
 }: {
+  heading?: 'h1' | 'p'
   /** «Не вдалося завантажити …»: what did not load. */
   title: ReactNode
   error: unknown
@@ -76,6 +81,7 @@ export function LoadFailure({
     return (
       <StateBlock
         failed
+        heading={heading}
         icon={Lock}
         testId={testId}
         title={<Trans>Немає доступу</Trans>}
@@ -87,6 +93,7 @@ export function LoadFailure({
     return (
       <StateBlock
         failed
+        heading={heading}
         icon={WifiOff}
         testId={testId}
         title={<Trans>Немає з’єднання</Trans>}
@@ -97,10 +104,11 @@ export function LoadFailure({
   return (
     <StateBlock
       failed
+      heading={heading}
       icon={CloudAlert}
       testId={testId}
       title={title}
-      text={<Trans>Перевірте з’єднання та спробуйте ще раз.</Trans>}
+      text={<Trans>Спробуйте ще раз трохи пізніше.</Trans>}
     >
       <Button
         type="button"

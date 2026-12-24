@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { Vacancy } from '@crm/shared'
+import type { Vacancy, VacancyStatus } from '@crm/shared'
 import { useObjectWriter } from '@/hooks/use-object-writer'
 import { api } from '@/lib/axios'
 import { VACANCIES_QUERY_KEY } from '@/hooks/use-vacancies'
@@ -30,6 +30,11 @@ export function useVacancyWrites() {
           ? old.map((v) => (v.id === saved.id ? saved : v))
           : [saved, ...old],
       ),
+    /** The status alone: a write on its way shows it before the answer, a refusal puts it back. */
+    showStatus: (id: string, status: VacancyStatus) =>
+      update((old) => old.map((v) => (v.id === id ? { ...v, status } : v))),
+    /** A list read before a write must not land over what the write shows. */
+    stopReading: () => queryClient.cancelQueries({ queryKey: VACANCIES_QUERY_KEY, exact: true }),
     drop: (id: string) => update((old) => old.filter((v) => v.id !== id)),
   }
 }

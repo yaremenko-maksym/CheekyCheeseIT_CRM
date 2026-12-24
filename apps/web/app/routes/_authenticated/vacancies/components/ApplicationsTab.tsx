@@ -11,6 +11,7 @@ import {
   StateBlock,
 } from '@/components/recruiting/ScreenStates'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import type { ApplicationActions } from '../use-application-actions'
 import {
@@ -20,6 +21,52 @@ import {
 } from './ApplicationRows'
 
 export type ApplicationsFilter = 'ALL' | VacancyApplicationStatus
+
+const DESK_CARD =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+  'min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card [scrollbar-gutter:stable]'
+
+/** The tab while the vacancy itself is not there yet: the place of the filter and the rows. */
+export function ApplicationsSkeleton({
+  desk,
+  actions,
+}: {
+  desk: boolean
+  actions: ApplicationActions
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5">
+      <Skeleton
+        className={
+          // Stryker disable next-line StringLiteral,ConditionalExpression: happy-dom computes no layout; the E2E measures it
+          desk
+            ? 'h-[42px] w-105 rounded-xl pointer-coarse:h-[54px]'
+            : 'mx-4 mb-1.5 h-11 rounded-full'
+        }
+      />
+      <div
+        className={
+          // Stryker disable next-line ConditionalExpression: happy-dom computes no layout; the E2E measures it
+          desk ? DESK_CARD : undefined
+        }
+      >
+        {desk ? (
+          <ApplicationsDeskTable
+            applications={[]}
+            actions={actions}
+            canDelete={false}
+            // Stryker disable next-line ArrowFunction: no row to open
+            onOpen={() => {}}
+            loading
+            selectedId={undefined}
+          />
+        ) : (
+          <ApplicationsTouchSkeleton />
+        )}
+      </div>
+    </div>
+  )
+}
 
 /** «Відгуки» (spec §3.1, §3.3, §8): the filter stays in place whatever stands under it. */
 export function ApplicationsTab({
@@ -148,10 +195,8 @@ export function ApplicationsTab({
         ref={scroller}
         data-testid="applications-scroller"
         className={
-          // Stryker disable next-line StringLiteral,ConditionalExpression: happy-dom computes no layout; the E2E measures it
-          desk
-            ? 'min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card [scrollbar-gutter:stable]'
-            : undefined
+          // Stryker disable next-line ConditionalExpression: happy-dom computes no layout; the E2E measures it
+          desk ? DESK_CARD : undefined
         }
       >
         {body}

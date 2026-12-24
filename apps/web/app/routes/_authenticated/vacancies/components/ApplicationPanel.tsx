@@ -178,13 +178,13 @@ export function ApplicationPanel({
         </div>
         <FactRows rows={contacts} />
         {coverLetter ? (
-          <Section title={<Trans>Супровідний лист</Trans>}>
+          <Section heading="h3" title={<Trans>Супровідний лист</Trans>}>
             <Clamped lines={5}>
               <p className="whitespace-pre-wrap">{coverLetter}</p>
             </Clamped>
           </Section>
         ) : null}
-        <Section title={<Trans>Резюме</Trans>}>
+        <Section heading="h3" title={<Trans>Резюме</Trans>}>
           <Resume vacancyId={vacancyId} application={application} />
         </Section>
       </div>

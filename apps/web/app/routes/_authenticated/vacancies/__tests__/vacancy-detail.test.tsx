@@ -357,11 +357,11 @@ describe('«Деталі»', () => {
       'STRONG',
     )
     expect(rows('Переклади')).toEqual([
-      ['English', 'Готово'],
+      ['Англійська', 'Готово'],
       ['Українська', 'Готово'],
-      ['Русский', 'Немає перекладу'],
-      ['Español', 'Немає перекладу'],
-      ['Português', 'Немає перекладу'],
+      ['Російська', 'Немає перекладу'],
+      ['Іспанська', 'Немає перекладу'],
+      ['Португальська', 'Немає перекладу'],
     ])
   })
 
@@ -998,4 +998,56 @@ describe('the form on the page', () => {
     rerender(<Page />)
     await waitFor(() => expect(screen.queryByTestId('vacancy-sheet')).toBeNull())
   })
+})
+
+describe('the page has a heading before it has a vacancy', () => {
+  it.each(['details', 'applications'] as const)(
+    'loading on «%s»: the skeleton of that tab',
+    async (tab) => {
+      env.device = 'desktop'
+      env.tab = tab
+      resetServer([PUBLISHED], ALL)
+      api.get.mockImplementation(() => new Promise(() => {}))
+      renderWithClient(<Page />)
+      const skeleton = await screen.findByTestId('vacancy-detail-skeleton')
+      expect(within(skeleton).getByRole('heading', { level: 1 })).toHaveTextContent('Вакансія')
+      expect(within(skeleton).queryAllByTestId('applications-skeleton')).toHaveLength(
+        tab === 'applications' ? 1 : 0,
+      )
+    },
+  )
+
+  it('a failed load, whose text does not blame the connection', async () => {
+    env.device = 'desktop'
+    env.tab = undefined
+    resetServer([PUBLISHED], ALL)
+    api.get.mockRejectedValue(refusal(500))
+    renderWithClient(<Page />)
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Не вдалося завантажити вакансію' }),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('vacancy-load-failure')).toHaveTextContent(
+      'Спробуйте ще раз трохи пізніше.',
+    )
+  })
+
+  it('a vacancy that is not there', async () => {
+    env.device = 'desktop'
+    env.tab = undefined
+    resetServer([], [])
+    renderWithClient(<Page />)
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Вакансію не знайдено' }),
+    ).toBeInTheDocument()
+  })
+})
+
+it('a closed vacancy has no page on the site, so nothing leads there', async () => {
+  await openPage({
+    vacancy: { ...PUBLISHED, status: 'CLOSED', applicationsCount: 0 },
+    applications: [],
+    tab: 'applications',
+  })
+  expect(await screen.findByTestId('applications-empty-state')).toBeInTheDocument()
+  expect(screen.queryByText('На сайті')).toBeNull()
 })

@@ -43,7 +43,7 @@ export function useWriteFailure() {
     if (error instanceof OfflineWriteError) return t`Немає з’єднання. Нічого не надіслано.`
     if (isQueueConflict(error)) return t(CONFLICT_NOTE)
     if (hasNoAnswer(error) && !(error instanceof NotSentError)) {
-      return t`Відповідь не надійшла, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити.`
+      return t`Сервер не відповів, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити.`
     }
     return failure
   }

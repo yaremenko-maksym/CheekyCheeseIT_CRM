@@ -29,6 +29,18 @@ describe('JobQueueStatusTabs', () => {
     expect(screen.getByTestId('job-queue-tab-HIDDEN')).toHaveTextContent('Приховані0')
   })
 
+  it('the place of every count is there before the counts are, so the toolbar never moves', () => {
+    const tabs = (counts: { NEW: number; SUBMITTED: number; HIDDEN: number } | null) => (
+      <JobQueueStatusTabs value="NEW" counts={counts} onChange={() => {}} />
+    )
+    const { rerender } = render(tabs(null), { wrapper: I18nTestProvider })
+    const slots = screen.getAllByTestId('job-queue-tab-count')
+    expect(slots.map((slot) => slot.textContent)).toEqual(['', '', ''])
+    rerender(tabs({ NEW: 12, SUBMITTED: 3, HIDDEN: 0 }))
+    expect(screen.getAllByTestId('job-queue-tab-count')).toEqual(slots)
+    expect(slots.map((slot) => slot.textContent)).toEqual(['12', '3', '0'])
+  })
+
   it('marks the current tab as selected', () => {
     render(
       <JobQueueStatusTabs

@@ -37,15 +37,31 @@ export function useVacancyActions(
   const [checking, setChecking] = useState(false)
   const isChecking = useRef(false)
 
-  const setStatus = async (vacancy: Vacancy, status: VacancyStatus): Promise<Vacancy | null> => {
+  const setStatus = async (
+    vacancy: Vacancy,
+    status: VacancyStatus,
+    optimistic = true,
+  ): Promise<Vacancy | null> => {
+    const patch = () =>
+      api.patch<Vacancy>(`/vacancies/${vacancy.id}`, { status }).then((r) => r.data)
     const result = await writes.send({
       id: vacancy.id,
       label: vacancy.title,
-      send: () => api.patch<Vacancy>(`/vacancies/${vacancy.id}`, { status }).then((r) => r.data),
+      // Runs only for a write that goes out, so an offline or a blocked press shows nothing.
+      send: async () => {
+        if (optimistic) {
+          await writes.stopReading()
+          writes.showStatus(vacancy.id, status)
+        }
+        return patch()
+      },
       landed: async () =>
         (await readVacancies()).find((v) => v.id === vacancy.id)?.status === status,
       refused: t`Не вдалося змінити статус вакансії. Спробуйте ще раз.`,
     })
+    // Only a refusal is known to have changed nothing. Without an answer the new status stays under
+    // the «unknown» notice, and its check reads the list again.
+    if (result.kind === 'refused' && optimistic) writes.showStatus(vacancy.id, vacancy.status)
     if (result.kind !== 'saved') return null
     writes.put(result.data)
     return result.data
@@ -105,7 +121,7 @@ export function useVacancyActions(
       return
     }
     trackFeatureClick('vacancy-publish')
-    const saved = await setStatus(current, 'PUBLISHED')
+    const saved = await setStatus(current, 'PUBLISHED', false)
     setQuestion(null)
     if (saved) snackbar({ message: msg`Вакансію опубліковано` })
   }

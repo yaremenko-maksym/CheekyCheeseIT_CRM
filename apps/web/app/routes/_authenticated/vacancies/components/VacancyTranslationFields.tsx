@@ -99,7 +99,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  VACANCY_TRANSLATION_LOCALE_LABELS,
+  VACANCY_LANGUAGE_MESSAGES,
   zodIssueRu,
   type VacancyTranslationFocusRequest,
 } from '../constants'
@@ -135,7 +135,7 @@ export function VacancyTranslationFields({
   submitFieldErrors,
   onFieldEdited,
 }: VacancyTranslationFieldsProps) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const [activeLocale, setActiveLocale] = useState<VacancyTranslationLocale>(
     VACANCY_TRANSLATION_LOCALES[0],
   )
@@ -215,7 +215,7 @@ export function VacancyTranslationFields({
                       data-testid={`vacancy-translation-tab-${locale}`}
                       data-has-error={hasError || undefined}
                       className="h-11 shrink-0 gap-1.5 lg:pointer-fine:h-auto"
-                      aria-label={`${VACANCY_TRANSLATION_LOCALE_LABELS[locale]}: ${statusLabel}`}
+                      aria-label={`${i18n._(VACANCY_LANGUAGE_MESSAGES[locale])}: ${statusLabel}`}
                     >
                       {/* Fixed-size slot even when empty (не переведено) —
                           keeps tab width stable as a locale's status flips

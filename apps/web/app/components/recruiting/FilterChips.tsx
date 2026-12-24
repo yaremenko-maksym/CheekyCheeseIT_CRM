@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { cn } from '@/lib/utils'
 
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-const TOUCH_ROW = 'flex gap-2 overflow-x-auto px-4 pb-1.5 [scrollbar-width:none]'
+const TOUCH_ROW = '-mt-1 flex gap-2 overflow-x-auto px-4 pb-1.5 pt-1 [scrollbar-width:none]'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const DESK_ROW = 'flex w-fit gap-1 rounded-xl border border-border bg-surface p-1'
 const CHIP =
@@ -59,7 +59,7 @@ export function FilterChips<V extends string>({
           />
           {option.label}
           {/* The place of the count is there before the number is, so nothing moves when it comes. */}
-          <span className="min-w-[1ch] tabular-nums text-muted-foreground">{option.count}</span>
+          <span className="min-w-[2ch] tabular-nums text-muted-foreground">{option.count}</span>
         </label>
       ))}
     </div>

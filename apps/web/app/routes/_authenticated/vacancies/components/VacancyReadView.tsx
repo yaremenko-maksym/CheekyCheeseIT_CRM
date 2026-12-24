@@ -12,7 +12,7 @@ import {
   formatVacancySalary,
   getVacancyDeleteGate,
   SENIORITY_LABELS,
-  VACANCY_TRANSLATION_LOCALE_LABELS,
+  VACANCY_LANGUAGE_MESSAGES,
 } from '../constants'
 
 /** «Деталі» (spec §4): what the vacancy says, to read; the form is where it changes. */
@@ -75,9 +75,9 @@ export function VacancyReadView({
         <FactRows
           rows={[
             // The base text of the site is the vacancy itself.
-            { label: 'English', value: ready },
+            { label: i18n._(VACANCY_LANGUAGE_MESSAGES.en), value: ready },
             ...VACANCY_TRANSLATION_LOCALES.map((code) => ({
-              label: VACANCY_TRANSLATION_LOCALE_LABELS[code],
+              label: i18n._(VACANCY_LANGUAGE_MESSAGES[code]),
               value: vacancy.translations?.[code] ? ready : missing,
             })),
           ]}

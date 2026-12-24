@@ -1010,6 +1010,24 @@ describe('/job-queue page', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith({ to: '/job-queue', search: { tab: 'NEW' } })
   })
 
+  it.each([
+    ['the clear X', 'Очистити пошук', true],
+    ['«Очистити пошук»', 'Очистити пошук', false],
+    ['«Скинути фільтри»', 'Скинути фільтри', false],
+  ])('%s goes with its press: the focus stays on the page', async (_what, name, hasRows) => {
+    currentSearch =
+      name === 'Очистити пошук' ? { tab: 'NEW', search: 'go' } : { tab: 'NEW', source: ['DOU_RSS'] }
+    serve(hasRows ? {} : { queue: () => Promise.resolve({ data: page({ items: [] }) }) })
+    const { rerender } = renderPage()
+    await screen.findByTestId(hasRows ? `job-queue-row-${ITEM_ID}` : 'job-queue-filtered-empty')
+    // The last one: in the empty list the bar above and the block say the same.
+    await userEvent.click(screen.getAllByRole('button', { name }).at(-1)!)
+    currentSearch = { tab: 'NEW' }
+    rerender()
+    await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull())
+    expect(screen.getByTestId('job-queue-body')).toHaveFocus()
+  })
+
   it('the clear-search button drops only the search', async () => {
     currentSearch = { tab: 'NEW', search: 'go', source: ['DOU_RSS'] }
     serve()

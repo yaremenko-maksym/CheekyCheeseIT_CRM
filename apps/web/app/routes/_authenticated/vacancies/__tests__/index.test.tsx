@@ -209,10 +209,32 @@ describe('empty and filter', () => {
     await openPage([DRAFT])
     fireEvent.click(within(chip('CLOSED')).getByRole('radio'))
     expect(screen.getByTestId('vacancies-filtered-empty')).toHaveTextContent(
-      'Немає вакансій із таким статусом',
+      'Немає закритих вакансій',
     )
     fireEvent.click(screen.getByRole('button', { name: 'Показати всі' }))
     expect(screen.getByTestId('vacancy-card-v-draft')).toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      'PUBLISHED',
+      DRAFT,
+      'Немає опублікованих вакансій',
+      'Опубліковану вакансію видно на сайті, і на неї надсилають відгуки.',
+    ],
+    ['DRAFT', PUBLISHED, 'Немає чернеток', 'Чернетку видно лише в CRM, доки її не опублікують.'],
+    [
+      'CLOSED',
+      PUBLISHED,
+      'Немає закритих вакансій',
+      'Закрита вакансія зникає із сайту, але зберігає відгуки.',
+    ],
+  ] as const)('no %s vacancies: its own title and text', async (value, only, title, text) => {
+    await openPage([only])
+    fireEvent.click(within(chip(value)).getByRole('radio'))
+    const empty = screen.getByTestId('vacancies-filtered-empty')
+    expect(within(empty).getByText(title)).toBeInTheDocument()
+    expect(within(empty).getByText(text)).toBeInTheDocument()
   })
 })
 
@@ -276,6 +298,12 @@ describe('rows', () => {
     const publish = await screen.findByTestId('vacancy-publish-v-draft')
     expect(publish).toHaveAttribute('aria-disabled', 'true')
     expect(publish).toHaveTextContent('Вкажіть вилку зарплати')
+    // The arrow keys reach it, so its reason is read out; pressing it does nothing.
+    await userEvent.keyboard('{ArrowDown}{Home}')
+    expect(publish).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(publish).toBeInTheDocument()
+    expect(screen.queryByTestId('vacancy-publish-confirm')).toBeNull()
     expect(screen.queryByTestId('vacancy-close-v-draft')).toBeNull()
   })
 })
@@ -360,6 +388,60 @@ describe('close, restore, delete', () => {
     await act(() => env.undoToast.mock.calls[0]![0].undo())
     expect(api.patch).toHaveBeenLastCalledWith('/vacancies/v-pub', { status: 'PUBLISHED' })
     await waitFor(() => expect(badge('v-pub')).toHaveTextContent('Опублікована'))
+  })
+
+  it.each([
+    ['close', 'v-pub', 'Закрита', 'Опублікована'],
+    ['reopen', 'v-closed', 'Опублікована', 'Закрита'],
+  ])(
+    '%s shows at once; a refusal puts the status back and says why',
+    async (item, id, to, from) => {
+      await openPage()
+      const answer = held(() => Promise.reject(refusal(409)))
+      api.patch.mockImplementationOnce(answer.answer)
+      await press(id, item)
+      expect(badge(id)).toHaveTextContent(to)
+      expect(env.undoToast).not.toHaveBeenCalled()
+      api.get.mockImplementation(() => new Promise(() => {}))
+      answer.release()
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      expect(badge(id)).toHaveTextContent(from)
+      expect(env.undoToast).not.toHaveBeenCalled()
+    },
+  )
+
+  it('offline: the status never moves', async () => {
+    await openPage()
+    act(() => setOnline(false))
+    await press('v-pub', 'close')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(badge('v-pub')).toHaveTextContent('Опублікована')
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('no answer: the new status stays in doubt, and a check that finds the old one shows it', async () => {
+    await openPage()
+    api.patch.mockRejectedValueOnce(noAnswer())
+    await press('v-pub', 'close')
+    const notice = await screen.findByTestId('write-unanswered')
+    expect(badge('v-pub')).toHaveTextContent('Закрита')
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 80_000)
+    fireEvent.click(within(notice).getByRole('button', { name: 'Перевірити' }))
+    await waitFor(() => expect(badge('v-pub')).toHaveTextContent('Опублікована'))
+    vi.mocked(Date.now).mockRestore()
+  })
+
+  it('a list that was on its way does not put the old status back', async () => {
+    const view = await openPage()
+    const list = held(async () => ({ data: ALL }))
+    api.get.mockImplementationOnce(list.answer)
+    void view.client.refetchQueries()
+    const answer = held(async () => ({ data: { ...PUBLISHED, status: 'CLOSED' } }))
+    api.patch.mockImplementationOnce(answer.answer)
+    await press('v-pub', 'close')
+    await act(async () => list.release())
+    expect(badge('v-pub')).toHaveTextContent('Закрита')
+    answer.release()
   })
 
   it('an old vacancy without a salary: no undo, the server would refuse it', async () => {
@@ -488,5 +570,54 @@ describe('the form on the page', () => {
     rerender(<VacanciesListPage />)
     expect(within(chip('ALL')).getByRole('radio')).toBeChecked()
     env.user = { id: 'admin-1', role: 'ADMIN' }
+  })
+})
+
+describe('a control that goes with its own press leaves the focus on the page', () => {
+  const page = () => screen.getByTestId('vacancies-page')
+
+  it('«show all»', async () => {
+    await openPage([DRAFT])
+    fireEvent.click(within(chip('CLOSED')).getByRole('radio'))
+    await userEvent.click(screen.getByRole('button', { name: 'Показати всі' }))
+    expect(page()).toHaveFocus()
+  })
+
+  it('a retry that succeeds, of the first load and of a refresh', async () => {
+    env.device = 'desktop'
+    resetServer(ALL)
+    api.get.mockRejectedValueOnce(refusal(500))
+    const { client } = renderWithClient(<VacanciesListPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
+    await screen.findByTestId('vacancies-list')
+    expect(page()).toHaveFocus()
+    api.get.mockRejectedValueOnce(refusal(500))
+    void client.refetchQueries()
+    await userEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(screen.queryByTestId('stale-notice')).toBeNull())
+    expect(page()).toHaveFocus()
+  })
+
+  it('a check that settles the write', async () => {
+    await openPage()
+    api.patch.mockImplementationOnce(async () => {
+      server.vacancies = [{ ...PUBLISHED, status: 'CLOSED' }]
+      throw noAnswer()
+    })
+    await press('v-pub', 'close')
+    await userEvent.click(await screen.findByRole('button', { name: 'Перевірити' }))
+    await waitFor(() => expect(screen.queryByTestId('write-unanswered')).toBeNull())
+    expect(page()).toHaveFocus()
+  })
+
+  it('the focus the person moved meanwhile is theirs', async () => {
+    await openPage([DRAFT])
+    fireEvent.click(within(chip('CLOSED')).getByRole('radio'))
+    const all = screen.getByRole('button', { name: 'Показати всі' })
+    all.focus()
+    const create = screen.getByTestId('vacancy-create-button')
+    create.focus()
+    fireEvent.click(all)
+    expect(create).toHaveFocus()
   })
 })

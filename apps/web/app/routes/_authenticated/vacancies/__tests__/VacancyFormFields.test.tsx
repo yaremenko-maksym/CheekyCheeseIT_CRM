@@ -10,7 +10,7 @@ import { emptyVacancyFormValues, type VacancyFormValues } from '../constants'
 const onFieldEdited = vi.fn()
 const seen: { values?: VacancyFormValues } = {}
 
-function Harness({ errors }: { errors: Record<string, string> | null }) {
+function Harness({ errors, stored }: { errors: Record<string, string> | null; stored: boolean }) {
   const form = useForm({ defaultValues: emptyVacancyFormValues() })
   const [step, setStep] = useState<VacancyFormStep>('main')
   const [linked, setLinked] = useState(true)
@@ -21,6 +21,7 @@ function Harness({ errors }: { errors: Record<string, string> | null }) {
         form={form as any}
         step={step}
         onStepChange={setStep}
+        stored={stored}
         slugAutoLinked={linked}
         onSlugAutoLinkedChange={setLinked}
         focusRequest={null}
@@ -36,10 +37,10 @@ function Harness({ errors }: { errors: Record<string, string> | null }) {
     </>
   )
 }
-const open = (errors: Record<string, string> | null = null) =>
+const open = (errors: Record<string, string> | null = null, stored = false) =>
   render(
     <I18nTestProvider>
-      <Harness errors={errors} />
+      <Harness errors={errors} stored={stored} />
     </I18nTestProvider>,
   )
 const field = (name: string) => screen.getByTestId(`vacancy-form-${name}`)
@@ -83,6 +84,30 @@ describe('VacancyFormFields', () => {
     open()
     fireEvent.change(field('title'), { target: { value: 'Senior Dev' } })
     expect(field('slug')).toHaveAccessibleDescription('Складається з назви, можна змінити.')
+  })
+
+  it('a stored address does not follow the title: says what a change of it does', () => {
+    open(null, true)
+    expect(field('slug')).toHaveAccessibleDescription(
+      'Якщо змінити адресу, старі посилання на вакансію не працюватимуть.',
+    )
+  })
+
+  it('the way to the other step and back starts at its top, with the focus in it', () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    open()
+    expect(scrolled).not.toHaveBeenCalled()
+    const more = field('more')
+    more.focus()
+    fireEvent.click(more)
+    const next = screen.getByRole('group', { name: 'Переклади та SEO' })
+    expect(next).toHaveFocus()
+    expect(scrolled.mock.contexts.at(-1)).toBe(next)
+    fireEvent.click(field('back'))
+    const main = screen.getByRole('group', { name: 'Вакансія' })
+    expect(main).toHaveFocus()
+    expect(scrolled.mock.contexts.at(-1)).toBe(main)
+    scrolled.mockRestore()
   })
 
   it('every label names its control', () => {

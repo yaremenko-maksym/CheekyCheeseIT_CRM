@@ -9983,7 +9983,7 @@ msgstr "Notification type"
 
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Вакансію відновлено"
-msgstr "Vacancy reopened"
+msgstr "Vacancy restored"
 
 #: apps/web/app/components/user-profile/UserProfileHeader.tsx
 msgid "не підтверджено"
@@ -15070,7 +15070,7 @@ msgstr "Signing secret"
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Перевірте поля з позначками «Не розпізнано, заповніть вручну» та «Перевірте це значення», виберіть сеньйора та запишіть подачу."
-msgstr "Check the fields marked “Not recognised, fill in by hand” and “Check this value”, choose a senior and record the submission."
+msgstr "Check the fields marked “Not recognised, fill in by hand” and “Check this value”, choose a senior and log the submission."
 
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx

@@ -255,6 +255,8 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
     ] as const) {
       await page.getByTestId(`vacancy-more-${vacancyId}`).click()
       await page.getByTestId(`vacancy-${item}-${vacancyId}`).click()
+      // Radix takes a press during the closing animation for a press outside, so the next one waits.
+      await expect(page.getByRole('menu')).toHaveCount(0)
       await expect(page.getByTestId('vacancy-detail-status-badge')).toHaveText(
         assertInCatalog(uk, status),
       )

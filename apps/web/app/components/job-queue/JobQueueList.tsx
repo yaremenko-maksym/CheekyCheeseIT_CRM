@@ -48,7 +48,7 @@ export interface JobQueueListProps {
 const EMPTY: Record<JobQueueTab, { title: MessageDescriptor; body: MessageDescriptor }> = {
   NEW: {
     title: msg`Нових вакансій немає`,
-    body: msg`Тут з’являються вакансії з джерел, які мають збіг зі стеком ваших сеньйорів.`,
+    body: msg`Тут з’являються вакансії з джерел, які мають збіг зі стеком сеньйорів.`,
   },
   SUBMITTED: {
     title: msg`Ваша команда ще нікого не подала`,
@@ -56,7 +56,7 @@ const EMPTY: Record<JobQueueTab, { title: MessageDescriptor; body: MessageDescri
   },
   HIDDEN: {
     title: msg`Немає прихованих вакансій`,
-    body: msg`Тут будуть вакансії, які приховали ви або ваша команда.`,
+    body: msg`Тут будуть приховані вакансії.`,
   },
 }
 
@@ -98,7 +98,12 @@ function DeskHead() {
 /** Rows in the tracks and the height of real ones, so nothing moves when they arrive. */
 function SkeletonRows({ desk, rows }: { desk: boolean; rows: number }) {
   return SKELETON_WIDTHS.slice(0, rows).map((width, i) => (
-    <div key={i} aria-hidden="true" className="flex border-b border-border/70 pr-1">
+    <div
+      key={i}
+      aria-hidden="true"
+      data-testid="job-queue-skeleton-row"
+      className="flex border-b border-border/70 pr-1"
+    >
       <div
         className={cn(
           'min-w-0 flex-1',
@@ -119,6 +124,16 @@ function SkeletonRows({ desk, rows }: { desk: boolean; rows: number }) {
       <span className={MENU_TRACK} />
     </div>
   ))
+}
+
+/** The list before its first page. */
+export function JobQueueSkeleton({ desk }: { desk: boolean }) {
+  return (
+    <div data-testid="job-queue-loading" aria-busy="true" className={cn(desk && DESK_CARD)}>
+      {desk ? <DeskHead /> : null}
+      <SkeletonRows desk={desk} rows={5} />
+    </div>
+  )
 }
 
 export function JobQueueList(props: JobQueueListProps) {
@@ -247,10 +262,7 @@ function ListBody({
   if (pending && !showSkeleton) return <div className="min-h-60" aria-busy="true" />
   if (pending || !items) {
     return pending ? (
-      <div data-testid="job-queue-loading" aria-busy="true" className={cn(desk && DESK_CARD)}>
-        {desk ? <DeskHead /> : null}
-        <SkeletonRows desk={desk} rows={5} />
-      </div>
+      <JobQueueSkeleton desk={desk} />
     ) : !props.online ? (
       <StateBlock
         failed
@@ -280,7 +292,15 @@ function ListBody({
         icon={SearchX}
         testId="job-queue-filtered-empty"
         title={<Trans>Нічого не знайдено</Trans>}
-        text={<Trans>Змініть пошук або скиньте фільтри.</Trans>}
+        text={
+          !props.hasFilters ? (
+            <Trans>Змініть пошук.</Trans>
+          ) : !props.hasSearch ? (
+            <Trans>Скиньте фільтри.</Trans>
+          ) : (
+            <Trans>Змініть пошук або скиньте фільтри.</Trans>
+          )
+        }
       >
         <div className="flex flex-wrap justify-center gap-2">
           {props.hasSearch && (

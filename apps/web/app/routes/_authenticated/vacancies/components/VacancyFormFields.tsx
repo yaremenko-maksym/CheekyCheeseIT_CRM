@@ -9,6 +9,7 @@
  * `form`/`field` are typed `AnyForm`/`AnyField` (all-`any` generics), the pattern of this codebase
  * for passing a `useForm()` instance across a component boundary.
  */
+import { useEffect, useRef } from 'react'
 import type { FieldApi, ReactFormExtendedApi } from '@tanstack/react-form'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -91,6 +92,8 @@ export interface VacancyFormFieldsProps {
   form: AnyForm
   step: VacancyFormStep
   onStepChange: (step: VacancyFormStep) => void
+  /** The vacancy is on the server: its address has links that lead to it. */
+  stored: boolean
   /** Slug regenerates from title while true; user editing the slug directly flips it off. */
   slugAutoLinked: boolean
   onSlugAutoLinkedChange: (linked: boolean) => void
@@ -106,6 +109,7 @@ export function VacancyFormFields({
   form,
   step,
   onStepChange,
+  stored,
   slugAutoLinked,
   onSlugAutoLinkedChange,
   focusRequest,
@@ -113,6 +117,22 @@ export function VacancyFormFields({
   onFieldEdited,
 }: VacancyFormFieldsProps) {
   const { t, i18n } = useLingui()
+  const mainStep = useRef<HTMLDivElement>(null)
+  const moreStep = useRef<HTMLDivElement>(null)
+  // The pressed button is hidden with its step. A failed submit changes the step too, and takes the
+  // focus to its error itself.
+  const walked = useRef(false)
+  const walk = (next: VacancyFormStep) => {
+    walked.current = true
+    onStepChange(next)
+  }
+  useEffect(() => {
+    if (!walked.current) return
+    walked.current = false
+    const now = (step === 'main' ? mainStep : moreStep).current
+    now?.focus({ preventScroll: true })
+    now?.scrollIntoView({ block: 'start' })
+  }, [step])
   /** A list field reports the item («skills.2»); the message belongs to the field. */
   const errorOf = (path: string) =>
     Object.entries(submitFieldErrors ?? {}).find(
@@ -127,7 +147,15 @@ export function VacancyFormFields({
 
   return (
     <>
-      <div hidden={step !== 'main'} data-testid="vacancy-form-step-main" className="space-y-3">
+      <div
+        ref={mainStep}
+        role="group"
+        aria-label={t`Вакансія`}
+        tabIndex={-1}
+        hidden={step !== 'main'}
+        data-testid="vacancy-form-step-main"
+        className="space-y-3 outline-none"
+      >
         <form.Field
           name="title"
           validators={{
@@ -173,7 +201,9 @@ export function VacancyFormFields({
             <FormField
               label={<Trans>Адреса на сайті після /careers/</Trans>}
               hint={
-                slugifyTitle(String(form.state.values.title)) ? (
+                stored ? (
+                  <Trans>Якщо змінити адресу, старі посилання на вакансію не працюватимуть.</Trans>
+                ) : slugifyTitle(String(form.state.values.title)) ? (
                   <Trans>Складається з назви, можна змінити.</Trans>
                 ) : (
                   <Trans>Латиниця, цифри, дефіс.</Trans>
@@ -273,7 +303,7 @@ export function VacancyFormFields({
 
         <button
           type="button"
-          onClick={() => onStepChange('more')}
+          onClick={() => walk('more')}
           data-testid="vacancy-form-more"
           className={STEP_ROW}
         >
@@ -284,10 +314,18 @@ export function VacancyFormFields({
         </button>
       </div>
 
-      <div hidden={step !== 'more'} data-testid="vacancy-form-step-more" className="space-y-6">
+      <div
+        ref={moreStep}
+        role="group"
+        aria-label={t`Переклади та SEO`}
+        tabIndex={-1}
+        hidden={step !== 'more'}
+        data-testid="vacancy-form-step-more"
+        className="space-y-6 outline-none"
+      >
         <button
           type="button"
-          onClick={() => onStepChange('main')}
+          onClick={() => walk('main')}
           data-testid="vacancy-form-back"
           className={STEP_ROW}
         >

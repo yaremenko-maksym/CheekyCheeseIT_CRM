@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Briefcase, Plus } from 'lucide-react'
@@ -16,6 +16,7 @@ import { UnansweredWrite } from '@/components/recruiting/UnansweredWrite'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/auth'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { useFocusRescue } from '@/hooks/use-focus-rescue'
 import { useOnline } from '@/hooks/use-online'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
@@ -54,6 +55,26 @@ const DESK_CARD =
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const DESK_ROOM = 'min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
 
+/** The empty view of one status (spec §8): what is not there and what it would be. */
+function noneOf(filter: StatusFilter): { title: ReactNode; text: ReactNode } {
+  if (filter === 'PUBLISHED') {
+    return {
+      title: <Trans>Немає опублікованих вакансій</Trans>,
+      text: <Trans>Опубліковану вакансію видно на сайті, і на неї надсилають відгуки.</Trans>,
+    }
+  }
+  if (filter === 'DRAFT') {
+    return {
+      title: <Trans>Немає чернеток</Trans>,
+      text: <Trans>Чернетку видно лише в CRM, доки її не опублікують.</Trans>,
+    }
+  }
+  return {
+    title: <Trans>Немає закритих вакансій</Trans>,
+    text: <Trans>Закрита вакансія зникає із сайту, але зберігає відгуки.</Trans>,
+  }
+}
+
 /** Keyed by the account: a filter or a form of the one who left never meets the one who came. */
 export function VacanciesListPage() {
   const { user } = useAuth()
@@ -66,7 +87,9 @@ function VacanciesScreen() {
   const device = useDeviceClass()
   const online = useOnline()
   const desk = device === 'desktop'
+  const page = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  useFocusRescue(page)
 
   const list = useVacancies()
   const writes = useVacancyWrites()
@@ -147,11 +170,7 @@ function VacanciesScreen() {
       </Button>
     </StateBlock>
   ) : shown.length === 0 ? (
-    <StateBlock
-      icon={Briefcase}
-      testId="vacancies-filtered-empty"
-      title={<Trans>Немає вакансій із таким статусом</Trans>}
-    >
+    <StateBlock icon={Briefcase} testId="vacancies-filtered-empty" {...noneOf(filter)}>
       <Button
         type="button"
         variant="secondary"
@@ -224,7 +243,13 @@ function VacanciesScreen() {
   )
 
   return (
-    <div className="flex h-full flex-col" data-testid="vacancies-page" aria-busy={pending}>
+    <div
+      ref={page}
+      tabIndex={-1}
+      className="flex h-full flex-col outline-none"
+      data-testid="vacancies-page"
+      aria-busy={pending}
+    >
       {/* The result of a filter lies outside the focused control, so it is announced. */}
       <p role="status" className="sr-only">
         {pending

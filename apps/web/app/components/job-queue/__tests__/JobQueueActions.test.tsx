@@ -432,7 +432,7 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
     fireEvent.click(submitButton())
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        'Відповідь не надійшла, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити.',
+        'Сервер не відповів, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити.',
         JOB_QUEUE_TOAST,
       ),
     )
@@ -1888,7 +1888,7 @@ describe('ADMIN «Призначити команді» on a triage card (Task 7
     await fill(user, dialog)
     await user.click(assign(dialog))
     const alert = await within(dialog).findByRole('alert')
-    expect(alert).toHaveTextContent(/^Відповідь не надійшла, тож невідомо, чи дію виконано\./)
+    expect(alert).toHaveTextContent(/^Сервер не відповів, тож невідомо, чи дію виконано\./)
     expect(within(dialog).queryByTestId('job-queue-conflict')).toBeNull()
     post.mockRejectedValueOnce(coded(403, 'FORBIDDEN'))
     await user.click(assign(dialog))

@@ -222,7 +222,7 @@ function CheckRow({
         onChange={onChange}
         className="size-4 shrink-0 accent-primary"
       />
-      <span title={title} className="min-w-0 truncate">
+      <span title={title} className="min-w-0 py-1.5 leading-5 wrap-anywhere">
         {children}
       </span>
     </label>

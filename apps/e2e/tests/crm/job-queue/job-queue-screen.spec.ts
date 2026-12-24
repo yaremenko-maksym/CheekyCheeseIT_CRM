@@ -9,12 +9,12 @@ import {
   jobQueueDismissalResponseSchema,
   jobQueueListResponseSchema,
   jobQueueUndoRequestSchema,
-} from '../../../packages/shared/src/schemas/job-sourcing'
-import { MOCK_IDS, card, listItem, listResponse, mockJobQueue } from '../fixtures/job-queue'
-import { settled } from '../fixtures/settled'
-import { test, expect } from './fixtures'
-import { API_RE, jsonValid } from './fixtures/route-helpers'
-import { onEveryWidth } from './fixtures/screen-check'
+} from '../../../../../packages/shared/src/schemas/job-sourcing'
+import { MOCK_IDS, card, listItem, listResponse, mockJobQueue } from '../../../fixtures/job-queue'
+import { settled } from '../../../fixtures/settled'
+import { test, expect } from '../../fixtures'
+import { API_RE, jsonValid } from '../../fixtures/route-helpers'
+import { onEveryWidth } from '../../fixtures/screen-check'
 
 const OPP = MOCK_IDS.opportunity
 const OTHER = MOCK_IDS.opportunity2
@@ -100,6 +100,27 @@ test('the list, the card, the filters and the question hold on every width', asy
   await page.getByTestId(ROW).click()
   await expect(page.getByTestId('job-queue-card')).toBeVisible()
   await onEveryWidth(page, 'job-queue-card', page.getByRole('dialog'))
+})
+
+test('the counts of the tabs come and go without moving the search', async ({ asHr: page }) => {
+  await serve(page)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/job-queue')
+  await expect(page.getByTestId(ROW)).toBeVisible()
+  const search = page.getByTestId('job-queue-search')
+  const before = await search.boundingBox()
+  let open = () => {}
+  const held = new Promise<void>((resolve) => (open = resolve))
+  await page.route(new RegExp(`${API_RE}/job-queue\\?.*tab=SUBMITTED`), async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.getByTestId('job-queue-tab-SUBMITTED').click()
+  await expect(page.getByTestId('job-queue-loading')).toBeVisible()
+  expect(await search.boundingBox()).toEqual(before)
+  open()
+  await expect(page.getByTestId(ROW)).toBeVisible()
+  expect(await search.boundingBox()).toEqual(before)
 })
 
 test('no request is sent twice on load, and a breakpoint change sends none', async ({

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { SearchX } from 'lucide-react'
@@ -18,18 +18,23 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/context/auth'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { useFocusRescue } from '@/hooks/use-focus-rescue'
 import { useOnline } from '@/hooks/use-online'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useVacancy, useVacancyApplications } from '@/hooks/use-vacancies'
 import { cn } from '@/lib/utils'
 import { ApplicationPanel } from './components/ApplicationPanel'
-import { ApplicationsTab, type ApplicationsFilter } from './components/ApplicationsTab'
+import {
+  ApplicationsSkeleton,
+  ApplicationsTab,
+  type ApplicationsFilter,
+} from './components/ApplicationsTab'
 import { VacancyHead } from './components/VacancyHead'
 import { VacancyReadView } from './components/VacancyReadView'
 import { VacancySheet } from './components/VacancySheet'
 import { vacancySiteUrl } from './constants'
-import { useApplicationActions } from './use-application-actions'
+import { useApplicationActions, type ApplicationActions } from './use-application-actions'
 import { useVacancyActions } from './use-vacancy-actions'
 import { useVacancyWrites } from './use-vacancy-writes'
 
@@ -65,14 +70,57 @@ function VacancyDetailPage() {
   return <VacancyScreen key={user?.id} />
 }
 
-function PageSkeleton() {
+/** The paddings and the heights of the loaded page, so nothing moves when it arrives. */
+function PageSkeleton({
+  tab,
+  desk,
+  actions,
+}: {
+  tab: VacancyTab
+  desk: boolean
+  actions: ApplicationActions
+}) {
   return (
-    <div className="space-y-3 px-4 pt-3 lg:pt-5" data-testid="vacancy-detail-skeleton">
-      <Skeleton className="h-6 w-72 max-w-full" />
-      <Skeleton className="h-5 w-56 max-w-full" />
-      <Skeleton className="h-11 w-full rounded-lg sm:w-72" />
-      <Skeleton className="h-13 w-full rounded-xl sm:w-60" />
-      <Skeleton className="h-64 w-full rounded-xl" />
+    <div
+      data-testid="vacancy-detail-skeleton"
+      className={
+        // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
+        desk ? DESK_PAGE : cn(TOUCH_PAGE, 'flex flex-col gap-3.5')
+      }
+    >
+      <h1 className="sr-only">
+        <Trans>Вакансія</Trans>
+      </h1>
+      <div
+        className={
+          // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
+          cn('space-y-3', desk ? undefined : 'px-4')
+        }
+      >
+        <div>
+          <Skeleton className="my-1 h-5 w-72 max-w-full" />
+          <Skeleton className="mt-2 h-4 w-56 max-w-full" />
+          <Skeleton className="mt-3.5 h-11 w-full rounded-lg sm:w-72 lg:pointer-fine:h-9" />
+        </div>
+        <Skeleton
+          className={
+            // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
+            cn('h-13 rounded-xl lg:pointer-fine:h-10', desk ? 'w-60' : 'w-full')
+          }
+        />
+      </div>
+      {tab === 'applications' ? (
+        <ApplicationsSkeleton desk={desk} actions={actions} />
+      ) : (
+        <div
+          className={
+            // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
+            desk ? undefined : 'px-4'
+          }
+        >
+          <Skeleton className="h-64 w-full max-w-[760px] rounded-xl" />
+        </div>
+      )}
     </div>
   )
 }
@@ -88,6 +136,8 @@ function VacancyScreen() {
   const navigate = useNavigate()
   const device = useDeviceClass()
   const desk = device === 'desktop'
+  const page = useRef<HTMLDivElement>(null)
+  useFocusRescue(page)
   const online = useOnline()
 
   const detail = useVacancy(vacancyId)
@@ -268,13 +318,14 @@ function VacancyScreen() {
 
   const body = pending ? (
     showSkeleton ? (
-      <PageSkeleton />
+      <PageSkeleton tab={tab} desk={desk} actions={applicationActions} />
     ) : null
   ) : vacancy ? (
     screen(vacancy)
   ) : deleted ? null : vacancy === null ? (
     <StateBlock
       icon={SearchX}
+      heading="h1"
       testId="vacancy-not-found"
       title={<Trans>Вакансію не знайдено</Trans>}
       text={<Trans>Її видалили, або посилання неправильне.</Trans>}
@@ -287,6 +338,7 @@ function VacancyScreen() {
     </StateBlock>
   ) : (
     <LoadFailure
+      heading="h1"
       title={<Trans>Не вдалося завантажити вакансію</Trans>}
       error={detail.error}
       online={online}
@@ -299,9 +351,11 @@ function VacancyScreen() {
   const application = live ?? panel?.application
   return (
     <div
+      ref={page}
+      tabIndex={-1}
       className={
         // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
-        cn('h-full min-h-0', desk ? 'flex flex-col' : 'overflow-y-auto')
+        cn('h-full min-h-0 outline-none', desk ? 'flex flex-col' : 'overflow-y-auto')
       }
       data-testid="vacancy-page"
       aria-busy={pending}

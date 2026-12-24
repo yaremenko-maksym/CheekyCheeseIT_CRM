@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-device-class'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
@@ -12,7 +12,7 @@ import { UnansweredWrite } from './UnansweredWrite'
 /** The fields of the frames: 48 px, in one place for the shared inputs and selects. */
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const FIELDS =
-  'space-y-5 pb-2 [&_:is(input,[role=combobox])]:h-12 [&_:is(input,textarea,[role=combobox])]:rounded-[10px] [&_:is(input,textarea,[role=combobox])]:text-base max-lg:[&_button]:min-h-11'
+  'space-y-5 pb-2 [&_:is(input,[role=combobox])]:h-12 [&_:is(input,textarea,[role=combobox])]:rounded-[10px] [&_:is(input,textarea,[role=combobox])]:text-base max-lg:[&_button]:min-h-11 pointer-coarse:[&_button]:min-h-11'
 
 // Stryker disable next-line StringLiteral: the keys of the other system are never drawn where the tests run
 const SUBMIT_KEYS = IS_APPLE ? '⌘↵' : 'Ctrl ↵'
@@ -58,6 +58,7 @@ export function FormPanel({
   writer,
   submitLabel,
   submitTrack,
+  submitRef,
   onSubmit,
   onClose,
   onSettled,
@@ -72,6 +73,8 @@ export function FormPanel({
   writer: ObjectWriter
   submitLabel: string
   submitTrack?: string | undefined
+  /** Takes the focus back from a part of the form that went away. */
+  submitRef?: RefObject<HTMLButtonElement | null>
   onSubmit: () => void
   onClose: () => void
   /** A check found out what became of a write that got no answer. */
@@ -84,6 +87,8 @@ export function FormPanel({
   const keyboard = useMediaQuery(FINE_POINTER_QUERY)
   const [asking, setAsking] = useState(false)
   const leave = useLeaveGuard(open && dirty)
+  const ownRef = useRef<HTMLButtonElement>(null)
+  const submitButton = submitRef ?? ownRef
   const pending = writer.state === 'pending'
 
   const requestClose = () => {
@@ -109,7 +114,15 @@ export function FormPanel({
       onKeyDown={onKeyDown}
       onSubmit={(event) => event.preventDefault()}
     >
-      <UnansweredWrite writer={writer} onSettled={onSettled} />
+      <UnansweredWrite
+        writer={writer}
+        takesFocus
+        onSettled={(result) => {
+          // The notice goes with its button; the way on is to send again.
+          if (result === 'unchanged') submitButton.current?.focus()
+          onSettled(result)
+        }}
+      />
       {children}
     </form>
   )
@@ -125,6 +138,7 @@ export function FormPanel({
         {t`Скасувати`}
       </PendingButton>
       <PendingButton
+        ref={submitButton}
         className="order-1 sm:order-2"
         pending={pending}
         blocked={writer.blocked}

@@ -54,11 +54,14 @@ export function JobQueueStatusTabs({
               className="min-h-11 min-w-0 gap-1.5 rounded-lg px-1 text-[13px] min-[360px]:text-[15px] data-[state=active]:bg-accent sm:gap-2 sm:px-3 lg:pointer-fine:min-h-8 lg:pointer-fine:text-sm"
             >
               <span className="truncate">{i18n._(TAB_LABEL[tab])}</span>
-              {counts && (
-                <span className="tabular-nums text-muted-foreground">
-                  {formatCount(counts[tab])}
-                </span>
-              )}
+              {/* The place is there before the number: from 1024 px the box is as wide as its tabs, and
+                  the search stands beside it. Under that the three tracks are equal anyway. */}
+              <span
+                data-testid="job-queue-tab-count"
+                className="text-left tabular-nums text-muted-foreground lg:min-w-[4ch]"
+              >
+                {counts && formatCount(counts[tab])}
+              </span>
             </TabsTrigger>
           ))}
         </TabsList>

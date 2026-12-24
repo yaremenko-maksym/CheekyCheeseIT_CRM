@@ -247,7 +247,7 @@ describe('translations', () => {
     await waitFor(() => expect(text('ru', 'title')).toHaveFocus())
     expect(text('ru', 'title')).toHaveAccessibleDescription('Мінімум 3 символи')
     expect(screen.getByTestId('vacancy-translation-tab-ru')).toHaveAccessibleName(
-      'Русский: помилка',
+      'Російська: помилка',
     )
     expect(api.post).not.toHaveBeenCalled()
   })
@@ -335,9 +335,13 @@ describe('edit', () => {
     type('title', 'Mine')
     server.vacancies = [{ ...stored(), title: 'Theirs', workHours: '20 h' }]
     submit()
-    expect(await screen.findByTestId('vacancy-conflict')).toHaveTextContent('Назва')
+    const conflict = await screen.findByTestId('vacancy-conflict')
+    expect(conflict).toHaveTextContent('Назва')
+    // It stands above the fields, out of sight of the button that was pressed.
+    expect(conflict).toHaveFocus()
     expect(api.patch).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('vacancy-conflict-mine'))
+    expect(screen.getByTestId('vacancy-sheet-submit')).toHaveFocus()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(api.patch.mock.calls).toEqual([['/vacancies/vac-1', { title: 'Mine' }]])
   })
@@ -353,6 +357,7 @@ describe('edit', () => {
     expect(field('title')).toHaveValue('Theirs')
     expect(field('work-hours')).toHaveValue('30 h')
     expect(screen.queryByTestId('vacancy-conflict')).toBeNull()
+    expect(screen.getByTestId('vacancy-sheet-submit')).toHaveFocus()
     expect(api.patch).not.toHaveBeenCalled()
     submit()
     await waitFor(() =>
