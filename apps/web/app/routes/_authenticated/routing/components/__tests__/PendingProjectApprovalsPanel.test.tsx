@@ -322,6 +322,18 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
     await waitFor(() => expect(toast.warning.mock.calls).toEqual([[REPLACED]]))
   })
 
+  it('a late answer after its form was closed by hand still takes its card away', async () => {
+    show([first])
+    await openForm()
+    await userEvent.click(screen.getByTestId('project-approval-reject-submit'))
+    const [, late] = mockReject.mock.calls[0] as [unknown, { onSuccess: () => void }]
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    act(() => late.onSuccess())
+    expect(screen.queryByTestId('pending-project-approval-p1')).not.toBeInTheDocument()
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
   it('says it once, not again with the proposal after that', async () => {
     const rerender = show([first])
     await openForm()
