@@ -175,7 +175,9 @@ test('a row is hidden with a reason, once, and the undo brings it back', async (
   await expect(page.getByTestId(`job-queue-row-${OTHER}`)).toBeVisible()
   expect(calls(state.sent, `POST /job-queue/${OPP}/dismiss`)).toBe(1)
 
-  const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Вакансію приховано' })
+  const toast = page
+    .getByTestId('floating-stack')
+    .getByRole('group', { name: 'Вакансію приховано', exact: true })
   await toast.getByRole('button', { name: 'Скасувати' }).click()
   await expect(page.getByTestId(ROW)).toBeVisible()
   expect(calls(state.sent, `POST /job-queue/${OPP}/undo`)).toBe(1)

@@ -445,15 +445,16 @@ describe('JobQueueFilters', () => {
       expect(onApply).toHaveBeenCalledWith({ seniorIds: [SENIOR_A, SENIOR_B] })
     })
 
-    it('a row keeps a 44 px target and exposes the truncated name as a title', async () => {
+    it('a row keeps a 44 px target and a long name wraps instead of being cut', async () => {
       await open(loaded)
       const name = screen.getByTitle('Анна Коваль')
-      expect(name).toHaveClass('min-w-0', 'truncate')
+      expect(name).toHaveClass('min-w-0', 'wrap-anywhere')
+      expect(name).not.toHaveClass('truncate')
       // eslint-disable-next-line testing-library/no-node-access -- the row label has no role query of its own
       expect(name.closest('label')).toHaveClass('min-h-11')
     })
 
-    it('the group fieldset can shrink, so a long name truncates instead of scrolling sideways', async () => {
+    it('the group fieldset can shrink, so a long name wraps instead of scrolling sideways', async () => {
       await open(loaded)
       expect(screen.getByRole('group', { name: 'Підходить сеньйору' })).toHaveClass('min-w-0')
     })

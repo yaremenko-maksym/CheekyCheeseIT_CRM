@@ -311,7 +311,8 @@ describe('/job-queue page', () => {
     currentSearch = { tab: 'NEW', seniorIds: [SENIOR_A, SENIOR_B] }
     serve()
     renderPage()
-    const block = await screen.findByTestId('external-sources')
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    const block = screen.getByTestId('external-sources')
     await waitFor(() =>
       expect(within(block).getByTestId('external-sources-filters')).toHaveTextContent(
         'Анна Коваль',
@@ -327,7 +328,8 @@ describe('/job-queue page', () => {
     currentSearch = { tab: 'NEW', seniorIds: [SENIOR_B] }
     serve()
     renderPage()
-    const block = await screen.findByTestId('external-sources')
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    const block = screen.getByTestId('external-sources')
     await waitFor(() =>
       expect(within(block).getByTestId('external-sources-filters')).toHaveTextContent(
         'Богдан Шевченко',
@@ -593,9 +595,8 @@ describe('/job-queue page', () => {
     expect(screen.getByTestId('job-queue-body')).toHaveFocus()
     expect(screen.getByTestId('job-queue-body')).toHaveAttribute('tabindex', '-1')
     // UX-L-9: the teams skeleton announces itself
-    expect(loading).toHaveAttribute('role', 'status')
     expect(loading).toHaveAttribute('aria-busy', 'true')
-    expect(loading).toHaveTextContent('Завантажуємо чергу')
+    expect(screen.getByText('Завантажуємо чергу')).toHaveAttribute('role', 'status')
     release({ data: [team(TEAM_A, 'Alpha')] })
     expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-error')).toBeNull()
@@ -1018,13 +1019,12 @@ describe('/job-queue page', () => {
     currentSearch =
       name === 'Очистити пошук' ? { tab: 'NEW', search: 'go' } : { tab: 'NEW', source: ['DOU_RSS'] }
     serve(hasRows ? {} : { queue: () => Promise.resolve({ data: page({ items: [] }) }) })
-    const { rerender } = renderPage()
+    renderPage()
     await screen.findByTestId(hasRows ? `job-queue-row-${ITEM_ID}` : 'job-queue-filtered-empty')
     // The last one: in the empty list the bar above and the block say the same.
     await userEvent.click(screen.getAllByRole('button', { name }).at(-1)!)
-    currentSearch = { tab: 'NEW' }
-    rerender()
-    await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull())
+    goTo({ tab: 'NEW' })
+    await waitFor(() => expect(screen.queryAllByRole('button', { name })).toHaveLength(0))
     expect(screen.getByTestId('job-queue-body')).toHaveFocus()
   })
 
@@ -1153,7 +1153,8 @@ describe('/job-queue page', () => {
     currentSearch = { tab: 'NEW', search: 'go', seniorIds: [SENIOR_A] }
     serve()
     renderPage()
-    const applied = await screen.findByTestId('job-queue-applied')
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    const applied = screen.getByTestId('job-queue-applied')
     await userEvent.click(within(applied).getByRole('button', { name: 'Скинути фільтри' }))
     expect(mockNavigate).toHaveBeenLastCalledWith({
       to: '/job-queue',

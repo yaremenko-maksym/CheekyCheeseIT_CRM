@@ -761,8 +761,8 @@ test.describe('wave 2 — real API on the 7.6a seed', () => {
           .click()
         await page.getByTestId('job-queue-hide-act').click()
         const toast = page
-          .locator('[data-sonner-toast]')
-          .filter({ hasText: assertInCatalog(uk, 'Вакансію приховано') })
+          .getByTestId('floating-stack')
+          .getByRole('group', { name: assertInCatalog(uk, 'Вакансію приховано'), exact: true })
         await expect(toast).toBeVisible()
         await expect(page.getByTestId(ROW(id))).toHaveCount(0)
         return toast

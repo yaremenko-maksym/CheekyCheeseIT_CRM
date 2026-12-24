@@ -276,11 +276,11 @@ describe('the title block', () => {
     expect(link).toHaveTextContent('')
   })
 
-  it('a draft has no page on the site; a closed one still has', async () => {
+  it('a draft has no page on the site until it is published', async () => {
     const { client } = await openPage({ vacancy: makeVacancy() })
     expect(screen.queryByTestId('vacancy-view-on-site')).toBeNull()
     act(() => {
-      client.setQueryData(VACANCIES_QUERY_KEY, [makeVacancy({ status: 'CLOSED' })])
+      client.setQueryData(VACANCIES_QUERY_KEY, [makeVacancy({ status: 'PUBLISHED' })])
     })
     expect(await screen.findByTestId('vacancy-view-on-site')).toBeInTheDocument()
   })

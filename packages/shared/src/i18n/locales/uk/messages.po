@@ -820,10 +820,6 @@ msgstr "З’явилися оновлення"
 msgid "Не вдалося завантажити ще"
 msgstr "Не вдалося завантажити ще"
 
-#: apps/web/app/components/job-queue/JobQueueList.tsx
-msgid "Тут з’являються вакансії з джерел, які мають збіг зі стеком ваших сеньйорів."
-msgstr "Тут з’являються вакансії з джерел, які мають збіг зі стеком ваших сеньйорів."
-
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Розмір шрифту"
@@ -1529,11 +1525,15 @@ msgstr "Скасувати пропозицію {pendingPercent}%?"
 msgid "Вставте сюди текст резюме цілком"
 msgstr "Вставте сюди текст резюме цілком"
 
+#: apps/web/app/routes/_authenticated/vacancies/index.tsx
+msgid "Опубліковану вакансію видно на сайті, і на неї надсилають відгуки."
+msgstr "Опубліковану вакансію видно на сайті, і на неї надсилають відгуки."
+
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Черга вакансій"
 msgstr "Черга вакансій"
 
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 msgid "Пошук за назвою або компанією"
 msgstr "Пошук за назвою або компанією"
 
@@ -1767,6 +1767,10 @@ msgstr "Відгуків: {0}"
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "авто"
 msgstr "авто"
+
+#: apps/web/app/components/job-queue/write-notices.tsx
+msgid "Сервер не відповів, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити."
+msgstr "Сервер не відповів, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити."
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 msgid "Вакансію оновлено"
@@ -2174,7 +2178,7 @@ msgstr "За замовчуванням — дані з профілю CRM. За
 msgid "Архів"
 msgstr "Архів"
 
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 msgid "Як працює закладка «До CRM»"
 msgstr "Як працює закладка «До CRM»"
 
@@ -5926,6 +5930,7 @@ msgid "Частка"
 msgstr "Частка"
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
+#: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Англійська"
 msgstr "Англійська"
 
@@ -6050,10 +6055,6 @@ msgstr "Документи вам не відкриті. Потрібен дос
 msgid "Рік початку, місце роботи {position}"
 msgstr "Рік початку, місце роботи {position}"
 
-#: apps/web/app/components/recruiting/UnansweredWrite.tsx
-msgid "Відповіді не було. Невідомо, чи зміни збережено."
-msgstr "Відповіді не було. Невідомо, чи зміни збережено."
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Перевіряємо нове оформлення"
 msgstr "Перевіряємо нове оформлення"
@@ -6090,10 +6091,6 @@ msgstr "Не вдалося створити PDF. Спробуйте ще раз
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 msgid "Готово"
 msgstr "Готово"
-
-#: apps/web/app/components/job-queue/JobQueueList.tsx
-msgid "Тут будуть вакансії, які приховали ви або ваша команда."
-msgstr "Тут будуть вакансії, які приховали ви або ваша команда."
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "HR — воронка співбесід"
@@ -7072,7 +7069,7 @@ msgstr "Заповнити реквізити"
 msgid "Довільні нотатки…"
 msgstr "Довільні нотатки…"
 
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 msgid "Додати закладку «До CRM»"
 msgstr "Додати закладку «До CRM»"
 
@@ -7835,10 +7832,6 @@ msgstr "Текст вакансії"
 msgid "Прибрано: {0}"
 msgstr "Прибрано: {0}"
 
-#: apps/web/app/routes/_authenticated/vacancies/index.tsx
-msgid "Немає вакансій із таким статусом"
-msgstr "Немає вакансій із таким статусом"
-
 #: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
 msgid "Відгук буде видалено назавжди. Цю дію не можна скасувати."
 msgstr "Відгук буде видалено назавжди. Цю дію не можна скасувати."
@@ -8132,7 +8125,6 @@ msgstr "Дохід від {0}"
 msgid "джерело заблоковано політикою"
 msgstr "джерело заблоковано політикою"
 
-#: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 msgid "Перевірте з’єднання та спробуйте ще раз."
 msgstr "Перевірте з’єднання та спробуйте ще раз."
@@ -8277,6 +8269,10 @@ msgstr "Створіть свою команду або приєднайтеся
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Менеджер винен вам <0>{amount}</0>"
 msgstr "Менеджер винен вам <0>{amount}</0>"
+
+#: apps/web/app/routes/_authenticated/vacancies/constants.ts
+msgid "Португальська"
+msgstr "Португальська"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Вакансію приховано для всіх"
@@ -9333,7 +9329,7 @@ msgstr "У команді немає сеньйорів"
 
 #: apps/web/app/components/job-queue/ExternalSourcesBlock.tsx
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 msgid "Записати зовнішню подачу"
 msgstr "Записати зовнішню подачу"
 
@@ -9889,6 +9885,10 @@ msgstr "Схоже, у файлі немає текстового шару (ск
 msgid "Аватар профілю"
 msgstr "Аватар профілю"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
+msgid "Якщо змінити адресу, старі посилання на вакансію не працюватимуть."
+msgstr "Якщо змінити адресу, старі посилання на вакансію не працюватимуть."
+
 #: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
 msgid "Не вдалося змінити статус відгуку. Спробуйте ще раз."
 msgstr "Не вдалося змінити статус відгуку. Спробуйте ще раз."
@@ -10075,10 +10075,6 @@ msgstr "Перша публікація — весь вміст буде дод�
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Неприпустиме значення"
 msgstr "Неприпустиме значення"
-
-#: apps/web/app/components/job-queue/write-notices.tsx
-msgid "Відповідь не надійшла, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити."
-msgstr "Відповідь не надійшла, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити."
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Подачу «{who}» буде скасовано. Записати її можна буде знову."
@@ -11417,6 +11413,10 @@ msgstr "Ви не керуєте жодною командою"
 msgid "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
 msgstr "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
 
+#: apps/web/app/routes/_authenticated/vacancies/index.tsx
+msgid "Чернетку видно лише в CRM, доки її не опублікують."
+msgstr "Чернетку видно лише в CRM, доки її не опублікують."
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Працюю тут зараз"
 msgstr "Працюю тут зараз"
@@ -11516,7 +11516,7 @@ msgstr "Пт"
 msgid "Команда бачитиме цю вакансію у своїй черзі до кінця вибраного дня."
 msgstr "Команда бачитиме цю вакансію у своїй черзі до кінця вибраного дня."
 
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 #: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
@@ -11641,6 +11641,8 @@ msgstr "Змін поки немає, але сервер ще може їх з�
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
+#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyRows.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
@@ -11774,7 +11776,7 @@ msgstr "задано в команді"
 msgid "Порожні відповіді"
 msgstr "Порожні відповіді"
 
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 msgid "Назва або компанія"
 msgstr "Назва або компанія"
 
@@ -12102,6 +12104,10 @@ msgstr "Не вдалося скопіювати — скопіюйте вруч
 msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
 
+#: apps/web/app/components/recruiting/ScreenStates.tsx
+msgid "Спробуйте ще раз трохи пізніше."
+msgstr "Спробуйте ще раз трохи пізніше."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнути"
 msgstr "Вимкнути"
@@ -12220,6 +12226,7 @@ msgid "Збережена версія змінилася."
 msgstr "Збережена версія змінилася."
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 msgid "Переклади та SEO"
 msgstr "Переклади та SEO"
 
@@ -12265,6 +12272,10 @@ msgstr "Збіг за:"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "символи випали з PDF"
 msgstr "символи випали з PDF"
+
+#: apps/web/app/routes/_authenticated/vacancies/index.tsx
+msgid "Немає закритих вакансій"
+msgstr "Немає закритих вакансій"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
 msgid "Завантаження відгуків"
@@ -12384,7 +12395,7 @@ msgstr "Активні ({0})"
 msgid "Команду та дропа відновлено"
 msgstr "Команду та дропа відновлено"
 
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 msgid "За релевантністю"
 msgstr "За релевантністю"
 
@@ -12404,8 +12415,8 @@ msgstr "Тут з’являться документи профілю"
 msgid "Резюме не розпізнано автоматично"
 msgstr "Резюме не розпізнано автоматично"
 
+#: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 #: apps/web/app/lib/documents-filter-sort.ts
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Спочатку нові"
 msgstr "Спочатку нові"
 
@@ -12570,6 +12581,10 @@ msgstr "Порядок і вигляд розділів. Факти резюме
 msgid "Значення за замовчуванням (необов’язково)"
 msgstr "Значення за замовчуванням (необов’язково)"
 
+#: apps/web/app/components/job-queue/JobQueueList.tsx
+msgid "Скиньте фільтри."
+msgstr "Скиньте фільтри."
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Технології, місце роботи {position}"
 msgstr "Технології, місце роботи {position}"
@@ -12662,6 +12677,10 @@ msgstr "за замовчуванням"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією"
 msgstr "Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією"
+
+#: apps/web/app/components/recruiting/UnansweredWrite.tsx
+msgid "Сервер не відповів. Невідомо, чи зміни збережено."
+msgstr "Сервер не відповів. Невідомо, чи зміни збережено."
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Аналіз"
@@ -12799,6 +12818,10 @@ msgstr "Частка в проєкті тепер {percent}%"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 msgid "Дропу {beneficiary} буде нараховано {credited}"
 msgstr "Дропу {beneficiary} буде нараховано {credited}"
+
+#: apps/web/app/routes/_authenticated/vacancies/index.tsx
+msgid "Немає чернеток"
+msgstr "Немає чернеток"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/HideQuestion.tsx
@@ -13142,9 +13165,13 @@ msgstr "Вакансію вже видалено. Нічого не надісл
 msgid "Не вдалося підтвердити вручну"
 msgstr "Не вдалося підтвердити вручну"
 
+#: apps/web/app/routes/_authenticated/vacancies/constants.ts
+msgid "Російська"
+msgstr "Російська"
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
+#: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Очистити пошук"
 msgstr "Очистити пошук"
 
@@ -13733,6 +13760,10 @@ msgstr "Потягніть, щоб оновити"
 msgid "Це посилання відкривається без авторизації — використовується для перевірки PDF сторонніми особами за QR-кодом на роздруківці."
 msgstr "Це посилання відкривається без авторизації — використовується для перевірки PDF сторонніми особами за QR-кодом на роздруківці."
 
+#: apps/web/app/components/job-queue/JobQueueList.tsx
+msgid "Тут будуть приховані вакансії."
+msgstr "Тут будуть приховані вакансії."
+
 #. placeholder {0}: new Date().getFullYear()
 #: apps/web/app/routes/_authenticated/onboarding/route.tsx
 msgid "© {0} Cheeky Cheese IT. Усі права захищено."
@@ -14220,6 +14251,10 @@ msgstr "Не можна архівувати себе"
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Не вдалося очистити аватар"
 msgstr "Не вдалося очистити аватар"
+
+#: apps/web/app/routes/_authenticated/vacancies/constants.ts
+msgid "Українська"
+msgstr "Українська"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
@@ -14942,6 +14977,10 @@ msgstr "немає заголовка розділу"
 msgid "Перетягніть файл у вікно або натисніть кнопку вище"
 msgstr "Перетягніть файл у вікно або натисніть кнопку вище"
 
+#: apps/web/app/components/job-queue/JobQueueList.tsx
+msgid "Змініть пошук."
+msgstr "Змініть пошук."
+
 #: apps/web/app/routes/_authenticated/routing/components/SeniorDashboard.tsx
 msgid "Проєкти, де ви сеньйор"
 msgstr "Проєкти, де ви сеньйор"
@@ -15537,6 +15576,10 @@ msgstr "Додати дохід"
 msgid "Резюме надіслано на перевірку"
 msgstr "Резюме надіслано на перевірку"
 
+#: apps/web/app/components/job-queue/JobQueueList.tsx
+msgid "Тут з’являються вакансії з джерел, які мають збіг зі стеком сеньйорів."
+msgstr "Тут з’являються вакансії з джерел, які мають збіг зі стеком сеньйорів."
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Посада, місце роботи {position}"
 msgstr "Посада, місце роботи {position}"
@@ -15848,6 +15891,10 @@ msgstr "Перемістити «{label}» вниз"
 msgid "Заявка на виплату"
 msgstr "Заявка на виплату"
 
+#: apps/web/app/routes/_authenticated/vacancies/index.tsx
+msgid "Немає опублікованих вакансій"
+msgstr "Немає опублікованих вакансій"
+
 #: apps/web/app/components/shell/CommandPalette.tsx
 #: apps/web/app/components/shell/ShortcutsSheet.tsx
 msgid "Клавіатурні скорочення"
@@ -15928,6 +15975,10 @@ msgstr "Підписант"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "Відправник"
 msgstr "Відправник"
+
+#: apps/web/app/routes/_authenticated/vacancies/index.tsx
+msgid "Закрита вакансія зникає із сайту, але зберігає відгуки."
+msgstr "Закрита вакансія зникає із сайту, але зберігає відгуки."
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Не вдалося завантажити сеньйорів"
@@ -16100,6 +16151,10 @@ msgstr "HR {hrName}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 msgid "Редагувати транзакцію"
 msgstr "Редагувати транзакцію"
+
+#: apps/web/app/routes/_authenticated/vacancies/constants.ts
+msgid "Іспанська"
+msgstr "Іспанська"
 
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Умови використання прийнято"

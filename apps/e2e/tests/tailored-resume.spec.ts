@@ -158,7 +158,7 @@ test.describe('tailored resume controls (mocked)', () => {
     await controls
       .getByRole('button', { name: assertInCatalog(uk, 'Згенерувати CV і лист') })
       .click()
-    await expect(controls.getByRole('status')).toContainText(assertInCatalog(uk, 'Адаптуємо CV…'))
+    await expect(controls.getByRole('status')).toContainText(assertInCatalog(uk, 'Адаптуємо CV'))
     expect(new URL((await firstDownload).url()).pathname).toBe(PDF_PATH)
     // an HR names no team: the server derives the senior's own team (task-hr-queue-all-teams)
     expect(writes[0]!.postDataJSON()).toEqual({ overwrite: false })
