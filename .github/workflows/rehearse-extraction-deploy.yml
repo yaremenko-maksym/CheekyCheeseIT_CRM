@@ -61,10 +61,14 @@ jobs:
       # names, states, exit codes and port bindings carry no secret.
       - name: Listening ports and container state on failure
         if: failure()
+        # The rehearsal's own stack only: nginx's host ports 80/443 and the compose projects
+        # `crm` (the work directory's name) and `crm-extraction`.
         run: |
-          sudo ss -ltnp
-          docker ps -a --format '{{.Names}} state={{.State}} status={{.Status}} ports={{.Ports}}'
-          docker ps -aq | xargs -r docker inspect -f '{{.Name}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} error={{.State.Error}}'
+          sudo ss -ltnp '( sport = :80 or sport = :443 )'
+          for project in crm crm-extraction; do
+            docker ps -a --filter "label=com.docker.compose.project=$project" --format '{{.Names}} state={{.State}} status={{.Status}} ports={{.Ports}}'
+            docker ps -aq --filter "label=com.docker.compose.project=$project" | xargs -r docker inspect -f '{{.Name}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} error={{.State.Error}}'
+          done
 
       - name: Containers and networks at the end
         if: always()

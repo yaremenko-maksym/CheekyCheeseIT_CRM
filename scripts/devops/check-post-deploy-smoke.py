@@ -27,8 +27,9 @@ from an origin failure, because the fix is a WAF rule and not the deploy. A
 page whose redirects end on another scheme or host is `redirect_off_origin`.
 
 One wall-clock limit (SMOKE_DEADLINE) covers the whole run, retries included,
-and stays under the job's timeout-minutes: a job timeout ends as `cancelled`
-with only a generic alert, so expiry is reported as FAIL deadline, exit 1.
+and stays under the job's timeout-minutes: a job timeout alerts only as
+`Post-deploy smoke (timed out)`, with no check named, so expiry is reported
+as FAIL deadline, exit 1.
 
 Output: response bodies are never printed (only status codes, content types,
 public asset paths and counts). The last line is

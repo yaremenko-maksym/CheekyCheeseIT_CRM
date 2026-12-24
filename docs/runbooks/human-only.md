@@ -326,8 +326,10 @@ once. Use `--days N` to change the threshold.
 settings.
 **Automated:** every workflow job picks its runner through these two variables and falls back to the hosted
 runner while they are unset (`scripts/devops/check-runner-variable.py` enforces the form).
-**Human remainder:** set the two variables only after Master confirms in the chat that the server
-preconditions are met. Until then, both stay unset.
+**Human remainder:** set the two variables only after the preconditions in the paragraph "Before either
+variable is set" of §M1 in `.claude/tasks/task-audit-hardening.md` are met. Until then, both stay unset.
+Two allow-listed jobs keep a literal `runs-on:` and do not move when a variable is set: `deploy.yml`
+`smoke` and `restore-drill.yml` `drill`.
 **Where to move:** nowhere; this is a one-time switch.
 
 ---
