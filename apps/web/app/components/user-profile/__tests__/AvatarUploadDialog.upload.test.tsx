@@ -312,6 +312,7 @@ describe('AvatarUploadDialog: the choice', () => {
     expect(link).toHaveValue('')
     expect(link).toHaveAttribute('spellcheck', 'false')
     expect(link).not.toHaveAttribute('aria-describedby')
+    expect(link).toHaveAttribute('aria-invalid', 'false')
     const go = (value: string) => {
       fireEvent.change(link, { target: { value } })
       fireEvent.click(button('Продовжити'))

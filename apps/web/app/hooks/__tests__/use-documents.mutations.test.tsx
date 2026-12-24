@@ -135,7 +135,7 @@ describe('useUploadDocument', () => {
     await userEvent.click(screen.getAllByTestId('fire')[1]!)
     await waitFor(() => expect(api.post).toHaveBeenCalled())
     const bare = (api.post as ReturnType<typeof vi.fn>).mock.calls[0]![1] as FormData
-    expect(bare.has('transactionId')).toBe(false)
+    expect([...bare.keys()]).toEqual(['file', 'category'])
   })
 })
 
