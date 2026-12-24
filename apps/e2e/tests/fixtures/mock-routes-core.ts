@@ -21,7 +21,7 @@ import {
 import { userWithPermissionsResponseSchema } from '../../../../packages/shared/src/schemas/users'
 import { archiveImpactSchema } from '../../../../packages/shared/src/schemas/projects'
 import { seniorAvailabilityResponseSchema } from '../../../../packages/shared/src/schemas/senior-availability'
-import { teamSchema } from '../../../../packages/shared/src/schemas/teams'
+import { teamSchema, teamWriteResponseSchema } from '../../../../packages/shared/src/schemas/teams'
 
 export async function mockCoreRoutes(page: Page, user: MockUser) {
   // Auth — the API answers with `sessionUserSchema.parse(...)` (auth.controller), so the
@@ -245,8 +245,14 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     return jsonOk(r, archived ? [] : ALL_USERS)
   })
 
-  // Teams. Raw, no schema: PATCH /teams/:id and rotate-senior answer a TEAM_RESPONSE_COLUMNS row
-  // (no `members`, has `managerId`), which teamSchema (the read shape) does not describe.
+  // Teams. PATCH /teams/:id and rotate-senior answer `teamWriteResponseSchema` (audit §K): the
+  // team row without `members`, plus `managerId`; only the schema's keys of a PATCH body come back.
+  const teamWrite = (team: (typeof ALL_TEAMS)[number], patch: object = {}) =>
+    Object.fromEntries(
+      Object.entries({ ...team, managerId: null, ...patch }).filter(
+        ([k]) => k in teamWriteResponseSchema.shape,
+      ),
+    )
   // Drop role - phase 1 (AC4): rotate-senior on a drop-team. Register
   // BEFORE the generic `/teams/:id` matcher so PATCH on the rotate path
   // doesn't accidentally hit the team-update handler.
@@ -256,7 +262,7 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     }
     const teamId = r.request().url().split('/').slice(-2, -1)[0]
     const team = ALL_TEAMS.find((t) => t.id === teamId) ?? DROP_TEAM
-    return jsonOk(r, team)
+    return jsonValid(r, teamWriteResponseSchema, teamWrite(team))
   })
   // addTeamMember and removeTeamMember return nothing: Nest answers POST 201, DELETE 200, no body.
   await page.route(new RegExp(`${API_RE}/teams/([^/?]+)/members`), (r) =>
@@ -272,7 +278,11 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
       ? jsonValid(r, teamSchema, { ...team, archivedAt: '2026-01-01T00:00:00.000Z' })
       : r.request().method() === 'GET'
         ? jsonValid(r, teamSchema, team)
-        : jsonOk(r, { ...team, ...(JSON.parse(r.request().postData() ?? '{}') as object) })
+        : jsonValid(
+            r,
+            teamWriteResponseSchema,
+            teamWrite(team, JSON.parse(r.request().postData() ?? '{}') as object),
+          )
   })
   // No web caller sends POST /teams, so only the list is mocked.
   await page.route(`${API_GLOB}/teams`, (r) => jsonValid(r, teamSchema.array(), TEAMS))
