@@ -10,6 +10,7 @@ import { apiError } from '../common/api-error'
 import type { AuditLogService } from './audit-log.service'
 import { UsersController } from './users.controller'
 import type { UsersAccessService } from './users-access.service'
+import type { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import type { UsersService } from './users.service'
 
 const as = (id: string, role: string) => ({ id, role }) as unknown as SessionUser
@@ -46,6 +47,7 @@ const controller = new UsersController(
   { ...svc, ...views } as unknown as UsersService,
   {} as unknown as AuditLogService,
   access as unknown as UsersAccessService,
+  {} as unknown as PersonalEmailInviteMailerService,
 )
 const refused = () => Promise.reject(apiError('MANAGER_USER_NOT_EXCLUSIVE', 403))
 

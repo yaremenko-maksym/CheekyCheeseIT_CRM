@@ -477,7 +477,7 @@ export class UsersController {
   ) {
     return this.usersService
       .approveSeniorShareChange(id, currentUser)
-      .then(this.withProfileResponse)
+      .then((view) => this.withProfileResponse(view))
   }
 
   /**
@@ -495,7 +495,7 @@ export class UsersController {
     const { reason } = rejectPendingShareSchema.parse(body)
     return this.usersService
       .rejectSeniorShareChange(id, reason, currentUser)
-      .then(this.withProfileResponse)
+      .then((view) => this.withProfileResponse(view))
   }
 
   /**
@@ -517,7 +517,9 @@ export class UsersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() currentUser: SessionUser,
   ) {
-    return this.usersService.cancelSeniorShareChange(id, currentUser).then(this.withProfileResponse)
+    return this.usersService
+      .cancelSeniorShareChange(id, currentUser)
+      .then((view) => this.withProfileResponse(view))
   }
 
   @Patch(':id/requisites')

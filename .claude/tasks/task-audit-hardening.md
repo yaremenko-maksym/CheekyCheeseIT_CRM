@@ -546,25 +546,30 @@ Acceptance criteria:
    `me`; `me/requisites`; edit; role; salary; note; requisites; archive and unarchive as ADMIN; the
    senior-share approve, reject and cancel) answers the user exactly as the same caller's read does
    (`GET /api/users/:id`, or `GET /api/users/me` for the caller), cut to the `userProfileSchema` keys by
-   one helper, `toProfileResponse`. The MANAGER archive keeps its `{ id, archivedAt }` answer.
-2. Over HTTP on a real database, for every pinned role of every user-returning write: the answer's keys
+   one helper, `toProfileResponse`. The MANAGER archive keeps its `{ id, archivedAt }` answer. Since an
+   ADMIN's edit now answers the open senior-share proposal, the web shows the proposal toast only when
+   that edit opened the proposal or changed its percent, and the usual "saved" toast otherwise.
+2. Over HTTP on a real database, for every role allowed to call each user-returning write: the answer's keys
    are a subset of the `userProfileSchema` keys, contain every required key, and equal the caller's read.
    An inventory test fails when a write handler of `UsersController` is listed neither in
-   `USER_WRITE_RESPONSES` nor in `NON_USER_WRITES`, and the real-database test fails when a pinned role
-   of a listed write is not exercised.
+   `USER_WRITE_RESPONSES` nor in `NON_USER_WRITES`, and the real-database test fails when a role allowed
+   to call a listed write is not exercised (the pinned `@Roles` list, or for the `me` and senior-share
+   routes the roles their services admit).
 3. `POST /api/users/drops` answers `createDropResponseSchema` (`{ user, teamId }`). The web opens
    `/team/$teamId` from `teamId`; a web unit test covers it; a mocked E2E creates a drop and sees the new
    team open, its mock served through `jsonValid(createDropResponseSchema)`; the mock-contract baseline
    is lowered.
 4. `PATCH /api/teams/:id` and `POST /api/teams/:id/rotate-senior` are described by
    `teamWriteResponseSchema` (the team without `members`, with `managerId`). A unit test pins the
-   service's response columns to its keys; the web types both calls with it; the E2E team-write mocks
+   service's response columns to its keys; the web types both calls with it and a web unit test drives
+   both from the team page, asserting the URL and the body; the E2E team-write mocks
    are served through `jsonValid(teamWriteResponseSchema)`. `POST /api/teams` (no web caller) returns
    the same columns. Team archive and unarchive answer the team read; add and remove member send no
    body.
 5. Unit doubles cover every changed controller branch (the mutation gate does not run real-database
    specs), and a shared-schema spec covers the two new schemas.
-6. No change to who may call what, no new response fields, no visible string, no migration.
+6. No change to who may call what; a write answers no field the caller's own read does not already
+   carry; no visible string; no migration.
 
 ### Concurrency design
 

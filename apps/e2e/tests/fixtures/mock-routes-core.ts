@@ -93,9 +93,9 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   )
 
   // Users — register specific sub-routes before the generic one
-  // Raw, schema rejects the real answer: the user writes (PATCH me, me/requisites, PATCH and
-  // DELETE :id, unarchive, POST /users) answer the `users` row (some minus the manager share), which carries columns
-  // userProfileSchema does not declare.
+  // The user writes (PATCH me, me/requisites, PATCH and DELETE :id, unarchive, POST /users) answer
+  // the caller's read of the user cut to userProfileSchema (audit §K). These mocks stay raw: they echo
+  // the fixture with the request body, which is not built to that schema.
   // /users/me — profile shell expects UserWithPermissionsResponse shape
   await page.route(`${API_GLOB}/users/me`, (r) =>
     r.request().method() === 'PATCH'
@@ -199,8 +199,8 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     return jsonValid(r, userWithPermissionsResponseSchema, buildAdminViewingUser(found))
   })
   // Drop role - phase 1 (AC1): POST /api/users/drops creates a DROP user AND atomically
-  // provisions a drop-team. Raw, no schema for the envelope: drop-creation.service answers
-  // `{ user, teamId }` (the raw row + the new team's id), the shape sent here.
+  // provisions a drop-team. The API answers createDropResponseSchema, `{ user, teamId }` (audit §K);
+  // this mock stays raw because its `user` is the drop fixture, not built to userProfileSchema.
   await page.route(new RegExp(`${API_RE}/users/drops$`), (r) => {
     if (r.request().method() !== 'POST') return r.fallback()
     const body = JSON.parse(r.request().postData() ?? '{}') as Record<string, unknown>

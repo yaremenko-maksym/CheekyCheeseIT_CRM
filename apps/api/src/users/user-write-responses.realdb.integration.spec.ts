@@ -51,13 +51,17 @@ const PROFILE_REQUIRED = requiredOf(userProfileSchema.shape as unknown as Shape)
 const VIEW_KEYS = keysOf(userWithPermissionsResponseSchema.shape)
 const DROP_KEYS = keysOf(createDropResponseSchema.shape)
 
-/** Roles of the entries without a pinned `@Roles` list: `me` routes and the senior-share trio. */
+/**
+ * Roles the service admits on the entries without a pinned `@Roles` list: `me` routes and the
+ * senior-share trio. Approve and reject are the proposal's approver, its target, and only a SENIOR
+ * gets a proposal (`SalaryService`); cancel admits an ADMIN and a MANAGER on a user exclusively his.
+ */
 const UNPINNED_ROLES: Record<string, readonly Role[]> = {
   'UsersController.updateMe': ROLES,
   'UsersController.updateMeRequisites': ROLES,
   'UsersController.approveSeniorShareChange': ['SENIOR'],
   'UsersController.rejectSeniorShareChange': ['SENIOR'],
-  'UsersController.cancelSeniorShareChange': ['ADMIN'],
+  'UsersController.cancelSeniorShareChange': ['ADMIN', 'MANAGER'],
 }
 
 const EXTRA_ROLES = ROLES.filter((r) => r !== 'ADMIN' && r !== 'MANAGER')
@@ -67,6 +71,8 @@ const extra: Session[] = EXTRA_ROLES.map((role, i) => ({
   role,
 }))
 const EXTRA_IDS = extra.map((s) => s.id)
+/** A SENIOR the MANAGER created and who has no tie, so he is exclusively the MANAGER's. */
+const MGR_SENIOR = nsId(NS, 0x20)
 
 const obj = (v: unknown) => v as Record<string, unknown>
 const show = (res: HttpResult) => `${res.status} ${JSON.stringify(res.body).slice(0, 300)}`
@@ -158,6 +164,11 @@ describe.skipIf(!hasDatabaseUrl())('write endpoints answer the shared schema (au
         [u.id, u.email, `K write ${u.role}`, u.role],
       )
     }
+    await t.pool.query(
+      `INSERT INTO users (id, email, display_name, role, created_by_id)
+       VALUES ($1, $2, 'K write mgr senior', 'SENIOR'::role, $3)`,
+      [MGR_SENIOR, `mgr-senior${DOMAIN}`, t.manager.id],
+    )
     await t.signContracts(EXTRA_IDS)
     dropTos = await ensureActiveTos(t)
     await t.pool.query(
@@ -361,28 +372,48 @@ describe.skipIf(!hasDatabaseUrl())('write endpoints answer the shared schema (au
     record('UsersController.archiveUser', 'MANAGER')
   })
 
-  it('senior-share approve, reject (SENIOR) and cancel (ADMIN) answer the read view', async () => {
+  it('senior-share approve, reject (SENIOR) and cancel (ADMIN, MANAGER) answer the read view', async () => {
     const senior = who('SENIOR').id
-    const propose = async (percent: number) => {
-      const res = await send('ADMIN', 'PATCH', `/api/users/${senior}/salary`, {
-        seniorSharePercent: percent,
-      })
-      expect(res.status, show(res)).toBe(200)
-    }
-    const steps: [string, Role, string, unknown][] = [
-      ['UsersController.approveSeniorShareChange', 'SENIOR', 'approve', undefined],
-      ['UsersController.rejectSeniorShareChange', 'SENIOR', 'reject', { reason: 'K reject' }],
-      ['UsersController.cancelSeniorShareChange', 'ADMIN', 'cancel', undefined],
+    // [route, proposer, target, caller, action, body]
+    const steps: [string, Role, string, Role, string, unknown][] = [
+      ['UsersController.approveSeniorShareChange', 'ADMIN', senior, 'SENIOR', 'approve', undefined],
+      [
+        'UsersController.rejectSeniorShareChange',
+        'ADMIN',
+        senior,
+        'SENIOR',
+        'reject',
+        { reason: 'K reject' },
+      ],
+      ['UsersController.cancelSeniorShareChange', 'ADMIN', senior, 'ADMIN', 'cancel', undefined],
+      [
+        'UsersController.cancelSeniorShareChange',
+        'MANAGER',
+        MGR_SENIOR,
+        'MANAGER',
+        'cancel',
+        undefined,
+      ],
     ]
     let percent = 31
-    for (const [key, role, action, body] of steps) {
-      await propose(percent++)
-      const res = await send(role, 'POST', `/api/users/${senior}/senior-share/${action}`, body)
+    for (const [key, proposer, target, role, action, body] of steps) {
+      const proposed = await send(proposer, 'PATCH', `/api/users/${target}/salary`, {
+        seniorSharePercent: percent++,
+      })
+      expect(proposed.status, show(proposed)).toBe(200)
+      const res = await send(role, 'POST', `/api/users/${target}/senior-share/${action}`, body)
       expect(res.status, show(res)).toBeLessThan(300)
       expect(keysOf(obj(res.body)), 'userWithPermissionsResponseSchema keys').toEqual(VIEW_KEYS)
-      const user = obj(obj(res.body)['user'])
-      expect(Object.keys(user).filter((k) => !PROFILE_KEYS.includes(k))).toEqual([])
-      const read = await send(role, 'GET', `/api/users/${senior}`)
+      const userKeys = Object.keys(obj(obj(res.body)['user']))
+      expect(
+        userKeys.filter((k) => !PROFILE_KEYS.includes(k)),
+        'keys outside userProfileSchema',
+      ).toEqual([])
+      expect(
+        PROFILE_REQUIRED.filter((k) => !userKeys.includes(k)),
+        'required keys missing',
+      ).toEqual([])
+      const read = await send(role, 'GET', `/api/users/${target}`)
       expect(read.status, show(read)).toBe(200)
       const readBody = obj(read.body)
       expect(res.body).toEqual({ ...readBody, user: withoutUpdatedAt(readBody['user']) })

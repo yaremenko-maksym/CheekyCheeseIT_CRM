@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuditLogService } from './audit-log.service'
 import { UsersController } from './users.controller'
 import type { UsersAccessService } from './users-access.service'
+import type { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import type { UsersService } from './users.service'
 
 const as = (id: string, role: string) => ({ id, role }) as unknown as SessionUser
@@ -47,6 +48,7 @@ const controller = new UsersController(
   svc as unknown as UsersService,
   {} as unknown as AuditLogService,
   {} as unknown as UsersAccessService,
+  {} as unknown as PersonalEmailInviteMailerService,
 )
 
 beforeEach(() => vi.clearAllMocks())

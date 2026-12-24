@@ -226,8 +226,10 @@ export function useUserDialogMutations({
       // already carries the opened proposal — no extra round-trip.
       // `AxiosResponse.data` is non-optional — an `?.` here would be dead
       // defensiveness, and the mutation gate is right to call that out.
+      // PR #1876 round 1 (CR-L-1): an ADMIN's answer carries a proposal that is already open, so
+      // announce it only when this edit opened it or changed its percent.
       const pending = response.data.pendingSeniorShare
-      if (pending) {
+      if (pending && pending.percent !== editingUser?.pendingSeniorShare?.percent) {
         // task-648-fix-round-4 (COPY-L-15): this is the moment the fact is
         // born, and it was the one place calling it «новая доля» — a second
         // later the same reader sees «Предложено N%» on the badge and

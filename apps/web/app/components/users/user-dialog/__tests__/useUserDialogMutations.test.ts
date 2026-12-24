@@ -330,6 +330,36 @@ describe('useUserDialogMutations', () => {
       expect(args.onClose).toHaveBeenCalledOnce()
     })
 
+    it('an unrelated edit while an older proposal is open gets the plain toast', async () => {
+      patchMock.mockResolvedValue({
+        data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
+      })
+      const { result } = setup({
+        editingUser: {
+          id: 'edit-1',
+          pendingSeniorShare: { percent: 40 },
+        } as unknown as UserProfileDto,
+      })
+      await act(() => result.current.updateMutation.mutateAsync({} as never))
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+    })
+
+    it('an edit that changes the open proposal announces the new percent', async () => {
+      patchMock.mockResolvedValue({
+        data: { pendingSeniorShare: { percent: 45 }, seniorSharePercent: 30 },
+      })
+      const { result } = setup({
+        editingUser: {
+          id: 'edit-1',
+          pendingSeniorShare: { percent: 40 },
+        } as unknown as UserProfileDto,
+      })
+      await act(() => result.current.updateMutation.mutateAsync({} as never))
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+        'Збережено. Сеньйору запропоновано 45% замість чинних 30%',
+      )
+    })
+
     it('on error toasts the save fallback and keeps the dialog open', async () => {
       patchMock.mockRejectedValue(axiosErr())
       const { result, args } = setup()
