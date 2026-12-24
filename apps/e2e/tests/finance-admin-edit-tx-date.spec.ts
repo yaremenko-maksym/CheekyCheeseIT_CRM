@@ -409,3 +409,64 @@ test.describe('Admin edit: the answer of a save is lost', () => {
     expect(sent).toHaveLength(1)
   })
 })
+
+// The findings round of slice 3 (CR-H-1, CR-M-1, CR-M-4).
+test.describe('Admin edit: beside somebody else', () => {
+  const NOTES = 'Оренда сервера'
+  const store = (row: Record<string, unknown>, notes: string) =>
+    Object.assign(row, { notes, updatedAt: new Date().toISOString() })
+  async function storeEdits(page: Page, row: Record<string, unknown>) {
+    await mockEdit(page, row)
+    const sent: Record<string, unknown>[] = []
+    await page.route(
+      new RegExp(`${API_RE}/transactions/${row['id'] as string}/admin-edit$`),
+      (r) => {
+        const body = r.request().postDataJSON() as { notes: string }
+        sent.push(body)
+        return r.fulfill({ json: store(row, body.notes) })
+      },
+    )
+    return sent
+  }
+
+  test('an undo never puts the old text over a newer one', async ({ asAdmin }) => {
+    const row = expenseRow('tx-undo-overtaken')
+    const sent = await storeEdits(asAdmin, row)
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill(NOTES)
+    await dialog.getByTestId('admin-edit-save').click()
+    await expect(dialog).toBeHidden()
+
+    store(row, 'Змінив інший партнер')
+    await asAdmin.getByRole('button', { name: 'Скасувати' }).click()
+    const pill = asAdmin.getByTestId('edit-pill')
+    await expect(pill).toHaveAttribute('data-phase', 'check')
+    await expect(pill).toContainText('Транзакцію вже змінили')
+    expect(sent).toEqual([{ notes: NOTES }])
+    await pill.click()
+    await expect(dialog.getByLabel('Опис')).toHaveValue('Змінив інший партнер')
+  })
+
+  test('a save without a change sends nothing', async ({ asAdmin }) => {
+    const sent = await storeEdits(asAdmin, expenseRow('tx-untouched'))
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByTestId('admin-edit-save').click()
+    await expect(dialog).toBeHidden()
+    expect(sent).toEqual([])
+  })
+
+  test('the row of the docked, changed form gives that form the focus', async ({ asAdmin }) => {
+    await asAdmin.setViewportSize({ width: 1440, height: 900 })
+    await storeEdits(asAdmin, expenseRow('tx-own-form'))
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill(NOTES)
+    await asAdmin
+      .getByTestId(/^tx-row-menu-/)
+      .first()
+      .click()
+    await asAdmin.getByTestId(/^tx-row-admin-edit-/).click()
+    await expect(asAdmin.getByTestId('admin-edit')).toBeFocused()
+    await expect(asAdmin.getByTestId('edit-dirty-close')).toHaveCount(0)
+    await expect(dialog.getByLabel('Опис')).toHaveValue(NOTES)
+  })
+})
