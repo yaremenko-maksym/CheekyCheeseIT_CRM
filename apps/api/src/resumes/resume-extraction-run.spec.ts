@@ -336,12 +336,23 @@ describe('the service gives the work to its extraction runs', () => {
     expect(statements.at(-1)).toContain('"header" = \'{"displayName":null,')
   })
 
-  it('and gives the cron both counts', async () => {
+  it('and gives the cron both counts, at the time the cron names', async () => {
+    const later = new Date('2026-12-23T18:00:00.000Z')
+    const cutoff = `< '2026-12-23T17:50:00.000Z')`
     const stuck = build(() => [['resume-1'], ['resume-2']])
-    await expect(stuck.service.sweepStuckExtractions(NOW)).resolves.toBe(2)
+    await expect(stuck.service.sweepStuckExtractions(later)).resolves.toBe(2)
+    expect(stuck.statements[0]).toContain(cutoff)
 
     const row = rowOf(schema.seniorResumes, { id: 'resume-1', updatedAt: NOW.toISOString() })
     const waiting = build((statement) => (statement.includes('order by') ? [row] : []))
-    await expect(waiting.service.requeueAbandoned(NOW)).resolves.toBe(1)
+    await expect(waiting.service.requeueAbandoned(later)).resolves.toBe(1)
+    expect(waiting.statements[0]).toContain(cutoff)
+  })
+
+  it('and its three classes log as the service', () => {
+    const { service } = build()
+    expect(service['extractions']['logger']).toBe(service['logger'])
+    expect(service['renders']['logger']).toBe(service['logger'])
+    expect(service['erasure']['logger']).toBe(service['logger'])
   })
 })
