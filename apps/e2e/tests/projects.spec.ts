@@ -887,6 +887,26 @@ test.describe('Project detail v2', () => {
     }
   })
 
+  test('a pending share: its cancel button has room for a wider font and for a finger', async ({
+    asAdmin: page,
+  }) => {
+    await serve(page, (r) => giveDetail(r, { pendingSeniorShare: WAITING_SHARE }))
+    await open(page)
+    await expect(page.getByTestId('project-details')).toBeVisible()
+    // Fonts differ from machine to machine: this one is wider than any of them.
+    await page.addStyleTag({ content: '* { letter-spacing: 0.06em !important }' })
+    for (const tab of ['overview', 'finance']) {
+      await page.getByTestId(`tab-${tab}`).click()
+      await expect(page.getByTestId(`tab-${tab}`)).toHaveAttribute('aria-current', 'page')
+      const cancel = page.getByTestId('cancel-pending-share-project')
+      await onEveryWidth(page, `detail-${tab}-wide-font`, scroller(page), async (width) => {
+        await nothingCut(page)(width)
+        const height = (await cancel.boundingBox())?.height
+        if (width < 1024) expect(height, `cancel button at ${width}`).toBeGreaterThanOrEqual(44)
+      })
+    }
+  })
+
   test('detail-archived: fits every width', async ({ asAdmin: page }) => {
     await serve(page, (r) => giveDetail(r, { archivedAt: '2026-05-10T00:00:00.000Z' }))
     await open(page)

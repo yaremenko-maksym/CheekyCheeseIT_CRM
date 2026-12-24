@@ -177,7 +177,7 @@ export function CancelPendingShareButton({
         type="button"
         variant="outline"
         size="sm"
-        className="h-11 w-full sm:h-8 sm:w-auto"
+        className="h-11 w-full sm:w-auto lg:pointer-fine:h-8"
         disabled={cancelMutation.isPending}
         onClick={() => setConfirmOpen(true)}
         data-testid={`cancel-pending-share-${scope}`}
@@ -353,7 +353,7 @@ export function PendingShareEditNotice({
         type="button"
         variant="outline"
         size="sm"
-        className="h-11 w-full sm:h-8 sm:w-auto"
+        className="h-11 w-full sm:w-auto lg:pointer-fine:h-8"
         disabled={cancelMutation.isPending}
         onClick={() => setConfirmOpen(true)}
         data-testid={`cancel-pending-share-${scope}-in-dialog`}
