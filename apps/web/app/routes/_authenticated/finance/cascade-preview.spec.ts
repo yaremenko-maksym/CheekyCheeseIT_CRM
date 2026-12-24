@@ -74,6 +74,7 @@ function derivative(over: Partial<CascadeDerivativePlan> = {}): CascadeDerivativ
     settledCurrency: null,
     remainingToPay: 10000,
     needsReconfirm: false,
+    closesObligation: false,
     warnings: [],
     ...over,
   }
@@ -128,6 +129,7 @@ describe('canSaveCascadeEdit — the Save gate', () => {
     p.plan!.derivatives = [
       derivative({
         needsReconfirm: false,
+        closesObligation: false,
         warnings: [
           {
             code: 'OBLIGATION_CURRENCY_MISMATCH',
@@ -170,6 +172,7 @@ describe('canSaveCascadeEdit — the Save gate', () => {
     p.plan!.derivatives = [
       derivative({
         needsReconfirm: true,
+        closesObligation: false,
         warnings: [{ code: 'SIGNED_INVOICE', params: {} }],
       }),
     ]

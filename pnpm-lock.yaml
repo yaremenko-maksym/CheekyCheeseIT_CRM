@@ -96,6 +96,7 @@ importers:
       drizzle-kit: ^0.31.11
       drizzle-orm: ^0.45.3
       eslint: ^10.14.0
+      fast-check: 4.11.1
       fastify: ^5.12.6
       google-auth-library: ^10.9.1
       heic-convert: ^2.1.0
@@ -159,6 +160,7 @@ importers:
       dotenv: 17.4.2
       drizzle-kit: 0.31.11
       eslint: 10.14.0
+      fast-check: 4.11.1
       pdfkit: 0.18.0
       tsx: 4.23.15
       typescript: 5.9.3
@@ -8716,6 +8718,13 @@ packages:
     resolution: {integrity: sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==}
     dev: false
 
+  /fast-check/4.11.1:
+    resolution: {integrity: sha512-Kj5b8mS4aSm19XLX0jMewF+uixh57G8Uw2kE5vhjXETUuJzAQ6r3j3c3intUplKjbw4q8nq9UkBHeSHw4gw5tA==}
+    engines: {node: '>=12.17.0'}
+    dependencies:
+      pure-rand: 8.4.2
+    dev: true
+
   /fast-decode-uri-component/1.0.1:
     resolution: {integrity: sha512-WKgKWg5eUxvRZGwW8FvfbaH7AXSh2cL+3j5fMGzUMCxWBJ3dV3a7Wz8y2f/uQ0e3B6WmodD3oS54jTQ9HVTIIg==}
     dev: false
@@ -11650,6 +11659,10 @@ packages:
   /punycode/2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
+    dev: true
+
+  /pure-rand/8.4.2:
+    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
     dev: true
 
   /qified/0.10.1:

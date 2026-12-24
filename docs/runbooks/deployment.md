@@ -1168,8 +1168,8 @@ JSON error envelope), and every same-origin asset the served `index.html`
 references (200 with a matching content type; an HTML body behind a `.js` URL
 or zero assets fails). A page whose redirects end on another scheme or host
 fails. One wall-clock limit (7 minutes) covers the whole run, retries
-included, so the job fails instead of timing out (a timed-out job is
-`cancelled`, which `deploy-alert.yml` ignores).
+included, so the job fails instead of timing out (a timed-out job ends
+`cancelled`; `deploy-alert.yml` alerts and names it `Post-deploy smoke (timed out)`).
 
 - **Red smoke** turns the Deploy run red, so `deploy-alert.yml` opens or
   comments on the `deploy-broken` issue with the failed leg
@@ -1230,6 +1230,47 @@ production container, database, volume or compose project.
 - Both `bad` and `not_run` turn the run red and open or comment on the
   `restore-drill-red` issue. The issue body has the verdict and counts only,
   never rows, keys or error text.
+
+**Nightly finance invariant check** (`.github/workflows/finance-invariants-nightly.yml`,
+script `scripts/devops/check-finance-invariants.sh`, queries
+`scripts/devops/finance-invariants.sql`). Nightly (04:47 UTC) and on
+`workflow_dispatch` from `main`. It runs the query file in one read-only
+transaction on the production database, as the built-in role
+`pg_read_all_data`, and rolls it back. Each query counts the rows that break
+one invariant the code guarantees. The run log prints one line,
+`finance invariants verdict: <verdict>`, and nothing else from the database.
+When the alert falls back to the public channel, only the verdict word is
+posted there.
+
+- **`ok`**: no violation among the judged rows. The cut-off and exclusions
+  written beside each query limit which rows are judged, so `ok` says nothing
+  about rows outside them. The run is green and closes the
+  `finance-invariants-red` issue.
+- **`violations`**: at least one invariant has rows that break it. The issue
+  (private alert channel) names the invariants and their row counts. The owner
+  acts: find the rows by hand with read-only queries, trace the code path that
+  wrote them, and fix it in a PR. Data that needs correcting is corrected by a
+  reviewed one-off change, never by editing production data from this job or
+  its workflow.
+- **`not_run`**: the check proved nothing (SSH failed, a timeout, the wrong
+  database or role, a table read under row level security, no rows in
+  `transactions`, missing or incomplete output, or the query file failed its static check). An
+  invariant over a table without rows judges nothing; an empty `payout_requests` table is a
+  legitimate state, so only `transactions` must hold rows; the `ok` detail then says that
+  payout_requests is empty and its invariants judged nothing. It is red, like `violations`. The
+  session that owns the red signal on `main` fixes the cause and re-runs:
+  `gh workflow run finance-invariants-nightly.yml --ref main`. The owner acts
+  only when the cause is a host or key change.
+- The host key fingerprint is pinned in several workflows, scripts and tests.
+  When the host key rotates, change it in every file that
+  `git grep -l '<current fingerprint>'` lists. The guard test
+  `test-check-finance-invariants.sh` fails while the check script and
+  `restore-drill.yml` differ.
+- An invariant is added or changed only together with its paired controls in
+  `scripts/devops/ci-finance-invariants-controls.sh` (a clean seed gives `ok`,
+  one seeded violation gives `violations` naming only it, and each exclusion
+  has a seed that only that exclusion keeps out); CI runs them on the head
+  schema.
 
 ---
 

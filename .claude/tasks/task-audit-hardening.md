@@ -115,6 +115,14 @@ Goal: a mock that the real API could not return fails the test.
   sources) through the production client code with a read-only request, and validates the answer with the
   production schema. One provider down never hides another. Secrets only from GitHub Actions secrets that
   already exist; a missing one is reported as "not checked", never as a pass.
+  F2 plan: (1) map each provider to its production client and env names; (2) one entry point under
+  `apps/api/src/test/provider-canary/` that builds the smallest real unit per provider (no Nest, no
+  database), runs each check alone under its own timeout, tries a transient failure once more, and
+  prints only a fixed vocabulary;
+  (3) `provider-canary.yml`, one step per provider with only its own secrets, a `!cancelled()` verdict
+  step; (4) replace `verify-job-source-credentials.yml`; (5) unit tests for the
+  three outcomes, isolation, zero-checked, redaction and the workflow wiring, each proven red by a
+  mutation; (6) a runbook section.
 - F3. Post-deploy smoke: public pages, the health endpoint, a protected route answering 401, and the served
   `index.html` whose every referenced asset loads. No production credentials.
 - F4. Restore drill, monthly: restore the newest backup into a disposable Postgres, compare table count and
@@ -128,6 +136,11 @@ Goal: a mock that the real API could not return fails the test.
 - F8. Follow-up (job 158391600424 of #1766, 2026-12-23): the E2E job starts the API, web and landing servers
   in the background without letting pnpm read the runner's per-step event file, so a server no longer dies
   on a half-written copy of it.
+- F9. Follow-up (round 4 reviews of #1806): the restore drill and its wiring guard harden. The guard matches
+  the final step of `restore-drill.yml` whole by its name, the smoke job of `deploy.yml` allows no
+  step-level `if:`, and the guard tests read their pin lists without `mapfile`. The drill script's
+  interpreter needs one distinct verdict line, the env reader does not hold the lock, the backup credentials
+  reach only the two `aws` calls (through their `budget` wrapper), and the exit path always cleans up and prints its one verdict line.
 
 ## G. Money writes: replay and concurrency
 
@@ -147,6 +160,78 @@ whole to the cent, no part is negative, both payout paths give the same result f
 followed by its reversal restores the original state. A nightly read-only check of the same invariants on
 production needs an owner decision on access and is not part of this PR.
 
+The properties found three gaps; the owner decided all three on 2026-12-23 (see Assumptions, `(H)` lines):
+rounding ties are accepted, a USDT income declaration refuses shares over 100, and an income edit that
+leaves nothing to pay on a reopened paid share closes it again.
+
+### Concurrency design
+
+Applies to the new close step of the edit cascade (F3). It adds no lock and no new transaction: it runs
+inside the cascade transaction that already reopens a paid share.
+
+- **What is locked, in order.** `loadCascadeSnapshot(dbtx, id, { forUpdate: true })` runs
+  `lockCascadeRows`: a plain id-discovery read of the derivative rows (no row locks), then
+  `pending_obligations` of the source and every derivative `FOR UPDATE ORDER BY id`, then the company
+  advisory lock (`lockCompanyAccount`), then `transactions` (source and derivatives) `FOR UPDATE ORDER BY
+  id`. A payout settle (`settleByAdmin` → `settleObligationInTx`) takes no advisory lock (company-account
+  removal S2: every settle is ADMIN_PERSONAL); it locks the obligation row with its conditional claim, then
+  the transaction row with the in-place flip. Its two row locks come in the cascade's relative order
+  (obligation before transaction) and it never waits on the advisory lock, so there is no order inversion
+  and no deadlock cycle.
+- **Re-read under the lock.** The whole snapshot is read after the locks, and `computeCascadeVersion` is
+  compared with the version the preview showed; any difference answers `FINANCE_CASCADE_PREVIEW_STALE`
+  (409) before a write. The plan (`closesObligation`) is computed from that locked snapshot. The close
+  UPDATEs are scoped (`pending_obligations.status = 'PENDING'`, `transactions.status = 'PENDING_PAYMENT'`)
+  and counted; zero rows answers `FINANCE_SHARE_LEFT_PENDING_DURING_SAVE` and rolls the transaction back.
+- **Two edits at once.** Both lock the same obligation rows first; the second waits, then re-reads a
+  snapshot whose version moved and gets 409 STALE. Nothing is closed twice.
+- **An edit racing a payout settle.** Whichever takes the obligation row first wins. Settle first: the edit
+  sees a changed snapshot and gets 409 STALE. Edit first: the settle's conditional claim (`status =
+  'PENDING'`, after which it compares the claimed `amount` with the one it read before its transaction)
+  finds the row PAID and answers `FINANCE_OBLIGATION_ALREADY_CLOSED` (400). Either way the share is paid once and `settled_amount` never moves. Proved by a real-lock
+  integration test (both sides start while a rival holds the obligation lock; exactly one succeeds).
+- **F2** adds no lock: the share check runs before any write, after the idempotency lookup, so a replay of a
+  committed row is answered by the existing replay path.
+
+### H2. Nightly read-only check of the invariants on production
+
+Owner decision 2026-12-23: a nightly read-only check of the finance invariants on the production database
+is allowed; its figures never appear in public logs.
+
+1. `finance-invariants-nightly.yml` runs nightly and on `workflow_dispatch`, from `main` only, at a time
+   clear of the restore drill, the backup and the other nightlies. It pins the host key to the restore
+   drill's fingerprint and alerts through `resolve-alert-channel.sh` and `post-merge-alert.sh`.
+2. All SQL is one versioned file, `scripts/devops/finance-invariants.sql`: one `BEGIN TRANSACTION READ
+   ONLY` with `statement_timeout` and `lock_timeout`, under `ON_ERROR_STOP`, ending in `ROLLBACK`;
+   SELECT only; the database name is confirmed in the same session and a wrong one is refused. The session
+   runs as the built-in role `pg_read_all_data`, proves it, and proves the database holds finance rows
+   (`HAS_ROWS=true`: `transactions` holds rows). An invariant over a table without rows judges nothing;
+   an empty `payout_requests` table is a legitimate state, so it is not part of the proof. `row_security=off` makes a table under row-level security raise an error rather
+   than return filtered rows. The statement timeout is 15 s; the remote timeout is shorter than the ssh
+   timeout, and that is shorter than the job's.
+3. Each invariant is a named query that returns a violation count, included only where the current code
+   guarantees it for every row, or with a stated cut-off: the end of the deploy that made the guaranteeing
+   code live on production. Each invariant is traced over every write path; a writer the code does not
+   bound is excluded by a recorded fact (the journalled direct admin amount edit of a share). Money is
+   compared as numeric with the code's tolerance. Candidates considered and dropped are listed with the
+   reason in the PR.
+4. The public log prints one verdict line: `ok`, `violations` or `not_run`. Which invariant failed, and
+   its row count, go only to the private alert issue (one open issue, updated, closed on the next `ok`).
+5. Missing output, fewer results than invariants, a malformed result line, an SSH failure, a timeout, a
+   wrong database, a wrong session role, a table under row-level security and no finance rows are each
+   `not_run`, and red.
+6. Paired controls on a real Postgres in CI, on the schema CI builds: per invariant, a clean seed gives
+   `ok` and one seeded violation gives `violations` naming only it; each exclusion predicate has a green
+   seed that turns red when the predicate is neutralised; a write in the session is refused; the role holds
+   no write privilege on the tables read and none of them has row-level security, and a table with it is
+   `not_run`; neutralising each query is caught by its red control; every percent column the SQL judges
+   and every branch of a sum or sign check has its own red seed counted once.
+7. A guard test in the restore drill's style, wired into the guard-test job. The scheduled-workflow
+   health check discovers the workflow by its `schedule:` key.
+8. A runbook section next to the restore drill's: what each verdict means, who acts, and that a
+   violation is never fixed by editing production data from the job.
+9. This section.
+
 ## I. New kinds of UI tests
 
 - I1. `axe` on the main CRM pages by role; new violations fail, existing ones go to a ratchet.
@@ -165,6 +250,155 @@ production needs an owner decision on access and is not part of this PR.
 - J5. A red signal is true: the post-merge alert does not fire for a run that the next merge cancelled.
 - J6. The `Verdict: APPROVE` line of a security review does not satisfy the Flow Gate `Review` step and does
   not lift a code-reviewer's `Verdict: BLOCK` (seen on PR #1820); its `Verdict: BLOCK` still counts.
+
+### J7. Guard follow-ups
+
+Follow-ups left by the merged audit PRs. Each item was first reproduced on `main`.
+
+1. `test-check-runner-variable.sh` has the seven cases of issue #1842, each proven by removing the
+   reader rule it pins.
+2. `deploy-alert.yml` alerts on a `Deploy` run whose job hit its own `timeout-minutes` and names that
+   job `(timed out)`; a run superseded on its concurrency group stays silent unless a job really
+   failed; any other cancel alerts. The alert reacts only to this repository's own Deploy runs,
+   started by one of the events `deploy.yml` has (a list the guard test compares with its `on:`).
+   An unreadable job list or annotation, a non-object item, or a non-string name or message alerts.
+   The decision is `scripts/devops/deploy-alert-decide.py` with red and green cases, and no step it
+   touches discards stderr.
+3. Flow Gate: stricter marker parsing. A body with a security-marker line, parsed or not (status-word prose excepted), is not
+   the code review, and its `Verdict: APPROVE` does not count as one. The review bodies of the last
+   15 or more merged PRs give the same result as before. A failing Review step quotes the line that
+   made it drop an APPROVE. `code-reviewer.md` rule 3 states it in one sentence: "Start no line with
+   `Security review` unless it states a status such as `not needed`, and put no verdict on that line".
+4. The `security-reviewer` and `code-reviewer` prompts show the review posted as `COMMENT`.
+5. `check-scheduled-workflows.py` outside GitHub Actions, without `ALERT_REPO`, or with `--dry-run`
+   prints the verdicts and reads or writes no issue; the scheduled run is unchanged. Both have tests.
+6. Every issue label of `check-scheduled-workflows.py` and every default label of
+   `post-merge-alert.sh` is declared in `.github/labels.yml`, checked by the existing label test.
+7. The restore-drill guard also covers workflow-level `defaults:` / `env:` (quoted or spaced keys
+   too), steps writing `$GITHUB_ENV` / `$GITHUB_PATH`, quoted or spaced step keys, flow-style YAML
+   (a flow value on its own line too), and the `set +e` that opens `finish()`; each has a red case.
+   Both guards refuse a YAML complex key and `set +o errexit`. The post-deploy smoke guard refuses
+   the word `secrets` in its job and at the top level, and `continue-on-error` / `shell` as a quoted,
+   spaced or flow-style key; each has a red case.
+8. A failed mutation sweep's text names what is unknown and never opens like a clean night.
+9. The comments on the cancelled post-merge alert point to J5, not J1.
+10. `version-pins.md` records the exact `fast-check` pin with its reason.
+11. `docs/runbooks/human-only.md` has the `CI_RUNNER` / `CI_RUNNER_TRUSTED` entry.
+12. The extraction rehearsal prints its own listening ports with their process and the state of its
+    own compose projects' containers when it fails; no env, no logs.
+13. The finance invariant check's `HAS_ROWS` proof requires rows in `transactions` only: an empty
+    `payout_requests` table is a legitimate state. In the CI controls, `transactions` with rows and an
+    empty `payout_requests` ends `ok`, and an empty `transactions` still ends `not_run`. The query
+    prints `PAYOUT_ROWS=true|false`; a missing or malformed line is `not_run`, and `false` keeps `ok`
+    with a note that payout_requests is empty and its invariants judged nothing.
+
+## L. Who may rotate the senior of a team
+
+Decision (owner, 2026-12-23): only ADMIN and MANAGER rotate the senior of a drop team. The role matrix
+of `POST /api/teams/:id/rotate-senior` and of its UI action is aligned with it; an HR keeps every other
+team action.
+
+Acceptance criteria:
+
+1. `TeamsController.rotateSenior` carries `@Roles('ADMIN', 'MANAGER')`, and
+   `endpoint-roles.pin.json` pins `ADMIN,MANAGER`.
+2. `TeamsService.rotateSenior` refuses every role except ADMIN and MANAGER on its own (the guard
+   bypassed), before the senior is read and before any lock; MANAGER limits, the lock order and the
+   repeated check on the locked rows are unchanged.
+3. Over HTTP on a real database: an HR member of the team gets 403 and the roster and the team audit
+   log stay unchanged; ADMIN and the team's MANAGER still rotate it.
+4. Unit: an HR member of the team is refused by the service with no senior read and no lock.
+5. Web: `canRotateSeniorOn` is true for ADMIN and MANAGER on a live drop team and false for an HR,
+   member of the team or not; the header shows the button to ADMIN and MANAGER and not to an HR of the
+   team, who keeps add member.
+6. Every spec that used an HR as the rotating actor runs the same scenario as ADMIN or MANAGER; E2E
+   checks the button for an HR member (absent) and a MANAGER (present).
+7. `docs/business/modules/team.md` (action list, endpoint list) and `.claude/agents/project-state.md`
+   §4.1 state the new matrix.
+
+### Concurrency design
+
+The change only removes a role branch from the existing check `assertMayRotate`; nothing is added to
+the write path. The transaction, the lock order (the new senior's users row `FOR UPDATE`, then the team
+row `FOR NO KEY UPDATE`) and the repeated `assertMayRotate` on the locked rows are unchanged. The race
+specs that prove it, now with a MANAGER actor where an HR acted before:
+
+- `teams.manager-rotate-senior.rbac.integration.spec.ts`: "MANAGER rotate vs an archive of that
+  MANAGER: no deadlock, A commits and the rotate is 2xx", "a rotation naming another rotation’s actor
+  as the new senior: 400 before any lock, the other completes", "a rotation naming the current senior
+  vs a MANAGER add to that team: 400 before any lock, the add notifies", "two rotations of one team to
+  two valid seniors serialise: both 201, one senior".
+- `teams.drop.spec.ts` (the re-check on the locked rows): "his team handed to another manager while he
+  waited → 403 after the locks", "a senior exclusively his before the locks but not after → 403, no
+  writes".
+
+Files:
+
+- `apps/api/src/teams/teams.controller.ts`, `apps/api/src/teams/teams.service.ts`,
+  `apps/api/src/test/__test-helpers__/endpoint-roles.pin.json`
+- `apps/api/src/teams/teams.drop.spec.ts`,
+  `apps/api/src/teams/teams.manager-rotate-senior.rbac.integration.spec.ts`,
+  `apps/api/src/manager-share/manager-share-leak.rbac.integration.spec.ts`
+- `apps/web/app/routes/_authenticated/team/team-detail/constants.ts`,
+  `apps/web/app/routes/_authenticated/team/$teamId.tsx`, and the tests `constants.test.ts`,
+  `TeamDetailHeader.test.tsx` in `team-detail/__tests__/`
+- `apps/e2e/tests/drop-rotate-senior.spec.ts`
+- `apps/api/src/teams/team-membership-read.util.ts` (comment only)
+- `docs/business/modules/team.md`, `.claude/agents/project-state.md`,
+  `docs/design/screens/teams/teams.md`, `docs/design/screens/teams/assets/src/teams.mjs`
+
+Assumptions (§L only):
+
+- No `/users` fetch served only the HR rotate case: the page loads the list through
+  `needsUserList(canManage, canRotateSenior)`, which an HR still needs for add member and a MANAGER for
+  the rotate picker. Nothing is removed there.
+- The service refuses an HR at the same point where it refused an HR outside the team before: after
+  the team-state checks (not found, not DROP, archived) and before the senior read, so the refusal
+  reveals no more than it did.
+- `manager-deny.roles-sweep.unit.spec.ts`, `TeamDetailHeader.tsx`, `RotateSeniorDialog.tsx`, the E2E
+  mocks and the mock-contract baseline need no change: none of them names an HR as the rotating actor.
+- The concurrency scenarios that used an HR actor (archive of the actor mid-rotate, a rotation naming
+  another rotation's actor) now use a MANAGER who is a member of the team; the archive path treats both
+  roles alike.
+- `docs/design/screens/teams/teams.md` (redesign v2 screen spec) and its frame source
+  `assets/src/teams.mjs` state the same matrix: the HR role row no longer lists rotate, the
+  change-senior action and the header action name ADMIN and the team's MANAGER, `flow-rotate` has its
+  own frame row for ADMIN / MANAGER, and the source draws the change-senior action for ADMIN only
+  (`rotate` in its viewer matrix; `flow-rotate` with the ADMIN viewer). The drawn frames are not
+  regenerated: the `flow-rotate` and `detail-hr-drop` rows say the drawn change-senior action is not
+  for an HR. No test checks the frames against the source. MANAGER has no role row in that spec (it is
+  listed under Open questions), so none is added.
+- No visible string changed, so the Lingui catalogs are untouched.
+- `canRotateSeniorOn` keeps `id` in its viewer type although it reads only `role`: without it the
+  existing test literals fail `tsc` with excess-property errors (9), and the callers are not edited
+  for a type-only cleanup.
+- Adding a newly created senior to a drop team without an active senior (`JOIN_DROP_TEAM`) is a
+  separate flow and is not changed here; it refuses when the team already has an active senior
+  (`assertTeamHasNoActiveSenior`, 400 `TEAM_ALREADY_HAS_SENIOR`).
+
+## M. Runner selection
+
+### M1. Every job picks its runner through a repository variable
+
+Changing the runner pool, and changing it back, is a change of repository variables, not a PR. With
+the variables unset every job runs where it runs today.
+
+1. Two repository variables, both unset: `CI_RUNNER` for jobs that use no secret except the read-only
+   default token, `CI_RUNNER_TRUSTED` for jobs that use a repository secret or a write-scoped
+   `GITHUB_TOKEN`.
+2. Form: `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` (or `vars.CI_RUNNER_TRUSTED`); a job that
+   pins `ubuntu-24.04` keeps it as the default. No composite action, reusable workflow or setup job.
+3. A job whose literal `runs-on:` an existing guard test pins on purpose stays literal, listed with its
+   reason and its pin file in the guard's allow-list; `restore-drill.yml` and its guards are unchanged.
+4. `scripts/devops/check-runner-variable.py` and its test fail on a `runs-on:` that is neither form nor
+   allow-listed, on a secret-using or write-scoped job on `CI_RUNNER`, and on a stale allow-list entry;
+   each rule has a red case, there is a green case, and the test proves the guard read a non-zero number
+   of jobs. It runs in `quality_core` and its test in `guard_tests`.
+5. No change to ports, Postgres, Docker names or browser installs.
+
+Before either variable is set: runners of the trusted pool are single-use; a job whose cache or
+artifact a trusted job consumes is trusted too, or the trusted job uses its own cache scope; the
+trusted jobs that check out a pull request are reviewed one by one.
 
 ## Assumptions
 
@@ -254,7 +488,63 @@ production needs an owner decision on access and is not part of this PR.
 - A1 (F4): the drill needs 1536 MB of MemAvailable before it starts the container (`DRILL_MEM_MIN_MB`), and holds a lock on `/opt/crm/.crm-restore-drill.lock` (`DRILL_LOCK_FILE`).
 - A1 (F4): `check-backup-freshness.sh` changed too: it reads `/etc/crm-backup.env` the same way as the drill, in a subshell with all of the file's output discarded, and only the five credential variables come back. Why: both scripts' stdout is a verdict that a workflow reads, so no text from that file may reach stdout, stderr or the verdict. A line that does not parse now gives `not_configured` instead of a script error.
 - A1 (F4): the drill requires `setsid` (util-linux, part of every Ubuntu install, the VPS OS in `docs/runbooks/deployment.md`); without it the drill is `not_run tooling_missing`. There is no `nohup` fallback: it would stay in the drill's process group, where the outer timeout kills it with the drill.
+- A1 (F2): The canary replaces `verify-job-source-credentials.yml` rather than running beside it, so one thing is not checked twice. `scripts/devops/check-job-source-credentials.sh` stays as the local fixture-capture tool (`CAPTURE_DIR`, read by `__fixtures__/trim-keyed-captures.mjs`). The old workflow's company-name probe is dropped: the production normalized count proves the schema instead.
+- A1 (F2): The canary runs through `tsx` (already a devDependency), not from `dist`, because it is not production code: it reads the source manifest, which must stay out of the production build.
+- A1 (F2, Master 2026-12-23): The canary lives in `apps/api/src/test/provider-canary/` (the folder `manifest.spec.ts` already exempts as non-production), and `apps/api/tsconfig.build.json` gets one exclude line, `"src/test/provider-canary/**"`: tsc `exclude` does not stop transitive imports, so without it the build pulled in the canary and, through it, all 7 manifest modules. The only edit outside new files under `apps/**`; `manifest.spec.ts` is untouched; rollback = delete one line.
+- A1 (F2): Two workflows. A daily one, plus a Monday one for JSearch (RapidAPI, hard 200/month, 150 budgeted to production) and TheirStack (150 records/month budget): at most 10 requests a month each, retry included. A rarer cadence inside a daily workflow could never alert, while a weekly red stays red long enough for the 2-day scheduled-health rule to fire.
+- A1 (F2): A rate limit counts as failed. For the daily workflow the 2-day red-streak rule in `check-scheduled-workflows.py` absorbs a one-off; a red weekly run always alerts, because it stays red until the next Monday. A persistent one means the quota is gone, which production feels too.
+- A1 (F2): Only keyed job sources are checked: keyless feeds have no credential to rot and no Actions secret to gate on.
+- A1 (F2): The canary's job-source requests are not metered (`meter: null`): 1 request a day, 2 when retried, against each 50/day own budget, invisible to the production quota meter.
+- A1 (F2): Etherscan is checked by `EtherscanService.verifyDeposit` against one fixed public USDT transaction (block 18,000,000). Only its recipient and amount are compared; no company address is used. Up to 3 calls an attempt. Etherscan proves the Actions key and the answer shape of the API, which the payout check uses when a key is set. `deploy.yml` writes the same secret into the production env when it is not empty; the canary does not read what the running server holds.
+- A1 (F2): OpenRouter goes through the API's extraction client path (production `selectModel` over the listed catalog), restricted to ids ending `:free` with a zero prompt price: one catalogue read, then up to 2 chat calls a model. A model that is gone, answers 5xx or is rate limited gives way to the next, three models at most; any other failure, a refused key included, is final. All of them failing is red, with the last class. The worker's free router needs VPS-only config and is not exercised. OpenRouter proves the key, the catalogue and the free path only: that one of the first three free models answers, not the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- A1 (F2): Cloudflare Workers AI is checked through `ResumeAiService`, up to 3 calls an attempt. Whether they are free depends on the account's plan, and they bypass production's daily Cloudflare counter.
+- A1 (F2): `banScope` is left unset, so a 401/403 always surfaces as a host ban, and the canary reports it as `rejected`. A 429 ban is reported as `rate_limited`.
+- A1 (F2): Each seeded config is parsed as `manifest.ts` parses it (`configVersion ?? 1`), with only the page and result counts reduced to 1.
+- A1 (F2): Not checked: Gemini and Groq, providers of the extraction worker's router. No Actions secret exists for them; adding `GEMINI_API_KEY` / `GROQ_API_KEY` and one step each would cover them.
+- A1 (F2, Master 2026-12-23): A missing secret fails the verdict. It is still printed as `NOT CHECKED` and not counted as a failure of the provider. All 15 secrets exist today, so this is not red by default.
+- A1 (F2, Master 2026-12-23): A check that ends `unreachable`, `timeout` or `provider_error` is tried once more after 20 s, and the second result is final. No other class is retried: it would only repeat, or spend quota.
+- A1 (F2, Master 2026-12-23): A model check counts its one schema-valid answer, not the items extracted, so an empty extraction is `ok`. For a job source an empty result stays a failure.
+- A1 (F2): One attempt may take 200 s on Cloudflare (up to three 60 s calls of its production client) and 440 s on OpenRouter (the catalogue read and up to six 60 s chat calls). The step and job limits hold two attempts and the wait, computed by a spec.
+- A1 (F9): the env reader closes the lock fd in its subshell rather than reading the file before the lock, so the lock order stays as it is and a busy drill still reports `busy` first.
+- A1 (F9): a value that spans more than one line is `not_configured` with its own message, in both the drill and `check-backup-freshness.sh`; the freshness script keeps exporting the key pair, because its only child processes are `aws` and `python3`.
+- A1 (F9): the drill's interpreter answers `not_run` with "STATUS lines differ" when the SSH output holds STATUS lines that are not equal; equal repeats count as one, because the pinned SSH action returns the output twice (seen in the first real run after #1833). Zero keeps the "no STATUS line" message. `interpret-backup-freshness.sh` is unchanged (not in this item).
+- A1 (F9): `timeout -k 5 30` wraps all six docker cleanup calls: the two in the exit trap, the two in the sweep of stale names and the two in the watchdog body. The exit trap's two end within 70 s, 30 s inside the 120 s the workflow's outer `timeout -k` allows before its SIGKILL.
+- A1 (F9): the exit trap stops the watchdog only when every removal it ran succeeded, the work dir included; otherwise the watchdog stays and repeats the removals after its delay.
+- A1 (F9): the key pair reaches the two `aws` calls as a prefix on `budget`, so the `date` and `timeout` inside it see the pair too; the comment says so, and the prefix does not move.
 - A1 (B): B1 stops cancelling `vite:preloadError` rather than keeping `preventDefault()` and hiding the TypeError, because every other lazy import (`React.lazy`, `FinanceChart`, `ContractEditor`) would still crash on `undefined`.
 - A1 (B): the telemetry suppression window after a reload is 10 s (the existing throttle) and limited to chunk-load messages.
 - A1 (B): the extension-only filter never judges an error whose message contains a newline: it is always reported. A V8 stack puts `Name: message` at its head and Firefox and Safari have none, so every attempt to locate that header failed on some shape (review CR-M-1..6). Accepted cost: an extension error with a multi-line message is reported as noise.
 - Master decision 2026-12-22 (B): B2 closes as "already fixed by #1182"; no helper.
+- A3 decided by the owner 2026-12-23 (H): Rounding: when the shares tie, the parts may exceed the whole by 0.000001. Accepted. No production change. The property says: |sum of parts - whole| <= 1 micro-unit, exact otherwise, and the spec names the tie as the only reason. More than 1 micro-unit fails.
+- A3 decided by the owner 2026-12-23 (H): `declareUsdtProjectIncome` (admin-income.service.ts) refuses a declaration whose senior + drop shares add up to more than 100, with the existing error FINANCE_SHARES_SUM_EXCEEDS_100 and status 400, the same rule as `computeDropDistribution` (drop-distribution.util.ts). One shared rule, not a second copy: extract the check only if both callers can use it as is. Exactly 100 is allowed. Look for every OTHER path that turns two share percents into obligations and list each as guarded, fixed here, or not applicable (with the reason). An idempotent replay of an already committed row still returns that row; the refusal happens before any write.
+- A3 decided by the owner 2026-12-23 (H): A paid share reopened by an income edit becomes PAID again when, after a later edit, nothing is left to pay (recomputed share <= settled amount, same currency). Rules: the plan (`resolveDerivative`, packages/shared/src/schemas/edit-cascade/compute.ts) and the apply step (edit-cascade-apply.util.ts) must agree, so the preview shows what the save does; a currency mismatch (`settledCurrencyMismatch`) or a missing share snapshot never closes anything: the row stays as today; something still owed: stays PENDING as today; a row never paid (settled 0) is never closed by an edit; `settled_amount` stays monotonic, no payment row is created or changed, and every field that a normal settle writes and a reopen clears is put back consistently (status, settledSharePercent vs live sharePercent, settled dates and actor). Say in the PR where each value comes from; do not invent a payer or a date: if the original is gone, keep what is stored and write it down as an A1 line; audit log: the close is recorded like the reopen is today, with the acting user; the close happens in the same transaction and under the same row lock as the reopen. If the current data model cannot restore a field truthfully, STOP on that point and report it; do not add a migration on your own.
+- A1 (H): property runs use a fixed seed (`20_261_223`) and a fixed run count, so CI is reproducible; fast-check prints the seed and the shrunk counterexample on failure.
+- A1 (H): the F2 check is extracted as `assertShareSumWithin100` in drop-distribution.util.ts; `computeDropDistribution` and `declareUsdtProjectIncome` both call it as is. It runs after the idempotency lookup, so a replay of a committed key returns the committed row even when its shares would now be refused.
+- A1 (H): the close is planned only for a `SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT` derivative whose obligation is PENDING, whose settled amount is above 0, in the same currency, with nothing left to pay. Every other row keeps today's behaviour.
+- A1 (H): the reopen never clears the payer, the transaction date, the receipt, the validating user and time, the funding source, the payout request link or `settled_amount` / `settled_currency`, so the close keeps them as stored: they still are the original settle's values. No payer or date is invented.
+- A1 (H): the close writes the closed type the settle writes (`SENIOR_INCOME` / `PAYOUT_DROP`), status PAID, clears the live share percent and its sources as the settle does, and sets `settledSharePercent` to the plan's live share percent, which the reopen restored from the previous `settledSharePercent`.
+- A1 (H): for a drop share the original-amount / currency / rate triplet is written as a nothing-owed settle writes it: `finalizeDropPayout` with the recomputed share, nothing owed and the stored settled amount. Amount and obligation amount are the recomputed share floored at the settled amount, as today.
+- A1 (H): the audit entry is `CASCADE_CLOSE` with the acting user, plus the existing `CASCADE_OVERPAYMENT` entry when the recomputed share fell below what was paid. `transaction_audit_log.action` is text, so no migration.
+- A1 (H): a close that finds the row no longer PENDING under the lock reuses `FINANCE_SHARE_LEFT_PENDING_DURING_SAVE` (400) rather than adding an error code.
+- A1 (H): a direct edit of the reopened derivative row itself (not through the income cascade) is out of scope and unchanged; a manual settle with nothing owed still closes it.
+- A1 (H): no new web text. The preview's amounts and remainder match the save; the existing overpayment text in the cascade preview stays true (the overpaid part is not paid back); no "will close" marker is added to the preview in this PR; confirmed by Master 2026-12-23; the marker is a J4 backlog candidate.
+- A1 (H): the currency-mismatch integration test sets the mismatched pair directly in the scratch DB, because no API path produces it on a PENDING reopened row.
+- A1 (M1): a job with no `permissions:` block at job or workflow level counts as write-scoped in the guard, because the repository default token scope is a setting outside the repository; on `CI_RUNNER` the guard names the fix, `permissions: contents: read`. The five jobs that had no block (`ci.yml` `integration`, `e2e`, `e2e_summary`, `mutation_summary`; `check-skill-registry.yml` `check`) now have job-level `permissions: contents: read` and use `CI_RUNNER`. The repository default is `read`, so their token scope does not grow; no step in them calls the API with the token beyond reading the repository (checkout, the paths filter that `quality_core` runs with the same scope; the cache and artifact actions do not use `GITHUB_TOKEN`), and the three summary jobs only read `needs` results.
+- A1 (M1): the Flow Gate jobs (`flow-gate.yml` `gate` and `owner_verdict`, `flow-gate-relay.yml` `relay`) use `CI_RUNNER_TRUSTED` although they hold no secret and no write scope, because they decide whether a PR can merge. The guard allows `CI_RUNNER_TRUSTED` for any job and does not enforce this choice.
+- A1 (M1): a guard-test pin counts for the allow-list when the pin file has the job's literal `runs-on:` line; the guard checks the line, not which test case reads it.
+- A1 (M1): the guard reads workflows line by line (no YAML parser, like the neighbouring guards). A `permissions:` value it cannot read counts as write, a line under `jobs:` that is not a job fails, any reusable-workflow call fails, and so do a YAML anchor or alias and a quoted or spaced `runs-on`, `permissions`, `uses` or `secrets` key; block scalar text (`run: |`) is not checked for those.
+- A1 (J7): a cancelled `Deploy` run alerts unless a job annotation shows it was superseded on its own concurrency group (`deploy-production`); a manual or unknown cancel alerts too. A job counts as timed out on a `timed_out` conclusion or the annotation "has exceeded the maximum execution time", the shape of run 51371263528 and of public runs. Of the last 200 `Deploy` runs, 58 were cancelled and all 58 classify as superseded, so the rule adds no alert to them. `deploy-alert.yml` gains `checks: read` to read the annotations.
+- A1 (J7): when the job list or an annotation cannot be read, or an item in it is not a JSON object, or a job name or annotation message is not a string, the deploy alert fires with the generic leg `deploy` and the error in the log. A job that really failed alerts even when the run was superseded; a cancelled run with no jobs alerts. CR and LF in `failed_legs` become spaces.
+- A1 (J7): a line that starts as the security marker (any case, leading markup or a list number, a short gap such as `(round 2)`, with or without a separator) makes its body a security review for the Flow Gate, and that body's `Verdict: APPROVE` is not the code review. The one exception is prose: the text after the line's first separator anywhere on the line (the text after the marker when there is no separator) starts with a status word (`not needed`, `not required`, `not applicable`, `not requested`, `needed`, `required`, `n/a`, `pending`, `covered`, `skipped`, `dispatched`, `delegated`), or the text right after the marker starts with a plain negative (`not needed`, `not required`, `not applicable`, `not requested`, `n/a`, `skipped`); and the line holds no verdict word (approve, block, pass, fail, reject, lgtm). `Security review: no findings`, `Security review covered: auth`, `Security review: not approved` and `| Security review | pass |` still count; `Security review - not needed` and `Security review of the X change: not required` do not. A failing Review step quotes the line (cut to 100 characters) when it did not count an APPROVE because of it. On the reviews of 30 merged PRs (#1810-#1845, 159 bodies) the rule marks the same 45 bodies as main and counts the same 41 code APPROVEs.
+- A1 (J7): the reviewer-prompt examples also change the posted body's first line from `Code Review: APPROVE` to `Verdict: APPROVE`, the line the Flow Gate reads; `autotest.md` has the same example and is outside this item.
+- A1 (J7): inside GitHub Actions with no `ALERT_REPO`, `check-scheduled-workflows.py` prints the verdicts, reads and writes no issue, and exits 2, so the misconfigured scheduled run is red.
+- A1 (J7): the existing label test also reads `post-merge-alert.sh`'s default labels; four were undeclared (`backup-stale`, `resume-perf-broken`, `mutants-surviving`, `signal-plus-deploy-broken`) and are declared, because all four kinds alert through the fallback channel.
+- A1 (J7): `scripts/devops/tests/lib/job-wiring.py` gains `--top-forbid`, and a top-level key after the `jobs:` block now counts as top level (it was read as part of the last job). The post-deploy smoke guard therefore forbids the word `secrets` in its job and at the top level (dot or bracket access, `toJSON(secrets)`), and refuses `continue-on-error` or `shell` as a quoted, spaced or flow-style key. The drill guard reads a quoted or spaced key (`"defaults":`, `env :`, `if :`) as the key itself and refuses a flow value that starts on its own line. Both guards refuse a YAML complex key (`? key`) and `set +o errexit`.
+- A1 (J7): the `set +e` in `finish()` is checked by the order of the function's first lines, because every cleanup command carries its own `||` and no run fails without it.
+- A1 (J7): the rehearsal diagnostics are a separate step that runs only on failure; a green run does not execute them. They print only the rehearsal's own nginx ports (80, 443) and the containers of its compose projects `crm` and `crm-extraction`.
+- A1 (J7): the `fast-check` reason comes from PR #1829 (a fixed seed and run count make a CI failure replay locally); no size or registry test reads `version-pins.md`.
+- A1 (H2): the check runs over plain `ssh` with the restore drill's pinned host key rather than the drill's ssh action, so the remote output stays in a runner temp file and the job log holds only the verdict line. The interpreter accepts an exact repeat of the output and refuses a differing one.
+- A1 (H2): an invariant the code guarantees only from a given change judges rows created after that change was live on production (the end of the deploy that carried it is the cut-off in the SQL file); older rows are not judged. An income with a share whose amount was set by a direct admin edit (journalled on the share row) is not judged either, because that edit is not bounded by the income.
+- A1 (H2): the SQL lint is an allow-list (allowed statement lines, a fixed list of function names, computed proof lines), not a keyword deny-list.
+- A1 (H2): the `finance-invariants-red` label is added to `.github/labels.yml` (outside `.github/workflows/**`), because the label sync deletes any label the file does not list.
+- A1 (H2): the session is read-only twice: the file's own `BEGIN TRANSACTION READ ONLY` and `default_transaction_read_only=on` passed to psql. It also runs as the built-in role `pg_read_all_data` (set through `PGOPTIONS`, proven by a `ROLE=` line); no new database role is created on production. `row_security=off` is passed with the role, so a table under row-level security ends the run as `not_run`.

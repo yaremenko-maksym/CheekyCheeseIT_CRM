@@ -242,12 +242,12 @@ reviewed PR and the server file stops being the source of truth.
 `GEMINI_API_KEY`, `GROQ_API_KEY`) are obtained under the owner's accounts and their terms; agents never enter
 credentials (item 3). The quota value behind each `job_account_meters` row is the owner's reading of the provider's
 terms.
-**Automated:** verification — `scripts/devops/check-job-source-credentials.sh` sends one real request for Jooble,
-Adzuna, Careerjet and RapidAPI only (RapidAPI: 200 requests a month); TheirStack, Reed and the model keys have no check
-yet; a
-quota source without a meter row is refused `METER_MISSING`, so a missing step fails closed.
+**Automated:** verification — the provider canary (`.github/workflows/provider-canary.yml` daily,
+`provider-canary-weekly.yml` weekly for JSearch and TheirStack) calls every keyed source, Etherscan, Jev, Cloudflare
+Workers AI and OpenRouter through the production client; reds and who acts: `docs/runbooks/provider-canary.md`.
+The worker's `GEMINI_API_KEY` and `GROQ_API_KEY` have no check. A quota source without a meter row is refused `METER_MISSING`, so a missing step fails closed.
 **Human remainder:** obtain the key, put it in the server env file, state the quota (unit, limit, reset); the meter row
-itself goes in as a `deploy.yml` DDL step (item 1). Rotation: replace the key, recreate the `api` container, re-run the check script where one exists.
+itself goes in as a `deploy.yml` DDL step (item 1). Rotation: replace the key, recreate the `api` container, re-run the provider canary through `workflow_dispatch`.
 **Where to move:** nowhere for the credential itself; the meter row is already automatable.
 
 ### 10. Vacancy sourcing: read-only production checks (added 2026-11-14)
@@ -319,6 +319,18 @@ refuses it from an agent's Bash tool (`OWNER-SWEEP`).
 run it again with `--yes`. It removes the listed checkouts one literal path at a time and runs `git worktree prune`
 once. Use `--days N` to change the threshold.
 **Where to move:** a scheduled owner task, once the dry-run lists have been clean for a few weeks.
+
+### 15. Runner repository variables `CI_RUNNER` / `CI_RUNNER_TRUSTED` (added 2026-12-24)
+
+**Why a human:** a repository setting that changes where every job runs; agents do not change repository
+settings.
+**Automated:** every workflow job picks its runner through these two variables and falls back to the hosted
+runner while they are unset (`scripts/devops/check-runner-variable.py` enforces the form).
+**Human remainder:** set the two variables only after the preconditions in the paragraph "Before either
+variable is set" of §M1 in `.claude/tasks/task-audit-hardening.md` are met. Until then, both stay unset.
+Two allow-listed jobs keep a literal `runs-on:` and do not move when a variable is set: `deploy.yml`
+`smoke` and `restore-drill.yml` `drill`.
+**Where to move:** nowhere; this is a one-time switch.
 
 ---
 

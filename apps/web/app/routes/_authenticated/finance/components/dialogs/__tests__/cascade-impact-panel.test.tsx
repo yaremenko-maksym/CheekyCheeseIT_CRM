@@ -128,6 +128,7 @@ const SENIOR_SHARE = {
   settledCurrency: 'USDT' as const,
   remainingToPay: 5000,
   needsReconfirm: true,
+  closesObligation: false,
   warnings: [],
 }
 
@@ -381,6 +382,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
           sharePercent: null,
           remainingToPay: null,
           needsReconfirm: false,
+          closesObligation: false,
           warnings: [{ code: 'NO_SHARE_SNAPSHOT', params: {} }],
         },
       ]),
@@ -403,6 +405,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
           newAmount: 3000,
           remainingToPay: 0,
           needsReconfirm: false,
+          closesObligation: false,
           warnings: [
             {
               code: 'OVERPAYMENT',
@@ -947,6 +950,7 @@ describe.sequential('cascade preview — the client half of the loop', () => {
           sharePercent: null,
           remainingToPay: null,
           needsReconfirm: false,
+          closesObligation: false,
           warnings: [{ code: 'NO_SHARE_SNAPSHOT', params: {} }],
         },
       ]),

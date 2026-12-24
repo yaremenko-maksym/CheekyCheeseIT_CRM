@@ -43,7 +43,7 @@ Main branch: `main`
 | Allowed                                                    | Forbidden                                                               |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `.claude/tasks/task-legal-*.md` (append `## Lawyer answer`) | `.claude/knowledge/legal/**` (knowledge base — User/Master maintenance) |
-| `.claude/knowledge/legal-consultations/*.md`               | `apps/**`, `packages/**`, `scripts/**`, `.github/**`                    |
+| Mode D consultation file, outside the repository, never committed               | `apps/**`, `packages/**`, `scripts/**`, `.github/**`                    |
 | `.claude/briefs/brief-legal-check.md`                      | `.claude/agents/**`                                                     |
 | `<scratchpad>/<agent-dir>/pr-<N>-body.md`                  | `docs/business/**`                                                      |
 | PR review (via MCP, event=COMMENT only)                    | Any labels except `legal-noted`                                         |

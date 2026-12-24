@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { select } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ArchiveImpact, UserProfileDto } from '@crm/shared'
@@ -60,6 +60,7 @@ export function ArchiveUserConfirmDialog({
     staleTime: 0,
   })
 
+  const inFlight = useRef(false)
   const mutation = useMutation({
     mutationFn: () => api.delete(`/users/${user!.id}`),
     onSuccess: () => {
@@ -111,7 +112,17 @@ export function ArchiveUserConfirmDialog({
     onError: (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося архівувати користувача — спробуйте ще раз`))
     },
+    onSettled: () => {
+      inFlight.current = false
+    },
   })
+
+  // `isPending` reaches the form with the next render; a second click or Enter can come before it.
+  const submit = () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    mutation.mutate()
+  }
 
   const handleClose = () => {
     setTyped('')
@@ -203,7 +214,7 @@ export function ArchiveUserConfirmDialog({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && matches && !mutation.isPending && impactReady) {
                       e.preventDefault()
-                      mutation.mutate()
+                      submit()
                     }
                   }}
                 />
@@ -215,11 +226,14 @@ export function ArchiveUserConfirmDialog({
           <Button variant="ghost" onClick={handleClose} disabled={mutation.isPending}>
             <Trans>Скасувати</Trans>
           </Button>
+          {/* `aria-disabled` while the request runs: a disabled button drops focus to <body> */}
           <Button
             data-testid="archive-confirm-submit"
             variant="destructive"
-            disabled={!matches || mutation.isPending || !user || !impactReady}
-            onClick={() => mutation.mutate()}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            disabled={!matches || !user || !impactReady}
+            aria-disabled={mutation.isPending || undefined}
+            onClick={submit}
           >
             {mutation.isPending ? t`Архівуємо…` : t`Архівувати`}
           </Button>
