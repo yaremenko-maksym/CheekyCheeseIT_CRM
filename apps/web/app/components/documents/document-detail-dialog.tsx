@@ -278,6 +278,7 @@ export function DocumentDetailDialog({
   // The PDF that the preview already holds is saved without a request. Without one (the preview
   // failed) and for every other format the file is asked for again.
   function handleDownload() {
+    if (isPreviewLoading) return
     if ((isPdf || isContractVirtual) && activeBlobUrl) saveBlobUrl(activeBlobUrl, displayName)
     else void download()
   }
@@ -466,8 +467,7 @@ export function DocumentDetailDialog({
             <Button
               onClick={handleDownload}
               className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-              disabled={isPreviewLoading}
-              aria-disabled={isDownloading || undefined}
+              aria-disabled={isDownloading || isPreviewLoading || undefined}
               data-testid="document-detail-download"
             >
               <Download className="mr-1.5 h-4 w-4" />

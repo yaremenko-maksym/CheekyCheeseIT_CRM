@@ -1,7 +1,9 @@
 /**
  * Shared UI parts: the touch size of the small segmented toggle, the select focus ring, and where
- * the focus goes when a dialog closes: its opener, the menu of its opener, or the next row.
+ * the focus goes when a dialog closes: its opener, the menu of its opener, or the next row. Also the
+ * look of a "Download" button that waits: it is aria-disabled, so it can keep the focus.
  */
+import { documentSchema } from '../../../packages/shared/src/schemas/documents'
 import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect, USERS } from './fixtures'
 import { jsonValid } from './fixtures/route-helpers'
@@ -192,4 +194,51 @@ test('after a delete the focus goes to the next card', async ({ asAdmin: page })
   await expect(page.getByTestId(`vacancy-card-${first}`)).toHaveCount(0)
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(page.getByTestId(`vacancy-title-link-${second}`)).toBeFocused()
+})
+
+test('a "Download" button that waits looks disabled and keeps the focus', async ({
+  asAdmin: page,
+}) => {
+  const id = '00000000-0000-4000-8000-000000000001'
+  await page.route('**/api/documents', (route) =>
+    jsonValid(route, documentSchema.array(), [
+      {
+        id,
+        ownerId: USERS.admin.id,
+        projectId: null,
+        category: 'SCAN',
+        name: 'scan.pdf',
+        originalName: 'scan.pdf',
+        thumbnailS3Key: null,
+        sizeBytes: 1024,
+        mimeType: 'application/pdf',
+        uploadedBy: USERS.admin.id,
+        uploadedByDisplayName: null,
+        deletedAt: null,
+        deletedBy: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]),
+  )
+  // The link never comes.
+  await page.route(`**/api/documents/${id}/download`, () => undefined)
+  await page.goto('/documents')
+  for (const [view, testId] of [
+    ['documents-view-grid', 'document-download'],
+    ['documents-view-list', 'document-row-download'],
+  ] as const) {
+    await page.getByTestId(view).click()
+    const button = page.getByTestId(testId)
+    await button.press('Enter')
+    await expect(button, view).toHaveCSS('opacity', '0.5')
+    await expect(button, view).toHaveCSS('pointer-events', 'none')
+    await expect(button, view).toBeFocused()
+  }
+  // In the details it waits for the preview.
+  await page.getByTestId('document-row-title').click()
+  const button = page.getByTestId('document-detail-download')
+  await expect(button).toHaveCSS('opacity', '0.5')
+  await expect(button).toHaveCSS('pointer-events', 'none')
+  await button.focus()
+  await expect(button).toBeFocused()
 })

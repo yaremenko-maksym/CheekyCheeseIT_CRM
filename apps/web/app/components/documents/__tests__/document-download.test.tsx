@@ -208,6 +208,70 @@ it('a contract cannot be asked for twice while it is on its way', async () => {
   expect(get).toHaveBeenCalledTimes(1)
 })
 
+it('two clicks before the button can look busy open the file once', async () => {
+  get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
+  const button = await show(<DocumentCard doc={image} viewer={admin} />, VIEWS[0][1])
+  await act(async () => {
+    button.click()
+    button.click()
+  })
+  await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+  expect(open).toHaveBeenCalledOnce()
+})
+
+describe('another document is shown while the link of the first is on its way', () => {
+  const other: Document = { ...image, id: '00000000-0000-0000-0000-000000000004' }
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <I18nTestProvider>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </I18nTestProvider>
+  )
+  let client: QueryClient
+  let answers: Record<string, (value: unknown) => void>
+
+  async function switchDuringDownload() {
+    answers = {}
+    get.mockImplementation((url) => new Promise((resolve) => (answers[url] = resolve)))
+    client = new QueryClient()
+    // The second one was opened before: its link is in the cache, still good, and never reused.
+    client.setQueryData(['document-url', other.id], {
+      url: 'https://files.test/b',
+      expiresAt: '2999-01-01T00:00:00.000Z',
+    })
+    const hook = renderHook(({ doc }) => useDocumentDownload(doc, 'x'), {
+      wrapper,
+      initialProps: { doc: image },
+    })
+    act(() => void hook.result.current.download())
+    expect(hook.result.current.isDownloading).toBe(true)
+    hook.rerender({ doc: other })
+    return hook
+  }
+  const answer = (doc: Document, url: string) =>
+    act(async () => answers[`/documents/${doc.id}/download`]?.({ data: { url, expiresAt: '' } }))
+
+  it('the file of the first opens', async () => {
+    const { result } = await switchDuringDownload()
+    expect(result.current.isDownloading).toBe(false)
+    await answer(image, 'https://files.test/a')
+    expect(open.mock.calls.map(([url]) => url)).toEqual(['https://files.test/a'])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('the second has a download of its own, which the end of the first does not end', async () => {
+    const { result } = await switchDuringDownload()
+    act(() => void result.current.download())
+    await answer(image, 'https://files.test/a')
+    expect(result.current.isDownloading).toBe(true)
+    await answer(other, 'https://files.test/b2')
+    expect(result.current.isDownloading).toBe(false)
+    expect(open.mock.calls.map(([url]) => url)).toEqual([
+      'https://files.test/a',
+      'https://files.test/b2',
+    ])
+  })
+})
+
 it.each([VIEWS[0], VIEWS[1]])(
   'the %s asks for no file before a click',
   async (_name, testId, view) => {
@@ -256,6 +320,21 @@ describe('details with a preview', () => {
     vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => undefined)))
     const button = await show(details(doc), testId)
     await waitFor(() => expect(fetch).toHaveBeenCalledOnce())
-    expect(button).toHaveProperty('disabled', waits)
+    expect(button.getAttribute('aria-disabled')).toBe(waits ? 'true' : null)
+    get.mockClear()
+    await act(async () => fireEvent.click(button))
+    expect(get).toHaveBeenCalledTimes(waits ? 0 : 1)
+  })
+
+  it('a download after a failed preview loads it again, and the button can keep the focus', async () => {
+    const button = await clickDownload(details(pdf), testId, () => {
+      expect(fetch).toHaveBeenCalled()
+      get.mockResolvedValue({ data: { url: 'https://files.test/new', expiresAt: '' } })
+      vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => undefined)))
+    })
+    await waitFor(() => expect(open).toHaveBeenCalledOnce())
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toBeEnabled()
   })
 })
