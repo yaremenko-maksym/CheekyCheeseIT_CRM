@@ -307,6 +307,7 @@ export function UserDialog(props: UserDialogProps) {
   // ut-9: Email change warning. We delay the form-level update until the admin
   // confirms; cancel reverts the field to the original email.
   const [pendingEmailChange, setPendingEmailChange] = useState<string | null>(null)
+  const focusAfterWarning = useRef<HTMLElement | null>(null)
   const originalEmail = editingUser?.email ?? ''
 
   // Re-seed form when editing user changes (dialog reopens for different user).
@@ -369,7 +370,8 @@ export function UserDialog(props: UserDialogProps) {
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <>
-      <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+      {/* A click outside also opens the email warning; the dialog under it stays until that is answered. */}
+      <Dialog open={open} onOpenChange={(o) => !o && !pendingEmailChange && handleClose()}>
         <CrmDialogContent maxWidth="sm:max-w-lg" data-testid="user-dialog">
           <CrmDialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -435,7 +437,10 @@ export function UserDialog(props: UserDialogProps) {
                 managerViewer={managerViewer}
                 isSelfAdminEdit={isSelfAdminEdit}
                 originalEmail={originalEmail}
-                onEmailChangeIntent={setPendingEmailChange}
+                onEmailChangeIntent={(email, next) => {
+                  focusAfterWarning.current = next
+                  setPendingEmailChange(email)
+                }}
               />
 
               {/* ── Section 1.5: Contract data (non-ADMIN only) ─────────── */}
@@ -506,6 +511,8 @@ export function UserDialog(props: UserDialogProps) {
         // Stryker disable next-line ArrowFunction: equivalent mutant — Radix AlertDialogAction also fires onOpenChange(false), whose onDismiss clears the same state, so no assertion can tell a no-op onConfirm apart (kept verbatim from the pre-extraction handler)
         onConfirm={() => setPendingEmailChange(null)}
         onDismiss={() => setPendingEmailChange(null)}
+        // Stryker disable next-line OptionalChaining: the email field is inside the dialog, so there is always a target
+        onCloseAutoFocus={() => focusAfterWarning.current?.focus()}
       />
     </>
   )
