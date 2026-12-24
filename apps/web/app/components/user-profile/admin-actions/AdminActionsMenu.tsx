@@ -51,7 +51,7 @@ export function AdminActionsMenu({
   const [open, setOpen] = useState<OpenDialog>(null)
   const close = () => setOpen(null)
   const isArchived = !!user.archivedAt
-  const unarchiveMutation = useUnarchiveUser(userId, { isSenior: user.role === 'SENIOR' })
+  const unarchiveMutation = useUnarchiveUser(userId, user.role)
   const resendInviteMutation = useResendPersonalEmailInvite(userId)
 
   // Show «Редактировать» if the user has any of the edit-related action keys.

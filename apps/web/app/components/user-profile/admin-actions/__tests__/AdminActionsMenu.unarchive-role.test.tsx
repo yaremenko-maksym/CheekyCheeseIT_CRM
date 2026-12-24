@@ -1,6 +1,5 @@
 /**
- * manager-role plan PR 2: AdminActionsMenu tells useUnarchiveUser whether the target is a SENIOR
- * (the senior path re-opens the team step). A MANAGER is not a senior, so he takes the plain path.
+ * AdminActionsMenu tells useUnarchiveUser the role: a SENIOR or a DROP comes back with his team.
  */
 import { render } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -13,9 +12,9 @@ vi.mock('@/hooks/use-user-profile', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/hooks/use-user-profile')>()
   return {
     ...real,
-    useUnarchiveUser: (userId: string, opts?: { isSenior?: boolean }) => {
-      unarchiveSpy(userId, opts)
-      return real.useUnarchiveUser(userId, opts)
+    useUnarchiveUser: (userId: string, role: UserProfileDto['role']) => {
+      unarchiveSpy(userId, role)
+      return real.useUnarchiveUser(userId, role)
     },
   }
 })
@@ -44,13 +43,9 @@ beforeEach(async () => {
   await loadCatalog('uk')
 })
 
-describe('AdminActionsMenu — unarchive role flag', () => {
-  it.each<[UserProfileDto['role'], boolean]>([
-    ['SENIOR', true],
-    ['MANAGER', false],
-    ['JUNIOR', false],
-  ])('%s: isSenior is %s', (role, isSenior) => {
+describe('AdminActionsMenu — unarchive role', () => {
+  it.each<UserProfileDto['role']>(['SENIOR', 'DROP', 'JUNIOR'])('%s goes to the hook', (role) => {
     renderMenu(role)
-    expect(unarchiveSpy).toHaveBeenCalledWith('u-1', { isSenior })
+    expect(unarchiveSpy).toHaveBeenCalledWith('u-1', role)
   })
 })
