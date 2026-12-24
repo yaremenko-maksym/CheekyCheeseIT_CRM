@@ -11,7 +11,6 @@ import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { IS_APPLE } from '@/lib/shortcuts'
 import { cn, isImeKey } from '@/lib/utils'
 
-/** From here the panel stands beside the list instead of over it (spec §2.4). */
 const PRIMARY_BESIDE_SECOND =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'h-auto min-h-9 whitespace-normal px-3.5 py-1 leading-tight'
@@ -25,6 +24,7 @@ const HEAD_WITH_LEAD =
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const HEAD_ALONE = 'flex'
 
+/** From here the panel stands beside the list instead of over it (spec §2.4). */
 const DOCK_QUERY = '(min-width: 90rem)'
 
 function subscribeDock(onChange: () => void): () => void {
