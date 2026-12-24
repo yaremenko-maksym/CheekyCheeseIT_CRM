@@ -14095,10 +14095,6 @@ msgstr "Remove file"
 msgid "Попередній перегляд PDF"
 msgstr "PDF preview"
 
-#: apps/web/app/components/job-queue/MatchedSeniors.tsx
-msgid "Команда «{teamHeading}»"
-msgstr "Team “{teamHeading}”"
-
 #: apps/web/app/lib/axios-utils.ts
 msgid "Недостатньо прав для цієї дії."
 msgstr "You don't have permission for this action."
