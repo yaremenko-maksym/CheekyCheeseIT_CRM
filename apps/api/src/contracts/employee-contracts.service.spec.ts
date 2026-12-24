@@ -1558,6 +1558,144 @@ describe('EmployeeContractsService', () => {
       expect(v?.value).toBe('ACME Corp')
       expect(v?.isEmpty).toBe(false)
     })
+
+    const usdt = { paymentMethod: 'USDT_ERC20' }
+    const fop = { paymentMethod: 'BANK_UAH_FOP' }
+    const blankBank = {
+      bankUahRecipient: ' ',
+      bankUahIban: ' ',
+      bankUahRnokpp: ' ',
+      bankUahBankName: ' ',
+    }
+
+    it.each<[string, Record<string, unknown>, string]>([
+      ['employeeName', { legalFullName: ' Тест Іван ' }, 'Тест Іван'],
+      ['employeeName', { legalFullName: ' ' }, 'Test User'],
+      ['employeeEmail', {}, 'test@example.com'],
+      ['role', {}, 'Senior'],
+      ['walletUsdt', { walletUsdtErc20: ' 0xW ' }, '0xW'],
+      ['bankUahFop', { ...blankBank, bankUahRecipient: 'R' }, 'R'],
+      ['bankUahFop', { ...blankBank, bankUahIban: 'I' }, 'I'],
+      ['bankUahFop', { ...blankBank, bankUahRnokpp: 'N' }, 'N'],
+      ['bankUahFop', { ...blankBank, bankUahBankName: 'B' }, 'B'],
+      ['preferredMethod', usdt, 'USDT (ERC-20)'],
+      ['requisites', { ...usdt, walletUsdtErc20: '0xW' }, '0xW'],
+      ['requisites', { ...fop, ...blankBank, bankUahRecipient: 'R' }, 'R'],
+      ['requisites', { ...fop, ...blankBank, bankUahIban: 'I' }, 'I'],
+      ['requisites', { ...fop, ...blankBank, bankUahRnokpp: 'N' }, 'N'],
+      ['requisites', { ...fop, ...blankBank, bankUahBankName: 'B' }, 'B'],
+      ['salary', { monthlySalary: '800.00', salaryCurrency: 'EUR' }, '800 EUR'],
+      ['salaryCurrency', { salaryCurrency: 'EUR' }, 'EUR'],
+      ['sharePercent', {}, '26'],
+      ['companySharePercent', {}, '74'],
+      ['sharePercent', { role: 'DROP', dropSharePercent: 0 }, '0'],
+      ['companySharePercent', { role: 'DROP', dropSharePercent: 5 }, '95'],
+      ['rnokpp', { bankUahRnokpp: ' 123 ' }, '123'],
+      ['phone', { phone: ' +380 ' }, '+380'],
+      ['registrationAddress', { registrationAddress: ' Київ ' }, 'Київ'],
+    ])('%s from %j is filled with "%s"', async (key, user, value) => {
+      const { variables } = await makeValueService(`{{${key}}}`, user).getContractVariables(
+        'user-uuid',
+        mockViewer,
+      )
+      expect(variables).toEqual([
+        { key, label: expect.any(String), source: 'user', value, isEmpty: false },
+      ])
+    })
+
+    it.each<[string, Record<string, unknown>]>([
+      ['employeeName', { legalFullName: ' ', displayName: '' }],
+      ['employeeEmail', { email: null }],
+      ['role', { role: '' }],
+      ['walletUsdt', {}],
+      ['walletUsdt', { walletUsdtErc20: ' ' }],
+      ['bankUahFop', {}],
+      ['bankUahFop', blankBank],
+      ['preferredMethod', {}],
+      ['requisites', { walletUsdtErc20: '0xW', bankUahIban: 'I' }],
+      ['requisites', { ...usdt, bankUahIban: 'I' }],
+      ['requisites', { ...usdt, walletUsdtErc20: ' ' }],
+      ['requisites', { ...fop, walletUsdtErc20: '0xW' }],
+      ['requisites', { ...fop, ...blankBank }],
+      ['salary', { monthlySalary: ' ', salaryCurrency: 'EUR' }],
+      ['salaryCurrency', {}],
+      ['companySharePercent', { role: 'DROP' }],
+      ['rnokpp', {}],
+      ['rnokpp', { bankUahRnokpp: ' ' }],
+      ['phone', {}],
+      ['phone', { phone: ' ' }],
+      ['registrationAddress', {}],
+      ['registrationAddress', { registrationAddress: ' ' }],
+    ])('%s from %j is empty', async (key, user) => {
+      const { variables } = await makeValueService(`{{${key}}}`, user).getContractVariables(
+        'user-uuid',
+        mockViewer,
+      )
+      expect(variables).toEqual([
+        { key, label: expect.any(String), source: 'user', value: '', isEmpty: true },
+      ])
+    })
+
+    it('lists each token once, in the order of the text, with the source and the label of each kind', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({
+          bodyMarkdown: '{{ref_1}} {{onboardingDate}} {{ref_1}} {{other}} {{bare}} {{not a token}}',
+          customValues: { other: 'saved', bare: ' ' },
+        }),
+      )
+      db.db.query.users.findFirst.mockResolvedValue(baseUser)
+      const custom = [{ key: 'bare', label: 'Bare label' }, { key: 'ref_1' }]
+      mockTemplateCustomVariables(db, custom)
+
+      const result = await service.getContractVariables('user-uuid', mockViewer)
+
+      expect(result.customVariables).toEqual(custom)
+      expect(result.variables).toEqual([
+        { key: 'ref_1', label: 'ref_1', source: 'custom', value: '', isEmpty: true },
+        {
+          key: 'onboardingDate',
+          label: expect.any(String),
+          source: 'auto',
+          value: new Date().toISOString().slice(0, 10),
+          isEmpty: false,
+        },
+        { key: 'other', label: 'other', source: 'unknown', value: 'saved', isEmpty: false },
+        { key: 'bare', label: 'Bare label', source: 'custom', value: ' ', isEmpty: true },
+      ])
+    })
+
+    it('reads the asked user and the template of the contract; a missing template row is fine', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({ bodyMarkdown: '{{ref}}', customValues: {} }),
+      )
+      db.db.query.users.findFirst.mockResolvedValue(baseUser)
+      const limit = vi.fn().mockResolvedValue([])
+      const where = vi.fn((_cond: SQL) => ({ limit }))
+      const from = vi.fn(() => ({ where }))
+      db.db.select.mockReturnValueOnce({ from })
+
+      await expect(service.getContractVariables('user-uuid', mockViewer)).resolves.toEqual({
+        variables: [{ key: 'ref', label: 'ref', source: 'unknown', value: '', isEmpty: true }],
+        customVariables: [],
+      })
+
+      const userWhere = db.db.query.users.findFirst.mock.calls[0]![0].where
+      expect(userWhere({ id: 'id' }, { eq: (...args: unknown[]) => args })).toEqual([
+        'id',
+        'user-uuid',
+      ])
+      expect(db.db.select).toHaveBeenNthCalledWith(1, {
+        customVariables: contractTemplates.customVariables,
+      })
+      expect(from).toHaveBeenCalledWith(contractTemplates)
+      expect(new PgDialect().sqlToQuery(where.mock.calls[0]![0])).toMatchObject({
+        sql: '"contract_templates"."id" = $1',
+        params: [makeContract().sourceTemplateId],
+      })
+      expect(limit).toHaveBeenCalledWith(1)
+    })
   })
 
   // ─── getContractVariables — company details ─────────────────────────────────

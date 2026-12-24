@@ -292,6 +292,89 @@ Follow-ups left by the merged audit PRs. Each item was first reproduced on `main
     prints `PAYOUT_ROWS=true|false`; a missing or malformed line is `not_run`, and `false` keeps `ok`
     with a note that payout_requests is empty and its invariants judged nothing.
 
+### J8. Guard tests and output hygiene
+
+Follow-ups of #1844 (issue #1850). Each item was first reproduced on `main`.
+
+1. `flow-gate.test.mjs` fails when any of these parts of the security-marker rule breaks: the
+   verdict-word veto, the reviewer suffix of the marker word, the dropped-APPROVE note on a stale
+   Review step, and its choice of the newest dropped body in either list order. The marker rule
+   itself is unchanged.
+2. The `not_run` bullet of the finance check in `docs/runbooks/deployment.md` names its subject: "A
+   `not_run` verdict is red".
+3. Workflow-command data printed by `flow-gate.mjs` is escaped as the Actions toolkit escapes it
+   (`%`, CR and LF in data; also `:` and `,` in properties), and a commit subject ends at CR, LF or
+   CRLF. No PR text splits a line of the gate's log or summary. In review and PR bodies, line ends
+   CR, LF and CRLF are treated alike (markers, quoted lines, fenced blocks, `Skip-` lines). The
+   could-not-evaluate and could-not-plan lines are escaped the same way; the could-not-plan line
+   goes to stderr, because the workflow sends stdout to the plan file.
+4. The word `set` in the post-deploy smoke and restore-drill guards is an allow-list, whatever
+   follows it, read on the job text with its comment lines kept. The smoke job holds no word `set`.
+   The drill job holds it only in the line `set -euo pipefail`, alone on its line; any other `set` is
+   refused, including more text after `pipefail` on that line. The rule keeps an accidental or
+   careless edit from switching errexit off through the word `set`. It is not a defence against a
+   writer who disguises the command on purpose; review of the workflow diff is for that. Other ways
+   to change errexit (`shopt`, `bash +e`) are outside this rule. Red in both test scripts: `set +e`,
+   `set +o errexit`, `set -u 2>&1 +e`, `set -e &>/dev/null +e`, `set>/dev/null +e`, a quoted
+   `"set" +e`, `set -o errexit`, `set +x`, `set-output`, a whole-line comment holding the word, and a
+   line starting with `#` inside a quoted string that runs `set +e`; in the drill also
+   `set -euo pipefail 2>&1 +e` and `set -euo pipefail; set +e`. Green: the current workflows, a
+   whole-line comment without the word, and `reset`, `offset`, `settings` and `setup`.
+5. A changed-file name, current or previous, that holds a C0 control character, DEL, U+2028 or
+   U+2029 is refused as malformed input (exit 2). The refusal quotes the name as JSON with every
+   such character escaped, so no line of the log or the summary starts with text from the name.
+
+Review set 1 on #1855 (head `8e6d29fb`), one result per finding:
+
+- CR-H-1 / SR-M-1: criterion 5. CLI tests with a critical file name holding LF, CR, CRLF or U+2028,
+  as `filename` and as `previous_filename`: exit 2, and no line of stdout, stderr or the summary
+  starts with text from the name.
+- CR-H-2 / SPEC-M-1 / SR-M-2: criterion 4; five new red forms in each script. The rule was
+  replaced in review set 2 (CR-M-3).
+- CR-M-1: criterion 3. A `%` in the commit subject is `%25` in the `::error` line; one
+  malformed-input CLI case each for the could-not-evaluate and could-not-plan lines.
+- CR-M-2: criterion 1. The newest-body test lists the newer review first (both orders since
+  review set 2).
+- SPEC-L-1: the `set` A1 line says the rule is not anchored; one case per script (an `echo` in the
+  smoke job, a trailing comment in a drill step).
+- SPEC-L-2: an A1 line on the patch split.
+
+Review set 2 on #1855 (head `f2c5bb7c`), one result per finding:
+
+- CR-M-3 / SO-1: criterion 4. One coarse rule replaces the flag-grammar rule in both scripts;
+  four new red forms, the two `nounset` forms move from green to red, and `set -u` / `set +u` are
+  green. Real bash in WSL ran 5,029,623 generated `set` lines after `set -e`: 2,211,851 switch
+  errexit off, and the rule refuses all of them. The rule was replaced in fix round 3 (CR-M-4).
+- SPEC-M-2 / SO-2: criterion 1. The newest-body case runs for both list orders.
+- SO-3: criterion 3. The could-not-plan line goes to stderr; the test asserts stdout is empty.
+- SO-4: the comment on the line-end rule names the three splits it covers.
+
+Fix round 3 on #1855 (owner decision 2026-12-24, scope: the `set` rule only):
+
+- CR-M-4: criterion 4. The allow-list replaces the coarse rule in both scripts; red cases that only
+  told forms of the old rule apart are removed, `set -o errexit` and `set +x` move from green to
+  red. With the old rule put back, the new red cases fail (5 in the smoke suite, 7 in the drill
+  suite, measured at `da5e2f96`).
+- Correction in the same round: the rules match the bare word `set` (`\bset\b`), so nothing after
+  the word is read; red cases for `set>/dev/null +e` and a quoted `"set" +e`; the bare-`set` and tab
+  cases are dropped, and `set-output` is no longer green. With the previous patterns put back, the
+  two new cases fail in each suite (measured at `807c0e42`).
+
+Fix round 4 on #1855 (review set 4 on `807c0e42`; same owner decision and scope):
+
+- CR-M-5: criterion 4. `job-wiring.py` gains `--raw-forbid`, a `--forbid` on the same job with its
+  comment lines kept; no other option sees different text. The two `set` rules use it. New cases
+  per script: a line starting with `#` inside a quoted string that runs `set +e` (red), a
+  whole-line comment holding the word (red), one without it (green). The real jobs have no extra
+  raw hit. With the two rules back on `--forbid`, at `aa217b8f`: smoke 93 passed / 2 failed, drill
+  274 / 2 (the two comment red cases).
+- SPEC-L-1: the round 3 counts above name their commit. Re-measured at `aa217b8f`: the coarse rule
+  put back gives smoke 88 / 7 and drill 268 / 8; the first allow-list patterns put back give smoke
+  92 / 3 and drill 273 / 3.
+- CR LOW notes: a red case for `set-output` and a green case for `settings setup` (pins the
+  trailing `\b`) in each script; the `shopt` / `bash +e` note is answered by the boundary sentence
+  in criterion 4.
+
 ## L. Who may rotate the senior of a team
 
 Decision (owner, 2026-12-23): only ADMIN and MANAGER rotate the senior of a drop team. The role matrix
@@ -631,6 +714,11 @@ built after the write by the same read the caller would issue next.
 - A1 (J7): the `set +e` in `finish()` is checked by the order of the function's first lines, because every cleanup command carries its own `||` and no run fails without it.
 - A1 (J7): the rehearsal diagnostics are a separate step that runs only on failure; a green run does not execute them. They print only the rehearsal's own nginx ports (80, 443) and the containers of its compose projects `crm` and `crm-extraction`.
 - A1 (J7): the `fast-check` reason comes from PR #1829 (a fixed seed and run count make a CI failure replay locally); no size or registry test reads `version-pins.md`.
+- A1 (J8): the gate splits text on one line-end rule (CR, LF or CRLF) in `firstLine`, `stripNonProse` and `proseLines`; the Task, Plan and Skip texts it quotes come from line regexes that also stop at a CR; one CLI test feeds a CR into each of these texts and into the commit subject and asserts that none reaches the log or the summary.
+- A1 (J8): the guards match the bare word `set` and read nothing after it, on the job text with its comment lines kept (`--raw-forbid`; the other rules still read the job without them): the smoke job may hold no such word, the drill job only the line `set -euo pipefail`. The rule keeps an accidental or careless edit from switching errexit off through the word `set`. It is not a defence against a writer who disguises the command on purpose; review of the workflow diff is for that. Other ways to change errexit (`shopt`, `bash +e`) are outside this rule. `reset`, `offset`, `settings` and `setup` stay green; `set-output` (deprecated) is red. The rule is not anchored to a command: any comment or `echo` holding the word is red too, and that is accepted.
+- A1 (J8): the file-name check also covers the paths of the drift measurement (`compares` `paths` and `ownedAt`), because those names reach the same log and summary lines.
+- A1 (J8): the patch of a changed file is still split on LF only, because a diff's line prefix (`+`, `-` or a space) follows LF only.
+- A1 (J8): issue #1850 names three mutations; the stale-step note and the choice of the newest dropped body are proven by two separate mutations, so four are shown.
 - A1 (H2): the check runs over plain `ssh` with the restore drill's pinned host key rather than the drill's ssh action, so the remote output stays in a runner temp file and the job log holds only the verdict line. The interpreter accepts an exact repeat of the output and refuses a differing one.
 - A1 (H2): an invariant the code guarantees only from a given change judges rows created after that change was live on production (the end of the deploy that carried it is the cut-off in the SQL file); older rows are not judged. An income with a share whose amount was set by a direct admin edit (journalled on the share row) is not judged either, because that edit is not bounded by the income.
 - A1 (H2): the SQL lint is an allow-list (allowed statement lines, a fixed list of function names, computed proof lines), not a keyword deny-list.
@@ -698,3 +786,47 @@ built after the write by the same read the caller would issue next.
 - A1 (K): every user write reads the user once more after it commits, to answer the caller's read.
 - A1 (K): two existing real-database specs that build `UsersService` by hand now pass the real
   `UsersAccessService` and `TosService`, because a user write now builds the caller's read.
+
+## Follow-up #1862
+
+The required-checks guard (`scripts/devops/check-required-checks-file.py`, §M2 criterion 4) reads every form
+its description names. No workflow on `main` has any of these wrong shapes; `auto-merge-on-label.yml` gets one
+more term in its squash `if`. Each shape has one case in
+`scripts/devops/tests/test-check-required-checks-file.sh`, and the guard is green on the repository.
+
+1. CR-M-7: in both merge workflows the `if` of every squash step contains
+   `steps.<wait id>.outcome == 'success'` and holds only `<value> == '<text>'` terms joined by `&&`. So `||`,
+   `!`, `!=`, any function and `${{ }}` are refused, and the implicit `success()` stays. The value is read with
+   its continuation lines. A comment line at any indent stays in its step. When the resolve, wait or squash
+   step cannot be found, the guard fails.
+2. F1: a `branches` list at the indent of its key is read. A glob that covers `main` (`'**'`, `'m*'`) is
+   accepted; the last matching pattern decides, so a later `'!main'` is refused.
+3. F2: a `types` list must have `opened`, `synchronize` and `reopened`. A flow mapping under `on:` or under
+   the trigger, a quoted key in the trigger, or another indent is refused with a message that names the form
+   to write.
+4. F3: `--admin` is searched outside comments; a trailing comment is dropped only on a line without quotes or
+   backslashes. A trailing comment after a job `name:` is not part of the name.
+5. F4: the wait step sets `REQUIRED_CONTEXTS` once, from the `list` output of the resolve step.
+
+Review set 1 of PR #1867 added to these criteria:
+
+- To 1 (SR-M-1, CR-L-2): the wait step's `run` is exactly the call of `wait-required-checks.sh`, so its exit
+  status is the outcome of the step.
+- To 1 (SR-M-2, CR-L-2): a merge goes only through `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
+  line. A line that runs `gh pr merge`, or names the script in another form, is refused in every job.
+- To 2 and 3 (CR-M-1): a comma after the last item of a flow list is read, because prettier writes it. An
+  empty item elsewhere is refused.
+
+Boundary: the guard catches an accidental or careless edit of the two merge workflows and the list. It is a
+text check, not a defence against a writer who disguises a command on purpose. What covers that: a pull
+request that touches `.github/workflows/**` is never auto-merged.
+
+Assumptions:
+
+- A1 (#1862): a `branches` pattern with `?`, `+`, `[]` or a backslash is not evaluated: it does not cover
+  `main`, and with `!` it excludes it. No workflow uses one.
+- A1 (#1862): the squash `if` rule lists the allowed terms, not the refused ones, so an unknown form is
+  refused too. The old `continue-on-error` rule is gone: the outcome term is now always required.
+- A1 (#1862): the guard is a text check for accidental or careless edits, not for a command disguised on
+  purpose; for that, a pull request that touches `.github/workflows/**` is never auto-merged.
+- A1 (#1862): no YAML library: CI runs the guard with the runner's plain `python3`.
