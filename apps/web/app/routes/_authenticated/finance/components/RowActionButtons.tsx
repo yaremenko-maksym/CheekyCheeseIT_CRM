@@ -329,6 +329,7 @@ export function RowActionMenu({
         onClick={(e) => e.stopPropagation()}
         // An action may have given the focus to the form beside the list: it stays there.
         onCloseAutoFocus={(e) => {
+          // Stryker disable next-line OptionalChaining: a page always has an active element here.
           if (document.activeElement?.closest('[data-docked]')) e.preventDefault()
         }}
       >

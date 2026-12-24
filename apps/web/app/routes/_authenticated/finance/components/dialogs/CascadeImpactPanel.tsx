@@ -32,6 +32,7 @@ const DROP_DERIVATIVE_TYPES = new Set(['DROP_PENDING_PAYOUT', 'PAYOUT_DROP'])
 
 // Stryker disable StringLiteral: layout and colour only; happy-dom computes no layout.
 const ROW = 'space-y-1.5 px-3.5 py-3'
+const RECEIVER = 'text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere]'
 const MUTED = 'text-[13px] leading-[18px] text-muted-foreground'
 const NOTE = 'flex items-start gap-1.5 text-[13px] leading-[18px]'
 // Stryker restore StringLiteral
@@ -250,8 +251,7 @@ function DerivativeRow({ derivative: d }: { derivative: CascadeDerivativePlan })
     <li className={ROW} data-testid={`cascade-derivative-${d.id}`}>
       <div>
         <p className="text-[15px] font-semibold leading-5">{i18n._(TYPE_LABEL_MESSAGES[d.type])}</p>
-        {/* Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout. */}
-        {receiver && <p className={cn(MUTED, '[overflow-wrap:anywhere]')}>{receiver}</p>}
+        {receiver && <p className={RECEIVER}>{receiver}</p>}
       </div>
       {d.newAmount === null ? (
         <p className="text-[15px] leading-5 tabular-nums">

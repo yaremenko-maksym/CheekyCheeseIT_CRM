@@ -207,11 +207,13 @@ describe('from the detail of a row', () => {
   it.each([
     ['tablet', 'detail-attach-receipt', 'attach-receipt-sheet-submit'],
     ['mobile', 'detail-attach-receipt', 'attach-receipt-sheet-submit'],
+    ['tablet with a pane', 'detail-attach-receipt', 'attach-receipt-sheet-submit'],
     ['tablet', 'row-action-fix', 'edit-senior-income-resubmit'],
     ['tablet', 'row-action-edit', 'admin-edit-save'],
   ])('%s: %s opens %s', async (device, action, form) => {
     const isFix = action === 'row-action-fix'
-    env.device = device
+    env.device = device.split(' ')[0]!
+    env.wide = device.includes('pane')
     env.role = isFix ? 'SENIOR' : 'ADMIN'
     env.rows = [
       isFix ? { ...ROW, type: 'SENIOR_INCOME', status: 'REJECTED', receiverId: 'adm' } : ROW,

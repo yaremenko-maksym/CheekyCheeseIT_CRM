@@ -82,6 +82,7 @@ export function tellSaved({ kind, before, request, now, userId, refresh, locale 
           request: undo,
           form: { ...editFormOf(now), ...detailsOf(before, undo) },
           run: async () => {
+            // Stryker disable next-line ArrowFunction: no row is no row, `null` or `undefined`.
             const current = await financeApi.getTransaction(now.id).catch(() => null)
             if (!current || isOvertaken(undo, now, current)) throw new RowChangedError()
             return financeApi.adminUpdateTransaction(now.id, undo)

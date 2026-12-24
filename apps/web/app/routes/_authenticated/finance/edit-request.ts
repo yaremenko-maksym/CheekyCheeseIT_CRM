@@ -41,7 +41,7 @@ export const editFormOf = (tx: TransactionDto): EditForm => ({
 })
 
 /** «Замінити» was pressed and nothing is chosen yet: the stored receipt stays. */
-const isNothingChosen = (receipt: ReceiptState): boolean =>
+export const isNothingChosen = (receipt: ReceiptState): boolean =>
   !receipt.file && !receipt.documentId && !receipt.externalUrl
 
 export const isEdited = (form: EditForm, opened: EditForm): boolean =>

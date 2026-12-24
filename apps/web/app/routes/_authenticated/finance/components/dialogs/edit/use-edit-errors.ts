@@ -27,6 +27,7 @@ export function useCommonErrors(tx: TransactionDto, form: EditForm): EditErrors 
   return {
     amount: form.amount === editFormOf(tx).amount ? null : transactionAmountTextError(form.amount),
     receipt:
+      // Stryker disable next-line ConditionalExpression,StringLiteral: a removed receipt has no upload and no link, so the rules below pass it too.
       !receipt || receipt === 'removed'
         ? null
         : receipt.uploadId && !receipt.documentId

@@ -743,13 +743,15 @@ describe('after a check', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  async function lose(request: () => void) {
-    const { show, onClose } = open(ADMIN, row())
+  async function lose(request: () => void, tx = row()) {
+    const { show, onClose } = open(ADMIN, tx)
     request()
     press('admin-edit-save')
+    const confirm = screen.queryByTestId('edit-confirm-money-save')
+    if (confirm) fireEvent.click(confirm)
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     show(null)
-    show(row())
+    show(tx)
   }
 
   it('nothing was saved: what was typed is still there and can be saved', async () => {
@@ -771,10 +773,52 @@ describe('after a check', () => {
     await waitFor(() => expect(notes()).toHaveValue('Їхній опис'))
     expect(screen.getByTestId('edit-outcome')).toHaveTextContent('Перевірте транзакцію')
     expect(screen.getByTestId('edit-entered')).toHaveTextContent('Ви вводили:ОписНовий опис')
+    expect(screen.getByTestId('edit-outcome')).toHaveTextContent(
+      'Частину змін могли зберегти, або транзакцію змінили. Звірте значення, перш ніж зберігати ще раз.',
+    )
+    expect(screen.queryByTestId('edit-check')).toBeNull()
     fill(notes(), 'Разом')
     press('admin-edit-save')
     await waitFor(() => expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(2))
     expect(send.adminUpdateTransaction).toHaveBeenLastCalledWith('tx-1', { notes: 'Разом' })
+  })
+
+  it.each([
+    [row(), () => fill(notes(), ''), 'ОписБез опису'],
+    [
+      row(),
+      () => {
+        fill(amount(), '1300,5')
+        fill(screen.getByTestId('admin-edit-expense-category-input'), 'Офіс')
+        fill(screen.getByTestId('admin-edit-tx-date'), '2026-11-08')
+      },
+      'Сума1300,5КатегоріяОфісДата08.11.2026',
+    ],
+    [
+      row({ type: 'SALARY', salaryMonth: '2026-10' }),
+      () => fill(screen.getByTestId('admin-edit-salary-month'), '2026-09'),
+      'Місяць2026-09',
+    ],
+  ])('every value that was typed is named: %#', async (tx, type, text) => {
+    await lose(type, tx)
+    await settle('check', { ...tx, notes: 'Їхній опис', updatedAt: 't3' })
+    await waitFor(() =>
+      expect(screen.getByTestId('edit-entered')).toHaveTextContent(`Ви вводили:${text}`),
+    )
+  })
+
+  it('the currency too', async () => {
+    const user = userEvent.setup()
+    const { show, onClose } = open(ADMIN, row())
+    await user.click(screen.getByRole('combobox', { name: /Валюта/ }))
+    await user.click(await screen.findByRole('option', { name: 'EUR' }))
+    press('admin-edit-save')
+    press('edit-confirm-money-save')
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    show(null)
+    show(row())
+    await settle('check', row({ updatedAt: 't3' }))
+    expect(await screen.findByTestId('edit-entered')).toHaveTextContent('ВалютаEUR')
   })
 
   it('a removed receipt is no value to list', async () => {
@@ -1010,6 +1054,7 @@ describe('a form that is held or refused', () => {
       'Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.',
     )
     expect(screen.queryByTestId('edit-entered')).toBeNull()
+    expect(screen.queryByTestId('edit-check')).toBeNull()
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
   })
 
@@ -1178,8 +1223,20 @@ describe('the fields', () => {
 describe('the current receipt', () => {
   const stored = { receiptExternalUrl: LINK }
 
+  it('a picked file takes its place too', () => {
+    upload.mockReturnValue(new Promise(() => {}))
+    open(ADMIN, row(stored))
+    press('current-receipt-replace')
+    fireEvent.change(screen.getByTestId('receipt-input-file'), {
+      target: { files: [new File(['x'], 'чек.png', { type: 'image/png' })] },
+    })
+    expect(screen.getByTestId('current-receipt')).toHaveTextContent('буде замінено')
+  })
+
   it('opening the form leaves the focus on its first field', () => {
     open(ADMIN, row(stored))
+    expect(screen.queryByTestId('edit-spinner')).toBeNull()
+    expect(screen.getByTestId(ADMIN.submit)).toHaveAttribute('aria-busy', 'false')
     expect(amount()).toHaveFocus()
     expect(screen.getByRole('button', { name: 'Видалити чек' })).toBeInTheDocument()
   })

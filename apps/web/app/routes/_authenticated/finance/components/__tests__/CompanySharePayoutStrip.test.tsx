@@ -145,6 +145,20 @@ describe('CompanySharePayoutStrip', () => {
     expect(screen.getByTestId('company-share-cta-amount')).toHaveTextContent('740,00 USDT')
   })
 
+  it('follows the list: a new income is counted at once', () => {
+    const strip = (amount: string) => (
+      <CompanySharePayoutStrip
+        transactions={[makeTx({ amount, seniorSharePercent: 50 })]}
+        isLoading={false}
+        currentUserId={ME}
+        onOpen={vi.fn()}
+      />
+    )
+    const { rerender } = render(strip('100'), { wrapper: I18nTestProvider })
+    rerender(strip('300'))
+    expect(screen.getByTestId('company-share-cta-amount')).toHaveTextContent('150,00 USDT')
+  })
+
   it('shares of 0.70 and 0.105 print 0,81', () => {
     render(
       <CompanySharePayoutStrip

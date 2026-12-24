@@ -1,6 +1,6 @@
 /** Desktop «…» menu (§6.3, P11, A-4): one order, the primary money action first, key hints. */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -88,6 +88,12 @@ describe('RowActionMenu', () => {
     expect(screen.getByTestId('tx-row-validate-tx-1')).toBeInTheDocument()
     await user.click(screen.getByRole('menuitem', { name: /Відкрити/ }))
     expect(onOpen).toHaveBeenCalledWith(t)
+  })
+
+  it('closed with Escape: the focus goes back to its button', async () => {
+    const { user } = await openMenu(tx({}), 'ADMIN', handlers())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Інші дії' })).toHaveFocus())
   })
 
   it('a row with no action of its own still offers «Відкрити» only', async () => {

@@ -6,7 +6,7 @@ import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { storedFields } from '../../../edit-request'
 import { checkEdit, isConflict, isUnread, type EditWrite } from '../../../edit-writes'
-import { OfflineWriteError, RowWriteHeldError, SessionUncheckedError } from '../../../row-writes'
+import { SessionUncheckedError } from '../../../row-writes'
 
 // The body may be scrolled to its end when the answer comes.
 const showAlert = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
@@ -55,7 +55,7 @@ export function EditOutcomeAlert({ write, error }: { write: EditWrite; error: st
             ) : (
               <Trans>Транзакцію могли змінити. Читаємо, що в ній зараз.</Trans>
             )
-          ) : phase === 'check' && isConflict(write) ? (
+          ) : isConflict(write) ? (
             <Trans>
               Транзакцію тим часом змінили, тому ваші зміни не збережено. Звірте значення, перш ніж
               зберігати ще раз.
@@ -139,10 +139,5 @@ export function useFailureText(): (error: unknown) => string {
   return (error) =>
     error instanceof SessionUncheckedError
       ? t`Не вдалося перевірити вхід, тому нічого не надіслано. Спробуйте ще раз.`
-      : error instanceof OfflineWriteError || error instanceof RowWriteHeldError
-        ? error.message
-        : getApiErrorMessage(
-            error,
-            t`Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.`,
-          )
+      : getApiErrorMessage(error, t`Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.`)
 }

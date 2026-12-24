@@ -5,7 +5,7 @@ import type { TransactionDto } from '@crm/shared'
 import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-device-class'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { hasStoredReceipt, type EditForm } from '../../../edit-request'
+import { hasStoredReceipt, isNothingChosen, type EditForm } from '../../../edit-request'
 import { emptyReceiptState } from '../../ReceiptInput'
 import { ReceiptBlock } from '../create-transaction/ReceiptBlock'
 import { dropReceiptUpload } from '../create-transaction/receipt-upload'
@@ -34,7 +34,7 @@ export function EditReceipt({
   const finePointer = useMediaQuery(FINE_POINTER_QUERY)
   const isStored = hasStoredReceipt(tx)
   const isPicked = receipt !== null && receipt !== 'removed'
-  const isChosen = isPicked && (receipt.fileName !== '' || receipt.externalUrl !== '')
+  const isChosen = isPicked && !isNothingChosen(receipt)
 
   const block = (
     <ReceiptBlock
