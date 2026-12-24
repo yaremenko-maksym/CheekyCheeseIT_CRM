@@ -187,13 +187,13 @@ export function ResponsiveSheet({
   }
 
   const isBeside = docked && hasRoom
-  // Stryker disable all: layout only; happy-dom computes no layout.
   const panel = cn(
+    // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
     'flex w-full flex-col sm:max-w-[400px] lg:max-w-[420px] min-[90rem]:max-w-[480px]',
     // Under the top bar, and under every dialog the page opens.
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
     isBeside && 'top-[calc(var(--safe-top)+3.5rem)] z-40 shadow-none',
   )
-  // Stryker restore all
   return (
     <CloseContext.Provider value={close}>
       <Sheet open={open} onOpenChange={handleOpenChange} modal={!isBeside}>

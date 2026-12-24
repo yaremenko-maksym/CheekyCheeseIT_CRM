@@ -9,10 +9,9 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 
-// Stryker disable StringLiteral: layout and colour only; happy-dom computes no layout.
 // 44 px under a coarse pointer at every width, 36 px under a fine one.
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const BUTTON = 'mt-0 h-auto min-h-11 w-full whitespace-normal [@media(pointer:fine)]:min-h-9'
-// Stryker restore StringLiteral
 
 /**
  * A question of the money sheet: a card at the bottom edge on the phone, a 440 px dialog from 640.
@@ -68,13 +67,13 @@ export function ConfirmCard({
                 e.preventDefault()
                 onAct()
               }}
-              // Stryker disable all: layout and colour only; happy-dom computes no layout.
               className={cn(
                 BUTTON,
+                // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
                 'order-1 sm:order-2',
+                // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
                 destructive && 'bg-destructive text-white hover:bg-destructive/90',
               )}
-              // Stryker restore all
               data-testid={`${testId}-act`}
             >
               {act}

@@ -72,15 +72,16 @@ async function fetchVerify(transactionId: string): Promise<PublicVerify> {
 }
 
 // Labels with `context`: the same uk source carries a different en wording elsewhere in the CRM.
-// Stryker disable all: a Lingui macro needs a literal argument; an instrumented one fails to compile.
 const TYPE_LABEL = {
+  // Stryker disable next-line all: a Lingui macro needs a literal argument; an instrumented one fails to compile.
   SENIOR_INCOME: msg({
+    // Stryker disable next-line all: a Lingui macro needs a literal argument; an instrumented one fails to compile.
     message: 'Акт виконаних робіт (дохід сеньйора)',
+    // Stryker disable next-line all: a Lingui macro needs a literal argument; an instrumented one fails to compile.
     context: 'public-invoice',
   }),
   SALARY: msg`Виплата зарплати`,
 } satisfies Record<PublicVerify['type'], MessageDescriptor>
-// Stryker restore all
 
 const STATUS_LABEL = {
   PENDING: msg`Очікує підпису контрагента`,
@@ -92,68 +93,25 @@ const ROLE_LABEL = {
   COUNTERPARTY: msg`Контрагент`,
 } satisfies Record<PublicVerify['signatures'][number]['role'], MessageDescriptor>
 
-// Stryker disable StringLiteral: Tailwind class strings only (visual); the per-width screenshot fidelity check covers them.
-const COLUMN = 'mx-auto w-[min(100%_-_32px,800px)] sm:w-[min(100%_-_64px,800px)] print:w-full'
-const FOCUS =
-  'focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-primary'
-const ACTION = cn(
-  'h-auto min-h-11 rounded-[12px] py-2 shadow-none ps-3.5 pe-2.5 text-base leading-5 font-semibold whitespace-normal',
-  FOCUS,
-)
-const DOCUMENT = 'rounded-lg border border-border bg-card print:rounded-none print:border-0'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const SECTION = 'border-t border-border p-4 sm:px-6 print:px-0'
-const H2 = 'mb-2 text-[17px] leading-[22px] font-semibold'
-const FOOT = 'text-[13px] leading-[18px]'
-const SIG_GRID = 'sm:grid sm:grid-cols-[112px_minmax(0,1fr)_156px_100px] sm:gap-3'
-// Stryker disable next-line ObjectLiteral: emptying the class map only drops styling; covered by the screenshot fidelity check.
-const C = {
-  noticeIcon: 'mt-px size-5',
-  page: 'public-invoice min-h-dvh bg-background text-foreground',
-  header: 'border-b border-border bg-card print:border-0',
-  bar: 'grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center sm:min-h-16',
-  brand: 'flex items-center gap-2',
-  mark: 'size-7 text-primary print:text-foreground',
-  brandName: 'hidden text-[15px] leading-5 font-semibold sm:inline',
-  title:
-    'col-start-2 text-center text-[17px] leading-[22px] font-semibold outline-none sm:col-start-3 sm:text-end',
-  spacer: 'w-7 sm:hidden',
-  srOnly: 'sr-only',
-  main: 'pt-6 pb-8 sm:py-8 print:pt-4 print:pb-0',
-  actions: 'mb-4 grid grid-cols-2 gap-2 sm:grid-cols-[156px_120px] sm:justify-end print:hidden',
-  notice: 'grid grid-cols-[20px_minmax(0,1fr)] gap-3 p-4 sm:px-6 print:hidden',
-  minW0: 'min-w-0',
-  noticeTitle: 'text-[20px] leading-[26px] font-semibold tracking-[-0.01em]',
-  noticeHelp: 'mt-1 text-[15px] leading-5 text-muted-foreground',
-  retry: 'mt-3',
-  spin: 'animate-spin motion-reduce:animate-none',
-  enter: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200',
-  summary: 'grid min-h-[108px] content-center gap-3 p-4 break-inside-avoid sm:p-6 print:px-0',
-  pill: 'inline-flex items-center gap-1.5 justify-self-start rounded-full bg-surface px-2 py-1 print:bg-transparent print:px-0',
-  iconSigned: 'size-4 text-emerald-400 print:text-foreground',
-  iconPending: 'size-4 text-muted-foreground',
-  amountLine: 'flex min-h-[34px] flex-wrap items-baseline justify-between gap-x-2',
-  muted15: 'text-[15px] leading-5 text-muted-foreground',
-  amount:
-    'ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:break-word]',
-  dl: 'text-[15px] leading-5',
-  mono: 'font-mono text-[12px]',
-  table: 'block w-full text-[15px] leading-5',
-  thead: 'sr-only sm:not-sr-only sm:block',
-  headRow: 'border-b border-border py-2 text-muted-foreground',
-  th: 'text-start font-normal',
-  tbody: 'block divide-y divide-border',
-  row: 'grid gap-1.5 py-3 break-inside-avoid',
-  num: 'tabular-nums',
-  footer:
-    'flex min-h-[52px] flex-wrap justify-between gap-x-4 gap-y-0.5 border-t border-border p-4 text-muted-foreground sm:px-6 print:px-0',
-  detailRow:
-    'grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 border-border py-2 break-inside-avoid not-first:border-t sm:grid-cols-[148px_minmax(0,1fr)]',
-  muted: 'text-muted-foreground',
-  wrap: 'min-w-0 [overflow-wrap:anywhere]',
-  cell: 'grid grid-cols-[100px_minmax(0,1fr)] items-baseline gap-3 sm:block',
-  cellLabel: 'text-muted-foreground sm:hidden',
-}
-// Stryker restore StringLiteral
+const ACTION =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+  'h-auto min-h-11 rounded-[12px] py-2 shadow-none ps-3.5 pe-2.5 text-base leading-5 font-semibold whitespace-normal focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-primary'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+const DOCUMENT = 'rounded-lg border border-border bg-card print:rounded-none print:border-0'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+const SUMMARY = 'grid min-h-[108px] content-center gap-3 p-4 break-inside-avoid sm:p-6 print:px-0'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+const NOTICE_ICON = 'mt-px size-5'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+const MUTED = 'text-[15px] leading-5 text-muted-foreground'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+const MONO = 'font-mono text-[12px]'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+const WRAP = 'min-w-0 [overflow-wrap:anywhere]'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+const ACTIONS = 'mb-4 grid grid-cols-2 gap-2 sm:grid-cols-[156px_120px] sm:justify-end print:hidden'
 
 export function PublicInvoicePage({ transactionId }: { transactionId: string }) {
   const { t } = useLingui()
@@ -211,17 +169,17 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
     unavailable: {
       title: t`Рахунок недоступний`,
       help: t`Перевірте посилання або QR-код. За потреби попросіть відправника надіслати актуальне посилання.`,
-      icon: <FileX aria-hidden className={C.noticeIcon} />,
+      icon: <FileX aria-hidden className={NOTICE_ICON} />,
     },
     network: {
       title: t`Немає з’єднання`,
       help: t`Перевірте інтернет-з’єднання та спробуйте ще раз.`,
-      icon: <WifiOff aria-hidden className={C.noticeIcon} />,
+      icon: <WifiOff aria-hidden className={NOTICE_ICON} />,
     },
     service: {
       title: t`Сервіс перевірки тимчасово недоступний`,
       help: t`Спробуйте ще раз пізніше.`,
-      icon: <CircleAlert aria-hidden className={C.noticeIcon} />,
+      icon: <CircleAlert aria-hidden className={NOTICE_ICON} />,
     },
   }
   // Stryker disable next-line all: a Lingui macro needs a literal argument.
@@ -231,30 +189,40 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
     loading || (failure && busy) ? t`Перевіряємо рахунок` : failure ? notices[failure].title : ''
 
   return (
-    <div data-testid="invoice-verify-page" className={C.page}>
-      <header className={C.header}>
-        <div className={cn(COLUMN, C.bar)}>
-          <div className={C.brand}>
-            <BrandMark variant="flat" className={C.mark} />
-            <span aria-hidden className={C.brandName}>
+    <div
+      data-testid="invoice-verify-page"
+      className="public-invoice min-h-dvh bg-background text-foreground"
+    >
+      <header className="border-b border-border bg-card print:border-0">
+        <div className="mx-auto w-[min(100%_-_32px,800px)] sm:w-[min(100%_-_64px,800px)] print:w-full grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center sm:min-h-16">
+          <div className="flex items-center gap-2">
+            <BrandMark variant="flat" className="size-7 text-primary print:text-foreground" />
+            <span aria-hidden className="hidden text-[15px] leading-5 font-semibold sm:inline">
               CheekyCheeseIT
             </span>
           </div>
-          <h1 ref={headingRef} tabIndex={-1} className={C.title}>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="col-start-2 text-center text-[17px] leading-[22px] font-semibold outline-none sm:col-start-3 sm:text-end"
+          >
             <Trans>Перевірка рахунку</Trans>
           </h1>
-          <span aria-hidden className={C.spacer} />
+          <span aria-hidden className="w-7 sm:hidden" />
         </div>
       </header>
 
-      <p role="status" className={C.srOnly}>
+      <p role="status" className="sr-only">
         {announcement}
       </p>
 
-      <main className={cn(COLUMN, C.main)} aria-busy={loading || undefined}>
+      <main
+        className="mx-auto w-[min(100%_-_32px,800px)] sm:w-[min(100%_-_64px,800px)] print:w-full pt-6 pb-8 sm:py-8 print:pt-4 print:pb-0"
+        aria-busy={loading || undefined}
+      >
         <div
           data-testid="invoice-verify-actions"
-          className={cn(C.actions, !invoice && 'invisible')}
+          className={cn(ACTIONS, !invoice && 'invisible')}
           aria-hidden={!invoice || undefined}
           inert={!invoice || undefined}
         >
@@ -271,16 +239,24 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
         {loading ? (
           <LoadingDocument />
         ) : failure ? (
-          <section data-testid="invoice-verify-error" className={cn(DOCUMENT, C.notice)}>
+          <section
+            data-testid="invoice-verify-error"
+            className="rounded-lg border border-border bg-card print:rounded-none print:border-0 grid grid-cols-[20px_minmax(0,1fr)] gap-3 p-4 sm:px-6 print:hidden"
+          >
             {notices[failure].icon}
-            <div className={C.minW0}>
-              <h2 data-testid="invoice-verify-error-message" className={C.noticeTitle}>
+            <div className="min-w-0">
+              <h2
+                data-testid="invoice-verify-error-message"
+                className="text-[20px] leading-[26px] font-semibold tracking-[-0.01em]"
+              >
                 {notices[failure].title}
               </h2>
-              <p className={C.noticeHelp}>{notices[failure].help}</p>
+              <p className="mt-1 text-[15px] leading-5 text-muted-foreground">
+                {notices[failure].help}
+              </p>
               {failure !== 'unavailable' && (
                 <Button
-                  className={cn(ACTION, C.retry)}
+                  className="h-auto min-h-11 rounded-[12px] py-2 shadow-none ps-3.5 pe-2.5 text-base leading-5 font-semibold whitespace-normal focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-primary mt-3"
                   aria-disabled={busy || undefined}
                   aria-busy={busy || undefined}
                   onClick={onRetry}
@@ -289,7 +265,7 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
                     <LoaderCircle
                       aria-hidden
                       data-testid="invoice-verify-retry-spinner"
-                      className={C.spin}
+                      className="animate-spin motion-reduce:animate-none"
                     />
                   ) : (
                     <RotateCw aria-hidden />
@@ -314,58 +290,71 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
   const signaturesId = useId()
   const signed = invoice.status === 'SIGNED'
   const checked = new Date(checkedAt)
-  // Stryker disable all: a Lingui macro needs a literal argument; an instrumented one fails to compile.
   const columns = [
     t`Сторона`,
+    // Stryker disable next-line all: a Lingui macro needs a literal argument; an instrumented one fails to compile.
     t({ message: 'Підписант', context: 'public-invoice' }),
+    // Stryker disable next-line all: a Lingui macro needs a literal argument; an instrumented one fails to compile.
     t({ message: 'Дата підпису', context: 'public-invoice' }),
     t`Хеш PDF`,
   ]
-  // Stryker restore all
 
   return (
-    <article data-testid="invoice-verify-success" className={cn(DOCUMENT, C.enter)}>
-      <div className={C.summary}>
-        <p data-testid="invoice-verify-status-heading" className={cn(FOOT, C.pill)}>
+    <article
+      data-testid="invoice-verify-success"
+      className="rounded-lg border border-border bg-card print:rounded-none print:border-0 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
+    >
+      <div className={SUMMARY}>
+        <p
+          data-testid="invoice-verify-status-heading"
+          className="text-[13px] leading-[18px] inline-flex items-center gap-1.5 justify-self-start rounded-full bg-surface px-2 py-1 print:bg-transparent print:px-0"
+        >
           {signed ? (
             <CircleCheck
               aria-hidden
               data-testid="invoice-verify-icon-signed"
-              className={C.iconSigned}
+              className="size-4 text-emerald-400 print:text-foreground"
             />
           ) : (
-            <Clock aria-hidden className={C.iconPending} />
+            <Clock aria-hidden className="size-4 text-muted-foreground" />
           )}
           {i18n._(STATUS_LABEL[invoice.status])}
         </p>
-        <p className={C.amountLine}>
-          <span className={C.muted15}>
+        <p className="flex min-h-[34px] flex-wrap items-baseline justify-between gap-x-2">
+          <span className={MUTED}>
             <Trans>Сума</Trans>
           </span>
-          <strong data-testid="invoice-verify-amount" className={C.amount}>
+          <strong
+            data-testid="invoice-verify-amount"
+            className="ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:break-word]"
+          >
             {formatAmount(invoice.amount, invoice.currency)}
           </strong>
         </p>
       </div>
 
       <section aria-labelledby={detailsId} className={SECTION}>
-        <h2 id={detailsId} className={H2}>
+        <h2 id={detailsId} className="mb-2 text-[17px] leading-[22px] font-semibold">
           <Trans>Деталі рахунку</Trans>
         </h2>
-        <dl className={C.dl}>
+        <dl className="text-[15px] leading-5">
           <DetailRow label={t`Тип`}>{i18n._(TYPE_LABEL[invoice.type])}</DetailRow>
           <DetailRow label={t`ID транзакції`}>
-            <code className={C.mono}>{invoice.transactionId}</code>
+            <code className={MONO}>{invoice.transactionId}</code>
           </DetailRow>
         </dl>
       </section>
 
       <section aria-labelledby={signaturesId} className={SECTION}>
-        <h2 id={signaturesId} data-testid="invoice-verify-signatures-count" className={H2}>
+        <h2
+          id={signaturesId}
+          data-testid="invoice-verify-signatures-count"
+          className="mb-2 text-[17px] leading-[22px] font-semibold"
+        >
           <Trans>Підписи ({invoice.signatures.length} з 2)</Trans>
         </h2>
         {invoice.signatures.length === 0 ? (
-          <p className={C.muted15}>
+          <p className={MUTED}>
             <Trans>Підписів немає</Trans>
           </p>
         ) : (
@@ -375,29 +364,41 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
             role="table"
             aria-labelledby={signaturesId}
             data-testid="invoice-verify-signatures-table"
-            className={C.table}
+            className="block w-full text-[15px] leading-5"
           >
-            <thead role="rowgroup" className={C.thead}>
-              <tr role="row" className={cn(FOOT, SIG_GRID, C.headRow)}>
+            <thead role="rowgroup" className="sr-only sm:not-sr-only sm:block">
+              <tr
+                role="row"
+                className="text-[13px] leading-[18px] sm:grid sm:grid-cols-[112px_minmax(0,1fr)_156px_100px] sm:gap-3 border-b border-border py-2 text-muted-foreground"
+              >
                 {columns.map((label) => (
-                  <th key={label} role="columnheader" scope="col" className={C.th}>
+                  <th
+                    key={label}
+                    role="columnheader"
+                    scope="col"
+                    className="text-start font-normal"
+                  >
                     {label}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody role="rowgroup" className={C.tbody}>
+            <tbody role="rowgroup" className="block divide-y divide-border">
               {invoice.signatures.map((s, i) => (
-                <tr key={i} role="row" className={cn(C.row, SIG_GRID)}>
+                <tr
+                  key={i}
+                  role="row"
+                  className="grid gap-1.5 py-3 break-inside-avoid sm:grid sm:grid-cols-[112px_minmax(0,1fr)_156px_100px] sm:gap-3"
+                >
                   <SigCell label={columns[0]}>{i18n._(ROLE_LABEL[s.role])}</SigCell>
                   <SigCell label={columns[1]}>{s.signerName}</SigCell>
                   <SigCell label={columns[2]}>
-                    <time dateTime={s.signedAt} className={cn(FOOT, C.num)}>
+                    <time dateTime={s.signedAt} className="text-[13px] leading-[18px] tabular-nums">
                       {formatDate(s.signedAt, locale, 'dateTimeWithYear')}
                     </time>
                   </SigCell>
                   <SigCell label={columns[3]}>
-                    <code className={C.mono}>{s.pdfHashShort}</code>
+                    <code className={MONO}>{s.pdfHashShort}</code>
                   </SigCell>
                 </tr>
               ))}
@@ -406,14 +407,14 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
         )}
       </section>
 
-      <footer className={cn(FOOT, C.footer)}>
+      <footer className="text-[13px] leading-[18px] flex min-h-[52px] flex-wrap justify-between gap-x-4 gap-y-0.5 border-t border-border p-4 text-muted-foreground sm:px-6 print:px-0">
         <span>
           <Trans>CheekyCheeseIT CRM</Trans>
         </span>
         <time
           dateTime={checked.toISOString()}
           data-testid="invoice-verify-checked-at"
-          className={C.num}
+          className="tabular-nums"
         >
           {formatDate(checked, locale, 'dateTimeWithYear')}
         </time>
@@ -424,20 +425,20 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className={C.detailRow}>
-      <dt className={C.muted}>{label}</dt>
-      <dd className={C.wrap}>{children}</dd>
+    <div className="grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 border-border py-2 break-inside-avoid not-first:border-t sm:grid-cols-[148px_minmax(0,1fr)]">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={WRAP}>{children}</dd>
     </div>
   )
 }
 
 function SigCell({ label, children }: { label: string | undefined; children: ReactNode }) {
   return (
-    <td role="cell" className={C.cell}>
-      <span aria-hidden className={cn(FOOT, C.cellLabel)}>
+    <td role="cell" className="grid grid-cols-[100px_minmax(0,1fr)] items-baseline gap-3 sm:block">
+      <span aria-hidden className="text-[13px] leading-[18px] text-muted-foreground sm:hidden">
         {label}
       </span>
-      <span className={C.wrap}>{children}</span>
+      <span className={WRAP}>{children}</span>
     </td>
   )
 }
@@ -450,70 +451,104 @@ function LoadingDocument() {
   )
 }
 
-// Stryker disable all: aria-hidden loading placeholders (no test id, no text, no behaviour), visual only; covered by the loading screenshots against the frames.
-const SK = 'motion-reduce:animate-none'
+/** One grey line of the loading page. */
+function Line({ className }: { className: string }) {
+  return (
+    <Skeleton
+      // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+      className={cn('my-[3px] h-3 max-w-full', className)}
+    />
+  )
+}
 
-/** Neutral placeholders in the same tracks and row heights as the two-signature reference. */
-function LoadingBody() {
-  const line = (w: string, h = 'h-3') => (
-    <Skeleton className={cn(SK, 'my-[3px] max-w-full', w, h)} />
-  )
-  const heading = (w: string) => (
-    <div className="mb-2 flex min-h-[22px] items-center">{line(w, 'h-4')}</div>
-  )
-  const detail = (cls: string, w: string, h: string) => (
-    <div className={cn(C.detailRow, cls)}>
-      {line('w-[66px]')}
-      {line(w, h)}
-    </div>
-  )
+function SignatureLines() {
   return (
     <>
-      <div className={C.summary}>
-        <div className={C.pill}>{line('w-[136px]')}</div>
-        <div className="flex min-h-[34px] items-baseline justify-between gap-2">
-          {line('w-11')}
-          {line('w-[156px]', 'h-6')}
-        </div>
+      <div className="grid min-h-5 grid-cols-[100px_minmax(0,1fr)] gap-3 max-[351px]:min-h-[25px] sm:block">
+        <span className="sm:hidden">
+          <Line className="w-16" />
+        </span>
+        <Line className="w-[76px]" />
       </div>
-      <div className={SECTION}>
-        {heading('w-[126px]')}
-        <div>
-          {detail('max-[351px]:min-h-[76px]', 'w-[272px]', 'h-[34px] sm:h-3')}
-          {detail('min-h-[59px] sm:min-h-[38px]', 'w-[262px]', 'h-7 sm:h-3')}
-        </div>
+      <div className="grid min-h-5 grid-cols-[100px_minmax(0,1fr)] gap-3 max-[351px]:min-h-[25px] sm:block">
+        <span className="sm:hidden">
+          <Line className="w-16" />
+        </span>
+        <Line className="w-[132px]" />
       </div>
-      <div className={SECTION}>
-        {heading('w-[122px]')}
-        <div
-          className={cn(SIG_GRID, 'hidden min-h-[35px] items-center border-b border-border py-2')}
-        >
-          {[0, 1, 2, 3].map((k) => (
-            <span key={k}>{line('w-[62px]')}</span>
-          ))}
-        </div>
-        {[
-          'min-h-[123px] max-[351px]:min-h-[143px] sm:min-h-[45px]',
-          'min-h-[124px] border-t border-border max-[351px]:min-h-[144px] sm:min-h-[46px]',
-        ].map((cls) => (
-          <div key={cls} className={cn('grid content-start gap-1.5 py-3', cls, SIG_GRID)}>
-            {['w-[76px]', 'w-[132px]', 'w-[118px]', 'w-[58px]'].map((w) => (
-              <div
-                key={w}
-                className="grid min-h-5 grid-cols-[100px_minmax(0,1fr)] gap-3 max-[351px]:min-h-[25px] sm:block"
-              >
-                <span className="sm:hidden">{line('w-16')}</span>
-                {line(w)}
-              </div>
-            ))}
-          </div>
-        ))}
+      <div className="grid min-h-5 grid-cols-[100px_minmax(0,1fr)] gap-3 max-[351px]:min-h-[25px] sm:block">
+        <span className="sm:hidden">
+          <Line className="w-16" />
+        </span>
+        <Line className="w-[118px]" />
       </div>
-      <div className={cn(C.footer, 'max-[351px]:min-h-[89px] max-[351px]:content-start')}>
-        {line('w-[210px]')}
-        {line('w-[126px]')}
+      <div className="grid min-h-5 grid-cols-[100px_minmax(0,1fr)] gap-3 max-[351px]:min-h-[25px] sm:block">
+        <span className="sm:hidden">
+          <Line className="w-16" />
+        </span>
+        <Line className="w-[58px]" />
       </div>
     </>
   )
 }
-// Stryker restore all
+
+/** Neutral placeholders in the same tracks and row heights as the two-signature reference. */
+function LoadingBody() {
+  return (
+    <>
+      <div className={SUMMARY}>
+        <div className="inline-flex items-center gap-1.5 justify-self-start rounded-full bg-surface px-2 py-1 print:bg-transparent print:px-0">
+          <Line className="w-[136px]" />
+        </div>
+        <div className="flex min-h-[34px] items-baseline justify-between gap-2">
+          <Line className="w-11" />
+          <Line className="h-6 w-[156px]" />
+        </div>
+      </div>
+      <div className={SECTION}>
+        <div className="mb-2 flex min-h-[22px] items-center">
+          <Line className="h-4 w-[126px]" />
+        </div>
+        <div>
+          <div className="grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 border-border py-2 break-inside-avoid not-first:border-t sm:grid-cols-[148px_minmax(0,1fr)] max-[351px]:min-h-[76px]">
+            <Line className="w-[66px]" />
+            <Line className="h-[34px] w-[272px] sm:h-3" />
+          </div>
+          <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-3 border-border py-2 break-inside-avoid not-first:border-t sm:grid-cols-[148px_minmax(0,1fr)] min-h-[59px] sm:min-h-[38px]">
+            <Line className="w-[66px]" />
+            <Line className="h-7 w-[262px] sm:h-3" />
+          </div>
+        </div>
+      </div>
+      <div className={SECTION}>
+        <div className="mb-2 flex min-h-[22px] items-center">
+          <Line className="h-4 w-[122px]" />
+        </div>
+        <div className="sm:grid sm:grid-cols-[112px_minmax(0,1fr)_156px_100px] sm:gap-3 hidden min-h-[35px] items-center border-b border-border py-2">
+          <span>
+            <Line className="w-[62px]" />
+          </span>
+          <span>
+            <Line className="w-[62px]" />
+          </span>
+          <span>
+            <Line className="w-[62px]" />
+          </span>
+          <span>
+            <Line className="w-[62px]" />
+          </span>
+        </div>
+        <div className="grid content-start gap-1.5 py-3 min-h-[123px] max-[351px]:min-h-[143px] sm:min-h-[45px] sm:grid sm:grid-cols-[112px_minmax(0,1fr)_156px_100px] sm:gap-3">
+          <SignatureLines />
+        </div>
+        <div className="grid content-start gap-1.5 py-3 min-h-[124px] border-t border-border max-[351px]:min-h-[144px] sm:min-h-[46px] sm:grid sm:grid-cols-[112px_minmax(0,1fr)_156px_100px] sm:gap-3">
+          <SignatureLines />
+        </div>
+      </div>
+      <div className="flex min-h-[52px] flex-wrap justify-between gap-x-4 gap-y-0.5 border-t border-border p-4 text-muted-foreground sm:px-6 print:px-0 max-[351px]:min-h-[89px] max-[351px]:content-start">
+        <Line className="w-[210px]" />
+        <Line className="w-[126px]" />
+      </div>
+    </>
+  )
+}

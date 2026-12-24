@@ -30,12 +30,14 @@ const BLOCKING_WARNING_CODES = new Set(['NO_SHARE_SNAPSHOT', 'OBLIGATION_CURRENC
 const SENIOR_DERIVATIVE_TYPES = new Set(['SENIOR_PENDING_PAYOUT', 'SENIOR_INCOME'])
 const DROP_DERIVATIVE_TYPES = new Set(['DROP_PENDING_PAYOUT', 'PAYOUT_DROP'])
 
-// Stryker disable StringLiteral: layout and colour only; happy-dom computes no layout.
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const ROW = 'space-y-1.5 px-3.5 py-3'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const RECEIVER = 'text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere]'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const MUTED = 'text-[13px] leading-[18px] text-muted-foreground'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const NOTE = 'flex items-start gap-1.5 text-[13px] leading-[18px]'
-// Stryker restore StringLiteral
 
 interface CascadeImpactPanelProps {
   tx: TransactionDto

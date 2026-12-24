@@ -131,7 +131,10 @@ describe('PublicInvoicePage — loading', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Перевіряємо рахунок')
     expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true')
     // The placeholder is on screen and hidden from assistive technology.
-    expect(screen.getByTestId('invoice-verify-loading')).toHaveAttribute('aria-hidden', 'true')
+    const loading = screen.getByTestId('invoice-verify-loading')
+    expect(loading).toHaveAttribute('aria-hidden', 'true')
+    // The lines of the summary, the details, the table head, two signatures and the footer.
+    expect(loading.innerHTML.match(/animate-pulse/g)).toHaveLength(3 + 5 + 5 + 16 + 2)
     expect(screen.queryByRole('button', { name: 'Поділитися' })).not.toBeInTheDocument()
     expect(screen.getByTestId('invoice-verify-actions')).toHaveAttribute('inert')
   })

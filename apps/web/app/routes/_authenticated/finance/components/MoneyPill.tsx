@@ -129,14 +129,15 @@ export function MoneyPill() {
         data-phase={top.phase}
         aria-label={isSeveral ? undefined : look.name}
         onClick={() => void go(isSeveral ? focusFirstDraftRow : () => openDraft(top.id))}
-        // Stryker disable all: layout and colour only; happy-dom computes no layout.
         className={cn(
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
           'flex min-h-14 w-full items-center gap-3 rounded-[26px] border border-border bg-card px-4 py-1.5 text-left shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px] sm:w-80',
           // Фінанси has no floating button on the phone, so the pill takes the whole width there.
+          // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
           isOnFinance && 'max-sm:w-[calc(100vw-24px)]',
+          // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
           top.phase === 'failed' && 'border-destructive/60',
         )}
-        // Stryker restore all
       >
         {look.icon}
         <span className="min-w-0 flex-1">

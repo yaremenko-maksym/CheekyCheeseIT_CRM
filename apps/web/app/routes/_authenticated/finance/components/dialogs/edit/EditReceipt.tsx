@@ -69,12 +69,12 @@ export function EditReceipt({
         data-testid="current-receipt"
       >
         <span
-          // Stryker disable all: layout and colour only; happy-dom computes no layout.
           className={cn(
+            // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
             'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted/40',
+            // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
             receipt !== null && 'text-muted-foreground',
           )}
-          // Stryker restore all
         >
           <FileText className="h-5 w-5" aria-hidden />
         </span>

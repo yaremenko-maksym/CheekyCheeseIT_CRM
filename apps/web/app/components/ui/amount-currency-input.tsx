@@ -185,20 +185,22 @@ export function AmountCurrencyInput({
         <div className="flex min-h-14 items-baseline justify-center gap-2 sm:justify-start">
           {/* The wrapper is as wide as the number, so the currency stands right after it. */}
           <span
-            // Stryker disable all: layout and colour only; happy-dom computes no layout.
             className={cn(
+              // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
               'relative inline-block h-[52px] min-w-0 overflow-hidden whitespace-pre border-b-2 border-transparent font-bold tabular-nums after:invisible after:content-[attr(data-value)] focus-within:border-primary',
               // Below 360 px the number has 188 px beside the currency.
-              text.length > 9
-                ? 'text-[28px] min-[360px]:text-[34px]'
-                : text.length > 7
-                  ? 'text-[34px] min-[360px]:text-[44px]'
-                  : 'text-[44px]',
+              // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+              text.length <= 7 && 'text-[44px]',
+              // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+              text.length > 7 && text.length <= 9 && 'text-[34px] min-[360px]:text-[44px]',
+              // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+              text.length > 9 && 'text-[28px] min-[360px]:text-[34px]',
               // After the size: `cn` drops a line height that stands before it.
+              // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
               'leading-[50px]',
+              // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
               error && 'border-destructive',
             )}
-            // Stryker restore all
             // Stryker disable next-line ConditionalExpression,LogicalOperator: the width of the number only; happy-dom computes no layout.
             data-value={text || zero}
           >
@@ -237,12 +239,12 @@ export function AmountCurrencyInput({
           >
             <SelectTrigger
               // The longest code fits, so another currency moves nothing.
-              // Stryker disable all: layout and colour only; happy-dom computes no layout.
               className={cn(
+                // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
                 'h-11 w-fit min-w-[92px] shrink-0 justify-start gap-1 border-0 bg-transparent px-1 text-[22px] font-semibold shadow-none',
+                // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
                 disableCurrency && '[&>svg:last-child]:hidden',
               )}
-              // Stryker restore all
               aria-label={
                 disableCurrency ? t`Валюта: ${currency}, змінити не можна` : t`Валюта: ${currency}`
               }

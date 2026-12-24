@@ -28,15 +28,19 @@ import { dropReceiptUpload, startReceiptUpload, uploadFailure } from './receipt-
 /** The thumbnail is 44 CSS px; this covers a 3× screen. */
 const THUMB_EDGE = 132
 
-// Stryker disable StringLiteral: layout and colour only; happy-dom computes no layout.
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const SLOT = 'flex h-[60px] w-full items-center rounded-2xl border border-border'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const SMALL_BUTTON = 'h-11 shrink-0 px-3 text-[13px] font-semibold lg:pointer-fine:h-8'
 const ICON_BUTTON =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   'h-11 w-11 shrink-0 text-muted-foreground lg:pointer-fine:h-8 lg:pointer-fine:w-8'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const ACTION = 'h-11 text-base font-semibold'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const TEXT_BUTTON = cn(SMALL_BUTTON, 'mr-1 text-primary hover:text-primary')
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const REMOVE_BUTTON = cn(ACTION, 'text-destructive hover:text-destructive')
-// Stryker restore StringLiteral
 
 /**
  * The receipt of the add-transaction sheet: an empty picker, a chosen file or a link, all in one
@@ -125,19 +129,24 @@ export function ReceiptBlock({
     </Button>
   )
   const errorText = <ErrorText id={errorId} text={shownError} />
-  // Stryker disable all: layout and colour only; happy-dom computes no layout.
+  // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
   const pickerSlot = cn(SLOT, 'border-dashed', shownError && 'border-destructive')
   const fileFrame = cn(
+    // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
     'space-y-2 rounded-2xl',
     // The frame is drawn inside, so the row stays where it was.
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
     (isRefused || isFailed) && 'pb-2 shadow-[inset_0_0_0_1px_var(--destructive)]',
   )
   const fileSlot = cn(
     SLOT,
+    // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
     'gap-2.5 px-2',
-    isRefused || isFailed ? 'border-transparent' : shownError && 'border-destructive',
+    // Stryker disable next-line BooleanLiteral,ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+    !isRefused && !isFailed && shownError && 'border-destructive',
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+    (isRefused || isFailed) && 'border-transparent',
   )
-  // Stryker restore all
 
   return (
     <div ref={rootRef} role="group" aria-label={t`Чек`} data-testid="receipt-block">
@@ -426,13 +435,13 @@ function LinkSlot({
   )
   const shownError = error ?? link.error
   const inputId = useId()
-  // Stryker disable all: layout and colour only; happy-dom computes no layout.
   const slot = cn(
     SLOT,
+    // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
     'gap-2.5 pl-3 focus-within:ring-2 focus-within:ring-ring',
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
     shownError && 'border-destructive',
   )
-  // Stryker restore all
   return (
     <div className="space-y-2">
       <div className={slot}>

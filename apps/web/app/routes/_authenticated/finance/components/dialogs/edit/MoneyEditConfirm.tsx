@@ -14,10 +14,10 @@ import { signedAmount, signedMoney } from '../../../draft-view'
 import type { Currency } from '../create-transaction/shared'
 import { storedTxDate } from '../changed-tx-date'
 
-// Stryker disable StringLiteral: layout and colour only; happy-dom computes no layout.
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const BUTTON = 'mt-0 h-auto min-h-11 w-full whitespace-normal [@media(pointer:fine)]:min-h-9'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const ROW = 'flex items-baseline justify-between gap-4'
-// Stryker restore StringLiteral
 
 export interface StoredMoney {
   amount: number

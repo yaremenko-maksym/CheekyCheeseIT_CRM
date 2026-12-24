@@ -5,13 +5,14 @@ import { Button } from '@/components/ui/button'
 import { CrmDialogFooter } from '@/components/ui/crm-dialog'
 import { cn } from '@/lib/utils'
 
-// Stryker disable StringLiteral: layout and colour only; happy-dom computes no layout.
 const FOOTER =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   'pointer-coarse:[&>button]:min-h-11 sm:has-[>button~button]:[&>button]:flex-1 sm:has-[>button~button]:[&>button]:px-2'
 const PENDING =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   'aria-disabled:cursor-default aria-disabled:bg-secondary aria-disabled:text-muted-foreground'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const SPINNER = 'absolute -left-4 top-1/2 -mt-1.5 size-3! animate-spin'
-// Stryker restore StringLiteral
 
 /** Two buttons share the footer in halves from the tablet up; the phone stacks them. */
 export function WriteDialogFooter({ children }: { children: ReactNode }) {

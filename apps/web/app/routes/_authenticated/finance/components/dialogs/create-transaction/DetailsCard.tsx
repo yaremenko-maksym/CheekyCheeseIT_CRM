@@ -29,14 +29,20 @@ export function DetailsCard({
 
   // The description grows with its text up to the CSS maximum, then scrolls inside.
   const notesRef = useRef<HTMLTextAreaElement>(null)
-  // Stryker disable all: happy-dom computes no layout, `scrollHeight` is always 0 there.
-  useEffect(() => {
-    const el = notesRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`
-  }, [notes])
-  // Stryker restore all
+  useEffect(
+    // Stryker disable next-line BlockStatement: happy-dom computes no layout, `scrollHeight` is always 0 there.
+    () => {
+      const el = notesRef.current
+      // Stryker disable next-line ConditionalExpression,BooleanLiteral: happy-dom computes no layout, `scrollHeight` is always 0 there.
+      if (!el) return
+      // Stryker disable next-line StringLiteral: happy-dom computes no layout, `scrollHeight` is always 0 there.
+      el.style.height = 'auto'
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: happy-dom computes no layout, `scrollHeight` is always 0 there.
+      if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`
+    },
+    // Stryker disable next-line ArrayDeclaration: happy-dom computes no layout, `scrollHeight` is always 0 there.
+    [notes],
+  )
 
   return (
     <section aria-labelledby="create-transaction-details" className="space-y-2">

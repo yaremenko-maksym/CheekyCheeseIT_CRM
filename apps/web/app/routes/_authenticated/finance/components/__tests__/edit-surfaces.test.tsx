@@ -24,7 +24,7 @@ import { resetCreateDrafts, sendCreate } from '../../create-drafts'
 import { clearSavedRow } from '../../open-saved-row'
 import { editFormOf, type EditRequest } from '../../edit-request'
 import { checkEdit, resetEdits, sendEdit, useEditRequest, useShownEdit } from '../../edit-writes'
-import { SERVER_LIMIT_MS, resetRowWrites } from '../../row-writes'
+import { RowChangedError, SERVER_LIMIT_MS, resetRowWrites } from '../../row-writes'
 import { MoneyPill } from '../MoneyPill'
 import { RowStatusPill } from '../TransactionList'
 import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
@@ -32,6 +32,7 @@ import { answers, content, http, noAnswer, tx } from '../../__tests__/draft-fixt
 
 const plain = (el: HTMLElement) => (el.textContent ?? '').replace(/\s/g, ' ')
 const pill = () => screen.getByTestId('edit-pill')
+const announced = () => screen.getAllByRole('status').map(plain).join('')
 const NOON = new Date(2026, 11, 20, 12, 0).getTime()
 /** What axios reports when no answer came. */
 const lostAnswer = { isAxiosError: true }
@@ -93,6 +94,7 @@ describe('the pill of an edit', () => {
     showPill()
     edit(5, {}, { amount: 250, currency: 'EUR' })
     expect(pill()).toHaveAttribute('data-phase', 'saving')
+    expect(announced()).not.toContain('Зберігаємо')
     expect(plain(pill())).toBe('Зберігаємо зміниВитрата −250,00 EURВідкрити')
     expect(pill()).toHaveAccessibleName(/^Зберігаємо зміни: Витрата −250,00\sEUR\. Відкрити$/)
     fireEvent.click(pill())
@@ -105,6 +107,7 @@ describe('the pill of an edit', () => {
     await fail(http(400))
     expect(pill()).toHaveAttribute('data-phase', 'failed')
     expect(plain(pill())).toBe('Зміни не збереженоВитрата −100,00 USD12:05Відкрити')
+    expect(announced()).toBe('Зміни не збережено, Витрата −100,00 USD')
     expect(pill()).toHaveAccessibleName(
       /^Зміни не збережено: Витрата −100,00\sUSD, надіслано о 12:05\. Відкрити$/,
     )
@@ -125,6 +128,22 @@ describe('the pill of an edit', () => {
     expect(again).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(again)
     expect(getTransaction).toHaveBeenCalledTimes(reads + 1)
+  })
+
+  it('no answer yet, or a refusal whose row could not be read: no button to check', async () => {
+    showPill()
+    getTransaction.mockReturnValue(new Promise(() => {}))
+    await edit(5).fail(lostAnswer)
+    expect(pill()).toHaveAttribute('data-phase', 'unknown')
+    expect(screen.queryByTestId('edit-pill-check')).not.toBeInTheDocument()
+
+    act(() => resetEdits())
+    act(() => resetRowWrites())
+    getTransaction.mockRejectedValue(lostAnswer)
+    await edit(6).fail(new RowChangedError())
+    expect(pill()).toHaveAttribute('data-phase', 'check')
+    expect(plain(pill())).toContain('Не вдалося перевірити')
+    expect(screen.queryByTestId('edit-pill-check')).not.toBeInTheDocument()
   })
 
   it('is not there while the form is on screen, nor for another person', () => {

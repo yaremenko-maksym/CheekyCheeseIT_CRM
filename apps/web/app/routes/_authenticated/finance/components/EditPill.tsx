@@ -28,15 +28,19 @@ const ICON = {
   check: HelpCircle,
 }
 
-// Stryker disable all: colour only; happy-dom computes no layout.
+// Stryker disable next-line ObjectLiteral: layout and colour only; happy-dom computes no layout.
 const ICON_COLOR = {
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   saving: 'animate-spin text-muted-foreground motion-reduce:animate-none',
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   failed: 'text-destructive',
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   unchanged: 'text-destructive',
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   unknown: 'text-primary',
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   check: 'text-primary',
 }
-// Stryker restore all
 
 /** What each state of an edit is called, in the pill and on the row. */
 export function useEditStateText(): (write: EditWrite) => string {
@@ -75,13 +79,14 @@ export function EditPill({
   const Icon = ICON[phase]
   return (
     <div
-      // Stryker disable all: layout and colour only; happy-dom computes no layout.
       className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
         'w-full rounded-[26px] border border-border bg-card shadow-lg sm:w-80',
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
         isWide && 'max-sm:w-[calc(100vw-24px)]',
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
         Icon === AlertCircle && 'border-destructive/60',
       )}
-      // Stryker restore all
     >
       <button
         type="button"
@@ -95,7 +100,11 @@ export function EditPill({
         onClick={() => onOpen(() => openEdit(write.tx.id))}
         className="flex min-h-14 w-full items-center gap-3 rounded-[26px] px-4 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px]"
       >
-        <Icon aria-hidden className={cn('h-6 w-6 shrink-0', ICON_COLOR[phase])} />
+        <Icon
+          aria-hidden
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+          className={cn('h-6 w-6 shrink-0', ICON_COLOR[phase])}
+        />
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium leading-5">{title}</span>
           <span className="flex flex-wrap gap-x-2 text-[13px] leading-5 text-muted-foreground tabular-nums">

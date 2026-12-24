@@ -1138,6 +1138,9 @@ describe('a form that is held or refused', () => {
 
   it('a removed receipt has no upload to stop', () => {
     open(ADMIN, row({ receiptExternalUrl: LINK }))
+    expect(screen.getByRole('button', { name: 'Видалити чек' })).toBe(
+      screen.getByTestId('current-receipt-remove'),
+    )
     press('current-receipt-remove')
     press('current-receipt-keep')
     press('current-receipt-remove')

@@ -28,16 +28,19 @@ import { emptyReceiptState, type ReceiptState } from '../../ReceiptInput'
 // The other synthetic option, `DIVIDEND`, left with the company account.
 export type DialogTxType = TransactionType
 
-// Stryker disable all: field sizes and colours only; happy-dom computes no layout.
 /** A field of the sheet: 48 px, 16 px text (iOS zooms into anything smaller). */
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 export const FIELD = 'h-12 bg-secondary/40 text-base'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 export const FIELD_LABEL = 'text-[13px] text-muted-foreground'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 export const FIELD_ERROR = 'text-[13px] text-destructive'
 /** The label and the value of one «Деталі» row. */
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 export const ROW_LABEL = 'w-[88px] shrink-0 pl-4 text-[13px] font-normal text-muted-foreground'
 export const ROW_VALUE =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   'h-12 min-w-0 flex-1 rounded-lg border-0 bg-transparent px-3 text-base shadow-none focus-visible:ring-inset'
-// Stryker restore all
 
 export function typeLabel(t: DialogTxType, i18n: { _: (d: MessageDescriptor) => string }): string {
   return i18n._(typeLabelMessage(t))

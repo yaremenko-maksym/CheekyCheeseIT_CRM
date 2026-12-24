@@ -79,14 +79,14 @@ function DraftRow({ draft }: { draft: CreateDraft }) {
       aria-label={t`Відкрити чернетку ${amount}, надіслано о ${time}`}
       data-testid="draft-row"
       data-phase={draft.phase}
-      // Stryker disable all: layout and colour only; happy-dom computes no layout.
       className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
         'flex min-h-14 w-full items-center gap-3 rounded-lg border px-4 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        isUnknown
-          ? 'border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15'
-          : 'border-destructive/40 bg-destructive/10 hover:bg-destructive/15',
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+        isUnknown && 'border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15',
+        // Stryker disable next-line BooleanLiteral,ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+        !isUnknown && 'border-destructive/40 bg-destructive/10 hover:bg-destructive/15',
       )}
-      // Stryker restore all
     >
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap gap-x-2 text-[15px] font-semibold leading-6 tabular-nums">
@@ -94,7 +94,10 @@ function DraftRow({ draft }: { draft: CreateDraft }) {
           <span className="font-normal text-muted-foreground">{time}</span>
         </span>
         <span className="flex flex-wrap gap-x-2 text-[13px] leading-5">
-          <span className={isUnknown ? 'text-amber-300' : 'text-destructive'}>
+          <span
+            // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+            className={isUnknown ? 'text-amber-300' : 'text-destructive'}
+          >
             {draft.isChecking ? (
               <Trans>Перевіряємо вхід</Trans>
             ) : isUnchecked ? (
@@ -123,6 +126,11 @@ export function useCreateLabel(label: string): string {
   return n === 0 ? label : `${label}, ${tValues(NEED_ATTENTION, { n })}`
 }
 
+/** The badge of two drafts and more, with its number in it. */
+const MANY =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+  '-right-2 -top-2 h-[18px] min-w-[18px] px-1 text-center text-[11px] font-semibold leading-[18px] tabular-nums'
+
 /** A dot on the create button for one waiting draft, a number from two. */
 export function DraftsBadge() {
   const n = useCreateDrafts().filter(isUnresolved).length
@@ -131,14 +139,12 @@ export function DraftsBadge() {
     <span
       aria-hidden="true"
       data-testid="drafts-badge"
-      // Stryker disable all: layout and colour only; happy-dom computes no layout.
       className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
         'absolute rounded-full bg-destructive text-white ring-2 ring-background',
-        n === 1
-          ? '-right-1 -top-1 size-2.5'
-          : '-right-2 -top-2 h-[18px] min-w-[18px] px-1 text-center text-[11px] font-semibold leading-[18px] tabular-nums',
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+        n === 1 ? '-right-1 -top-1 size-2.5' : MANY,
       )}
-      // Stryker restore all
     >
       {n > 1 && n}
     </span>
