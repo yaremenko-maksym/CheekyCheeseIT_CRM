@@ -6,7 +6,8 @@
 
 /**
  * Tracks, px. Email never goes under `MIN_EMAIL`. `tech` is a minimum: while «Технології» shows, it
- * takes everything the other tracks leave, so the names are read before «+N».
+ * takes everything the other tracks leave, so the names are read before «+N». 144 px, so a 1280 px
+ * window has the column also where the scrollbars take 34 px of it.
  */
 export const TRACK = {
   user: 220,
@@ -14,7 +15,7 @@ export const TRACK = {
   roleTouch: 150,
   archived: 124,
   added: 136,
-  tech: 170,
+  tech: 144,
   telegram: 128,
   actions: 84,
   actionsTouch: 124,

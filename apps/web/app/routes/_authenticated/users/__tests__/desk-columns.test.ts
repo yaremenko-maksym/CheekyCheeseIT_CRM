@@ -27,20 +27,18 @@ describe('deskColumns: fine pointer, the Email track never under 240 px', () => 
     [428 + 240, 'email'],
     [428 + 136 + 240 - 1, 'email'],
     [428 + 136 + 240, 'email added'],
-    [428 + 136 + 170 + 240 - 1, 'email added'],
-    [428 + 136 + 170 + 240, 'email added tech'],
-    [428 + 136 + 170 + 128 + 240 - 1, 'email added tech'],
-    [428 + 136 + 170 + 128 + 240, 'email added tech telegram'],
+    [428 + 136 + 144 + 240 - 1, 'email added'],
+    [428 + 136 + 144 + 240, 'email added tech'],
+    [428 + 136 + 144 + 128 + 240 - 1, 'email added tech'],
+    [428 + 136 + 144 + 128 + 240, 'email added tech telegram'],
   ])('at %i px: %s', (width, expected) => {
     expect(set(fine(width))).toBe(expected)
   })
 
-  // SOL-U3R2-M-1: the table reserves its scrollbar gutter, so the width is the same for a short and
-  // a long list. With a 15 px classic scrollbar a 1280 viewport measures 967 px, always.
-  it('a 1280 viewport with a classic scrollbar (967 px) stays one column short of an overlay one', () => {
-    expect(set(fine(967))).toBe('email added')
-    expect(set(fine(973))).toBe('email added')
-    expect(set(fine(974))).toBe('email added tech')
+  // The page and the table card both keep the room of a scrollbar: a 1280 viewport measures 982 px
+  // with overlay scrollbars, 952 with classic ones of 15 px and 948 with 17 px. One set for all.
+  it.each([982, 952, 948])('a 1280 viewport, %i px: the same columns', (width) => {
+    expect(set(fine(width))).toBe('email added tech')
   })
 
   it('1280 viewport (982 px): «Додано» and «Технології»; 1440 (1142 px): Telegram too', () => {
@@ -61,10 +59,10 @@ describe('deskColumns: fine pointer, the Email track never under 240 px', () => 
 
   // Email keeps its 240 px and «Технології» takes everything the other tracks leave.
   it.each([
-    [974, false, 170],
+    [948, false, 144],
     [982, false, 178],
-    [1101, false, 297],
-    [1102, false, 170],
+    [1075, false, 271],
+    [1076, false, 144],
     [1142, false, 210],
     [1230, false, 298],
     [1142, true, 214],
@@ -74,8 +72,8 @@ describe('deskColumns: fine pointer, the Email track never under 240 px', () => 
   })
 
   it('gives «Технології» its minimum before the table is measured and while it is not shown', () => {
-    expect(fine(null).techWidth).toBe(170)
-    expect(fine(726).techWidth).toBe(170)
+    expect(fine(null).techWidth).toBe(144)
+    expect(fine(726).techWidth).toBe(144)
   })
 
   it('never shows «Додано» in the fine stacked set', () => {
@@ -99,10 +97,10 @@ describe('deskColumns: coarse pointer', () => {
   it('from the 1280 viewport width: the budget again, with 124 px for the actions', () => {
     // 220 + 124 + 124 = 468: «Технології» would leave Email 208 px, so only «Додано» joins.
     expect(set(coarse(982))).toBe('email added')
-    expect(set(coarse(468 + 136 + 170 + 240 - 1))).toBe('email added')
-    expect(set(coarse(468 + 136 + 170 + 240))).toBe('email added tech')
+    expect(set(coarse(468 + 136 + 144 + 240 - 1))).toBe('email added')
+    expect(set(coarse(468 + 136 + 144 + 240))).toBe('email added tech')
     expect(coarse(982).touch).toBe(true)
-    expect(coarse(468 + 136 + 170 + 240 + 30).techWidth).toBe(200)
+    expect(coarse(468 + 136 + 144 + 240 + 30).techWidth).toBe(174)
   })
 
   it('is not the stacked touch set before the table is measured', () => {
