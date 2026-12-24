@@ -68,6 +68,17 @@ describe('confirmOnboardingStep', () => {
     expect(qc.getQueryData(['onboarding-status'])).toEqual({ requiresTos })
     expect(qc.getQueryState(['onboarding-status'])?.isInvalidated).toBe(true)
   })
+
+  it('asks for the account and the status again, and for nothing else', async () => {
+    const qc = new QueryClient()
+    for (const key of [['auth', 'me'], ['onboarding-status'], ['projects']])
+      qc.setQueryData(key, {})
+
+    await confirmOnboardingStep(qc, 'u1', {})
+
+    expect(qc.getQueryState(['auth', 'me'])?.isInvalidated).toBe(true)
+    expect(qc.getQueryState(['projects'])?.isInvalidated).toBe(false)
+  })
 })
 
 describe('useOnboardingGate', () => {

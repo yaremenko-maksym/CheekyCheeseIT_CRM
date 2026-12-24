@@ -153,6 +153,13 @@
   color: b60205
   description: 'Monthly backup restore drill failed or could not run'
 
+# Audit H2. Same fallback-channel reasoning: the nightly finance invariant
+# alert (finance-invariants-nightly.yml) lands here when
+# TELEMETRY_ISSUES_PAT is absent.
+- name: finance-invariants-red
+  color: b60205
+  description: 'Nightly read-only finance invariant check found violations or could not run'
+
 - name: pm-blocker
   color: FF0000
   description: 'Agent wrote .blocked.md — Master must resolve it'

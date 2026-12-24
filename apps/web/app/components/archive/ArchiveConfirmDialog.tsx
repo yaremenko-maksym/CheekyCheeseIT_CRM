@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useArchiveImpact, useArchiveEntity, type EntityType } from '@/hooks/use-archive'
 import type { ArchiveImpact } from '@crm/shared'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
+import { DetachedSeniors } from '@/components/archive/DetachedSeniors'
 import { UserArchiveImpact } from '@/components/archive/UserArchiveImpact'
 
 /**
@@ -88,10 +89,7 @@ function renderImpactText(
             />
           </Trans>{' '}
           {impact.seniorWillBeDetached ? (
-            <Trans>
-              Активних сеньйорів буде від’єднано від команди без архівації:{' '}
-              {impact.seniorName || '—'}.
-            </Trans>
+            <DetachedSeniors names={impact.seniorName || '—'} />
           ) : (
             <Trans>Активного сеньйора в команді немає.</Trans>
           )}
@@ -166,7 +164,6 @@ export function ArchiveConfirmDialog({
 }) {
   const { t, i18n } = useLingui()
   const { data: impact, isLoading } = useArchiveImpact(entityType, entityId)
-  const mutation = useArchiveEntity(entityType, entityId)
   const [typed, setTyped] = useState('')
 
   // Drop-archive round 2 (B3): team archive expects different confirm
@@ -174,6 +171,7 @@ export function ArchiveConfirmDialog({
   // teams ask for the drop name. Fall back to entityName when impact
   // hasn't loaded or the type isn't a team.
   const isDropTeam = entityType === 'team' && impact?.type === 'team' && impact.teamType === 'DROP'
+  const mutation = useArchiveEntity(entityType, entityId, isDropTeam)
   const expected =
     confirmName ??
     (entityType === 'team' && impact?.type === 'team'
@@ -258,10 +256,7 @@ export function ArchiveConfirmDialog({
           <Button
             variant="destructive"
             disabled={!matches || mutation.isPending}
-            onClick={async () => {
-              await mutation.mutateAsync()
-              onClose()
-            }}
+            onClick={() => mutation.mutate(undefined, { onSuccess: onClose })}
             data-testid="archive-confirm-submit"
           >
             <Trans>Архівувати</Trans>

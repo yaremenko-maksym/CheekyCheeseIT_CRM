@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { describe, expect, it, vi } from 'vitest'
+import { ZodError } from 'zod'
 import type { SessionUser } from '@crm/shared'
 import { SignedContractsController } from './signed-contracts.controller'
 
@@ -53,6 +54,25 @@ describe('SignedContractsController.sign — impersonatorId propagation (SR-H-1)
     expect(service.sign).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'junior-1', impersonatorId: 'admin-1' }),
     )
+  })
+
+  it('a malformed body under impersonation still reaches the refusal that writes the audit row', async () => {
+    const service = { sign: vi.fn().mockResolvedValue({}) }
+
+    await makeController(service).sign({ userId: 'someone' }, impersonated, mkReq())
+
+    expect(service.sign).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'junior-1', impersonatorId: 'admin-1' }),
+    )
+  })
+
+  it('a malformed body of the signer is refused before the service', async () => {
+    const service = { sign: vi.fn() }
+
+    await expect(
+      makeController(service).sign({ userId: 'someone' }, junior, mkReq()),
+    ).rejects.toBeInstanceOf(ZodError)
+    expect(service.sign).not.toHaveBeenCalled()
   })
 
   it('passes null when the session is not impersonated', () => {

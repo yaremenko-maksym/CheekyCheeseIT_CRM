@@ -8,10 +8,10 @@ vi.mock('@/hooks/use-archive', () => ({ useUnarchiveEntity }))
 
 import { TeamUnarchiveHeaderButton } from '../components/TeamUnarchiveHeaderButton'
 
-function renderButton() {
+function renderButton(isDropTeam = false) {
   return render(
     <I18nTestProvider>
-      <TeamUnarchiveHeaderButton teamId="t1" />
+      <TeamUnarchiveHeaderButton teamId="t1" isDropTeam={isDropTeam} />
     </I18nTestProvider>,
   )
 }
@@ -29,7 +29,12 @@ describe('TeamUnarchiveHeaderButton', () => {
     const btn = screen.getByTestId('team-unarchive-button')
     expect(btn.textContent).toBe('Відновити')
     expect(btn.hasAttribute('disabled')).toBe(false)
-    expect(useUnarchiveEntity).toHaveBeenCalledWith('team', 't1')
+    expect(useUnarchiveEntity).toHaveBeenCalledWith('team', 't1', false)
+  })
+
+  it('tells the hook when the team belongs to a drop', () => {
+    renderButton(true)
+    expect(useUnarchiveEntity).toHaveBeenCalledWith('team', 't1', true)
   })
 
   it('click triggers the unarchive mutation with an empty payload', () => {
