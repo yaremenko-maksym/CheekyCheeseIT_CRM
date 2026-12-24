@@ -5,7 +5,7 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { hasFailed } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale } from './HomeStates'
+import { HomeError, HomePage, HomeStale, isFirstLoad } from './HomeStates'
 
 /** Home of an HR: three recruiting counts. The API answers 403 to any role but HR and ADMIN. */
 export function HRDashboard() {
@@ -16,7 +16,7 @@ export function HRDashboard() {
   const retry = () => void refetch()
 
   return (
-    <HomePage testId="hr-dashboard-hub">
+    <HomePage testId="hr-dashboard-hub" loading={isFirstLoad(query)}>
       {hasFailed(query) ? (
         <HomeError testId="hr-kpi-error" onRetry={retry} busy={isFetching} />
       ) : (

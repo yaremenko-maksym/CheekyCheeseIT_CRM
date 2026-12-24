@@ -20,11 +20,33 @@ export const isFirstLoad = (
 ): boolean => query.isLoading && !hasFailed(query)
 
 /** The scroll pane of Home; the notice about a lost connection stands above every block. */
-export function HomePage({ testId, children }: { testId: string; children: ReactNode }) {
+export function HomePage({
+  testId,
+  loading,
+  children,
+}: {
+  testId: string
+  /** The first load: said to a screen reader, which cannot see the placeholders. */
+  loading: boolean
+  children: ReactNode
+}) {
   const online = useOnline()
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 min-[360px]:px-4 sm:px-5 lg:px-6">
-      <div data-testid={testId} className="mx-auto max-w-7xl space-y-5">
+      <div
+        data-testid={testId}
+        aria-busy={loading || undefined}
+        className="mx-auto max-w-7xl space-y-5"
+      >
+        {/* The title in the bar of the shell is not a heading. */}
+        <h1 className="sr-only">
+          <Trans>Дашборд</Trans>
+        </h1>
+        {loading && (
+          <p role="status" className="sr-only">
+            <Trans>Завантаження дашборда</Trans>
+          </p>
+        )}
         {!online && <OfflineNotice testId="home-offline" />}
         {children}
       </div>

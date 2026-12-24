@@ -1281,6 +1281,10 @@ msgstr "Не вдалося створити дропа — дані залиш�
 msgid "Не вдалося прочитати вакансію — перевірте поля нижче."
 msgstr "Не вдалося прочитати вакансію — перевірте поля нижче."
 
+#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
+msgid "Завантаження дашборда"
+msgstr "Завантаження дашборда"
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Додайте хоча б одну нотатку про досягнення"
 msgstr "Додайте хоча б одну нотатку про досягнення"
@@ -1691,6 +1695,7 @@ msgid "Опублікувати нову версію умов (v{0})?"
 msgstr "Опублікувати нову версію умов (v{0})?"
 
 #: apps/web/app/lib/nav-model.ts
+#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
 msgid "Дашборд"
 msgstr "Дашборд"
 

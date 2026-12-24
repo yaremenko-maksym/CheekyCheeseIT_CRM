@@ -12,7 +12,7 @@ import { SettleSeniorPayoutDialog } from '@/routes/_authenticated/finance/compon
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { hasFailed } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale } from './HomeStates'
+import { HomeError, HomePage, HomeStale, isFirstLoad } from './HomeStates'
 
 type PayAction = 'settle' | 'confirm' | 'salary'
 
@@ -35,7 +35,7 @@ export function AdminDashboard() {
   const txOf = (action: PayAction) => (paying?.action === action ? paying.tx : null)
 
   return (
-    <HomePage testId="admin-dashboard-hub">
+    <HomePage testId="admin-dashboard-hub" loading={isFirstLoad(query)}>
       {failed ? (
         <HomeError testId="admin-kpi-error" onRetry={retry} busy={isFetching} />
       ) : (

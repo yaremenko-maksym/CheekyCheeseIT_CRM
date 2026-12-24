@@ -4,7 +4,7 @@
  */
 import type { ComponentType, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AdminActiveTransaction, TransactionDto } from '@crm/shared'
@@ -222,6 +222,28 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     )
     expect(plain(grid)).not.toMatch(/\d/)
     expect(screen.queryByTestId(`${prefix}-kpi-grid`)).not.toBeInTheDocument()
+  })
+
+  it('a screen reader hears that the page loads, until it has loaded or failed', async () => {
+    answers[summary] = HANG
+    show(Dashboard)
+    const hub = screen.getByTestId(`${prefix}-dashboard-hub`)
+    expect(screen.getByRole('status')).toHaveTextContent(/^Завантаження дашборда$/)
+    expect(hub).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Дашборд$/)
+    cleanup()
+
+    answers[summary] = { ADMIN, SENIOR, DROP, HR }[_role]
+    show(Dashboard)
+    await screen.findByTestId(`${prefix}-kpi-grid`)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByTestId(`${prefix}-dashboard-hub`)).not.toHaveAttribute('aria-busy')
+    cleanup()
+
+    answers[summary] = FAIL
+    show(Dashboard)
+    await screen.findByTestId(`${prefix}-kpi-error`)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('error: one card in place of the figures; the retry brings them', async () => {

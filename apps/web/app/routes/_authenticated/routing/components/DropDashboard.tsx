@@ -116,7 +116,7 @@ export function DropDashboard() {
   )
 
   return (
-    <HomePage testId="drop-dashboard-hub">
+    <HomePage testId="drop-dashboard-hub" loading={loading}>
       {loading ? (
         showSkeleton && (
           <>

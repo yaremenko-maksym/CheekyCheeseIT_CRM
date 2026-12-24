@@ -1281,6 +1281,10 @@ msgstr "Could not create the drop — the form keeps your data, try again"
 msgid "Не вдалося прочитати вакансію — перевірте поля нижче."
 msgstr "Could not read the vacancy — check the fields below."
 
+#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
+msgid "Завантаження дашборда"
+msgstr "Loading the dashboard"
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Додайте хоча б одну нотатку про досягнення"
 msgstr "Add at least one achievement note"
@@ -1691,6 +1695,7 @@ msgid "Опублікувати нову версію умов (v{0})?"
 msgstr "Publish new Terms version (v{0})?"
 
 #: apps/web/app/lib/nav-model.ts
+#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
 msgid "Дашборд"
 msgstr "Dashboard"
 

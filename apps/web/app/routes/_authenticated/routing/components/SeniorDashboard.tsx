@@ -94,7 +94,7 @@ export function SeniorDashboard() {
   )
 
   return (
-    <HomePage testId="senior-dashboard-hub">
+    <HomePage testId="senior-dashboard-hub" loading={loading}>
       {loading ? (
         showSkeleton && (
           <>
