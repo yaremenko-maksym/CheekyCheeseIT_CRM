@@ -228,12 +228,25 @@ describe('TeamDetailHeader action gates', () => {
   it.each(['DROP', 'SENIOR'] as const)(
     'passes the type of an archived %s team to unarchive',
     (type) => {
-      renderHeader({ team: makeTeam({ type, archivedAt: '2026-04-01T00:00:00.000Z' }) })
+      renderHeader({
+        team: makeTeam({ type, archivedAt: '2026-04-01T00:00:00.000Z' }),
+        isDropTeam: type === 'DROP',
+        dropOwner: type === 'DROP' ? member('d1', 'DROP', 'Drop One') : null,
+      })
       expect(screen.getByTestId('unarchive-stub').getAttribute('data-drop')).toBe(
         String(type === 'DROP'),
       )
     },
   )
+
+  it("no unarchive on an archived drop's team without an active drop: the API can only refuse it", () => {
+    renderHeader({
+      team: makeTeam({ type: 'DROP', archivedAt: '2026-04-01T00:00:00.000Z' }),
+      isDropTeam: true,
+    })
+    expect(q('unarchive-stub')).toBeNull()
+    expect(q('team-archive-button')).toBeNull()
+  })
 
   it.each<Role>(['ADMIN', 'MANAGER'])(
     '%s on an archived team sees unarchive bound to the team, not archive',
