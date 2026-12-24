@@ -205,7 +205,8 @@ is allowed; its figures never appear in public logs.
    ONLY` with `statement_timeout` and `lock_timeout`, under `ON_ERROR_STOP`, ending in `ROLLBACK`;
    SELECT only; the database name is confirmed in the same session and a wrong one is refused. The session
    runs as the built-in role `pg_read_all_data`, proves it, and proves the database holds finance rows
-   (`HAS_ROWS=true`). `row_security=off` makes a table under row-level security raise an error rather
+   (`HAS_ROWS=true`: `transactions` holds rows). An invariant over a table without rows judges nothing;
+   an empty `payout_requests` table is a legitimate state, so it is not part of the proof. `row_security=off` makes a table under row-level security raise an error rather
    than return filtered rows. The statement timeout is 15 s; the remote timeout is shorter than the ssh
    timeout, and that is shorter than the job's.
 3. Each invariant is a named query that returns a violation count, included only where the current code
@@ -249,6 +250,47 @@ is allowed; its figures never appear in public logs.
 - J5. A red signal is true: the post-merge alert does not fire for a run that the next merge cancelled.
 - J6. The `Verdict: APPROVE` line of a security review does not satisfy the Flow Gate `Review` step and does
   not lift a code-reviewer's `Verdict: BLOCK` (seen on PR #1820); its `Verdict: BLOCK` still counts.
+
+### J7. Guard follow-ups
+
+Follow-ups left by the merged audit PRs. Each item was first reproduced on `main`.
+
+1. `test-check-runner-variable.sh` has the seven cases of issue #1842, each proven by removing the
+   reader rule it pins.
+2. `deploy-alert.yml` alerts on a `Deploy` run whose job hit its own `timeout-minutes` and names that
+   job `(timed out)`; a run superseded on its concurrency group stays silent unless a job really
+   failed; any other cancel alerts. The alert reacts only to this repository's own Deploy runs,
+   started by one of the events `deploy.yml` has (a list the guard test compares with its `on:`).
+   An unreadable job list or annotation, a non-object item, or a non-string name or message alerts.
+   The decision is `scripts/devops/deploy-alert-decide.py` with red and green cases, and no step it
+   touches discards stderr.
+3. Flow Gate: stricter marker parsing. A body with a security-marker line, parsed or not (status-word prose excepted), is not
+   the code review, and its `Verdict: APPROVE` does not count as one. The review bodies of the last
+   15 or more merged PRs give the same result as before. A failing Review step quotes the line that
+   made it drop an APPROVE. `code-reviewer.md` rule 3 states it in one sentence: "Start no line with
+   `Security review` unless it states a status such as `not needed`, and put no verdict on that line".
+4. The `security-reviewer` and `code-reviewer` prompts show the review posted as `COMMENT`.
+5. `check-scheduled-workflows.py` outside GitHub Actions, without `ALERT_REPO`, or with `--dry-run`
+   prints the verdicts and reads or writes no issue; the scheduled run is unchanged. Both have tests.
+6. Every issue label of `check-scheduled-workflows.py` and every default label of
+   `post-merge-alert.sh` is declared in `.github/labels.yml`, checked by the existing label test.
+7. The restore-drill guard also covers workflow-level `defaults:` / `env:` (quoted or spaced keys
+   too), steps writing `$GITHUB_ENV` / `$GITHUB_PATH`, quoted or spaced step keys, flow-style YAML
+   (a flow value on its own line too), and the `set +e` that opens `finish()`; each has a red case.
+   Both guards refuse a YAML complex key and `set +o errexit`. The post-deploy smoke guard refuses
+   the word `secrets` in its job and at the top level, and `continue-on-error` / `shell` as a quoted,
+   spaced or flow-style key; each has a red case.
+8. A failed mutation sweep's text names what is unknown and never opens like a clean night.
+9. The comments on the cancelled post-merge alert point to J5, not J1.
+10. `version-pins.md` records the exact `fast-check` pin with its reason.
+11. `docs/runbooks/human-only.md` has the `CI_RUNNER` / `CI_RUNNER_TRUSTED` entry.
+12. The extraction rehearsal prints its own listening ports with their process and the state of its
+    own compose projects' containers when it fails; no env, no logs.
+13. The finance invariant check's `HAS_ROWS` proof requires rows in `transactions` only: an empty
+    `payout_requests` table is a legitimate state. In the CI controls, `transactions` with rows and an
+    empty `payout_requests` ends `ok`, and an empty `transactions` still ends `not_run`. The query
+    prints `PAYOUT_ROWS=true|false`; a missing or malformed line is `not_run`, and `false` keeps `ok`
+    with a note that payout_requests is empty and its invariants judged nothing.
 
 ## M. Runner selection
 
@@ -407,6 +449,16 @@ trusted jobs that check out a pull request are reviewed one by one.
 - A1 (M1): the Flow Gate jobs (`flow-gate.yml` `gate` and `owner_verdict`, `flow-gate-relay.yml` `relay`) use `CI_RUNNER_TRUSTED` although they hold no secret and no write scope, because they decide whether a PR can merge. The guard allows `CI_RUNNER_TRUSTED` for any job and does not enforce this choice.
 - A1 (M1): a guard-test pin counts for the allow-list when the pin file has the job's literal `runs-on:` line; the guard checks the line, not which test case reads it.
 - A1 (M1): the guard reads workflows line by line (no YAML parser, like the neighbouring guards). A `permissions:` value it cannot read counts as write, a line under `jobs:` that is not a job fails, any reusable-workflow call fails, and so do a YAML anchor or alias and a quoted or spaced `runs-on`, `permissions`, `uses` or `secrets` key; block scalar text (`run: |`) is not checked for those.
+- A1 (J7): a cancelled `Deploy` run alerts unless a job annotation shows it was superseded on its own concurrency group (`deploy-production`); a manual or unknown cancel alerts too. A job counts as timed out on a `timed_out` conclusion or the annotation "has exceeded the maximum execution time", the shape of run 51371263528 and of public runs. Of the last 200 `Deploy` runs, 58 were cancelled and all 58 classify as superseded, so the rule adds no alert to them. `deploy-alert.yml` gains `checks: read` to read the annotations.
+- A1 (J7): when the job list or an annotation cannot be read, or an item in it is not a JSON object, or a job name or annotation message is not a string, the deploy alert fires with the generic leg `deploy` and the error in the log. A job that really failed alerts even when the run was superseded; a cancelled run with no jobs alerts. CR and LF in `failed_legs` become spaces.
+- A1 (J7): a line that starts as the security marker (any case, leading markup or a list number, a short gap such as `(round 2)`, with or without a separator) makes its body a security review for the Flow Gate, and that body's `Verdict: APPROVE` is not the code review. The one exception is prose: the text after the line's first separator anywhere on the line (the text after the marker when there is no separator) starts with a status word (`not needed`, `not required`, `not applicable`, `not requested`, `needed`, `required`, `n/a`, `pending`, `covered`, `skipped`, `dispatched`, `delegated`), or the text right after the marker starts with a plain negative (`not needed`, `not required`, `not applicable`, `not requested`, `n/a`, `skipped`); and the line holds no verdict word (approve, block, pass, fail, reject, lgtm). `Security review: no findings`, `Security review covered: auth`, `Security review: not approved` and `| Security review | pass |` still count; `Security review - not needed` and `Security review of the X change: not required` do not. A failing Review step quotes the line (cut to 100 characters) when it did not count an APPROVE because of it. On the reviews of 30 merged PRs (#1810-#1845, 159 bodies) the rule marks the same 45 bodies as main and counts the same 41 code APPROVEs.
+- A1 (J7): the reviewer-prompt examples also change the posted body's first line from `Code Review: APPROVE` to `Verdict: APPROVE`, the line the Flow Gate reads; `autotest.md` has the same example and is outside this item.
+- A1 (J7): inside GitHub Actions with no `ALERT_REPO`, `check-scheduled-workflows.py` prints the verdicts, reads and writes no issue, and exits 2, so the misconfigured scheduled run is red.
+- A1 (J7): the existing label test also reads `post-merge-alert.sh`'s default labels; four were undeclared (`backup-stale`, `resume-perf-broken`, `mutants-surviving`, `signal-plus-deploy-broken`) and are declared, because all four kinds alert through the fallback channel.
+- A1 (J7): `scripts/devops/tests/lib/job-wiring.py` gains `--top-forbid`, and a top-level key after the `jobs:` block now counts as top level (it was read as part of the last job). The post-deploy smoke guard therefore forbids the word `secrets` in its job and at the top level (dot or bracket access, `toJSON(secrets)`), and refuses `continue-on-error` or `shell` as a quoted, spaced or flow-style key. The drill guard reads a quoted or spaced key (`"defaults":`, `env :`, `if :`) as the key itself and refuses a flow value that starts on its own line. Both guards refuse a YAML complex key (`? key`) and `set +o errexit`.
+- A1 (J7): the `set +e` in `finish()` is checked by the order of the function's first lines, because every cleanup command carries its own `||` and no run fails without it.
+- A1 (J7): the rehearsal diagnostics are a separate step that runs only on failure; a green run does not execute them. They print only the rehearsal's own nginx ports (80, 443) and the containers of its compose projects `crm` and `crm-extraction`.
+- A1 (J7): the `fast-check` reason comes from PR #1829 (a fixed seed and run count make a CI failure replay locally); no size or registry test reads `version-pins.md`.
 - A1 (H2): the check runs over plain `ssh` with the restore drill's pinned host key rather than the drill's ssh action, so the remote output stays in a runner temp file and the job log holds only the verdict line. The interpreter accepts an exact repeat of the output and refuses a differing one.
 - A1 (H2): an invariant the code guarantees only from a given change judges rows created after that change was live on production (the end of the deploy that carried it is the cut-off in the SQL file); older rows are not judged. An income with a share whose amount was set by a direct admin edit (journalled on the share row) is not judged either, because that edit is not bounded by the income.
 - A1 (H2): the SQL lint is an allow-list (allowed statement lines, a fixed list of function names, computed proof lines), not a keyword deny-list.

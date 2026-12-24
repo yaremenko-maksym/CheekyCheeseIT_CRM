@@ -2,7 +2,7 @@
 """Wiring assertions on a GitHub Actions workflow, for guard tests.
 
   job-wiring.py <workflow.yml> --anchor RE [--job NAME] [--require RE]...
-                [--forbid RE]... [--top-require RE]...
+                [--forbid RE]... [--top-require RE]... [--top-forbid RE]...
                 [--step-require 'STEP_RE::RE']... [--require-line LITERAL]...
                 [--line-count 'N::LITERAL']... [--count 'N::RE']...
 
@@ -10,8 +10,8 @@ Splits the file into jobs (keys indented two spaces under `jobs:`), drops
 comment lines, and picks the job whose text matches --anchor (the step that
 must not disappear). Fails when no job matches, when that job is not named
 --job, when a --require does not match that job, when a --forbid does, or when
-a --top-require does not match the text before `jobs:` (triggers,
-concurrency), or when the first step (`      - ` item) of that job matching
+a --top-require does not match the top level (triggers, concurrency, and any
+top-level key, before or after `jobs:`), when a --top-forbid does, or when the first step (`      - ` item) of that job matching
 STEP_RE lacks RE. Regexes are MULTILINE.
 --require-line pins a whole line verbatim (leading/trailing blanks ignored) and
 fails unless it occurs exactly once in the job, so changing or duplicating the
@@ -33,6 +33,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--require", action="append", default=[])
     ap.add_argument("--forbid", action="append", default=[])
     ap.add_argument("--top-require", action="append", default=[])
+    ap.add_argument("--top-forbid", action="append", default=[])
     ap.add_argument("--step-require", action="append", default=[])
     ap.add_argument("--require-line", action="append", default=[])
     ap.add_argument("--line-count", action="append", default=[])
@@ -53,6 +54,8 @@ def check(workflow_text: str, argv: list) -> tuple:
         if re.match(r"^jobs:\s*$", line):
             in_jobs = True
             continue
+        if in_jobs and re.match(r"^[^\s-]", line):
+            in_jobs, cur = False, None  # a top-level key after the jobs block
         if not in_jobs:
             top.append(line)
             continue
@@ -69,6 +72,9 @@ def check(workflow_text: str, argv: list) -> tuple:
     for rx in a.top_require:
         if not re.search(rx, top_text, flags):
             fails.append(f"FAIL: workflow triggers/top level lack /{rx}/")
+    for rx in a.top_forbid:
+        if re.search(rx, top_text, flags):
+            fails.append(f"FAIL: workflow top level must not contain /{rx}/")
     hits = [(n, "\n".join(b)) for n, b in jobs.items() if re.search(a.anchor, "\n".join(b), flags)]
     if not hits:
         return None, fails + [f"FAIL: no job runs /{a.anchor}/"]

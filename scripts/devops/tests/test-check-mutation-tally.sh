@@ -180,7 +180,7 @@ assert_red_signal "reports exist but cannot be parsed — unverified, not clean"
 
 assert_red_signal "a failed sweep leg is red even when the reports it did upload are clean" \
   --contains "result=failure" \
-  --contains "but a sweep leg failed (result=failure)" \
+  --contains "sweep did not complete (result=failure) — the night is unverified" \
   --contains "reason=incomplete" \
   -- env SWEEP_RESULT=failure node "$GUARD" "$ALL_KILLED"
 
@@ -262,9 +262,21 @@ assert_red_signal "every package reported, survivors found, a leg still failed: 
 
 assert_red_signal "every package reported, nothing survived, a leg failed: still red, and says so" \
   --contains "reason=incomplete" \
-  --contains "every package reported and nothing survived, but a sweep leg failed" \
+  --contains "detail=sweep did not complete (result=failure) — the night is unverified: a failed leg's report can be partial, so mutants it did not reach are unknown; reported so far: 0 surviving" \
   --not-contains "nothing was verified" \
+  --not-contains "nothing survived" \
   -- env SWEEP_RESULT=failure node "$GUARD" "$ALL_FOUR"
+
+# Audit J7: a failed sweep where every package has a report but one is unparsed: the
+# unparsed one is the unknown, and "nothing was verified" would be false.
+dir="$(new_named_reports j7-unparsed -crm-inference.report.json -crm-api.report.json -crm-web.report.json)"
+printf '{}\n' >"$dir/mutation-report-x/-crm-shared.report.json"
+assert_red_signal "a failed sweep with one unparsed report names that as the unknown, not 'nothing was verified'" \
+  --contains "reason=incomplete" \
+  --contains "detail=sweep did not complete (result=failure) — the night is unverified: what the unparsed report(s) measured is unknown; the packages that did report: 0 surviving mutant(s) across 3 report(s)" \
+  --contains "; 1 report(s) could not be parsed" \
+  --not-contains "nothing was verified" \
+  -- env SWEEP_RESULT=failure node "$GUARD" "$dir"
 
 assert_green "FAILED_STEPS does not change a green night" \
   --contains "result=success" \
