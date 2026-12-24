@@ -173,7 +173,8 @@ jobs:
       # non-zero after exhausting its own retry budget).
       - name: Squash and merge
         id: squash
-        if: steps.pipeline_files.outputs.touches_workflows == 'false'
+        # No status function here: the implicit success() keeps the squash off after any failed step.
+        if: steps.pipeline_files.outputs.touches_workflows == 'false' && steps.wait_checks.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

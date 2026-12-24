@@ -5,6 +5,7 @@
                 [--forbid RE]... [--top-require RE]... [--top-forbid RE]...
                 [--step-require 'STEP_RE::RE']... [--require-line LITERAL]...
                 [--line-count 'N::LITERAL']... [--count 'N::RE']...
+                [--raw-forbid RE]...
 
 Splits the file into jobs (keys indented two spaces under `jobs:`), drops
 comment lines, and picks the job whose text matches --anchor (the step that
@@ -17,6 +18,10 @@ STEP_RE lacks RE. Regexes are MULTILINE.
 fails unless it occurs exactly once in the job, so changing or duplicating the
 line is caught, not only deleting it. --line-count does the same for a line
 that must occur exactly N times; --count counts the lines matching RE.
+--raw-forbid works like --forbid on the same job with its comment lines kept:
+inside a multi-line quoted shell string a line starting with `#` is data, and
+the shell runs what follows the closing quote. Only --raw-forbid sees those
+lines; job boundaries and every other option are unchanged.
 A text check, not a YAML parser: enough to fail when a step or a guard
 condition is deleted, which is what a wiring test is for.
 check(text, argv) is the same check on workflow text, for wiring-walk.py.
@@ -38,6 +43,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--require-line", action="append", default=[])
     ap.add_argument("--line-count", action="append", default=[])
     ap.add_argument("--count", action="append", default=[])
+    ap.add_argument("--raw-forbid", action="append", default=[])
     return ap
 
 
@@ -48,9 +54,12 @@ def line_rx(lit: str) -> str:
 def check(workflow_text: str, argv: list) -> tuple:
     """Returns (job name or None, failure lines); no failure lines means wired."""
     a = parser().parse_args(argv)
-    lines = [l for l in workflow_text.splitlines() if not l.lstrip().startswith("#")]
-    top, jobs, cur, in_jobs = [], {}, None, False
-    for line in lines:
+    top, jobs, raw, cur, in_jobs = [], {}, {}, None, False
+    for line in workflow_text.splitlines():
+        if line.lstrip().startswith("#"):
+            if in_jobs and cur is not None:
+                raw[cur].append(line)  # comment lines: seen only by --raw-forbid
+            continue
         if re.match(r"^jobs:\s*$", line):
             in_jobs = True
             continue
@@ -62,10 +71,11 @@ def check(workflow_text: str, argv: list) -> tuple:
         m = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
         if m:
             cur = m.group(1)
-            jobs[cur] = []
+            jobs[cur], raw[cur] = [], []
             continue
         if cur is not None:
             jobs[cur].append(line)
+            raw[cur].append(line)
     flags = re.MULTILINE
     top_text = "\n".join(top)
     fails = []
@@ -108,6 +118,10 @@ def check(workflow_text: str, argv: list) -> tuple:
     for rx in a.forbid:
         if re.search(rx, text, flags):
             fails.append(f"FAIL: job '{name}' must not contain /{rx}/")
+    raw_text = "\n".join(raw[name])
+    for rx in a.raw_forbid:
+        if re.search(rx, raw_text, flags):
+            fails.append(f"FAIL: job '{name}' with comment lines kept must not contain /{rx}/")
     return name, fails
 
 
