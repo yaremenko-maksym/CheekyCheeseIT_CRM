@@ -151,6 +151,12 @@ export function dismissUpload(id: string): void {
   commit(entries.filter((e) => e !== entry))
 }
 
+/** Drops every upload (a changed account): the names and the retries are the previous one's. */
+export function clearUploads(): void {
+  entries.forEach(({ attempt }) => attempt.release())
+  commit([])
+}
+
 export function subscribeUploads(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)

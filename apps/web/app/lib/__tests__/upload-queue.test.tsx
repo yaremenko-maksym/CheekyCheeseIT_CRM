@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isReloadHeld } from '@/lib/reload-guard'
 import {
   UPLOAD_HOLD_CAP_MS,
+  clearUploads,
   dismissFailedUploads,
   dismissUpload,
   enqueueUpload,
@@ -275,5 +276,19 @@ describe('upload-queue: a subject', () => {
       await job.result.catch(() => {})
     })
     expect(uploading.current.avatar).toBe(false)
+  })
+
+  it('a changed account leaves no upload, no retry and no hold behind', async () => {
+    const d = deferred<void>()
+    const running = enqueueUpload('running.pdf', () => d.promise)
+    const failed = enqueueUpload('failed.pdf', fail)
+    await failed.result.catch(() => {})
+    expect(isReloadHeld()).toBe(true)
+    clearUploads()
+    expect(labels()).toEqual([])
+    expect(isReloadHeld()).toBe(false)
+    d.resolve()
+    await running.result
+    expect(labels()).toEqual([])
   })
 })

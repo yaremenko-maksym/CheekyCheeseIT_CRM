@@ -18,6 +18,7 @@ import {
 } from '../lib/i18n'
 import { reportClientError, sanitizeErrorForReport } from '../lib/telemetry/errors'
 import { clearSnackbars } from '../lib/undo-toast'
+import { clearUploads } from '../lib/upload-queue'
 
 interface AuthContextValue {
   user: SessionUser | null
@@ -128,6 +129,7 @@ function watchSessionOwner(
     }
     onSwitch()
     clearSnackbars() // they name the previous account's data and may offer its undo
+    clearUploads() // so do these, with a retry
     // reset, not remove: mounted observers (header, bell) drop the old data and stay subscribed
     const matched = queryClient.getQueryCache().findAll({ predicate: (q) => !isAuthMe(q) })
     notifyManager.batch(() => matched.forEach((q) => q.reset()))

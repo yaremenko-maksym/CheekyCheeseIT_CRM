@@ -22,6 +22,7 @@ vi.mock('idb-keyval', () => ({ del: idbDel, get: idbGet, set: idbSet }))
 
 import { AuthProvider, createSessionRevalidator } from '../auth'
 import { snackbar, useVisibleFeedback } from '../../lib/undo-toast'
+import { enqueueUpload, useUploads } from '../../lib/upload-queue'
 import { PERSIST_KEY, persister } from '../../lib/persister'
 
 const anna = { id: 'user-anna', role: 'HR' }
@@ -58,6 +59,22 @@ describe('createSessionRevalidator', () => {
   it("drops the previous account's toasts (a name, an undo) with its data, and only then", async () => {
     const { result } = renderHook(() => useVisibleFeedback())
     act(() => snackbar({ message: msg`Архівовано` }))
+    meReturns(anna)
+    await act(() => createSessionRevalidator(seeded())('/job-queue'))
+    expect(result.current).toHaveLength(1)
+
+    meReturns(kateryna)
+    await act(() => createSessionRevalidator(seeded())('/job-queue'))
+    expect(result.current).toEqual([])
+  })
+
+  it("drops the previous account's uploads (a file name, a retry), and only then", async () => {
+    const { result } = renderHook(() => useUploads())
+    await act(() =>
+      enqueueUpload('anna-resume.pdf', () => Promise.reject(new Error('net'))).result.catch(
+        () => {},
+      ),
+    )
     meReturns(anna)
     await act(() => createSessionRevalidator(seeded())('/job-queue'))
     expect(result.current).toHaveLength(1)
