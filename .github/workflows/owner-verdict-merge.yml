@@ -10,11 +10,11 @@ name: Owner Verdict Merge
 # finished by the completion of the last pending one — GITHUB_TOKEN events start no workflow, so
 # nothing else would.
 #
-# Merge path, reused from auto-merge-on-label.yml: ADMIN_PAT reads the required contexts (one READ
-# call), owner-verdict-wait-checks.sh waits on the check runs of the verified head,
-# gh-merge-pr-with-retry.sh merges pinned to it (MATCH_HEAD), then deploy + post-merge CI are
-# dispatched. PRs touching .github/workflows/** keep the manual-merge rule
-# (GITHUB_TOKEN cannot write workflow files). Labels `do-not-merge` / `awaiting-pm-review` stop it.
+# Merge path, shared with auto-merge-on-label.yml: resolve-required-checks.sh reads the required
+# check names (.github/required-checks.json on main), wait-required-checks.sh waits on the check
+# runs of the verified head, gh-merge-pr-with-retry.sh merges pinned to it (MATCH_HEAD), then
+# deploy + post-merge CI are dispatched. PRs touching .github/workflows/** keep the manual-merge
+# rule (GITHUB_TOKEN cannot write workflow files). Labels `do-not-merge` / `awaiting-pm-review` stop it.
 #
 # NEVER checks out or runs PR code: main is checked out sparse, the PR is read through the REST API
 # as data. No `${{ }}` carrying PR-controlled text is interpolated into `run:`.
@@ -68,6 +68,7 @@ jobs:
           sparse-checkout: |
             /scripts/devops/
             /.github/CODEOWNERS
+            /.github/required-checks.json
             /tsconfig.base.json
             /apps/*/tsconfig.json
 
@@ -106,7 +107,7 @@ jobs:
         run: bash scripts/devops/owner-verdict-evaluate.sh
 
       # Right after the owner's review the `Owner Verdict` check still shows its previous red run
-      # until flow-gate-recheck.yml has re-run it (seconds), and check-required-checks-complete.sh
+      # until flow-gate-recheck.yml has re-run it (seconds), and wait-required-checks.sh
       # stops at the first failure — so first wait, bounded, for that one context to be green.
       - name: Wait for the re-run Owner Verdict check
         id: verdict_check
@@ -127,24 +128,16 @@ jobs:
           echo "Owner Verdict check: $state"
           echo "state=$state" >>"$GITHUB_OUTPUT"
 
-      - name: Read required status check contexts (owner PAT, read-only)
+      # task-audit-hardening §M2: the list is .github/required-checks.json from the sparse checkout
+      # of main; resolve-required-checks.sh compares it with branch protection (ADMIN_PAT, one read)
+      # while that API answers. Same script as auto-merge-on-label.yml.
+      - name: Read required status check contexts
         id: required_contexts
         if: steps.verdict_check.outputs.state == 'completed/success'
         env:
           GH_TOKEN: ${{ secrets.ADMIN_PAT }}
           REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          CONTEXTS_JSON=$(gh api "repos/$REPO/branches/main/protection" --jq '.required_status_checks.contexts // []')
-          if [ "$(printf '%s' "$CONTEXTS_JSON" | jq length)" -eq 0 ]; then
-            echo "::error::branches/main/protection reports zero required contexts — refusing to guess."
-            exit 1
-          fi
-          {
-            echo "list<<REQUIRED_CONTEXTS_EOF"
-            printf '%s' "$CONTEXTS_JSON" | jq -r '.[]'
-            echo "REQUIRED_CONTEXTS_EOF"
-          } >>"$GITHUB_OUTPUT"
+        run: bash scripts/devops/resolve-required-checks.sh
 
       # Bounded: a check still running past the timeout gets a comment, and the completion of its
       # own workflow (CI, which carries the required E2E Tests job, or Flow Gate) starts this workflow again and merges then. Waits on the
@@ -161,7 +154,7 @@ jobs:
           REPORT_FILE: ${{ runner.temp }}/required-checks-report.txt
           INTERVAL_SECONDS: '15'
           TIMEOUT_SECONDS: '600'
-        run: bash scripts/devops/owner-verdict-wait-checks.sh
+        run: bash scripts/devops/wait-required-checks.sh
 
       # The verdict is evaluated AGAIN here, on a fresh fetch, before EACH merge attempt
       # (owner-verdict-recheck.sh as PRE_ATTEMPT; SR-M-2 + the merge-window LOW): a BLOCK, an edit
@@ -183,7 +176,7 @@ jobs:
           MATCH_HEAD="$HEAD_SHA" PRE_ATTEMPT=scripts/devops/owner-verdict-recheck.sh \
             bash scripts/devops/gh-merge-pr-with-retry.sh
 
-      # One comment per head AND kind (pending / check-failed / merge-stopped), saying what happened —
+      # One comment per head AND kind (list-stopped / pending / check-failed / merge-stopped), saying what happened —
       # later runs for the same head and kind find the marker and stay silent; a pending comment
       # does not hide a later failure. always(): a failed Squash step must still be reported.
       - name: Say what is pending or failed (once per head and kind)
@@ -195,12 +188,16 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           VERDICT_STATE: ${{ steps.verdict_check.outputs.state }}
           SQUASH_OUTCOME: ${{ steps.squash.outcome }}
+          REQUIRED_CONTEXTS_OUTCOME: ${{ steps.required_contexts.outcome }}
           REPORT_FILE: ${{ runner.temp }}/required-checks-report.txt
         run: |
           set -euo pipefail
           report="Owner Verdict check: $VERDICT_STATE"
           [ -s "$REPORT_FILE" ] && report="$report"$'\n'"$(cat "$REPORT_FILE")"
-          if [ "$SQUASH_OUTCOME" = "failure" ]; then
+          if [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
+            kind=list-stopped
+            next="Reading the required check list stopped the merge before any check was read: the branch protection list and .github/required-checks.json differ (they must be equal sets), branch protection could not be read, or the file on main is unreadable; see the Owner Verdict Merge run log. It does not retry on this head by itself."
+          elif [ "$SQUASH_OUTCOME" = "failure" ]; then
             kind=merge-stopped
             next="The merge step stopped (the verdict re-read right before the merge was not a go, the head moved, or GitHub refused the merge); see the Owner Verdict Merge run log. It does not retry on this head by itself."
           elif printf '%s\n' "$report" | grep -q '^fail'; then

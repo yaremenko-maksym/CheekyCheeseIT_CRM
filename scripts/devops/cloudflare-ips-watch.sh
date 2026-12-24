@@ -78,7 +78,7 @@
 #                     (default: sibling of this script)
 #   GH_BIN            `gh` binary to invoke (default: gh) — overridable so
 #                     tests can point it at a stub, same convention as
-#                     check-required-checks-complete.sh
+#                     wait-required-checks.sh
 #   BASE_BRANCH       branch the PR targets (default: main)
 #   PR_BRANCH         the single bot-owned branch this script pushes to
 #                     (default: infra/cloudflare-ips-auto-update) — reused
@@ -325,7 +325,8 @@ PR_BODY=$(
   printf 'issue (заведена этим же прогоном) для готовых списков и шагов. См. также `%s`.\n\n' "$RUNBOOK_PATH"
   printf '## Если CI на этом PR не запустился\n'
   printf 'Пуш от `GITHUB_TOKEN` не тригерит workflow-события (анти-loop GitHub) — если проверки\n'
-  printf 'пустые, прогони вручную: `gh workflow run ci.yml --ref %s`.\n' "$PR_BRANCH"
+  printf 'пустые, закрой и снова открой этот PR или запушь в `%s` коммит от человека.\n' "$PR_BRANCH"
+  printf 'Ручной `gh workflow run ci.yml` для merge не засчитывается.\n'
 )
 
 # `cp` here writes the REAL tracked file — under DRY_RUN this must be

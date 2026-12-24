@@ -89,7 +89,7 @@ gh pr view {{PR}} --repo {{REPO}} \
 
 # Шаг 7 — CI still running
 
-auto-merge-on-label workflow умеет ждать `gh pr checks --watch` до 30 минут. Скорее всего ждёт.
+auto-merge-on-label workflow ждёт обязательные проверки на помеченном SHA (`scripts/devops/wait-required-checks.sh`) до 30 минут. Скорее всего ждёт.
 
 1. Оставить `next_action` без изменений
 2. Записать event `awaiting_ci_for_merge`

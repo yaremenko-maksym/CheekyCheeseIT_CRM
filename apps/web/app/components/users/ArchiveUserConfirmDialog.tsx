@@ -62,6 +62,8 @@ export function ArchiveUserConfirmDialog({
 
   const inFlight = useRef(false)
   const mutation = useMutation({
+    // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
+    networkMode: 'always',
     mutationFn: () => api.delete(`/users/${user!.id}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
@@ -169,7 +171,7 @@ export function ArchiveUserConfirmDialog({
           <DialogDescription className="sr-only">{archiveDescription}</DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="pb-2">
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-sm break-words">
             {isPending ? (
               <div data-testid="archive-impact-loading">
                 <Skeleton className="h-4 w-full" />

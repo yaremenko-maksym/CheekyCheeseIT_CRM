@@ -117,6 +117,7 @@ describe('ArchiveConfirmDialog — fetch + loading', () => {
     expect(screen.queryByText(/Для підтвердження введіть/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('archive-confirm-input')).not.toBeInTheDocument()
     expect(screen.queryByTestId('archive-confirm-submit')).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Підтвердження архівації.')
   })
 
   it('a refused reload takes the confirm away, although old numbers are still in the cache', async () => {
@@ -143,6 +144,9 @@ describe('ArchiveConfirmDialog — fetch + loading', () => {
     renderDialog({ entityType: 'team', entityId: 't-1', entityName: 'Gamma' })
 
     await user.type(await screen.findByTestId('archive-confirm-input'), 'Gamma')
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'Підтвердження архівації. Введіть ім’я для підтвердження дії.',
+    )
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByText(/Для підтвердження введіть/)).not.toBeInTheDocument()
     expect(screen.getByTestId('archive-confirm-submit')).toBeDisabled()
@@ -340,14 +344,45 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Gamma Team' })
 
     const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByText(/В архів піде тільки команда/)
-    expect(dialog.textContent).toContain('відновити її з архіву не можна. 5 HR у команді')
+    await within(dialog).findByText(/В архів піде тільки/)
+    expect(dialog.textContent).toContain('відновити команду з архіву не можна. 5 HR у команді')
     expect(dialog.textContent).toContain('не стосується. Активного сеньйора в команді немає.')
     expect(dialog.textContent).not.toContain('і її дроп')
   })
 })
 
+describe('ArchiveConfirmDialog — a team whose name starts with the word "команда"', () => {
+  it.each([
+    ['with a drop', 'Dmytro Drop', 'Команда Гама і її дроп Dmytro Drop — пов’язана пара'],
+    ['without a drop', undefined, 'В архів піде тільки Команда Гама: активного дропа'],
+  ])('%s: the word stands once', async (_case, dropName, expected) => {
+    mockGet({
+      type: 'team',
+      isPaired: true,
+      teamName: 'Команда Гама',
+      seniorName: '',
+      teamType: 'DROP',
+      dropName,
+      projectsCount: 0,
+      membersAffected: 0,
+    })
+    renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Команда Гама' })
+
+    const dialog = await screen.findByRole('dialog')
+    await screen.findByText(/Для підтвердження введіть/)
+    expect(dialog.textContent).toContain(expected)
+    expect(dialog.textContent).not.toMatch(/команда команда/i)
+  })
+})
+
 describe('ArchiveConfirmDialog — renderImpactText: project', () => {
+  it('a long name without spaces wraps inside the dialog', async () => {
+    mockGet({ type: 'project', activeMembersCount: 0 })
+    renderDialog({ entityType: 'project', entityId: 'p-1', entityName: 'x'.repeat(120) })
+    // happy-dom runs no layout, so check the class that wraps the word.
+    expect((await screen.findByRole('dialog')).innerHTML).toContain('text-sm break-words')
+  })
+
   it('project: activeMembersCount pluralizes, clarifies senior/team are NOT archived', async () => {
     mockGet({ type: 'project', activeMembersCount: 4 })
     renderDialog({ entityType: 'project', entityId: 'p-1', entityName: 'Project X' })
@@ -414,14 +449,14 @@ describe('ArchiveConfirmDialog — title + confirm-input label per entity/team-v
     expect(dialog.textContent ?? '').toContain('Для підтвердження введіть ім’я:')
   })
 
-  it('project: title is "Архівувати проєкт", label is "назва проєкту"', async () => {
+  it('project: title is "Архівувати проєкт", label is "назву проєкту"', async () => {
     mockGet({ type: 'project', activeMembersCount: 0 })
     renderDialog({ entityType: 'project', entityId: 'p-1', entityName: 'Project X' })
 
     const dialog = await screen.findByRole('dialog')
     await screen.findByText(/Для підтвердження введіть/)
     expect(within(dialog).getByText('Архівувати проєкт')).toBeInTheDocument()
-    expect(dialog.textContent ?? '').toContain('Для підтвердження введіть назва проєкту:')
+    expect(dialog.textContent ?? '').toContain('Для підтвердження введіть назву проєкту:')
   })
 
   it('team (SENIOR default): title is "Архівувати команду", label is "ім\'я сеньйора"', async () => {
@@ -528,9 +563,9 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
       renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Gamma' })
 
       const dialog = await screen.findByRole('dialog')
-      await within(dialog).findByText(/В архів піде тільки команда/)
+      await within(dialog).findByText(/В архів піде тільки/)
       expect(dialog.textContent).toContain(
-        'В архів піде тільки команда Gamma: активного дропа в ній немає. Без дропа відновити її з архіву не можна.',
+        'В архів піде тільки Gamma: активного дропа в команді немає. Без дропа відновити команду з архіву не можна.',
       )
       expect(dialog.textContent).not.toContain('і її дроп')
       expect(dialog.textContent).toContain('Активного сеньйора буде від’єднано')

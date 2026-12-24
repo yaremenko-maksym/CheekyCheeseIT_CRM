@@ -86,7 +86,7 @@ export function ArchiveUserDialog({
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="pb-2">
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-sm break-words">
             {isPending ? (
               <div data-testid="archive-impact-loading">
                 <Skeleton className="h-4 w-full" />
