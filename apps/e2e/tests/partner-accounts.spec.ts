@@ -464,7 +464,9 @@ test.describe('Statistics — ADMIN /stats screen', () => {
         expect(axis.cut).toBe(0)
       }
 
-      // The month grid keeps an 8-digit loss beside its label, between the steppers.
+      // The month grid keeps an 8-digit loss beside its label, and the plot below stays in its place.
+      const plotTop = () => plot.evaluate((el) => (el as HTMLElement).offsetTop)
+      const rest = await plotTop()
       await plot.focus()
       await asAdmin.keyboard.press('ArrowLeft')
       const slot = view.getByTestId('finance-chart-slot')
@@ -475,6 +477,7 @@ test.describe('Statistics — ADMIN /stats screen', () => {
             .length,
       )
       expect(spill).toBe(0)
+      expect(await plotTop()).toBe(rest)
       expect(await sidewaysScrollers(view)).toEqual([])
     })
   }
@@ -617,10 +620,11 @@ test.describe('Statistics — ADMIN /stats screen', () => {
         new RegExp(`${API_RE}/finance/(summary|partner-accounts|income-compliance)$`),
         (r) => (broken ? jsonOk(r, {}, 500) : r.fallback()),
       )
-      // From the top of the view, not of the window: a press on a button below the fold scrolls the page.
+      // From the top of the scrolled content: a press on a button below the fold scrolls the page.
       const places = () =>
         view.evaluate((root) => {
-          const start = root.firstElementChild!.getBoundingClientRect().top
+          const body = root.querySelector('[data-testid="stats-body"]')!
+          const start = body.getBoundingClientRect().top
           return [
             ...root.querySelectorAll(
               '[data-slot="kpi-value"], [data-testid^="partner-account-row"], [data-testid^="compliance-row"]',

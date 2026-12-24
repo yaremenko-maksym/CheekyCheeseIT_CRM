@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
@@ -158,11 +158,19 @@ export function ProjectApprovalActions({
   }
 
   const busy = approve.isPending || reject.isPending
+  // One decision at a time, held from the press: a second one before the next render still reads the
+  // old `busy`.
+  const decidingRef = useRef(false)
+  const release = () => {
+    decidingRef.current = false
+  }
 
   function handleApprove(e: React.MouseEvent) {
     stop(e)
-    if (busy) return
+    if (decidingRef.current) return
+    decidingRef.current = true
     approve.mutate(projectId, {
+      onSettled: release,
       // COPY-H-2 (PR #646 fix-round 2). Silence used to be the ENTIRE
       // feedback for a successful confirm — a viewer who just clicked had
       // no way to tell "it worked" from "nothing happened yet" without
@@ -208,7 +216,8 @@ export function ProjectApprovalActions({
   }
 
   function handleRejectSubmit() {
-    if (busy) return
+    if (decidingRef.current) return
+    decidingRef.current = true
     // No internal empty-reason guard here — the submit button's own
     // `disabled={reject.isPending || !reason.trim()}` (below) is the ONE
     // enforcement point, same precedent as ValidateDialog's reject button.
@@ -218,6 +227,7 @@ export function ProjectApprovalActions({
     reject.mutate(
       { projectId, reason: reason.trim() },
       {
+        onSettled: release,
         onSuccess: () => {
           setRejectOpen(false)
           setReason('')
@@ -261,7 +271,7 @@ export function ProjectApprovalActions({
 
   function openReject(e: React.MouseEvent) {
     stop(e)
-    if (!busy) setRejectOpen(true)
+    if (!decidingRef.current) setRejectOpen(true)
   }
 
   return (

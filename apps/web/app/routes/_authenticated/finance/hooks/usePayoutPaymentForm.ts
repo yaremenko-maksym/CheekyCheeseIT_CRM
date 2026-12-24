@@ -121,6 +121,9 @@ export function usePayoutPaymentForm(
     void qc.invalidateQueries({ queryKey: ['notifications'] })
   }
 
+  // Two presses in one tick never see the disabled buttons.
+  const payingRef = useRef(false)
+  const confirmingRef = useRef(false)
   const payMutation = useMutation({
     mutationFn: () => {
       const simulateResult = SHOW_DEV_SIMULATE && simulateMode !== 'real' ? simulateMode : undefined
@@ -158,6 +161,9 @@ export function usePayoutPaymentForm(
         description: getApiErrorMessage(err),
       })
     },
+    onSettled: () => {
+      payingRef.current = false
+    },
   })
 
   const manualMutation = useMutation({
@@ -184,6 +190,9 @@ export function usePayoutPaymentForm(
         description: getApiErrorMessage(err),
       })
     },
+    onSettled: () => {
+      confirmingRef.current = false
+    },
   })
 
   // The refusal of one payout must not greet the person in the dialog of the next one.
@@ -194,6 +203,8 @@ export function usePayoutPaymentForm(
     openingRef.current += 1
     resetPayMutation()
     resetManualMutation()
+    payingRef.current = false
+    confirmingRef.current = false
   }, [active, payoutId, resetPayMutation, resetManualMutation])
 
   const resetLocal = useCallback(() => {
@@ -224,16 +235,19 @@ export function usePayoutPaymentForm(
   const isSimulate = SHOW_DEV_SIMULATE && (simulateMode === 'success' || simulateMode === 'error')
   const realModeBlocked = SHOW_DEV_SIMULATE && simulateMode === 'real'
   // A malformed hash keeps the button enabled: the attempt to submit shows the error.
-  const submitDisabled =
-    payMutation.isPending || realModeBlocked || (!isSimulate && !txHash.trim())
+  const submitDisabled = payMutation.isPending || realModeBlocked || (!isSimulate && !txHash.trim())
 
   function submitPayment() {
-    if (!payHash.check()) payMutation.mutate()
+    if (payingRef.current || payHash.check()) return
+    payingRef.current = true
+    payMutation.mutate()
   }
 
   function submitManual() {
     // A cash confirmation sends no hash.
-    if (manualMethod === 'CASH' || !manualHash.check()) manualMutation.mutate()
+    if (confirmingRef.current || (manualMethod !== 'CASH' && manualHash.check())) return
+    confirmingRef.current = true
+    manualMutation.mutate()
   }
 
   return {

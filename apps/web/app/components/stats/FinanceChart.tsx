@@ -52,6 +52,10 @@ const UNIT_LABELS: Record<ChartUnit, MessageDescriptor> = {
 /** The narrowest band a finger can hit; below it the steppers are the touch path to a month. */
 const TOUCH_TARGET = 44
 
+/** Below 360 px the month (or the hint) stands in one 44 px band between the steppers. */
+// Stryker disable next-line StringLiteral: layout only, the E2E measures it.
+const MONTH_BAND = 'max-[359px]:flex max-[359px]:h-11 max-[359px]:items-center max-[359px]:px-12'
+
 /** A profit carries its sign, a turnover does not. */
 const formatMetric = (value: number, metric: ChartMetric, locale: Locale) =>
   formatUsd(value, locale, { signed: metric === 'profit' })
@@ -60,11 +64,13 @@ function Stepper({
   label,
   disabled,
   onClick,
+  className,
   children,
 }: {
   label: string
   disabled: boolean
   onClick: () => void
+  className: string
   children: ReactNode
 }) {
   return (
@@ -74,7 +80,10 @@ function Stepper({
       aria-label={label}
       aria-disabled={disabled || undefined}
       onClick={onClick}
-      className="flex size-11 shrink-0 items-center justify-center rounded-md bg-muted text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:opacity-40 lg:pointer-fine:size-8"
+      className={cn(
+        'flex size-11 shrink-0 items-center justify-center rounded-md bg-muted text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:opacity-40 lg:pointer-fine:size-8 max-[359px]:absolute max-[359px]:top-0',
+        className,
+      )}
     >
       {children}
     </button>
@@ -298,12 +307,14 @@ export function FinanceChart({
         </div>
       </div>
 
-      {/* Fixed height (five 20 px lines): the plot below never moves. Below 360 px the row reaches into
-          the card's padding: an 8-digit loss beside its label needs ~175 px between the steppers. */}
-      <div className="mt-2 flex h-[100px] items-center gap-1 max-[359px]:-mx-3 min-[360px]:gap-2">
+      {/* Fixed height (five 20 px lines): the plot below never moves. Below 360 px an 8-digit loss and
+          its label do not fit between the steppers: these stand beside the month alone (44 px), and the
+          four figures get the whole width under them. */}
+      <div className="relative mt-2 flex h-[100px] items-center gap-2 max-[359px]:h-[124px]">
         {withSteppers && (
           <Stepper
             label={t`Попередній місяць`}
+            className="max-[359px]:left-0"
             disabled={!months || selectedIndex === 0}
             onClick={() => step('ArrowLeft')}
           >
@@ -317,14 +328,14 @@ export function FinanceChart({
         >
           {selected ? (
             <>
-              <p className="font-semibold text-foreground">
+              <p className={cn('font-semibold text-foreground', MONTH_BAND)}>
                 {formatMonthLabel(selected.month, locale)}
               </p>
               <dl>
                 {MONTH_ROWS.map((row) => (
                   <div
                     key={row.metric}
-                    className="flex justify-between gap-2 first:[&>dd]:font-semibold max-[359px]:gap-1"
+                    className="flex justify-between gap-2 first:[&>dd]:font-semibold"
                   >
                     <dt>{i18n._(row.label)}</dt>
                     <dd className="whitespace-nowrap text-foreground tabular-nums">
@@ -334,15 +345,20 @@ export function FinanceChart({
                 ))}
               </dl>
             </>
-          ) : finePointer ? (
-            <Trans>Клацніть стовпець, щоб побачити місяць</Trans>
           ) : (
-            <Trans>Торкніться стовпця, щоб побачити місяць</Trans>
+            <p className={MONTH_BAND}>
+              {finePointer ? (
+                <Trans>Клацніть стовпець, щоб побачити місяць</Trans>
+              ) : (
+                <Trans>Торкніться стовпця, щоб побачити місяць</Trans>
+              )}
+            </p>
           )}
         </div>
         {withSteppers && (
           <Stepper
             label={t`Наступний місяць`}
+            className="max-[359px]:right-0"
             disabled={!months || selectedIndex === shown.length - 1}
             onClick={() => step('ArrowRight')}
           >

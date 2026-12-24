@@ -24,7 +24,7 @@
  */
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { spyOnScroll } from '@/test/scroll-spy'
@@ -243,6 +243,26 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+  })
+
+  it('two presses before the next render pay once; a refused payment can be sent again', async () => {
+    let refuse!: (error: Error) => void
+    paySalaryMock.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
+    renderDialog()
+    await pickPayer('kostya-id')
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'62'.padEnd(64, '0')}` },
+    })
+    const submit = screen.getByTestId('pay-salary-submit')
+    await act(async () => {
+      submit.click()
+      submit.click()
+    })
+    expect(paySalaryMock).toHaveBeenCalledTimes(1)
+    await act(async () => refuse(new Error('refused')))
+    await waitFor(() => expect(submit).toBeEnabled())
+    await act(async () => submit.click())
+    expect(paySalaryMock).toHaveBeenCalledTimes(2)
   })
 
   it('cancel clears the picked payer: reopening on another row and submitting asks for an account', async () => {

@@ -25,6 +25,7 @@ const mockApprove = vi.fn()
 const mockReject = vi.fn()
 const mockToastError = vi.fn()
 const mockToastSuccess = vi.fn()
+const mockToastWarning = vi.fn()
 let approveState: { isPending: boolean; isError: boolean; error: unknown } = {
   isPending: false,
   isError: false,
@@ -49,6 +50,7 @@ vi.mock('sonner', () => ({
   toast: {
     error: (msg: string) => mockToastError(msg),
     success: (msg: string) => mockToastSuccess(msg),
+    warning: (msg: string) => mockToastWarning(msg),
   },
 }))
 
@@ -79,10 +81,10 @@ function notFoundError() {
   })
 }
 
-function serverError() {
+function refusedError() {
   return Object.assign(new Error('Не удалось загрузить проекты'), {
     isAxiosError: true,
-    response: { status: 500 },
+    response: { status: 403 },
   })
 }
 
@@ -91,6 +93,7 @@ beforeEach(async () => {
   mockReject.mockReset()
   mockToastError.mockReset()
   mockToastSuccess.mockReset()
+  mockToastWarning.mockReset()
   approveState = { isPending: false, isError: false, error: null }
   rejectState = { isPending: false, isError: false, error: null }
   await loadCatalog('uk')
@@ -207,6 +210,82 @@ describe('ProjectApprovalActions — Confirm', () => {
 
     expect(mockApprove).toHaveBeenCalledTimes(1)
     expect(mockApprove.mock.calls[0]?.[0]).toBe(PROJECT_ID)
+  })
+
+  describe('one decision from the press until it is settled', () => {
+    const at = (what: 'approve' | 'reject') =>
+      screen.getByTestId(`project-approval-${what}-${PROJECT_ID}`)
+    const settle = (mutate: typeof mockApprove) =>
+      act(() => (mutate.mock.lastCall![1] as { onSettled: () => void }).onSettled())
+    async function openForm() {
+      await userEvent.click(at('reject'))
+      await userEvent.type(screen.getByRole('textbox'), 'Не той проєкт')
+      return screen.getByTestId('project-approval-reject-submit')
+    }
+
+    it.each([false, true])(
+      'two presses of Confirm before the next render send one request (wide: %s)',
+      (wide) => {
+        render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" wide={wide} />, {
+          wrapper: I18nTestProvider,
+        })
+        act(() => {
+          at('approve').click()
+          at('approve').click()
+        })
+        expect(mockApprove).toHaveBeenCalledTimes(1)
+        settle(mockApprove)
+        act(() => at('approve').click())
+        expect(mockApprove).toHaveBeenCalledTimes(2)
+      },
+    )
+
+    it('two presses of the reject submit send one request', async () => {
+      render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+        wrapper: I18nTestProvider,
+      })
+      const submit = await openForm()
+      act(() => {
+        submit.click()
+        submit.click()
+      })
+      expect(mockReject).toHaveBeenCalledTimes(1)
+      settle(mockReject)
+      act(() => submit.click())
+      expect(mockReject).toHaveBeenCalledTimes(2)
+    })
+
+    it('a sent Confirm refuses the reject submit, and a sent reject refuses Confirm', async () => {
+      render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+        wrapper: I18nTestProvider,
+      })
+      const approve = at('approve')
+      const submit = await openForm()
+      act(() => {
+        approve.click()
+        submit.click()
+      })
+      expect(mockApprove).toHaveBeenCalledTimes(1)
+      expect(mockReject).not.toHaveBeenCalled()
+      settle(mockApprove)
+      act(() => {
+        submit.click()
+        approve.click()
+      })
+      expect(mockReject).toHaveBeenCalledTimes(1)
+      expect(mockApprove).toHaveBeenCalledTimes(1)
+    })
+
+    it('a press of Reject right after Confirm opens no form', () => {
+      render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+        wrapper: I18nTestProvider,
+      })
+      act(() => {
+        at('approve').click()
+        at('reject').click()
+      })
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
   })
 
   it('COPY-H-2 (PR #646 fix-round 2): a successful approve that flips the project to ACTIVE calls onActed AND toasts the "confirmed" message', async () => {
@@ -326,21 +405,36 @@ describe('ProjectApprovalActions — Confirm', () => {
   })
 
   it('a real approve error renders the message from the mutation state, INSIDE a <p> (not as a bare text node — the `&&` must stay `&&`, not `||`)', () => {
-    approveState = { isPending: false, isError: true, error: serverError() }
+    approveState = { isPending: false, isError: true, error: refusedError() }
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
 
     // COPY-H-1 (PR #646 fix-round 2): `friendlyErrorMessage` routes anything
     // that isn't a 404 through `getUserFacingErrorMessage`, same as the
-    // toast below — `serverError()`'s hand-set `.message` string is never
+    // toast below — `refusedError()`'s hand-set `.message` string is never
     // read (that function derives the text from `response.status`/`data`,
     // never from `.message`; see its own doc for why). The assertion computes
     // the SAME real function's output rather than hardcoding its result, so
     // it can't silently drift from what the component actually calls.
-    const text = screen.getByText(getUserFacingErrorMessage(serverError()))
+    const text = screen.getByText(getUserFacingErrorMessage(refusedError()))
     expect(text.tagName).toBe('P')
     expect(text.className).toContain('text-destructive')
+  })
+
+  it('a server that failed may have saved the decision: that is said, not "it did not work"', async () => {
+    const user = userEvent.setup()
+    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+      wrapper: I18nTestProvider,
+    })
+    await user.click(screen.getByTestId(`project-approval-approve-${PROJECT_ID}`))
+    act(() =>
+      mockApprove.mock.calls[0]![1].onError(
+        Object.assign(new Error('boom'), { isAxiosError: true, response: { status: 502 } }),
+      ),
+    )
+    expect(mockToastWarning).toHaveBeenCalledTimes(1)
+    expect(mockToastError).not.toHaveBeenCalled()
   })
 
   it('a NON-"already responded" approve error does NOT call onActed — only a real resolution does', async () => {
@@ -352,7 +446,7 @@ describe('ProjectApprovalActions — Confirm', () => {
 
     await user.click(screen.getByTestId(`project-approval-approve-${PROJECT_ID}`))
     const opts = mockApprove.mock.calls[0]?.[1] as { onError: (e: unknown) => void }
-    act(() => opts.onError(serverError()))
+    act(() => opts.onError(refusedError()))
 
     expect(onActed).not.toHaveBeenCalled()
   })
@@ -627,8 +721,14 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
     })
     await user.click(screen.getByTestId('project-approval-reject-submit'))
 
-    const opts = mockReject.mock.calls[0]?.[1] as { onSuccess: () => void }
-    act(() => opts.onSuccess())
+    const opts = mockReject.mock.calls[0]?.[1] as {
+      onSuccess: () => void
+      onSettled: () => void
+    }
+    act(() => {
+      opts.onSuccess()
+      opts.onSettled()
+    })
 
     expect(onActed).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Відхилити проєкт «Acme»')).not.toBeInTheDocument()
@@ -669,8 +769,14 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
     })
     await user.click(screen.getByTestId('project-approval-reject-submit'))
 
-    const opts = mockReject.mock.calls[0]?.[1] as { onError: (e: unknown) => void }
-    act(() => opts.onError(conflictError()))
+    const opts = mockReject.mock.calls[0]?.[1] as {
+      onError: (e: unknown) => void
+      onSettled: () => void
+    }
+    act(() => {
+      opts.onError(conflictError())
+      opts.onSettled()
+    })
 
     expect(onActed).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Відхилити проєкт «Acme»')).not.toBeInTheDocument()
@@ -750,7 +856,7 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
     await user.click(screen.getByTestId('project-approval-reject-submit'))
 
     const opts = mockReject.mock.calls[0]?.[1] as { onError: (e: unknown) => void }
-    act(() => opts.onError(serverError()))
+    act(() => opts.onError(refusedError()))
 
     expect(onActed).not.toHaveBeenCalled()
     // Dialog is still mounted — the title and the reason (untouched) are both there.
@@ -759,14 +865,14 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
 
   it('a pre-set reject error renders the message INSIDE a <p> when the dialog is open', async () => {
     const user = userEvent.setup()
-    rejectState = { isPending: false, isError: true, error: serverError() }
+    rejectState = { isPending: false, isError: true, error: refusedError() }
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
       wrapper: I18nTestProvider,
     })
     await user.click(screen.getByTestId(`project-approval-reject-${PROJECT_ID}`))
 
     // COPY-H-1: same reasoning as the approve-side version of this test above.
-    const text = await screen.findByText(getUserFacingErrorMessage(serverError()))
+    const text = await screen.findByText(getUserFacingErrorMessage(refusedError()))
     expect(text.tagName).toBe('P')
     expect(text.className).toContain('text-destructive')
   })
