@@ -13,7 +13,7 @@ export function UnansweredWrite({
   writer,
   onSettled,
 }: {
-  writer: Pick<ProjectWriter, 'state' | 'check'>
+  writer: Pick<ProjectWriter, 'state' | 'check' | 'release'>
   onSettled?: (result: 'saved' | 'unchanged') => void
 }) {
   const { t } = useLingui()
@@ -37,12 +37,24 @@ export function UnansweredWrite({
         <p>{t`Відповіді не було. Невідомо, чи зміни збережено.`}</p>
         <p className="text-[13px] leading-[18px] text-muted-foreground">
           {last === 'running'
-            ? t`Змін поки немає, але сервер ще може їх зберегти. Перевірте ще раз за хвилину.`
-            : last === 'failed'
-              ? t`Перевірити не вдалося. Спробуйте ще раз.`
-              : t`Перевірте, перш ніж змінювати щось ще.`}
+            ? t`Сервер ще може зберегти зміни. Перевірте ще раз за хвилину.`
+            : last === 'unseen'
+              ? t`Ви не бачите чернеток проєктів, тому перевірити звідси не можна. Запитайте адміністратора, чи є там цей проєкт, і лише тоді дозвольте новий запис.`
+              : last === 'failed'
+                ? t`Перевірити не вдалося. Спробуйте ще раз.`
+                : t`Перевірте, перш ніж змінювати щось ще.`}
         </p>
       </div>
+      {last === 'unseen' && !busy ? (
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-11 px-4 lg:pointer-fine:h-9"
+          onClick={writer.release}
+        >
+          {t`Дозволити новий запис`}
+        </Button>
+      ) : null}
       <Button
         type="button"
         variant="outline"

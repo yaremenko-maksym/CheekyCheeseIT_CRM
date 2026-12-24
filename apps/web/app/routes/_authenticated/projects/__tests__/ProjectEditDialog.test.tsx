@@ -627,6 +627,46 @@ describe('ProjectEditDialog — mutation lifecycle', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('text typed while the save was on its way keeps the form open; what was saved is not sent again', async () => {
+    let answer: (value: { data: unknown }) => void = () => {}
+    vi.mocked(api.patch).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const project = makeProject()
+    qc.setQueryData(['projects', 'proj-1'], project)
+    const { props, rerender } = setup({ project })
+    setField('techStack', 'Go')
+    setField('seniorSharePercentOverride', 35)
+    const first = await save()
+    expect(first).toEqual({ techStack: 'Go', seniorSharePercentOverride: 35 })
+    setField('teamSize', '9')
+    // The share waits for the senior: the project keeps the old one.
+    const saved = { ...project, techStack: 'Go' }
+    await act(async () => answer({ data: saved }))
+    expect(props.onClose).not.toHaveBeenCalled()
+    rerender(tree({ ...props, project: saved }))
+    expect(shownValues()).toMatchObject({
+      teamSize: '9',
+      techStack: 'Go',
+      seniorSharePercentOverride: 30,
+    })
+
+    vi.mocked(api.patch).mockClear()
+    vi.mocked(api.patch).mockResolvedValue({ data: { ...saved, teamSize: '9' } })
+    expect(await save()).toEqual({ teamSize: '9' })
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce())
+  })
+
+  it('a share moved again after the press is not put back', async () => {
+    let answer: (value: { data: unknown }) => void = () => {}
+    vi.mocked(api.patch).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const { props } = setup()
+    setField('seniorSharePercentOverride', 35)
+    await save()
+    setField('seniorSharePercentOverride', 38)
+    await act(async () => answer({ data: makeProject() }))
+    expect(props.onClose).not.toHaveBeenCalled()
+    expect(shownValues()).toMatchObject({ seniorSharePercentOverride: 38 })
+  })
+
   it('Cancel closes the dialog without sending anything', async () => {
     const { props } = setup()
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
@@ -700,6 +740,18 @@ describe('ProjectEditDialog: new money is shown before it is sent', () => {
     expect(screen.queryByTestId('project-money-confirm')).toBeNull()
   })
 
+  it('a senior share says that it waits for the senior; a rate has nobody to wait for', async () => {
+    const waits = 'Частка сеньйора зміниться лише після його підтвердження. До того діє нинішня.'
+    setup()
+    setField('rate', '50')
+    await userEvent.click(screen.getByTestId('project-form-submit'))
+    expect(await screen.findByTestId('project-money-confirm')).not.toHaveTextContent(waits)
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    setField('seniorSharePercentOverride', null)
+    await userEvent.click(screen.getByTestId('project-form-submit'))
+    expect(await screen.findByTestId('project-money-confirm')).toHaveTextContent(waits)
+  })
+
   it('a save without money asks nothing', async () => {
     setup()
     setField('name', 'Beta')
@@ -743,7 +795,7 @@ describe('ProjectEditDialog: an answer that never came', () => {
     vi.mocked(api.get).mockResolvedValue({ data: makeProject() })
     await userEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
     expect(screen.getByTestId('project-write-unanswered')).toHaveTextContent(
-      'сервер ще може їх зберегти',
+      'Сервер ще може зберегти зміни',
     )
     expect(screen.getByTestId('project-form-submit')).toHaveAttribute('aria-disabled', 'true')
   })

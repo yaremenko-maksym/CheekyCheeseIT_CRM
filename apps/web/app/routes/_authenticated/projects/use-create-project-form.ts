@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import type { CreateProjectDto, ProjectDto, ItDomain } from '@crm/shared'
 import { DROP_PROJECT_SENIOR_SHARE_PERCENT } from '@crm/shared'
+import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { NEW_PROJECT } from './project-writes'
@@ -28,6 +29,7 @@ export function useCreateProjectForm({
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
+  const { user } = useAuth()
 
   const writer = useProjectWriter(NEW_PROJECT)
   /** What the last press sent: text typed after it is not part of that write. */
@@ -38,6 +40,9 @@ export function useCreateProjectForm({
     createForm.reset()
   }
 
+  /** The API lists drafts to the ADMIN and to the MANAGER whose project it is, not to an HR. */
+  const seesDrafts = user?.role === 'ADMIN' || user?.role === 'MANAGER'
+
   const create = async (data: CreateProjectDto) => {
     sent.current = JSON.stringify(createForm.state.values)
     const known = new Set(
@@ -47,17 +52,17 @@ export function useCreateProjectForm({
       () => api.post<ProjectDto>('/projects', data).then((r) => r.data),
       // A new project has no id to ask for: it is the one with these names that was not there before.
       () =>
-        api
-          .get<ProjectDto[]>('/projects')
-          .then((r) =>
-            r.data.some(
-              (project) =>
-                !known.has(project.id) &&
-                project.name === data.name &&
-                project.companyName === data.companyName &&
-                project.seniorId === data.seniorId,
-            ),
-          ),
+        api.get<ProjectDto[]>('/projects').then((r) => {
+          const found = r.data.some(
+            (project) =>
+              !known.has(project.id) &&
+              project.name === data.name &&
+              project.companyName === data.companyName &&
+              // An administrator who leads the project is hidden from the others.
+              (project.seniorId === null || project.seniorId === data.seniorId),
+          )
+          return found || seesDrafts ? found : null
+        }),
       t`Не вдалося створити проєкт. Дані залишилися у формі, спробуйте ще раз.`,
     )
     if (result.kind === 'saved') close()

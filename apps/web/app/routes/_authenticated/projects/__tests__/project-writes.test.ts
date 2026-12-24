@@ -4,6 +4,7 @@ import {
   checkWrite,
   clearWrites,
   editLanded,
+  releaseWrite,
   sendWrite,
   SERVER_LIMIT_MS,
   useProjectWrite,
@@ -120,6 +121,21 @@ describe('checkWrite', () => {
     expect(await checked).toBe('running')
   })
 
+  it('an account that cannot see the write never learns that it was not saved', async () => {
+    const landed = vi.fn().mockResolvedValue(null)
+    await sendWrite(KEY, () => Promise.reject(new Error('no answer')), landed)
+    expect(await checkWrite(KEY)).toBe('running')
+    vi.setSystemTime(Date.now() + SERVER_LIMIT_MS)
+    expect(await checkWrite(KEY)).toBe('unseen')
+    // Still blocked: only a person who asked somebody else may lift it.
+    expect(await sendWrite(KEY, () => Promise.resolve(1), landed)).toEqual({ kind: 'blocked' })
+    releaseWrite(KEY)
+    expect(await sendWrite(KEY, () => Promise.resolve(1), landed)).toEqual({
+      kind: 'saved',
+      data: 1,
+    })
+  })
+
   it('a check without an answer says nothing about the write', async () => {
     await sendWrite(KEY, lost, lost)
     expect(await checkWrite(KEY)).toBe('failed')
@@ -187,6 +203,9 @@ describe('editLanded', () => {
     ['no trace of it', 30, { seniorSharePercentOverride: null }, false],
     ['the usual share, stored as none', 26, { seniorSharePercentOverride: null }, true],
     ['a proposal to go back to the usual share', 26, { pendingSeniorShare: proposal(null) }, true],
+    ['the project share taken away', null, { seniorSharePercentOverride: null }, true],
+    ['a proposal to take it away', null, { pendingSeniorShare: proposal(null) }, true],
+    ['the project share still there', null, { seniorSharePercentOverride: 30 }, false],
   ] as const)('a senior share: %s', (_, wanted, project, landed) => {
     expect(
       editLanded(
@@ -194,5 +213,37 @@ describe('editLanded', () => {
         detail({ seniorSharePercentDefault: 26, pendingSeniorShare: null, ...project }),
       ),
     ).toBe(landed)
+  })
+
+  it.each([
+    // The API stores the drop's own percent as «no share of its own» too.
+    ['the usual one, stored as none', 7, { dropSharePercentDefault: 7 }, true],
+    ['the usual one of a drop without a percent', 5, {}, true],
+    ['taken away', null, {}, true],
+    ['its own', 9, { dropSharePercentOverride: 9 }, true],
+    ['not there', 9, { dropSharePercentDefault: 7 }, false],
+    ['another one', 7, { dropSharePercentOverride: 9, dropSharePercentDefault: 7 }, false],
+  ] as const)('a drop share: %s', (_, wanted, project, landed) => {
+    expect(
+      editLanded(
+        { dropSharePercentOverride: wanted },
+        detail({ dropSharePercentOverride: null, ...project }),
+      ),
+    ).toBe(landed)
+  })
+
+  it('an emptied payment type changes nothing on the server, so there is nothing to wait for', () => {
+    expect(editLanded({ paymentType: null }, detail({ paymentType: 'FOP' }))).toBe(true)
+    expect(editLanded({ paymentType: 'GIG_CONTRACT' }, detail({ paymentType: 'FOP' }))).toBe(false)
+  })
+
+  it('a logo is one value: a file clears the link, a link clears the file', () => {
+    const file = '11111111-1111-4111-8111-111111111111'
+    const link = 'https://x.io/logo.png'
+    const byFile = detail({ logoDocumentId: file, logoExternalUrl: null })
+    expect(editLanded({ logoDocumentId: file, logoExternalUrl: null }, byFile)).toBe(true)
+    expect(editLanded({ logoDocumentId: null, logoExternalUrl: link }, byFile)).toBe(false)
+    // One half sent alone: the server clears the other by itself, and the file wins over a link.
+    expect(editLanded({ logoDocumentId: file }, byFile)).toBe(true)
   })
 })

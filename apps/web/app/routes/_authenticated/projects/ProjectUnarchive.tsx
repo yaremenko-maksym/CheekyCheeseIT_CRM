@@ -3,7 +3,6 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ArchiveRestore, User, Users } from 'lucide-react'
-import { toast } from 'sonner'
 import { cascadeEntitiesOf, type UnarchiveCascadeEntity } from '@/hooks/use-archive'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
@@ -46,7 +45,7 @@ export function ProjectUnarchiveHeaderButton({
   const { writer, unarchive } = useUnarchive(projectId)
   const press = async () => {
     const result = await unarchive('')
-    if (result.kind === 'saved') toast.success(t`Проєкт відновлено`)
+    if (result.kind === 'saved') writer.saved(t`Проєкт відновлено`)
     const entities = result.kind === 'refused' ? cascadeEntitiesOf(result.error) : undefined
     if (entities) onCascadeRequired(entities)
   }
@@ -83,7 +82,7 @@ export function ProjectCascadeUnarchiveModal({
     const result = await unarchive('?cascade=true')
     if (result.kind === 'saved') {
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      toast.success(t`Відновлено: проєкт, сеньйор, команда`)
+      writer.saved(t`Відновлено: проєкт, сеньйор, команда`)
     }
     if (result.kind === 'saved' || result.kind === 'unknown') onClose()
   }

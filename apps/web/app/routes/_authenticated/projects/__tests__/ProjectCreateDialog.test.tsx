@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IS_APPLE } from '@/lib/shortcuts'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const { get, post, toastError } = vi.hoisted(() => ({
+const { get, post, toastError, viewer } = vi.hoisted(() => ({
+  viewer: { role: 'ADMIN' },
   get: vi.fn(),
   post: vi.fn(),
   toastError: vi.fn(),
@@ -20,7 +21,9 @@ const { get, post, toastError } = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }))
 
 vi.mock('@/lib/axios', () => ({ api: { get, post } }))
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'viewer-1', role: viewer.role } }),
+}))
 // The router's guard is tested in `use-leave-guard.test.tsx`; here nobody leaves.
 vi.mock('@tanstack/react-router', () => ({ useBlocker: () => ({ status: 'idle' }) }))
 
@@ -160,6 +163,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-03-05T10:00:00Z'))
   formHandle = null
+  viewer.role = 'ADMIN'
   dialogOpen = true
   post.mockResolvedValue({ data: { id: 'p-1' } })
   get.mockResolvedValue({ data: [] })
@@ -682,9 +686,7 @@ describe('ProjectCreateDialog, the frame', () => {
         get.mockResolvedValue({ data: [project] })
         fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
         expect(
-          await screen.findByText(
-            'Змін поки немає, але сервер ще може їх зберегти. Перевірте ще раз за хвилину.',
-          ),
+          await screen.findByText('Сервер ще може зберегти зміни. Перевірте ще раз за хвилину.'),
         ).toBeInTheDocument()
         submit()
         expect(post).toHaveBeenCalledTimes(1)
@@ -698,6 +700,51 @@ describe('ProjectCreateDialog, the frame', () => {
         await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
       },
     )
+
+    it('an admin who leads the project is known by the name alone: a MANAGER gets no id', async () => {
+      viewer.role = 'MANAGER'
+      mount()
+      await unanswered()
+      get.mockResolvedValue({ data: [listed('new', { seniorId: null })] })
+      fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+      await waitFor(() => expect(dialogOpen).toBe(false))
+    })
+
+    it('an HR reads no drafts: "not found" is never "not saved", and only the HR lifts the block', async () => {
+      viewer.role = 'HR'
+      mount()
+      await unanswered()
+      get.mockResolvedValue({ data: [] })
+      const allow = () => screen.queryByRole('button', { name: 'Дозволити новий запис' })
+      fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+      await screen.findByText('Сервер ще може зберегти зміни. Перевірте ще раз за хвилину.')
+      expect(allow()).toBeNull()
+
+      vi.setSystemTime(Date.now() + SERVER_LIMIT_MS)
+      fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+      await screen.findByText(
+        'Ви не бачите чернеток проєктів, тому перевірити звідси не можна. Запитайте адміністратора, чи є там цей проєкт, і лише тоді дозвольте новий запис.',
+      )
+      expect(toastError).not.toHaveBeenCalled()
+      submit()
+      expect(post).toHaveBeenCalledTimes(1)
+
+      fireEvent.click(allow()!)
+      await waitFor(() => expect(screen.queryByTestId('project-write-unanswered')).toBeNull())
+      expect(dialogOpen).toBe(true)
+      expect(screen.getByPlaceholderText('TechCorp AI')).toHaveValue(' Acme ')
+      submit()
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+    })
+
+    it('an HR finds the project once it is active', async () => {
+      viewer.role = 'HR'
+      mount()
+      await unanswered()
+      get.mockResolvedValue({ data: [listed('new')] })
+      fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+      await waitFor(() => expect(dialogOpen).toBe(false))
+    })
 
     it('works without a list to compare with', async () => {
       mount()

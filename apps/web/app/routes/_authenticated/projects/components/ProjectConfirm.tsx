@@ -49,7 +49,8 @@ export function ProjectConfirm({
   /** The field the question starts with; the way back without one. */
   focus?: RefObject<HTMLElement | null>
   onBack: () => void
-  onAct: () => void
+  /** Without it there is nothing to confirm, only the way back. */
+  onAct?: (() => void) | undefined
   testId: string
   actTestId?: string
 }) {
@@ -83,35 +84,37 @@ export function ProjectConfirm({
             className={cn(
               BUTTON,
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              'order-2 aria-disabled:opacity-45 sm:order-1',
+              'order-2 aria-disabled:opacity-45 sm:order-1 sm:only:col-span-2',
             )}
             aria-disabled={pending || undefined}
           >
             {back ?? t`Скасувати`}
           </AlertDialogCancel>
-          <AlertDialogAction
-            onClick={(event) => {
-              // Radix would close the card here; the caller does, once there is an answer.
-              event.preventDefault()
-              if (!stopped) onAct()
-            }}
-            className={cn(
-              BUTTON,
-              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              'order-1 aria-disabled:cursor-default aria-disabled:not-aria-busy:opacity-45 sm:order-2',
-              // The red of the theme leaves white text at 3.6:1.
-              // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
-              destructive && 'bg-red-700 text-white hover:bg-red-700/90',
-            )}
-            aria-busy={pending || undefined}
-            aria-disabled={stopped || undefined}
-            data-testid={actTestId ?? `${testId}-act`}
-          >
-            {pending ? (
-              <Loader2 aria-hidden className="absolute left-2 h-4 w-4 animate-spin" />
-            ) : null}
-            {act}
-          </AlertDialogAction>
+          {onAct ? (
+            <AlertDialogAction
+              onClick={(event) => {
+                // Radix would close the card here; the caller does, once there is an answer.
+                event.preventDefault()
+                if (!stopped) onAct()
+              }}
+              className={cn(
+                BUTTON,
+                // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                'order-1 aria-disabled:cursor-default aria-disabled:not-aria-busy:opacity-45 sm:order-2',
+                // The red of the theme leaves white text at 3.6:1.
+                // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
+                destructive && 'bg-red-700 text-white hover:bg-red-700/90',
+              )}
+              aria-busy={pending || undefined}
+              aria-disabled={stopped || undefined}
+              data-testid={actTestId ?? `${testId}-act`}
+            >
+              {pending ? (
+                <Loader2 aria-hidden className="absolute left-2 h-4 w-4 animate-spin" />
+              ) : null}
+              {act}
+            </AlertDialogAction>
+          ) : null}
         </div>
       </AlertDialogContent>
     </AlertDialog>

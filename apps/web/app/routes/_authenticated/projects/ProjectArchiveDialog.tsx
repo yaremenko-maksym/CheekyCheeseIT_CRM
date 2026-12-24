@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useArchiveImpact } from '@/hooks/use-archive'
 import { api } from '@/lib/axios'
+import { extractBackendMessage } from '@/lib/axios-utils'
 import { ProjectConfirm } from './components/ProjectConfirm'
 import { readProject, useProjectWriter } from './use-project-writer'
 
@@ -36,11 +36,13 @@ export function ProjectArchiveDialog({
       () => readProject(projectId).then((project) => Boolean(project.archivedAt)),
       t`Не вдалося заархівувати. Спробуйте ще раз`,
     )
-    if (result.kind === 'saved') toast.success(t`Проєкт заархівовано`)
+    if (result.kind === 'saved') writer.saved(t`Проєкт заархівовано`)
     if (result.kind === 'saved' || result.kind === 'unknown') onClose()
   }
 
-  const juniors = impact.data?.type === 'project' ? impact.data.activeMembersCount : null
+  // A refused reload leaves the old count in the cache: it is not what would happen now.
+  const known = impact.isError ? undefined : impact.data
+  const juniors = known?.type === 'project' ? known.activeMembersCount : null
 
   return (
     <ProjectConfirm
@@ -55,12 +57,12 @@ export function ProjectArchiveDialog({
       act={<Trans>Архівувати</Trans>}
       destructive
       pending={writer.state === 'pending'}
-      disabled={!matches || writer.blocked}
+      disabled={!matches || juniors === null || writer.blocked}
       focus={nameField}
       testId="project-archive-dialog"
       actTestId="archive-confirm-submit"
       onBack={onClose}
-      onAct={() => void archive()}
+      onAct={impact.isError ? undefined : () => void archive()}
     >
       <div className="space-y-4 px-0.5 pb-0.5 text-[15px] leading-5">
         <div data-testid="archive-impact" className="min-h-11">
@@ -83,7 +85,8 @@ export function ProjectArchiveDialog({
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p>
-                <Trans>Не вдалося порахувати, скількох джуніорів буде відв’язано.</Trans>
+                {extractBackendMessage(impact.error) ??
+                  t`Не вдалося порахувати, скількох джуніорів буде відв’язано.`}
               </p>
               <Button
                 type="button"

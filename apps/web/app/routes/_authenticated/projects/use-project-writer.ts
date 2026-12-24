@@ -4,13 +4,16 @@ import { toast } from 'sonner'
 import type { ProjectDetailDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
+import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import {
   checkWrite,
+  releaseWrite,
   sendWrite,
   useProjectWrite,
   writeKey,
   type CheckResult,
+  type ProjectWrite,
   type WriteResult,
 } from './project-writes'
 
@@ -29,6 +32,13 @@ export function useProjectWriter(projectId: string) {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['projects'] })
     void queryClient.invalidateQueries({ queryKey: ['users'] })
+    void queryClient.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
+  }
+
+  /** An answer may come when another page is open, so a toast names its project. */
+  const about = () => {
+    const project = queryClient.getQueryData<ProjectDetailDto>(['projects', projectId])
+    return project ? [{ description: `${project.companyName}, ${project.name}` }] : []
   }
 
   /**
@@ -37,7 +47,7 @@ export function useProjectWriter(projectId: string) {
    */
   const send = async <T>(
     request: () => Promise<T>,
-    landed: () => Promise<boolean>,
+    landed: ProjectWrite['landed'],
     refused: string | ((error: unknown) => string | null),
   ): Promise<WriteResult<T>> => {
     const result = await sendWrite(key, request, landed)
@@ -46,11 +56,12 @@ export function useProjectWriter(projectId: string) {
         typeof refused === 'string'
           ? getApiErrorMessage(result.error, refused)
           : refused(result.error)
-      if (text !== null) toast.error(text)
+      if (text !== null) toast.error(text, ...about())
     }
     // A refusal often means that the screen is behind the server.
     if (result.kind === 'saved' || result.kind === 'refused') refresh()
-    else if (result.kind === 'offline') toast.error(t`Немає з’єднання. Нічого не надіслано.`)
+    else if (result.kind === 'offline')
+      toast.error(t`Немає з’єднання. Нічого не надіслано.`, ...about())
     return result
   }
 
@@ -58,10 +69,10 @@ export function useProjectWriter(projectId: string) {
     const result = await checkWrite(key)
     if (result === 'saved') {
       refresh()
-      toast.success(t`Зміни збережено`)
+      toast.success(t`Зміни збережено`, ...about())
     } else if (result === 'unchanged') {
       refresh()
-      toast.error(t`Зміни не збереглися. Можна спробувати ще раз.`)
+      toast.error(t`Зміни не збереглися. Можна спробувати ще раз.`, ...about())
     }
     return result
   }
@@ -69,6 +80,13 @@ export function useProjectWriter(projectId: string) {
   return {
     send,
     check,
+    /** Lets the next write go after an `unseen` check. */
+    release: () => {
+      releaseWrite(key)
+      refresh()
+    },
+    /** Says that a write is done. */
+    saved: (text: string) => toast.success(text, ...about()),
     /** Another write of this project is not over: a new one would send nothing. */
     blocked: write !== undefined,
     state: write?.state,

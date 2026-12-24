@@ -386,7 +386,8 @@ export function ProjectEditFields({
                     min={0}
                     max={100}
                     disabled={!canEditOverride}
-                    onChange={(v) => field.handleChange(v)}
+                    // The usual percent is «no share of its own»: the API stores it so.
+                    onChange={(v) => field.handleChange(v === defaultSharePercent ? null : v)}
                     onBlur={field.handleBlur}
                     error={!!err}
                     inputTestId="project-edit-senior-share-override"
@@ -496,7 +497,7 @@ export function ProjectEditFields({
                     min={0}
                     max={100}
                     disabled={!canEditOverride}
-                    onChange={(v) => field.handleChange(v)}
+                    onChange={(v) => field.handleChange(v === defaultDropSharePercent ? null : v)}
                     onBlur={field.handleBlur}
                     error={!!err}
                     inputTestId="project-edit-drop-share-override"

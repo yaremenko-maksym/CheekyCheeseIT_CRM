@@ -1,6 +1,5 @@
 import { useId, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { toast } from 'sonner'
 import type { ProjectDetailDto } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { seniorShareErrorMessage } from '@/hooks/use-user-profile'
@@ -65,7 +64,7 @@ export function PendingShareApprovalBanner({
     if (result.kind !== 'saved') return
     // `null` = the team overrides failed to load: the approval succeeded, the number is unknown.
     const percent = result.data.effectiveSeniorSharePercent
-    toast.success(
+    writer.saved(
       typeof percent === 'number'
         ? t`Частка в проєкті тепер ${percent}%`
         : t`Пропозицію щодо частки підтверджено`,
@@ -81,7 +80,7 @@ export function PendingShareApprovalBanner({
     )
     setSending(null)
     if (result.kind === 'saved') {
-      toast.success(
+      writer.saved(
         t`Пропозицію відхилено. Лишається попередня частка, адміністратор побачить причину.`,
       )
       setReason('')

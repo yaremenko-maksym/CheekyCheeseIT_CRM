@@ -7998,6 +7998,10 @@ msgstr "Не вдалося скасувати подачу. Спробуйте 
 msgid "Підсумковий токен:"
 msgstr "Підсумковий токен:"
 
+#: apps/web/app/routes/_authenticated/projects/project-money-changes.ts
+msgid "Без частки проєкту: частка команди, а якщо її немає, {usual}%"
+msgstr "Без частки проєкту: частка команди, а якщо її немає, {usual}%"
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "{n, plural, one {# сеньйор має збіг стеку} few {# сеньйори мають збіг стеку} many {# сеньйорів мають збіг стеку} other {# сеньйора мають збіг стеку}}"
 msgstr "{n, plural, one {# сеньйор має збіг стеку} few {# сеньйори мають збіг стеку} many {# сеньйорів мають збіг стеку} other {# сеньйора мають збіг стеку}}"
@@ -11509,10 +11513,6 @@ msgstr "Скасувати пропозицію"
 msgid "ФОП"
 msgstr "ФОП"
 
-#: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
-msgid "Змін поки немає, але сервер ще може їх зберегти. Перевірте ще раз за хвилину."
-msgstr "Змін поки немає, але сервер ще може їх зберегти. Перевірте ще раз за хвилину."
-
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
 msgid "Вакансія"
 msgstr "Вакансія"
@@ -12072,6 +12072,7 @@ msgstr "Не вдалося видалити транзакцію"
 #: apps/web/app/components/pending/pending-title.ts
 #: apps/web/app/components/projects/legend-author.ts
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
+#: apps/web/app/routes/_authenticated/projects/project-money-changes.ts
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
 msgid "Невідомо"
 msgstr "Невідомо"
@@ -12318,6 +12319,10 @@ msgstr "Нову версію умов використання опубліко
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Остання перевірка"
 msgstr "Остання перевірка"
+
+#: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
+msgid "Ви не бачите чернеток проєктів, тому перевірити звідси не можна. Запитайте адміністратора, чи є там цей проєкт, і лише тоді дозвольте новий запис."
+msgstr "Ви не бачите чернеток проєктів, тому перевірити звідси не можна. Запитайте адміністратора, чи є там цей проєкт, і лише тоді дозвольте новий запис."
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Немає команд дропа без активного сеньйора. Створіть дропа або оберіть «Створити свою команду»."
@@ -13334,6 +13339,10 @@ msgstr "Замінити секрет"
 msgid "Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви переглянете."
 msgstr "Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви переглянете."
 
+#: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
+msgid "Дозволити новий запис"
+msgstr "Дозволити новий запис"
+
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Зміна шаблону запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попередній шаблон."
 msgstr "Зміна шаблону запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попередній шаблон."
@@ -13504,6 +13513,10 @@ msgstr "Дивіденди адміну"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Не вдалося записати подачу. Спробуйте ще раз."
 msgstr "Не вдалося записати подачу. Спробуйте ще раз."
+
+#: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
+msgid "Сервер ще може зберегти зміни. Перевірте ще раз за хвилину."
+msgstr "Сервер ще може зберегти зміни. Перевірте ще раз за хвилину."
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "З фактів"
@@ -14089,6 +14102,10 @@ msgstr "Причина відновлення (обов’язково)"
 #: apps/web/app/components/users/UserRow.tsx
 msgid "Не можна архівувати себе"
 msgstr "Не можна архівувати себе"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
+msgid "Частка сеньйора зміниться лише після його підтвердження. До того діє нинішня."
+msgstr "Частка сеньйора зміниться лише після його підтвердження. До того діє нинішня."
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Не вдалося очистити аватар"

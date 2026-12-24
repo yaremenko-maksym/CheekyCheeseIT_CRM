@@ -52,22 +52,49 @@ export function ProjectEditDialog({
   const filledFrom = useRef(baseline)
 
   /** What the last save was made from: text typed after it is not part of that write. */
-  const sent = useRef('')
+  const sent = useRef<typeof baseline | null>(null)
+  /** The project as the last check of an unanswered save read it. */
+  const read = useRef(project)
+
+  /**
+   * The save is in: the form closes, unless text was typed after the press. Then that text stays, and
+   * everything else shows what the server has now. A new senior share goes back to the present one
+   * there: it waits for the senior.
+   */
+  const settle = (now: ProjectDetailDto) => {
+    const from = sent.current
+    // Null: the form was opened again after the press, and the refreshed project fills it.
+    if (!from) return
+    sent.current = null
+    const { values } = editForm.state
+    if (JSON.stringify(from) === JSON.stringify(values)) return onClose()
+    const fresh = toFormValues(now)
+    for (const key of untouchedKeys(values, from)) editForm.setFieldValue(key, fresh[key])
+    filledFrom.current = fresh
+  }
 
   const save = async (data: UpdateProjectDto) => {
-    sent.current = JSON.stringify(editForm.state.values)
+    sent.current = editForm.state.values
     const result = await writer.send(
       () => api.patch<ProjectDto>(`/projects/${projectId}`, data).then((r) => r.data),
-      () => readProject(projectId).then((now) => editLanded(data, now)),
+      () =>
+        readProject(projectId).then((now) => {
+          read.current = now
+          return editLanded(data, now)
+        }),
       t`Не вдалося зберегти зміни. Дані залишилися у формі, спробуйте ще раз.`,
     )
-    if (result.kind !== 'saved') return
+    if (result.kind === 'unknown') return
+    if (result.kind !== 'saved') {
+      sent.current = null
+      return
+    }
     // The saved answer is what the next opening starts from, before the refetch brings the rest.
     queryClient.setQueryData<ProjectDetailDto>(
       ['projects', projectId],
       (old) => old && { ...old, ...result.data },
     )
-    onClose()
+    settle({ ...project, ...result.data })
   }
 
   const editForm = useForm({
@@ -94,8 +121,10 @@ export function ProjectEditDialog({
     wasOpen.current = open
     if (!open) return
     const fresh = toFormValues(project)
-    if (opening) editForm.reset(fresh)
-    else
+    if (opening) {
+      editForm.reset(fresh)
+      sent.current = null
+    } else
       for (const key of untouchedKeys(editForm.state.values, filledFrom.current))
         editForm.setFieldValue(key, fresh[key])
     filledFrom.current = fresh
@@ -117,8 +146,7 @@ export function ProjectEditDialog({
         onSubmit={() => void editForm.handleSubmit()}
         onClose={onClose}
         onSettled={(result) => {
-          if (result === 'saved' && sent.current === JSON.stringify(editForm.state.values))
-            onClose()
+          if (result === 'saved') settle(read.current)
         }}
       >
         <ProjectEditFields
@@ -146,6 +174,13 @@ export function ProjectEditDialog({
         }}
       >
         <WasBecomes rows={asked ? moneyChanges(asked, project, i18n, locale) : []} />
+        {asked && asked.seniorSharePercentOverride !== undefined ? (
+          <p className="pt-3 text-[13px] leading-[18px] text-muted-foreground">
+            <Trans>
+              Частка сеньйора зміниться лише після його підтвердження. До того діє нинішня.
+            </Trans>
+          </p>
+        ) : null}
       </ProjectConfirm>
     </>
   )

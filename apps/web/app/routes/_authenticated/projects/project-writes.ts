@@ -13,8 +13,11 @@ import { hasNoAnswer } from '@/lib/axios-utils'
 export interface ProjectWrite {
   state: 'pending' | 'unknown' | 'checking'
   sentAt: number
-  /** Asks the server whether it already carries this write; rejects without an answer. */
-  landed: () => Promise<boolean>
+  /**
+   * Asks the server whether it already carries this write; rejects without an answer. Null when it
+   * was not found and this account would not see it.
+   */
+  landed: () => Promise<boolean | null>
 }
 
 export type WriteResult<T> =
@@ -28,7 +31,8 @@ export type WriteResult<T> =
   /** Another write of this project is not over: nothing was sent. */
   | { kind: 'blocked' }
 
-export type CheckResult = 'saved' | 'unchanged' | 'running' | 'failed'
+/** `unseen`: the server is done with it, but only another account can see whether it is there. */
+export type CheckResult = 'saved' | 'unchanged' | 'unseen' | 'running' | 'failed'
 
 /** The proxy gives up after 10 s to connect and 60 s to read; then a margin. */
 export const SERVER_LIMIT_MS = 75_000
@@ -84,7 +88,7 @@ export async function checkWrite(key: string): Promise<CheckResult> {
   put(key, { ...write, state: 'checking' })
   // Asked before the read: an answer that was on its way when the limit passed proves nothing.
   const over = Date.now() - write.sentAt >= SERVER_LIMIT_MS
-  let landed: boolean
+  let landed: boolean | null
   try {
     landed = await write.landed()
   } catch {
@@ -95,13 +99,16 @@ export async function checkWrite(key: string): Promise<CheckResult> {
     put(key, null)
     return 'saved'
   }
-  if (over) {
+  if (over && landed === false) {
     put(key, null)
     return 'unchanged'
   }
   put(key, { ...write, state: 'unknown' })
-  return 'running'
+  return over ? 'unseen' : 'running'
 }
+
+/** Lifts the block of a write this account cannot check: the user asked somebody who can. */
+export const releaseWrite = (key: string): void => put(key, null)
 
 /** The write of this project that is not over, if there is one. */
 export function useProjectWrite(key: string): ProjectWrite | undefined {
@@ -122,15 +129,18 @@ export function clearWrites(): void {
 
 /**
  * Whether the project carries what an edit asked for. A new senior share waits for the senior, so the
- * proposal is what the save leaves; the value may also be the one in force already.
+ * proposal is what the save leaves; the value may also be the one in force already. The API stores
+ * the usual share of a person as «no share of its own», and leaves an emptied payment type as it was.
  */
 export function editLanded(request: UpdateProjectDto, project: ProjectDetailDto): boolean {
   return Object.entries(request).every(([field, wanted]) => {
     if (wanted === undefined) return true
     const now = (project as unknown as Record<string, unknown>)[field] ?? null
+    if (field === 'paymentType' && wanted === null) return true
+    if (field === 'dropSharePercentOverride')
+      return now === wanted || (now === null && wanted === (project.dropSharePercentDefault ?? 5))
     if (field !== 'seniorSharePercentOverride') return now === wanted
     const usual = project.seniorSharePercentDefault
-    // The API stores the usual share as «no share of its own».
     const same = (value: unknown) => value === wanted || (value === null && wanted === usual)
     return project.pendingSeniorShare ? same(project.pendingSeniorShare.percent) : same(now)
   })

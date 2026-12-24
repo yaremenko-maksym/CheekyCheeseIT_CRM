@@ -48,7 +48,40 @@ describe('moneyChanges', () => {
     ).toEqual(['senior-share | Частка сеньйора | 33% | 0%', 'drop-share | Частка дропа | 5% | 7%'])
   })
 
-  it('no share in the request, or an emptied one, is no line', () => {
-    expect(lines({ seniorSharePercentOverride: null, dropSharePercentOverride: null })).toEqual([])
+  it('no share in the request is no line', () => {
+    expect(lines({ seniorSharePercentOverride: undefined })).toEqual([])
+  })
+
+  it('a removed project share says what applies then, without a number the page cannot know', () => {
+    expect(
+      lines(
+        { seniorSharePercentOverride: null, dropSharePercentOverride: null },
+        {
+          seniorSharePercentOverride: 30,
+          seniorSharePercentDefault: 40,
+          effectiveSeniorSharePercent: 30,
+          effectiveSeniorShareSource: 'PROJECT',
+          effectiveDropSharePercent: 9,
+          dropSharePercentDefault: 7,
+        },
+      ),
+    ).toEqual([
+      'senior-share | Частка сеньйора | 30% | Без частки проєкту: частка команди, а якщо її немає, 40%',
+      // A drop has no team share: here the number is certain.
+      'drop-share | Частка дропа | 9% | 7%',
+    ])
+    expect(lines({ dropSharePercentOverride: null }, { effectiveDropSharePercent: 9 })).toEqual([
+      'drop-share | Частка дропа | 9% | 5%',
+    ])
+  })
+
+  it('a present share the server could not work out is not made up', () => {
+    const unknown = { effectiveSeniorSharePercent: null, effectiveSeniorShareSource: null }
+    expect(lines({ seniorSharePercentOverride: 35 }, unknown)).toEqual([
+      'senior-share | Частка сеньйора | Невідомо | 35%',
+    ])
+    expect(
+      lines({ seniorSharePercentOverride: 35 }, { ...unknown, seniorSharePercentOverride: 30 }),
+    ).toEqual(['senior-share | Частка сеньйора | 30% | 35%'])
   })
 })

@@ -772,6 +772,25 @@ describe.each([
     expect(screen.getByTestId(c.inputId)).toHaveValue(40)
   })
 
+  it('the default percent is "no share of its own": that is how the server stores it', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <Harness
+        onSubmit={onSubmit}
+        canEditOverride
+        dropId={c.dropId}
+        viewerRole="ADMIN"
+        initial={{ [c.field]: 40 }}
+      />,
+    )
+    const input = screen.getByTestId(c.inputId)
+    fireEvent.change(input, { target: { value: String(c.defaultPct) } })
+    expect(input).toHaveValue(c.defaultPct)
+    fireEvent.click(screen.getByTestId('harness-submit'))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ [c.field]: null })
+  })
+
   it('treats an undefined override like no override (default shown, no error)', () => {
     renderIt({ initial: { [c.field]: undefined } })
     const input = screen.getByTestId(c.inputId)

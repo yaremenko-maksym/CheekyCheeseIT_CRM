@@ -15,6 +15,7 @@ const RATE = msg`Ставка`
 const SENIOR_SHARE = msg`Частка сеньйора`
 const DROP_SHARE = msg`Частка дропа`
 const NO_RATE = msg`Не вказано`
+const UNKNOWN = msg`Невідомо`
 
 /** What a save would change in the money of a project, old beside new; empty when it changes none. */
 export function moneyChanges(
@@ -35,21 +36,29 @@ export function moneyChanges(
     })
   }
   const senior = request.seniorSharePercentOverride
-  if (typeof senior === 'number') {
+  if (senior !== undefined) {
+    // The API gives null when it could not load the team shares: the usual number would be a guess.
+    const unknown =
+      project.effectiveSeniorSharePercent === null && project.seniorSharePercentOverride == null
+    const usual = project.seniorSharePercentDefault ?? 40
     changes.push({
       key: 'senior-share',
       label: i18n._(SENIOR_SHARE),
-      was: `${seniorShareInForce(project).percent}%`,
-      becomes: `${senior}%`,
+      was: unknown ? i18n._(UNKNOWN) : `${seniorShareInForce(project).percent}%`,
+      // While the project has its own share, the page does not know the one of the team.
+      becomes:
+        senior === null
+          ? i18n._(msg`Без частки проєкту: частка команди, а якщо її немає, ${usual}%`)
+          : `${senior}%`,
     })
   }
   const drop = request.dropSharePercentOverride
-  if (typeof drop === 'number') {
+  if (drop !== undefined) {
     changes.push({
       key: 'drop-share',
       label: i18n._(DROP_SHARE),
       was: `${dropShareInForce(project)}%`,
-      becomes: `${drop}%`,
+      becomes: `${drop ?? project.dropSharePercentDefault ?? 5}%`,
     })
   }
   return changes
