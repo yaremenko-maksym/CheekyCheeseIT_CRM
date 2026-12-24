@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { OtherViewerError } from '@/components/users/user-dialog/useUserDialogMutations'
@@ -17,9 +18,22 @@ export function useAvatarChange(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
 
-  const setAvatar = async (avatarDocumentId: string | null) => {
+  /** Is this still the newest change, by the same account? */
+  const begin = () => {
+    const change = ++latest
+    const session = feedbackSession()
+    return () => change === latest && session === feedbackSession()
+  }
+
+  const setAvatar = async (
+    avatarDocumentId: string | null,
+    isCurrent: () => boolean,
+    message: MessageDescriptor,
+  ) => {
     // `me` is whoever the cookie names: another tab may have signed in someone else.
     if (!(await isStillSignedInAs(qc, userId))) throw new OtherViewerError()
+    // Asked last: a newer change may have been saved while the session was checked.
+    if (!isCurrent()) return
     try {
       await api.patch('/users/me', { avatarDocumentId })
     } finally {
@@ -27,12 +41,11 @@ export function useAvatarChange(userId: string) {
       void qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
       void qc.invalidateQueries({ queryKey: ['auth', 'me'] })
     }
+    if (isCurrent()) snackbar({ message })
   }
 
   const upload = (file: File): void => {
-    const change = ++latest
-    const session = feedbackSession()
-    const isCurrent = () => change === latest && session === feedbackSession()
+    const isCurrent = begin()
     let documentId: string | undefined
     enqueueUpload(
       t`Аватар профілю`,
@@ -45,18 +58,16 @@ export function useAvatarChange(userId: string) {
           void qc.invalidateQueries({ queryKey: ['documents'] })
         }
         if (!isCurrent()) return
-        await setAvatar(documentId)
-        snackbar({ message: msg`Аватар оновлено` })
+        await setAvatar(documentId, isCurrent, msg`Аватар оновлено`)
       },
       SUBJECT,
     )
   }
 
   const reset = async (): Promise<void> => {
-    latest++
+    const isCurrent = begin()
     dismissFailedUploads(SUBJECT)
-    await setAvatar(null)
-    snackbar({ message: msg`Повернуто стандартний аватар` })
+    await setAvatar(null, isCurrent, msg`Повернуто стандартний аватар`)
   }
 
   return { upload, reset }

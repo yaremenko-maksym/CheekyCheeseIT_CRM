@@ -172,3 +172,42 @@ it('a save without an answer holds this login only', async () => {
   await save()
   await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
 })
+
+// P-M-8
+const failWith = (status: number) =>
+  http.get.mockRejectedValue({ isAxiosError: true, response: { status, data: {} } })
+const refresh = () => act(async () => void (await client.refetchQueries()))
+
+it('a failed refresh keeps the passwords and says that they are older', async () => {
+  await show()
+  expect(screen.queryByTestId('profile-stale')).toBeNull()
+  failWith(400)
+  await refresh()
+  expect(await screen.findByTestId('profile-stale')).toBeInTheDocument()
+  expect(screen.getByText('GitHub')).toBeInTheDocument()
+})
+
+it('a refusal hides them', async () => {
+  await show()
+  failWith(403)
+  await refresh()
+  await waitFor(() => expect(screen.queryByTestId('profile-credentials-section')).toBeNull())
+})
+
+it('a failed first load is an error with a retry', async () => {
+  failWith(400)
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<ProfileCredentialsSection userId="u1" />, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>
+        <I18nTestProvider>{children}</I18nTestProvider>
+      </QueryClientProvider>
+    ),
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
+  expect(screen.queryByText('Немає збережених паролів')).toBeNull()
+  expect(screen.queryByTestId('profile-stale')).toBeNull()
+  http.get.mockResolvedValue({ data: [CREDENTIAL] })
+  fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+  expect(await screen.findByText('GitHub')).toBeInTheDocument()
+})

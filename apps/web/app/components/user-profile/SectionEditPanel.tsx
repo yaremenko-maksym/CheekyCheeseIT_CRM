@@ -14,7 +14,7 @@ import {
   NotSentError,
 } from '@/components/users/user-dialog/useUserDialogMutations'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { assertOnline, getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { dismissUndoOf, feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
 import { mayStillRun, sendRequest } from '@/lib/user-writes'
@@ -47,6 +47,7 @@ export function useSectionSave() {
   const run = async ({ target, mayGo, refresh }: SectionSave, send: () => Promise<unknown>) => {
     const session = feedbackSession()
     const isMine = () => session === feedbackSession()
+    assertOnline()
     // Stryker disable next-line ArrowFunction: equivalent, `undefined` refuses like `false`
     if (mayGo && !(await mayGo().catch(() => false))) throw new NotSentError(false)
     dismissUndoOf(target)
@@ -115,6 +116,8 @@ export function SectionEditPanel({
   const body = useRef<HTMLDivElement>(null)
 
   const mutation = useMutation({
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: save,
     onSuccess: () => {
       if (body.current) onClose()
@@ -123,7 +126,7 @@ export function SectionEditPanel({
       if (!body.current) onError(error)
     },
   })
-  const leaving = useLeaveGuard(dirty && !mutation.isSuccess)
+  const leaving = useLeaveGuard(dirty && !mutation.isSuccess, true)
 
   const send = (one: SectionSave) => {
     setAsked(null)

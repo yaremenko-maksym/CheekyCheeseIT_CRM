@@ -15,9 +15,10 @@ import { useLeaveGuard } from '../use-leave-guard'
 const reloadGuard = vi.hoisted(() => vi.fn())
 vi.mock('../use-reload-guard', () => ({ useReloadGuard: reloadGuard }))
 
+let ofSection: boolean | undefined
 function Page() {
   const [active, setActive] = useState(false)
-  const leaving = useLeaveGuard(active)
+  const leaving = useLeaveGuard(active, ofSection)
   return (
     <>
       <h1>form</h1>
@@ -54,6 +55,7 @@ const reload = () => {
 }
 
 beforeEach(() => {
+  ofSection = undefined
   window.scrollTo = vi.fn() as never
 })
 
@@ -82,9 +84,23 @@ describe('useLeaveGuard', () => {
   it('search params stay on the page, so they pass', async () => {
     const router = await show()
     press('toggle')
+    act(() => void router.navigate({ to: '/form', search: { q: 'x', tab: 'b' } } as never))
+    await waitFor(() => expect(router.state.location.search).toEqual({ q: 'x', tab: 'b' }))
+    expect(screen.queryByRole('button', { name: 'go' })).toBeNull()
+  })
+
+  it('a form of one section: another tab waits, other search params pass', async () => {
+    ofSection = true
+    const router = await show()
+    press('toggle')
     act(() => void router.navigate({ to: '/form', search: { q: 'x' } } as never))
     await waitFor(() => expect(router.state.location.search).toEqual({ q: 'x' }))
-    expect(screen.queryByRole('button', { name: 'go' })).toBeNull()
+    act(() => void router.navigate({ to: '/form', search: { tab: 'b' } } as never))
+    fireEvent.click(await screen.findByRole('button', { name: 'stay' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'go' })).toBeNull())
+    act(() => toHome(router))
+    fireEvent.click(await screen.findByRole('button', { name: 'go' }))
+    expect(await screen.findByText('home')).toBeInTheDocument()
   })
 
   it('a save that ends under the open question lets the navigation go on', async () => {

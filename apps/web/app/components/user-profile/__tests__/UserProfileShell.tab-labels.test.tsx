@@ -2,11 +2,9 @@
  * UserProfileShell.tab-labels.test.tsx — task-i18n-stage3b (Task 1),
  * mutation-gate coverage.
  *
- * `TAB_LABELS` / `PROJECTS_TAB_JUNIOR_LABEL` (module-level `msg` map) and the
- * dirty-guard title's interpolation (`i18n._(TAB_LABELS[dirtyGuardTab ?? ...])`)
- * had zero unit assertion pinning their RESOLVED text before this file —
- * every existing UserProfileShell test either stubs the tab bodies without
- * asserting every tab's own label, or never triggers the dirty guard at all.
+ * `TAB_LABELS` / `PROJECTS_TAB_JUNIOR_LABEL` (module-level `msg` map) had zero unit assertion pinning their RESOLVED text before this file —
+ * the other tests stub the tab bodies without asserting every tab's own label.
+ * The question on leaving a section: UserProfileShell.leave-and-access.test.tsx.
  * Each `it` below asserts a specific uk string, so an empty/garbled `msg`
  * template fails it (mutation-gate `StringLiteral` survivors on
  * UserProfileShell.tsx lines 43-53 / 215 / 342).
@@ -22,6 +20,7 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  useBlocker: () => ({ status: 'idle' }),
   useNavigate: () => vi.fn(),
 }))
 
@@ -61,37 +60,13 @@ vi.mock('../tabs/DocumentsTab', () => ({
 vi.mock('../tabs/NotificationSettingsTab', () => ({
   NotificationSettingsTab: () => <div data-testid="stub-notifications" />,
 }))
-// mutation-gate (@crm/web, Fix-round B, CI-MUT): a dirty 'resume' tab is the
-// ONLY reachable case where `TAB_LABELS[dirtyGuardTab ?? 'contract']` and
-// `TAB_LABELS[dirtyGuardTab && 'contract']` diverge — with dirtyGuardTab
-// ='contract' (the only case the test above covers) BOTH forms resolve to
-// the same key, so that test alone cannot kill the `??`->`&&` mutants on
-// line 342. Mirrors the ContractTab stub above.
-vi.mock('../resume/ResumeTab', () => ({
-  ResumeTab: ({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) => {
-    onDirtyChange(true)
-    return <div data-testid="stub-resume" />
-  },
-}))
-// The dirty-guard flow needs a REAL `onDirtyChange` call — this stub fires it
-// synchronously on mount (unconditionally dirty) so a tab switch away from
-// 'contract' opens the guard without pulling in ContractTab's own deep
-// dependency tree (axios queries, CodeMirror, etc.).
+vi.mock('../resume/ResumeTab', () => ({ ResumeTab: () => <div data-testid="stub-resume" /> }))
 // manager-role plan PR 2: the props the shell hands to ContractTab, read by the MANAGER case below
 const contractProps: { targetRole?: string; canEdit?: boolean } = {}
 vi.mock('../contract/ContractTab', () => ({
-  ContractTab: ({
-    onDirtyChange,
-    targetRole,
-    canEdit,
-  }: {
-    onDirtyChange: (dirty: boolean) => void
-    targetRole: string
-    canEdit: boolean
-  }) => {
+  ContractTab: ({ targetRole, canEdit }: { targetRole: string; canEdit: boolean }) => {
     contractProps.targetRole = targetRole
     contractProps.canEdit = canEdit
-    onDirtyChange(true)
     return <div data-testid="stub-contract" />
   },
 }))
@@ -226,42 +201,7 @@ describe('UserProfileShell — Documents tab body', () => {
   })
 })
 
-describe('UserProfileShell — dirty-guard title interpolates the LEAVING tab’s own label', () => {
-  it('leaving a dirty "contract" tab shows the guard titled with "Контракт", not a blank/generic string', async () => {
-    const onTabChange = vi.fn()
-    queryData = makeData('SENIOR', ['overview', 'contract'])
-    renderShell('contract', onTabChange)
-    expect(screen.getByTestId('stub-contract')).toBeInTheDocument()
-
-    // Attempt to switch to 'overview' — ContractTab's stub already marked
-    // itself dirty on mount, so this must open the guard instead of calling
-    // onTabChange directly.
-    fireEvent.click(screen.getByRole('button', { name: 'Огляд' }))
-
-    const dialog = await screen.findByTestId('contract-dirty-guard-dialog')
-    expect(dialog).toHaveTextContent('Покинути вкладку «Контракт»?')
-    fireEvent.click(screen.getByRole('button', { name: 'Залишитися' }))
-    expect(screen.queryByTestId('contract-dirty-guard-dialog')).not.toBeInTheDocument()
-    expect(onTabChange).not.toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Огляд' }))
-    fireEvent.click(await screen.findByTestId('contract-dirty-guard-confirm'))
-    expect(onTabChange).toHaveBeenCalledExactlyOnceWith('overview')
-  })
-
-  it('leaving a dirty "resume" tab shows the guard titled with "Резюме", not "Контракт" (discriminates the ?? fallback from a plain &&)', async () => {
-    const onTabChange = vi.fn()
-    queryData = makeData('SENIOR', ['overview', 'resume'])
-    renderShell('resume', onTabChange)
-    expect(screen.getByTestId('stub-resume')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Огляд' }))
-
-    const dialog = await screen.findByTestId('contract-dirty-guard-dialog')
-    expect(dialog).toHaveTextContent('Покинути вкладку «Резюме»?')
-    expect(onTabChange).not.toHaveBeenCalled()
-  })
-
+describe('UserProfileShell — a MANAGER profile', () => {
   // task-manager-share-slider AC 9: a MANAGER has no contract, so even an ADMIN viewer gets no
   // contract tab on his profile (the API may still list it until fix/manager-no-contract lands)
   it('MANAGER profile: no contract tab and no ContractTab for an ADMIN viewer', () => {

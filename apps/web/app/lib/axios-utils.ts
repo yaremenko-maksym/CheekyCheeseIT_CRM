@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
 import type { MessageDescriptor } from '@lingui/core'
@@ -293,7 +294,8 @@ export function getApiErrorMessage(
   // sees the raw technical string for errors that never went through that
   // interceptor (e.g. hand-built objects in tests).
   const maybeAxios = err as Record<string, unknown>
-  if ('message' in maybeAxios && typeof maybeAxios['message'] === 'string') {
+  // An empty one says nothing: `new Error()` has it.
+  if (typeof maybeAxios['message'] === 'string' && maybeAxios['message'] !== '') {
     return maybeAxios['message']
   }
 
@@ -387,6 +389,18 @@ export function getUserFacingErrorMessage(err: unknown): string {
  * A 4xx is an answer, and nothing was written.
  */
 export function hasNoAnswer(error: unknown): boolean {
+  if (error instanceof OfflineError) return false
   const status = getAxiosStatus(error)
   return status === undefined || status >= 500
+}
+
+/** Nothing was sent, and nothing waits to be sent: there was no connection at the press. */
+export class OfflineError extends Error {}
+
+/** For a write that must not be sent later on its own (with `networkMode: 'always'`). */
+export function assertOnline(): void {
+  if (onlineManager.isOnline()) return
+  throw new OfflineError(
+    i18n._(msg`Немає з’єднання, нічого не надіслано. Спробуйте ще раз, коли воно з’явиться.`),
+  )
 }

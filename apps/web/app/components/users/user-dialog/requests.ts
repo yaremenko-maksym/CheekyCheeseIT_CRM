@@ -149,8 +149,11 @@ export function createRequest(
   )
 }
 
-/** What every edit sends, changed or not. The money goes only when it changed (`payloads.ts`). */
-const ALWAYS_SENT = new Set([
+/**
+ * The payload has these changed or not. Unchanged they are not sent: an old value would go over a
+ * newer one. The money is in the payload only when it changed (`payloads.ts`).
+ */
+const ALWAYS_IN_PAYLOAD = new Set([
   'displayName',
   'telegram',
   'phone',
@@ -165,14 +168,12 @@ export function editRequest(
   value: UserFormValue,
   {
     canSetManagerShare,
-    answered = false,
     ...deps
   }: EditUserPayloadDeps &
     RateDeps & {
+      /** The user the form was filled from: only what differs from it is sent. */
       editingUser: UserProfileDto
       canSetManagerShare: boolean
-      /** `editingUser` is the answer to a save of this form: only what differs from it is sent. */
-      answered?: boolean | undefined
     },
 ): Checked<EditRequest> {
   const user = deps.editingUser
@@ -202,7 +203,7 @@ export function editRequest(
   })
   const result = adminUpdateUserSchema.safeParse(buildEditUpdatePayload(value, deps))
   const sent = Object.entries(result.data ?? {}).filter(
-    ([field, one]) => !(answered && ALWAYS_SENT.has(field) && isStored(user, field, one)),
+    ([field, one]) => !(ALWAYS_IN_PAYLOAD.has(field) && isStored(user, field, one)),
   )
   return checked<EditRequest>(
     { ...schemaIssues(result.error), ...rules },

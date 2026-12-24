@@ -104,6 +104,50 @@ test.describe('Profile self-edit: one section at a time', () => {
     await expect(page.getByLabel('Telegram')).toHaveValue('@not_saved')
   })
 
+  // The browser's Back moves only `?tab=` here: the page stays, the section with the form does not.
+  test('typed input asks before Back opens another section', async ({ page }) => {
+    await mockAuthAs(page, USERS.junior)
+    await page.goto('/profile?tab=requisites')
+    await page
+      .getByRole('button', { name: assertInCatalog(uk, 'Огляд'), exact: true })
+      .first()
+      .click()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Змінити контакти') }).click()
+    await page.getByLabel('Telegram').fill('@not_saved')
+    await page.goBack()
+    const question = page.getByText(assertInCatalog(uk, 'Вийти без збереження?'))
+    await expect(question).toBeVisible()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Залишитися') }).click()
+    await expect(page.getByLabel('Telegram')).toHaveValue('@not_saved')
+    await expect(page).toHaveURL(/tab=overview/)
+  })
+
+  test('without a connection a save is refused, and nothing goes after it is back', async ({
+    page,
+    context,
+  }) => {
+    const sent: unknown[] = []
+    page.on('request', (req) => {
+      if (isPatchMe(req)) sent.push(req.postDataJSON())
+    })
+    await mockAuthAs(page, USERS.junior)
+    await editContacts(page, 'Junior Dev')
+    await page.getByLabel('Telegram').fill('@e2e_test_handle')
+    await context.setOffline(true)
+    await page.getByTestId('section-edit-save').click()
+    const refusal = assertInCatalog(
+      uk,
+      'Немає з’єднання, нічого не надіслано. Спробуйте ще раз, коли воно з’явиться.',
+    )
+    await expect(page.getByTestId('section-edit-error')).toContainText(refusal)
+    await context.setOffline(false)
+    await expect(page.getByTestId('profile-offline')).toHaveCount(0)
+    expect(sent).toEqual([])
+    await page.getByTestId('section-edit-save').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(sent).toEqual([{ telegram: '@e2e_test_handle' }])
+  })
+
   test('the avatar: the dialog closes at once, the pill shows the upload, then the avatar is set', async ({
     page,
   }) => {

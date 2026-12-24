@@ -151,9 +151,13 @@ export function dismissUpload(id: string): void {
   commit(entries.filter((e) => e !== entry))
 }
 
-/** Drops every upload (a changed account): the names and the retries are the previous one's. */
-export function clearUploads(): void {
-  entries.forEach(({ attempt }) => attempt.release())
+/**
+ * The session changed: its jobs leave with it. A failed one holds a file, an owner and a category
+ * of the previous account, so a retry must not send them as the next one (a job that is no longer
+ * listed refuses it).
+ */
+export function dropUploads(): void {
+  for (const { attempt } of entries) attempt.release()
   commit([])
 }
 

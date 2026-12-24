@@ -1048,6 +1048,10 @@ msgstr "Крок {0} із {1}"
 msgid "Завантажено ще {added}. Показано {shown}"
 msgstr "Завантажено ще {added}. Показано {shown}"
 
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Частка в проєкті «{projectName}»: пропозицію відхилено, лишається попередня. Адміністратор побачить причину"
+msgstr "Частка в проєкті «{projectName}»: пропозицію відхилено, лишається попередня. Адміністратор побачить причину"
+
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Транзакції переведено в статус «Оплачено», рахунки згенеровано."
 msgstr "Транзакції переведено в статус «Оплачено», рахунки згенеровано."
@@ -1123,6 +1127,10 @@ msgstr "Сервіс написання тексту недоступний"
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "«Вакансію не розпізнано» означає, що скрипт не знайшов вакансію на сторінці. Виділіть її текст і запустіть закладку ще раз або вставте його у форму."
 msgstr "«Вакансію не розпізнано» означає, що скрипт не знайшов вакансію на сторінці. Виділіть її текст і запустіть закладку ще раз або вставте його у форму."
+
+#: apps/web/app/lib/axios-utils.ts
+msgid "Немає з’єднання, нічого не надіслано. Спробуйте ще раз, коли воно з’явиться."
+msgstr "Немає з’єднання, нічого не надіслано. Спробуйте ще раз, коли воно з’явиться."
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Порожня форма фактів. Перевірка запускається, коли все заповнено."
@@ -2528,6 +2536,11 @@ msgstr "Замінити чек"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Після збереження значення секрету більше не відображається в CRM."
 msgstr "Після збереження значення секрету більше не відображається в CRM."
+
+#: apps/web/app/hooks/use-user-profile.ts
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину"
+msgstr "Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину"
 
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 msgid "Це скине підпис і онбординг співробітника (видалить прийняття Умов використання) — дію не можна скасувати"
@@ -8761,10 +8774,6 @@ msgstr "Не вдалося завантажити проєкти"
 msgid "Ліміт акаунта на місяць"
 msgstr "Ліміт акаунта на місяць"
 
-#: apps/web/app/hooks/use-user-profile.ts
-msgid "Частка в проєкті «{projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
-msgstr "Частка в проєкті «{projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 msgid "Деталі виплати"
 msgstr "Деталі виплати"
@@ -8794,6 +8803,10 @@ msgstr "Шаблон"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Запис зникне з цієї співбесіди та повернеться до списку неприв’язаних записів."
 msgstr "Запис зникне з цієї співбесіди та повернеться до списку неприв’язаних записів."
+
+#: apps/web/app/components/user-profile/ProfileStates.tsx
+msgid "Не вдалося оновити. Показано дані, завантажені раніше."
+msgstr "Не вдалося оновити. Показано дані, завантажені раніше."
 
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
@@ -10449,11 +10462,6 @@ msgstr "Контроль доходів"
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Частка сеньйора ({seniorPct}%)"
 msgstr "Частка сеньйора ({seniorPct}%)"
-
-#: apps/web/app/hooks/use-user-profile.ts
-#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
-msgid "Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину"
-msgstr "Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Дошку видалено"
@@ -12297,6 +12305,10 @@ msgstr "Почніть вводити технологію…"
 msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
 
+#: apps/web/app/components/user-profile/ProfileStates.tsx
+msgid "Спробуйте ще раз трохи пізніше."
+msgstr "Спробуйте ще раз трохи пізніше."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнути"
 msgstr "Вимкнути"
@@ -12545,10 +12557,6 @@ msgstr "Почалося зі зміни конфігурації"
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Команд поки немає"
 msgstr "Команд поки немає"
-
-#: apps/web/app/hooks/use-user-profile.ts
-msgid "Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
-msgstr "Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
@@ -13655,6 +13663,10 @@ msgstr "Замінити секрет"
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви переглянете."
 msgstr "Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви переглянете."
+
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину"
+msgstr "Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину"
 
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Зміна шаблону запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попередній шаблон."

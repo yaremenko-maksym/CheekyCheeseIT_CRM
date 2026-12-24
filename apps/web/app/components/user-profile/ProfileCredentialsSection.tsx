@@ -9,6 +9,7 @@ import { getAxiosStatus } from '@/lib/axios-utils'
 import { stripProtocol } from '@/lib/strip-protocol'
 import { useAuth } from '@/context/auth'
 import { CredentialEditPanel } from './CredentialEditPanel'
+import { SectionFailed, StaleNotice } from './ProfileStates'
 import { RecordSection } from './RecordSection'
 
 /**
@@ -26,20 +27,24 @@ interface ProfileCredentialsSectionProps {
 }
 
 export function ProfileCredentialsSection({ userId }: ProfileCredentialsSectionProps) {
-  const { data: credentials, isLoading, isError } = useUserCredentials(userId)
+  const query = useUserCredentials(userId)
+  const { data: credentials, isLoading } = query
 
-  // 403 → hook returns null → hide entirely. isError (non-403) → hide too.
-  if (!isLoading && (credentials === null || isError)) return null
+  // A refusal (403) is `null`: then nothing says that there are passwords here.
+  if (credentials === null) return null
 
   return (
     <RecordSection title={<Trans>Паролі проєкту</Trans>} testId="profile-credentials-section">
+      {credentials && query.isError && <StaleNotice query={query} />}
       <div className="border-y border-border bg-card px-4 sm:border-b-0 sm:bg-transparent sm:px-0">
         {isLoading ? (
           <div className="space-y-2 py-3">
             <Skeleton className="h-12 w-full rounded-md" />
             <Skeleton className="h-12 w-full rounded-md" />
           </div>
-        ) : !credentials || credentials.length === 0 ? (
+        ) : !credentials ? (
+          <SectionFailed query={query} />
+        ) : credentials.length === 0 ? (
           <p className="py-3 text-[15px] leading-5 text-muted-foreground">
             <Trans>Немає збережених паролів</Trans>
           </p>

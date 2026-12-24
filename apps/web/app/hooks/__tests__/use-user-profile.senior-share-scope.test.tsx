@@ -255,7 +255,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     // проекту «X» теперь 30%») already names it that way.
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Частка в проєкті «TechFlow»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину',
+        'Частка в проєкті «TechFlow»: пропозицію відхилено, лишається попередня. Адміністратор побачить причину',
       ),
     )
   })
@@ -266,7 +266,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину',
+        'Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину',
       ),
     )
   })
@@ -300,7 +300,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину',
+        'Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину',
       ),
     )
   })

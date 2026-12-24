@@ -14,7 +14,12 @@ import {
 } from '@/components/ui/crm-dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { useApproveSeniorShareChange, useRejectSeniorShareChange } from '@/hooks/use-user-profile'
+import {
+  useApproveSeniorShareChange,
+  useIsAnsweringShare,
+  useRejectSeniorShareChange,
+} from '@/hooks/use-user-profile'
+import { cn } from '@/lib/utils'
 
 /** In the button's own padding, so neither the label nor the width moves. */
 const Spinner = () => (
@@ -42,6 +47,7 @@ export function PendingBaseShareBanner({
   const [reason, setReason] = useState('')
   const approve = useApproveSeniorShareChange('user', userId)
   const reject = useRejectSeniorShareChange('user', userId)
+  const answering = useIsAnsweringShare('user', userId)
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   const row = 'grid grid-cols-[112px_minmax(0,1fr)] items-baseline'
 
@@ -72,9 +78,13 @@ export function PendingBaseShareBanner({
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
-          className="h-11 px-5 aria-disabled:cursor-default"
-          onClick={() => !approve.isPending && approve.mutate()}
-          aria-disabled={approve.isPending || undefined}
+          // Dimmed only when it is the other answer that runs: its own press shows the spinner.
+          className={cn(
+            'h-11 px-5 aria-disabled:cursor-default',
+            !approve.isPending && 'aria-disabled:opacity-45',
+          )}
+          onClick={() => !answering && approve.mutate()}
+          aria-disabled={answering || undefined}
           aria-busy={approve.isPending || undefined}
           data-testid="pending-base-share-approve-button"
         >
@@ -86,8 +96,8 @@ export function PendingBaseShareBanner({
         <Button
           className="h-11 px-5 aria-disabled:cursor-default aria-disabled:opacity-45"
           variant="secondary"
-          onClick={() => !approve.isPending && setRejectOpen(true)}
-          aria-disabled={approve.isPending || undefined}
+          onClick={() => !answering && setRejectOpen(true)}
+          aria-disabled={answering || undefined}
           data-testid="pending-base-share-reject-button"
         >
           <Trans>Відхилити</Trans>
@@ -133,7 +143,7 @@ export function PendingBaseShareBanner({
               variant="destructive"
               className="h-11 aria-disabled:cursor-default lg:pointer-fine:h-9"
               onClick={() =>
-                !reject.isPending &&
+                !answering &&
                 reject.mutate(reason, {
                   onSuccess: () => {
                     setRejectOpen(false)
@@ -142,7 +152,7 @@ export function PendingBaseShareBanner({
                 })
               }
               disabled={!reason.trim()}
-              aria-disabled={reject.isPending || undefined}
+              aria-disabled={answering || undefined}
               aria-busy={reject.isPending || undefined}
               data-testid="pending-base-share-reject-confirm"
             >

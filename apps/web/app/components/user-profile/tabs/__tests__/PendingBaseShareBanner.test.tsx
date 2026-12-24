@@ -71,3 +71,19 @@ it('rejecting needs a reason', async () => {
   fireEvent.click(confirm)
   expect(post).toHaveBeenCalledTimes(1)
 })
+
+it('a rejection on its way holds the approval too, after its dialog is closed (P-M-6)', async () => {
+  await userEvent.click(screen.getByRole('button', { name: 'Відхилити' }))
+  await userEvent.type(screen.getByLabelText('Причина відмови *'), 'Ні')
+  await userEvent.click(screen.getByTestId('pending-base-share-reject-confirm'))
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  const approve = screen.getByRole('button', { name: 'Підтвердити' })
+  expect(approve).toHaveAttribute('aria-disabled', 'true')
+  expect(approve).not.toHaveAttribute('aria-busy')
+  fireEvent.click(approve)
+  // The answer is one for the whole app: the same banner on another mount waits as well.
+  expect(post).toHaveBeenCalledTimes(1)
+  expect(post.mock.calls[0]![0]).toBe('/users/u1/senior-share/reject')
+})

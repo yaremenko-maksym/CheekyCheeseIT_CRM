@@ -1210,7 +1210,7 @@ describe('edit', () => {
   it('a share that may have landed is sent again when its old value is put back', async () => {
     const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
     profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })
-    http.patch.mockResolvedValueOnce({ data: boss }).mockRejectedValueOnce(NO_ANSWER)
+    http.patch.mockRejectedValueOnce(NO_ANSWER)
     openEdit({ user: { ...OLEH, role: 'MANAGER' } } as Partial<UserDialogProps>)
     await ready()
     const share = screen.getByRole('spinbutton', { name: 'Частка менеджера у відсотках' })
@@ -1243,7 +1243,7 @@ describe('edit', () => {
       registrationAddress: 'м. Київ, вул. Садова, 1',
     }
     profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })
-    http.patch.mockResolvedValueOnce({ data: boss }).mockRejectedValueOnce(NO_ANSWER)
+    http.patch.mockRejectedValueOnce(NO_ANSWER)
     openEdit({ user: { ...OLEH, role: 'MANAGER' } } as Partial<UserDialogProps>)
     await ready()
     const share = screen.getByRole('spinbutton', { name: 'Частка менеджера у відсотках' })
@@ -2209,7 +2209,8 @@ describe('a form closed with an unsettled write', () => {
     )
     expect(name()).toHaveValue('Олег Новий')
     expect(screen.getByTestId('field-note-displayName')).toHaveTextContent('Ваше: Олег Ткаченко')
-    expect(screen.getByTestId('field-note-phone')).toHaveTextContent('Ваше: Не вказано')
+    // Nobody typed a phone here: the newer one of the server stands without a note (P-H-2).
+    expect(screen.queryByTestId('field-note-phone')).toBeNull()
     expect(screen.queryByTestId('field-note-email')).toBeNull()
     expect(screen.queryByTestId('user-edit-unknown')).toBeNull()
     expect(writes()).toEqual([])
@@ -2228,10 +2229,7 @@ describe('a form closed with an unsettled write', () => {
     later()
     press('user-dialog-submit')
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
-    expect(http.patch.mock.calls[1]?.[1]).toMatchObject({
-      displayName: 'Олег Ткаченко',
-      phone: '+380671234567',
-    })
+    expect(http.patch.mock.calls[1]?.[1]).toEqual({ displayName: 'Олег Ткаченко' })
     await closed()
   })
 

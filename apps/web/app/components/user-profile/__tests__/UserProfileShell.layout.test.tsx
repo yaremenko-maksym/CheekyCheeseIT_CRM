@@ -22,6 +22,7 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to, search }: { children: ReactNode; to: string; search?: object }) => (
     <a href={to + (search ? JSON.stringify(search) : '')}>{children}</a>
   ),
+  useBlocker: () => ({ status: 'idle' }),
   useNavigate: () => navigate,
 }))
 let viewer = { id: 'admin-1', role: 'ADMIN' }

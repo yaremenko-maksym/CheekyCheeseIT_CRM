@@ -5,7 +5,7 @@ import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto, UserWithPermissionsResponse } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, getAxiosStatus, hasNoAnswer } from '@/lib/axios-utils'
+import { assertOnline, getApiErrorMessage, getAxiosStatus, hasNoAnswer } from '@/lib/axios-utils'
 import { dismissUndoOf, feedbackSession } from '@/lib/undo-toast'
 import { dropWrite, putWrite } from '@/lib/user-writes'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
@@ -252,6 +252,13 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
  * same as `ProjectsService.approveDraft`'s pattern) — the caller only ever
  * supplies the viewer's own id, never someone else's.
  */
+const shareAnswerKey = (scope: PendingShareScope, id: string) => ['senior-share-answer', scope, id]
+
+/** One answer at a time per proposal: while either is on its way, the opposite one must not follow. */
+export function useIsAnsweringShare(scope: PendingShareScope, id: string): boolean {
+  return useIsMutating({ mutationKey: shareAnswerKey(scope, id) }) > 0
+}
+
 export function useApproveSeniorShareChange(scope: PendingShareScope, id: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
@@ -267,15 +274,18 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
     qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
   return useMutation({
-    // Stryker disable next-line ArrowFunction: `.then((r) => r.data)`'s resolved value IS consumed now (onSuccess reads the confirmed percent for the toast — task-648-fix-round-1 COPY-M-3), so this directive only needs to cover the narrower "the callback identity itself" mutant, not "the value is never read".
-    mutationFn: () =>
-      api
-        .post<UserWithPermissionsResponse | ProjectDetailDto>(
-          scope === 'user'
-            ? `/users/${id}/senior-share/approve`
-            : `/projects/${id}/senior-share/approve`,
-        )
-        .then((r) => r.data),
+    mutationKey: shareAnswerKey(scope, id),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async () => {
+      assertOnline()
+      const response = await api.post<UserWithPermissionsResponse | ProjectDetailDto>(
+        scope === 'user'
+          ? `/users/${id}/senior-share/approve`
+          : `/projects/${id}/senior-share/approve`,
+      )
+      return response.data
+    },
     onSuccess: (data) => {
       invalidate()
       const percent = confirmedPercentOf(scope, data)
@@ -323,8 +333,12 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
     qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
   return useMutation({
+    mutationKey: shareAnswerKey(scope, id),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     // Stryker disable next-line ArrowFunction: the mutated node here is the WHOLE `mutationFn` value — `onSuccess` below takes no argument (a rejection has no confirmed percent to name), so the resolved response body is never read by anything downstream.
     mutationFn: async (reason: string) => {
+      assertOnline()
       const response = await api.post<unknown>(
         scope === 'user'
           ? `/users/${id}/senior-share/reject`
@@ -349,10 +363,10 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
       const projectName = projectNameOf(data)
       toast.success(
         scope === 'user'
-          ? t`Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину`
+          ? t`Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину`
           : projectName !== null
-            ? t`Частка в проєкті «${projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину`
-            : t`Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину`,
+            ? t`Частка в проєкті «${projectName}»: пропозицію відхилено, лишається попередня. Адміністратор побачить причину`
+            : t`Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину`,
       )
     },
     onError: (e: unknown) => {

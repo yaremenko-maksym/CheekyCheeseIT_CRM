@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isReloadHeld } from '@/lib/reload-guard'
 import {
   UPLOAD_HOLD_CAP_MS,
-  clearUploads,
+  dropUploads,
   dismissFailedUploads,
   dismissUpload,
   enqueueUpload,
@@ -284,7 +284,7 @@ describe('upload-queue: a subject', () => {
     const failed = enqueueUpload('failed.pdf', fail)
     await failed.result.catch(() => {})
     expect(isReloadHeld()).toBe(true)
-    clearUploads()
+    dropUploads()
     expect(labels()).toEqual([])
     expect(isReloadHeld()).toBe(false)
     d.resolve()

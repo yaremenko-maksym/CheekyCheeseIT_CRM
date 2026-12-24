@@ -171,14 +171,10 @@ describe("UserDialog — edit a MANAGER's share of net profit", () => {
     fireEvent.blur(shareInput()!)
     await saveEdit(user)
 
-    await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(2))
-    const [url, body] = mockPatch.mock.calls[0] as [string, Record<string, unknown>]
-    expect(url).toBe('/users/manager-1')
-    expect('managerSharePercent' in body).toBe(false)
-    expect('monthlySalary' in body).toBe(false)
-    expect(mockPatch.mock.calls[1]).toEqual([
-      '/users/manager-1/manager-share',
-      { managerSharePercent: 45 },
+    await waitFor(() => expect(mockPatch).toHaveBeenCalled())
+    // Nothing else changed, so the profile is not written.
+    expect(mockPatch.mock.calls).toEqual([
+      ['/users/manager-1/manager-share', { managerSharePercent: 45 }],
     ])
   })
 

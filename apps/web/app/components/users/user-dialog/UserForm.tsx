@@ -73,8 +73,7 @@ interface Saved {
   user: UserProfileDto | null
   values: UserFormValue
   hrIds: string[]
-  /** `user` is what the server just answered: only what differs from it is sent (R4-H-3). */
-  answered?: boolean | undefined
+  /** What the server had: only what differs from it is sent (R4-H-3). */
 }
 
 /** What the request carried, in the shape an edit is judged by: nothing else can have landed. */
@@ -210,9 +209,9 @@ export function UserForm({
       form.reset(stored)
       // A touched field keeps its value when the defaults of the form change with the next render.
       form.setFieldValue('managerSharePercent', managerSharePercent)
-      markSaved({ user, values: stored, hrIds, answered: true })
+      markSaved({ user, values: stored, hrIds })
       if (unanswered) {
-        setMaybeSaved([{ user: { ...user, managerSharePercent }, values, hrIds, answered: true }])
+        setMaybeSaved([{ user: { ...user, managerSharePercent }, values, hrIds }])
       }
     },
     onMaybeSaved: ({ request, values, hrIds }) =>
@@ -222,7 +221,6 @@ export function UserForm({
           user: { ...(saved.user as UserProfileDto), ...asStored({ request, values }) },
           values,
           hrIds,
-          answered: saved.answered,
         },
       ]),
     onClose,
@@ -275,12 +273,8 @@ export function UserForm({
   const body = useRef<HTMLDivElement>(null)
   const rates = { exchangeRates: data.exchangeRates, ratesFailed: data.ratesFailed }
   const checkEdit = () => {
-    const against = (
-      { user, hrIds, answered }: Saved,
-      seededTeam: { hrIds: string[] } | null = { hrIds },
-    ) =>
+    const against = ({ user, hrIds }: Saved, seededTeam: { hrIds: string[] } | null = { hrIds }) =>
       editRequest(value, {
-        answered,
         ...rates,
         editingUser: user as UserProfileDto,
         hrIds: team.selectedHrIds,
@@ -305,7 +299,7 @@ export function UserForm({
     const current = buildUserDialogDefaults(now, { hrOnly })
     setNotes(conflictNotes(request, values, now))
     form.reset(current)
-    markSaved({ user: now, values: current, hrIds, answered: true })
+    markSaved({ user: now, values: current, hrIds })
     // It may still land over what is shown now, so what it changed goes with the next save.
     if (mayStillRun(userId)) {
       const { managerSharePercent } = values
@@ -313,7 +307,7 @@ export function UserForm({
         updateMutation.error instanceof ManagerShareNotSavedError
           ? { managerSharePercent }
           : asStored({ request, values })
-      setMaybeSaved([{ user: { ...now, ...lost }, values, hrIds, answered: true }])
+      setMaybeSaved([{ user: { ...now, ...lost }, values, hrIds }])
     }
     updateMutation.reset()
     dropWrite(id)

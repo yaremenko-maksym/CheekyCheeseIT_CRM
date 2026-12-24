@@ -121,7 +121,11 @@ export function ProfileLoadFailed({
         }
         action={<RetryButton retrying={retrying} onRetry={onRetry} />}
       >
-        <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
+        {online ? (
+          <Trans>Спробуйте ще раз трохи пізніше.</Trans>
+        ) : (
+          <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
+        )}
       </Notice>
     </div>
   )
@@ -141,25 +145,45 @@ export function ProfileOffline() {
   )
 }
 
+/** Over rows or a profile that did load once: the newest answer was a failure. */
+export function StaleNotice({ query }: { query: { refetch: () => Promise<unknown> } }) {
+  return (
+    <div
+      role="status"
+      data-testid="profile-stale"
+      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-5"
+    >
+      <Trans>Не вдалося оновити. Показано дані, завантажені раніше.</Trans>
+      <Retry query={query} />
+    </div>
+  )
+}
+
+function Retry({ query }: { query: { refetch: () => Promise<unknown> } }) {
+  const [retrying, setRetrying] = useState(false)
+  return (
+    <RetryButton
+      retrying={retrying}
+      onRetry={() => {
+        setRetrying(true)
+        void query.refetch().finally(() => setRetrying(false))
+      }}
+    />
+  )
+}
+
 export function SectionEmpty({ children }: { children: ReactNode }) {
   return <p className="py-3 text-[15px] leading-5 text-muted-foreground">{children}</p>
 }
 
 /** The rows of a section did not come: that is not the same as there being none. */
 export function SectionFailed({ query }: { query: { refetch: () => Promise<unknown> } }) {
-  const [retrying, setRetrying] = useState(false)
   return (
     <div role="alert" className="space-y-3 py-3">
       <p className="text-[15px] leading-5">
         <Trans>Не вдалося завантажити дані. Спробуйте ще раз</Trans>
       </p>
-      <RetryButton
-        retrying={retrying}
-        onRetry={() => {
-          setRetrying(true)
-          void query.refetch().finally(() => setRetrying(false))
-        }}
-      />
+      <Retry query={query} />
     </div>
   )
 }

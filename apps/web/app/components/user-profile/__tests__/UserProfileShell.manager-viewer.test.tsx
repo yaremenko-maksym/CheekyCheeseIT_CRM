@@ -21,6 +21,7 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 const viewer = vi.hoisted(() => ({ role: 'MANAGER', signedOut: false }))
 
 vi.mock('@tanstack/react-router', () => ({
+  useBlocker: () => ({ status: 'idle' }),
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }))

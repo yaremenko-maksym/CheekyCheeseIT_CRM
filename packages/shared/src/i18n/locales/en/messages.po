@@ -1048,6 +1048,10 @@ msgstr "Step {0} of {1}"
 msgid "Завантажено ще {added}. Показано {shown}"
 msgstr "Loaded {added} more. Showing {shown}"
 
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Частка в проєкті «{projectName}»: пропозицію відхилено, лишається попередня. Адміністратор побачить причину"
+msgstr "Share in “{projectName}”: proposal rejected, the previous one stays. The admin will see the reason"
+
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Транзакції переведено в статус «Оплачено», рахунки згенеровано."
 msgstr "The transactions have been moved to “Paid” status, invoices have been generated."
@@ -1123,6 +1127,10 @@ msgstr "The writing service is unavailable"
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "«Вакансію не розпізнано» означає, що скрипт не знайшов вакансію на сторінці. Виділіть її текст і запустіть закладку ще раз або вставте його у форму."
 msgstr "“Vacancy not recognized” means the script found no vacancy on the page. Select its text and run the bookmark again, or paste it into the form."
+
+#: apps/web/app/lib/axios-utils.ts
+msgid "Немає з’єднання, нічого не надіслано. Спробуйте ще раз, коли воно з’явиться."
+msgstr "No connection, nothing was sent. Try again once it is back."
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Порожня форма фактів. Перевірка запускається, коли все заповнено."
@@ -2528,6 +2536,11 @@ msgstr "Replace receipt"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Після збереження значення секрету більше не відображається в CRM."
 msgstr "Once saved, the secret value is no longer shown in the CRM."
+
+#: apps/web/app/hooks/use-user-profile.ts
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину"
+msgstr "Proposal rejected, the previous share stays. The admin will see the reason"
 
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 msgid "Це скине підпис і онбординг співробітника (видалить прийняття Умов використання) — дію не можна скасувати"
@@ -8761,10 +8774,6 @@ msgstr "Could not load the projects"
 msgid "Ліміт акаунта на місяць"
 msgstr "This month's account limit"
 
-#: apps/web/app/hooks/use-user-profile.ts
-msgid "Частка в проєкті «{projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
-msgstr "Share in “{projectName}”: proposal rejected — the previous one stays. The admin will see the reason"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 msgid "Деталі виплати"
 msgstr "Payout details"
@@ -8794,6 +8803,10 @@ msgstr "Template"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Запис зникне з цієї співбесіди та повернеться до списку неприв’язаних записів."
 msgstr "The recording will be removed from this interview and returned to the list of unlinked recordings."
+
+#: apps/web/app/components/user-profile/ProfileStates.tsx
+msgid "Не вдалося оновити. Показано дані, завантажені раніше."
+msgstr "Could not refresh. Showing the data loaded earlier."
 
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
@@ -10449,11 +10462,6 @@ msgstr "Income tracking"
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Частка сеньйора ({seniorPct}%)"
 msgstr "Senior’s share ({seniorPct}%)"
-
-#: apps/web/app/hooks/use-user-profile.ts
-#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
-msgid "Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину"
-msgstr "Proposal rejected — the previous share stays. The admin will see the reason"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Дошку видалено"
@@ -12297,6 +12305,10 @@ msgstr "Start typing a technology…"
 msgid "Підготувати до підписання"
 msgstr "Prepare for signing"
 
+#: apps/web/app/components/user-profile/ProfileStates.tsx
+msgid "Спробуйте ще раз трохи пізніше."
+msgstr "Try again a little later."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнути"
 msgstr "Disable"
@@ -12545,10 +12557,6 @@ msgstr "Began with a configuration change"
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Команд поки немає"
 msgstr "No teams yet"
-
-#: apps/web/app/hooks/use-user-profile.ts
-msgid "Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
-msgstr "Default share: proposal rejected — the previous one stays. The admin will see the reason"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
@@ -13655,6 +13663,10 @@ msgstr "Replace secret"
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви переглянете."
 msgstr "Fill in the facts by hand or upload a resume — we’ll prefill the fields from it, and you review them."
+
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину"
+msgstr "Default share: proposal rejected, the previous one stays. The admin will see the reason"
 
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Зміна шаблону запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попередній шаблон."

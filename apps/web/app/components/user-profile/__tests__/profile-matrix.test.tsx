@@ -22,6 +22,7 @@ vi.mock('@/context/onboarding', () => ({
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<object>()),
+  useBlocker: () => ({ status: 'idle' }),
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }))

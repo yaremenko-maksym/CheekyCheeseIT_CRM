@@ -505,6 +505,38 @@ describe('AvatarUploadDialog: the default avatar', () => {
     expect(patch).toHaveBeenLastCalledWith('/users/me', { avatarDocumentId: 'doc-new' })
   })
 
+  it('a reset saved while an upload asks who is signed in: the upload is not set (P-M-7)', async () => {
+    const said = snackbars()
+    let answer!: (same: boolean) => void
+    sameUser.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    show('doc-0')
+    await pickAndSave()
+    reopen()
+    fireEvent.click(button('Повернути стандартний'))
+    await flush()
+    await act(async () => answer(true))
+    await flush()
+    expect(patch.mock.calls).toEqual([['/users/me', { avatarDocumentId: null }]])
+    expect(said()).toEqual(['Повернуто стандартний аватар'])
+  })
+
+  it('a reset that ends behind a newer picture is not reported', async () => {
+    const said = snackbars()
+    const reset = held()
+    patch.mockReturnValueOnce(reset.promise as never)
+    const upload = held()
+    post.mockReturnValueOnce(upload.promise as never)
+    const page = show('doc-0')
+    fireEvent.click(button('Повернути стандартний'))
+    await flush()
+    page.unmount()
+    show()
+    await pickAndSave()
+    reset.resolve({ data: {} })
+    await flush()
+    expect(said()).toEqual([])
+  })
+
   it('wins over an upload that is still running, and over a failed one', async () => {
     const upload = held()
     post.mockReturnValueOnce(upload.promise as never)

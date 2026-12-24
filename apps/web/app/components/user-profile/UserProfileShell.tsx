@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ChevronLeft, UsersRound } from 'lucide-react'
@@ -20,6 +20,7 @@ import { useAuth } from '@/context/auth'
 import { useOnboardingGate } from '@/context/onboarding'
 import { useActiveTeam } from '@/hooks/use-active-team'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useOnline } from '@/hooks/use-online'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useMe, useUser } from '@/hooks/use-user-profile'
@@ -35,6 +36,7 @@ import {
   ProfileNoAccess,
   ProfileNotFound,
   ProfileOffline,
+  StaleNotice,
 } from './ProfileStates'
 import { sectionLabel, visibleSections, type ProfileSection } from './profile-sections'
 import { ResumeTab } from './resume/ResumeTab'
@@ -57,9 +59,6 @@ export interface UserProfileShellProps {
   tab: string
   onTabChange: (tab: string) => void
 }
-
-/** The sections that edit in place without autosave: leaving one with changes asks first. */
-type EditedInPlace = 'contract' | 'resume'
 
 /**
  * A profile is a record page (`docs/design/screens/profiles/profiles.md`): whose record it is, the
@@ -99,9 +98,11 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
   )
 
   if (sentHome) return null
+  // Over a cached profile too: whoever lost access must not go on reading it, or act on it.
+  if (!pending && status === 403) return <ProfileNoAccess />
+  if (!pending && status === 404) return <ProfileNotFound />
   if (!pending && !data) {
-    if (status === 403) return <ProfileNoAccess />
-    if (status === 404 || query.isSuccess) return <ProfileNotFound />
+    if (query.isSuccess) return <ProfileNotFound />
     return <ProfileLoadFailed online={online} retrying={retrying} onRetry={retry} />
   }
   if (pending || !data) return <ProfileLoading shown={showSkeleton} self={self} />
@@ -117,6 +118,7 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
       tab={tab}
       onTabChange={onTabChange}
       online={online}
+      stale={query.isError ? query : null}
     />
   )
 }
@@ -158,6 +160,7 @@ function LoadedProfile({
   tab,
   onTabChange,
   online,
+  stale,
 }: {
   profile: UserWithPermissionsResponse
   self: boolean
@@ -165,6 +168,8 @@ function LoadedProfile({
   tab: string
   onTabChange: (tab: string) => void
   online: boolean
+  /** The last refresh failed: what is shown is older. */
+  stale: { refetch: () => Promise<unknown> } | null
 }) {
   const { i18n } = useLingui()
   const { user: viewer } = useAuth()
@@ -177,17 +182,13 @@ function LoadedProfile({
   const label = i18n._(sectionLabel(active, user.role))
 
   const [avatarOpen, setAvatarOpen] = useState(false)
-  // Read when a section is left, never drawn.
-  const dirty = useRef<Partial<Record<EditedInPlace, boolean>>>({})
-  // Stryker disable next-line ArrayDeclaration: equivalent, a constant dependency
-  const onContractDirty = useCallback((now: boolean) => void (dirty.current.contract = now), [])
-  // Stryker disable next-line ArrayDeclaration: equivalent, a constant dependency
-  const onResumeDirty = useCallback((now: boolean) => void (dirty.current.resume = now), [])
-  const [leaving, setLeaving] = useState<string | null>(null)
-  const open = (next: string) => {
-    if (dirty.current[active as EditedInPlace]) setLeaving(next)
-    else onTabChange(next)
-  }
+  // These two edit in place without autosave: leaving one with changes asks first, whichever way.
+  const [contractDirty, setContractDirty] = useState(false)
+  const [resumeDirty, setResumeDirty] = useState(false)
+  const leaving = useLeaveGuard(
+    (active === 'contract' && contractDirty) || (active === 'resume' && resumeDirty),
+    true,
+  )
 
   // A section that takes the page over says so: from its top, with the focus on its title.
   const page = useRef<HTMLDivElement>(null)
@@ -207,13 +208,13 @@ function LoadedProfile({
       target={user.role}
       boardOf={user.role === 'SENIOR' ? user.id : undefined}
       aside={aside}
-      onOpen={open}
+      onOpen={onTabChange}
     />
   )
 
   return (
     <div ref={page} className={PAGE} data-testid="profile-page">
-      {!online && <ProfileOffline />}
+      {!online ? <ProfileOffline /> : stale && <StaleNotice query={stale} />}
       {/* Hidden, not taken away: the menu keeps its open form when a rotation changes the layout. */}
       <div className={cn(pushed && 'hidden')} data-testid="profile-identity">
         <ProfileIdentity
@@ -232,7 +233,7 @@ function LoadedProfile({
           <Button
             variant="link"
             className="-ml-3 h-11 gap-1 px-2 text-[15px]"
-            onClick={() => open('overview')}
+            onClick={() => onTabChange('overview')}
           >
             <ChevronLeft className="size-5" aria-hidden />
             {i18n._(sectionLabel('overview', user.role))}
@@ -263,7 +264,7 @@ function LoadedProfile({
               data={profile.data as Record<string, unknown>}
               permissions={permissions}
               mode={self ? 'self' : 'view'}
-              onGoToTab={open}
+              onGoToTab={onTabChange}
             >
               {!aside && nav}
             </OverviewTab>
@@ -288,7 +289,7 @@ function LoadedProfile({
               // the API refuses a MANAGER only another user's signed snapshot
               // Stryker disable next-line ConditionalExpression: equivalent, a MANAGER's own profile has no contract
               canViewSignedPdf={viewer?.role !== 'MANAGER' || viewer.id === user.id}
-              onDirtyChange={onContractDirty}
+              onDirtyChange={setContractDirty}
             />
           )}
           {active === 'resume' && (
@@ -296,7 +297,7 @@ function LoadedProfile({
               userId={user.id}
               displayName={user.displayName}
               telegram={user.telegram}
-              onDirtyChange={onResumeDirty}
+              onDirtyChange={setResumeDirty}
               canDelete={viewer?.role !== 'MANAGER'}
             />
           )}
@@ -310,7 +311,10 @@ function LoadedProfile({
         </Suspense>
       )}
 
-      <AlertDialog open={leaving !== null} onOpenChange={(next) => !next && setLeaving(null)}>
+      <AlertDialog
+        open={leaving.status === 'blocked'}
+        onOpenChange={(next) => !next && leaving.reset?.()}
+      >
         <AlertDialogContent data-testid="contract-dirty-guard-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>
@@ -326,7 +330,7 @@ function LoadedProfile({
             </AlertDialogCancel>
             <AlertDialogAction
               className="h-11 lg:pointer-fine:h-9"
-              onClick={() => onTabChange(leaving!)}
+              onClick={() => leaving.proceed?.()}
               data-testid="contract-dirty-guard-confirm"
             >
               <Trans>Покинути</Trans>

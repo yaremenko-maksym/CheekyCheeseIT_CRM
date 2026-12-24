@@ -15,6 +15,7 @@ import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { RecordSection } from '@/components/user-profile/RecordSection'
 import { useSectionSave } from '@/components/user-profile/SectionEditPanel'
 import { api } from '@/lib/axios'
+import { OfflineError } from '@/lib/axios-utils'
 import { SeniorAvailabilityLabel } from './SeniorAvailabilityLabel'
 
 type Status = SeniorAvailabilityDto['status']
@@ -81,6 +82,8 @@ function AvailabilityForm({
     qc.setQueryData(availabilityKey(userId), seniorAvailabilitySchema.parse(data))
   }
   const save = useMutation({
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: (body: SeniorAvailabilityDto) =>
       section.save({
         target: `availability ${userId}`,
@@ -92,7 +95,12 @@ function AvailabilityForm({
         // Stryker disable next-line ArrayDeclaration: equivalent, a key that no query has
         refresh: [],
       }),
-    onError: () => toast.error(t`Не вдалося зберегти доступність. Спробуйте ще раз.`),
+    onError: (error) =>
+      toast.error(
+        error instanceof OfflineError
+          ? error.message
+          : t`Не вдалося зберегти доступність. Спробуйте ще раз.`,
+      ),
   })
   const form = useForm({
     defaultValues: {

@@ -236,7 +236,7 @@ describe('UserDialog — DROP role-scoped share/salary fields (LOW findings PR #
     expect(payload).not.toHaveProperty('salaryCurrency')
   })
 
-  it('an untouched salary of a HR target is not sent, so a newer one is kept (H-1)', async () => {
+  it('an untouched form of a HR target sends no field, so newer values are kept (H-1, P-H-2)', async () => {
     mockUseUser.mockReturnValue({ data: mockProfileResponse(hrProfile), isLoading: false })
     mockPatch.mockResolvedValue({ data: hrProfile })
 
@@ -252,9 +252,7 @@ describe('UserDialog — DROP role-scoped share/salary fields (LOW findings PR #
       expect(mockPatch).toHaveBeenCalled()
     })
     const payload = mockPatch.mock.calls[0]?.[1] as Record<string, unknown>
-    expect(payload).toHaveProperty('displayName')
-    expect(payload).not.toHaveProperty('monthlySalary')
-    expect(payload).not.toHaveProperty('salaryCurrency')
+    expect(payload).toEqual({})
   })
 })
 
