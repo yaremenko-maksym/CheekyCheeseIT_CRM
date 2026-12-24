@@ -531,6 +531,44 @@ describe('the list', () => {
     await user.click(button(notice, 'Повторити'))
     expect(query.refetch).toHaveBeenCalledTimes(1)
   })
+
+  // On a phone the long address stands under its name, every other value beside it.
+  const BESIDE = 'grid-cols-[112px_minmax(0,1fr)]'
+
+  it('gives the address the whole width of a phone, and no other value', () => {
+    setup()
+    const rows = within(card(0))
+      .getAllByRole('term')
+      // eslint-disable-next-line testing-library/no-node-access -- the row around a term has no role
+      .map((term) => [term.textContent, term.parentElement!.classList.contains(BESIDE)])
+    expect(rows).toEqual([
+      ['Webhook URL', false],
+      ['Секрет', true],
+      ['Остання перевірка', true],
+      ['Остання подія', true],
+      ['Media token', true],
+    ])
+  })
+
+  it('the placeholder has the same rows', async () => {
+    Object.assign(query, { data: undefined, isLoading: true, isFetching: true })
+    setup()
+    // eslint-disable-next-line testing-library/no-node-access -- a placeholder row has no role or name
+    const rows = [...(await screen.findByRole('status')).querySelectorAll('.grid')]
+    const one = [false, true, true, true, true]
+    expect(rows.map((row) => row.classList.contains(BESIDE))).toEqual([...one, ...one])
+  })
+
+  it.each([
+    [375, true],
+    [1024, false],
+  ])('at %i px the add button keeps 44 px and is a square only on a phone', (width, square) => {
+    installMatchMedia(width)
+    setup()
+    const add = screen.getByRole('button', { name: 'Додати підключення' })
+    expect(add).toHaveClass('h-11')
+    expect(add.classList.contains('w-11')).toBe(square)
+  })
 })
 
 describe('the webhook address', () => {

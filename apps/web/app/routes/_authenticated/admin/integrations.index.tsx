@@ -202,7 +202,6 @@ function MeetingRecorderIntegrationsPage() {
               // Only colours: a height on its way would move under a finger.
               // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
               'transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-45',
-              // Stryker disable next-line StringLiteral,ConditionalExpression: happy-dom computes no layout, so no unit test can see a class
               phone ? '-mr-2 h-11 w-11 text-primary' : 'h-11 lg:pointer-fine:h-9',
             )}
             aria-label={phone ? t`Додати підключення` : undefined}
@@ -273,7 +272,6 @@ function ListLoading() {
                 className={cn(
                   // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
                   'grid content-start gap-x-4 gap-y-1.5 pt-3 sm:grid-cols-[112px_minmax(0,1fr)]',
-                  // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator,LogicalOperator: happy-dom computes no layout; the E2E measures it
                   row > 0 && 'grid-cols-[112px_minmax(0,1fr)]',
                   height,
                 )}
