@@ -15,13 +15,14 @@
  * from `@/lib/i18n`, the SAME instance `activateLocale` mutates), wrapped
  * in `I18nProvider`, mirroring `i18n-smoke.test.tsx` / `i18n.test.tsx`.
  */
-import { act, render, renderHook, screen, waitFor, fireEvent } from '@testing-library/react'
+import { feedback } from '@/test/feedback'
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { I18nProvider } from '@lingui/react'
 import type { ReactNode } from 'react'
 import { i18n } from '@/lib/i18n'
-import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { LanguageSection } from '../LanguageSection'
 
 const invalidateMock = vi.fn()
@@ -364,7 +365,6 @@ describe('LanguageSection', () => {
   })
 
   describe('«Скасувати» after a change', () => {
-    const feedback = () => renderHook(() => useVisibleFeedback()).result.current
     const switchToEn = async () => {
       vi.mocked(api.patch).mockResolvedValue({ data: {} })
       render(<LanguageSection current="uk" />, { wrapper: Providers })

@@ -3,7 +3,8 @@
  * stored value, and PUTs the chosen one. The calendar popover is not driven here (DatePickerField
  * has its own tests); a stored day seeds the draft instead.
  */
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { feedback } from '@/test/feedback'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setupI18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
@@ -17,7 +18,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
-import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
+import { clearSnackbars } from '@/lib/undo-toast'
 
 const USER = '5a110014-0000-4000-bb00-0000000000a2'
 
@@ -36,8 +37,6 @@ function renderSection(i18nInstance = i18n, userIds: string[] = [USER], canEdit 
     </QueryClientProvider>,
   )
 }
-
-const feedback = () => renderHook(() => useVisibleFeedback()).result.current
 
 beforeEach(() => {
   vi.clearAllMocks()

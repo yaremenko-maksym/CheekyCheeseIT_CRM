@@ -1,10 +1,11 @@
 /** Project passwords in a JUNIOR's profile: who edits them, what goes, and what can come back. */
+import { feedback } from '@/test/feedback'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { ProfileCredentialsSection } from '../ProfileCredentialsSection'
 
 const { http, viewer } = vi.hoisted(() => ({
@@ -48,7 +49,6 @@ const edit = () => userEvent.click(screen.getByRole('button', { name: /Змін�
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const save = () => userEvent.click(screen.getByTestId('section-edit-save'))
-const feedback = () => renderHook(() => useVisibleFeedback()).result.current
 
 beforeEach(async () => {
   http.get

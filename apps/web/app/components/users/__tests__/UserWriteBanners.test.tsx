@@ -1,4 +1,5 @@
 /** The unsettled writes above the Users list (spec `users.md` §2.9.1, §2.9.2). */
+import { feedback } from '@/test/feedback'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +9,7 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/lib/axios', () => ({ api: { get } }))
 
-import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
+import { clearSnackbars } from '@/lib/undo-toast'
 import {
   dropWrite,
   findWrite,
@@ -258,7 +259,7 @@ describe('the one action', () => {
 
 describe('«Перевірити»', () => {
   const row = (archivedAt: string | null) => ({ data: [{ id: 'u-1', archivedAt }] })
-  const snack = () => renderHook(() => useVisibleFeedback()).result.current[0]?.message.id
+  const snack = () => feedback()[0]?.message.id
 
   it('asks once and says so meanwhile', async () => {
     let answer!: (settle: () => void) => void
@@ -290,7 +291,7 @@ describe('«Перевірити»', () => {
     fireEvent.click(act$())
     await waitFor(() => expect(findWrite('w')?.state).toBe(done ? undefined : 'failed'))
     const said = kind === 'archive' ? 'Архівовано: {name}' : 'Користувача відновлено'
-    const message = renderHook(() => useVisibleFeedback()).result.current[0]?.message
+    const message = feedback()[0]?.message
     expect(message?.message).toBe(done ? said : undefined)
     expect(refreshed.mock.calls).toEqual(done ? [[{ queryKey: ['users-admin'] }]] : [])
     expect(Boolean(snack())).toBe(done)

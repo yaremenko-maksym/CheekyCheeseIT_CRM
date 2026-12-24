@@ -3,6 +3,7 @@
  * failures, the contract on demand, and an edit that confirms a new email and new money.
  * React Query is real; only the HTTP client, the router and the editor are replaced.
  */
+import { feedback } from '@/test/feedback'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
@@ -10,7 +11,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
+import { clearSnackbars } from '@/lib/undo-toast'
 import {
   checkWrite,
   dropWrite,
@@ -1852,7 +1853,7 @@ describe('a form closed with an unsettled write', () => {
     return act(() => checkWrite(id))
   }
   const profile = (over: object) => async () => ({ data: { user: { ...OLEH_FULL, ...over } } })
-  const snack = () => renderHook(() => useVisibleFeedback()).result.current[0]?.message
+  const snack = () => feedback()[0]?.message
 
   /** Saves a new name, closes the form at once, and hands over the answer. */
   async function closeEdit() {

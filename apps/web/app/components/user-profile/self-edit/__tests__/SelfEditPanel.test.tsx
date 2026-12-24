@@ -3,13 +3,14 @@
  * snackbar names it and brings the previous value back; the requisites ask «Було / Стане» first.
  * React Query is real; only the HTTP client and the router are replaced.
  */
+import { feedback } from '@/test/feedback'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { SelfEditPanel } from '../SelfEditPanel'
 import type { SelfEditGroup } from '../self-request'
 
@@ -76,7 +77,6 @@ function open(group: SelfEditGroup, over: Partial<UserProfileDto> = {}) {
 const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const save = () => userEvent.click(screen.getByTestId('section-edit-save'))
-const feedback = () => renderHook(() => useVisibleFeedback()).result.current
 const undo = () => {
   const run = feedback()[0]?.action?.run
   return act(async () => run?.())

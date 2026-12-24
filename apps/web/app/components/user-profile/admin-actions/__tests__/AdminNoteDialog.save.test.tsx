@@ -1,10 +1,11 @@
 /** The admin note saves at once and comes back with «Скасувати». */
+import { feedback } from '@/test/feedback'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { AdminNoteDialog } from '../AdminNoteDialog'
 
 const { http } = vi.hoisted(() => ({ http: { patch: vi.fn() } }))
@@ -30,7 +31,6 @@ const open = (note: string | null, userId = 'u1') => {
 }
 const field = () => screen.getByLabelText('Нотатка (макс. 2000 символів)')
 const save = () => userEvent.click(screen.getByTestId('section-edit-save'))
-const feedback = () => renderHook(() => useVisibleFeedback()).result.current
 
 beforeEach(async () => {
   http.patch.mockReset().mockResolvedValue({ data: {} })
