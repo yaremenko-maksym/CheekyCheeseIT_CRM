@@ -17,10 +17,9 @@ import { FileTypeIcon } from './FileTypeIcon'
 
 /** The row's grid, shared with its skeleton: tile, text, the 44 px menu. */
 const ROW_CLASS =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'relative grid min-h-16 grid-cols-[36px_minmax(0,1fr)_44px] gap-x-3 py-3 pl-4 pr-1 min-[360px]:grid-cols-[40px_minmax(0,1fr)_44px] before:absolute before:bottom-0 before:left-16 before:right-0 before:h-px before:bg-border/60 min-[360px]:before:left-17'
 const TILE_CLASS =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+  // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
   'flex size-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground min-[360px]:size-10'
 
 export function TouchSkeletonRow() {
@@ -61,7 +60,6 @@ function TouchRow({
             onClick={() => handlers.onOpen(doc)}
             // The whole row is this button's target; the menu stands above it.
             className={cn(
-              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
               'min-w-0 flex-1 text-left text-base leading-[22px] [overflow-wrap:anywhere] after:absolute after:inset-0 active:after:bg-accent/50 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring',
               doc.deletedAt && 'text-muted-foreground',
             )}

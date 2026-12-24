@@ -112,16 +112,12 @@ export function PublishConfirm({
       type="button"
       variant={
         quiet
-          ? // Stryker disable next-line StringLiteral: a colour, which no unit test can see
+          ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'secondary'
-          : // Stryker disable next-line StringLiteral: a colour, which no unit test can see
+          : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'ghost'
       }
-      className={cn(
-        // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
-        'h-11 lg:pointer-fine:h-9',
-        !quiet && 'text-primary',
-      )}
+      className={cn('h-11 lg:pointer-fine:h-9', !quiet && 'text-primary')}
       aria-expanded={showChanges}
       aria-controls={showChanges ? 'publish-changes' : undefined}
       onClick={() => setShowChanges(!showChanges)}

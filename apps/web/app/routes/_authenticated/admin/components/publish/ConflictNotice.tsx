@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { Question } from './Question'
 import { useFocusTitle } from './use-focus-title'
 
-// Stryker disable next-line StringLiteral: a size, which only a browser can measure
 const ACTION = 'h-11 lg:pointer-fine:h-9'
 
 /** Another version was published under the admin's unpublished text: which one goes on. */

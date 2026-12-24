@@ -5,7 +5,6 @@ import { cn } from '@/lib/utils'
 import { PAGE_SIZE, pageSlots } from '../documents-list'
 
 const BUTTON =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'h-8 min-w-8 px-2 text-[13px] tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:min-w-11'
 
 /** Desktop pages of 50 (spec §4, 3a): the range, then the pages, right-aligned. */
@@ -64,7 +63,6 @@ export function DocumentsPager({
             {slot}
           </Button>
         ) : (
-          // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
           <span key={slot} aria-hidden className={cn(BUTTON, 'pointer-coarse:min-w-8')} />
         ),
       )}

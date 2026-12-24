@@ -117,7 +117,6 @@ function ProjectLink({ projectId }: { projectId: string }) {
   )
 }
 
-// Stryker disable next-line StringLiteral: size only; happy-dom computes no layout
 const ACTION = 'h-11 min-w-0 flex-1 px-3 lg:pointer-fine:h-9'
 
 /** The preview of one document (spec §6) in the screen's panel. */
@@ -197,7 +196,6 @@ export function DocumentPreview({
             type="button"
             data-testid="document-detail-download"
             // Not `disabled`: a browser drops the focus of a disabled button to <body>.
-            // Stryker disable next-line StringLiteral: look only; the E2E measures it
             className={cn(ACTION, 'aria-disabled:pointer-events-none aria-disabled:opacity-50')}
             // While the preview loads it is on its way to the same file.
             aria-disabled={file.loading || isDownloading || undefined}

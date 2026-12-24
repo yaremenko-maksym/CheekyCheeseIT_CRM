@@ -18,10 +18,8 @@ import { CATEGORY_FILTER_MESSAGES, SECTION_MESSAGES } from '../messages'
 import type { CategoryFilter } from '../types'
 
 const FOCUS_RING =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0'
 const CONTROL =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'flex w-auto max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap border font-medium shadow-none'
 /** 32 px on desktop, 44 px under a finger. */
 const DESK_CONTROL =
@@ -35,7 +33,6 @@ function controlClass(desk: boolean, active = false): string {
   return cn(CONTROL, shape, active && ACTIVE_CONTROL, FOCUS_RING)
 }
 
-// Stryker disable next-line StringLiteral: the option's touch height only
 const OPTION_CLASS = 'pointer-coarse:min-h-11 pointer-coarse:text-base'
 
 export interface DocumentsToolbarProps {
@@ -209,11 +206,7 @@ export function DocumentsToolbar({
         <SelectTrigger
           data-testid="documents-sort"
           aria-label={t`Сортування`}
-          className={cn(
-            controlClass(desk),
-            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
-            '[&>svg:last-child]:hidden',
-          )}
+          className={cn(controlClass(desk), '[&>svg:last-child]:hidden')}
         >
           <ArrowDown aria-hidden className="h-3.5 w-3.5 shrink-0" />
           <SelectValue />

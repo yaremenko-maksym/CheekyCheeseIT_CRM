@@ -130,6 +130,7 @@ it.each([
   const question = await screen.findByRole('alertdialog')
   fireEvent.click(within(question).getByRole('button', { name: ARCHIVE }))
   await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+  expect(button).toHaveClass('aria-disabled:opacity-50')
   await waitFor(() => expect(button).toHaveFocus())
   await act(async () => refuse())
   await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))

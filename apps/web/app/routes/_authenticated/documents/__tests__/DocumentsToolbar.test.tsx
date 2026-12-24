@@ -1,6 +1,7 @@
 /** The filters by themselves: their names, what marks a chosen one, and their size under a finger. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import type { UserProfileDto } from '@crm/shared'
 import { DocumentsPager } from '../components/DocumentsPager'
@@ -101,6 +102,25 @@ describe('the size', () => {
   })
 })
 
+describe('what a control keeps in every state', () => {
+  it('its words stay on one line, and the keyboard sees where it is', () => {
+    toolbar('tablet', {}, { searchInput: 'акт' })
+    for (const id of [CATEGORY, OWNER, ARCHIVE, SORT])
+      expect(byId(id)).toHaveClass('whitespace-nowrap', 'focus-visible:ring-2')
+    expect(screen.getByRole('searchbox')).toHaveClass('focus-visible:ring-2')
+    // the order has its arrow before the words, so the one after them is hidden
+    expect(byId(SORT)).toHaveClass('[&>svg:last-child]:hidden')
+  })
+
+  it.each([CATEGORY, OWNER, SORT])('%s: every option is 44 px under a finger', async (id) => {
+    toolbar('desktop')
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(byId(id))
+    const options = within(await screen.findByRole('listbox')).getAllByRole('option')
+    expect(options.length).toBeGreaterThan(1)
+    for (const option of options) expect(option).toHaveClass('pointer-coarse:min-h-11')
+  })
+})
+
 describe('the order of the parts', () => {
   const action = () => screen.getByRole('button', { name: 'Додати файл' })
 
@@ -143,6 +163,12 @@ describe('the pages', () => {
     next().click()
     expect(next()).toHaveAttribute('aria-disabled', 'true')
     expect(last).not.toHaveBeenCalled()
+  })
+
+  it('an arrow that leads nowhere looks held, and every button is 44 px under a finger', () => {
+    pager(1)
+    for (const button of screen.getAllByRole('button'))
+      expect(button).toHaveClass('aria-disabled:opacity-45', 'pointer-coarse:h-11')
   })
 
   it('from the middle both ends can be reached', () => {

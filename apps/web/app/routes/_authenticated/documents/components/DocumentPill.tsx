@@ -3,7 +3,6 @@ import type { Document } from '@crm/shared'
 import { DocumentStatusBadge } from '@/components/documents/document-status-badge'
 import { Badge } from '@/components/ui/badge'
 
-// Stryker disable next-line StringLiteral: size only; happy-dom computes no layout
 const SIZE = 'h-[18px] shrink-0 whitespace-nowrap rounded px-1.5 py-0 text-[11px] font-medium'
 
 /** The state of a document, 18 px high: deleted first, then its own status, or nothing. */

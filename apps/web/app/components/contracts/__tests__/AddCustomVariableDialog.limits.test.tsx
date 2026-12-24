@@ -69,6 +69,10 @@ it('names its fields and says what a key looks like before it is refused', () =>
   expect(
     screen.getByRole('textbox', { name: 'Значення за замовчуванням (необов’язково)' }),
   ).toBeInTheDocument()
+  expect(name).toHaveAttribute('placeholder', 'Місто підписання')
+  expect(screen.getByTestId('cv-default-input')).toHaveAttribute('placeholder', 'Київ')
+  for (const id of ['cv-cancel-button', 'cv-add-button'])
+    expect(screen.getByTestId(id)).toHaveClass('h-11')
   expect(key).toHaveAccessibleDescription(RULE)
   expect(key).not.toHaveAttribute('aria-invalid')
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()

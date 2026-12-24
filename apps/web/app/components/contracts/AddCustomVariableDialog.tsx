@@ -20,7 +20,6 @@ import { cn } from '@/lib/utils'
 
 const KEY_REGEX = /^[a-zA-Z][a-zA-Z0-9_]{0,49}$/
 
-// Stryker disable next-line StringLiteral: a size, which only a browser can measure
 const ACTION = 'h-11 lg:pointer-fine:h-9'
 
 /** A refusal takes the place of the hint, or stands under the field, and the field names it. */
@@ -55,7 +54,7 @@ function Field({
           id={`${id}-note`}
           role={error ? 'alert' : undefined}
           className={cn(
-            // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'text-[13px] leading-[18px]',
             error
               ? // Stryker disable next-line StringLiteral: a colour; `role` below the same condition carries the state
@@ -202,7 +201,6 @@ export function AddCustomVariableDialog({
               <Input
                 {...field}
                 aria-required
-                // Stryker disable next-line StringLiteral: placeholder text only, no test reads an <input>'s placeholder attribute for this field — genuinely unobservable by the unit suite.
                 placeholder={t`Місто підписання`}
                 value={label}
                 onChange={(e) => handleLabelChange(e.target.value)}
@@ -218,7 +216,6 @@ export function AddCustomVariableDialog({
             {(field) => (
               <Input
                 {...field}
-                // Stryker disable next-line StringLiteral: placeholder text only, no test reads an <input>'s placeholder attribute for this field — genuinely unobservable by the unit suite.
                 placeholder={t`Київ`}
                 value={defaultValue}
                 onChange={(e) => {

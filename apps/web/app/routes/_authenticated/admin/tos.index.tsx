@@ -132,7 +132,7 @@ function TosPage() {
             }
             className={cn(
               // Only colours: a height on its way would move under a finger.
-              // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+              // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
               'transition-colors',
               phone ? '-mr-2 h-11 w-11 text-primary' : 'h-11 lg:pointer-fine:h-9',
             )}

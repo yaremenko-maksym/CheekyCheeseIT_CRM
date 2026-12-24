@@ -1,0 +1,136 @@
+/**
+ * The classes that carry something: a held button, a target of 44 px, a long name that wraps, a text
+ * that is hidden. No browser check sees each of them, so a lost one has to fail here.
+ */
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { loadCatalog } from '@/test/i18n'
+import { api, doc, renderPage, screenState, server } from './page-harness'
+
+vi.mock('@/lib/axios', async () => ({ api: (await import('./page-harness')).api }))
+vi.mock('@/hooks/use-device-class', async () => {
+  const { screenState: state } = await import('./page-harness')
+  return { useDeviceClass: () => state.device, useMediaQuery: () => false }
+})
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ to, ...rest }: { to: string; className?: string }) => <a href={to} {...rest} />,
+}))
+
+import { DocumentsPage } from '../DocumentsPage'
+
+const WRAPS = '[overflow-wrap:anywhere]'
+const FINGER = 'pointer-coarse:min-h-11'
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  screenState.device = 'desktop'
+  api.get.mockClear()
+  server.get = {
+    '/documents': () => [
+      doc('con', 'CONTRACT', 'Договір.pdf', {
+        ownerId: 'u1',
+        statusBadge: { kind: 'contract', state: 'signed' },
+      }),
+      doc('cv', 'RESUME', 'Резюме.pdf'),
+    ],
+    '/users': () => [{ id: 'u1', displayName: 'Марта Демо', email: 'marta@example.com' }],
+    '/projects': () => [{ id: 'p1', name: 'Платформа курсів', domain: 'courses.example' }],
+    '/documents/cv/download': () => new Promise(() => {}),
+  }
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise(() => {})),
+  )
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const row = async (name: string) => {
+  const title = await screen.findByRole('button', { name })
+  // eslint-disable-next-line testing-library/no-node-access -- the cells of the row of this name
+  return { title, line: title.closest<HTMLElement>('[data-doc-id]')! }
+}
+
+it('desktop: names wrap, figures do not, the size gives way, the title is for a reader only', async () => {
+  renderPage(DocumentsPage, 'ADMIN')
+  const { title, line } = await row('Договір.pdf')
+  expect(title).toHaveClass(WRAPS, 'focus-visible:ring-2')
+  const cells = within(line).getAllByRole('cell')
+  expect(cells[1]).toHaveTextContent('Марта Демо')
+  expect(cells[1]).toHaveClass(WRAPS)
+  expect(cells[2]).toHaveClass('whitespace-nowrap')
+  expect(cells[3]).toHaveClass('hidden', '@min-[900px]:table-cell')
+  expect(within(line).getByText('Підписано')).toHaveClass('whitespace-nowrap')
+  expect(within(line).getByTestId('document-row-menu')).toHaveClass('focus-visible:ring-2')
+  expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only')
+})
+
+it('touch: a row is 64 px high and its name wraps', async () => {
+  screenState.device = 'tablet'
+  renderPage(DocumentsPage, 'ADMIN')
+  const { title, line } = await row('Договір.pdf')
+  expect(title).toHaveClass(WRAPS)
+  expect(line).toHaveClass('min-h-16')
+})
+
+it('every item of the row menu is 44 px under a finger', async () => {
+  renderPage(DocumentsPage, 'ADMIN')
+  const { line } = await row('Резюме.pdf')
+  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  await user.click(within(line).getByTestId('document-row-menu'))
+  const items = await screen.findAllByRole('menuitem')
+  expect(items.length).toBeGreaterThan(1)
+  for (const item of items) expect(item).toHaveClass(FINGER)
+})
+
+it('the preview: every action is 44 px, and a held download looks held', async () => {
+  renderPage(DocumentsPage, 'ADMIN')
+  fireEvent.click((await row('Резюме.pdf')).title)
+  const download = await screen.findByTestId('document-detail-download')
+  expect(download).toHaveClass('aria-disabled:pointer-events-none', 'aria-disabled:opacity-50')
+  for (const button of [download, screen.getByRole('button', { name: 'Видалити' })])
+    expect(button).toHaveClass('h-11')
+})
+
+it('nothing to show: the way out is 44 px', async () => {
+  server.get['/documents'] = () => []
+  renderPage(DocumentsPage, 'ADMIN', { category: 'RECEIPT' })
+  expect(await screen.findByRole('link', { name: 'Перейти до Фінансів' })).toHaveClass('min-h-11')
+})
+
+it('a failed load: another try is 44 px', async () => {
+  server.get['/documents'] = () => Promise.reject(new Error('down'))
+  renderPage(DocumentsPage, 'ADMIN')
+  expect(await screen.findByRole('button', { name: 'Повторити' })).toHaveClass('h-11')
+})
+
+it('the form of a new file: its buttons, fields and options are big enough for a finger', async () => {
+  renderPage(DocumentsPage, 'ADMIN')
+  await row('Резюме.pdf')
+  const file = new File(['%PDF'], 'Резюме.pdf', { type: 'application/pdf' })
+  fireEvent.change(screen.getByTestId('upload-file-input'), { target: { files: [file] } })
+  const form = await screen.findByRole('dialog', { name: 'Новий файл' })
+  for (const name of ['Додати', 'Скасувати'])
+    expect(within(form).getByRole('button', { name })).toHaveClass('h-11')
+  fireEvent.click(within(form).getByRole('radio', { name: 'Договір' }))
+  for (const id of ['upload-project', 'upload-owner']) {
+    const field = await screen.findByTestId(id)
+    expect(field).toHaveClass('h-12')
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    await user.click(field)
+    const options = await screen.findAllByRole('option')
+    expect(options.at(-1)).toHaveClass(FINGER)
+    await user.click(options.at(-1)!)
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+  }
+})

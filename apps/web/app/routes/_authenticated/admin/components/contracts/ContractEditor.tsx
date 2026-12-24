@@ -30,7 +30,6 @@ import { useTemplatePublish, type TemplatePublish } from './use-template-publish
 
 const CodeEditor = lazy(() => import('../publish/CodeEditor'))
 
-// Stryker disable next-line StringLiteral: a size, which only a browser can measure
 const ACTION = 'h-11 lg:pointer-fine:h-9'
 
 /** One contract template: the source with its variables from 640 px, a reading view on a phone. */
