@@ -151,6 +151,8 @@ export function ActiveTransactionsTable({
         const personId = tx.receiverName ? tx.receiverId : tx.senderId
         const name = person ?? shown.receiverLabel ?? shown.senderLabel ?? t`Невідома особа`
         const payer = tx.receiverName ? tx.senderName : null
+        // Keeps the macro below on one line: under Stryker a `{' '}` in it misses the en entry.
+        const payerId = phone ? null : tx.senderId
         const project = tx.projectId && tx.projectName ? tx.projectId : null
         const people = [
           person && { id: personId, name: person },
@@ -198,8 +200,7 @@ export function ActiveTransactionsTable({
                 // The gap keeps the reach of the project link off the payer.
                 <span className="basis-full sm:mt-1" data-testid={`tx-payer-${tx.id}`}>
                   <Trans>
-                    Платник:{' '}
-                    <Person id={phone ? null : tx.senderId} name={payer} reach={REACH_DOWN} />
+                    Платник: <Person id={payerId} name={payer} reach={REACH_DOWN} />
                   </Trans>
                 </span>
               ) : (
