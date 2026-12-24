@@ -101,6 +101,7 @@ beforeEach(async () => {
   })
 })
 afterEach(() => {
+  vi.useRealTimers()
   // A saved file lets its URL go a second later: not into the next test.
   for (const timer of vi.mocked(setTimeout).mock.results) clearTimeout(timer.value)
   vi.restoreAllMocks()
@@ -195,12 +196,17 @@ describe.each(VIEWS)('download from the %s', (_name, testId, view) => {
 
 it('keeps the contract in memory until the download has started, then lets it go', async () => {
   get.mockResolvedValue({ data: new Blob(['%PDF']) })
-  await clickDownload(<DocumentCard doc={contract} viewer={admin} />, VIEWS[0][1])
-  await waitFor(() => expect(saved).toHaveLength(1))
+  const button = await show(<DocumentCard doc={contract} viewer={admin} />, VIEWS[0][1])
+  // The test moves the clock: on a busy machine a real second passes between two lines.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(button)
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(saved).toHaveLength(1)
   expect(URL.revokeObjectURL).not.toHaveBeenCalled()
-  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:contract'), {
-    timeout: 3000,
-  })
+  vi.advanceTimersByTime(999)
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(1)
+  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:contract')
 })
 
 it('a contract cannot be asked for twice while it is on its way', async () => {
