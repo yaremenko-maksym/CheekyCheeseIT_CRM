@@ -16,7 +16,7 @@ import type { ComponentProps } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ZodError } from 'zod'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
@@ -264,11 +264,11 @@ describe('LinkRecordingDialog — choosing and linking', () => {
   it('asks for the interviews of the chosen senior only, with the id encoded', async () => {
     // catches: a request without the senior, or an id that adds its own query parameters
     const get = vi.spyOn(api, 'get').mockResolvedValue({ data: [] })
+    onTestFinished(() => get.mockRestore())
     render(dialog(), { wrapper: I18nTestProvider })
     await userEvent.setup().selectOptions(senior(), 'a&b')
     await expect(query.last?.queryFn()).resolves.toEqual([])
     expect(get.mock.calls).toEqual([['/interviews?seniorId=a%26b']])
-    get.mockRestore()
   })
 
   it('offers the search only after a senior, and the button only after an interview', async () => {
