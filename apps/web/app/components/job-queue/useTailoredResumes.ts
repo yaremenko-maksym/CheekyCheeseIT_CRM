@@ -75,6 +75,10 @@ export function useTailoredRows(
         return z.array(tailoredResumeRowSchema).parse(res.data)
       },
       ...READ_ONCE,
+      // The panel mounts its content anew when it docks: that is not a new open of the card. A closed
+      // card drops its rows, so the next open asks again.
+      staleTime: Infinity,
+      gcTime: 1000,
     })),
     combine: (results) =>
       new Map(results.flatMap(({ data }) => data?.map((r) => [r.seniorId, r] as const) ?? [])),

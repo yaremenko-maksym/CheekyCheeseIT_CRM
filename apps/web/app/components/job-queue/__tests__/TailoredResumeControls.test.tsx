@@ -224,6 +224,26 @@ describe('useTailoredRows', () => {
     expect(get).toHaveBeenCalledTimes(2)
   })
 
+  it('content mounted anew at once keeps its rows; a card opened later asks again', async () => {
+    get.mockImplementation(() => ok([]))
+    const client = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const mount = () => renderHook(() => useTailoredRows(HR, OPP, [S1]), { wrapper })
+    const first = mount()
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1))
+    await tick(0)
+    first.unmount()
+    const second = mount()
+    await tick(5000)
+    expect(get).toHaveBeenCalledTimes(1)
+    second.unmount()
+    await tick(1000)
+    mount()
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+  })
+
   it('no seniors → no request (the API refuses an empty list)', async () => {
     renderHook(() => useTailoredRows(HR, OPP, []), { wrapper: Wrapper })
     await tick(1000)

@@ -171,8 +171,13 @@ test('a typed form survives 375 to 1440 and back, and asks before it is lost', a
   asAdmin: page,
 }) => {
   const server = await serve(page)
+  await serveApplications(page)
   await page.setViewportSize({ width: 375, height: 720 })
   await page.goto('/vacancies')
+  // A page of the CRM to go to: the entry before the list is the empty tab.
+  await page.getByTestId(`vacancy-title-link-${PUBLISHED.id}`).click()
+  await expect(page.getByTestId('vacancy-page')).toBeVisible()
+  await page.goBack()
   await page.getByTestId('vacancy-create-button').click()
   const title = page.getByTestId('vacancy-form-title')
   await title.fill('Typed on a phone')
@@ -181,7 +186,7 @@ test('a typed form survives 375 to 1440 and back, and asks before it is lost', a
     await expect(title).toHaveValue('Typed on a phone')
   }
   expect(reads(server.sent)).toBe(1)
-  await page.goBack()
+  await page.goForward()
   await expect(page.getByTestId('form-discard')).toBeVisible()
   await page.getByTestId('form-discard-back').click()
   await expect(title).toHaveValue('Typed on a phone')
@@ -277,7 +282,9 @@ test('the details fit every width; a long text opens in place', async ({ asAdmin
   })
   const text = page.getByTestId('vacancy-description')
   await page.getByRole('button', { name: 'Читати повністю' }).click()
-  await expect(page.getByRole('button', { name: 'Згорнути' })).toBeVisible()
+  // The sidebar has a button of this name too.
+  const less = page.getByTestId('vacancy-page').getByRole('button', { name: 'Згорнути' })
+  await expect(less).toBeVisible()
   await expect(text).toBeVisible()
   expect(reads(server.sent)).toBe(1)
   expect(own.sent).toEqual(['GET'])
@@ -350,6 +357,8 @@ test('at 1440 the panel stands beside the table and another row takes its place'
 })
 
 test('a status is one request, and its undo another', async ({ asAdmin: page }) => {
+  // Docked: a panel over the page is modal, and the undo waits under it until it closes.
+  await page.setViewportSize({ width: 1440, height: 900 })
   await serve(page)
   const own = await serveApplications(page)
   await page.goto(`${DETAIL}?tab=applications`)

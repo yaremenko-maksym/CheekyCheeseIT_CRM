@@ -7,7 +7,7 @@ const TOUCH_ROW = '-mt-1 flex gap-2 overflow-x-auto px-4 pb-1.5 pt-1 [scrollbar-
 const DESK_ROW = 'flex w-fit gap-1 rounded-xl border border-border bg-surface p-1'
 const CHIP =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-  'relative flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring'
+  'group relative flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring'
 const TOUCH_CHIP =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'h-11 rounded-full border-border bg-surface px-3.5 text-[15px] has-[:checked]:border-primary/30 has-[:checked]:bg-yellow-subtle'
@@ -59,7 +59,9 @@ export function FilterChips<V extends string>({
           />
           {option.label}
           {/* The place of the count is there before the number is, so nothing moves when it comes. */}
-          <span className="min-w-[2ch] tabular-nums text-muted-foreground">{option.count}</span>
+          <span className="min-w-[2ch] tabular-nums text-muted-foreground group-has-[:checked]:text-current">
+            {option.count}
+          </span>
         </label>
       ))}
     </div>

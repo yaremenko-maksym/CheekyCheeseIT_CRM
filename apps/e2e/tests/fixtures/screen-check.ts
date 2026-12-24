@@ -91,13 +91,18 @@ export async function onEveryWidth(
     expect(box?.x, `left edge at ${width}`).toBeGreaterThanOrEqual(0)
     expect((box?.x ?? 0) + (box?.width ?? 0), `right edge at ${width}`).toBeLessThanOrEqual(width)
     await extra?.(width)
-    // A segment is a shared input, as above.
+    // A segment is a shared input, as above; a row that is one button has its text to the edge.
     const cramped = await root.evaluate((el) =>
       [...el.querySelectorAll<HTMLButtonElement>('button:not([role=radio])')].flatMap((button) => {
+        const own = button.getBoundingClientRect()
+        if (own.width <= 1 || getComputedStyle(button).textAlign === 'left') return []
+        const words = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
         const label = document.createRange()
-        label.selectNodeContents(button)
-        const [text, own] = [label.getBoundingClientRect(), button.getBoundingClientRect()]
-        return own.width > 1 && text.width > own.width - 8 ? [button.innerText] : []
+        while (words.nextNode()) {
+          label.selectNodeContents(words.currentNode)
+          if (label.getBoundingClientRect().width > own.width - 8) return [button.innerText]
+        }
+        return []
       }),
     )
     expect(cramped, `labels up to the edge of their button at ${width}`).toEqual([])
