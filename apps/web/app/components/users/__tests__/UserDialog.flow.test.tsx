@@ -1486,6 +1486,120 @@ describe('edit', () => {
     expect(http.patch).not.toHaveBeenCalled()
   })
 
+  // The save runs on after the answer, and a refusal leaves the form open: never the page body.
+  it.each([
+    ['the button that asked', 'user-dialog-submit'],
+    ['the form when the browser names no control', 'user-dialog'],
+  ])('a confirmed email question gives the focus back to %s', async (_name, next) => {
+    let refuse: (error: unknown) => void = () => undefined
+    http.patch.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+    openEdit()
+    await ready()
+    type('user-dialog-email', 'tkach@example.com')
+    act(() => {
+      const email = screen.getByTestId('user-dialog-email')
+      email.focus()
+      email.blur()
+      if (next === 'user-dialog-submit') screen.getByTestId(next).focus()
+    })
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('email-change-warning-act'))
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId(next)).toHaveFocus())
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+    act(() => refuse(refused(403, 'FORBIDDEN')))
+    await screen.findByTestId('user-edit-failed')
+    expect(document.body).not.toHaveFocus()
+  })
+
+  it.each([
+    [
+      'a click outside',
+      async () => {
+        fireEvent.pointerDown(document.body)
+        act(() => screen.getByTestId('user-dialog-email').blur())
+        fireEvent.click(document.body)
+        await act(() => new Promise((r) => setTimeout(r)))
+      },
+    ],
+    [
+      'Escape',
+      async () => {
+        fireEvent.keyDown(screen.getByTestId('user-dialog-email'), { key: 'Escape' })
+        await act(() => new Promise((r) => setTimeout(r)))
+      },
+    ],
+  ])(
+    '%s straight from the changed email asks first, the form closes on the answer',
+    async (_name, leave) => {
+      const { onClose } = openEdit()
+      await ready()
+      type('user-dialog-email', 'tkach@example.com')
+      act(() => screen.getByTestId('user-dialog-email').focus())
+      await leave()
+      expect(screen.getByTestId('user-dialog-leave')).toBeInTheDocument()
+      expect(onClose).not.toHaveBeenCalled()
+      press('user-dialog-leave-safe')
+      await waitFor(() => expect(screen.queryByTestId('user-dialog-leave')).toBeNull())
+      expect(screen.getByTestId('user-dialog-email')).toHaveValue('tkach@example.com')
+      expect(onClose).not.toHaveBeenCalled()
+      await leave()
+      press('user-dialog-leave-act')
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(http.patch).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    [
+      'two presses on «Зберегти»',
+      () => {
+        const save = screen.getByTestId('user-dialog-submit')
+        act(() => {
+          save.click()
+          save.click()
+        })
+      },
+    ],
+    [
+      'Enter in the field',
+      () => fireEvent.keyDown(screen.getByTestId('user-dialog-email'), { key: 'Enter' }),
+    ],
+    [
+      'Ctrl+Enter twice',
+      () => {
+        for (let i = 0; i < 2; i += 1)
+          fireEvent.keyDown(screen.getByTestId('user-dialog-email'), {
+            key: 'Enter',
+            ctrlKey: true,
+            metaKey: true,
+          })
+      },
+    ],
+  ])(
+    '%s sends nothing before the email question is answered, then one request',
+    async (name, save) => {
+      openEdit()
+      await ready()
+      type('user-dialog-email', 'tkach@example.com')
+      save()
+      await act(() => new Promise((r) => setTimeout(r)))
+      expect(http.patch).not.toHaveBeenCalled()
+      // A plain Enter saves nothing in this form: the button and the shortcut do.
+      if (name === 'Enter in the field') press('user-dialog-submit')
+      const answer = await screen.findByTestId('email-change-warning-act')
+      expect(http.patch).not.toHaveBeenCalled()
+      act(() => {
+        answer.click()
+        answer.click()
+      })
+      await waitFor(() => expect(http.patch).toHaveBeenCalled())
+      await act(() => new Promise((r) => setTimeout(r)))
+      expect(http.patch).toHaveBeenCalledTimes(1)
+      expect(http.patch.mock.calls[0]?.[1]).toMatchObject({ email: 'tkach@example.com' })
+    },
+  )
+
   it.each([
     ['«Повернутися до форми»', () => press('email-change-warning-safe')],
     ['Esc', () => fireEvent.keyDown(screen.getByTestId('email-change-warning'), { key: 'Escape' })],
