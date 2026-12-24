@@ -275,7 +275,7 @@ describe('before the status is known', () => {
     expect(retry).toHaveFocus()
     await act(async () => answer.resolve(both))
     expect(await screen.findByTestId('sign-contract-form')).toBeInTheDocument()
-    expect(byId('onboarding-title')).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
   })
 
   it('without a connection it says so instead of loading forever', async () => {

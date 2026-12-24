@@ -1,7 +1,12 @@
 /** Signing the personal contract: what is shown, what holds the signature back, what is sent. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { API_ERROR_MESSAGES, type SessionUser } from '@crm/shared'
+import {
+  API_ERROR_MESSAGES,
+  contractPreviewQuerySchema,
+  type SessionUser,
+  signContractSchema,
+} from '@crm/shared'
 import { i18n } from '@/lib/i18n'
 import { loadCatalog } from '@/test/i18n'
 import { setViewport } from '@/components/shell/__tests__/shell-test-utils'
@@ -21,6 +26,7 @@ import {
   renderStep,
   readContract,
   UNTOUCHED,
+  watchStatus,
 } from './__tests__/onboarding-harness'
 import {
   api,
@@ -135,18 +141,6 @@ describe('what is shown', () => {
     )
     await waitFor(() => expect(byId('open-contract-button')).toHaveFocus())
     expect(byId('confirm-checkbox')).toHaveAttribute('aria-disabled', 'false')
-  })
-
-  it('puts the focus on the title, but only when nothing else holds it', () => {
-    render(<input aria-label="elsewhere" />)
-    screen.getByLabelText('elsewhere').focus()
-    open()
-    expect(screen.getByLabelText('elsewhere')).toHaveFocus()
-  })
-
-  it('takes the focus to the title after the step before is gone', () => {
-    open()
-    expect(byId('onboarding-title')).toHaveFocus()
   })
 })
 
@@ -453,6 +447,73 @@ describe('signing', () => {
     expect(screen.queryByTestId('sign-contract-error')).not.toBeInTheDocument()
   })
 
+  it('every request names the account the step was opened for, in the shape the API demands', async () => {
+    const id = '3f0c1f0e-6f0b-4b63-9d3a-5a1f2f1d7c11'
+    const previews = () =>
+      api.get.mock.calls
+        .filter(([url]) => url === '/onboarding/contract/pdf')
+        .map(([, config]) => (config as { params: unknown }).params)
+    server.pdf = () => Promise.reject(NO_ANSWER)
+    open(person({ id }))
+    // the first read fails, the retry brings the contract
+    expect(await screen.findByTestId('pdf-error')).toBeInTheDocument()
+    const hash = 'a'.repeat(64)
+    server.pdf = () => hash
+    click('open-contract-button')
+    // refused for another text: the contract is read again and signed
+    server.write = () => Promise.reject(refusal(409, 'CONTRACT_TEXT_CHANGED'))
+    await waitFor(() => expect(screen.queryByTestId('pdf-error')).not.toBeInTheDocument())
+    await sign()
+    await waitFor(() => expect(previews()).toHaveLength(3))
+    server.write = () => ({ contractNumber: 'CHK-1-2026' })
+    // the file is opened and downloaded from memory, with no request of its own
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
+    click('open-contract-button')
+    expect(byId('contract-download')).toHaveAttribute('href', 'blob:2')
+    fireEvent.click(byId('contract-download'))
+    expect(previews()).toHaveLength(3)
+    fireEvent.keyDown(byId('contract-preview-dialog'), { key: 'Escape' })
+    await sign()
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+
+    for (const params of previews())
+      expect(contractPreviewQuerySchema.parse(params)).toEqual({ userId: id })
+    for (const [url, body] of api.post.mock.calls) {
+      expect(url).toBe('/contracts/sign')
+      expect(signContractSchema.parse(body)).toEqual({ userId: id, textHash: hash })
+    }
+  })
+
+  it('a contract the status asks for once more is locked until it is opened, then signed', async () => {
+    const { client } = open()
+    watchStatus(client)
+    server.pdf = () => 'hash-2'
+    await sign()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(asked('/onboarding/contract/pdf')).toBe(2))
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
+    expect(byId('confirm-checkbox')).not.toBeChecked()
+    expect(byId('confirm-checkbox')).toHaveAttribute('aria-disabled', 'true')
+    click('confirm-checkbox')
+    click('sign-button')
+    expect(byId('confirm-checkbox')).not.toBeChecked()
+    expect(api.post).toHaveBeenCalledTimes(1)
+
+    server.status = () => status({ requiresContract: false })
+    await sign()
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(api.post).toHaveBeenLastCalledWith('/contracts/sign', {
+      textHash: 'hash-2',
+      userId: 'u1',
+    })
+    // done: a press while the step fades out sends nothing, and no other contract is read
+    await settled()
+    click('sign-button')
+    await act(() => new Promise((done) => setTimeout(done, 5)))
+    expect(api.post).toHaveBeenCalledTimes(2)
+    expect(asked('/onboarding/contract/pdf')).toBe(2)
+  })
+
   it('another account of this browser is refused, and gets its own page', async () => {
     server.write = () => Promise.reject(refusal(409, 'CONTRACT_SIGN_ACCOUNT_CHANGED'))
     const others = otherReads(open().client)
@@ -462,6 +523,7 @@ describe('signing', () => {
     await waitFor(() => expect(byId('signature-block')).toHaveTextContent('Борис Другий'))
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       i18n._(API_ERROR_MESSAGES.CONTRACT_SIGN_ACCOUNT_CHANGED),
+      { position: 'bottom-center' }, // the header above names who is signed in
     )
     expect(byId('confirm-checkbox')).not.toBeChecked()
     expect(api.post).toHaveBeenCalledExactlyOnceWith('/contracts/sign', {

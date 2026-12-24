@@ -77,6 +77,12 @@ export function SignContractStep({ user }: { user: SessionUser }) {
     }
   }, [user, pdfRequest, client])
 
+  /** Another contract has to be opened, read and ticked: the effect above takes the old one away. */
+  const readAgain = () => {
+    setPdfRequest({})
+    setPreviewOpen(false)
+  }
+
   const write = useStepWrite({
     userId: user.id,
     step: 'requiresContract',
@@ -88,6 +94,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
       toast.success(
         signed ? t`Контракт підписано, номер ${signed.contractNumber}` : t`Контракт підписано`,
       ),
+    onAskedAgain: readAgain,
   })
 
   const textChanged = write.code === 'CONTRACT_TEXT_CHANGED'
@@ -100,8 +107,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
     // Stryker disable next-line OptionalChaining: the button is blocked until the contract is there; the compiler reads this in render, so `?.` stays
     const code = await write.press({ userId: user.id, textHash: pdf?.textHash })
     if (code !== 'CONTRACT_TEXT_CHANGED') return
-    setPdfRequest({})
-    setPreviewOpen(false)
+    readAgain()
     // The name of the signer can be what changed.
     void client.invalidateQueries({ queryKey: AUTH_ME })
   }

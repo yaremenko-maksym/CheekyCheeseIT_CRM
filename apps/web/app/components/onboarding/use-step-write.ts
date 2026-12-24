@@ -42,6 +42,7 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
   prepare,
   send,
   onDone,
+  onAskedAgain,
 }: {
   /** The account that has the text open. */
   userId: string
@@ -51,10 +52,12 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
   send: (agreed: Agreed) => Promise<Result>
   /** `null`: the step is done, but the answer to the request was lost. */
   onDone: (result: Result | null) => void
+  /** The step is done, and the status asks for it once more: for another text. */
+  onAskedAgain: () => void
 }) {
   const { t } = useLingui()
   const client = useQueryClient()
-  /** Clicks faster than a render would each send the form; only a refusal opens it again. */
+  /** Clicks faster than a render would each send the form; a refusal opens it again, or a step asked for once more. */
   const sent = useRef(false)
   const [unknown, setUnknown] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -87,6 +90,10 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
       onDone(result)
       // Awaited: the button stays busy until the wizard has moved on.
       await confirmOnboardingStep(client, agreed.userId, { [step]: false })
+      // Not when the step is done: it stays on the page while it fades out, and could be sent twice.
+      if (!client.getQueryData<OnboardingStatusDto>(ONBOARDING_STATUS)?.[step]) return
+      sent.current = false
+      onAskedAgain()
     },
   })
 
@@ -138,7 +145,8 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
       sent.current = false
       if (code && ACCOUNT_CHANGED.includes(code)) {
         // A toast outlives this page, which goes away once the new account is known.
-        toast.error(getApiErrorMessage(error))
+        // It asks to check who is signed in: the header with that name stays in view.
+        toast.error(getApiErrorMessage(error), { position: 'bottom-center' })
         void client.invalidateQueries({ queryKey: AUTH_ME })
       }
       return code

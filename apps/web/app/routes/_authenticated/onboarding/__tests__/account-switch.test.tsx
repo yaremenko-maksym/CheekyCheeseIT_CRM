@@ -134,12 +134,18 @@ async function openWizard(url = '/onboarding') {
 
 const ANNAS = 'anna@test.com | Анна Перша | blob:anna'
 const BORYSS = 'borys@test.com | Борис Другий | blob:borys'
-/** The contract opens over the page. */
-const preview = (who: Account) =>
-  waitFor(() => {
+const closePreview = async () => {
+  fireEvent.keyDown(screen.getByTestId('contract-preview-dialog'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByTitle(PREVIEW)).toBeNull())
+}
+/** The contract opens over the page, and the page is back when it is closed. */
+const preview = async (who: Account) => {
+  await waitFor(() => {
     if (!screen.queryByTitle(PREVIEW)) fireEvent.click(screen.getByTestId('open-contract-button'))
     expect(screen.getByTitle(PREVIEW)).toHaveAttribute('src', `blob:${who}`)
   })
+  await closePreview()
+}
 const press = async (checkbox: string, button: string, clicks = 1) => {
   const box = await screen.findByTestId(checkbox)
   if (checkbox === 'confirm-checkbox') {
@@ -147,8 +153,9 @@ const press = async (checkbox: string, button: string, clicks = 1) => {
     await waitFor(() =>
       expect(screen.getByTestId('open-contract-button')).not.toHaveAttribute('aria-busy'),
     )
-    if (!screen.queryByTitle(PREVIEW)) fireEvent.click(screen.getByTestId('open-contract-button'))
+    fireEvent.click(screen.getByTestId('open-contract-button'))
     fireEvent.load(screen.getByTitle(PREVIEW))
+    await closePreview()
   }
   fireEvent.click(box)
   await waitFor(() => expect(screen.getByTestId(button)).toHaveAttribute('aria-disabled', 'false'))
@@ -166,11 +173,13 @@ it('the contract opened by one account is not signed by the next one, who then s
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       i18n._(API_ERROR_MESSAGES.CONTRACT_SIGN_ACCOUNT_CHANGED),
+      { position: 'bottom-center' }, // the header above names who is signed in
     ),
   )
   await preview('borys')
   expect(owes.borys.requiresContract).toBe(true)
   expect(screen.getByTestId('confirm-checkbox')).not.toBeChecked()
+  expect(screen.getByRole('main')).toHaveFocus()
   expect([...pairs]).toEqual([ANNAS, BORYSS])
 
   await press('confirm-checkbox', 'sign-button')
@@ -251,4 +260,52 @@ it.each([
   expect(screen.getByTestId(button)).toHaveAttribute('aria-disabled', 'false')
   fireEvent.click(screen.getByTestId(button))
   await waitFor(() => expect(sentTo(to)).toHaveLength(2))
+})
+
+it('a finished step hands the focus to the next one, the first step of a visit takes none', async () => {
+  await openWizard()
+  await preview('anna')
+  expect(document.body).toHaveFocus()
+
+  await press('confirm-checkbox', 'sign-button')
+  await screen.findByTestId('accept-tos-form')
+  expect(screen.getByRole('main')).toHaveFocus()
+  expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1') // no stop of its own for Tab
+})
+
+it('terms published at the moment of the consent are shown and can be accepted', async () => {
+  owes.anna.requiresContract = false
+  let terms = 'Old terms'
+  const answer = apiGet.getMockImplementation()!
+  apiGet.mockImplementation(async (url: string, config?: object) =>
+    url === '/tos/current' ? { data: { id: terms, bodyMarkdown: terms } } : answer(url, config),
+  )
+  apiPost.mockImplementationOnce(async () => {
+    terms = 'New terms' // the status goes on asking for consent
+    return { data: {} }
+  })
+  await openWizard()
+  await screen.findByText('Old terms')
+  const asked = () => apiGet.mock.calls.filter(([url]) => url === '/onboarding/status').length
+  const before = asked()
+  await press('accept-tos-checkbox', 'accept-tos-button')
+
+  await screen.findByText('New terms')
+  await waitFor(() => expect(screen.getByTestId('accept-tos-checkbox')).not.toBeChecked())
+  expect(asked()).toBe(before + 1)
+  await press('accept-tos-checkbox', 'accept-tos-button')
+  await waitFor(() => expect(owes.anna.requiresTos).toBe(false))
+})
+
+it('a contract asked for again right after the signature can be signed', async () => {
+  owes.anna.requiresTos = false
+  apiPost.mockImplementationOnce(async () => ({ data: { contractNumber: 'CHK-1' } }))
+  await openWizard()
+  await preview('anna')
+  await press('confirm-checkbox', 'sign-button')
+
+  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  await waitFor(() => expect(screen.getByTestId('confirm-checkbox')).not.toBeChecked())
+  await press('confirm-checkbox', 'sign-button')
+  await waitFor(() => expect(owes.anna.requiresContract).toBe(false))
 })

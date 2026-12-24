@@ -52,24 +52,20 @@ export class SignedContractsController {
     @Req() request: FastifyRequest,
   ) {
     // Under impersonation the service refuses and audits, whatever the body holds.
-    const {
-      typedName,
-      textHash,
-      userId: openedByUserId,
-    } = signContractSchema.parse(user.impersonatorId ? {} : body)
+    const input = user.impersonatorId ? undefined : signContractSchema.parse(body)
     const ip = (request.ip as string | undefined) ?? null
     const userAgent = (request.headers['user-agent'] as string | undefined)?.slice(0, 1000) ?? null
 
     const signed = await this.service.sign({
       userId: user.id,
       userRole: user.role,
-      typedName,
-      textHash,
+      typedName: input?.typedName,
+      textHash: input?.textHash,
       ip,
       userAgent,
       // Бэклог 212 — see signed-contracts.service.ts `sign()` doc.
       impersonatorId: user.impersonatorId ?? null,
-      openedByUserId,
+      openedByUserId: input?.userId,
     })
     return withoutCompanyValues(signed)
   }

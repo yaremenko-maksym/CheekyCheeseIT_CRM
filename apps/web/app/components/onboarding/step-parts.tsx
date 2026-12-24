@@ -1,9 +1,12 @@
-import { type ReactNode, type Ref, useEffect, useRef } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { AlertTriangle, CircleAlert, Loader2, type LucideIcon } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { BusyButton } from '@/components/ui/busy-button'
 import { Button } from '@/components/ui/button'
+import { useFocusHeir } from '@/hooks/use-focus-heir'
 import { cn } from '@/lib/utils'
+
+const card = (step: HTMLElement) => step.closest('main')!
 
 /** One step of the wizard: its title, its content, and the slot of the one action under them. */
 export function Step({
@@ -19,25 +22,14 @@ export function Step({
   action?: ReactNode
   children: ReactNode
 }) {
-  const heading = useRef<HTMLHeadingElement>(null)
-  // The step before took the focus away with it. Focus that is somewhere else is the user's.
-  useEffect(
-    () => {
-      if (document.activeElement === document.body) heading.current!.focus({ preventScroll: true })
-    },
-    // Stryker disable next-line ArrayDeclaration: any list that never changes runs the effect once
-    [],
-  )
+  // A step that ends is the matter of the layout (`route.tsx`). This is for a button that goes away
+  // within one, like that of a failed load: its focus goes to the same place.
+  const box = useFocusHeir(card)
   return (
-    <div className="flex flex-1 flex-col" data-testid={testId}>
+    <div ref={box} className="flex flex-1 flex-col" data-testid={testId}>
       <div className="flex w-full flex-1 flex-col gap-4 px-4 pt-4 pb-6 sm:max-w-[624px] sm:px-6 lg:max-w-[704px] lg:px-8 lg:pt-10 min-[90rem]:max-w-[824px]">
         <div className="flex flex-col gap-1.5">
-          <h1
-            ref={heading}
-            tabIndex={-1}
-            data-testid="onboarding-title"
-            className="text-xl leading-7 font-semibold outline-none"
-          >
+          <h1 data-testid="onboarding-title" className="text-xl leading-7 font-semibold">
             {title}
           </h1>
           {lead ? <p className="text-sm text-muted-foreground">{lead}</p> : null}

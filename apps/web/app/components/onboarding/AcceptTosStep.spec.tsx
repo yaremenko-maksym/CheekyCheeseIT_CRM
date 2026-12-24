@@ -20,6 +20,7 @@ import {
   otherReads,
   renderStep,
   UNTOUCHED,
+  watchStatus,
 } from './__tests__/onboarding-harness'
 import {
   api,
@@ -100,7 +101,7 @@ describe('the terms on the screen', () => {
     expect(await screen.findByTestId('accept-tos-button')).toBeInTheDocument()
   })
 
-  it('another try keeps the failure and the focus; the terms then start at their title', async () => {
+  it('another try keeps the failure and the focus; the card of the terms then takes it', async () => {
     server.terms = () => Promise.reject(NO_ANSWER)
     open()
     const retry = await screen.findByRole('button', { name: 'Спробувати ще' })
@@ -115,7 +116,7 @@ describe('the terms on the screen', () => {
     expect(asked('/tos/current')).toBe(2)
     await act(async () => answer.resolve(terms(3)))
     expect(await screen.findByTestId('accept-tos-button')).toBeInTheDocument()
-    await waitFor(() => expect(byId('onboarding-title')).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
   })
 
   it.each([null, ''])('there are no terms to accept: %j', async (nothing) => {
@@ -187,6 +188,26 @@ describe('accepting', () => {
     )
     expect(api.post).toHaveBeenCalledExactlyOnceWith('/tos/accept', { userId: 'u1' })
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Умови використання прийнято')
+  })
+
+  it('terms the status asks for once more can be accepted once more', async () => {
+    const { client } = open()
+    watchStatus(client)
+    await accept()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    // the page looks for a newer text: the first read, the look before the send, this one
+    await waitFor(() => expect(asked('/tos/current')).toBe(3))
+    expect(byId('accept-tos-checkbox')).toBeChecked()
+    server.status = () => status({ requiresTos: false })
+    await waitFor(() => expect(byId('accept-tos-button')).not.toHaveAttribute('aria-busy'))
+    click('accept-tos-button')
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    // done: a press while the step fades out sends nothing
+    await waitFor(() => expect(byId('accept-tos-button')).not.toHaveAttribute('aria-busy'))
+    click('accept-tos-button')
+    await act(() => new Promise((done) => setTimeout(done, 5)))
+    expect(api.post).toHaveBeenCalledTimes(2)
+    expect(asked('/tos/current')).toBe(4)
   })
 
   it('a version published meanwhile is shown, read and ticked before anything is sent', async () => {
@@ -276,6 +297,7 @@ describe('accepting', () => {
     await waitFor(() => expect(client.getQueryData(['auth', 'me'])).toEqual(person({ id: 'u2' })))
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       i18n._(API_ERROR_MESSAGES.TOS_ACCEPT_ACCOUNT_CHANGED),
+      { position: 'bottom-center' }, // the header above names who is signed in
     )
     await waitFor(() => expect(byId('accept-tos-checkbox')).not.toBeChecked())
     expect(asked('/onboarding/status')).toBe(0)
