@@ -132,9 +132,8 @@ export const signContractSchema = z
     /**
      * The account the wizard was opened for (see `acceptTosSchema`): two accounts can have the same
      * contract text, so the hash alone does not tell them apart.
-     * shortcut: optional for tabs opened before the web client sent it, then make it required.
      */
-    userId: z.string().uuid().optional(),
+    userId: z.string().uuid(),
   })
   .strict()
 
@@ -142,13 +141,9 @@ export const signContractSchema = z
 export const CONTRACT_TEXT_HASH_HEADER = 'x-contract-text-hash'
 
 /**
- * `GET /onboarding/contract/pdf`: whose contract the page expects. The check runs only when the
- * client sends the id, as the web client does; strict, so a misspelt name does not switch it off.
- * shortcut: optional for tabs opened before that client went live, then make it required.
+ * `GET /onboarding/contract/pdf`: whose contract the page expects.
  */
-export const contractPreviewQuerySchema = z
-  .object({ userId: z.string().uuid().optional() })
-  .strict()
+export const contractPreviewQuerySchema = z.object({ userId: z.string().uuid() }).strict()
 
 export type ContractTargetRole = z.infer<typeof contractTargetRoleSchema>
 export type ContractTemplateDto = z.infer<typeof contractTemplateSchema>

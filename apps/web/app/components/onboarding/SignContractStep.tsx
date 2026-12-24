@@ -43,7 +43,7 @@ export function SignContractStep() {
   // A new object each time: its identity alone restarts the PDF effect.
   const [pdfRequest, setPdfRequest] = useState({})
   const queryClient = useQueryClient()
-  /** Clicks faster than a render would each send the form; only a refusal opens it again. */
+  /** Clicks faster than a render would each send the form; the answer opens it again. */
   const sent = useRef(false)
 
   const legalNameMissing = !user?.legalFullName?.trim()
@@ -95,6 +95,9 @@ export function SignContractStep() {
     onSuccess: async (data, userId) => {
       toast.success(t`Контракт підписано, номер ${data.contractNumber}`)
       await confirmOnboardingStep(queryClient, userId, { requiresContract: false })
+      // The status can ask for a contract again at this moment.
+      setConfirmed(false)
+      sent.current = false
     },
     onError: (err: unknown) => {
       sent.current = false
@@ -118,7 +121,8 @@ export function SignContractStep() {
         return
       }
       if (code === 'CONTRACT_SIGN_ACCOUNT_CHANGED') {
-        toast.error(getApiErrorMessage(err))
+        // It asks to check who is signed in: the header with that name stays in view.
+        toast.error(getApiErrorMessage(err), { position: 'bottom-center' })
         // The page still names the old account: ask who is signed in now.
         invalidate()
         return
