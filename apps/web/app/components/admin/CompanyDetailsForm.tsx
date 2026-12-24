@@ -62,14 +62,13 @@ const GROUPS: { title: MessageDescriptor; keys: CompanyDetailKey[] }[] = [
   { title: msg`Банк`, keys: ['companyBank'] },
 ]
 
-// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+// Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
 const CARD_CLASS = 'rounded-xl border border-border bg-card px-4 pt-4 pb-1'
-// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+// Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
 const ROWS_CLASS = 'mt-2 divide-y divide-border border-t border-border'
 // The name stands beside the field, over it on a phone.
-// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const ROW_CLASS = 'grid gap-x-4 gap-y-1.5 py-3 sm:grid-cols-[112px_minmax(0,1fr)]'
-// Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
 const CONTROL_CLASS = 'h-11 lg:pointer-fine:h-9'
 const BANK_ROWS = 4
 
@@ -316,7 +315,6 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
               <span>{getApiErrorMessage(save.error)}</span>
               <BusyButton
                 variant="outline"
-                // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
                 className="h-auto min-h-11 shrink-0 whitespace-normal lg:pointer-fine:h-auto lg:pointer-fine:min-h-9"
                 busy={isReloading}
                 onClick={() => void reload()}
@@ -427,7 +425,7 @@ export function CompanyDetailsSkeleton() {
             {keys.map((key) => (
               <div key={key} data-testid="company-details-skeleton-row" className={ROW_CLASS}>
                 <Skeleton className="h-[18px] w-24 sm:mt-3 lg:pointer-fine:mt-2" />
-                {/* Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: a height, which only a browser can measure */}
+                {/* Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: happy-dom computes no layout; the E2E measures it */}
                 <Skeleton className={key === 'companyBank' ? 'h-[116px]' : CONTROL_CLASS} />
               </div>
             ))}

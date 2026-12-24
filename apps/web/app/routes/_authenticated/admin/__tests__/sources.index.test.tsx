@@ -186,6 +186,7 @@ describe('/admin/sources — each row links to its own source and shows the runt
     render(<SourcesHealthPage />)
     const row = await screen.findByTestId('job-source-health-row')
     expect(within(row).getByRole('link')).toHaveAttribute('href', `/admin/sources/${ROW.id}`)
+    expect(within(row).getByRole('link')).toHaveClass('focus-visible:ring-2')
   })
 
   it('shows the last attempt and the last success from the runtime stamps', async () => {

@@ -47,7 +47,7 @@ function useFreshness() {
 
 /** One set of tracks for the rows and their skeleton; under 1024 px the facts stand under the status. */
 const TRACKS =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'grid grid-cols-[minmax(0,1fr)_20px] items-start gap-x-3 gap-y-2 sm:grid-cols-[220px_minmax(0,1fr)_20px] lg:grid-cols-[220px_176px_minmax(0,1fr)_20px]'
 
 function SourceRow({
@@ -74,7 +74,6 @@ function SourceRow({
       <Link
         to="/admin/sources/$sourceId"
         params={{ sourceId: source.id }}
-        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes neither
         className={`${TRACKS} rounded-xl py-3 pr-3 pl-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`}
       >
         <span className="flex min-w-0 flex-col gap-0.5 sm:max-lg:row-span-2">
@@ -141,7 +140,7 @@ function SourceRow({
 function SkeletonRow() {
   return (
     <div aria-hidden data-testid="job-source-skeleton-row">
-      {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes none */}
+      {/* Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it */}
       <div className={`${TRACKS} py-3 pr-3 pl-4`}>
         <div className="flex h-10 flex-col justify-around sm:max-lg:row-span-2">
           <Skeleton className="h-3.5 w-36" />

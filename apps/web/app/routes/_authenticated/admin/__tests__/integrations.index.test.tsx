@@ -177,6 +177,7 @@ describe('create dialog', () => {
     const dialog = await openCreate(user)
     const name = within(dialog).getByLabelText('Назва')
     const secret = within(dialog).getByLabelText('Секрет підпису')
+    for (const one of [name, secret, button(dialog, 'Скасувати')]) expect(one).toHaveClass('h-11')
     expect(within(dialog).queryByText(NAME_REQUIRED)).not.toBeInTheDocument()
     expectFieldError(name, null)
     expectFieldError(secret, null)
@@ -293,6 +294,7 @@ describe('rename dialog', () => {
     const user = setup()
     const dialog = await openFromMenu(user, 0, 'Перейменувати')
     const name = within(dialog).getByLabelText('Назва')
+    expect(name).toHaveClass('h-11')
     expect(name).toHaveValue('Alpha')
     expectFieldError(name, null)
 
@@ -360,6 +362,7 @@ describe('secret dialog', () => {
     const user = setup()
     const dialog = await openFromMenu(user, 1, 'Налаштувати секрет')
     const secret = within(dialog).getByLabelText('Новий секрет підпису')
+    expect(secret).toHaveClass('h-11')
     expectFieldError(secret, null)
     expect(secret).toHaveAttribute('value', '')
     expect(secret).toHaveAttribute('spellcheck', 'false')
@@ -567,6 +570,8 @@ describe('the list', () => {
     setup()
     const add = screen.getByRole('button', { name: 'Додати підключення' })
     expect(add).toHaveClass('h-11')
+    // Held, it looks held.
+    expect(add).toHaveClass('aria-disabled:cursor-not-allowed', 'aria-disabled:opacity-45')
     expect(add.classList.contains('w-11')).toBe(square)
   })
 })
@@ -607,6 +612,8 @@ describe('the menu', () => {
     ]
     const user = setup()
     await openMenu(user)
+    for (const item of screen.getAllByRole('menuitem'))
+      expect(item).toHaveClass('pointer-coarse:min-h-11')
     const names = () => screen.getAllByRole('menuitem').map((item) => item.textContent)
     expect(names()).toEqual([
       'Перейменувати',
@@ -631,6 +638,11 @@ describe('the menu', () => {
     const user = setup()
     await openMenu(user, 1)
     const sheet = await screen.findByRole('dialog', { name: 'Beta' })
+    expect(button(sheet, 'Перейменувати')).toHaveClass(
+      'min-h-[52px]',
+      'disabled:opacity-45',
+      'focus-visible:ring-2',
+    )
     expect(screen.queryByRole('menu')).toBeNull()
     await user.click(button(sheet, 'Перейменувати'))
     const dialog = await screen.findByRole('dialog', { name: 'Перейменувати підключення' })

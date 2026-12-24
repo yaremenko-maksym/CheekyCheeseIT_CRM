@@ -36,7 +36,6 @@ import {
   useUpdateConnection,
 } from './use-connection-writes'
 
-// Stryker disable next-line StringLiteral: a size, which only a browser can measure
 const CONTROL = 'h-11 lg:pointer-fine:h-9'
 /** Password managers would offer to make a new secret, or to keep this one. */
 const NOT_A_LOGIN = {

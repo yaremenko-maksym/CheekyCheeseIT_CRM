@@ -7,7 +7,7 @@ import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { useDeviceClass } from '@/hooks/use-device-class'
 
 /** A sheet at the bottom of a phone, a 440 px box from 640 px. */
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+// Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
 export const DIALOG_SURFACE =
   'rounded-xl bg-card max-sm:top-auto max-sm:bottom-[var(--modal-bottom)] max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 sm:max-w-[440px]'
 
@@ -54,7 +54,6 @@ export function DialogActions({
     <Cancel
       key="cancel"
       type="button"
-      // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
       className="mt-0 h-11 border-0 bg-secondary text-secondary-foreground hover:bg-secondary/80 lg:pointer-fine:h-9"
       data-testid="cancel-button"
       disabled={busy}

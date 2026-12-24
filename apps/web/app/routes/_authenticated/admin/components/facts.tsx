@@ -30,7 +30,7 @@ export function Fact({
   return (
     <div
       className={cn(
-        // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+        // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
         'grid gap-x-4 gap-y-1.5 py-3 text-[15px] leading-5 sm:grid-cols-[112px_minmax(0,1fr)]',
         !wide && 'grid-cols-[112px_minmax(0,1fr)]',
       )}

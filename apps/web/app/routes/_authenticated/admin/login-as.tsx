@@ -50,7 +50,7 @@ function LoginAsPage() {
 
 /** One set of tracks for the rows and their skeleton: on a phone the role stands under the email. */
 const ROW =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'grid grid-cols-[36px_minmax(0,1fr)_88px] items-center gap-x-3 px-4 py-3 sm:min-h-[60px] sm:grid-cols-[36px_minmax(0,1fr)_96px_104px] sm:px-3 sm:py-2'
 
 /** An email may break after a dot, an underscore or the @; on a phone it stays on one line. */
