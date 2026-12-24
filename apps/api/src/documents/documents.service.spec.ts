@@ -172,9 +172,22 @@ function makeHarness(opts: HarnessOptions = {}) {
   // documentAccessLog (logAccess) so tests can assert on them directly.
   const accessLogRows: Record<string, unknown>[] = []
 
+  // What a delete did, in order, and through which handle: 'tx: ...' or 'pool: ...'.
+  const steps: string[] = []
+  let handle = 'pool'
+  const viaTx =
+    <A extends unknown[], R>(op: (...args: A) => R) =>
+    (...args: A): R => {
+      handle = 'tx'
+      const result = op(...args)
+      handle = 'pool'
+      return result
+    }
+
   const db = {
     db: {
-      transaction: (run: (tx: unknown) => unknown) => run(db.db),
+      transaction: (run: (tx: unknown) => unknown): unknown =>
+        run({ ...db.db, select: viaTx(db.db.select), delete: viaTx(db.db.delete) }),
       query: {
         documents: {
           findFirst: async (_args: unknown) => {
@@ -195,7 +208,8 @@ function makeHarness(opts: HarnessOptions = {}) {
         },
       },
 
-      select: (arg?: unknown) => {
+      select: (arg?: unknown): { from: (table: unknown) => unknown } => {
+        const via = handle
         return {
           from: (_table: unknown) => {
             // task-file-storage-hardening HIGH-1 fix: routed by TABLE IDENTITY
@@ -240,6 +254,7 @@ function makeHarness(opts: HarnessOptions = {}) {
               return {
                 where: (pred: SQL) => ({
                   limit: async (_n: number) => {
+                    steps.push(`${via}: link check`)
                     const owner = opts.owningTransaction
                     const liveOnly = new PgDialect().sqlToQuery(pred).sql.includes('deleted_at')
                     return owner && !(liveOnly && owner.deletedAt) ? [{ id: 't1' }] : []
@@ -250,8 +265,10 @@ function makeHarness(opts: HarnessOptions = {}) {
             // Fallback (documents, etc.): the list()-style builder, plus the row
             // lock softDelete/hardDelete read the document with.
             const builder = {
-              for: async (_strength: string) =>
-                opts.pretendDocMissing ? [] : docsRows.slice(0, 1),
+              for: async (_strength: string) => {
+                steps.push(`${via}: lock`)
+                return opts.pretendDocMissing ? [] : docsRows.slice(0, 1)
+              },
               where: (_pred: unknown) => builder,
               innerJoin: (_t: unknown, _on: unknown) => builder,
               orderBy: async (_o: unknown) => docsRows.map((r) => ({ ...r })),
@@ -327,11 +344,15 @@ function makeHarness(opts: HarnessOptions = {}) {
         }),
       }),
 
-      delete: (_table: unknown) => ({
-        where: async (_pred: unknown) => {
-          docsRows.length = 0
-        },
-      }),
+      delete: (_table: unknown) => {
+        const via = handle
+        return {
+          where: async (_pred: unknown) => {
+            steps.push(`${via}: row delete`)
+            docsRows.length = 0
+          },
+        }
+      },
     },
   }
 
@@ -342,6 +363,9 @@ function makeHarness(opts: HarnessOptions = {}) {
       expiresAt: new Date(Date.now() + 86_400 * 1000).toISOString(),
     }),
     delete: vi.fn().mockResolvedValue(undefined),
+    deleteOrThrow: vi.fn(async (_key: string, _opts?: unknown) => {
+      steps.push('storage')
+    }),
   }
 
   const compression = {
@@ -371,6 +395,8 @@ function makeHarness(opts: HarnessOptions = {}) {
     db,
     docsRows,
     accessLogRows,
+    steps,
+    removedKeys: () => s3.deleteOrThrow.mock.calls.map(([key]) => key),
     getFindFirstCount: () => findFirstCallCount,
     getCapturedSelectArg: () => capturedSelectArg,
   }
@@ -691,8 +717,8 @@ describe('DocumentsService.hardDelete', () => {
       ],
     })
     await h.service.hardDelete(ADMIN, 'd1')
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RESUME/x/d1-f.pdf')
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RESUME/x/d1-f-thumb.jpg')
+    expect(h.removedKeys()).toContain('documents/RESUME/x/d1-f.pdf')
+    expect(h.removedKeys()).toContain('documents/RESUME/x/d1-f-thumb.jpg')
     expect(h.docsRows.length).toBe(0)
   })
 
@@ -710,8 +736,8 @@ describe('DocumentsService.hardDelete', () => {
       ],
     })
     await h.service.hardDelete(ADMIN, 'd1')
-    expect(h.s3.delete).toHaveBeenCalledTimes(1)
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RESUME/x/d1-f.pdf')
+    expect(h.s3.deleteOrThrow).toHaveBeenCalledTimes(1)
+    expect(h.removedKeys()).toContain('documents/RESUME/x/d1-f.pdf')
   })
 
   it('ADMIN + missing doc → 404', async () => {
@@ -732,7 +758,25 @@ describe('DocumentsService.hardDelete', () => {
     await expect(h.service.hardDelete(ADMIN, 'd1')).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'DOCUMENT_OWNED_BY_TRANSACTION', statusCode: 409 }),
     })
-    expect(h.s3.delete).not.toHaveBeenCalled()
+    expect(h.s3.deleteOrThrow).not.toHaveBeenCalled()
+    expect(h.docsRows).toHaveLength(1)
+  })
+
+  it('lock, link check, storage, row delete: in this order and in one transaction', async () => {
+    const h = makeHarness({ docs: [{ id: 'd1', deletedAt: new Date() }] })
+    await h.service.hardDelete(ADMIN, 'd1')
+    expect(h.steps).toEqual(['tx: lock', 'tx: link check', 'storage', 'tx: row delete'])
+  })
+
+  it('storage fails → 503, the row stays', async () => {
+    const h = makeHarness({ docs: [{ id: 'd1', deletedAt: new Date() }] })
+    h.s3.deleteOrThrow.mockRejectedValue(new Error('refused'))
+    await expect(h.service.hardDelete(ADMIN, 'd1')).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'DOCUMENT_DELETE_STORAGE_FAILED',
+        statusCode: 503,
+      }),
+    })
     expect(h.docsRows).toHaveLength(1)
   })
 })
@@ -742,6 +786,20 @@ describe('DocumentsService.hardDelete', () => {
 // =============================================================================
 
 describe('DocumentsService.softDelete', () => {
+  it('locks and checks the link in one transaction', async () => {
+    const h = makeHarness({ docs: [{ id: 'd1', ownerId: SENIOR.id }] })
+    await h.service.softDelete(SENIOR, 'd1')
+    expect(h.steps).toEqual(['tx: lock', 'tx: link check'])
+  })
+
+  it('an archived document of a live transaction: nothing to do, no refusal', async () => {
+    const h = makeHarness({
+      docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'RECEIPT', deletedAt: new Date() }],
+      owningTransaction: { deletedAt: null },
+    })
+    await expect(h.service.softDelete(SENIOR, 'd1')).resolves.toBeUndefined()
+  })
+
   it('owner can soft-delete own doc', async () => {
     const h = makeHarness({ docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'RESUME' }] })
     await h.service.softDelete(SENIOR, 'd1')
@@ -1935,7 +1993,7 @@ describe('DocumentsService.hardDeleteInternal', () => {
     })
     await h.service.hardDeleteInternal('d1')
     // S3 delete called with the row's s3Key
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RECEIPT/senior-1/d1-receipt.pdf')
+    expect(h.removedKeys()).toContain('documents/RECEIPT/senior-1/d1-receipt.pdf')
     // DB row removed
     expect(h.docsRows).toHaveLength(0)
   })
@@ -1953,8 +2011,8 @@ describe('DocumentsService.hardDeleteInternal', () => {
       ],
     })
     await h.service.hardDeleteInternal('d2')
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RECEIPT/senior-1/d2-receipt.pdf')
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RECEIPT/senior-1/d2-receipt_thumb.jpg')
+    expect(h.removedKeys()).toContain('documents/RECEIPT/senior-1/d2-receipt.pdf')
+    expect(h.removedKeys()).toContain('documents/RECEIPT/senior-1/d2-receipt_thumb.jpg')
     expect(h.docsRows).toHaveLength(0)
   })
 

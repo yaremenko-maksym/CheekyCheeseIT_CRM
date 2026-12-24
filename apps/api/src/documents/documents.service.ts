@@ -670,7 +670,7 @@ export class DocumentsService {
    * document-hard-delete.util.
    */
   async hardDeleteInternal(docId: string): Promise<void> {
-    await hardDeleteById(this.db, this.s3, docId)
+    await hardDeleteById(this.db, this.s3, this.logger, docId)
   }
 
   /**
@@ -699,7 +699,7 @@ export class DocumentsService {
 
       await assertNotOwnedByTransaction(tx, docId)
 
-      await executeHardDelete({ db: tx }, this.s3, doc)
+      await executeHardDelete({ db: tx }, this.s3, this.logger, doc)
     })
   }
 

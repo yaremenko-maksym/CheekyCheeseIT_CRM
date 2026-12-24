@@ -46,7 +46,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
   let pool: Pool
   let service: DocumentsService
   let race: ReturnType<typeof lockRace>
-  const s3 = { delete: vi.fn() }
+  const s3 = { deleteOrThrow: vi.fn() }
 
   const clean = async () => {
     await raw.query('DELETE FROM transactions WHERE id = $1', [TX_ID])
@@ -95,7 +95,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
   })
 
   beforeEach(async () => {
-    s3.delete.mockReset().mockResolvedValue(undefined)
+    s3.deleteOrThrow.mockReset().mockResolvedValue(undefined)
     await clean()
     await raw.query(
       `INSERT INTO users (id, email, display_name, role)
@@ -128,7 +128,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
       await seed(kind, { documentDeleted: true })
 
       await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject(refused)
-      expect(s3.delete).not.toHaveBeenCalled()
+      expect(s3.deleteOrThrow).not.toHaveBeenCalled()
       expect(await linkOf(kind)).toBe(DOC_ID)
 
       await service.restore(admin, DOC_ID)
@@ -142,7 +142,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
       expect(await document()).toBe('deleted')
 
       await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject(refused)
-      expect(s3.delete).not.toHaveBeenCalled()
+      expect(s3.deleteOrThrow).not.toHaveBeenCalled()
       expect(await linkOf(kind)).toBe(DOC_ID)
     })
 
@@ -154,7 +154,20 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
 
       await service.hardDelete(admin, DOC_ID)
       expect(await document()).toBe('gone')
-      expect(s3.delete).toHaveBeenCalledTimes(1)
+      expect(s3.deleteOrThrow).toHaveBeenCalledTimes(1)
+    })
+
+    it('the storage fails: the row stays, the lock is free, a second try works', async () => {
+      await seed(kind, { documentDeleted: true, linked: false })
+      s3.deleteOrThrow.mockRejectedValueOnce(new Error('storage down'))
+
+      await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'DOCUMENT_DELETE_STORAGE_FAILED' }),
+      })
+      expect(await document()).toBe('deleted')
+
+      await service.hardDelete(admin, DOC_ID)
+      expect(await document()).toBe('gone')
     })
 
     it('a transaction takes it at the same moment: the delete waits, then refuses', async () => {
@@ -185,7 +198,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
       await seed(kind, { documentDeleted: true, linked: false })
       let removeFile = () => {}
       const removing = new Promise<void>((started) => {
-        s3.delete.mockImplementation(
+        s3.deleteOrThrow.mockImplementation(
           () =>
             new Promise<void>((resolve) => {
               removeFile = resolve

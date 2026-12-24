@@ -2718,6 +2718,11 @@ msgstr "Only the owner or an administrator can delete a document"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.DOCUMENT_DELETE_STORAGE_FAILED"
+msgstr "File storage is not responding, so the document was not deleted. Try again in a minute."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_FILE_FIELD_MISSING"
 msgstr "No file was received — choose a file and try again"
 

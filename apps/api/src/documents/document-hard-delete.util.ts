@@ -14,24 +14,34 @@ import type { S3Service } from './s3.service'
 
 type HardDeletableDoc = Pick<typeof documents.$inferSelect, 'id' | 's3Key' | 'thumbnailS3Key'>
 
+/** The longest wait for one stored file: `hardDelete` holds a row lock and a connection meanwhile. */
+const HARD_DELETE_STORAGE_TIMEOUT_MS = 3_000
+
 /**
  * Permanently remove S3 object(s) and the DB row for an already-resolved document.
  *
  * Order chosen for safety:
- *  1. S3 delete first (idempotent in S3Service — missing key swallowed). Main object
- *     first, then the thumbnail if present (NULL when no thumb exists, e.g. PDFs).
- *  2. DB row delete second — after S3, so a crash between the two leaves at most a
- *     dangling S3 object (cheap) rather than a missing S3 object with a DB row pointing
- *     at it (broken download). FK cascades (ON DELETE SET NULL) happen on the row delete.
+ *  1. S3 delete first (a missing key is not an error). Main object first, then the thumbnail
+ *     if present (NULL when no thumb exists, e.g. PDFs). A failure or a timeout ends in 503
+ *     and the row stays, so the delete can be repeated.
+ *  2. DB row delete second. A crash between the two leaves a row without its file: the download
+ *     is broken, but the row still names the keys and a repeated delete finishes the job. The
+ *     other order would leave a file that nothing points at. FK cascades (ON DELETE SET NULL)
+ *     happen on the row delete.
  */
 export async function executeHardDelete(
   db: { db: Pick<DatabaseService['db'], 'delete'> },
   s3: S3Service,
+  logger: Logger,
   doc: HardDeletableDoc,
 ): Promise<void> {
-  await s3.delete(doc.s3Key)
-  if (doc.thumbnailS3Key) {
-    await s3.delete(doc.thumbnailS3Key)
+  const bounded = { timeoutMs: HARD_DELETE_STORAGE_TIMEOUT_MS }
+  try {
+    await s3.deleteOrThrow(doc.s3Key, bounded)
+    if (doc.thumbnailS3Key) await s3.deleteOrThrow(doc.thumbnailS3Key, bounded)
+  } catch (err) {
+    logger.error(`Document ${doc.id}: storage delete failed, row kept: ${(err as Error).message}`)
+    throw apiError('DOCUMENT_DELETE_STORAGE_FAILED', HttpStatus.SERVICE_UNAVAILABLE)
   }
   await db.db.delete(documents).where(eq(documents.id, doc.id))
 }
@@ -44,13 +54,14 @@ export async function executeHardDelete(
 export async function hardDeleteById(
   db: DatabaseService,
   s3: S3Service,
+  logger: Logger,
   docId: string,
 ): Promise<void> {
   const doc = await db.db.query.documents.findFirst({
     where: eq(documents.id, docId),
   })
   if (!doc) throw apiError('DOCUMENT_NOT_FOUND', HttpStatus.NOT_FOUND)
-  await executeHardDelete(db, s3, doc)
+  await executeHardDelete(db, s3, logger, doc)
 }
 
 /**
