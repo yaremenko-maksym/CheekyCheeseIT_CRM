@@ -1,239 +1,285 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { i18n } from '@lingui/core'
-import { I18nProvider } from '@lingui/react'
-import { API_ERROR_MESSAGES } from '@crm/shared'
+/** Accepting the terms: the version on the screen, by the account that read it, once. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { API_ERROR_MESSAGES, type SessionUser } from '@crm/shared'
+import { i18n } from '@/lib/i18n'
+import { loadCatalog } from '@/test/i18n'
 
-/**
- * Fix-раунд 3 (task-680, SR-M-3). Same shape as `SignContractStep.spec.tsx`'s
- * impersonation coverage — under «войти как» the accept button is disabled,
- * the explanation is visible, and no accept request is ever sent.
- *
- * WHY vi.mock factories below reference module-level `const` bindings
- * declared AFTER the `vi.mock()` call — same rationale as
- * `SignContractStep.spec.tsx`: vitest hoists the `vi.mock()` CALL, not the
- * factory BODY, which only runs on first import (after every top-level
- * binding in this file is already initialised).
- */
-
-// ---------------------------------------------------------------------------
-// Module mocks
-// ---------------------------------------------------------------------------
-
-vi.mock('@/lib/axios', () => ({
-  api: {
-    get: vi.fn(),
-    post: vi.fn(),
-  },
+vi.mock('@/lib/axios', async () => ({
+  api: (await import('./__tests__/onboarding-server')).api,
 }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
 
-const mockUser: { id: string; role: 'SENIOR'; impersonating: boolean } = {
-  id: 'test-user-id',
-  role: 'SENIOR',
-  impersonating: false,
-}
-let userIsNull = false
-const invalidate = vi.fn()
-
-vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: userIsNull ? null : { ...mockUser }, invalidate }),
-}))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-
-// Import AFTER vi.mock declarations so hoisting resolves correctly.
-import { toast } from 'sonner'
-import { api } from '@/lib/axios'
 import { AcceptTosStep } from './AcceptTosStep'
+import { byId, click, FORBIDDEN, renderStep } from './__tests__/onboarding-harness'
+import {
+  api,
+  asked,
+  later,
+  NO_ANSWER,
+  online,
+  person,
+  refusal,
+  resetServer,
+  server,
+  status,
+  terms,
+} from './__tests__/onboarding-server'
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const open = (user?: SessionUser) => renderStep((of) => <AcceptTosStep user={of} />, user)
+const accept = async () => {
+  fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+  click('accept-tos-button')
+}
 
-beforeEach(() => {
-  i18n.load('uk', {})
-  i18n.activate('uk')
+beforeEach(async () => {
+  await loadCatalog('uk')
+  resetServer()
+  vi.clearAllMocks()
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('the terms on the screen', () => {
+  it('shows the version and its text, and asks for the consent', async () => {
+    const { container } = open()
+    const text = await screen.findByRole('region', { name: 'Текст умов' })
+    expect(text).toHaveTextContent('Версія 3')
+    expect(text).toHaveTextContent('Text of version 3.')
+    expect(text).toHaveAttribute('tabindex', '0')
+    expect(byId('onboarding-title')).toHaveTextContent('Умови використання')
+    expect(byId('accept-tos-form')).toHaveTextContent('Прочитайте умови до кінця, щоб продовжити.')
+    expect(byId('accept-tos-checkbox-label')).toHaveTextContent(/^Приймаю Умови використання$/)
+    expect(screen.queryAllByRole('alert')).toEqual([])
+    expect(container.textContent).not.toMatch(FORBIDDEN)
+  })
+
+  it('speaks English with the approved consent text', async () => {
+    await loadCatalog('en')
+    open()
+    expect(await screen.findByTestId('accept-tos-checkbox-label')).toHaveTextContent(
+      /^I accept the Terms of Service$/,
+    )
+    expect(byId('accept-tos-form').textContent).not.toMatch(/[а-яіїєґ]/i)
+  })
+
+  it('holds the place while the terms load, without a consent to give', async () => {
+    server.terms = () => later().promise
+    open()
+    expect(byId('onboarding-title')).toHaveTextContent('Умови використання')
+    expect(await screen.findByTestId('tos-step-loading')).toBeInTheDocument()
+    expect(screen.queryByTestId('accept-tos-button')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['the server fails', true],
+    ['there is no connection', false],
+  ])('%s: says so and can try again', async (_name, isOnline) => {
+    online(isOnline)
+    server.terms = () => Promise.reject(NO_ANSWER)
+    open()
+    expect(await screen.findByTestId('tos-step-failed')).toHaveTextContent(
+      'Не вдалося завантажити умовиПеревірте з’єднання і спробуйте ще раз.',
+    )
+    expect(screen.queryByTestId('accept-tos-button')).not.toBeInTheDocument()
+    server.terms = () => terms(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    expect(await screen.findByTestId('accept-tos-button')).toBeInTheDocument()
+  })
+
+  it.each([null, ''])('there are no terms to accept: %j', async (nothing) => {
+    server.terms = () => nothing
+    open()
+    expect(await screen.findByTestId('tos-step-missing')).toHaveTextContent(
+      'Умови використання не знайденоЗверніться до адміністратора.',
+    )
+    expect(screen.queryByTestId('accept-tos-button')).not.toBeInTheDocument()
+  })
 })
 
-function wrapper({ children }: { children: React.ReactNode }) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  return (
-    <I18nProvider i18n={i18n}>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    </I18nProvider>
-  )
-}
+describe('what holds the press back', () => {
+  const refused = (reason: string) => {
+    const button = byId('accept-tos-button')
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveAttribute('aria-describedby', reason)
+    // it names something that is there
+    expect(button).toHaveAccessibleDescription(expect.stringMatching(/\S/))
+    fireEvent.click(button)
+    expect(button).not.toHaveAttribute('aria-busy')
+    expect(asked('/tos/current')).toBe(1)
+  }
 
-const TOS_VERSION = { id: 'tos-1', version: 1, bodyMarkdown: '# Terms', isActive: true }
-
-// ---------------------------------------------------------------------------
-// Suite
-// ---------------------------------------------------------------------------
-
-describe('AcceptTosStep', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    Object.assign(mockUser, { id: 'test-user-id', impersonating: false })
-    userIsNull = false
-    vi.mocked(api.get).mockResolvedValue({ data: TOS_VERSION })
+  it('the box is not ticked, or ticked off again', async () => {
+    open()
+    await screen.findByTestId('accept-tos-button')
+    refused('accept-tos-consent')
+    click('accept-tos-checkbox')
+    expect(byId('accept-tos-button')).toHaveAttribute('aria-disabled', 'false')
+    expect(byId('accept-tos-button')).not.toHaveAttribute('aria-describedby')
+    click('accept-tos-checkbox')
+    refused('accept-tos-consent')
   })
 
-  it('renders the accept button and checkbox once ToS loads', async () => {
-    render(<AcceptTosStep />, { wrapper })
-
-    await waitFor(() => expect(screen.getByTestId('accept-tos-button')).toBeInTheDocument())
-    expect(screen.getByTestId('accept-tos-checkbox')).toBeInTheDocument()
-  })
-
-  describe('under impersonation (backlog 212)', () => {
-    beforeEach(() => {
-      mockUser.impersonating = true
-    })
-
-    it('disables the accept button and shows the explanation; no request is sent', async () => {
-      render(<AcceptTosStep />, { wrapper })
-
-      const button = await screen.findByTestId('accept-tos-button')
-      expect(button).toBeDisabled()
-      expect(button).toHaveAttribute('aria-disabled', 'true')
-      expect(button).toHaveAttribute('aria-describedby', 'accept-tos-explain-impersonating')
-
-      const banner = screen.getByTestId('accept-tos-impersonating-banner')
-      expect(banner.textContent).toBe(
-        'Ви увійшли як інший співробітник — прийняти умови використання може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
-      )
-      expect(banner).toHaveAttribute('id', 'accept-tos-explain-impersonating')
-
-      // Even checking the confirm box (the only other gate) must not enable
-      // the accept request — impersonation overrides every other condition.
-      const checkbox = screen.getByTestId('accept-tos-checkbox')
-      checkbox.click()
-
-      expect(screen.getByTestId('accept-tos-button')).toBeDisabled()
-      // A disabled button does not fire its onClick handler in the DOM.
-      button.click()
-      expect(api.post).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('without impersonation', () => {
-    it('renders no impersonation banner and gates the button only by the checkbox', async () => {
-      render(<AcceptTosStep />, { wrapper })
-
-      await screen.findByTestId('accept-tos-button')
-      expect(screen.queryByTestId('accept-tos-impersonating-banner')).not.toBeInTheDocument()
-      expect(screen.getByTestId('accept-tos-button')).toBeDisabled()
-
-      const checkbox = screen.getByTestId('accept-tos-checkbox')
-      checkbox.click()
-
-      await waitFor(() => expect(screen.getByTestId('accept-tos-button')).not.toBeDisabled())
-    })
-
-    it('handles a null user without throwing (optional-chaining safety, backlog 212)', async () => {
-      userIsNull = true
-
-      expect(() => render(<AcceptTosStep />, { wrapper })).not.toThrow()
-      await screen.findByTestId('accept-tos-button')
-      // No impersonation is possible without a session user.
-      expect(screen.queryByTestId('accept-tos-impersonating-banner')).not.toBeInTheDocument()
-    })
-  })
-
-  /** PR #1730 QA-L-4: all tabs share one session cookie. */
-  describe('another account signed in from another tab', () => {
-    const accept = async () => {
-      fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
-      fireEvent.click(screen.getByTestId('accept-tos-button'))
-      await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
-    }
-
-    it('names the account the step was opened for, also when the page knows the new one', async () => {
-      vi.mocked(api.post).mockResolvedValue({ data: {} })
-      const { rerender } = render(<AcceptTosStep />, { wrapper })
-      await screen.findByTestId('accept-tos-checkbox')
-      mockUser.id = 'second-user-id'
-      rerender(<AcceptTosStep />)
-
-      await accept()
-      expect(api.post).toHaveBeenCalledWith('/tos/accept', { userId: 'test-user-id' })
-      await waitFor(() => expect(toast.success).toHaveBeenCalled())
-      expect(invalidate).not.toHaveBeenCalled()
-    })
-
-    it('confirms the step for the account it was opened for, not for the one signed in by now', async () => {
-      vi.mocked(api.post).mockResolvedValue({ data: {} })
-      const queryClient = new QueryClient()
-      queryClient.setQueryData(['auth', 'me'], { id: 'second-user-id' })
-      queryClient.setQueryData(['onboarding-status'], { requiresTos: true })
-      const step = () => (
-        <I18nProvider i18n={i18n}>
-          <QueryClientProvider client={queryClient}>
-            <AcceptTosStep />
-          </QueryClientProvider>
-        </I18nProvider>
-      )
-      const { rerender } = render(step())
-      await screen.findByTestId('accept-tos-checkbox')
-      mockUser.id = 'second-user-id'
-      rerender(step())
-
-      await accept()
-      await waitFor(() =>
-        expect(queryClient.getQueryState(['onboarding-status'])?.isInvalidated).toBe(true),
-      )
-      expect(queryClient.getQueryData(['onboarding-status'])).toEqual({ requiresTos: true })
-    })
-
-    it.each([
-      ['TOS_ACCEPT_ACCOUNT_CHANGED', 409, 1],
-      ['TOS_ACCEPT_IMPERSONATION', 403, 0],
-    ] as const)(
-      '%s: says it; the account is asked for again only when it changed',
-      async (code, status, asked) => {
-        vi.mocked(api.post).mockRejectedValue({
-          response: { status, data: { statusCode: status, code, message: 'x' } },
-        })
-        render(<AcceptTosStep />, { wrapper })
-
-        await accept()
-        await waitFor(() =>
-          expect(toast.error).toHaveBeenCalledExactlyOnceWith(i18n._(API_ERROR_MESSAGES[code])),
-        )
-        expect(invalidate).toHaveBeenCalledTimes(asked)
-        expect(toast.success).not.toHaveBeenCalled()
-      },
+  it('the admin looks at the page as this user', async () => {
+    open(person({ impersonating: true }))
+    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+    refused('accept-tos-explain-impersonating')
+    expect(byId('accept-tos-impersonating-banner')).toHaveTextContent(
+      'Ви увійшли як інший співробітник. Прийняти умови використання може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
     )
   })
+})
 
-  /**
-   * Backlog 212 mutation coverage — `aria-disabled` mirrors the `disabled`
-   * prop through a SEPARATE JSX expression (same source condition, two AST
-   * nodes) — Stryker mutates them independently, so an assertion on
-   * `disabled` alone does not kill a mutant that only changes
-   * `aria-disabled`. Each test below asserts `aria-disabled` explicitly.
-   */
-  describe('aria-disabled — one-gate-at-a-time isolation (backlog 212)', () => {
-    it('disabled while unconfirmed, even without impersonation (isolates !accepted)', async () => {
-      render(<AcceptTosStep />, { wrapper })
+describe('accepting', () => {
+  it('names the account that read the terms, sends once and moves the status on', async () => {
+    const answer = later<object>()
+    server.write = () => answer.promise
+    const { client } = open()
+    await accept()
+    click('accept-tos-button')
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(byId('accept-tos-button')).toHaveAttribute('aria-busy', 'true')
+    expect(byId('accept-tos-button')).toHaveTextContent(/^Прийняти Умови використання$/)
+    click('accept-tos-button')
+    // a last look at the current version before the send
+    expect(asked('/tos/current')).toBe(2)
+    expect(api.get).toHaveBeenLastCalledWith('/tos/current', { timeout: 8000 })
 
-      const button = await screen.findByTestId('accept-tos-button')
-      // Checkbox left unchecked.
-      expect(button).toBeDisabled()
-      expect(button).toHaveAttribute('aria-disabled', 'true')
-    })
+    server.status = () => status({ requiresTos: false })
+    await act(async () => answer.resolve({}))
+    await waitFor(() =>
+      expect(client.getQueryData(['onboarding-status'])).toEqual(status({ requiresTos: false })),
+    )
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/tos/accept', { userId: 'u1' })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Умови використання прийнято')
+  })
 
-    it('enabled once accepted and not impersonating (aria-disabled reflects the enabled state)', async () => {
-      render(<AcceptTosStep />, { wrapper })
+  it('a version published meanwhile is shown, read and ticked before anything is sent', async () => {
+    open()
+    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+    server.terms = () => terms(4)
+    click('accept-tos-button')
+    const notice = await screen.findByTestId('tos-changed-alert')
+    expect(notice).toHaveTextContent(
+      'Опубліковано нову версію умов. Прочитайте її та поставте позначку ще раз.',
+    )
+    expect(notice).toHaveFocus()
+    expect(screen.getByRole('region')).toHaveTextContent('Text of version 4.')
+    expect(byId('accept-tos-checkbox')).not.toBeChecked()
+    expect(byId('accept-tos-button')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByTestId('accept-tos-error')).not.toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
 
-      const button = await screen.findByTestId('accept-tos-button')
-      const checkbox = screen.getByTestId('accept-tos-checkbox')
-      checkbox.click()
+    await accept()
+    expect(screen.queryByTestId('tos-changed-alert')).not.toBeInTheDocument()
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+  })
 
-      await waitFor(() => expect(button).not.toBeDisabled())
-      expect(button).toHaveAttribute('aria-disabled', 'false')
-    })
+  it('a version that comes with a background read takes the tick away too', async () => {
+    const { client } = open()
+    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+    server.terms = () => terms(4)
+    await act(() => client.refetchQueries({ queryKey: ['tos-current'] }))
+    expect(await screen.findByTestId('tos-changed-alert')).toBeInTheDocument()
+    expect(byId('accept-tos-checkbox')).not.toBeChecked()
+  })
+
+  it('terms that are gone meanwhile are not accepted', async () => {
+    open()
+    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+    server.terms = () => null
+    click('accept-tos-button')
+    expect(await screen.findByTestId('tos-step-missing')).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing when the current version cannot be read', async () => {
+    open()
+    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+    server.terms = () => Promise.reject(NO_ANSWER)
+    click('accept-tos-button')
+    expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent(
+      'Не вдалося прийняти Умови використанняНе вдалося зв’язатися із сервером, тож нічого не надіслано',
+    )
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('another account of this browser is refused, and gets its own page', async () => {
+    server.write = () => Promise.reject(refusal(409, 'TOS_ACCEPT_ACCOUNT_CHANGED'))
+    const { client } = open()
+    await screen.findByTestId('accept-tos-checkbox')
+    server.me = () => person({ id: 'u2' })
+    await accept()
+    await waitFor(() => expect(client.getQueryData(['auth', 'me'])).toEqual(person({ id: 'u2' })))
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      i18n._(API_ERROR_MESSAGES.TOS_ACCEPT_ACCOUNT_CHANGED),
+    )
+    await waitFor(() => expect(byId('accept-tos-checkbox')).not.toBeChecked())
+    expect(asked('/onboarding/status')).toBe(0)
+  })
+
+  it('refuses offline at the press, before any look at the terms', async () => {
+    open()
+    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+    online(false)
+    click('accept-tos-button')
+    expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent('Немає з’єднання')
+    expect(asked('/tos/current')).toBe(1)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('refuses when the connection goes during that look', async () => {
+    open()
+    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+    server.terms = () => {
+      online(false)
+      return terms(3)
+    }
+    click('accept-tos-button')
+    expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent('Немає з’єднання')
+    expect(asked('/tos/current')).toBe(2)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('an answer without a known reason still says what to do', async () => {
+    server.write = () => Promise.reject(refusal(400))
+    open()
+    await accept()
+    expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent(
+      'Не вдалося прийняти Умови використанняСпробуйте ще раз. Якщо не вийде, зверніться до адміністратора.',
+    )
+    expect(asked('/onboarding/status')).toBe(0)
+  })
+})
+
+describe('an acceptance without an answer', () => {
+  it.each([
+    ['the request is lost', NO_ANSWER],
+    ['the server fails', refusal(502)],
+  ])('%s: the status says it is accepted', async (_name, error) => {
+    server.write = () => Promise.reject(error)
+    server.status = () => status({ requiresTos: false })
+    open()
+    await accept()
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('Умови використання прийнято'),
+    )
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('the status does not answer: only a check goes on', async () => {
+    server.write = () => Promise.reject(NO_ANSWER)
+    server.status = () => Promise.reject(NO_ANSWER)
+    open()
+    await accept()
+    expect(await screen.findByTestId('step-unknown')).toHaveTextContent(
+      'Невідомо, чи умови прийнятоСервер цього не підтвердив. Перевірте, перш ніж приймати ще раз.',
+    )
+    expect(screen.queryByTestId('accept-tos-button')).not.toBeInTheDocument()
+    server.status = () => status({ requiresTos: false })
+    click('check-step-button')
+    expect(byId('check-step-button')).toHaveAttribute('aria-busy', 'true')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(api.post).toHaveBeenCalledTimes(1)
   })
 })

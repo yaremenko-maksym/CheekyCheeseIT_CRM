@@ -50,7 +50,8 @@ export function MarkdownText({
   testId,
 }: {
   body: string
-  label: string
+  /** Not needed inside a region that has a name. */
+  label?: string
   testId: string
 }) {
   return (

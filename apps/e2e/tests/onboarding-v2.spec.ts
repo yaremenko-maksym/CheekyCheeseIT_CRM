@@ -1,0 +1,259 @@
+/**
+ * Onboarding in the new design (docs/design/screens/onboarding): the frame on three widths, and the
+ * two legal writes when the network, the contract or the terms do not stay as they were.
+ */
+import { test, expect, type Page } from '@playwright/test'
+import { USERS, mockAuthAs, API_GLOB } from './fixtures'
+import { jsonOk, jsonValid } from './fixtures/route-helpers'
+import {
+  CONTRACT_TEXT_HASH_HEADER,
+  signContractSchema,
+  signedContractSchema,
+} from '../../../packages/shared/src/schemas/contracts'
+import { onboardingStatusSchema } from '../../../packages/shared/src/schemas/onboarding'
+import {
+  acceptTosSchema,
+  tosAcceptanceSchema,
+  tosVersionSchema,
+} from '../../../packages/shared/src/schemas/tos'
+
+const CRM_ROOT = /^https?:\/\/[^/]+\/?(\?.*)?$/
+const id = (n: number) => `b0000000-0000-4000-8000-00000000000${n}`
+
+const terms = (version: number) => ({
+  id: id(version),
+  version,
+  bodyMarkdown: `# Terms\n\nText of version ${version}.\n\n${'A longer paragraph. '.repeat(200)}`,
+  isActive: true,
+  createdByUserId: id(9),
+  createdAt: '2026-01-01T00:00:00.000Z',
+})
+
+/** The API as far as onboarding needs it; a test turns its switches while the page is open. */
+async function mockOnboarding(page: Page, patch: Partial<Record<string, unknown>> = {}) {
+  const api = {
+    requiresContract: true,
+    requiresTos: true,
+    contractReady: true,
+    terms: terms(1),
+    textHash: 'hash-1',
+    statusDown: false,
+    /** The write is saved, but its answer never arrives. */
+    loseAnswer: false,
+    signs: [] as unknown[],
+    accepts: [] as unknown[],
+    ...patch,
+  }
+  await mockAuthAs(page, USERS.senior)
+  await page.unroute(`${API_GLOB}/onboarding/status`)
+  await page.route(`${API_GLOB}/onboarding/status`, (route) =>
+    api.statusDown
+      ? route.abort()
+      : jsonValid(route, onboardingStatusSchema, {
+          requiresContract: api.requiresContract,
+          requiresTos: api.requiresTos,
+          contractReady: api.contractReady,
+          contractTemplate: null,
+          tosVersion: api.requiresTos ? api.terms : null,
+          tosUpdateAvailable: false,
+          latestTosVersion: api.terms,
+        }),
+  )
+  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/pdf',
+      headers: { [CONTRACT_TEXT_HASH_HEADER]: api.textHash },
+      body: Buffer.from('%PDF-1.4 mock'),
+    }),
+  )
+  await page.route(`${API_GLOB}/tos/current`, (route) =>
+    jsonValid(route, tosVersionSchema, api.terms),
+  )
+  await page.route(`${API_GLOB}/contracts/sign`, (route) => {
+    const body = signContractSchema.parse(route.request().postDataJSON())
+    api.signs.push(body)
+    if (body.textHash !== api.textHash)
+      return jsonOk(
+        route,
+        { statusCode: 409, code: 'CONTRACT_TEXT_CHANGED', message: 'The contract text changed' },
+        409,
+      )
+    api.requiresContract = false
+    if (api.loseAnswer) return route.abort()
+    return jsonValid(
+      route,
+      signedContractSchema,
+      {
+        id: id(5),
+        userId: USERS.senior.id,
+        templateId: id(6),
+        bodyMarkdownSnapshot: 'Contract',
+        variablesFilled: {},
+        signedTypedName: 'Test Senior',
+        signedIp: null,
+        signedUserAgent: null,
+        signedAt: '2026-01-02T00:00:00.000Z',
+        contractNumber: 'CHK-7F3A9C',
+      },
+      201,
+    )
+  })
+  await page.route(`${API_GLOB}/tos/accept`, (route) => {
+    api.accepts.push(acceptTosSchema.parse(route.request().postDataJSON()))
+    api.requiresTos = false
+    return jsonValid(
+      route,
+      tosAcceptanceSchema,
+      {
+        id: id(7),
+        userId: USERS.senior.id,
+        tosVersionId: api.terms.id,
+        acceptedAt: '2026-01-02T00:00:00.000Z',
+        acceptedIp: null,
+        acceptedUserAgent: null,
+      },
+      201,
+    )
+  })
+  return api
+}
+
+const readyToSign = async (page: Page) => {
+  await page.getByTestId('confirm-checkbox').check()
+  await expect(page.getByTestId('sign-button')).toBeEnabled()
+}
+
+for (const [device, width, height] of [
+  ['phone', 390, 844],
+  ['narrow phone', 320, 640],
+  ['tablet', 820, 1180],
+  ['desktop', 1440, 900],
+] as const) {
+  test(`${device}: both steps fit, with the action in view and one way out`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const api = await mockOnboarding(page)
+    await page.goto('/onboarding')
+    for (const [form, checkbox, button] of [
+      ['sign-contract-form', 'confirm-checkbox', 'sign-button'],
+      ['accept-tos-form', 'accept-tos-checkbox', 'accept-tos-button'],
+    ] as const) {
+      await expect(page.getByTestId(form)).toBeVisible()
+      await expect(page.getByTestId('onboarding-logout')).toHaveCount(1)
+      await expect(page.getByTestId(button)).toBeInViewport({ ratio: 1 })
+      const box = (await page.getByTestId(button).boundingBox())!
+      expect(box.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBe(0)
+      await page.getByTestId(checkbox).check()
+      await expect(page.getByTestId(button)).toBeEnabled()
+      // ticking the box moves nothing
+      expect(await page.getByTestId(button).boundingBox()).toEqual(box)
+      await page.getByTestId(button).click()
+    }
+    await expect(page).toHaveURL(CRM_ROOT)
+    expect(api.signs).toEqual([{ textHash: 'hash-1', userId: USERS.senior.id }])
+    expect(api.accepts).toEqual([{ userId: USERS.senior.id }])
+  })
+}
+
+test('the contract opens over the page and can be saved', async ({ page }) => {
+  await mockOnboarding(page)
+  await page.goto('/onboarding')
+  await page.getByTestId('open-contract-button').click()
+  await expect(page.getByTestId('contract-preview-dialog')).toBeVisible()
+  await expect(page.getByTestId('contract-download')).toHaveAttribute('download', /\.pdf$/)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('contract-preview-dialog')).toHaveCount(0)
+  await expect(page.getByTestId('open-contract-button')).toBeFocused()
+})
+
+test('a contract changed meanwhile is ticked again before it is signed', async ({ page }) => {
+  const api = await mockOnboarding(page)
+  await page.goto('/onboarding')
+  await readyToSign(page)
+  api.textHash = 'hash-2'
+  await page.getByTestId('sign-button').click()
+  await expect(page.getByTestId('contract-text-changed-alert')).toBeFocused()
+  await expect(page.getByTestId('confirm-checkbox')).not.toBeChecked()
+  await readyToSign(page)
+  await page.getByTestId('sign-button').click()
+  await expect(page.getByTestId('accept-tos-form')).toBeVisible()
+  expect(api.signs).toEqual([
+    { textHash: 'hash-1', userId: USERS.senior.id },
+    { textHash: 'hash-2', userId: USERS.senior.id },
+  ])
+})
+
+test('a signature whose answer is lost is found in the status, not sent again', async ({
+  page,
+}) => {
+  const api = await mockOnboarding(page, { loseAnswer: true })
+  await page.goto('/onboarding')
+  await readyToSign(page)
+  await page.getByTestId('sign-button').click()
+  await expect(page.getByTestId('accept-tos-form')).toBeVisible()
+  expect(api.signs).toHaveLength(1)
+})
+
+test('with the status down too, only a check goes on', async ({ page }) => {
+  const api = await mockOnboarding(page, { loseAnswer: true })
+  await page.goto('/onboarding')
+  await readyToSign(page)
+  api.statusDown = true
+  await page.getByTestId('sign-button').click()
+  await expect(page.getByTestId('step-unknown')).toBeVisible()
+  await expect(page.getByTestId('sign-button')).toHaveCount(0)
+  api.statusDown = false
+  await page.getByTestId('check-step-button').click()
+  await expect(page.getByTestId('accept-tos-form')).toBeVisible()
+  expect(api.signs).toHaveLength(1)
+})
+
+test('offline the signature is refused at the press and never sent by itself', async ({
+  page,
+  context,
+}) => {
+  const api = await mockOnboarding(page)
+  await page.goto('/onboarding')
+  await readyToSign(page)
+  await context.setOffline(true)
+  await page.getByTestId('sign-button').click()
+  await expect(page.getByTestId('sign-contract-error')).toBeVisible()
+  await context.setOffline(false)
+  await expect(page.getByTestId('sign-button')).toBeEnabled()
+  expect(api.signs).toEqual([])
+  await page.getByTestId('sign-button').click()
+  await expect(page.getByTestId('accept-tos-form')).toBeVisible()
+})
+
+test('terms published meanwhile are shown and ticked again before they are accepted', async ({
+  page,
+}) => {
+  const api = await mockOnboarding(page, { requiresContract: false })
+  await page.goto('/onboarding')
+  await page.getByTestId('accept-tos-checkbox').check()
+  api.terms = terms(2)
+  await page.getByTestId('accept-tos-button').click()
+  await expect(page.getByTestId('tos-changed-alert')).toBeFocused()
+  await expect(page.getByTestId('tos-step-text')).toContainText('Text of version 2.')
+  await expect(page.getByTestId('accept-tos-checkbox')).not.toBeChecked()
+  expect(api.accepts).toEqual([])
+  await page.getByTestId('accept-tos-checkbox').check()
+  await page.getByTestId('accept-tos-button').click()
+  await expect(page).toHaveURL(CRM_ROOT)
+  expect(api.accepts).toHaveLength(1)
+})
+
+test('a status that cannot be read says so and can be asked again', async ({ page }) => {
+  const api = await mockOnboarding(page, { statusDown: true })
+  await page.goto('/onboarding')
+  await expect(page.getByTestId('onboarding-status-failed')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTestId('onboarding-logout')).toBeVisible()
+  api.statusDown = false
+  await page.getByTestId('onboarding-status-failed').getByRole('button').click()
+  await expect(page.getByTestId('sign-contract-form')).toBeVisible()
+})

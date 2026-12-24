@@ -1,0 +1,144 @@
+import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
+import type { ApiErrorCode, OnboardingStatusDto, SessionUser } from '@crm/shared'
+import { confirmOnboardingStep, fetchOnboardingStatus } from '@/context/onboarding'
+import { getApiErrorCode, getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
+
+/** Nothing has been sent; the message says why, an empty one leaves the word to the page. */
+export class NotSent extends Error {}
+
+/** All tabs share the session: another account is signed in by now, and the API refused it. */
+const ACCOUNT_CHANGED: ApiErrorCode[] = [
+  'CONTRACT_SIGN_ACCOUNT_CHANGED',
+  'TOS_ACCEPT_ACCOUNT_CHANGED',
+]
+
+const ONBOARDING_STATUS = ['onboarding-status']
+export const AUTH_ME = ['auth', 'me']
+
+/**
+ * Signing the contract, or accepting the terms: a legal act that cannot be taken back.
+ *
+ * One request per press. `send` names the account that read the text, and the API refuses another
+ * one. Offline nothing is sent, now or later. When no answer comes the page does not send again, it
+ * asks the status whether the step is done.
+ */
+export function useStepWrite<Result>({
+  userId,
+  step,
+  prepare,
+  send,
+  onDone,
+}: {
+  /** The account that has the text open. */
+  userId: string
+  step: 'requiresContract' | 'requiresTos'
+  /** The last look at the text before it is agreed to; throws `NotSent` when it has changed. */
+  prepare?: () => Promise<void>
+  send: () => Promise<Result>
+  /** `null`: the step is done, but the answer to the request was lost. */
+  onDone: (result: Result | null) => void
+}) {
+  const { t } = useLingui()
+  const client = useQueryClient()
+  // Per step: the one before is still busy for as long as its status is read again.
+  const mutationKey = ['onboarding-step', step]
+  const [unknown, setUnknown] = useState(false)
+  const [checking, setChecking] = useState(false)
+
+  const assertOnline = () => {
+    if (!navigator.onLine)
+      throw new NotSent(
+        t`Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться`,
+      )
+  }
+
+  const writing = useMutation({
+    mutationKey,
+    // Offline a write fails at once: a parked one would be sent by itself after a reconnect.
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    retry: false,
+    mutationFn: async () => {
+      assertOnline()
+      try {
+        await prepare?.()
+      } catch (error) {
+        if (error instanceof NotSent) throw error
+        throw new NotSent(t`Не вдалося зв’язатися із сервером, тож нічого не надіслано`)
+      }
+      assertOnline()
+      return send()
+    },
+    onSuccess: async (result) => {
+      onDone(result)
+      // Awaited: the button stays busy until the wizard has moved on.
+      await confirmOnboardingStep(client, userId, { [step]: false })
+    },
+  })
+
+  /** Asks the server whether the step is done, after a write whose answer is not known. */
+  const check = async () => {
+    setChecking(true)
+    try {
+      // Whose status it is comes first: that of another account says nothing about this step.
+      await client.refetchQueries({ queryKey: AUTH_ME, exact: true }, { throwOnError: true })
+      if (client.getQueryData<SessionUser | null>(AUTH_ME)?.id !== userId) return
+      await client.cancelQueries({ queryKey: ONBOARDING_STATUS })
+      const status = await client.fetchQuery<OnboardingStatusDto>({
+        queryKey: ONBOARDING_STATUS,
+        queryFn: fetchOnboardingStatus,
+        staleTime: 0,
+        retry: false,
+        // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+        networkMode: 'always',
+      })
+      setUnknown(false)
+      if (!status[step]) onDone(null)
+    } catch {
+      setUnknown(true)
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  /** Resolves with the code of a refusal. */
+  const press = async (): Promise<ApiErrorCode | null> => {
+    if (checking || client.isMutating({ mutationKey })) return null
+    try {
+      await writing.mutateAsync()
+      return null
+    } catch (error) {
+      if (error instanceof NotSent) return null
+      const code = getApiErrorCode(error)
+      if (code && ACCOUNT_CHANGED.includes(code)) {
+        // A toast outlives this page, which goes away once the new account is known.
+        toast.error(getApiErrorMessage(error))
+        void client.invalidateQueries({ queryKey: AUTH_ME })
+      } else if (hasNoAnswer(error) || code === 'CONTRACT_NOT_READY') await check()
+      return code
+    }
+  }
+
+  const { error } = writing
+  const pending = writing.isPending || checking
+  return {
+    press,
+    check,
+    pending,
+    /** No answer came, and the status could not be read either. */
+    unknown,
+    code: getApiErrorCode(error),
+    failed:
+      error !== null && !pending && !unknown && !(error instanceof NotSent && error.message === ''),
+    /** Why, when that is known. */
+    reason:
+      error instanceof NotSent
+        ? error.message
+        : getApiErrorCode(error)
+          ? getApiErrorMessage(error)
+          : null,
+  }
+}

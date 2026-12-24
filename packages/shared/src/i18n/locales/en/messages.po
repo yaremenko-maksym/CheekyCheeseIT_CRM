@@ -277,8 +277,8 @@ msgid "Один клік на сторінці вакансії — і CRM ві�
 msgstr "One click on a vacancy page, and the CRM opens the external submission form with the fields it could fill in."
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Завантаження контракту…"
-msgstr "Loading the contract…"
+msgid "Контракт підписано"
+msgstr "Contract signed"
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Сеньйора та команду відновлено"
@@ -313,10 +313,6 @@ msgstr "set on the project"
 msgid "Призупинено до {when}: {reason}"
 msgstr "Paused until {when}: {reason}"
 
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Умови персонального контракту прочитано — підтверджую"
-msgstr "I have read and accept the terms of my contract"
-
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Переказ не пройшов — зверніться до адміністратора"
 msgstr "The transfer failed — contact an administrator"
@@ -336,10 +332,6 @@ msgstr "Name it “To CRM” and paste the copied script into the address field.
 #: apps/web/app/components/user-profile/self-edit/ProfileEditFields.tsx
 msgid "Email прив’язано до облікового запису Google і не можна змінити"
 msgstr "Email is linked to the Google account and cannot be changed"
-
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
-msgid "Онбординг завершено!"
-msgstr "Onboarding complete!"
 
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Немає доступу до цього пароля"
@@ -515,10 +507,6 @@ msgstr "Change payout details"
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
 msgid "Зміни"
 msgstr "Changes"
-
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "PDF-документ. За потреби скористайтеся кнопкою «Завантажити для перегляду» нижче, щоб переглянути контракт у зовнішній програмі"
-msgstr "PDF document. If needed, use the “Download to view” button below to open the contract in an external app"
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Завантаження лише заповнює поля. Статус «Перевірено» резюме отримає після перевірки й підтвердження HR."
@@ -730,6 +718,7 @@ msgstr "Senior’s share at the team level"
 msgid "Запуски"
 msgstr "Runs"
 
+#: apps/web/app/components/onboarding/use-step-write.ts
 #: apps/web/app/hooks/use-documents.ts
 #: apps/web/app/routes/_authenticated/admin/components/publish/use-versioned-publish.ts
 msgid "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
@@ -1039,6 +1028,7 @@ msgstr "Could not update the payout details. Try again"
 #. placeholder {0}: (current?.version ?? 0) + 1
 #. placeholder {0}: current.version
 #. placeholder {0}: resume.version
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/routes/_authenticated/admin/components/contracts/ContractEditor.tsx
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
@@ -1073,12 +1063,6 @@ msgstr "The earlier balance is unavailable."
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Симулювати помилку"
 msgstr "Simulate failure"
-
-#. placeholder {0}: currentStepIndex + 1
-#. placeholder {1}: steps.length
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
-msgid "Крок {0} із {1}"
-msgstr "Step {0} of {1}"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Завантажено ще {added}. Показано {shown}"
@@ -1417,7 +1401,6 @@ msgstr "Failures reset"
 msgid "Змінено вручну"
 msgstr "Edited by hand"
 
-#: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Попередній перегляд персонального контракту"
 msgstr "Personal contract preview"
@@ -1767,6 +1750,10 @@ msgstr "Dashboard"
 msgid "Місяць {0}"
 msgstr "Month {0}"
 
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Юридичне ПІБ ще не заповнено. Напишіть адміністратору, і підписання відкриється одразу після цього."
+msgstr "The legal name is not filled in yet. Write to an admin, and signing opens right after that."
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Дроп:"
 msgstr "Drop:"
@@ -1905,6 +1892,10 @@ msgstr "Fix"
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Збіг за стеком"
 msgstr "Stack match"
+
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
+msgid "Кроки онбордингу"
+msgstr "Onboarding steps"
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Скинути помилки"
@@ -2271,6 +2262,10 @@ msgstr "Vacancy deleted"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Генерація зависла й була зупинена. Спробуйте ще раз."
 msgstr "Generation stalled and was stopped. Try again."
+
+#: apps/web/app/routes/_authenticated/onboarding/index.tsx
+msgid "Відкриваємо дашборд"
+msgstr "Opening the dashboard"
 
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
 msgid "Проєкт «{companyName}» підтверджено"
@@ -2711,7 +2706,7 @@ msgstr "This browser is now signed in to another account, so the contract was no
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.CONTRACT_SIGN_IMPERSONATION"
-msgstr "You're signed in as another employee — only they can sign their contract. To act as yourself, click “Return to your profile”"
+msgstr "You're signed in as another employee. Only they can sign their contract. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -4801,7 +4796,7 @@ msgstr "This browser is now signed in to another account, so the terms were not 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.TOS_ACCEPT_IMPERSONATION"
-msgstr "You're signed in as another employee — only they can accept the terms. To act as yourself, click “Return to your profile”"
+msgstr "You're signed in as another employee. Only they can accept the terms. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -5300,8 +5295,6 @@ msgstr "Add a link"
 msgid "Оплата частки CheekyCheeseIT"
 msgstr "Payment of CheekyCheeseIT's share"
 
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-#: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Контракт — попередній перегляд.pdf"
 msgstr "Contract — preview.pdf"
@@ -5536,6 +5529,10 @@ msgstr "Edit team"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Прочитати все"
 msgstr "Mark all read"
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Прочитайте умови до кінця, щоб продовжити."
+msgstr "Read the terms to the end to continue."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"
@@ -6118,6 +6115,8 @@ msgstr "Verified"
 msgid "USDT"
 msgstr "USDT"
 
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Перевірити"
@@ -6148,10 +6147,6 @@ msgstr "File is {size} — the maximum is {limit}, choose a smaller one"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Транзакція знову з’явиться в загальному списку та в усіх розрахунках."
 msgstr "The transaction will reappear in the general list and in all calculations."
-
-#: apps/web/app/components/onboarding/ContractWaitScreen.tsx
-msgid "Ваш персональний контракт ще не готовий до підписання — адміністратор заповнить його найближчим часом"
-msgstr "Your personal contract is not ready to sign yet — an admin will fill it in shortly"
 
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "{n, plural, one {Мінімум # символ} few {Мінімум # символи} many {Мінімум # символів} other {Мінімум # символа}}"
@@ -6538,6 +6533,10 @@ msgstr "{0, plural, one {# HR on the team stays an active member and keeps getti
 #: apps/web/app/routes/_authenticated/admin/components/publish/PreviewDialog.tsx
 msgid "Оновити"
 msgstr "Refresh"
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Умови використання не знайдено"
+msgstr "Terms of Service not found"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
@@ -7012,6 +7011,7 @@ msgstr "Replace signing secret"
 msgid "Повторити спробу"
 msgstr "Retry"
 
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Зверніться до адміністратора."
 msgstr "Contact an administrator."
@@ -7044,6 +7044,7 @@ msgstr "Document not found"
 msgid "Система"
 msgstr "System"
 
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Не вдалося завантажити контракт"
 msgstr "Could not load the contract"
@@ -7240,7 +7241,8 @@ msgstr "Rejected"
 msgid "Додати підключення"
 msgstr "Add connection"
 
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
+#: apps/web/app/components/onboarding/ContractWaitScreen.tsx
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Підписання контракту"
 msgstr "Contract signing"
 
@@ -7506,6 +7508,10 @@ msgstr "e.g. main"
 msgid "Створити сеньйора"
 msgstr "Create senior"
 
+#: apps/web/app/routes/_authenticated/onboarding/index.tsx
+msgid "Онбординг завершено"
+msgstr "Onboarding complete"
+
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Оновити перегляд"
@@ -7564,6 +7570,7 @@ msgid "Публічна верифікація рахунку"
 msgstr "Public invoice verification"
 
 #: apps/web/app/components/documents/pdf-preview.tsx
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 #: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
@@ -7660,6 +7667,10 @@ msgstr "Delete"
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Авто"
 msgstr "Auto"
+
+#: apps/web/app/routes/_authenticated/onboarding/index.tsx
+msgid "Не вдалося перевірити, що лишилося зробити"
+msgstr "Couldn't check what is left to do"
 
 #: apps/web/app/components/user-profile/LanguageSection.tsx
 msgid "Не вдалося змінити мову інтерфейсу. Спробуйте ще раз"
@@ -8323,6 +8334,10 @@ msgstr "New"
 msgid "Видалити назавжди"
 msgstr "Delete permanently"
 
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Підпис"
+msgstr "Signature"
+
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -8484,10 +8499,6 @@ msgstr "Edit"
 msgid "Усі шаблони каталогу підтримують перевірку. Мініатюри — на прикладі одного резюме."
 msgstr "Every catalog template supports the check. The thumbnails show one sample resume."
 
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Підписання…"
-msgstr "Signing…"
-
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Не вдалося завантажити чек"
 msgstr "Could not upload the receipt"
@@ -8611,6 +8622,10 @@ msgstr "Could not load the projects"
 msgid "Ліміт акаунта на місяць"
 msgstr "This month's account limit"
 
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Сервер цього не підтвердив. Перевірте, перш ніж підписувати ще раз."
+msgstr "The server did not confirm it. Check before you sign again."
+
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті «{projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину"
 msgstr "Share in “{projectName}”: proposal rejected — the previous one stays. The admin will see the reason"
@@ -8707,6 +8722,10 @@ msgstr "Publish a new version?"
 msgid "в команді"
 msgstr "on the team"
 
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Юридичне ПІБ з профілю"
+msgstr "Legal full name from the profile"
+
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Усі джерела"
 msgstr "All sources"
@@ -8731,7 +8750,7 @@ msgstr "Could not refresh. Showing the documents loaded earlier."
 msgid "Баланс {name} невідомий — попередній баланс не вдалося розрахувати. Виплату не заблоковано."
 msgstr "{name}'s balance is unknown — the earlier balance could not be calculated. The payout is not blocked."
 
-#: apps/web/app/routes/_authenticated/onboarding/route.tsx
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
 msgid "Вийти"
 msgstr "Log out"
 
@@ -9097,11 +9116,6 @@ msgstr "No users found"
 msgid "Не вдалося оновити вакансію. Спробуйте ще раз"
 msgstr "Could not update the vacancy. Try again"
 
-#. placeholder {0}: tos.version
-#: apps/web/app/components/onboarding/AcceptTosStep.tsx
-msgid "Умови використання — версія {0}"
-msgstr "Terms of Service — version {0}"
-
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 msgid "URL-слаг"
 msgstr "URL slug"
@@ -9251,12 +9265,12 @@ msgstr "New signing secret"
 msgid "Хеш використано"
 msgstr "Hash used"
 
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Умови використання"
 msgstr "Terms of Service"
 
@@ -9868,6 +9882,10 @@ msgstr "Secret"
 msgid "Перегенерувати"
 msgstr "Regenerate"
 
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
+msgid "Крок {number} з {total}"
+msgstr "Step {number} of {total}"
+
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Коротка історія для клієнтської компанії…"
@@ -9913,7 +9931,7 @@ msgstr "Payout details"
 msgid "Розгорнути"
 msgstr "Expand"
 
-#. placeholder {0}: data.contractNumber
+#. placeholder {0}: signed.contractNumber
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Контракт підписано, номер {0}"
 msgstr "Contract No. {0} signed"
@@ -10103,7 +10121,6 @@ msgstr "You may have been removed from the team. Reload the page or contact an a
 msgid "Склад команди"
 msgstr "Team composition"
 
-#: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Вбудований перегляд PDF недоступний. <0>Завантажити контракт</0>"
 msgstr "The built-in PDF preview is unavailable. <0>Download the contract</0>"
@@ -10567,6 +10584,7 @@ msgstr "Internal notes…"
 msgid "Підтверджує {drop}"
 msgstr "Awaiting {drop}"
 
+#: apps/web/app/components/onboarding/step-parts.tsx
 #: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
 msgid "Спробувати ще"
 msgstr "Try again"
@@ -10719,10 +10737,6 @@ msgstr "senior's name"
 #: apps/web/app/components/job-sourcing/HealthStateHelp.tsx
 msgid "Що означає «{label}»"
 msgstr "What “{label}” means"
-
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Підпис — юридичне ПІБ з профілю"
-msgstr "Signature — legal name from the profile"
 
 #: apps/web/app/hooks/use-credentials.ts
 msgid "Не вдалося додати пароль. Спробуйте ще раз"
@@ -11353,6 +11367,10 @@ msgstr "New vacancy application"
 msgid "Падіння обсягу"
 msgstr "Volume drop"
 
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
+msgid "виконано"
+msgstr "done"
+
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 msgid "Транзакцій у вашому доступі поки немає"
 msgstr "No transactions you can see yet"
@@ -11453,10 +11471,6 @@ msgstr "Began with an adapter version change"
 msgid "Не вдалося відхилити. Спробуйте ще раз"
 msgstr "Could not reject. Try again"
 
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Дані в контракті — ім’я, email і реквізити — задає адміністратор; якщо щось не так, напишіть йому"
-msgstr "The contract data — name, email and payout details — is set by an admin; if something is wrong, message them"
-
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Тут будуть вакансії, на які ваша команда подала сеньйорів."
 msgstr "Vacancies where your team has submitted seniors will show up here."
@@ -11476,6 +11490,10 @@ msgstr "Once saved, the current address stops working for sign-in right away —
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Вручну"
 msgstr "Manual"
+
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Ім’я, email і реквізити в контракті задає адміністратор. Якщо щось не так, напишіть йому."
+msgstr "An admin sets the name, email and details in the contract. If something is wrong, write to them."
 
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду заархівовано"
@@ -11587,6 +11605,7 @@ msgstr "Application deleted"
 msgid "Обмеження швидкості"
 msgstr "Throttled"
 
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Ласкаво просимо до CRM"
 msgstr "Welcome to the CRM"
@@ -11687,6 +11706,10 @@ msgstr "Signed"
 #: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
 msgid "Верстка резюме не зібралася. Змініть оформлення або зверніться до адміністратора."
 msgstr "Could not build the resume PDF. Change the formatting or contact an admin."
+
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Невідомо, чи контракт підписано"
+msgstr "It is not known whether the contract is signed"
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Адреса для отримання виплат у мережі Ethereum"
@@ -12170,6 +12193,7 @@ msgid "Зобов’язання адміністратора ({0})"
 msgstr "Admin obligations ({0})"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Ваш контракт"
 msgstr "Your contract"
 
@@ -12599,7 +12623,9 @@ msgstr "Full name"
 msgid "Зображення WebP"
 msgstr "WebP image"
 
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
+#: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Перевірте з’єднання і спробуйте ще раз."
 msgstr "Check the connection and try again."
 
@@ -12761,10 +12787,6 @@ msgstr "No income"
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Додати користувача"
 msgstr "Add user"
-
-#: apps/web/app/components/onboarding/AcceptTosStep.tsx
-msgid "Приймаємо…"
-msgstr "Accepting…"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Частка менеджера в спільних грошах адмінів до {month}."
@@ -13250,11 +13272,6 @@ msgstr "Camera video"
 msgid "Перевірка не почалася: заповніть поля зі списку."
 msgstr "The check did not start: fill in the fields in the list."
 
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Юридичне ПІБ ще не заповнено — напишіть адміністратору, і підписання відкриється одразу після цього"
-msgstr "Your legal name isn’t filled in yet — message an admin, and signing opens right after"
-
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Скопійовано"
@@ -13316,6 +13333,10 @@ msgstr "Releasing…"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 msgid "Зберегти не можна — по відмічених рядках суму не перерахувати, потрібне ручне рішення"
 msgstr "Cannot save — the amount on the marked rows cannot be recalculated, a manual decision is required"
+
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Прочитайте контракт перед підписанням."
+msgstr "Read the contract before signing."
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsPager.tsx
 msgid "Сторінка {slot}"
@@ -13755,7 +13776,7 @@ msgid "Це посилання відкривається без авториз�
 msgstr "This link opens without authorization — it is used by third parties to verify the PDF via the QR code on the printout."
 
 #. placeholder {0}: new Date().getFullYear()
-#: apps/web/app/routes/_authenticated/onboarding/route.tsx
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
 msgid "© {0} Cheeky Cheese IT. Усі права захищено."
 msgstr "© {0} Cheeky Cheese IT. All rights reserved."
 
@@ -14278,6 +14299,7 @@ msgstr "Notes, job {position}"
 msgid "Для відновлення проєкту <0>{projectName}</0> потрібно також відновити пару:"
 msgstr "To restore the project <0>{projectName}</0> you also need to restore the pair:"
 
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/CreateWizardStepper.tsx
 msgid "Контракт"
@@ -14496,6 +14518,7 @@ msgstr "A share will be created for drop {beneficiary}"
 msgid "Розрахунок із сеньйором проведено"
 msgstr "The settlement with the senior has been completed"
 
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Не вдалося завантажити умови"
@@ -14571,10 +14594,6 @@ msgstr "Operation type"
 msgid "Менеджерів ще немає"
 msgstr "No managers yet"
 
-#: apps/web/app/components/onboarding/AcceptTosStep.tsx
-msgid "Умови використання не знайдено — зверніться до адміністратора"
-msgstr "Terms of Service not found — contact an admin"
-
 #: apps/web/app/lib/amount-text-error.ts
 msgid "Суму «{text}» можна прочитати по-різному. Напишіть {decimal} або суму до {limit}."
 msgstr "“{text}” can be read two ways. Write {decimal}, or an amount up to {limit}."
@@ -14623,10 +14642,6 @@ msgstr "No drop teams without an active senior."
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Увійти"
 msgstr "Log in"
-
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Не вдалося завантажити попередній перегляд контракту — зверніться до адміністратора"
-msgstr "Could not load the contract preview — contact an admin"
 
 #: apps/web/app/routes/login.tsx
 msgid "Ця електронна адреса не має доступу. Зверніться до адміністратора."
@@ -14830,10 +14845,6 @@ msgstr "Receipts from companies this month"
 msgid "оновиться {resetAt}"
 msgstr "resets {resetAt}"
 
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Завантажити для перегляду"
-msgstr "Download to view"
-
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Не вдалося прочитати файл"
 msgstr "Could not read the file"
@@ -14929,6 +14940,10 @@ msgstr "Select a project"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть отримувача"
 msgstr "Select a recipient"
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Невідомо, чи умови прийнято"
+msgstr "It is not known whether the terms are accepted"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "У застосунку"
@@ -15083,6 +15098,7 @@ msgstr "The current Terms version will be deactivated (kept in history). All use
 msgid "Перевірка зупинилася"
 msgstr "The check stopped"
 
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Текст умов"
@@ -15458,10 +15474,6 @@ msgstr "This senior has already been submitted for a similar vacancy"
 msgid "Дохід дропа (неоплачена частка)"
 msgstr "Drop income (unpaid share)"
 
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
-msgid "Перенаправляємо на дашборд…"
-msgstr "Redirecting to the dashboard…"
-
 #. placeholder {0}: impact.membersAffected
 #. placeholder {1}: impact.seniorName || '—'
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
@@ -15500,6 +15512,10 @@ msgstr "Version {version} was published while you were editing. Your text is sti
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
 msgstr "To CRM"
+
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Умови персонального контракту прочитано, підтверджую"
+msgstr "I have read and accept the terms of my contract"
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Зміна оформлення запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попереднє оформлення."
@@ -15567,6 +15583,10 @@ msgstr "Transactions in progress"
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Відсоток частки сеньйора від цієї транзакції"
 msgstr "Senior share percentage for this transaction"
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Сервер цього не підтвердив. Перевірте, перш ніж приймати ще раз."
+msgstr "The server did not confirm it. Check before you accept again."
 
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Не прийнято"
@@ -15725,6 +15745,10 @@ msgstr "Assign {0} as the drop"
 msgid "Не вдалося завантажити вакансію"
 msgstr "Could not load the vacancy"
 
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Контракт, {owner}.pdf"
+msgstr "Contract, {owner}.pdf"
+
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "Переклади (необов’язково)"
 msgstr "Translations (optional)"
@@ -15840,7 +15864,6 @@ msgid "Google for Jobs (необов’язково)"
 msgstr "Google for Jobs (optional)"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Підписати контракт"
 msgstr "Sign the contract"
 
@@ -15876,6 +15899,10 @@ msgstr "Your browser blocked the built-in PDF viewer"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Транзакцію буде прибрано з загального списку — відновити її може лише адміністратор."
 msgstr "The transaction will be removed from the general list — only an administrator can restore it."
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Опубліковано нову версію умов. Прочитайте її та поставте позначку ще раз."
+msgstr "A new version of the terms has been published. Read it and tick the box again."
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "{n, plural, one {Завантаження # файлу} other {Завантаження # файлів}}"
@@ -15947,7 +15974,7 @@ msgstr "Name in the resume header"
 msgid "Документ очікує підпису"
 msgstr "Document awaiting signature"
 
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
 msgid "Щоб почати роботу, виконайте кілька кроків"
 msgstr "Complete a few steps to get started"
 
@@ -16095,6 +16122,10 @@ msgstr "Terms of Service accepted"
 msgid "Попередній перегляд недоступний для цього формату файлу — завантажте, щоб відкрити."
 msgstr "Preview is unavailable for this file format — download it to open."
 
+#: apps/web/app/components/onboarding/use-step-write.ts
+msgid "Не вдалося зв’язатися із сервером, тож нічого не надіслано"
+msgstr "Couldn't reach the server, so nothing was sent"
+
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Переказ"
 msgstr "Transfer"
@@ -16150,10 +16181,6 @@ msgstr "Available in {cooldownSeconds}s"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "Підтвердити ({remainingCount})"
 msgstr "Confirm ({remainingCount})"
-
-#: apps/web/app/components/onboarding/AcceptTosStep.tsx
-msgid "Завантажуємо Умови використання…"
-msgstr "Loading the Terms of Service…"
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Найкращий місяць"
@@ -16329,6 +16356,11 @@ msgstr "Source limit: {remaining} of {limit} left"
 #: apps/web/app/components/ui/command.tsx
 msgid "Пошук і виконання команд"
 msgstr "Search and run commands"
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Спробуйте ще раз. Якщо не вийде, зверніться до адміністратора."
+msgstr "Try again. If it fails again, contact the administrator."
 
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "В архів піде профіль <0>{entityName}</0>. Нічого пов’язаного архівувати не треба. Вхід у CRM для цього акаунта буде закрито."

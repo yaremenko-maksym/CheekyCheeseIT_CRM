@@ -13,7 +13,7 @@ import { api } from '@/lib/axios'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
-import { MarkdownText } from './components/publish/MarkdownText'
+import { MarkdownText } from '@/components/markdown-text'
 
 /** The archived version that is open; anything else shows the active one. */
 const searchSchema = z.object({ v: z.coerce.number().optional().catch(undefined) })

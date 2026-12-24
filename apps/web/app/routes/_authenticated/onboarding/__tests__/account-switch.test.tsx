@@ -131,11 +131,15 @@ async function openWizard(url = '/onboarding') {
 
 const ANNAS = 'anna@test.com | Анна Перша | blob:anna'
 const BORYSS = 'borys@test.com | Борис Другий | blob:borys'
+/** The contract opens over the page. */
 const preview = (who: Account) =>
-  waitFor(() => expect(screen.getByTitle(PREVIEW)).toHaveAttribute('src', `blob:${who}`))
+  waitFor(() => {
+    if (!screen.queryByTitle(PREVIEW)) fireEvent.click(screen.getByTestId('open-contract-button'))
+    expect(screen.getByTitle(PREVIEW)).toHaveAttribute('src', `blob:${who}`)
+  })
 const press = async (checkbox: string, button: string, clicks = 1) => {
   fireEvent.click(await screen.findByTestId(checkbox))
-  await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+  await waitFor(() => expect(screen.getByTestId(button)).toHaveAttribute('aria-disabled', 'false'))
   const target = screen.getByTestId(button)
   for (let i = 0; i < clicks; i++) fireEvent.click(target)
 }
@@ -230,8 +234,9 @@ it.each([
   await openWizard(url)
   apiPost.mockRejectedValueOnce(new Error('network'))
   await press(checkbox, button)
-  await waitFor(() => expect(toast.error).toHaveBeenCalled())
-  await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+  // the alert of the step says it, no longer a toast
+  await screen.findByTestId(/^(accept-tos|sign-contract)-error$/)
+  expect(screen.getByTestId(button)).toHaveAttribute('aria-disabled', 'false')
   fireEvent.click(screen.getByTestId(button))
   await waitFor(() => expect(sentTo(to)).toHaveLength(2))
 })
