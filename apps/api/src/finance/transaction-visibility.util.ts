@@ -31,8 +31,10 @@
  *     deleting the guard now means deleting the DATA too.
  *   - `apps/api/eslint.config.mjs` bans importing the raw `transactions`
  *     table from outside `finance/**` (`no-restricted-imports`) — a module
- *     like `invoices/` or `documents/` cannot reach an unfiltered row at
- *     all, not "is expected not to".
+ *     like `invoices/` cannot reach an unfiltered row at all, not "is
+ *     expected not to". An exception disables the rule at its import and
+ *     says why: `documents/document-delete-guard.util.ts` asks whether any
+ *     row, deleted or not, still holds a document, and reads nothing else.
  *
  * `TRANSACTION_NOT_DELETED` / `assertTransactionVisible` /
  * `assertTransactionNotDeleted` / `assertTransactionWritable` remain in

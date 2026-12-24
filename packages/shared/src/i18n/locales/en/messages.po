@@ -2819,6 +2819,11 @@ msgstr "Only the owner or an administrator can delete a document"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.DOCUMENT_DELETE_STORAGE_FAILED"
+msgstr "File storage is not responding, so the document was not deleted. Try again in a minute."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_FILE_FIELD_MISSING"
 msgstr "No file was received — choose a file and try again"
 
@@ -2846,6 +2851,11 @@ msgstr "No file was received — choose a file and try again"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_NOT_FOUND"
 msgstr "Document not found"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.DOCUMENT_OWNED_BY_TRANSACTION"
+msgstr "This document belongs to a transaction, so it can't be deleted"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

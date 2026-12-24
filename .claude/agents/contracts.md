@@ -637,6 +637,26 @@ EOF
 Verify: `gh api repos/yaremenko-maksym/CheekyCheeseIT_CRM/branches/main/protection --jq '.required_status_checks.contexts'`
 lists `Flow Gate`.
 
+**Changing the required checks (task-audit-hardening §M2).** The merge automation
+(`auto-merge-on-label.yml`, `owner-verdict-merge.yml`) reads the required check names from
+`.github/required-checks.json` on `main`. While the branch protection API answers, its
+`required_status_checks` list must equal that file as a set; any difference stops every automatic merge
+until the two are equal again. The two cannot change in one step, so one side always changes first:
+
+1. The new check's job exists on `main` in a workflow that runs on pull requests
+   (`check-required-checks-file.py` refuses a name no such job carries).
+2. Merge the PR that changes `.github/required-checks.json`. It is judged by the list already on `main`,
+   which still equals branch protection, so it can merge automatically (it is in the Owner Verdict
+   `pipeline` zone, so it needs the owner's verdict).
+3. Right after that merge, the owner runs the `required_status_checks` PATCH above with the same set.
+   Between steps 2 and 3 every automatic merge stops with the list difference named in its run log;
+   re-apply `merge-approved` (or wait for the next Owner Verdict Merge trigger) after step 3.
+
+The reverse order (PATCH first) also works, but then the PR that changes the file is itself judged by a
+mismatched list and must be merged by the owner by hand. Either way, whichever side changes first, a
+merge in that window needs the owner. When branch protection is not available on the plan, the file
+alone decides and step 3 does not exist.
+
 ### 4.2. Fix-round convergence
 
 **Goal:** each review round leaves fewer open findings than the one before. The four devices below
