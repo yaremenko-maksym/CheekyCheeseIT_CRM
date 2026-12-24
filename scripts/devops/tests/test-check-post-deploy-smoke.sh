@@ -249,7 +249,8 @@ SMOKE_ARGS=(--job smoke \
     --require 'EXPECTED_COMMIT: \$\{\{ needs\.build\.outputs\.image_tag \}\}' \
     --require "SMOKE_ALLOW_UNKNOWN_COMMIT: \\$\\{\\{ inputs\\.image_tag != '' && '1' \\|\\| '' \\}\\}" \
     --require '^    timeout-minutes: 10\s*$' \
-    --forbid 'secrets\.' \
+    --forbid '\bsecrets\b' \
+    --top-forbid '\bsecrets\b' \
     --forbid '^    environment:' \
     --forbid '^      (issues|packages|pull-requests|id-token): write' \
     --forbid '^\s+continue-on-error:' \
@@ -257,6 +258,10 @@ SMOKE_ARGS=(--job smoke \
     --forbid '\|\|\s*true\b' \
     --forbid '^\s*set \+e' \
     --forbid '^\s+shell:' \
+    --forbid "^\\s+(-\\s+)?[\"']?(continue-on-error|shell)[\"']?\\s*:" \
+    --forbid "[{,]\\s*[\"']?(continue-on-error|shell)[\"']?\\s*:" \
+    --forbid '^\s*\?(\s|$)' \
+    --forbid '\bset\s+\+o\s+errexit\b' \
     --forbid '\bexit 0\b')
 for pin in "${SMOKE_PINS[@]}"; do SMOKE_ARGS+=(--require-line "$pin"); done
 smoke_wiring() { python3 "$LIB_DIR/job-wiring.py" "$1" "${SMOKE_ARGS[@]}"; }
@@ -276,6 +281,16 @@ open(sys.argv[2], "w", encoding="utf-8").write(s)
 PY
 assert_red "wiring: a smoke job handed a secret is red" --contains "secrets" \
   -- smoke_wiring "$WS/with-secret.yml"
+# A top-level env after the jobs block reaches every job's steps, the smoke job's too.
+{ cat "$DEPLOY_YML"; printf 'env:\n  TOKEN: ${{ secrets.VPS_SSH_KEY }}\n'; } >"$WS/top-env-secret.yml"
+assert_red "wiring: a top-level env after the jobs block that uses a secret is red" \
+  --contains "top level must not contain /\\bsecrets\\b" -- smoke_wiring "$WS/top-env-secret.yml"
+sed "s/\${{ needs.build.outputs.image_tag }}/\${{ secrets['VPS_SSH_KEY'] }}/" "$DEPLOY_YML" >"$WS/bracket-secret.yml"
+assert_red "wiring: a smoke job reading a secret by bracket access is red" \
+  --contains "must not contain /\\bsecrets\\b" -- smoke_wiring "$WS/bracket-secret.yml"
+{ cat "$DEPLOY_YML"; printf 'env:\n  ALL: ${{ toJSON(secrets) }}\n'; } >"$WS/top-tojson-secrets.yml"
+assert_red "wiring: a top-level env with toJSON(secrets) is red" \
+  --contains "top level must not contain /\\bsecrets\\b" -- smoke_wiring "$WS/top-tojson-secrets.yml"
 
 sed "s/inputs.image_tag != '' \&\& '1'/'1'/" "$DEPLOY_YML" >"$WS/always-unknown.yml"
 assert_red "wiring: a smoke that always accepts an unknown commit is red" \
@@ -304,6 +319,20 @@ assert_red "wiring: continue-on-error added to the smoke step is red" \
   -- add_smoke "$SMOKE_STEP" 0 "        continue-on-error: true"
 assert_red "wiring: shell: added to the smoke step is red" \
   -- add_smoke "$SMOKE_STEP" 0 "        shell: bash {0}"
+SMOKE_KEY_MSG="must not contain /^\\s+(-\\s+)?[\"']?(continue-on-error|shell)"
+SMOKE_FLOW_MSG="must not contain /[{,]\\s*[\"']?(continue-on-error|shell)"
+assert_red 'wiring: a quoted "continue-on-error": on the smoke step is red' --contains "$SMOKE_KEY_MSG" \
+  -- add_smoke "$SMOKE_STEP" 0 '        "continue-on-error": true'
+assert_red "wiring: a spaced 'shell :' on the smoke step is red" --contains "$SMOKE_KEY_MSG" \
+  -- add_smoke "$SMOKE_STEP" 0 '        shell : bash {0}'
+assert_red "wiring: a flow-style step with continue-on-error is red" --contains "$SMOKE_FLOW_MSG" \
+  -- add_smoke "steps:" 0 '      - { run: "true", continue-on-error: true }'
+assert_red "wiring: a flow-style step with shell, on its own line, is red" --contains "$SMOKE_FLOW_MSG" \
+  -- add_smoke "steps:" 0 $'      -\n        { run: "true",\n          shell: bash }'
+assert_red "wiring: a YAML complex key on the smoke step is red" --contains 'must not contain /^\s*\?(\s|$)/' \
+  -- add_smoke "$SMOKE_STEP" 0 $'        ? continue-on-error\n        : true'
+assert_red "wiring: set +o errexit in the smoke step is red" --contains 'must not contain /\bset\s+\+o\s+errexit\b/' \
+  -- add_smoke "steps:" 0 '      - run: set +o errexit'
 IF_MSG="must not contain /$SMOKE_IF_RX/"
 assert_red "wiring: a step-level if: on the smoke step is red" --contains "$IF_MSG" \
   -- add_smoke "$SMOKE_STEP" 0 "        if: false"

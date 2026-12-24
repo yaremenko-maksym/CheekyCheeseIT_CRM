@@ -53,9 +53,23 @@ YML
 runs() { printf '%s' "$1" >"$CASE/gh/runs-nightly.yml.json"; }
 
 check() {
-  REPO=acme/app ALERT_REPO=acme/telemetry NOW_EPOCH="$NOW" \
+  GITHUB_ACTIONS=true REPO=acme/app ALERT_REPO=acme/telemetry NOW_EPOCH="$NOW" \
     GH_CMD="python3 $FAKE_GH" FAKE_GH_DIR="$(native "$CASE/gh")" \
     python3 "$CASE/scripts/devops/check-scheduled-workflows.py"
+}
+
+# check_env <GITHUB_ACTIONS value, "-" = unset> <ALERT_REPO> [args...]: prints EXIT=<code>.
+check_env() {
+  local ga="$1" alert="$2" rc
+  shift 2
+  local ga_arg=(-u GITHUB_ACTIONS)
+  [ "$ga" = "-" ] || ga_arg=("GITHUB_ACTIONS=$ga")
+  env "${ga_arg[@]}" REPO=acme/app ALERT_REPO="$alert" NOW_EPOCH="$NOW" \
+    GH_CMD="python3 $FAKE_GH" FAKE_GH_DIR="$(native "$CASE/gh")" \
+    python3 "$CASE/scripts/devops/check-scheduled-workflows.py" "$@"
+  rc=$?
+  echo "EXIT=$rc"
+  return "$rc"
 }
 
 r() { # r <id> <conclusion> <createdAt>
@@ -292,6 +306,50 @@ assert_red "no scheduled workflow found is an error, not an all-clear" \
   --contains "::error::" \
   -- check
 
+# ── a run by hand prints the verdict and writes no issue ──────────────────────
+# Red for more than 2 days, an open issue for a workflow that is gone: a real
+# run would open one issue and close the other. A dry run touches neither.
+dry_case() {
+  new_case "$1"
+  runs "[$(r 2 failure 2026-12-20T04:17:00Z),$(r 1 failure 2026-12-10T04:17:00Z)]"
+  printf '[{"number":13,"title":"Scheduled workflow unhealthy: gone.yml","body":"x"}]' >"$CASE/gh/issues.json"
+}
+no_issue_calls() { # the run list was read (non-empty log), and no issue or label call was made
+  [ -s "$CASE/gh/calls.log" ] || { echo "FAIL: calls.log is empty: nothing was read"; return 1; }
+  cat "$CASE/gh/calls.log"
+}
+dry_case dry-local
+assert_green "outside GitHub Actions: verdict printed, dry run, exit 0" \
+  --contains "nightly.yml: red since 2026-12-10T04:17:00Z" \
+  --contains "dry run (outside GitHub Actions): no issue was read or written" --contains "EXIT=0" \
+  -- check_env - acme/telemetry
+assert_green "outside GitHub Actions: no issue or label call" \
+  --contains "run list" --not-contains "issue " --not-contains "label " -- no_issue_calls
+dry_case dry-flag
+assert_green "--dry-run inside GitHub Actions: verdict printed, exit 0" \
+  --contains "nightly.yml: red since" --contains "dry run (--dry-run)" --contains "EXIT=0" \
+  -- check_env true acme/telemetry --dry-run
+assert_green "--dry-run: no issue or label call" \
+  --contains "run list" --not-contains "issue " --not-contains "label " -- no_issue_calls
+dry_case dry-noalert
+assert_green "no ALERT_REPO outside GitHub Actions: verdict printed, exit 0" \
+  --contains "nightly.yml: red since" --contains "dry run (outside GitHub Actions)" --contains "EXIT=0" \
+  -- check_env - ""
+dry_case dry-noalert-actions
+assert_red "no ALERT_REPO inside GitHub Actions: verdict printed, then exit 2" \
+  --contains "nightly.yml: red since" --contains "dry run (no ALERT_REPO)" \
+  --contains "ALERT_REPO is required in GitHub Actions" --contains "EXIT=2" \
+  -- check_env true ""
+assert_green "no ALERT_REPO inside GitHub Actions: no issue or label call" \
+  --contains "run list" --not-contains "issue " --not-contains "label " -- no_issue_calls
+dry_case dry-badarg
+assert_red "an unknown argument is a usage error" --contains "usage:" --contains "EXIT=2" \
+  -- check_env true acme/telemetry --dryrun
+dry_case real-in-actions
+assert_green "control: inside GitHub Actions with ALERT_REPO the same state writes issues" \
+  --contains "opened issue for nightly.yml" --contains "closed issue #13 for gone.yml" --contains "EXIT=0" \
+  -- check_env true acme/telemetry
+
 # ── the real host: audit-nightly.yml runs the check with the right env ───────
 # Line-based, like the other workflow guards. Each mutation below removes or
 # swaps one line in a temp copy and must turn the check red.
@@ -320,6 +378,8 @@ want = {
 for key, value in want.items():
     if step.get(key) != value:
         errors.append(f"env {key} must be {value}, found {step.get(key)!r}")
+if "GITHUB_ACTIONS" in step:
+    errors.append("the step env must not set GITHUB_ACTIONS: the check reads the runner's own value")
 job_perms = [l.strip() for l in lines[:start] if re.match(r"^      [a-z-]+: (read|write)", l)]
 if "actions: read" not in job_perms:
     errors.append("the job needs `actions: read` to read the scheduled runs")
@@ -360,23 +420,42 @@ PY
 assert_red "host check: READ_TOKEN and GH_TOKEN swapped" \
   --contains "env READ_TOKEN must be" --contains "env GH_TOKEN must be" \
   -- python3 "$WS/host-check.py" "$WS/host-swap.yml"
+assert_red "host check: a GITHUB_ACTIONS key in the step env" --contains "must not set GITHUB_ACTIONS" \
+  -- python3 "$WS/host-check.py" "$(mutate ghactions '/- name: Scheduled workflow health/,/run: python3/{s/^\(          READ_TOKEN: .*\)$/\1\n          GITHUB_ACTIONS: ""/;}')"
 
 # ── the issue label is declared in labels.yml ────────────────────────────────
 # labels-sync.yml deletes undeclared labels: an undeclared one would vanish from
-# the fallback repo, and the next run would open a duplicate issue.
+# the fallback repo, and the next run would open a duplicate issue. The same
+# holds for every default label of post-merge-alert.sh (`LABEL="${LABEL:-x}"`),
+# which alerts through the same fallback channel (audit J7).
 cat >"$WS/label-check.py" <<'PY'
 import re, sys
-label = re.search(r'^LABEL = "([^"]+)"', open(sys.argv[1], encoding="utf-8").read(), re.M).group(1)
-declared = re.findall(r"^- name: (\S+)\s*$", open(sys.argv[2], encoding="utf-8").read(), re.M)
-print(f"label {label} declared" if label in declared else f"FAIL: label {label} is not in labels.yml")
-sys.exit(0 if label in declared else 1)
+script, alert, labels_yml = (open(p, encoding="utf-8").read() for p in sys.argv[1:4])
+used = re.findall(r'^LABEL = "([^"]+)"', script, re.M)
+kinds = re.findall(r'LABEL="\$\{LABEL:-([^}]+)\}"', alert)
+declared = re.findall(r"^- name: (\S+)\s*$", labels_yml, re.M)
+print(f"labels checked: {len(used)} script + {len(kinds)} post-merge-alert defaults")
+missing = [l for l in used + kinds if l not in declared]
+if not used or not kinds:
+    print("FAIL: no label read (the pattern no longer matches)")
+    sys.exit(1)
+print("FAIL: label(s) not in labels.yml: " + ", ".join(missing) if missing else "all labels declared")
+sys.exit(1 if missing else 0)
 PY
 LABELS="$REPO_ROOT/.github/labels.yml"
-assert_green "the script's issue label is declared in .github/labels.yml" \
-  --contains "declared" \
-  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$LABELS"
+ALERT_SH="$GUARD_DIR/post-merge-alert.sh"
+assert_green "the script's and post-merge-alert.sh's issue labels are declared in .github/labels.yml" \
+  --contains "all labels declared" --contains "1 script + " \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$ALERT_SH" "$LABELS"
 grep -v "^- name: scheduled-workflow-health" "$LABELS" >"$WS/labels-missing.yml"
-assert_red "label check: the declaration removed" --contains "is not in labels.yml" \
-  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$WS/labels-missing.yml"
+assert_red "label check: the script's declaration removed" --contains "not in labels.yml: scheduled-workflow-health" \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$ALERT_SH" "$WS/labels-missing.yml"
+grep -v "^- name: backup-stale" "$LABELS" >"$WS/labels-no-backup.yml"
+assert_red "label check: a post-merge-alert kind's declaration removed" --contains "not in labels.yml: backup-stale" \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$ALERT_SH" "$WS/labels-no-backup.yml"
+sed 's/LABEL="\${LABEL:-/LABEL="${LBL:-/' "$ALERT_SH" >"$WS/alert-renamed.sh"
+assert_red "label check: post-merge-alert defaults unreadable -> red, not a silent pass" \
+  --contains "no label read" \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$WS/alert-renamed.sh" "$LABELS"
 
 guard_test_summary "test-check-scheduled-workflows.sh"
