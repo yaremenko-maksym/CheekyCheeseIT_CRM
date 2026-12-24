@@ -315,7 +315,7 @@ describe('Home of ADMIN', () => {
     'transaction %d opens its own window; closing it asks for the list again',
     async (n, button, dialog) => {
       const id = UUID.replace(/0$/, String(n))
-      show(AdminDashboard)
+      const invalidate = vi.spyOn(show(AdminDashboard), 'invalidateQueries')
       await userEvent.click(await screen.findByTestId(`${button}-${id}`))
       const all = ['settle-dialog', 'confirm-dialog', 'salary-dialog']
       expect(all.filter((testId) => screen.queryByTestId(testId))).toEqual([dialog])
@@ -325,6 +325,7 @@ describe('Home of ADMIN', () => {
       act(() => dialogs.close())
       expect(screen.queryByTestId(dialog)).not.toBeInTheDocument()
       await waitFor(() => expect(requests).toEqual(['/admin/summary']))
+      expect(invalidate.mock.calls).toEqual([[{ queryKey: ['admin', 'summary'] }]])
     },
   )
 })
@@ -388,6 +389,24 @@ describe.each([
   beforeEach(() => {
     answers['/pending'] = { mine: [DECISION], proposedByMe: [] }
     answers['/transactions'] = [tx('a', income, 'VALIDATED')]
+  })
+
+  it('the figures wait for the slowest block, so nothing on the page moves', async () => {
+    answers['/transactions'] = HANG
+    const client = show(Dashboard)
+    const grid = await screen.findByTestId(`${prefix}-kpi-loading`)
+    await waitFor(() => expect(client.isFetching()).toBe(1))
+    expect(plain(grid)).not.toMatch(/\d/)
+  })
+
+  it('the block that waits for the viewer has an orange heading, the others do not', async () => {
+    show(Dashboard)
+    expect(await screen.findByRole('heading', { name: 'Очікують вашого рішення' })).toHaveClass(
+      'text-orange-400',
+    )
+    const figures = screen.getByRole('heading', { name: 'Зведення' })
+    expect(figures).toHaveClass('text-muted-foreground')
+    expect(figures).not.toHaveClass('text-orange-400')
   })
 
   it('no summary: the decision and the transactions stay, also while the retry runs', async () => {

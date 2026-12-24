@@ -48,11 +48,10 @@ const row = (overrides: Partial<AdminActiveTransaction> = {}): AdminActiveTransa
 const confirm = vi.fn()
 const settle = vi.fn()
 const salary = vi.fn()
-const show = (transactions: AdminActiveTransaction[], loading = false) =>
+const show = (transactions: AdminActiveTransaction[] | undefined) =>
   render(
     <ActiveTransactionsTable
       transactions={transactions}
-      loading={loading}
       onConfirmPayout={confirm}
       onSettleSeniorPayout={settle}
       onPaySalary={salary}
@@ -194,10 +193,10 @@ describe('ActiveTransactionsTable: who and what', () => {
 
 describe('ActiveTransactionsTable: states', () => {
   it('loading: rows of placeholders', () => {
-    show([row()], true)
-    expect(screen.getByTestId('admin-active-tx-loading')).toBeInTheDocument()
+    show(undefined)
+    expect(screen.getByTestId('admin-active-tx-loading')).toHaveProperty('childElementCount', 5)
     expect(screen.queryByTestId('admin-active-tx-table')).not.toBeInTheDocument()
-    expect(screen.queryByText('Денис Мороз')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('admin-active-tx-empty')).not.toBeInTheDocument()
   })
 
   it('empty: a sentence', () => {

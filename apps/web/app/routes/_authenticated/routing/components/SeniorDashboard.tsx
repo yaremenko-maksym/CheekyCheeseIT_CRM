@@ -41,6 +41,8 @@ export function SeniorDashboard() {
   }
   const busy = summaryQuery.isFetching || pendingItems.isFetching || work.query.isFetching
 
+  // All figures appear together, when every block has loaded.
+  const shown = loading ? undefined : summary
   const figures = (
     <HomeSection
       title={<Trans>Зведення</Trans>}
@@ -58,20 +60,20 @@ export function SeniorDashboard() {
           items={[
             {
               label: t`Активні проєкти`,
-              value: loading || !summary ? undefined : String(summary.activeProjects.count),
+              value: shown && String(shown.activeProjects.count),
               sub: t`Проєкти, де ви сеньйор`,
               testId: 'kpi-active-projects',
             },
             {
               label: t`Дохід за місяць`,
-              value: loading || !summary ? undefined : usd(summary.seniorShareIncome.thisMonth),
-              sub: loading || !summary ? null : t`Усього ${usd(summary.seniorShareIncome.total)}`,
+              value: shown && usd(shown.seniorShareIncome.thisMonth),
+              sub: shown ? t`Усього ${usd(shown.seniorShareIncome.total)}` : null,
               testId: 'kpi-senior-income',
             },
             {
               label: t`Очікують виплати`,
-              value: loading || !summary ? undefined : String(summary.pendingPayouts.count),
-              sub: loading || !summary ? null : usd(summary.pendingPayouts.amount),
+              value: shown && String(shown.pendingPayouts.count),
+              sub: shown ? usd(shown.pendingPayouts.amount) : null,
               testId: 'kpi-pending-payouts',
             },
           ]}
@@ -104,13 +106,15 @@ export function SeniorDashboard() {
         )
       ) : (
         <>
-          <CompanySharePayoutStrip
-            transactions={work.query.data ?? []}
-            isLoading={false}
-            currentUserId={user?.id ?? ''}
-            userSeniorSharePercent={user?.seniorSharePercent}
-            onOpen={() => work.openPayout([])}
-          />
+          {user && work.query.data && (
+            <CompanySharePayoutStrip
+              transactions={work.query.data}
+              isLoading={false}
+              currentUserId={user.id}
+              userSeniorSharePercent={user.seniorSharePercent}
+              onOpen={() => work.openPayout([])}
+            />
+          )}
           <PendingProjectApprovalsPanel items={pendingItems} columns={3} />
           {figures}
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_25rem] xl:gap-4">

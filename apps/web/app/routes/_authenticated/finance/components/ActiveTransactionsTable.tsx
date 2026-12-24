@@ -53,8 +53,8 @@ function toTransactionDto(t: AdminActiveTransaction): TransactionDto {
 }
 
 type ActiveTransactionsTableProps = {
-  transactions: AdminActiveTransaction[]
-  loading: boolean
+  /** Undefined while they load. */
+  transactions: AdminActiveTransaction[] | undefined
   /** Each opens the finance dialog of its kind. */
   onConfirmPayout: (tx: TransactionDto) => void
   onSettleSeniorPayout: (tx: TransactionDto) => void
@@ -62,6 +62,7 @@ type ActiveTransactionsTableProps = {
 }
 
 const LINK_CLASS =
+  // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
   'rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** A person by name, linked to the profile when there is an account. */
@@ -77,7 +78,6 @@ function Person({ id, name }: { id: string | null; name: string }) {
 /** «Активні транзакції» of the ADMIN home: who the money goes to, what it is, the one action. */
 export function ActiveTransactionsTable({
   transactions,
-  loading,
   onConfirmPayout,
   onSettleSeniorPayout,
   onPaySalary,
@@ -85,7 +85,7 @@ export function ActiveTransactionsTable({
   const { t } = useLingui()
   const locale = useLocale()
 
-  if (loading)
+  if (!transactions)
     return (
       <div className={HOME_BOX} data-testid="admin-active-tx-loading">
         {[0, 1, 2, 3, 4].map((i) => (

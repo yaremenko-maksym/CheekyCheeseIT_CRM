@@ -77,8 +77,7 @@ export function AdminDashboard() {
             </HomeSection>
             <HomeSection title={<Trans>Активні транзакції</Trans>}>
               <ActiveTransactionsTable
-                transactions={summary?.activeTransactions ?? []}
-                loading={!summary}
+                transactions={summary?.activeTransactions}
                 onConfirmPayout={(tx) => setPaying({ action: 'confirm', tx })}
                 onSettleSeniorPayout={(tx) => setPaying({ action: 'settle', tx })}
                 onPaySalary={(tx) => setPaying({ action: 'salary', tx })}

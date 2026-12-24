@@ -100,7 +100,7 @@ export function PendingProjectApprovalsPanel({
     <HomeSection
       title={<Trans>Очікують вашого рішення</Trans>}
       icon={<Clock className="size-4" aria-hidden="true" />}
-      tone="warning"
+      waits
       testId="pending-project-approvals-panel"
     >
       <ul className="space-y-3">
