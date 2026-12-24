@@ -8,7 +8,8 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CHECK_FILE, GRANTS_FILE, buildCheckSql, buildGrantsSql } from './generate-privilege-sql'
+import { CHECK_FILE, buildCheckSql } from './generate-privilege-check-sql'
+import { GRANTS_FILE, buildGrantsSql } from './generate-privilege-sql'
 
 export const MANUAL_DIR = join(__dirname, '..', '..', '..', 'drizzle', 'manual')
 
