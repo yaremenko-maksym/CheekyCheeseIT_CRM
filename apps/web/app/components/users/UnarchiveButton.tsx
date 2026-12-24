@@ -7,13 +7,13 @@ type Props = Omit<UserRowProps, 'onUnarchive'> & {
 }
 
 /**
- * Per-row wrapper that binds `useUnarchiveUser(userId, { isSenior })` to the
+ * Per-row wrapper that binds `useUnarchiveUser(userId, role)` to the
  * row's Restore button. This keeps the parent table free of per-row hook
  * instantiation while sharing the same unarchive mutation logic as
- * `AdminActionsMenu` (toast messages, query invalidations, senior pair handling).
+ * `AdminActionsMenu` (toast messages, query invalidations, team pair handling).
  */
 export function UnarchiveButton(props: Props) {
   const { user } = props
-  const unarchive = useUnarchiveUser(user.id, { isSenior: user.role === 'SENIOR' })
+  const unarchive = useUnarchiveUser(user.id, user.role)
   return <UserRow {...props} onUnarchive={() => unarchive.mutate()} />
 }

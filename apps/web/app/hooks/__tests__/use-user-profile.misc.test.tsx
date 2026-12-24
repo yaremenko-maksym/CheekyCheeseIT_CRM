@@ -131,27 +131,24 @@ describe('useArchiveUser', () => {
 })
 
 describe('useUnarchiveUser', () => {
-  it('isSenior=true → names both the senior and the team', async () => {
+  it.each([
+    ['SENIOR', 'Сеньйора та команду відновлено', true],
+    ['DROP', 'Дропа та команду відновлено', true],
+    ['HR', 'Користувача відновлено', false],
+  ] as const)('%s: the toast is "%s", team lists refresh: %s', async (role, expected, teams) => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    renderProbe(() => useUnarchiveUser('user-1', { isSenior: true }), undefined)
+    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    renderProbe(() => useUnarchiveUser('user-1', role), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Сеньйора та команду відновлено'),
-    )
-  })
-
-  it('isSenior=false/omitted → the generic "user restored" toast', async () => {
-    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    renderProbe(() => useUnarchiveUser('user-1'), undefined)
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'),
-    )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
+    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey?.[0])
+    refresh.mockRestore()
+    expect(keys.includes('teams')).toBe(teams)
   })
 
   it('error toast', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({})
-    renderProbe(() => useUnarchiveUser('user-1'), undefined)
+    renderProbe(() => useUnarchiveUser('user-1', 'HR'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити користувача. Спробуйте ще раз'),

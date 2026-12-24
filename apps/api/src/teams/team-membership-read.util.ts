@@ -90,7 +90,7 @@ export async function isActiveMemberOfTeam(
  *
  * Accepted cost (owner-reviewed): a SENIOR detached BEFORE this change
  * shipped has no such audit row and therefore cannot self-rejoin anymore —
- * ADMIN/HR must reattach them via `rotateSenior` (or `createUser`'s
+ * ADMIN or the team's MANAGER must reattach them via `rotateSenior` (or `createUser`'s
  * `teamMode='JOIN_DROP_TEAM'`) instead. Acceptable for the team's current
  * size; the alternative (a role column on `team_members` itself) needs a
  * prod migration plus edits at every one of the half-dozen insert sites.
