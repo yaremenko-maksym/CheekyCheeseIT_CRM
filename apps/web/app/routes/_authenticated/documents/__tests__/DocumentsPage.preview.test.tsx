@@ -166,7 +166,7 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('preview on %s', (device
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     renderPage(DocumentsPage, 'ADMIN')
     await openRow('Резюме.pdf')
-    expect(await screen.findByTestId('document-detail-download')).toBeDisabled()
+    expect(await screen.findByTestId('document-detail-download')).toHaveAttribute('aria-disabled')
     const openTab = await screen.findByRole('link', { name: 'Відкрити' })
     expect(openTab).toHaveAttribute('href', 'blob:test/1')
     expect(openTab).toHaveAttribute('target', '_blank')
@@ -335,7 +335,9 @@ describe('preview', () => {
     const { client } = renderPage(DocumentsPage, 'ADMIN')
     await openRow(name)
     await waitFor(() => expect(requests(path)).toHaveLength(1))
-    await waitFor(() => expect(screen.getByTestId('document-detail-download')).toBeEnabled())
+    await waitFor(() =>
+      expect(screen.getByTestId('document-detail-download')).not.toHaveAttribute('aria-disabled'),
+    )
     server.get[path] = () => {
       throw new Error('500')
     }
@@ -417,7 +419,122 @@ describe('preview', () => {
     server.get['/users/viewer/contract/pdf'] = () => new Promise(() => {})
     await openRow('Трудовий договір 7')
     expect(screen.queryByRole('link', { name: 'Відкрити' })).toBeNull()
-    expect(screen.getByTestId('document-detail-download')).toBeDisabled()
+    expect(screen.getByTestId('document-detail-download')).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
+describe('«Завантажити»', () => {
+  const FAILED = 'Файл не завантажено. Спробуйте ще раз'
+  const CONTRACT = 'Трудовий договір 7'
+  // A signed link is asked for twice, a second apart, before it is given up.
+  const LATER = { timeout: 4000 }
+  const down = () => {
+    throw new Error('404')
+  }
+  const more = (name: string) => screen.getByRole('button', { name: `Дії: ${name}` })
+  let saved: string[]
+
+  beforeEach(() => {
+    saved = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(`${this.getAttribute('href')} ${this.download}`)
+    })
+  })
+
+  it('in the menu of a row: a contract is saved, asked for by its owner', async () => {
+    renderPage(DocumentsPage, 'ADMIN')
+    await menu(CONTRACT, 'Завантажити')
+    await waitFor(() => expect(saved).toEqual([`blob:test/1 ${CONTRACT}`]))
+    expect(requests('/users/viewer/contract/pdf')).toHaveLength(1)
+    expect(requests('/documents/contract-viewer/download')).toHaveLength(0)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [CONTRACT, '/users/viewer/contract/pdf'],
+    ['Паспорт.jpg', `/documents/${SCAN}/download`],
+  ])('in the menu of a row: a failure of %s says so, and another try works', async (name, path) => {
+    const works = server.get[path]!
+    server.get[path] = down
+    renderPage(DocumentsPage, 'ADMIN')
+    await menu(name, 'Завантажити')
+    expect(more(name)).toHaveFocus()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED), LATER)
+    expect(openWindow).not.toHaveBeenCalled()
+    expect(saved).toEqual([])
+    expect(more(name)).toHaveFocus()
+    server.get[path] = works
+    await menu(name, 'Завантажити')
+    await waitFor(() => expect(openWindow.mock.calls.length + saved.length).toBe(1))
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
+  it('in the menu of a row: a refusal after a success does not open the old link', async () => {
+    renderPage(DocumentsPage, 'ADMIN')
+    await menu('Паспорт.jpg', 'Завантажити')
+    await waitFor(() =>
+      expect(openWindow).toHaveBeenCalledExactlyOnceWith(
+        'https://s3.test/scan-file',
+        '_blank',
+        'noopener,noreferrer',
+      ),
+    )
+    server.get[`/documents/${SCAN}/download`] = down
+    await menu('Паспорт.jpg', 'Завантажити')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED), LATER)
+    expect(openWindow).toHaveBeenCalledOnce()
+  })
+
+  it('in the menu of a row: nothing is asked for before the press, and one file at a time', async () => {
+    server.get[`/documents/${SCAN}/download`] = () => new Promise(() => {})
+    renderPage(DocumentsPage, 'ADMIN')
+    await screen.findByRole('button', { name: 'Паспорт.jpg' })
+    expect(requests(`/documents/${SCAN}/download`)).toHaveLength(0)
+    await menu('Паспорт.jpg', 'Завантажити')
+    await menu('Паспорт.jpg', 'Завантажити')
+    expect(screen.getByRole('menuitem', { name: 'Завантажити' })).toHaveAttribute('aria-disabled')
+    expect(requests(`/documents/${SCAN}/download`)).toHaveLength(1)
+  })
+
+  it('in the preview: it waits for the preview of a PDF, and can keep the focus meanwhile', async () => {
+    vi.mocked(fetch).mockReturnValue(new Promise(() => {}))
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    const button = await screen.findByTestId('document-detail-download')
+    await waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+    button.focus()
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toBeEnabled()
+    expect(button).toHaveFocus()
+    expect(requests(`/documents/${CV}/download`)).toHaveLength(1)
+    expect(saved).toEqual([])
+  })
+
+  it('in the preview: one request for two presses, the focus stays, and a failure says so', async () => {
+    let fail = (_: Error) => {}
+    server.get[`/documents/${SCAN}/download`] = () =>
+      new Promise((_, reject) => {
+        fail = reject
+      })
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Паспорт.jpg')
+    const button = await screen.findByTestId('document-detail-download')
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    button.focus()
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    expect(button).toBeEnabled()
+    expect(requests(`/documents/${SCAN}/download`)).toHaveLength(1)
+    server.get[`/documents/${SCAN}/download`] = down
+    await act(async () => fail(new Error('500')))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED), LATER)
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    expect(button).toHaveFocus()
+    expect(openWindow).not.toHaveBeenCalled()
   })
 })
 
@@ -547,7 +664,9 @@ describe('a file that could not be read', () => {
     expect(requests(path)).toHaveLength(before + 1)
     await act(async () => release())
     await waitFor(() => expect(screen.queryByTestId('document-preview-failed')).toBeNull())
-    await waitFor(() => expect(screen.getByTestId('document-detail-download')).toBeEnabled())
+    await waitFor(() =>
+      expect(screen.getByTestId('document-detail-download')).not.toHaveAttribute('aria-disabled'),
+    )
   })
 
   it('a retry that fails again offers another one', async () => {
@@ -778,18 +897,6 @@ describe('row menu', () => {
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const link = click.mock.contexts[0] as HTMLAnchorElement
     expect([link.href, link.download]).toEqual(['blob:test/1', 'Трудовий договір 7'])
-    expect(openWindow).not.toHaveBeenCalled()
-  })
-
-  it('reports a failed download', async () => {
-    server.get[`/documents/${CV}/download`] = () => {
-      throw new Error('')
-    }
-    renderPage(DocumentsPage, 'ADMIN')
-    await menu('Резюме.pdf', 'Завантажити')
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося завантажити файл. Спробуйте ще раз'),
-    )
     expect(openWindow).not.toHaveBeenCalled()
   })
 })

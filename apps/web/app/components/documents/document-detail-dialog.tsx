@@ -67,12 +67,8 @@ import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { formatBytes } from '@/lib/format-bytes'
 import { ProfileNameLink } from '@/components/users/ProfileNameLink'
-import {
-  useDeleteDocument,
-  useDocumentDownloadUrl,
-  useHardDeleteDocument,
-  useRestoreDocument,
-} from '@/hooks/use-documents'
+import { useDeleteDocument, useHardDeleteDocument, useRestoreDocument } from '@/hooks/use-documents'
+import { saveBlobUrl, useDocumentDownload } from '@/hooks/use-document-download'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useDocumentBlob } from '@/hooks/use-document-blob'
 import { fetchContractPdfBlob } from '@/components/user-profile/contract/useEmployeeContract'
@@ -272,13 +268,7 @@ export function DocumentDetailDialog({
   const activeBlobLoading = isContractVirtual ? contractBlob.isLoading : docBlob.isLoading
   const activeBlobError = isContractVirtual ? contractBlob.hasError : docBlob.hasError
 
-  // -------------------------------------------------------------------------
-  // Presigned URL query — остаётся для кнопки «Скачать» когда blob ещё не готов
-  // (также нужен для DocumentImage — картинки не blob-загружаются)
-  // -------------------------------------------------------------------------
-  const downloadQuery = useDocumentDownloadUrl(isContractVirtual ? undefined : doc?.id, {
-    enabled: open && !isContractVirtual && Boolean(doc),
-  })
+  const { download, isDownloading } = useDocumentDownload(doc, displayName)
 
   const softDelete = useOneAtATime(useDeleteDocument())
   const restore = useOneAtATime(useRestoreDocument())
@@ -288,33 +278,16 @@ export function DocumentDetailDialog({
   // Download handler
   // -------------------------------------------------------------------------
 
-  // PDF/контракт: используем blob (0 новых запросов)
-  // Картинки: открываем presigned URL (SW media-cache уже держит их)
+  // The PDF that the preview already holds is saved without a request. Without one (the preview
+  // failed) and for every other format the file is asked for again.
   function handleDownload() {
-    if (isPdf || isContractVirtual) {
-      // Blob уже загружен — используем его напрямую
-      if (activeBlobUrl) {
-        const a = document.createElement('a')
-        a.href = activeBlobUrl
-        a.download = displayName || 'document.pdf'
-        document.body.appendChild(a)
-        a.click()
-        document.body.removeChild(a)
-        return
-      }
-      // Blob ещё грузится — ждём (кнопка задизейблена через isDownloadDisabled)
-      return
-    }
-    // Картинки — открываем presigned URL (уже в SW кеше)
-    void downloadQuery.refetch().then((result) => {
-      const url = result.data?.url
-      if (url) window.open(url, '_blank', 'noopener,noreferrer')
-    })
+    if (isPreviewLoading) return
+    if ((isPdf || isContractVirtual) && activeBlobUrl) saveBlobUrl(activeBlobUrl, displayName)
+    else void download()
   }
 
-  // Кнопка «Скачать» заблокирована если blob ещё грузится
-  const isDownloadDisabled =
-    isPdf || isContractVirtual ? activeBlobLoading && !activeBlobUrl : downloadQuery.isFetching
+  // The preview is still loading the same file.
+  const isPreviewLoading = (isPdf || isContractVirtual) && activeBlobLoading && !activeBlobUrl
 
   if (!doc) return null
 
@@ -496,7 +469,8 @@ export function DocumentDetailDialog({
 
             <Button
               onClick={handleDownload}
-              disabled={isDownloadDisabled}
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              aria-disabled={isDownloading || isPreviewLoading || undefined}
               data-testid="document-detail-download"
             >
               <Download className="mr-1.5 h-4 w-4" />

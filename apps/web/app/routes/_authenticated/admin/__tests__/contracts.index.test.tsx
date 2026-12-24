@@ -167,7 +167,7 @@ it('another try keeps the failure on the screen with its button busy', async () 
 
 it('a load that failed offline names the connection', async () => {
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-  api.get.mockRejectedValue(refused())
+  api.get.mockRejectedValue(noAnswer())
   await show(1024)
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent('Перевірте з’єднання і спробуйте ще раз.')

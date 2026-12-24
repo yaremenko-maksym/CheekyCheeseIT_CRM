@@ -58,7 +58,6 @@ import {
   type DocumentFilters,
 } from './documents-list'
 import { useDebounce } from './hooks/useDebounce'
-import { useDocumentDownload } from './hooks/useDocumentDownload'
 import { useUploadTarget, type UploadTarget } from './hooks/useUploadTarget'
 import type { DocumentsSearch } from './types'
 
@@ -266,7 +265,6 @@ export function DocumentsPage({
   const client = useQueryClient()
   const writes = useDocumentWrites()
   const isBusy = (doc: Document | null) => doc !== null && writes.includes(doc.id)
-  const download = useDocumentDownload()
   const restore = useRestoreDocument()
   const erase = useHardDeleteDocument()
   const remove = useDeleteDocument(
@@ -299,7 +297,6 @@ export function DocumentsPage({
   }
   const handlers: DocumentHandlers = {
     onOpen: open,
-    onDownload: (doc) => void download(doc),
     onDelete: (doc) => (isAdmin ? act(remove.mutate, doc) : setArchiving(doc)),
     onRestore: (doc) => act(restore.mutate, doc),
     onHardDelete: setErasing,

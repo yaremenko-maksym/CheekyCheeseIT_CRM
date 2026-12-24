@@ -55,12 +55,8 @@ import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 import { formatBytes } from '@/lib/format-bytes'
 import { ProfileNameLink } from '@/components/users/ProfileNameLink'
-import {
-  useDeleteDocument,
-  useDocumentDownloadUrl,
-  useHardDeleteDocument,
-  useRestoreDocument,
-} from '@/hooks/use-documents'
+import { useDeleteDocument, useHardDeleteDocument, useRestoreDocument } from '@/hooks/use-documents'
+import { useDocumentDownload } from '@/hooks/use-document-download'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { DocumentImage } from './document-image'
 import { DocumentStatusBadge } from './document-status-badge'
@@ -99,7 +95,6 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
   const [confirmSoftDelete, setConfirmSoftDelete] = useState(false)
   const [confirmHardDelete, setConfirmHardDelete] = useState(false)
 
-  const downloadQuery = useDocumentDownloadUrl(doc.id, { enabled: false })
   const softDelete = useOneAtATime(useDeleteDocument())
   const restore = useOneAtATime(useRestoreDocument())
   const hardDelete = useOneAtATime(useHardDeleteDocument())
@@ -134,6 +129,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
   // A virtual employee contract carries `nameKind` instead of prose and is
   // rendered in the viewer's locale (i18n server-text PR2).
   const displayName = getDocumentDisplayName(i18n, doc)
+  const { download, isDownloading } = useDocumentDownload(doc, displayName)
 
   // INVOICE-specific: the document filename embeds the first 8 chars of the
   // parent transaction id. We surface them as a deep link into the Invoices
@@ -141,15 +137,6 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
   const invoiceShortId = isInvoice ? extractInvoiceShortId(displayName) : null
 
   const relativeDate = formatRelativeTime(doc.createdAt, locale)
-
-  async function handleDownload() {
-    // Refetch on demand — query has 4h staleTime so cached result will hit
-    // immediately for subsequent clicks.
-    const result = await downloadQuery.refetch()
-    const url = result.data?.url
-    if (!url) return
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
 
   return (
     <div
@@ -274,8 +261,9 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
           <Button
             size="sm"
             variant="outline"
-            onClick={handleDownload}
-            disabled={downloadQuery.isFetching}
+            onClick={() => void download()}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            aria-disabled={isDownloading || undefined}
             data-testid="document-download"
             data-track="document-download"
           >
