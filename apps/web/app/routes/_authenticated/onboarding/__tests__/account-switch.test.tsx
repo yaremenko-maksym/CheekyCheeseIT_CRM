@@ -4,8 +4,8 @@
  * API that answers for whoever the cookie names.
  */
 import { beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -247,6 +247,34 @@ it('a finished step hands the focus to the next one, the first step of a visit t
   await screen.findByTestId('accept-tos-form')
   expect(screen.getByRole('main')).toHaveFocus()
   expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1') // no stop of its own for Tab
+})
+
+it('?step=tos: the contract after the terms takes the focus too', async () => {
+  await openWizard('/onboarding?step=tos')
+  await press('accept-tos-checkbox', 'accept-tos-button')
+  await screen.findByTestId('sign-contract-form')
+  expect(screen.getByRole('main')).toHaveFocus()
+})
+
+it('terms published during the contract step leave the focus on the control in use', async () => {
+  owes.anna.requiresTos = false
+  await openWizard()
+  await preview('anna')
+  const tick = screen.getByTestId('confirm-checkbox')
+  tick.focus()
+  owes.anna.requiresTos = true
+  const asked = () => apiGet.mock.calls.filter(([url]) => url === '/onboarding/status').length
+  const before = asked()
+  // A connection that comes back reads the status again.
+  onlineManager.setOnline(false)
+  onlineManager.setOnline(true)
+  await waitFor(() => expect(asked()).toBe(before + 1))
+  await act(async () => {})
+  expect(tick).toHaveFocus()
+
+  await press('confirm-checkbox', 'sign-button')
+  await screen.findByTestId('accept-tos-form') // the new status was read
+  expect(screen.getByRole('main')).toHaveFocus()
 })
 
 it('terms published at the moment of the consent are shown and can be accepted', async () => {
