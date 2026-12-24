@@ -148,7 +148,7 @@ async function mockOnboardingApi(
   // GET /onboarding/contract/pdf — A3-4: personal contract PDF blob.
   // Return a minimal PDF so the iframe loads without error and the
   // isLoadingPdf state clears (enabling the sign button once checkbox checked).
-  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => r.fulfill(contractPdf()))
+  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => contractPdf(r))
 
   // POST /contracts/sign
   await page.route(`${API_GLOB}/contracts/sign`, (r) => {

@@ -9,11 +9,11 @@ import type { DocumentFilters } from '../documents-list'
 import { SECTION_MESSAGES } from '../messages'
 import type { Role } from '../types'
 
-// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
 const FINANCE_LINK =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'mt-4 inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const BUTTON = 'mt-4 h-11 px-5 lg:pointer-fine:h-9'
-// Stryker restore StringLiteral
 
 function StateBlock({
   icon: Icon,

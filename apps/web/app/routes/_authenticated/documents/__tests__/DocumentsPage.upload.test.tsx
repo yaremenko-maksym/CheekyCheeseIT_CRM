@@ -132,6 +132,22 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('upload on %s', (device)
 })
 
 describe('upload', () => {
+  it('two presses before the next render send one file, in one line of the queue', async () => {
+    api.post.mockImplementation(() => new Promise(() => {}))
+    renderPage(DocumentsPage, 'ADMIN')
+    await add()
+    pick(pdf())
+    await form()
+    const button = submit()
+    act(() => {
+      button.click()
+      button.click()
+    })
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(jobs).toHaveLength(1)
+  })
+
   it('holds a reload only while the form is open', async () => {
     renderPage(DocumentsPage, 'ADMIN')
     await add()

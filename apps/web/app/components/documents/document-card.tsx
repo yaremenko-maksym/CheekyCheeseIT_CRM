@@ -61,6 +61,7 @@ import {
   useHardDeleteDocument,
   useRestoreDocument,
 } from '@/hooks/use-documents'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { DocumentImage } from './document-image'
 import { DocumentStatusBadge } from './document-status-badge'
 import { getDocumentDisplayName } from './document-display-name'
@@ -99,9 +100,9 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
   const [confirmHardDelete, setConfirmHardDelete] = useState(false)
 
   const downloadQuery = useDocumentDownloadUrl(doc.id, { enabled: false })
-  const softDelete = useDeleteDocument()
-  const restore = useRestoreDocument()
-  const hardDelete = useHardDeleteDocument()
+  const softDelete = useOneAtATime(useDeleteDocument())
+  const restore = useOneAtATime(useRestoreDocument())
+  const hardDelete = useOneAtATime(useHardDeleteDocument())
 
   const isDeleted = doc.deletedAt !== null
   const isReceipt = doc.category === 'RECEIPT'

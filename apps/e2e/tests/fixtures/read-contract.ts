@@ -1,16 +1,17 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, type Route } from '@playwright/test'
 import { CONTRACT_TEXT_HASH_HEADER } from '../../../../packages/shared/src/schemas/contracts'
 
-/** The answer of `GET /onboarding/contract/pdf`: without the hash of its text nothing can be signed. */
-export const contractPdf = (textHash = 'hash-1') => ({
-  status: 200,
-  contentType: 'application/pdf',
-  headers: {
-    [CONTRACT_TEXT_HASH_HEADER]: textHash,
-    'access-control-expose-headers': CONTRACT_TEXT_HASH_HEADER,
-  },
-  body: Buffer.from('%PDF-1.4 mock'),
-})
+/** Answers `GET /onboarding/contract/pdf`: without the hash of its text nothing can be signed. */
+export const contractPdf = (route: Route, textHash = 'hash-1') =>
+  route.fulfill({
+    status: 200,
+    contentType: 'application/pdf',
+    headers: {
+      [CONTRACT_TEXT_HASH_HEADER]: textHash,
+      'access-control-expose-headers': CONTRACT_TEXT_HASH_HEADER,
+    },
+    body: Buffer.from('%PDF-1.4 mock'),
+  })
 
 /**
  * The consent on the contract step opens once the contract has been opened. The download stands for

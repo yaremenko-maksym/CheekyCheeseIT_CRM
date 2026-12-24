@@ -60,7 +60,7 @@ test.describe('Onboarding logout', () => {
     )
 
     // Mock PDF endpoint so onboarding page loads without error
-    await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => r.fulfill(contractPdf()))
+    await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => contractPdf(r))
 
     await page.goto('/onboarding')
     // Wait for the page to fully render (brand mark or logout button present)

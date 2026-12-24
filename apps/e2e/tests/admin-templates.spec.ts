@@ -363,7 +363,9 @@ test('typing in the editor never runs a shortcut, and leaving asks about the tex
   asAdmin: page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(EDITOR)
+  // Through the list, so that going back stays inside the app.
+  await page.goto('/admin/contracts')
+  await page.getByTestId('contract-template-edit-senior').click()
   const editor = page.getByRole('textbox', { name: 'Текст шаблону' })
   await editor.click()
   await page.keyboard.press('ControlOrMeta+End')
@@ -377,7 +379,7 @@ test('typing in the editor never runs a shortcut, and leaving asks about the tex
   await expect(editor).toContainText('c/?gd')
   await page.goBack()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Покинути' }).click()
-  await expect(page).not.toHaveURL(new RegExp(EDITOR))
+  await expect(page).toHaveURL(/\/admin\/contracts$/)
 })
 
 test('a variable goes in at the cursor, and the publish is one request', async ({
@@ -481,7 +483,8 @@ test('an unanswered publish is checked before it can be sent again', async ({ as
   await expect(page.getByTestId('confirm-publish-button')).toHaveCount(0)
   await page.getByTestId('check-publish-button').click()
   await expect(page.getByTestId('confirm-publish-button')).toBeVisible()
-  await expect(editor).toContainText('NEW')
+  // The question is still open, and the page behind it has no roles meanwhile.
+  await expect(page.locator('.cm-content')).toContainText('NEW')
   expect(posts).toBe(1)
 })
 
@@ -577,17 +580,22 @@ test('the terms and a new version of them fit every width, with 44 px targets fo
 }) => {
   await page.goto('/admin/tos')
   await expect(page.getByTestId('tos-text')).toBeVisible()
-  for (const width of [1440, 1024, 768, 640, 375, 320]) {
+  for (const [width, place, target] of [
+    [1440, 'beside', 36],
+    [1024, 'beside', 36],
+    [768, 'above', 44],
+    [640, 'above', 44],
+    [375, 'below', 44],
+    [320, 'below', 44],
+  ] as const) {
     await page.setViewportSize({ width, height: 800 })
     const text = (await page.getByTestId('tos-text').boundingBox())!
     const list = (await page.getByTestId('tos-history-list').boundingBox())!
-    if (width >= 1024) expect(list.x).toBeGreaterThan(text.x + text.width)
-    else if (width >= 640) expect(list.y).toBeLessThan(text.y)
-    else expect(list.y).toBeGreaterThan(text.y)
+    const beside = list.x > text.x + text.width
+    expect(beside ? 'beside' : list.y < text.y ? 'above' : 'below').toBe(place)
     await expectNoPageOverflow(page)
-    if (width < 1024)
-      for (const id of ['publish-new-tos-button', 'tos-history-item-v1'])
-        expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    for (const id of ['publish-new-tos-button', 'tos-history-item-v1'])
+      expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(target)
   }
 
   await page.goto('/admin/tos/new')
@@ -596,9 +604,9 @@ test('the terms and a new version of them fit every width, with 44 px targets fo
     await page.setViewportSize({ width, height: 800 })
     await expect(page.locator('.cm-editor')).toHaveCount(1)
     await expectNoPageOverflow(page)
-    if (width < 1024)
-      for (const id of ['publish-tos-button', 'preview-tos-button'])
-        expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    const target = width < 1024 ? 44 : 36
+    for (const id of ['publish-tos-button', 'preview-tos-button'])
+      expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(target)
   }
 })
 
@@ -638,6 +646,23 @@ test('a phone publishes the terms with one request and returns to them', async (
   await expect(page).toHaveURL(/\/admin\/tos$/)
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   expect(sent).toEqual([{ bodyMarkdown: `c/?gd ${TOS_VERSION.bodyMarkdown}` }])
+})
+
+test('a phone leaves the new terms by the back button, after the question about the text', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await page.goto('/admin/tos')
+  await page.getByRole('link', { name: 'Нова версія умов' }).click()
+  await page.getByRole('textbox', { name: 'Текст умов' }).click()
+  await page.keyboard.type('NEW')
+  await page.getByTestId('topbar-back').click()
+  const question = page.getByRole('alertdialog')
+  await question.getByRole('button', { name: 'Залишитися' }).click()
+  await expect(page.locator('.cm-content')).toContainText('NEW')
+  await page.getByTestId('topbar-back').click()
+  await question.getByRole('button', { name: 'Покинути' }).click()
+  await expect(page).toHaveURL(/\/admin\/tos$/)
 })
 
 test('terms published without an answer are checked, not sent again', async ({ asAdmin: page }) => {

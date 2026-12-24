@@ -23,6 +23,7 @@ const PATHS = [
   '/profile',
   '/elsewhere',
   '/elsewhere/$id',
+  '/elsewhere/new',
 ]
 
 function renderVariant(
@@ -104,6 +105,14 @@ describe('TopBar — standalone back button on a tab root shows only when there 
     renderBar(['/projects/42'])
     await screen.findByText('/projects/$projectId', { selector: 'p' })
     expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument()
+  })
+
+  it('a page for a new thing is a pushed screen too', async () => {
+    renderBar(['/elsewhere', '/elsewhere/new'])
+    await screen.findByText('/elsewhere/new', { selector: 'p' })
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    expect(await screen.findByText('/elsewhere', { selector: 'p' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull()
   })
 
   it('titles the bar with the nav label of the route', async () => {

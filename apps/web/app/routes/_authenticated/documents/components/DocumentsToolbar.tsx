@@ -17,24 +17,28 @@ import type { DocumentFilters } from '../documents-list'
 import { CATEGORY_FILTER_MESSAGES, SECTION_MESSAGES } from '../messages'
 import type { CategoryFilter } from '../types'
 
-// Stryker disable StringLiteral: the ring is drawn, not computed, in happy-dom
 const FOCUS_RING =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0'
-// Stryker restore StringLiteral
+const CONTROL =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+  'flex w-auto max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap border font-medium shadow-none'
+/** 32 px on desktop, 44 px under a finger. */
+const DESK_CONTROL =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+  'h-8 rounded-lg border-input-border px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
+// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+const TOUCH_CONTROL = 'h-11 rounded-full border-border bg-card px-4 text-[15px]'
+// Stryker disable next-line StringLiteral: a colour class, which no unit test can see
+const ACTIVE_CONTROL = 'border-primary/40 bg-primary/10 text-foreground'
 
-/** One filter control: a 44 px pill on touch layouts, a 32 px box on desktop (44 px under a finger). */
-// Stryker disable next-line BlockStatement,BooleanLiteral: classes only, see below
+/** One filter control: a 44 px pill on touch layouts, a box on desktop. */
+// Stryker disable next-line BlockStatement,BooleanLiteral: returns classes only, which no unit test can see
 function controlClass(desk: boolean, active = false): string {
-  // Stryker disable StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the state itself is read from `aria-pressed` and the label
-  return cn(
-    'flex w-auto max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap border font-medium shadow-none',
-    desk
-      ? 'h-8 rounded-lg border-input-border px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
-      : 'h-11 rounded-full border-border bg-card px-4 text-[15px]',
-    active && 'border-primary/40 bg-primary/10 text-foreground',
-    FOCUS_RING,
-  )
-  // Stryker restore StringLiteral,ConditionalExpression,LogicalOperator
+  // Stryker disable next-line ConditionalExpression: picks classes only, which no unit test can see
+  const shape = desk ? DESK_CONTROL : TOUCH_CONTROL
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: a colour class; `aria-pressed` and the label carry the state
+  return cn(CONTROL, shape, active && ACTIVE_CONTROL, FOCUS_RING)
 }
 
 // Stryker disable next-line StringLiteral: the option's touch height only

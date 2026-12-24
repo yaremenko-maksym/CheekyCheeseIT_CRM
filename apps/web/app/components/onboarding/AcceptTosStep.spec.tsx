@@ -136,7 +136,11 @@ describe('accepting', () => {
     server.write = () => answer.promise
     const { client } = open()
     await accept()
-    click('accept-tos-button')
+    // Two presses before the next render.
+    act(() => {
+      byId('accept-tos-button').click()
+      byId('accept-tos-button').click()
+    })
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
     expect(byId('accept-tos-button')).toHaveAttribute('aria-busy', 'true')
     expect(byId('accept-tos-button')).toHaveTextContent(/^Прийняти Умови використання$/)

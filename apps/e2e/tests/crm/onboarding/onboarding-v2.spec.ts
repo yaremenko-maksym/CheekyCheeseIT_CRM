@@ -5,11 +5,12 @@
 import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB } from '../../fixtures'
 import { contractPdf, readContract } from '../../fixtures/read-contract'
-import { jsonOk, jsonValid } from '../../fixtures/route-helpers'
+import { jsonValid } from '../../fixtures/route-helpers'
 import {
   signContractSchema,
   signedContractSchema,
 } from '../../../../../packages/shared/src/schemas/contracts'
+import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 import { onboardingStatusSchema } from '../../../../../packages/shared/src/schemas/onboarding'
 import {
   acceptTosSchema,
@@ -60,7 +61,7 @@ async function mockOnboarding(page: Page, patch: Partial<Record<string, unknown>
         }),
   )
   await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (route) =>
-    route.fulfill(contractPdf(api.textHash)),
+    contractPdf(route, api.textHash),
   )
   await page.route(`${API_GLOB}/tos/current`, (route) =>
     jsonValid(route, tosVersionSchema, api.terms),
@@ -69,8 +70,9 @@ async function mockOnboarding(page: Page, patch: Partial<Record<string, unknown>
     const body = signContractSchema.parse(route.request().postDataJSON())
     api.signs.push(body)
     if (body.textHash !== api.textHash)
-      return jsonOk(
+      return jsonValid(
         route,
+        apiErrorEnvelopeSchema,
         { statusCode: 409, code: 'CONTRACT_TEXT_CHANGED', message: 'The contract text changed' },
         409,
       )

@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode, type RefObject } from 'react'
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -29,11 +29,12 @@ import type { UploadTarget } from '../hooks/useUploadTarget'
 import { DocumentsPanel } from './DocumentsPanel'
 import { FileTypeIcon } from './FileTypeIcon'
 
-// Stryker disable StringLiteral: size and spacing only; happy-dom computes no layout
+// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const SELECT = 'h-12 border-input-border text-base lg:pointer-fine:h-10 lg:pointer-fine:text-sm'
+// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const OPTION = 'pointer-coarse:min-h-11 pointer-coarse:text-base'
+// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const BUTTON = 'h-11 w-full lg:pointer-fine:h-9'
-// Stryker restore StringLiteral
 
 function Field({ label, id, children }: { label: string; id?: string; children: ReactNode }) {
   return (
@@ -118,9 +119,13 @@ export function UploadForm({
     onFile(candidate)
   }
 
+  /** One form sends one file: a second press may come before the render that closes the form. */
+  const sent = useRef(false)
   const submit = () => {
+    if (sent.current) return
     // Stryker disable next-line ConditionalExpression,LogicalOperator: narrows the types; the form is drawn only with a file and a target
     if (!file || !category || !ownerId) return
+    sent.current = true
     enqueueUpload(file.name, (onProgress) =>
       upload.mutateAsync({
         file,

@@ -6,6 +6,7 @@ import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { Document, DocumentCategory, SessionUser, UserProfileDto } from '@crm/shared'
 import { InvoiceDetailDialog } from '@/components/invoices/invoice-detail-dialog'
+import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import { Button } from '@/components/ui/button'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import {
@@ -70,7 +71,13 @@ function seesOtherOwners(role: SessionUser['role']): boolean {
   return role !== 'JUNIOR' && role !== 'DROP'
 }
 
-function focusSearch(): void {
+/**
+ * A row that goes away takes the focus with it: it falls to the page, or a closing dialog hands it
+ * to the shell's content. Neither says where the person is, so the search field gets it.
+ */
+function rescueFocus(): void {
+  const at = document.activeElement!
+  if (at !== document.body && at.id !== SHELL_CONTENT_ID) return
   document.querySelector<HTMLElement>('[data-testid="documents-search"]')!.focus()
 }
 
@@ -247,9 +254,7 @@ export function DocumentsPage({
     if (!removed.current) return
     removed.current = false
     // One tick later: the dialog gives the focus back first, if it can.
-    setTimeout(() => {
-      if (document.activeElement === document.body) focusSearch()
-    })
+    setTimeout(rescueFocus)
   }
 
   // ── actions ────────────────────────────────────────────────────────────────────────────────
@@ -271,13 +276,11 @@ export function DocumentsPage({
           })
       : undefined,
   )
-  // A row that goes away takes the focus with it: the search field gets it then.
   const leaving = useRef(false)
   useEffect(() => {
     if (!leaving.current) return
     leaving.current = false
-    if (document.activeElement !== document.body) return
-    focusSearch()
+    rescueFocus()
   }, [documents.data])
 
   const act = (run: (id: string) => void, doc: Document) => {
@@ -452,11 +455,11 @@ export function DocumentsPage({
       {desk ? (
         <div
           className={cn(
-            // Stryker disable StringLiteral,ConditionalExpression,LogicalOperator: happy-dom computes no layout; the E2E measures it
+            // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
             'flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4',
             // Room for the panel beside the list: its 480 px and the 4 px gutter of this width.
+            // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
             (previewOpen || uploadOpen) && 'min-[90rem]:pr-[484px]',
-            // Stryker restore StringLiteral,ConditionalExpression,LogicalOperator
           )}
         >
           <h1 className="sr-only">

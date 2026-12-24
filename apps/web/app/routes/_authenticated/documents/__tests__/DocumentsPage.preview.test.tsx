@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import { loadCatalog } from '@/test/i18n'
 import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 import { api, doc, renderPage, requests, screenState, server } from './page-harness'
@@ -526,6 +527,16 @@ describe('a file that could not be read', () => {
   })
 })
 
+/** The shell's content: a dialog whose opener is gone hands the focus to it. */
+let shell: HTMLElement | undefined
+const shellContent = () => {
+  shell = document.createElement('main')
+  shell.id = SHELL_CONTENT_ID
+  shell.tabIndex = -1
+  document.body.append(shell)
+}
+afterEach(() => shell?.remove())
+
 describe('the list changes under an open preview', () => {
   const without = (id: string) => {
     const before = server.get['/documents']!
@@ -549,6 +560,22 @@ describe('the list changes under an open preview', () => {
     expect(toast.info).toHaveBeenCalledWith('Цей документ уже недоступний. Перегляд закрито')
     await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
   })
+
+  it.each([true, false])(
+    'takes the focus back from the empty shell to the search (beside the list: %s)',
+    async (wide) => {
+      screenState.wide = wide
+      shellContent()
+      const { client } = renderPage(DocumentsPage, 'ADMIN')
+      const row = await screen.findByRole('button', { name: 'Резюме.pdf' })
+      act(() => row.focus())
+      fireEvent.click(row)
+      await panel()
+      without(CV)
+      await reread(client)
+      await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
+    },
+  )
 
   it('only the removal takes the focus to the search, not the next closing', async () => {
     screenState.wide = true
@@ -736,6 +763,26 @@ describe('delete', () => {
     expect(document.body).toHaveFocus()
     fireEvent.click(within(note).getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/documents/${CV}/restore`))
+  })
+
+  it('deleted from its preview, the row hands the focus to the search, not to the shell', async () => {
+    let done = () => {}
+    withoutCv()
+    const remove = api.delete.getMockImplementation()!
+    api.delete.mockImplementation(async (path) => {
+      await new Promise<void>((resolve) => (done = resolve))
+      return remove(path)
+    })
+    shellContent()
+    renderPage(DocumentsPage, 'ADMIN')
+    const row = await screen.findByRole('button', { name: 'Резюме.pdf' })
+    act(() => row.focus())
+    fireEvent.click(row)
+    fireEvent.click(await screen.findByTestId('document-detail-delete'))
+    await waitFor(() => expect(row).toHaveFocus())
+    await act(async () => done())
+    await waitFor(() => expect(row).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
   })
 
   it('does not take the focus from the place the person went to', async () => {

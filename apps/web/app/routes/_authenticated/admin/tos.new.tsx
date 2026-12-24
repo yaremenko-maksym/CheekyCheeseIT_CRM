@@ -257,7 +257,7 @@ function TosEditor() {
         drop={<Trans>Покинути</Trans>}
         // Stryker disable next-line OptionalChaining: the question is drawn only while blocked, when both exist.
         onKeep={() => leaving.reset?.()}
-        // Stryker disable next-line OptionalChaining: as above.
+        // Stryker disable next-line OptionalChaining: the question is drawn only while blocked, when `proceed` exists.
         onDrop={() => leaving.proceed?.()}
       />
     </div>

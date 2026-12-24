@@ -411,9 +411,14 @@ test.describe('admin sections', () => {
     await expect(page.getByTestId('company-details-form')).toBeVisible()
     await page.waitForLoadState('networkidle')
     await page.getByTestId('admin-templates-tab-login-as').click()
-    await expect(page.getByTestId('admin-content').getByRole('heading', { level: 2 })).toBeVisible()
+    await expect(
+      page.getByTestId('admin-content').getByRole('heading', { level: 2, name: 'Увійти як' }),
+    ).toBeVisible()
     await page.waitForLoadState('networkidle')
-    expectNoDuplicates(await load.stop())
+    // Every navigation checks whose session it is: once for the load, once for the section.
+    expect((await load.stop()).duplicates).toEqual([
+      { key: expect.stringMatching(/^GET .*\/api\/auth\/me$/), count: 2 },
+    ])
 
     const change = recordNetwork(page)
     await page.setViewportSize({ width: 375, height: 900 })

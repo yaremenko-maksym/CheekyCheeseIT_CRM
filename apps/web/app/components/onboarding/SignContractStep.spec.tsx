@@ -357,7 +357,11 @@ describe('signing', () => {
     server.write = () => answer.promise
     const { client } = open()
     await sign()
-    click('sign-button')
+    // Two presses before the next render.
+    act(() => {
+      byId('sign-button').click()
+      byId('sign-button').click()
+    })
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
     const button = byId('sign-button')
     expect(button).toHaveAttribute('aria-busy', 'true')

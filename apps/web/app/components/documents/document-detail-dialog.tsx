@@ -73,6 +73,7 @@ import {
   useHardDeleteDocument,
   useRestoreDocument,
 } from '@/hooks/use-documents'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useDocumentBlob } from '@/hooks/use-document-blob'
 import { fetchContractPdfBlob } from '@/components/user-profile/contract/useEmployeeContract'
 import { DocumentImage } from './document-image'
@@ -277,9 +278,9 @@ export function DocumentDetailDialog({
     enabled: open && !isContractVirtual && Boolean(doc),
   })
 
-  const softDelete = useDeleteDocument()
-  const restore = useRestoreDocument()
-  const hardDelete = useHardDeleteDocument()
+  const softDelete = useOneAtATime(useDeleteDocument())
+  const restore = useOneAtATime(useRestoreDocument())
+  const hardDelete = useOneAtATime(useHardDeleteDocument())
 
   // -------------------------------------------------------------------------
   // Download handler

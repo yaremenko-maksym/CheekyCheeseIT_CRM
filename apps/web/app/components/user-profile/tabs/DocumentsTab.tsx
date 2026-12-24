@@ -47,6 +47,8 @@ export function DocumentsTab({ userId, viewer }: DocumentsTabProps) {
           }
         />
         <DocumentDetailDialog
+          // Its writes go out one at a time per document, not per dialog.
+          key={detailDoc?.id}
           open={detailOpen}
           onOpenChange={setDetailOpen}
           doc={detailDoc}

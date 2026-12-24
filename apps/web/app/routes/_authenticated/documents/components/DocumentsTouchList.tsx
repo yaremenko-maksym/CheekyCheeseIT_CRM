@@ -16,12 +16,12 @@ import { DocumentRowMenu, type DocumentHandlers } from './DocumentRowMenu'
 import { FileTypeIcon } from './FileTypeIcon'
 
 /** The row's grid, shared with its skeleton: tile, text, the 44 px menu. */
-// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
 const ROW_CLASS =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'relative grid min-h-16 grid-cols-[36px_minmax(0,1fr)_44px] gap-x-3 py-3 pl-4 pr-1 min-[360px]:grid-cols-[40px_minmax(0,1fr)_44px] before:absolute before:bottom-0 before:left-16 before:right-0 before:h-px before:bg-border/60 min-[360px]:before:left-17'
 const TILE_CLASS =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'flex size-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground min-[360px]:size-10'
-// Stryker restore StringLiteral
 
 export function TouchSkeletonRow() {
   return (

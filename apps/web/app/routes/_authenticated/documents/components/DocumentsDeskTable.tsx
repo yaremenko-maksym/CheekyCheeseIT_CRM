@@ -14,12 +14,15 @@ import { FileTypeIcon } from './FileTypeIcon'
 
 export const SKELETON_ROWS = 8
 
-// Stryker disable StringLiteral: layout-only classes; happy-dom computes no layout
+// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const TH = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground'
+// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const TD = 'px-3 py-2.5 align-top leading-5'
 /** «Розмір» needs a wide table: it goes when the panel stands beside the list and at 1024 px. */
+// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const SIZE_CELL = 'hidden @min-[900px]:table-cell'
-// Stryker restore StringLiteral
+// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+const FIGURE = 'whitespace-nowrap tabular-nums text-muted-foreground'
 
 function DeskRow({
   doc,
@@ -49,10 +52,10 @@ function DeskRow({
         if (e.currentTarget.contains(target) && !target.closest('button')) handlers.onOpen(doc)
       }}
       className={cn(
-        // Stryker disable StringLiteral,ConditionalExpression,LogicalOperator: colour only; `aria-current` carries the open row
+        // Stryker disable next-line StringLiteral: a colour class, which no unit test can see
         'cursor-pointer border-t border-border/80 hover:bg-accent/50',
+        // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: a colour class, which no unit test can see; `aria-current` carries the open row
         selected && 'bg-accent shadow-[inset_2px_0_0_var(--primary)] hover:bg-accent',
-        // Stryker restore StringLiteral,ConditionalExpression,LogicalOperator
       )}
     >
       <td className={TD}>
@@ -81,14 +84,10 @@ function DeskRow({
         // Stryker disable next-line StringLiteral: colour and wrapping only
         <td className={cn(TD, 'text-muted-foreground [overflow-wrap:anywhere]')}>{owner}</td>
       ) : null}
-      {/* Stryker disable StringLiteral: colour and wrapping only */}
-      <td className={cn(TD, 'whitespace-nowrap tabular-nums text-muted-foreground')}>
-        {listDate(doc.createdAt, locale)}
-      </td>
-      <td className={cn(TD, SIZE_CELL, 'whitespace-nowrap tabular-nums text-muted-foreground')}>
+      <td className={cn(TD, FIGURE)}>{listDate(doc.createdAt, locale)}</td>
+      <td className={cn(TD, SIZE_CELL, FIGURE)}>
         {doc.sizeBytes > 0 ? formatBytes(doc.sizeBytes, locale) : null}
       </td>
-      {/* Stryker restore StringLiteral */}
       <td className={TD}>
         <span className="flex h-5 items-center">
           <DocumentPill doc={doc} />

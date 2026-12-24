@@ -24,6 +24,8 @@ export interface DocumentHandlers {
 
 // Stryker disable next-line StringLiteral: item height only; happy-dom computes no layout
 const ITEM = 'min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base'
+// Stryker disable next-line StringLiteral: a colour class, which no unit test can see
+const DANGER_ITEM = cn(ITEM, 'text-destructive focus:text-destructive')
 
 export function DocumentRowMenu({
   doc,
@@ -78,8 +80,7 @@ export function DocumentRowMenu({
         {actions.remove ? (
           <DropdownMenuItem
             data-testid="document-row-delete"
-            // Stryker disable next-line StringLiteral: colour only
-            className={cn(ITEM, 'text-destructive focus:text-destructive')}
+            className={DANGER_ITEM}
             disabled={busy}
             onSelect={() => handlers.onDelete(doc)}
           >
@@ -101,8 +102,7 @@ export function DocumentRowMenu({
         {actions.hardDelete ? (
           <DropdownMenuItem
             data-testid="document-row-hard-delete"
-            // Stryker disable next-line StringLiteral: colour only
-            className={cn(ITEM, 'text-destructive focus:text-destructive')}
+            className={DANGER_ITEM}
             disabled={busy}
             onSelect={() => handlers.onHardDelete(doc)}
           >
