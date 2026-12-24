@@ -1,6 +1,6 @@
 /** «Змінити» of a profile section: which form it opens, and where the user form starts. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
@@ -65,8 +65,8 @@ const first = (group: 'work' | 'money' | 'requisites') =>
 beforeEach(async () => {
   setWidth(1280)
   scrolled.mockReset()
-  Element.prototype.scrollIntoView = function () {
-    scrolled((this as HTMLElement).dataset.group)
+  Element.prototype.scrollIntoView = function (how) {
+    scrolled((this as HTMLElement).dataset.group, how)
   }
   http.get.mockReset().mockImplementation((url: string) =>
     url === '/users/u1'
@@ -101,20 +101,47 @@ describe('SectionEdit', () => {
     ['money', 'Змінити гроші'],
     ['requisites', 'Змінити реквізити'],
   ] as const)('an ADMIN gets the user form at %s', async (group, name) => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
     show(<SectionEdit user={OLEH} group={group} />)
     await userEvent.click(screen.getByRole('button', { name }))
-    await waitFor(() => expect(scrolled).toHaveBeenLastCalledWith(group))
+    await waitFor(() => expect(scrolled).toHaveBeenLastCalledWith(group, { block: 'start' }))
+    // Once, with the whole profile there: before that the groups still move.
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
+    focus.mockRestore()
     expect(screen.getByRole('dialog', { name: /Редагувати користувача/ })).toBeInTheDocument()
     expect(first(group)).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('somebody else’s name is not offered by the browser', async () => {
+    show(<SectionEdit user={OLEH} group="work" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Змінити роботу' }))
+    expect(await screen.findByTestId('user-dialog-name')).toHaveAttribute('autocomplete', 'off')
+  })
+
+  it.each([1280, 375])('a form closed before it scrolled breaks nothing (%s)', async (width) => {
+    setWidth(width)
+    const later: FrameRequestCallback[] = []
+    const frame = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((run) => later.push(run))
+    const view = show(<SectionEdit user={OLEH} group="money" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Змінити гроші' }))
+    await waitFor(() => expect(later).not.toHaveLength(0))
+    await screen.findByLabelText(/^Сума/)
+    view.unmount()
+    frame.mockRestore()
+    expect(() => later.forEach((run) => run(0))).not.toThrow()
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+
   it('on a phone the form scrolls there and opens no keyboard', async () => {
     setWidth(375)
     show(<SectionEdit user={OLEH} group="money" />)
     await userEvent.click(screen.getByRole('button', { name: 'Змінити гроші' }))
-    await waitFor(() => expect(scrolled).toHaveBeenLastCalledWith('money'))
+    await waitFor(() => expect(scrolled).toHaveBeenLastCalledWith('money', { block: 'start' }))
     expect(first('money')).not.toHaveFocus()
   })
 })

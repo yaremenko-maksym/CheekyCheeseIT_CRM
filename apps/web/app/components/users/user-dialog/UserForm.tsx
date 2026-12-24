@@ -82,7 +82,7 @@ interface Saved {
 function showGroup(form: HTMLElement | null, group: EditGroup, focuses: boolean): void {
   const at = form?.querySelector(`[data-group="${group}"]`)
   if (focuses) {
-    at?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
+    at?.querySelector<HTMLElement>('input, button')!.focus({ preventScroll: true })
   }
   at?.scrollIntoView({ block: 'start' })
 }

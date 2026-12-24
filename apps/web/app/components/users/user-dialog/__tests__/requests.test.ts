@@ -185,6 +185,16 @@ describe('a salary that needs a rate, without one', () => {
     })
   })
 
+  it('a USD salary over the limit is refused for its amount, not for the rate', () => {
+    const { issues, request, rateMissing } = createRequest(
+      filled({ monthlySalary: '500001', salaryCurrency: 'USD' }),
+      bare(true),
+    )
+    expect(issues.monthlySalary?.replace(/\s/g, ' ')).toBe('Сума не може перевищувати 500 000')
+    expect(request).toBeNull()
+    expect(rateMissing).toBe(false)
+  })
+
   it.each(['USD', 'USDT'] as const)('%s needs no rate', (salaryCurrency) => {
     const { request, rateMissing } = createRequest(filled({ salaryCurrency }), bare(true))
     expect(rateMissing).toBe(false)

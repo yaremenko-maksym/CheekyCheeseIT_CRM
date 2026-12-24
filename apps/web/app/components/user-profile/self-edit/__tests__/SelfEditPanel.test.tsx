@@ -215,6 +215,11 @@ describe('contacts', () => {
     expect(field).toHaveFocus()
   })
 
+  it('the browser may offer his own name', () => {
+    open('contacts')
+    expect(screen.getByLabelText(/^Ім’я та прізвище/)).toHaveAttribute('autocomplete', 'name')
+  })
+
   it('a wrong value says so only from the first press on', async () => {
     open('contacts')
     type(/^Ім’я та прізвище/, 'О')
@@ -302,6 +307,7 @@ describe('contacts', () => {
     type('Телефон', '+380501112233')
     await save()
     await userEvent.click(screen.getAllByRole('button', { name: 'Закрити' })[0]!)
+    expect(screen.getByText('Закрити форму?')).toBeInTheDocument()
     expect(screen.getByText(/Запит ще виконується/)).toBeInTheDocument()
     view.unmount()
     await act(async () => answer({ data: {} }))
