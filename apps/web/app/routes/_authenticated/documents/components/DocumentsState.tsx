@@ -34,8 +34,15 @@ function StateBlock({
       <span className="flex size-11 items-center justify-center rounded-xl border border-border bg-card">
         <Icon
           aria-hidden
-          // Stryker disable next-line StringLiteral: colour and size only
-          className={cn('h-5 w-5', tone ? 'text-destructive' : 'text-muted-foreground')}
+          className={cn(
+            // Stryker disable next-line StringLiteral: only a size, which no unit test can see
+            'h-5 w-5',
+            tone
+              ? // Stryker disable next-line StringLiteral: only a colour, which no unit test can see
+                'text-destructive'
+              : // Stryker disable next-line StringLiteral: only a colour, which no unit test can see
+                'text-muted-foreground',
+          )}
         />
       </span>
       <p className="mt-4 text-base font-semibold">{title}</p>
@@ -77,8 +84,12 @@ export function DocumentsLoadFailure({
       >
         <RefreshCw
           aria-hidden
-          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
-          className={cn('mr-2 h-4 w-4 motion-reduce:animate-none', busy && 'animate-spin')}
+          className={cn(
+            // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+            'mr-2 h-4 w-4 motion-reduce:animate-none',
+            // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
+            busy && 'animate-spin',
+          )}
         />
         <Trans>Повторити</Trans>
       </Button>

@@ -56,8 +56,11 @@ function Field({
           className={cn(
             // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
             'text-[13px] leading-[18px]',
-            // Stryker disable next-line StringLiteral: a colour; `role` below the same condition carries the state
-            error ? 'text-destructive' : 'text-muted-foreground',
+            error
+              ? // Stryker disable next-line StringLiteral: a colour; `role` below the same condition carries the state
+                'text-destructive'
+              : // Stryker disable next-line StringLiteral: a colour; `role` below the same condition carries the state
+                'text-muted-foreground',
           )}
         >
           {note}
