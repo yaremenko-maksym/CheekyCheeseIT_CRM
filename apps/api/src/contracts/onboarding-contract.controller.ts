@@ -55,9 +55,8 @@ export class OnboardingContractController {
    *
    * Cache: no-store — after a revert and a new mark-ready, a cached copy would show the signer
    * a different text than the one being signed.
-   * `?userId=` (the account the page was opened for): 409 when another one is signed in by now. The
-   * web client always sends it, so its page never shows one account's contract beside the name of
-   * another; without it the caller gets their own contract, unchecked.
+   * `?userId=` (the account the page was opened for): 409 when another one is signed in by now, so
+   * the page never shows one account's contract beside the name of another; 400 without it.
    * Throttle: 20 req/min.
    * Returns: application/pdf stream.
    */

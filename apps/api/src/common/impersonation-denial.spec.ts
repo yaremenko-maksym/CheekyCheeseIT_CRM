@@ -211,6 +211,7 @@ const SITES: Site[] = [
         userAgent: 'vt',
         impersonatorId: ADMIN_ID,
         openedByUserId: undefined,
+        tosVersionId: undefined,
       }),
   },
   {

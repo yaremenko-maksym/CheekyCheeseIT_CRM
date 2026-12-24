@@ -43,6 +43,14 @@ export interface OnboardingGateResult {
   refetch: () => void
 }
 
+export type OnboardingStep = 'contract' | 'tos' | 'done'
+
+/** The step the wizard shows; `asked` is the `?step=` of the address. */
+export function onboardingStep(status: OnboardingStatusDto, asked?: string): OnboardingStep {
+  if (status.requiresTos && (asked === 'tos' || !status.requiresContract)) return 'tos'
+  return status.requiresContract ? 'contract' : 'done'
+}
+
 /** A hung status check counts as a failed one (the house rule of `REVALIDATE_TIMEOUT_MS`). */
 export const ONBOARDING_STATUS_TIMEOUT_MS = 8000
 

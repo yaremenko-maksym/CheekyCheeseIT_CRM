@@ -14,7 +14,7 @@ import {
   users,
 } from '../database/schema'
 import { isStorableExchangeRate } from './exchange-rate.util'
-import { isRegistryConflict } from './finance-predicates.util'
+import { isRegistryConflict, sameStoredTxDate } from './finance-predicates.util'
 import {
   allowedCashPartySql,
   assertCashPartyAllowed,
@@ -46,6 +46,9 @@ import {
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { assertTransactionWritable } from './transaction-visibility.util'
 import { withPeriodMonth } from './period-month.util'
+
+// The width of `transactions.notes`.
+const TRANSACTION_NOTES_MAX = 1000
 
 /**
  * Salary payment and accrual: the manual PENDING to PAID pay flow, the monthly
@@ -332,6 +335,13 @@ export class SalaryPaymentService {
     // that would overflow it.
     const exchangeRate = isStorableExchangeRate(rawExchangeRate) ? rawExchangeRate.toFixed(8) : null
 
+    // The payment's note is added to the salary's own, never put in its place. No role is refused
+    // instead: a MANAGER reads `notes: null` on a salary (SR-M-6), so he could not know why.
+    const notes = tx.notes && data.notes ? `${tx.notes} / ${data.notes}` : data.notes || tx.notes
+    if (notes && notes.length > TRANSACTION_NOTES_MAX) {
+      throw zodErrorBadRequest('zod.TEXT_TOO_LONG')
+    }
+
     // task-salary-pay-flow: stamp txDate = the actual payment business date.
     // When legacy callers omit it, resolveTransactionDate preserves the old "now"
     // behaviour; the UI supplies the operator-selected calendar day.
@@ -356,7 +366,7 @@ export class SalaryPaymentService {
       txHash,
       // task-receipts-backend (#7): stamp the pay-time proof on the row.
       ...writtenReceipt,
-      notes: data.notes ?? tx.notes,
+      notes,
       txDate: paymentTxDate,
       updatedAt: new Date(),
     }
@@ -365,19 +375,15 @@ export class SalaryPaymentService {
     // pre-write salary snapshot. If an admin edits that PENDING salary between
     // the read and this payment, paying the stale snapshot would record a
     // different obligation than the one just changed. Bind every mutable source
-    // field that is copied, derived from or checked against. Notes need a
-    // predicate only when they are omitted or null in the request (both copy
-    // tx.notes). SR-H-2 (PR #1735): the salary date is the floor of the payment
-    // date checked above, and this pay overwrites it. It is compared NULL-safe
-    // and in milliseconds: the column holds microseconds, a JS Date does not.
+    // field that is copied, derived from or checked against. The note is always
+    // copied, with or without one of the payment's own. SR-H-2 (PR #1735): the
+    // salary date is the floor of the payment date checked above.
     const paymentSnapshotPredicates = [
       eq(transactions.amount, tx.amount),
       eq(transactions.currency, tx.currency),
-      sql`date_trunc('milliseconds', ${transactions.txDate}) IS NOT DISTINCT FROM ${sql.param(tx.txDate, transactions.txDate)}`,
+      sameStoredTxDate(tx.txDate),
+      sql`${transactions.notes} IS NOT DISTINCT FROM ${tx.notes}`,
     ]
-    if (data.notes == null) {
-      paymentSnapshotPredicates.push(sql`${transactions.notes} IS NOT DISTINCT FROM ${tx.notes}`)
-    }
     // PR 7b + CR-H-2: a MANAGER's claim re-asserts the predicate of his gate above, so a receiver
     // archived or moved to another role, a re-snapshot or a project archive in between wins.
     // SO-6: his pay re-asserts the receipt he decided on, so an ADMIN's attach in between wins.
@@ -537,7 +543,7 @@ export class SalaryPaymentService {
    *   gone / deleted / not PENDING -> FINANCE_TRANSACTION_NOT_PENDING
    *   still PENDING                -> by elimination only a snapshot predicate
    *                                   (amount / currency / salary date /
-   *                                   copied notes, SR-795-M-4, SR-H-2) can have rejected the write, so
+   *                                   note, SR-795-M-4, SR-H-2) can have rejected the write, so
    *                                   FINANCE_ROW_STATE_CHANGED_WHILE_EDITING —
    *                                   the code `AdminEditService` already uses
    *                                   for exactly this cause.

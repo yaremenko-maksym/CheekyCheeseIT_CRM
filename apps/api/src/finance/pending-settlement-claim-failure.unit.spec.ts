@@ -2,7 +2,8 @@
  * Fix round 8 (SO7 SO-2), round 9 (CPY-M-2): a settle whose source flip matched zero rows answers
  * the MANAGER 409 `FINANCE_MANAGER_RECEIPT_CHANGED` only when his source row is still live and
  * PENDING_PAYMENT and its receipt moved from the one his keep decision read; every other cause
- * stays the 400 `CLOSE_SOURCE_NOT_PENDING`.
+ * stays the 400 `CLOSE_SOURCE_NOT_PENDING`. A source date moved from the one the settle's own date was
+ * checked against is named as well.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { HttpException } from '@nestjs/common'
@@ -16,7 +17,7 @@ const NOT_PENDING = { status: 400, code: 'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PE
 const GONE = new Date('2026-12-01T00:00:00.000Z')
 
 const prev = { receiptDocumentId: null, receiptExternalUrl: 'https://admin/r' }
-const live = { status: 'PENDING_PAYMENT', deletedAt: null, ...prev }
+const live = { status: 'PENDING_PAYMENT', deletedAt: null, txDate: null, ...prev }
 
 function fakeTx(rows: unknown[]) {
   const where = vi.fn((_w: SQL) => Promise.resolve(rows))
@@ -67,6 +68,7 @@ describe('throwSettleClaimFailure (SO7 SO-2)', () => {
       'deletedAt',
       'receiptDocumentId',
       'receiptExternalUrl',
+      'txDate',
     ])
     const where = new PgDialect().sqlToQuery(h.where.mock.calls[0]![0])
     expect(where.sql).toBe('"transactions"."id" = $1')
@@ -77,6 +79,41 @@ describe('throwSettleClaimFailure (SO7 SO-2)', () => {
     const h = fakeTx([{ ...live, receiptExternalUrl: 'https://other/r' }])
     expect(await codeOf(throwSettleClaimFailure(h.tx, SOURCE, undefined))).toEqual(NOT_PENDING)
     expect(h.select).not.toHaveBeenCalled()
+  })
+})
+
+describe('throwSettleClaimFailure: the source date moved', () => {
+  const READ = new Date('2026-11-05T00:00:00.000Z')
+  const MOVED = new Date('2026-11-20T00:00:00.000Z')
+  const DATE_MOVED = { status: 400, code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' }
+  const settle = (h: ReturnType<typeof fakeTx>, read: Date | null, receipt?: typeof prev) =>
+    codeOf(throwSettleClaimFailure(h.tx, SOURCE, receipt, undefined, read))
+
+  it.each([
+    ['to another day', READ, MOVED],
+    ['from no date to a day', null, MOVED],
+    ['from a day to no date', READ, null],
+  ])('%s: the answer names the edit', async (_l, read, now) => {
+    expect(await settle(fakeTx([{ ...live, txDate: now }]), read)).toEqual(DATE_MOVED)
+  })
+
+  it.each([
+    ['the date is the same day read anew', READ, { ...live, txDate: new Date(READ) }],
+    ['there was no date and there is none', null, live],
+    ['the source is already PAID', READ, { ...live, status: 'PAID', txDate: MOVED }],
+    ['the source is deleted', READ, { ...live, deletedAt: GONE, txDate: MOVED }],
+  ])('%s: the other 400 stays', async (_l, read, fresh) => {
+    expect(await settle(fakeTx([fresh]), read)).toEqual(NOT_PENDING)
+  })
+
+  it('a receipt that moved too is named first', async () => {
+    const fresh = { ...live, txDate: MOVED, receiptExternalUrl: 'https://other/r' }
+    expect(await settle(fakeTx([fresh]), READ, prev)).toEqual(RECEIPT_CHANGED)
+  })
+
+  it('a settle that writes no date does not look at it', async () => {
+    const h = fakeTx([{ ...live, txDate: MOVED }])
+    expect(await codeOf(throwSettleClaimFailure(h.tx, SOURCE, prev))).toEqual(NOT_PENDING)
   })
 })
 
